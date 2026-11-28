@@ -62,7 +62,7 @@ const validateImportedSpace = Effect.fnUntraced(function* (space: ImportedSpace)
   if (!Predicate.isObject(query))
     return yield* invalidInput("the export contains an invalid Space query");
   // Older exports can carry a pin filter; it is accepted and dropped with pins.
-  if (Object.keys(query).some((field) => !["text", "kind", "tag", "favorite"].includes(field)))
+  if (Object.keys(query).some((field) => !["text", "kind", "favorite"].includes(field)))
     return yield* invalidInput("the export contains an unsupported Space query field");
   return { ...space, query: JSON.stringify(yield* validateSmartQuery(query)) };
 });

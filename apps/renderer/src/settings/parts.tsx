@@ -78,7 +78,7 @@ export function EmptyState({
   );
 }
 
-/** A labeled group of settings on one card, like the details panel's Spaces & tags. */
+/** A labeled group of settings on one card, like the details panel's Details. */
 export function Section({ label, children }: { label: string; children: ReactNode }) {
   const id = useId();
   return (

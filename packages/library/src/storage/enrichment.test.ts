@@ -15,7 +15,7 @@ import {
 afterEach(closeAll);
 afterAll(removeTemporaryRoots);
 
-test("URL enrichment preserves a title and tags edited while extraction is queued", async () => {
+test("URL enrichment preserves a title and metadata edited while extraction is queued", async () => {
   const { library } = await temporaryLibrary();
   const item = await library.captureUrl({
     sourceUrl: "https://example.com/article",
@@ -25,7 +25,11 @@ test("URL enrichment preserves a title and tags edited while extraction is queue
   const workerId = `url-test-${randomUUID()}`;
   const job = await library.jobs.claimNext(workerId);
   if (!job) throw new Error("URL enrichment job was not available");
-  await library.updateItem({ id: item.id, title: "Edited while loading", addTag: "reading" });
+  await library.updateItem({
+    id: item.id,
+    title: "Edited while loading",
+    metadataPatch: { edited: "while loading" },
+  });
   expect(
     await library.applyUrlEnrichment(job.id, workerId, {
       canonicalUrl: "https://example.com/canonical",
@@ -48,7 +52,7 @@ test("URL enrichment preserves a title and tags edited while extraction is queue
     sourceUrl: "https://example.com/canonical",
     metadata: {
       captureSource: "browser extension",
-      tags: ["reading"],
+      edited: "while loading",
       text: "Extracted article text",
       extractedText: "Extracted article text",
       author: "Article author",

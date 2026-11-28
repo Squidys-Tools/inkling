@@ -12,8 +12,8 @@ import { hostname } from "../library/assets.ts";
 import { useProcessing } from "../library/jobs.ts";
 import { ScrollArea } from "../reader/ScrollArea.tsx";
 import { dayMonthYear } from "../format.ts";
+import { FiledIn } from "./FiledIn.tsx";
 import type { DescribedItem } from "./model.ts";
-import { TagList } from "./TagList.tsx";
 import { TitleField } from "./TitleField.tsx";
 
 // A file saved from disk carries its MIME type where a page carries its site.
@@ -89,16 +89,12 @@ export function ItemHeading({
 export function InfoPanel({
   item,
   filedIn,
-  onAddTag,
-  onRemoveTag,
   onEditNote,
   onOpenPdf,
   onRead,
 }: {
   item: DescribedItem;
   filedIn: readonly Space[];
-  onAddTag: (tag: string) => void;
-  onRemoveTag: (tag: string) => void;
   onEditNote: () => void;
   onOpenPdf: () => void;
   onRead: () => void;
@@ -123,9 +119,11 @@ export function InfoPanel({
       {processing && (
         <ProcessingRows processing={processing} onPaper={false} onRetry={retryProcessing} />
       )}
-      <section aria-label="Spaces and tags">
-        <TagList tags={item.tags} spaces={filedIn} onAddTag={onAddTag} onRemoveTag={onRemoveTag} />
-      </section>
+      {filedIn.length > 0 && (
+        <section aria-label="Spaces">
+          <FiledIn spaces={filedIn} />
+        </section>
+      )}
       <section>
         <h3 {...stylex.props(styles.sectionTitle)}>Details</h3>
         <dl {...stylex.props(styles.details)}>

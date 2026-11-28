@@ -8,7 +8,6 @@ const Metadata = Schema.Record(Schema.String, Schema.Unknown);
 // The fields a card draws from. Everything else in an item's metadata stays in
 // the library process until the item view asks for the detail.
 const CardMetadata = Schema.Struct({
-  tags: Schema.optional(Schema.Unknown),
   social: Schema.optional(Schema.Unknown),
   imageUrls: Schema.optional(Schema.Unknown),
   imageDimensions: Schema.optional(Schema.Unknown),
@@ -75,7 +74,6 @@ export type SpaceColor = typeof SpaceColor.Type;
 export const SpaceQuery = Schema.Struct({
   text: Schema.optional(NullableText),
   kind: Schema.optional(NullableText),
-  tag: Schema.optional(NullableText),
 });
 export type SpaceQuery = typeof SpaceQuery.Type;
 
@@ -125,9 +123,6 @@ export const KindCount = Schema.Struct({
   count: Schema.Number,
 });
 export type KindCount = typeof KindCount.Type;
-
-export const TagCount = Schema.Struct({ tag: Text, count: Schema.Number });
-export type TagCount = typeof TagCount.Type;
 
 export const ExportReport = Schema.Struct({
   directory: Text,

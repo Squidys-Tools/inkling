@@ -2,7 +2,7 @@ import { DatabaseSync } from "node:sqlite";
 import { storageFailure } from "./errors.ts";
 import { tidyImportedScreenshots } from "./screenshot-title.ts";
 
-export const SCHEMA_VERSION = 11;
+export const SCHEMA_VERSION = 12;
 
 const itemsSchema = `
 CREATE TABLE IF NOT EXISTS items (
@@ -159,7 +159,6 @@ export const searchableMetadata = (column: string) => `CASE WHEN json_valid(${co
   SELECT group_concat(atom, ' ') FROM json_tree(${column})
   WHERE fullkey IN ('$.text', '$.quoteText', '$.attribution', '$.author', '$.publishedDate',
       '$.fileName', '$.sourceUrl', '$.social.authorName', '$.social.authorHandle', '$.social.text')
-    OR path = '$.tags'
     OR (fullkey = '$.extractedText' AND atom IS NOT json_extract(${column}, '$.text'))
 ) ELSE ${column} END`;
 
@@ -245,6 +244,34 @@ function setupFts(db: DatabaseSync) {
   }
 }
 
+// Version 12 removed tags. The current trigger no longer sees a tag as searchable, so stripping
+// one does not reindex its item: those index rows are rebuilt here, or the tags stay searchable.
+function removeTags(db: DatabaseSync, ftsEnabled: boolean) {
+  const holds = (column: string, path: string) =>
+    `CASE WHEN json_valid(${column}) THEN json_type(${column}, '${path}') IS NOT NULL ELSE 0 END`;
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    db.exec(
+      `UPDATE spaces SET query = json_remove(query, '$.tag') WHERE ${holds("query", "$.tag")}`,
+    );
+    const rowids = (
+      db.prepare(`SELECT rowid FROM items WHERE ${holds("metadata", "$.tags")}`).all() as Row[]
+    )
+      .map((row) => Number(row.rowid))
+      .join(",");
+    if (rowids) {
+      db.exec(`UPDATE items SET metadata = json_remove(metadata, '$.tags')
+        WHERE rowid IN (${rowids})`);
+      if (ftsEnabled)
+        db.exec(`DELETE FROM items_fts WHERE rowid IN (${rowids}); ${searchIndexBatch(rowids)}`);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 /** `syncToDisk: false` skips each commit's disk sync, for files that need not survive a power cut. */
 export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   const db = new DatabaseSync(databasePath);
@@ -285,6 +312,7 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   db.exec(appSettingsSchema);
   ensureColumns(db, "spaces", [["kind", "TEXT NOT NULL DEFAULT 'smart'"]]);
   const fts5Enabled = setupFts(db);
+  if (version < 12) removeTags(db, fts5Enabled);
   // After the FTS triggers exist, so the new titles are searchable.
   tidyImportedScreenshots(db);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);

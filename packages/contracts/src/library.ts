@@ -8,7 +8,6 @@ import {
   ItemDetail,
   Job,
   KindCount,
-  TagCount,
   LastExport,
   LibraryCard,
   LibraryChange,
@@ -81,8 +80,6 @@ export const UpdateItemInput = Schema.Struct({
   thumbnailPath: OptionalText,
   metadata: Schema.optional(Metadata),
   metadataPatch: Schema.optional(Metadata),
-  addTag: OptionalText,
-  removeTag: OptionalText,
 });
 export type UpdateItemInput = typeof UpdateItemInput.Type;
 
@@ -121,8 +118,6 @@ export const LibraryRpcs = RpcGroup.make(
   call("status", {}, LibraryStatus),
   // Unarchived items per card kind, largest first, kinds with none left out.
   call("kindCounts", {}, Schema.Array(KindCount)),
-  // Unarchived items per tag, ignoring case, most used first, each in its most used spelling.
-  call("tagCounts", {}, Schema.Array(TagCount)),
   call("cards", { scope: CardScope, cursor: Schema.NullOr(Text), limit: Schema.Number }, CardPage),
   // Archived cards too: each card says which scope it belongs to. Deleted ids are absent.
   call("cardsById", Ids, Schema.Array(LibraryCard)),
@@ -130,7 +125,7 @@ export const LibraryRpcs = RpcGroup.make(
   call("itemContent", ById, ItemContent),
   // The reader's sanitizer is the trust boundary for this HTML; null when the item has none.
   call("articleHtml", ById, Schema.NullOr(Text)),
-  // `query` is plain text with no operators; a Smart Space's `kind` and `tag` are the structured filters.
+  // `query` is plain text with no operators; a Smart Space's `kind` is the structured filter.
   // `semantic: false` answers from text alone at once and starts the query's embedding
   // for the semantic pass that follows.
   call(

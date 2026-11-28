@@ -40,8 +40,7 @@ async function flush() {
 const sameQuery = (a: Space, b: Space) =>
   a.name === b.name &&
   (a.query.text ?? null) === (b.query.text ?? null) &&
-  (a.query.kind ?? null) === (b.query.kind ?? null) &&
-  (a.query.tag ?? null) === (b.query.tag ?? null);
+  (a.query.kind ?? null) === (b.query.kind ?? null);
 
 // A Regular Space's items may have moved; a Smart Space reads again only when its query or name changed.
 async function spacesChanged() {

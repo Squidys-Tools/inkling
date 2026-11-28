@@ -249,7 +249,6 @@ export const itemColor = stylex.defineVars({
   linkRule: "#6a4c39",
   quoteRule: "#9a684c",
   quoteInk: "#b6a999",
-  tagInk: "#a8a096",
   swatchEdge: "rgba(229, 221, 210, 0.14)",
 });
 

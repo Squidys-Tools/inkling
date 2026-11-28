@@ -5,26 +5,22 @@ const seedItems = [
   {
     id: "me-fuji-night",
     title: "Fuji over the village lights",
-    description: "Nightfall with the town glowing below the mountain.",
-    tags: ["photography", "japan", "landscape"],
+    description: "Nightfall in Japan, the town glowing below the mountain.",
   },
   {
     id: "me-spidey-rain",
     title: "Spider-Man in the rain",
     description: "Crouched on a gargoyle, rain coming down hard.",
-    tags: ["comics", "wallpaper"],
   },
   {
     id: "me-lanterns",
     title: "Lanterns outside the izakaya",
-    description: "Warm paper lanterns on a dark Tokyo street.",
-    tags: ["photography", "japan", "night"],
+    description: "Warm paper lanterns on a dark street in Tokyo, Japan.",
   },
   {
     id: "me-blossoms",
     title: "Cherry blossoms, close up",
     description: "Full bloom, almost too pink to be real.",
-    tags: ["photography", "spring"],
   },
 ];
 
@@ -37,14 +33,7 @@ export function seedFromDemo(library: TestLibrary) {
     VALUES (?, 'image', ?, ?, '', 'md', 'Downloads', ?, '', ?, ?)`);
   selected.forEach((item, index) => {
     const now = index + 1;
-    insert.run(
-      item.id,
-      item.title,
-      item.description,
-      JSON.stringify({ tags: item.tags }),
-      now,
-      now,
-    );
+    insert.run(item.id, item.title, item.description, "{}", now, now);
   });
   return selected;
 }

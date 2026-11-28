@@ -3,7 +3,6 @@ import { color, text } from "@inkling/ui/tokens.stylex";
 import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { useRef } from "react";
 import { dayAndMonth } from "../format.ts";
-import { describeItem } from "../item/model.ts";
 import { useReaderNavigation, useStepBack } from "../item/navigation.ts";
 import { useItem } from "../item/queries.ts";
 import { useEscape } from "../item/useEscape.ts";
@@ -59,7 +58,6 @@ export function FocusEditor({ id }: { id: string }) {
       key={detail.id}
       title={title}
       meta={["Note", dayAndMonth(detail.createdAt)]}
-      tags={describeItem(detail).tags}
       initialMarkdown={initial}
       placeholder="Write…"
       saveLabel="Save"

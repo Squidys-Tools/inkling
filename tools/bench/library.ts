@@ -35,7 +35,6 @@ const words =
     " ",
   );
 const sites = ["example.com", "news.example.org", "blog.example.net", "docs.example.dev"];
-const tags = ["design", "photography", "reading", "travel", "recipes", "work", "ideas", "music"];
 
 /** A seeded generator, so the same arguments always write the same library. */
 function random(seed: number) {
@@ -168,9 +167,7 @@ export async function generateLibrary({
       const createdAt = now - index * 6 * 60_000 - rng.int(60_000);
       const site = rng.pick(sites);
       const title = rng.sentence(3 + rng.int(6));
-      const metadata: Record<string, unknown> = {
-        tags: [rng.pick(tags), rng.pick(tags)].filter((tag, at, all) => all.indexOf(tag) === at),
-      };
+      const metadata: Record<string, unknown> = {};
       let row = {
         title: title as string | null,
         description: null as string | null,
@@ -322,7 +319,7 @@ export async function generateLibrary({
     const spaces = [
       ["Photos", "blue", { kind: "image" }, "smart"],
       ["Reading list", "orange", { kind: "article" }, "smart"],
-      ["Design", "purple", { tag: "design" }, "smart"],
+      ["Garden", "purple", { text: "garden" }, "smart"],
       ["Trip ideas", "green", {}, "regular"],
       ["Moodboard", "pink", {}, "regular"],
     ] as const;

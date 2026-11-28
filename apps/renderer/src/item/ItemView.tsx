@@ -239,12 +239,6 @@ function ItemBody({
                     <InfoPanel
                       item={item}
                       filedIn={regularSpaces.filter((space) => memberOf.includes(space.id))}
-                      onAddTag={(addTag) =>
-                        void write((client) => client.updateItem({ id, addTag }))
-                      }
-                      onRemoveTag={(removeTag) =>
-                        void write((client) => client.updateItem({ id, removeTag }))
-                      }
                       onEditNote={() => readerNavigation.openFromItem(id, "/item/$id/write")}
                       onOpenPdf={() => setPdfOpen(true)}
                       onRead={() => readerNavigation.openFromItem(id)}

@@ -10,7 +10,6 @@ import type {
 } from "@inkling/contracts";
 import { ITEM_KINDS, itemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
-import { countTags } from "@inkling/ingestion/tag-counts";
 import type { StorageContext } from "./context.ts";
 import { pageCards, readItem, selectCards, writtenItem } from "./rows.ts";
 import {
@@ -23,8 +22,6 @@ import {
 } from "./shared.ts";
 import { attempt, invalidInput, itemNotFound } from "./errors.ts";
 import { URL_ENRICHMENT_JOB } from "./jobs.ts";
-
-const tagName = (value: string) => value.trim().replace(/^#+/u, "").trim().toLowerCase();
 
 export function makeItems(ctx: StorageContext) {
   const { sql, jobs } = ctx;
@@ -113,26 +110,6 @@ export function makeItems(ctx: StorageContext) {
       if (!current) return yield* itemNotFound(input.id);
       metadata = { ...current.metadata, ...input.metadataPatch };
     }
-    if (input.addTag != null || input.removeTag != null) {
-      const base = metadata ?? (yield* getItem(input.id))?.metadata;
-      if (!base) return yield* itemNotFound(input.id);
-      const stored = base.tags ?? [];
-      if (!Array.isArray(stored))
-        return yield* invalidInput("metadata tags must be an array to change a tag");
-      let tags: ReadonlyArray<unknown> = stored;
-      for (const [value, add] of [
-        [input.addTag, true],
-        [input.removeTag, false],
-      ] as const) {
-        if (value == null) continue;
-        const tag = tagName(value);
-        if (!tag) return yield* invalidInput("tag cannot be empty");
-        const others = tags.filter((kept) => typeof kept !== "string" || tagName(kept) !== tag);
-        if (!add) tags = others;
-        else if (others.length === tags.length) tags = [...tags, tag];
-      }
-      metadata = { ...base, tags };
-    }
     const body = input.body == null ? null : input.body.trim();
     if (body != null && !body) return yield* invalidInput("body cannot be empty");
     let bodyFormat = body == null ? null : "md";
@@ -167,8 +144,6 @@ export function makeItems(ctx: StorageContext) {
         "bodyFormat",
         "metadata",
         "metadataPatch",
-        "addTag",
-        "removeTag",
         "localAssetPath",
       ] as const
     ).some((key) => input[key] != null);
@@ -226,15 +201,6 @@ export function makeItems(ctx: StorageContext) {
     return deleted;
   });
 
-  // SQLite's lower() folds ASCII only, so countTags groups them in JavaScript.
-  const tagCounts = Effect.fnUntraced(function* () {
-    const rows = yield* sql<{ id: string; tag: string }>`SELECT i.id, t.value AS tag
-      FROM items i, json_each(CASE WHEN json_valid(i.metadata) THEN i.metadata ELSE '{}' END,
-        '$.tags') t
-      WHERE i.archived = 0 AND t.type = 'text'`;
-    return countTags(rows);
-  });
-
   // Only articles can turn out to be video links, so only they keep their URL in the grouping.
   const kindCounts = Effect.fnUntraced(function* () {
     const rows = yield* sql<{
@@ -269,7 +235,6 @@ export function makeItems(ctx: StorageContext) {
 
   return {
     kindCounts,
-    tagCounts,
     listActiveItems: () => selectCards(ctx, sql`archived = 0`),
     listArchivedItems: () => selectCards(ctx, sql`archived = 1`),
     cardsPage: (archived: boolean, cursor: string | null, limit: number) =>

@@ -32,7 +32,7 @@ inkling is a private visual library for your desktop. Save articles, images, scr
 
 **Everything looks like what it is.** Your library is a grid of thumbnails, not a list of details. Articles open in a clean reader, PDFs have page navigation, YouTube and Vimeo links play in place, and quotes keep where they came from. inkling also saves posts from X, local video files and plain files.
 
-![Opening a saved video — the detail view with preview, source, and tags](docs/assets/screenshots/detail.png)
+![Opening a saved video — the detail view with preview and source](docs/assets/screenshots/detail.png)
 
 **Spaces gather related things.** A Smart Space is a saved search that updates as you save. Make one for `essay` and every new item that matches shows up in it. A regular Space holds the things you pick by hand.
 

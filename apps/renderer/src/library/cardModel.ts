@@ -55,7 +55,6 @@ export type CardView = {
   webUrl?: string;
   date: string;
   createdAt: number;
-  tags: readonly string[];
   /** The managed thumbnail, else an original small enough to draw, a remote image or a video poster. */
   image?: string;
   /** A saved image with nothing small enough to draw, until or unless its thumbnail exists. */
@@ -359,9 +358,6 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     ? `X${social.handle ? ` · @${social.handle}` : ""}`
     : card.sourceLabel || card.sourceUrl || "Quick note";
   const pageCount = positive(metadata.pdfPageCount);
-  const tags = Array.isArray(metadata.tags)
-    ? metadata.tags.filter((tag): tag is string => typeof tag === "string")
-    : [];
 
   return {
     id: card.id,
@@ -372,7 +368,6 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     webUrl: webUrl(card.sourceUrl),
     date: itemDateLabel(card.createdAt, now).label,
     createdAt: card.createdAt,
-    tags,
     image,
     noPreview,
     imageAlt: card.title?.trim() || "",
@@ -417,7 +412,6 @@ export function cardView(card: LibraryCard, clock: number, now = Date.now()) {
 }
 
 const cardMetadataKeys = [
-  "tags",
   "social",
   "imageUrls",
   "imageDimensions",

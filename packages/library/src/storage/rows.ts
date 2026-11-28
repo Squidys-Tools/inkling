@@ -33,7 +33,6 @@ export const qualifiedItemColumns = `i.id, i.kind, i.title, i.description, i.sou
   i.local_asset_path, i.thumbnail_path, i.ocr_text, i.metadata, i.created_at, i.updated_at,
   i.archived, NULL AS body, 'md' AS body_format`;
 const cardMetadataFields = [
-  "tags",
   "social",
   "imageUrls",
   "imageDimensions",

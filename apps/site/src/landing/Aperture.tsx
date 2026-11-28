@@ -227,9 +227,7 @@ export function Aperture() {
           </p>
         </div>
         <div {...stylex.props(styles.hint)}>
-          <p {...stylex.props(base.flush, styles.hintText)}>
-            Search titles, tags and notes. Try “dog”.
-          </p>
+          <p {...stylex.props(base.flush, styles.hintText)}>Search titles and notes. Try “dog”.</p>
         </div>
         <div {...stylex.props(styles.buddies)}>
           <MascotHint
