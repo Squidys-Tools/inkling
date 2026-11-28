@@ -10,7 +10,6 @@ const photo = (
   id: number,
   title: string,
   description: string,
-  tags: string[],
   credit: SeedItem["credit"],
 ): SeedItem => ({
   id: `photo-${id}`,
@@ -21,16 +20,15 @@ const photo = (
   file: `animal-${id}.jpg`,
   credit,
   index,
-  metadata: { tags, mediaWidth: 720, mediaHeight: 960 },
+  metadata: { mediaWidth: 720, mediaHeight: 960 },
 });
 
-const note = (index: number, id: string, title: string, description: string, tags: string[]) => ({
+const note = (index: number, id: string, title: string, description: string) => ({
   id,
   kind: "note",
   title,
   description,
   index,
-  metadata: { tags },
 });
 
 const notes = [
@@ -39,33 +37,26 @@ const notes = [
     "note-tiny-things",
     "Tiny things worth keeping",
     "The sound of rain. A good paragraph. The long way home.",
-    ["notes", "life"],
   ),
   note(
     3,
     "note-weekend",
     "A weekend by the water",
     "Bring a notebook, a camera and a warm layer. Leave room for the unplanned.",
-    ["travel", "lake"],
   ),
   note(
     5,
     "note-design",
     "Design thoughts",
     "Let one thing lead. Make room for the words. Give the details a reason to exist.",
-    ["design", "reference"],
   ),
-  note(7, "note-slow-morning", "A recipe for a slow morning", "Coffee, toast, a book. No hurry.", [
-    "recipe",
-    "morning",
-  ]),
+  note(7, "note-slow-morning", "A recipe for a slow morning", "Coffee, toast, a book. No hurry."),
   {
     ...note(
       9,
       "note-books",
       "Books for a quiet evening",
       "The Secret Garden\nThe Wind in the Willows\nA notebook of your own",
-      ["books", "reading"],
     ),
     archivedCopy: true,
   },
@@ -74,7 +65,6 @@ const notes = [
     "note-ideas",
     "Good ideas turn up anywhere",
     "Keep them somewhere you can find them again.",
-    ["ideas", "notes"],
   ),
 ];
 
@@ -84,49 +74,28 @@ export const seedItems: SeedItem[] = [
     237,
     "A black dog, taking a break",
     "A curious black Labrador looking up from a wooden deck.",
-    ["dog", "black", "wood", "animals"],
     { author: "André Spieker", url: "https://unsplash.com/photos/8wTPqxlnKM4" },
   ),
-  photo(
-    2,
-    1069,
-    "A jellyfish in deep blue",
-    "An orange jellyfish moving through blue water.",
-    ["jellyfish", "blue", "orange", "ocean"],
-    { author: "Marat Gilyadzinov", url: "https://unsplash.com/photos/wpTWYBll4_w" },
-  ),
-  photo(
-    4,
-    1020,
-    "A bear by the water",
-    "A brown bear on rocky ground, snowy trees behind it.",
-    ["bear", "lake", "nature", "mountains"],
-    { author: "Adam Willoughby-Knox", url: "https://unsplash.com/photos/_snqARKTgoc" },
-  ),
-  photo(
-    6,
-    1025,
-    "The blanket belongs to the pug",
-    "A small pug wrapped up on a woodland walk.",
-    ["dog", "pug", "blanket", "animals"],
-    { author: "Matthew Wiebe", url: "https://unsplash.com/photos/U5rMrSI7Pn4" },
-  ),
-  photo(
-    8,
-    1074,
-    "Lion, up close",
-    "A lion looking straight at the camera.",
-    ["lion", "wildlife", "portrait"],
-    { author: "Samuel Scrimshaw", url: "https://unsplash.com/photos/sseiVD2XsOk" },
-  ),
-  photo(
-    10,
-    1084,
-    "A slow afternoon",
-    "Walruses resting together on a quiet beach.",
-    ["walrus", "beach", "wildlife", "ocean"],
-    { author: "Jay Ruzesky", url: "https://unsplash.com/photos/h13Y8vyIXNU" },
-  ),
+  photo(2, 1069, "A jellyfish in deep blue", "An orange jellyfish moving through blue water.", {
+    author: "Marat Gilyadzinov",
+    url: "https://unsplash.com/photos/wpTWYBll4_w",
+  }),
+  photo(4, 1020, "A bear by the water", "A brown bear on rocky ground, snowy trees behind it.", {
+    author: "Adam Willoughby-Knox",
+    url: "https://unsplash.com/photos/_snqARKTgoc",
+  }),
+  photo(6, 1025, "The blanket belongs to the pug", "A small dog wrapped up on a woodland walk.", {
+    author: "Matthew Wiebe",
+    url: "https://unsplash.com/photos/U5rMrSI7Pn4",
+  }),
+  photo(8, 1074, "Lion, up close", "A lion looking straight at the camera.", {
+    author: "Samuel Scrimshaw",
+    url: "https://unsplash.com/photos/sseiVD2XsOk",
+  }),
+  photo(10, 1084, "A slow afternoon", "Walruses resting together on a quiet beach.", {
+    author: "Jay Ruzesky",
+    url: "https://unsplash.com/photos/h13Y8vyIXNU",
+  }),
   ...notes,
   {
     id: "article-garden",
@@ -137,7 +106,6 @@ export const seedItems: SeedItem[] = [
     thumbnailFile: "animal-1020.jpg",
     hasArticleContent: true,
     index: 13,
-    metadata: { tags: ["garden", "reading"] },
   },
   {
     id: "quote-surprise",
@@ -145,7 +113,6 @@ export const seedItems: SeedItem[] = [
     title: "Keep a little room for a good surprise.",
     description: "A note to ourselves.",
     index: 14,
-    metadata: { tags: ["life", "quote"] },
   },
 ];
 
@@ -158,30 +125,26 @@ export const seedArticles: Record<string, string> = {
     "<h1>A little garden journal</h1><p>A quiet place to keep track of what is growing. Watch the light, leave room for new leaves, and write down the small changes.</p><h2>Start small</h2><p>A pot on the windowsill counts. So does a few minutes of attention.</p>",
 };
 
-const space = (
-  position: number,
-  id: string,
-  name: string,
-  color: Space["color"],
-  tag?: string,
-): Space => ({
+const space = (position: number, id: string, name: string, color: Space["color"]): Space => ({
   id,
   name,
   color,
-  query: tag ? { tag } : {},
-  kind: tag ? "smart" : "regular",
+  query: {},
+  kind: "regular",
   position,
   createdAt: 0,
   updatedAt: 0,
 });
 
 export const seedSpaces: Space[] = [
-  space(1, "space-nature", "Out in nature", "green", "nature"),
-  space(2, "space-reading", "Read later", "blue", "reading"),
+  space(1, "space-nature", "Out in nature", "green"),
+  space(2, "space-reading", "Read later", "blue"),
   space(3, "space-favourites", "Little favourites", "pink"),
 ];
 
 export const seedMembership: Record<string, string[]> = {
+  "space-nature": ["photo-1020"],
+  "space-reading": ["note-books", "article-garden"],
   "space-favourites": ["photo-237", "note-tiny-things", "quote-surprise"],
 };
 

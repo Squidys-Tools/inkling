@@ -5,9 +5,9 @@
 - Capture must be faster than deciding where something belongs.
 - Search is the primary organizing system.
 - Every saved item should receive a visual treatment appropriate to its content.
-- AI classification is invisible implementation detail. Do not label tags as AI-generated.
-- Do not provide tag correction flows, confidence scores, or AI-management workflows. Any tag can be removed from an item, the same way whoever added it.
-- Manual tags and Spaces are available for intentional projects, not required maintenance.
+- AI classification is invisible implementation detail.
+- Do not provide confidence scores or AI-management workflows.
+- There are no tags. A word worth finding goes in an item's title or note, and Spaces are available for intentional projects, not required maintenance.
 - Local processing is explained during onboarding and settings, not repeatedly in the main interface.
 - User-authored notes and content must never be silently rewritten by AI.
 - When AI processing fails, search falls back to metadata and text.
@@ -51,11 +51,11 @@ The card kinds are the `ItemKind` values in `packages/ingestion/src/item-kind.ts
 
 Product, Recipe and Book cards are planned.
 
-Each card may show a title, source, preview, date, tags, summary, and relevant metadata. The exact fields depend on the type.
+Each card may show a title, source, preview, date, summary, and relevant metadata. The exact fields depend on the type.
 
 ## Search
 
-Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors and tags. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. Concepts and colors drawn from images and articles are planned to feed search and Smart Spaces too.
+Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. Concepts and colors drawn from images and articles are planned to feed search and Smart Spaces too.
 
 The item view's Similar section shows images that look like an image, or articles, notes and quotes close in meaning to a text item.
 
@@ -65,13 +65,13 @@ A Space is a collection in the sidebar. Users can create, rename, reorder, recol
 
 ### Smart Spaces
 
-A Smart Space saves the search that was in the field when Save as Space was chosen, and runs it each time it loads, matching items the way search does. Its stored query can also hold an item kind and a tag, which no control in the app sets yet. Removing an item from a Smart Space excludes it there; the item's right-click menu then offers to allow it back in.
+A Smart Space saves the search that was in the field when Save as Space was chosen, and runs it each time it loads, matching items the way search does. Its stored query can also hold an item kind, which no control in the app sets yet. Removing an item from a Smart Space excludes it there; the item's right-click menu then offers to allow it back in.
 
-A Smart Space with no item kind filter whose search text names only photo subjects, or with no filters at all whose name does ("Cats", "Photos of dogs and horses"), shows images of those subjects instead of everything. The subjects are cat, dog, bird, horse, car, bicycle, flower, tree, mountain and beach, in English, with their plurals and a few synonyms (kitten, puppy, bike, pony). Each analyzed image is labelled by the nearest of these, a screenshot, or about ninety other common subjects, so a lion or a screenshot of a chat about cats stays out; close look-alikes such as a truck for a car can still get in. An image the user tagged with a subject always counts. An image that is not analyzed yet, or every image while the search model cannot answer (not downloaded yet, or the worker busy), counts when its title, description or OCR text name a subject; the preview, which has no image model, always works this way. Any other name leaves an unfiltered Smart Space listing everything, and the saved query never changes.
+A Smart Space with no item kind filter whose search text names only photo subjects, or with no filters at all whose name does ("Cats", "Photos of dogs and horses"), shows images of those subjects instead of everything. The subjects are cat, dog, bird, horse, car, bicycle, flower, tree, mountain and beach, in English, with their plurals and a few synonyms (kitten, puppy, bike, pony). Each analyzed image is labelled by the nearest of these, a screenshot, or about ninety other common subjects, so a lion or a screenshot of a chat about cats stays out; close look-alikes such as a truck for a car can still get in. An image that is not analyzed yet, or every image while the search model cannot answer (not downloaded yet, or the worker busy), counts when its title, description or OCR text name a subject; the preview, which has no image model, always works this way. Any other name leaves an unfiltered Smart Space listing everything, and the saved query never changes.
 
 ### Regular Spaces
 
-Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button or a card's right-click menu. The item view lists the Regular Spaces an item is in beside its tags.
+Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button or a card's right-click menu. The item view lists the Regular Spaces an item is in.
 
 Archiving an item hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
 
@@ -80,7 +80,7 @@ Archiving an item hides it from a Regular Space without removing it, so restorin
 Opening a card grows it into the library frame, and the item view replaces the library until it closes. The library stays where it was underneath, so closing flies the item back into its card.
 
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
-- An inspector on the right holds the title, note, Spaces, tags, and details. Tags are added and removed there. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
+- An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
 - An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
 - The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
 
@@ -101,4 +101,4 @@ The first-run welcome, which Settings → General can show again, explains that:
 
 ## Explicit non-goals
 
-The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, manual AI tag administration, mobile applications, mandatory cloud accounts, or cloud-only processing.
+The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing.

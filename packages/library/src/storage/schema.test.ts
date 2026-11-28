@@ -149,6 +149,36 @@ test.each([9, 10])(
   },
 );
 
+test("a v11 library loses its tags, their search index words and tag filters", async () => {
+  const databasePath = join(temporaryRoot(), "v11.sqlite3");
+  const seed = await trackedLibrary(databasePath);
+  const tagged = await seed.createNote({ title: "Tagged", body: "keptword" });
+  const space = await seed.createSpace({ name: "Kept", query: { text: "keptword" } });
+  if (!tagged) throw new Error("note was not saved");
+  await closeLibrary(seed);
+  const old = trackDatabase(new DatabaseSync(databasePath));
+  // As v11 left it: tags in metadata and in the item's index row, and a tag filter on a Space.
+  old.exec(`
+    UPDATE items SET metadata = '{"tags":["oldtagword"],"text":"textword"}' WHERE id = '${tagged.id}';
+    UPDATE items_fts SET metadata = 'oldtagword textword'
+      WHERE rowid = (SELECT rowid FROM items WHERE id = '${tagged.id}');
+    INSERT INTO items (id, kind, title, metadata, created_at, updated_at)
+      VALUES ('broken', 'note', 'Broken', 'not json', 1, 1);
+    UPDATE spaces SET query = '{"text":"keptword","tag":"oldtagword"}' WHERE id = '${space.id}';
+    PRAGMA user_version = 11;
+  `);
+  closeDatabase(old);
+
+  const migrated = await trackedLibrary(databasePath);
+  expect((await migrated.getItem(tagged.id))?.metadata).toEqual({ text: "textword" });
+  expect((await migrated.getItem("broken"))?.title).toBe("Broken");
+  expect((await migrated.getSpace(space.id))?.query).toEqual({ text: "keptword" });
+  expect(ids(await migrated.searchItems("oldtagword"))).toEqual([]);
+  expect(ids(await migrated.searchItems("textword"))).toEqual([tagged.id]);
+  expect(ids(await migrated.listSpaceItems(space.id))).toEqual([tagged.id]);
+  migrated.db.exec("INSERT INTO items_fts(items_fts) VALUES('integrity-check')");
+});
+
 test("an upgraded library opens with a partial index that builds behind writes and survives a restart", async () => {
   const databasePath = join(temporaryRoot(), "v9.sqlite3");
   const seed = await trackedLibrary(databasePath);

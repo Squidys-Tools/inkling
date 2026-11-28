@@ -37,7 +37,7 @@ test("demo-seed search, Smart Space, Regular Space, CRUD, and semantic ranking m
   const withoutFts = await trackedLibrary(join(root, "library.sqlite3"), { useFts5: false });
   expect(ids(await withoutFts.searchItems("japan"))).toEqual(parity.queries.japan);
 
-  const smart = await library.createSpace({ name: "Japan", query: { tag: "japan" } });
+  const smart = await library.createSpace({ name: "Japan", query: { text: "japan" } });
   const regular = await library.createSpace({
     name: "Weekend",
     kind: "regular",
@@ -80,12 +80,6 @@ test("demo-seed search, Smart Space, Regular Space, CRUD, and semantic ranking m
     body: "## Evening\n\nWarm light.",
     bodyFormat: "md",
   });
-  const updated = await library.updateItem({ id: note.id, addTag: "#Reading" });
-  expect(updated?.metadata.tags).toEqual(["reading"]);
-  expect(ids(await library.searchItems("reading"))).toEqual([note.id]);
-  const untagged = await library.updateItem({ id: note.id, addTag: "fall", removeTag: "#READING" });
-  expect(untagged?.metadata.tags).toEqual(["fall"]);
-  expect(ids(await library.searchItems("reading"))).toEqual([]);
   await library.archiveItem(note.id);
   expect(ids(await library.listArchivedItems())).toContain(note.id);
   await library.archiveItem(note.id, false);

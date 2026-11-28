@@ -33,7 +33,6 @@ export type SeedItem = {
 const xPostItem = (
   slug: string,
   index: number,
-  tags: string[],
   post: Omit<XPost, "provider" | "postUrl">,
 ): SeedItem => {
   const postUrl = `https://x.com/${post.authorHandle}/status/${post.postId}`;
@@ -45,13 +44,12 @@ const xPostItem = (
     source: "X",
     sourceUrl: postUrl,
     index,
-    metadata: { tags: [...tags, "post"] },
     xPost: { provider: "x", postUrl, ...post },
   };
 };
 
 const xPosts: SeedItem[] = [
-  xPostItem("webb", 2, ["space", "astronomy", "photography"], {
+  xPostItem("webb", 2, {
     postId: "1546621144358391808",
     authorName: "NASA",
     authorHandle: "NASA",
@@ -91,7 +89,7 @@ const xPosts: SeedItem[] = [
     ],
     avatarPath: "seed-demo-x-avatar-nasa.jpg",
   }),
-  xPostItem("earthset", 6, ["space", "moon", "video"], {
+  xPostItem("earthset", 6, {
     postId: "2046009031613907029",
     authorName: "Reid Wiseman",
     authorHandle: "astro_reid",
@@ -128,7 +126,7 @@ const xPosts: SeedItem[] = [
     ],
     avatarPath: "seed-demo-x-avatar-astro_reid.jpg",
   }),
-  xPostItem("crew13", 8, ["space", "launch", "photography"], {
+  xPostItem("crew13", 8, {
     postId: "2105698284354367897",
     authorName: "NASA",
     authorHandle: "NASA",
@@ -187,7 +185,7 @@ const xPosts: SeedItem[] = [
     ],
     avatarPath: "seed-demo-x-avatar-nasa.jpg",
   }),
-  xPostItem("landing", 10, ["space", "mars", "video"], {
+  xPostItem("landing", 10, {
     postId: "1363929492138254340",
     authorName: "ARCHIVED - NASA's Perseverance Mars Rover",
     authorHandle: "NASAPersevere",
@@ -215,7 +213,7 @@ const xPosts: SeedItem[] = [
     ],
     avatarPath: "seed-demo-x-avatar-nasapersevere.jpg",
   }),
-  xPostItem("first-tweet", 12, ["space", "twitter", "history"], {
+  xPostItem("first-tweet", 12, {
     postId: "1789764999231001051",
     authorName: "NASA",
     authorHandle: "NASA",
@@ -238,7 +236,7 @@ const xPosts: SeedItem[] = [
     },
     avatarPath: "seed-demo-x-avatar-nasa.jpg",
   }),
-  xPostItem("smoke", 14, ["earth", "wildfire"], {
+  xPostItem("smoke", 14, {
     postId: "2077831134700835243",
     authorName: "NASA Earth",
     authorHandle: "NASAEarth",
@@ -274,7 +272,7 @@ const xPosts: SeedItem[] = [
     },
     avatarPath: "seed-demo-x-avatar-nasaearth.jpg",
   }),
-  xPostItem("edit-poll", 16, ["twitter", "poll"], {
+  xPostItem("edit-poll", 16, {
     postId: "1511143607385874434",
     authorName: "Elon Musk",
     authorHandle: "elonmusk",
@@ -299,7 +297,7 @@ const xPosts: SeedItem[] = [
     },
     avatarPath: "seed-demo-x-avatar-elonmusk.jpg",
   }),
-  xPostItem("jezero", 18, ["space", "mars"], {
+  xPostItem("jezero", 18, {
     postId: "1362508307529785346",
     authorName: "ARCHIVED - NASA's Perseverance Mars Rover",
     authorHandle: "NASAPersevere",
@@ -330,7 +328,7 @@ const xPosts: SeedItem[] = [
     },
     avatarPath: "seed-demo-x-avatar-nasapersevere.jpg",
   }),
-  xPostItem("hello-mars", 20, ["space", "mars", "photography"], {
+  xPostItem("hello-mars", 20, {
     postId: "1362507436611956736",
     authorName: "ARCHIVED - NASA's Perseverance Mars Rover",
     authorHandle: "NASAPersevere",
@@ -357,7 +355,7 @@ const xPosts: SeedItem[] = [
     ],
     avatarPath: "seed-demo-x-avatar-nasapersevere.jpg",
   }),
-  xPostItem("voyager", 1, ["space", "earth"], {
+  xPostItem("voyager", 1, {
     postId: "1950540964898189409",
     authorName: "NASA JPL",
     authorHandle: "NASAJPL",
@@ -390,7 +388,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-6248AFB9-CEA1-45EE-944A-06CD88501EF8.jpg",
     index: 0,
     metadata: {
-      tags: ["photography", "alps", "landscape", "night"],
       mediaWidth: 4000,
       mediaHeight: 6000,
     },
@@ -403,7 +400,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-IMG_4631.jpg",
     index: 1,
-    metadata: { tags: ["comics", "wallpaper"], mediaWidth: 1080, mediaHeight: 1346 },
+    metadata: { mediaWidth: 1080, mediaHeight: 1346 },
   },
   {
     id: "me-lanterns",
@@ -413,7 +410,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-6270CBFE-632E-481D-BBE4-D1654635C2E8.jpg",
     index: 2,
-    metadata: { tags: ["photography", "japan", "night"], mediaWidth: 6000, mediaHeight: 4000 },
+    metadata: { mediaWidth: 6000, mediaHeight: 4000 },
   },
   {
     id: "me-blossoms",
@@ -423,7 +420,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-6E4DB3C2-1738-4956-B1EA-F7B118DA49FD.jpg",
     index: 3,
-    metadata: { tags: ["photography", "spring"], mediaWidth: 4000, mediaHeight: 6000 },
+    metadata: { mediaWidth: 4000, mediaHeight: 6000 },
   },
   {
     id: "me-clip",
@@ -437,7 +434,6 @@ export const seedItems: SeedItem[] = [
     file: "saved-clip.mp4",
     index: 4,
     metadata: {
-      tags: ["video", "earth", "space"],
       mediaWidth: 1280,
       mediaHeight: 720,
       durationSeconds: 10,
@@ -453,7 +449,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-BE4813D8-0629-4E79-8DB4-E32B76874B84.jpg",
     index: 5,
     metadata: {
-      tags: ["photography", "japan", "landscape"],
       mediaWidth: 3837,
       mediaHeight: 5756,
     },
@@ -466,7 +461,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-IMG_3865.jpg",
     index: 6,
-    metadata: { tags: ["anime", "illustration"], mediaWidth: 1080, mediaHeight: 1920 },
+    metadata: { mediaWidth: 1080, mediaHeight: 1920 },
   },
   {
     id: "me-shoreline",
@@ -477,7 +472,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-D7CF964F-BD6F-427D-BABC-DAF4A39FAAB8.jpg",
     index: 7,
     metadata: {
-      tags: ["photography", "ocean", "aerial"],
       mediaWidth: 2334,
       mediaHeight: 2917,
     },
@@ -491,7 +485,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-IMG_4633.jpg",
     index: 8,
     metadata: {
-      tags: ["movies", "poster", "reference"],
       mediaWidth: 640,
       mediaHeight: 960,
     },
@@ -505,7 +498,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-F5D0F587-A884-4510-BCE5-4D0E04308D62.jpg",
     index: 9,
     metadata: {
-      tags: ["photography", "landscape"],
       mediaWidth: 4000,
       mediaHeight: 6000,
     },
@@ -519,7 +511,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-IMG_4634.jpg",
     index: 10,
     metadata: {
-      tags: ["movies", "poster", "reference"],
       mediaWidth: 1080,
       mediaHeight: 1920,
     },
@@ -533,7 +524,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-9BCD88C1-AFC4-483B-9A33-7C6F292BFBB2.jpg",
     index: 11,
     metadata: {
-      tags: ["photography", "spring"],
       mediaWidth: 2832,
       mediaHeight: 4248,
     },
@@ -546,7 +536,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-IMG_3921.jpg",
     index: 12,
-    metadata: { tags: ["anime", "illustration"], mediaWidth: 1200, mediaHeight: 1991 },
+    metadata: { mediaWidth: 1200, mediaHeight: 1991 },
   },
   {
     id: "me-building",
@@ -557,7 +547,6 @@ export const seedItems: SeedItem[] = [
     file: "compressO-A247AFD7-6871-4B6B-98B7-CDD69736409F.jpg",
     index: 13,
     metadata: {
-      tags: ["photography", "architecture", "city"],
       mediaWidth: 3930,
       mediaHeight: 5895,
     },
@@ -570,7 +559,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-IMG_4632.jpg",
     index: 14,
-    metadata: { tags: ["movies", "wallpaper"], mediaWidth: 623, mediaHeight: 1350 },
+    metadata: { mediaWidth: 623, mediaHeight: 1350 },
   },
   {
     id: "me-valley",
@@ -580,7 +569,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_2618.jpg",
     index: 15,
-    metadata: { tags: ["photography", "landscape"], mediaWidth: 1080, mediaHeight: 1920 },
+    metadata: { mediaWidth: 1080, mediaHeight: 1920 },
   },
   {
     id: "me-fort",
@@ -590,7 +579,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-BD0448C2-54B5-4791-B6EF-05629CA6C40C.jpg",
     index: 16,
-    metadata: { tags: ["photography", "travel"], mediaWidth: 1967, mediaHeight: 2934 },
+    metadata: { mediaWidth: 1967, mediaHeight: 2934 },
   },
   {
     id: "me-mockups",
@@ -600,7 +589,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_4637.jpg",
     index: 17,
-    metadata: { tags: ["ui", "reference", "design"], mediaWidth: 2000, mediaHeight: 2000 },
+    metadata: { mediaWidth: 2000, mediaHeight: 2000 },
   },
   {
     id: "me-cliffs",
@@ -610,7 +599,7 @@ export const seedItems: SeedItem[] = [
     source: "Downloads",
     file: "compressO-D2BD78FD-1D0F-4124-BAF0-C65065F12791.jpg",
     index: 18,
-    metadata: { tags: ["photography", "ocean", "travel"], mediaWidth: 4000, mediaHeight: 6000 },
+    metadata: { mediaWidth: 4000, mediaHeight: 6000 },
   },
   {
     id: "me-shark",
@@ -620,7 +609,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_4635.jpg",
     index: 19,
-    metadata: { tags: ["photography", "ocean", "wildlife"], mediaWidth: 736, mediaHeight: 1308 },
+    metadata: { mediaWidth: 736, mediaHeight: 1308 },
   },
   {
     id: "me-silk",
@@ -630,7 +619,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_4630.jpg",
     index: 20,
-    metadata: { tags: ["abstract", "wallpaper"], mediaWidth: 650, mediaHeight: 1156 },
+    metadata: { mediaWidth: 650, mediaHeight: 1156 },
   },
   {
     id: "me-film-still",
@@ -640,7 +629,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_4636.jpg",
     index: 21,
-    metadata: { tags: ["movies", "reference"], mediaWidth: 736, mediaHeight: 485 },
+    metadata: { mediaWidth: 736, mediaHeight: 485 },
   },
   {
     id: "me-icons",
@@ -650,7 +639,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_4638.jpg",
     index: 22,
-    metadata: { tags: ["ui", "reference", "design"], mediaWidth: 1200, mediaHeight: 672 },
+    metadata: { mediaWidth: 1200, mediaHeight: 672 },
   },
   {
     id: "me-f1",
@@ -660,7 +649,7 @@ export const seedItems: SeedItem[] = [
     source: "Camera roll",
     file: "compressO-IMG_4640.jpg",
     index: 23,
-    metadata: { tags: ["racing", "reference", "design"], mediaWidth: 1080, mediaHeight: 1350 },
+    metadata: { mediaWidth: 1080, mediaHeight: 1350 },
   },
   {
     id: "5",
@@ -672,7 +661,6 @@ export const seedItems: SeedItem[] = [
     archivedCopy: true,
     index: 3,
     metadata: {
-      tags: ["twitter", "history", "post"],
       social: {
         provider: "x",
         postUrl: "https://x.com/jack/status/20",
@@ -694,7 +682,7 @@ export const seedItems: SeedItem[] = [
     sourceUrl: "https://arxiv.org/abs/1706.03762",
     archivedCopy: true,
     index: 9,
-    metadata: { tags: ["research", "ml"], pdfPageCount: 15 },
+    metadata: { pdfPageCount: 15 },
   },
   {
     id: "12",
@@ -704,7 +692,6 @@ export const seedItems: SeedItem[] = [
       "Pilgrim at Tinker Creek, The Design of Everyday Things, Seeing Like a State. Start with the Dillard.",
     archivedCopy: true,
     index: 1,
-    metadata: { tags: ["books", "life"] },
   },
   {
     id: "13",
@@ -714,7 +701,6 @@ export const seedItems: SeedItem[] = [
     source: "On the Shortness of Life",
     sourceUrl: "https://en.wikisource.org/wiki/Of_The_Shortness_of_Life/Chapter_1",
     index: 5,
-    metadata: { tags: ["writing", "time"] },
   },
   {
     id: "preview-article",
@@ -725,7 +711,7 @@ export const seedItems: SeedItem[] = [
     sourceUrl: "https://paulgraham.com/hundred.html",
     hasArticleContent: true,
     index: 2,
-    metadata: { tags: ["essay", "programming"], readingMinutes: 14 },
+    metadata: { readingMinutes: 14 },
   },
   {
     id: "preview-article-image",
@@ -737,7 +723,7 @@ export const seedItems: SeedItem[] = [
     thumbnailFile: "compressO-BD0448C2-54B5-4791-B6EF-05629CA6C40C.jpg",
     hasArticleContent: true,
     index: 7,
-    metadata: { tags: ["essay", "travel"], readingMinutes: 6 },
+    metadata: { readingMinutes: 6 },
   },
   {
     id: "preview-file",
@@ -745,7 +731,7 @@ export const seedItems: SeedItem[] = [
     title: "household-budget-2026.xlsx",
     source: "Downloads",
     index: 11,
-    metadata: { tags: ["finance"], fileSizeBytes: 48_213 },
+    metadata: { fileSizeBytes: 48_213 },
   },
   {
     id: "preview-video-link",
@@ -755,7 +741,7 @@ export const seedItems: SeedItem[] = [
     source: "youtube.com",
     sourceUrl: "https://www.youtube.com/watch?v=PUv66718DII",
     index: 13,
-    metadata: { tags: ["talk", "design"], mediaWidth: 480, mediaHeight: 360 },
+    metadata: { mediaWidth: 480, mediaHeight: 360 },
   },
 ];
 
@@ -781,8 +767,8 @@ export const seedSpaces: Space[] = [
     id: "seed-design-references",
     name: "Design references",
     color: "orange",
-    query: { tag: "reference" },
-    kind: "smart",
+    query: {},
+    kind: "regular",
     position: 1,
     createdAt: 0,
     updatedAt: 0,
@@ -791,8 +777,8 @@ export const seedSpaces: Space[] = [
     id: "seed-read-later",
     name: "Read later",
     color: "green",
-    query: { tag: "essay" },
-    kind: "smart",
+    query: {},
+    kind: "regular",
     position: 2,
     createdAt: 0,
     updatedAt: 0,
@@ -810,6 +796,15 @@ export const seedSpaces: Space[] = [
 ];
 
 export const seedMembership: Record<string, string[]> = {
+  "seed-design-references": [
+    "me-optimus",
+    "me-batman",
+    "me-mockups",
+    "me-film-still",
+    "me-icons",
+    "me-f1",
+  ],
+  "seed-read-later": ["preview-article", "preview-article-image"],
   "seed-weekend-reading": ["5", "13"],
 };
 

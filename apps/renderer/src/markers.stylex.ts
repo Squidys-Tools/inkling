@@ -5,7 +5,6 @@ import * as stylex from "@stylexjs/stylex";
 // the sidebar's hover area cannot react to the wrong one.
 export const cardMarker = stylex.defineMarker();
 export const spaceRowMarker = stylex.defineMarker();
-export const tagMarker = stylex.defineMarker();
 export const scrollAreaMarker = stylex.defineMarker();
 export const scrollTrackMarker = stylex.defineMarker();
 export const posterMarker = stylex.defineMarker();

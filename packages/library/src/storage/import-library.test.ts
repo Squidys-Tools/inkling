@@ -26,7 +26,7 @@ test("export snapshots and hashes assets; restore rejects tampering and imports 
     .prepare("UPDATE items SET local_asset_path = ?, metadata = ? WHERE id = ?")
     .run(
       "assets/items/me-fuji-night/reference.txt",
-      JSON.stringify({ tags: ["japan"], byteLength: 11 }),
+      JSON.stringify({ byteLength: 11 }),
       "me-fuji-night",
     );
   const destination = join(root, "exports");
@@ -105,7 +105,6 @@ test("restore preserves Space kinds, ordering, and Regular Space membership", as
   const item = await library.createNote({
     title: "Japan reading list",
     body: "Find quiet places to stay.",
-    metadata: { tags: ["japan"] },
   });
   const regular = await library.createSpace({
     name: "Read later",
@@ -114,7 +113,7 @@ test("restore preserves Space kinds, ordering, and Regular Space membership", as
   });
   if (!item || !regular) throw new Error("fixtures were not created");
   await library.addSpaceItem(regular.id, item.id);
-  const smart = await library.createSpace({ name: "Japan", query: { tag: "japan" } });
+  const smart = await library.createSpace({ name: "Japan", query: { text: "japan" } });
   await library.removeSpaceItem(smart.id, item.id);
   const destination = join(root, "exports");
   mkdirSync(destination);
@@ -139,7 +138,7 @@ test("restore preserves Space kinds, ordering, and Regular Space membership", as
 
 test("restore rejects unsupported Smart Space query fields", async () => {
   const { root, library } = await temporaryLibrary();
-  await library.createSpace({ name: "Japan", query: { tag: "japan" } });
+  await library.createSpace({ name: "Japan", query: { text: "japan" } });
   const destination = join(root, "exports");
   mkdirSync(destination);
   const report = await library.exportLibrary(destination, 0);
@@ -156,19 +155,23 @@ test("restore rejects unsupported Smart Space query fields", async () => {
   expect(await restored.listSpaces()).toEqual([]);
 });
 
-test("restore keeps stored pins and accepts an older pin filter", async () => {
+test("restore keeps stored pins and drops an older export's pin filter and tags", async () => {
   const { root, library } = await temporaryLibrary();
   const item = await library.createNote({ title: "Pinned before pins went away", body: "Kept." });
   library.db.prepare("UPDATE items SET favorite = 1 WHERE id = ?").run(item.id);
-  await library.createSpace({ name: "Pinned", query: { tag: "japan" } });
+  await library.createSpace({ name: "Pinned", query: { text: "japan" } });
   const destination = join(root, "exports");
   mkdirSync(destination);
   const report = await library.exportLibrary(destination, 0);
   const exportedDatabase = trackDatabase(
     new DatabaseSync(join(report.directory, "library.sqlite3")),
   );
-  exportedDatabase.prepare("UPDATE spaces SET query = ?").run('{"favorite":true}');
+  exportedDatabase.exec(`UPDATE spaces SET query = '{"favorite":true,"tag":"japan"}';
+    UPDATE items SET metadata = '{"tags":["japan"]}'; PRAGMA user_version = 11;`);
   closeDatabase(exportedDatabase);
+  const manifestPath = join(report.directory, "manifest.json");
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  writeFileSync(manifestPath, JSON.stringify({ ...manifest, schemaVersion: 11 }));
 
   const restored = await trackedLibrary(join(root, "restored", "library.sqlite3"));
   await restored.importLibrary(report.directory);
@@ -176,8 +179,11 @@ test("restore keeps stored pins and accepts an older pin filter", async () => {
   expect((await restored.listSpaces()).map((space) => [space.name, space.query])).toEqual([
     ["Pinned", {}],
   ]);
-  expect(restored.db.prepare("SELECT favorite FROM items WHERE id = ?").get(item.id)).toEqual({
+  expect(
+    restored.db.prepare("SELECT favorite, metadata FROM items WHERE id = ?").get(item.id),
+  ).toEqual({
     favorite: 1,
+    metadata: "{}",
   });
 });
 

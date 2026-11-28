@@ -69,7 +69,6 @@ export const validateSmartQuery = Effect.fnUntraced(function* (query: unknown = 
   return {
     text: yield* clean(query.text, "text", 512),
     kind: yield* clean(query.kind, "kind", 32),
-    tag: yield* clean(query.tag, "tag", 64),
   };
 });
 
@@ -210,20 +209,6 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     return yield* listSpaces();
   });
 
-  // SQLite's lower() folds ASCII only, so tags compare in JavaScript and the
-  // matching ids go back in as one JSON value.
-  const taggedItemIds = (tag: string) =>
-    sql<{ id: string; tag: string }>`SELECT i.id, t.value AS tag
-      FROM items i, json_each(i.metadata, '$.tags') t
-      WHERE i.archived = 0 AND t.type = 'text'`.pipe(
-      Effect.map((rows) => {
-        const wanted = tag.toLowerCase();
-        return JSON.stringify([
-          ...new Set(rows.filter((row) => row.tag.toLowerCase() === wanted).map((row) => row.id)),
-        ]);
-      }),
-    );
-
   const memberPage = Effect.fnUntraced(function* (
     id: string,
     cursor: string | null,
@@ -252,12 +237,11 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
   });
 
   // Photos labelled one of the subjects by their vision vector, best first, then
-  // photos the user tagged with one, and photos with no vector to judge (not analyzed
-  // yet, or no model to label with) whose title, description or OCR name one.
+  // photos with no vector to judge (not analyzed yet, or no model to label with)
+  // whose title, description or OCR name one.
   const subjectMatches = Effect.fnUntraced(function* (
     spaceId: string,
     subjects: string[],
-    tag: string | null,
     cap: number,
     prompts: SubjectVectors | null,
   ) {
@@ -274,7 +258,6 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
         ON e.item_id = i.id AND e.kind = 'image' AND e.model = ${IMAGE_MODEL}
       WHERE i.archived = 0 AND i.kind = 'image'
       AND NOT EXISTS (SELECT 1 FROM space_exclusions x WHERE x.space_id = ${spaceId} AND x.item_id = i.id)
-      ${tag ? sql`AND i.id IN (SELECT value FROM json_each(${yield* taggedItemIds(tag)}))` : sql.literal("")}
       ORDER BY i.updated_at DESC, i.created_at DESC`;
     const wanted = new Set(subjects);
     const byPixels: { row: ItemRow; score: number }[] = [];
@@ -289,12 +272,13 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
         byPixels.push({ row, score: best.score });
         continue;
       }
-      // The user's own tags always count. Title, description and OCR count only when
-      // the pixels cannot be judged: a screenshot named cat.png is not a cat photo.
-      const tags = parseJson<{ tags?: unknown } | null>(row.metadata, {})?.tags;
-      const words = [Array.isArray(tags) ? tags.join(" ") : ""];
-      if (!best) words.push(row.title ?? "", row.description ?? "", row.ocr_text);
-      if (mentionsSubject(words.join(" "), subjects)) byText.push(row);
+      // Title, description and OCR count only when the pixels cannot be judged:
+      // a screenshot named cat.png is not a cat photo.
+      if (
+        !best &&
+        mentionsSubject([row.title ?? "", row.description ?? "", row.ocr_text].join(" "), subjects)
+      )
+        byText.push(row);
     }
     byPixels.sort((left, right) => right.score - left.score);
     const matches = [...byPixels.map(({ row }) => row), ...byText];
@@ -309,8 +293,7 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
   ) {
     const query = space.query;
     const subjects = smartSpaceSubjects(space);
-    if (subjects)
-      return yield* subjectMatches(space.id, subjects, nonEmpty(query.tag), cap, subjectVectors);
+    if (subjects) return yield* subjectMatches(space.id, subjects, cap, subjectVectors);
     const text = nonEmpty(query.text);
     const clauses: Fragment[] = [
       sql`i.archived = 0`,
@@ -337,8 +320,6 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     } else if (text) {
       clauses.push(search.likeClause(sqlLikePattern(text), "i."));
     }
-    const tag = nonEmpty(query.tag);
-    if (tag) clauses.push(sql`i.id IN (SELECT value FROM json_each(${yield* taggedItemIds(tag)}))`);
     const kind = nonEmpty(query.kind);
     if (kind) {
       clauses.push(

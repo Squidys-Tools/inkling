@@ -56,7 +56,7 @@ export function visualSubjectQuery(text: string) {
 type SpaceShape = {
   kind: string;
   name: string;
-  query: { text?: string | null; kind?: string | null; tag?: string | null };
+  query: { text?: string | null; kind?: string | null };
 };
 
 /** The photo subjects a Smart Space collects, or null when it is an ordinary search.
@@ -66,10 +66,10 @@ type SpaceShape = {
 export function smartSpaceSubjects(space: SpaceShape) {
   const text = space.query.text?.trim();
   if (space.kind !== "smart" || space.query.kind?.trim()) return null;
-  return visualSubjectQuery(text || (space.query.tag?.trim() ? "" : space.name));
+  return visualSubjectQuery(text || space.name);
 }
 
-/** Whether text, such as an image's title, OCR and tags, names one of the subjects
+/** Whether text, such as an image's title and OCR, names one of the subjects
  *  as a whole word: the match for photos with no vision vector to judge them by. */
 export function mentionsSubject(text: string, subjects: readonly string[]) {
   return words(text).some((word) => subjects.includes(alias.get(word) ?? ""));

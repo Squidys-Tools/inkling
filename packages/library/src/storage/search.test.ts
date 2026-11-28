@@ -272,8 +272,6 @@ test("search matches saved words in metadata, never its keys, markup or bookkeep
     for (const word of [
       "readablebody",
       "olderextraction",
-      "tagone",
-      "tagtwo",
       "authorname",
       "1987-06-05",
       "attributedperson",
@@ -299,6 +297,7 @@ test("search matches saved words in metadata, never its keys, markup or bookkeep
       "pendingUrlCapture",
       "pendingtitle",
       "extractedText",
+      "tagone",
     ]) {
       expect(ids(await library.searchItems(word))).toEqual([]);
     }
@@ -312,8 +311,8 @@ test("search matches saved words in metadata, never its keys, markup or bookkeep
     };
     // Palette and size writes follow every image capture and change no searchable word.
     expect(write(JSON.stringify({ ...metadata, palette: ["#123456"] }))).toBe(1);
-    expect(write(JSON.stringify({ ...metadata, tags: ["tagthree"] }))).toBeGreaterThan(1);
-    expect(ids(await library.searchItems("tagthree"))).toEqual(["full"]);
-    expect(ids(await library.searchItems("tagone"))).toEqual([]);
+    expect(write(JSON.stringify({ ...metadata, author: "authorthree" }))).toBeGreaterThan(1);
+    expect(ids(await library.searchItems("authorthree"))).toEqual(["full"]);
+    expect(ids(await library.searchItems("authorname"))).toEqual([]);
   }
 });

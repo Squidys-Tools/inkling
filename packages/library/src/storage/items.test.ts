@@ -46,7 +46,6 @@ test("list rows keep card fields while full content stays available by item id",
     imageDimensions: [],
     safeEmbeds: [],
   });
-  await library.updateItem({ id: article.id, addTag: "reading" });
   const note = await library.createNote({
     title: "A saved note",
     body: "Private **note** on snake_case &amp; body.",
@@ -66,7 +65,7 @@ test("list rows keep card fields while full content stays available by item id",
     title: "A saved article",
     description: "A short card summary.",
     hasArticleContent: true,
-    metadata: { tags: ["reading"], imageUrls: [], imageDimensions: [] },
+    metadata: { imageUrls: [], imageDimensions: [] },
   });
   expect(articleCard).not.toHaveProperty("body");
   expect(articleCard).not.toHaveProperty("bodyFormat");
@@ -80,7 +79,7 @@ test("list rows keep card fields while full content stays available by item id",
   expect(noteCard).not.toHaveProperty("body");
   expect(noteCard?.description).toBe("Private note on snake_case & body.");
   const textSearch = await library.searchItems("indextextneedle");
-  const smartSpace = await library.createSpace({ name: "Reading", query: { tag: "reading" } });
+  const smartSpace = await library.createSpace({ name: "Reading", query: { kind: "article" } });
   const regularSpace = await library.createSpace({ name: "Saved", kind: "regular" });
   if (!smartSpace || !regularSpace) throw new Error("Spaces were not created");
   await library.addSpaceItem(regularSpace.id, article.id);
@@ -222,30 +221,4 @@ test("deleting the archive deletes only archived items, and their Space membersh
   expect(count(library, "items")).toBe(1);
   expect(ids(await library.listSpaceItems(filed.id))).toEqual([kept.id]);
   expect(await library.deleteArchived()).toEqual([]);
-});
-
-test("tag counts ignore case and archived items, and keep the most used spelling", async () => {
-  const { library } = await temporaryLibrary();
-  const notes = await Promise.all(
-    ["one", "two", "three", "four"].map((body) => library.createNote({ body })),
-  );
-  const tag = (index: number, addTag: string) =>
-    library.updateItem({ id: notes[index].id, addTag });
-  await tag(0, "Bench");
-  await tag(1, "bench");
-  await tag(2, "bench");
-  await tag(2, "diy");
-  await tag(3, "diy");
-  await tag(3, "archived-only");
-  await library.archiveItem(notes[3].id);
-  library.db
-    .prepare(
-      "INSERT INTO items (id,kind,title,metadata,created_at,updated_at) VALUES ('bad','note','x','not json',1,1)",
-    )
-    .run();
-
-  expect(await library.tagCounts()).toEqual([
-    { tag: "bench", count: 3 },
-    { tag: "diy", count: 1 },
-  ]);
 });

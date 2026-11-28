@@ -47,7 +47,6 @@ export const confirmDiscard = () =>
 export function NoteEditor({
   title,
   meta = [],
-  tags = [],
   initialMarkdown,
   placeholder,
   saveLabel,
@@ -59,7 +58,6 @@ export function NoteEditor({
   /** null for a note not saved yet. */
   title: string | null;
   meta?: readonly string[];
-  tags?: readonly string[];
   initialMarkdown: string;
   placeholder: string;
   saveLabel: string;
@@ -226,20 +224,12 @@ export function NoteEditor({
           <h1 {...stylex.props(styles.title, title === null && styles.titleNew)}>
             {title ?? "New note"}
           </h1>
-          {(metaLine.length > 0 || tags.length > 0) && (
+          {metaLine.length > 0 && (
             <p {...stylex.props(styles.meta)}>
               {metaLine.map((part, index) => (
                 <span key={part} {...stylex.props(styles.metaPart)}>
                   {index > 0 && <span aria-hidden="true" {...stylex.props(styles.dot)} />}
                   {part}
-                </span>
-              ))}
-              {tags.map((tag) => (
-                <span key={tag} {...stylex.props(styles.tag)}>
-                  <span aria-hidden="true" {...stylex.props(styles.hash)}>
-                    #
-                  </span>
-                  {tag}
                 </span>
               ))}
             </p>
@@ -402,19 +392,6 @@ const styles = stylex.create({
     borderRadius: radius.round,
     backgroundColor: color.faint,
   },
-  tag: {
-    paddingBlock: "2px",
-    paddingInline: "9px",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    borderRadius: radius.round,
-    backgroundColor: color.raised,
-    fontSize: "12px",
-    fontWeight: 500,
-    color: color.inkSoft,
-  },
-  hash: { color: color.faint },
   surface: { position: "relative", marginTop: "30px" },
   placeholder: {
     position: "absolute",

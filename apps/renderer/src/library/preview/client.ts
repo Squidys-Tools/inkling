@@ -9,7 +9,6 @@ import type {
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
-import { countTags } from "@inkling/ingestion/tag-counts";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
 import {
@@ -32,29 +31,25 @@ const unavailable = (what: string) => Promise.reject(new Error(`${what} needs th
 
 function matchesSmart(card: LibraryCard, space: Space) {
   const { query } = space;
-  const tags = Array.isArray(card.metadata.tags) ? card.metadata.tags.map(String) : [];
-  if (query.tag && !tags.some((tag) => tag.toLowerCase() === query.tag?.toLowerCase()))
-    return false;
   // The preview has no vision vectors, so a photo-subject Space ("Cats") matches
   // images by their words, as the full app does for images it has not analyzed.
   const subjects = smartSpaceSubjects(space);
   if (subjects)
     return (
       card.kind === "image" &&
-      mentionsSubject([card.title, card.description, card.ocrText, ...tags].join(" "), subjects)
+      mentionsSubject([card.title, card.description, card.ocrText].join(" "), subjects)
     );
   if (query.kind && displayKind(card.kind) !== displayKind(query.kind)) return false;
   return !query.text || haystack(card).includes(query.text.toLowerCase());
 }
 
 function haystack(card: LibraryCard, body = "") {
-  const tags = Array.isArray(card.metadata.tags) ? card.metadata.tags.join(" ") : "";
-  return [card.title, card.description, card.sourceLabel, card.sourceUrl, tags, card.ocrText, body]
+  return [card.title, card.description, card.sourceLabel, card.sourceUrl, card.ocrText, body]
     .join(" ")
     .toLowerCase();
 }
 
-// Plain text, as in the full app: every word must appear, and `kind:` or `tag:` are words too.
+// Plain text, as in the full app: every word must appear, and `kind:` is a word too.
 function matchesSearch({ card, body }: Entry, query: string) {
   const text = haystack(card, body);
   return query
@@ -221,14 +216,6 @@ export function createPreviewClient(): LibraryClient {
         return count ? [{ kind, count }] : [];
       }).sort((a, b) => b.count - a.count);
     },
-    tagCounts: async () =>
-      countTags(
-        ordered(false).flatMap(({ card }) =>
-          (Array.isArray(card.metadata.tags) ? card.metadata.tags : []).flatMap((tag) =>
-            typeof tag === "string" ? [{ id: card.id, tag }] : [],
-          ),
-        ),
-      ),
     cards: async ({ scope, cursor, limit }) => page(scope, cursor, limit),
     cardsById: async ({ ids }) =>
       ids.flatMap((id) => {
@@ -319,33 +306,15 @@ export function createPreviewClient(): LibraryClient {
         ),
       );
     },
-    updateItem: async ({
-      id,
-      title,
-      description,
-      body,
-      sourceUrl,
-      metadataPatch,
-      addTag,
-      removeTag,
-    }) => {
+    updateItem: async ({ id, title, description, body, sourceUrl, metadataPatch }) => {
       const found = entry(id);
-      const stored = Array.isArray(found.card.metadata.tags)
-        ? found.card.metadata.tags.map(String)
-        : [];
-      const kept = stored.filter((tag) => tag.toLowerCase() !== removeTag?.toLowerCase());
-      const tags = addTag ? [...new Set([...kept, addTag])] : kept;
       const card: LibraryCard = {
         ...found.card,
         title: title ?? found.card.title,
         description:
           description ?? (body == null ? found.card.description : markdownToPlainText(body)),
         sourceUrl: sourceUrl ?? found.card.sourceUrl,
-        metadata: {
-          ...found.card.metadata,
-          ...metadataPatch,
-          ...(addTag || removeTag ? { tags } : {}),
-        },
+        metadata: { ...found.card.metadata, ...metadataPatch },
       };
       return write(card, body ?? found.body).card;
     },

@@ -1,7 +1,7 @@
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 
-// A new capture queues its jobs together; a tag edit or a re-index much later does not.
+// A new capture queues its jobs together; a title edit or a re-index much later does not.
 const firstCaptureWindow = 10 * 60 * 1000;
 
 export type LoadingPhase = "captured" | "processing" | "failed";

@@ -25,7 +25,6 @@ test("only a subject name or subject text makes a Smart Space a photo collection
   expect(smartSpaceSubjects({ ...space, name: "Inbox", query: { text: "dogs" } })).toEqual(["dog"]);
   expect(smartSpaceSubjects({ ...space, query: { text: "  " } })).toEqual(["cat"]);
   expect(smartSpaceSubjects({ ...space, query: { text: "tabby notes" } })).toBeNull();
-  expect(smartSpaceSubjects({ ...space, query: { tag: "pets" } })).toBeNull();
   expect(smartSpaceSubjects({ ...space, query: { kind: "note" } })).toBeNull();
   expect(smartSpaceSubjects({ ...space, kind: "regular" })).toBeNull();
 });
