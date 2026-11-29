@@ -70,6 +70,15 @@ test("the image palette job waits for the thumbnail job, then persists five domi
   const palette = (await library.getItem(image.id))?.palette;
   expect(palette).toHaveLength(5);
   expect(palette?.every((color) => /^#[0-9a-f]{6}$/i.test(color))).toBe(true);
+  const colors = library.db
+    .prepare("SELECT family, coverage FROM item_colors WHERE item_id = ?")
+    .all(image.id) as { family: string; coverage: number }[];
+  expect(colors.length).toBeGreaterThan(0);
+  expect(colors.reduce((sum, row) => sum + row.coverage, 0)).toBeCloseTo(1, 1);
+
+  await library.archiveItem(image.id);
+  await library.deleteItem(image.id);
+  expect(library.db.prepare("SELECT 1 FROM item_colors").all()).toEqual([]);
 });
 
 test("a failed thumbnail keeps the item and the OCR and embedding work, with nothing to retry on screen", async () => {

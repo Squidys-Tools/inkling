@@ -6,6 +6,8 @@ import {
   withXPostMediaPaths,
   X_MEDIA_SLOT,
 } from "@inkling/ingestion/x-post-media";
+import { COLOR_FAMILIES } from "@inkling/ingestion/colors";
+import type { ImageColors } from "@inkling/contracts/jobs";
 import { Effect, Predicate } from "effect";
 import { isInside } from "../paths.ts";
 import type { StorageContext, Thumbnail } from "./context.ts";
@@ -52,7 +54,8 @@ const videoPosterCandidateSql = missingThumbnailCandidateSql("video");
 const imagePaletteCandidateSql = `SELECT rowid, id FROM items
   WHERE kind = 'image' AND thumbnail_path IS NOT NULL AND rowid > ?
   AND NOT EXISTS (SELECT 1 FROM jobs WHERE item_id = items.id AND kind = ? AND status = 'failed')
-  AND json_type(metadata, '$.palette') IS NULL
+  AND (json_type(metadata, '$.palette') IS NULL
+    OR NOT EXISTS (SELECT 1 FROM item_colors WHERE item_id = items.id))
   ORDER BY rowid LIMIT 1`;
 
 export function makeEnrichment(ctx: StorageContext) {
@@ -224,19 +227,37 @@ export function makeEnrichment(ctx: StorageContext) {
     );
   });
 
-  const storeImagePalette = Effect.fnUntraced(function* (id: string, palette: unknown) {
-    if (
-      !Array.isArray(palette) ||
-      palette.length !== 5 ||
-      palette.some((color) => typeof color !== "string" || !/^#[0-9a-f]{6}$/i.test(color))
-    ) {
+  const storeImagePalette = Effect.fnUntraced(function* (
+    id: string,
+    { palette, colors }: ImageColors,
+  ) {
+    if (palette.length !== 5 || palette.some((color) => !/^#[0-9a-f]{6}$/i.test(color))) {
       return yield* invalidInput("image palette must contain five hex colors");
+    }
+    const families = new Set<string>(COLOR_FAMILIES);
+    if (
+      !colors.length ||
+      colors.some(
+        ({ family, coverage }) => !families.has(family) || !(coverage > 0 && coverage <= 1),
+      )
+    ) {
+      return yield* invalidInput("image colors must name known families with coverage in (0, 1]");
     }
     const item = yield* readItem(ctx, id);
     if (item?.kind !== "image") return false;
     const metadata = JSON.stringify({ ...item.metadata, palette });
-    const updated = yield* sql`UPDATE items SET metadata = ${metadata}
-      WHERE id = ${id} AND kind = 'image'`.raw;
+    const updated = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const updated = yield* sql`UPDATE items SET metadata = ${metadata}
+          WHERE id = ${id} AND kind = 'image'`.raw;
+        if (!changes(updated)) return updated;
+        yield* sql`DELETE FROM item_colors WHERE item_id = ${id}`;
+        for (const { family, coverage } of colors)
+          yield* sql`INSERT INTO item_colors (item_id, family, coverage)
+            VALUES (${id}, ${family}, ${coverage})`;
+        return updated;
+      }),
+    );
     if (changes(updated)) yield* jobs.notify(id);
     return changes(updated) > 0;
   });

@@ -316,3 +316,44 @@ test("search matches saved words in metadata, never its keys, markup or bookkeep
     expect(ids(await library.searchItems("authorname"))).toEqual([]);
   }
 });
+
+test("color words rerank results by measured image colors, and a query of only colors brings in the images that show them", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db.prepare(`INSERT INTO items
+    (id, kind, title, metadata, created_at, updated_at) VALUES (?, ?, ?, '{}', ?, ?)`);
+  const color = library.db.prepare(
+    "INSERT INTO item_colors (item_id, family, coverage) VALUES (?, ?, ?)",
+  );
+  insert.run("blue-car", "image", "car at the coast", 1, 50);
+  insert.run("car-note", "note", "car maintenance", 2, 40);
+  insert.run("red-car", "image", "car in the city", 3, 30);
+  insert.run("red-poster", "image", "gig poster", 4, 20);
+  insert.run("red-flags", "note", "red flags", 5, 15);
+  insert.run("faint-red", "image", "mostly sky", 6, 10);
+  insert.run("archived-red", "image", "old", 7, 5);
+  color.run("blue-car", "blue", 0.5);
+  color.run("red-car", "red", 0.3);
+  color.run("red-car", "gray", 0.4);
+  color.run("red-poster", "red", 0.6);
+  color.run("faint-red", "red", 0.02);
+  color.run("archived-red", "red", 0.9);
+  await library.archiveItem("archived-red");
+
+  const cars = await library.searchItems("car", 20, null);
+  expect(ids(cars)).toEqual(["blue-car", "car-note", "red-car"]);
+  expect(ids(await library.searchByColor(cars, ["red"], { limit: 20 }))).toEqual([
+    "red-car",
+    "blue-car",
+    "car-note",
+  ]);
+
+  const red = await library.searchItems("red", 20, null);
+  expect(ids(await library.searchByColor(red, ["red"], { limit: 20, onlyColors: true }))).toEqual([
+    "red-flags",
+    "red-poster",
+    "red-car",
+  ]);
+  expect(
+    ids(await library.searchByColor([], ["red", "gray"], { limit: 20, onlyColors: true })),
+  ).toEqual(["red-car", "red-poster"]);
+});

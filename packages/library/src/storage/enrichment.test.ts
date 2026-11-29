@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pdfThumbnailCandidateSql } from "./enrichment.ts";
-import { PDF_THUMBNAIL_JOB } from "./jobs.ts";
+import { IMAGE_PALETTE_JOB, PDF_THUMBNAIL_JOB } from "./jobs.ts";
 import {
   closeAll,
   ids,
@@ -137,6 +137,31 @@ test("PDF thumbnails publish once, touch only thumbnail_path, and survive export
   expect(
     readFileSync(join(root, "restored", "assets", "items", pdf.id, "thumbnail.webp"), "utf8"),
   ).toBe("page one");
+});
+
+test("palette candidates include images measured before color search, and skip failed ones", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db.prepare(
+    "INSERT INTO items (id, kind, thumbnail_path, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, 1, 1)",
+  );
+  const palette = JSON.stringify({ palette: ["#000000"] });
+  insert.run("measured", "image", "assets/items/measured/thumbnail.webp", palette);
+  insert.run("before-colors", "image", "assets/items/before-colors/thumbnail.webp", palette);
+  insert.run("unthumbnailed", "image", null, "{}");
+  insert.run("broken", "image", "assets/items/broken/thumbnail.webp", "{}");
+  insert.run("fresh", "image", "assets/items/fresh/thumbnail.webp", "{}");
+  library.db
+    .prepare("INSERT INTO item_colors (item_id, family, coverage) VALUES ('measured', 'black', 1)")
+    .run();
+  const jobId = await library.jobs.enqueue("broken", IMAGE_PALETTE_JOB);
+  library.db.prepare("UPDATE jobs SET status = 'failed' WHERE id = ?").run(jobId);
+
+  const found: string[] = [];
+  for (let next = await library.nextImagePaletteCandidate(0); next;) {
+    found.push(next.id);
+    next = await library.nextImagePaletteCandidate(next.rowid);
+  }
+  expect(found).toEqual(["before-colors", "fresh"]);
 });
 
 test("PDF thumbnail candidates walk the kind index by rowid without sorting and skip failed or assetless PDFs", async () => {

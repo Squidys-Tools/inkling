@@ -6,6 +6,7 @@ import type {
   LibraryChange,
   Space,
 } from "@inkling/contracts";
+import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
@@ -20,12 +21,17 @@ import {
   seedMembership,
   seedSpaces,
 } from "./seed.ts";
+import { seedColors } from "./seed-colors.ts";
 
 // The web preview has no library process. This client answers the same calls
 // from memory, seeded with the demo library, and pushes the same change events,
 // so every store and screen runs unchanged. Nothing persists across reloads.
 
 type Entry = { card: LibraryCard; body: string };
+
+const measuredColors = new Map(
+  Object.entries(seedColors).map(([id, families]) => [id, new Set(families)]),
+);
 
 const unavailable = (what: string) => Promise.reject(new Error(`${what} needs the desktop app.`));
 
@@ -228,11 +234,19 @@ export function createPreviewClient(): LibraryClient {
     },
     itemContent: async ({ id }) => ({ id, body: entry(id).body, bodyFormat: "md" }),
     articleHtml: async ({ id }) => seedArticles[id] ?? null,
-    search: async ({ query, limit }) =>
-      ordered(false)
-        .filter((found) => matchesSearch(found, query))
-        .map((found) => found.card)
-        .slice(0, limit),
+    search: async ({ query, limit }) => {
+      const { families, rest } = colorQuery(query);
+      const entries = ordered(false);
+      const found = entries.filter((found) => matchesSearch(found, rest || query));
+      if (!families.length) return found.map((found) => found.card).slice(0, limit);
+      const shown = rest
+        ? []
+        : entries.filter(({ card }) =>
+            families.some((family) => measuredColors.get(card.id)?.has(family)),
+          );
+      const cards = new Set([...found, ...shown].map((found) => found.card));
+      return rankByColor([...cards], families, measuredColors).slice(0, limit);
+    },
     similar: async () => [],
 
     createNote: async ({ title, body, metadata }) => {

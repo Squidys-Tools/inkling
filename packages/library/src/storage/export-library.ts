@@ -157,7 +157,10 @@ export function makeExport(ctx: StorageContext) {
       bytes: { database: databaseBytes, assets: copied.assetsBytes },
       assetFiles: copied.assetFiles,
       skippedAssets: copied.skippedAssets,
-      regenerable: { tables: ["item_embeddings", "items_fts"], columns: ["items.ocr_text"] },
+      regenerable: {
+        tables: ["item_embeddings", "item_colors", "items_fts"],
+        columns: ["items.ocr_text"],
+      },
     };
     yield* attempt(() =>
       writeFile(join(directory, "manifest.json"), `${JSON.stringify(manifest, null, 2)}\n`),

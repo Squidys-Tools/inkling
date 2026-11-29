@@ -1,3 +1,4 @@
+import { COLOR_FAMILIES, colorFamily } from "@inkling/ingestion/colors";
 import sharp, { type Metadata } from "sharp";
 
 // Limits on what the jobs unpack, never on what the library keeps. These formats can
@@ -165,7 +166,11 @@ export async function dominantImageColors(bytes: Buffer) {
     .raw()
     .toBuffer({ resolveWithObject: true });
   const bins = new Map<number, number>();
+  const families = new Map(COLOR_FAMILIES.map((family) => [family, 0]));
+  const pixels = data.length / info.channels;
   for (let index = 0; index < data.length; index += info.channels) {
+    const family = colorFamily(data[index], data[index + 1], data[index + 2]);
+    families.set(family, families.get(family)! + 1);
     const red = data[index] >> 4;
     const green = data[index + 1] >> 4;
     const blue = data[index + 2] >> 4;
@@ -178,5 +183,11 @@ export async function dominantImageColors(bytes: Buffer) {
     .slice(0, 5)
     .map(([key]) => `#${channel(key >> 8)}${channel((key >> 4) & 15)}${channel(key & 15)}`);
   while (colors.length < 5) colors.push(colors.at(-1) ?? "#000000");
-  return colors;
+  return {
+    palette: colors,
+    colors: [...families]
+      .map(([family, count]) => ({ family, coverage: Math.round((count / pixels) * 1000) / 1000 }))
+      .filter(({ coverage }) => coverage >= 0.01)
+      .sort((left, right) => right.coverage - left.coverage),
+  };
 }

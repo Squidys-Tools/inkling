@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import sharp from "sharp";
-import { createImageThumbnail, inspectImage } from "./thumbnail.ts";
+import { createImageThumbnail, dominantImageColors, inspectImage } from "./thumbnail.ts";
 
 test("image thumbnails resize asynchronously and preserve source dimensions", async () => {
   const source = await sharp({
@@ -181,4 +181,24 @@ test("Sharp thumbnails retain BMP, GIF, ICO, JPEG, PNG, TIFF, and WebP inputs", 
   await expect(createImageThumbnail(Buffer.concat([iconHeader, oversizedPng]))).rejects.toThrow(
     "too large",
   );
+});
+
+test("image colors report each family's share of the pixels, largest first", async () => {
+  const red = await sharp({ create: { width: 30, height: 64, channels: 3, background: "#d01818" } })
+    .png()
+    .toBuffer();
+  const source = await sharp({
+    create: { width: 64, height: 64, channels: 4, background: { r: 30, g: 60, b: 200, alpha: 1 } },
+  })
+    .composite([{ input: red, left: 0, top: 0 }])
+    .png()
+    .toBuffer();
+
+  const { palette, colors } = await dominantImageColors(source);
+
+  expect(palette).toHaveLength(5);
+  expect(colors).toEqual([
+    { family: "blue", coverage: 0.531 },
+    { family: "red", coverage: 0.469 },
+  ]);
 });
