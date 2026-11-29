@@ -28,7 +28,7 @@ Images can be added by file picker, drag-and-drop into the main library grid vie
 
 [extension/README.md](../extension/README.md) describes the Chrome extension's popup and right-click menu. The popup draws its preview with the library's own card components, and a title left blank there lets the app take the page's own. The app downloads a saved image itself; if that fails, it keeps the page instead.
 
-Background jobs read an image's text with OCR, take its color palette for the item view's details, and embed it for semantic and similar-image search. None of this is shown as AI output.
+Background jobs read an image's text with OCR, measure its colors for the item view's palette and for search by color, and embed it for semantic and similar-image search. None of this is shown as AI output.
 
 ### Notes and quotes
 
@@ -55,7 +55,7 @@ Each card may show a title, source, preview, date, summary, and relevant metadat
 
 ## Search
 
-Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. Concepts and colors drawn from images and articles are planned to feed search and Smart Spaces too.
+Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. English color words (red, light blue, navy, black and white) rerank the results: images and screenshots whose measured pixels show those colors, and cards whose own words name them, move above the rest, which stay below in order. The remaining words are searched as text, so "red car" finds cars and lists the red ones first. A query of only colors also brings in the images that show those colors most. Concepts drawn from images and articles, and colors in Smart Spaces, are planned.
 
 The item view's Similar section shows images that look like an image, or articles, notes and quotes close in meaning to a text item.
 

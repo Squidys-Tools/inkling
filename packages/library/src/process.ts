@@ -7,6 +7,7 @@ import {
   LibraryRpcs,
   type LibraryChange,
 } from "@inkling/contracts";
+import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import { layerProtocol, type PortSource } from "@inkling/rpc-electron/server";
 import { Cause, Effect, Exit, Fiber, Layer, PubSub, Stream } from "effect";
@@ -126,10 +127,14 @@ const handlers = LibraryRpcs.toLayer(
       itemContent: ({ id }) => answer(library.getItemContent(id)),
       search: ({ query, limit, semantic }) => {
         const visual = photoSearchSubjects(query).length > 0;
+        // "red car" searches its text for "car" and ranks red cars first; the embeddings
+        // and photo prompts still read the whole query.
+        const { families, rest } = colorQuery(query);
+        const words = rest || query;
         const ranked = queryVector(query).pipe(
-          Effect.flatMap((vector) => library.searchItems(query, limit, vector)),
+          Effect.flatMap((vector) => library.searchItems(words, limit, vector)),
         );
-        return answer(
+        const results =
           semantic === false
             ? Effect.forkDetach(
                 Effect.all(
@@ -139,7 +144,7 @@ const handlers = LibraryRpcs.toLayer(
                   ],
                   { concurrency: 2 },
                 ),
-              ).pipe(Effect.andThen(library.searchItems(query, limit, null)))
+              ).pipe(Effect.andThen(library.searchItems(words, limit, null)))
             : !visual
               ? ranked
               : Effect.all(
@@ -154,7 +159,15 @@ const handlers = LibraryRpcs.toLayer(
                   { concurrency: 2 },
                 ).pipe(
                   Effect.map(({ ranked, photos }) => supplementPhotoMatches(ranked, photos, limit)),
+                );
+        return answer(
+          families.length
+            ? results.pipe(
+                Effect.flatMap((cards) =>
+                  library.searchByColor(cards, families, { limit, onlyColors: !rest }),
                 ),
+              )
+            : results,
         );
       },
       similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),

@@ -5,6 +5,7 @@ import { Context, Effect, Layer } from "effect";
 import { SqlClient } from "effect/sql";
 import type { LibraryStatus } from "@inkling/contracts";
 import type { StorageContext, StorageMedia } from "./context.ts";
+import { makeColorSearch } from "./color-search.ts";
 import { makeEnrichment } from "./enrichment.ts";
 import { makeExport } from "./export-library.ts";
 import { makeFiles } from "./files.ts";
@@ -102,6 +103,7 @@ const makeLibrary = Effect.fnUntraced(function* (
     ...makeEnrichment(ctx),
     ...search,
     ...makePhotoSearch(ctx),
+    ...makeColorSearch(ctx),
     ...makeSpaces(ctx, search),
     ...makeExport(ctx),
     ...makeImport(ctx),

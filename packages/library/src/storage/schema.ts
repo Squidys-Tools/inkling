@@ -64,6 +64,17 @@ CREATE TABLE IF NOT EXISTS item_embeddings (
 CREATE INDEX IF NOT EXISTS idx_item_embeddings_kind ON item_embeddings (kind, model);
 `;
 
+// Each color family's share of an image's pixels, for search by color. The palette job writes it.
+const colorsSchema = `
+CREATE TABLE IF NOT EXISTS item_colors (
+  item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  family TEXT NOT NULL,
+  coverage REAL NOT NULL CHECK (coverage > 0 AND coverage <= 1),
+  PRIMARY KEY (item_id, family)
+);
+CREATE INDEX IF NOT EXISTS idx_item_colors_family ON item_colors (family, coverage DESC);
+`;
+
 const spacesSchema = `
 CREATE TABLE IF NOT EXISTS spaces (
   id TEXT PRIMARY KEY NOT NULL,
@@ -308,6 +319,7 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   db.exec(`CREATE INDEX IF NOT EXISTS idx_items_screenshot_hash ON items
     (CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END)`);
   db.exec(embeddingsSchema);
+  db.exec(colorsSchema);
   db.exec(spacesSchema);
   db.exec(appSettingsSchema);
   ensureColumns(db, "spaces", [["kind", "TEXT NOT NULL DEFAULT 'smart'"]]);

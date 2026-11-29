@@ -36,6 +36,13 @@ export const Thumbnail = Schema.Struct({
 });
 export type Thumbnail = typeof Thumbnail.Type;
 
+/** An image's five most common colors, and the share of its pixels each color family covers. */
+export const ImageColors = Schema.Struct({
+  palette: Schema.Array(Text),
+  colors: Schema.Array(Schema.Struct({ family: Text, coverage: Schema.Number })),
+});
+export type ImageColors = typeof ImageColors.Type;
+
 const Embedding = Schema.Struct({
   model: Text,
   bytes: Schema.Uint8Array,
@@ -184,7 +191,7 @@ export const WorkerRpcs = RpcGroup.make(
   }),
   call("pdfThumbnail", Path, Thumbnail),
   call("imageThumbnail", Path, Thumbnail),
-  call("imagePalette", Path, Schema.Array(Text)),
+  call("imagePalette", Path, ImageColors),
   // Null when neither the system thumbnailer nor a local decoder can read the video.
   call("videoPoster", Path, Schema.NullOr(Thumbnail)),
   call("embedText", { text: Text }, Embedding),
