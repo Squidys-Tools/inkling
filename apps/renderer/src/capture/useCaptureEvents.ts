@@ -10,8 +10,8 @@ const isEditable = (target: EventTarget | null) =>
 
 /**
  * Paste and drag and drop save straight into the library while it is showing,
- * and open a page only for something the library already had. Returns whether something is being dragged over the
- * window, for the drop hint.
+ * and open a page only for something the library already had. Returns whether
+ * something is being dragged over the window, for the drop hint.
  */
 export function useCaptureEvents(libraryShown: boolean) {
   const [dragging, setDragging] = useState(false);

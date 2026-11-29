@@ -42,7 +42,7 @@ export const setCaptureItemOpener = (open: (id: string) => void) => {
   openItem = open;
 };
 
-/** Answers whether the library already had this page or file, so nothing new was saved. */
+/** Answers the id of the item the library already had, or null when this saved a new one. */
 export async function saveCaptured(write: Write, destination: CaptureSpace) {
   const client = await libraryClient();
   const detail = await write(client);
