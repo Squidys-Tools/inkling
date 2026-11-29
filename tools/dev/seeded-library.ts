@@ -7,6 +7,7 @@ import {
   seedArticles,
   seedBodies,
   seedItems,
+  seedJobs,
   seedMembership,
   seedSpaces,
   type SeedItem,
@@ -40,7 +41,7 @@ export async function seedLibrary(directory: string) {
   // A scratch library: reseeding is cheaper than syncing every migration to disk.
   const { db } = openDatabase(databasePath, { syncToDisk: false });
   const base = Date.now() - 30 * 60 * 1000;
-  const items: (SeedItem & { archived?: boolean })[] = [
+  const items: SeedItem[] = [
     ...seedItems,
     ...seedItems
       .filter((item) => item.archivedCopy)
@@ -48,7 +49,7 @@ export async function seedLibrary(directory: string) {
   ];
   const insert = db.prepare(`INSERT INTO items (id, kind, title, description, body, body_format,
     source_url, source_label, local_asset_path, thumbnail_path, ocr_text, metadata,
-    created_at, updated_at, archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?)`);
+    created_at, updated_at, archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const fileWrites: Promise<unknown>[] = [];
   db.exec("BEGIN");
   try {
@@ -82,6 +83,7 @@ export async function seedLibrary(directory: string) {
         item.source ?? null,
         asset,
         thumbnail,
+        item.ocrText ?? "",
         JSON.stringify(metadata),
         createdAt,
         createdAt,
@@ -117,11 +119,21 @@ export async function seedLibrary(directory: string) {
     );
     for (const [spaceId, ids] of Object.entries(seedMembership))
       for (const itemId of ids) insertMember.run(spaceId, itemId, base);
-    // One permanently failed job, so the card's failed state shows like the preview's.
-    db.prepare(`INSERT INTO jobs (id, item_id, kind, status, retry_count, max_retries,
-      error_message, created_at, started_at, completed_at, progress_current)
-      VALUES ('seed-job-failed', 'preview-file', 'thumbnail', 'failed', 3, 3,
-      'The file could not be read.', ?, ?, ?, 0)`).run(base, base, base);
+    // Only the permanently failed jobs: a queued or running one would really run, on the network.
+    const insertJob = db.prepare(`INSERT INTO jobs (id, item_id, kind, status, retry_count,
+      max_retries, error_message, created_at, started_at, completed_at, progress_current)
+      VALUES (?, ?, ?, 'failed', 3, 3, ?, ?, ?, ?, 0)`);
+    for (const job of seedJobs)
+      if (job.status === "failed")
+        insertJob.run(
+          `seed-job-${job.itemId}`,
+          job.itemId,
+          job.kind,
+          job.message ?? null,
+          base,
+          base,
+          base,
+        );
     db.prepare(
       "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('onboarding_completed', '1')",
     ).run();

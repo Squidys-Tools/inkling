@@ -22,6 +22,7 @@ import {
   seedSpaces,
 } from "./seed.ts";
 import { seedColors } from "./seed-colors.ts";
+import type { SeedJob } from "./seed-data.ts";
 
 // The web preview has no library process. This client answers the same calls
 // from memory, seeded with the demo library, and pushes the same change events,
@@ -65,21 +66,21 @@ function matchesSearch({ card, body }: Entry, query: string) {
     .every((term) => text.includes(term));
 }
 
-function job(itemId: string, status: Job["status"], now = Date.now()): Job {
+function job({ itemId, status, kind, message }: SeedJob, now = Date.now()): Job {
   return {
     id: `job-${itemId}`,
     itemId,
-    kind: status === "failed" ? "thumbnail" : "url_enrichment",
+    kind,
     status,
     retryCount: 0,
     maxRetries: 3,
-    errorMessage: status === "failed" ? "The file could not be read." : null,
+    errorMessage: status === "failed" ? (message ?? null) : null,
     createdAt: now,
-    startedAt: now,
+    startedAt: status === "pending" ? null : now,
     completedAt: null,
     progressCurrent: 0,
     progressTotal: null,
-    progressMessage: status === "processing" ? "Reading the page" : null,
+    progressMessage: status === "processing" ? (message ?? null) : null,
   };
 }
 
@@ -95,10 +96,7 @@ export function createPreviewClient(): LibraryClient {
     { space: Space; members?: Set<string>; excluded?: Set<string> }
   >();
   const jobs = new Map<string, Job>(
-    seedJobs.map(({ itemId, status }) => [
-      itemId,
-      job(itemId, status, items.get(itemId)?.card.createdAt),
-    ]),
+    seedJobs.map((seed) => [seed.itemId, job(seed, items.get(seed.itemId)?.card.createdAt)]),
   );
   const listeners = new Set<(change: LibraryChange) => void>();
   const emit = (change: LibraryChange) => {

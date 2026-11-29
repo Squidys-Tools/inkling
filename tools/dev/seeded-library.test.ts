@@ -7,6 +7,7 @@ import { SCHEMA_VERSION } from "../../packages/library/src/storage/schema.ts";
 import {
   seedBodies,
   seedItems,
+  seedJobs,
   seedMembership,
   seedSpaces,
 } from "../../apps/renderer/src/library/preview/seed-data.ts";
@@ -41,6 +42,15 @@ describe("seedLibrary", () => {
       expect(
         db.prepare("SELECT status, retry_count FROM jobs WHERE item_id = 'preview-file'").get(),
       ).toEqual({ status: "failed", retry_count: 3 });
+      expect(db.prepare("SELECT COUNT(*) AS c FROM jobs").get()).toEqual({
+        c: seedJobs.filter((job) => job.status === "failed").length,
+      });
+      expect(db.prepare("SELECT archived FROM items WHERE id = 'seed-note-arabic'").get()).toEqual({
+        archived: 1,
+      });
+      expect(
+        db.prepare("SELECT item_id FROM items_fts WHERE items_fts MATCH 'Nozomi'").all(),
+      ).toEqual([{ item_id: "seed-shot-train" }]);
       const note = db.prepare("SELECT body FROM items WHERE id = '12'").get();
       expect(note).toEqual({ body: seedBodies["12"] });
       const article = db
