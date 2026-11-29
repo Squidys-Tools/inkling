@@ -7,7 +7,7 @@ import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { controlsOnRight } from "../desktop.ts";
-import { hostname, webUrl } from "../library/assets.ts";
+import { assetUrl, hostname, webUrl } from "../library/assets.ts";
 import { errorMessage } from "../library/errors.ts";
 import { useStepBack } from "../item/navigation.ts";
 import { useArticleHtml, useItem } from "../item/queries.ts";
@@ -68,11 +68,18 @@ export function ReaderView({ id }: { id: string }) {
   const html = nonEmpty(article.data);
   const sourceUrl = webUrl(detail?.sourceUrl);
   const site = hostname(sourceUrl);
+  const localImages = detail?.metadata.localImages;
   // Explicit, not left to the compiler: sanitizing runs once per html, never per render.
-  const nodes = useMemo(
-    () => (html ? articleTree(window, html, sourceUrl ?? "") : null),
-    [html, sourceUrl],
-  );
+  const nodes = useMemo(() => {
+    if (!html) return null;
+    const local = (url: string) => {
+      if (typeof localImages !== "object" || !localImages || !Object.hasOwn(localImages, url))
+        return undefined;
+      const path: unknown = Reflect.get(localImages, url);
+      return typeof path === "string" ? assetUrl(path) : undefined;
+    };
+    return articleTree(window, html, sourceUrl ?? "", local);
+  }, [html, sourceUrl, localImages]);
   const minutes = useMemo(
     () => (nodes ? Math.max(1, Math.round(countWords(nodes) / 230)) : 0),
     [nodes],

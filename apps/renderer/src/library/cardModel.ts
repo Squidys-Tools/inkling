@@ -340,6 +340,7 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
   const remote = remoteImage(metadata);
   const image =
     (kind === "Image" ? cardAsset(card) : assetUrl(card.thumbnailPath)) ??
+    assetUrl(text(metadata.leadImagePath)) ??
     remote ??
     video?.posterUrl;
   const noPreview = kind === "Image" && !image && Boolean(card.localAssetPath);
@@ -415,6 +416,7 @@ const cardMetadataKeys = [
   "social",
   "imageUrls",
   "imageDimensions",
+  "leadImagePath",
   "mediaWidth",
   "mediaHeight",
   "mediaAspectRatio",

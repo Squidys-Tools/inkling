@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import sharp from "sharp";
+import { MAX_ARTICLE_IMAGES_TOTAL_BYTES } from "@inkling/ingestion/article-images";
 import {
+  ARTICLE_IMAGES_JOB,
   IMAGE_PALETTE_JOB,
   IMAGE_THUMBNAIL_JOB,
   JOB_LEASE_MILLIS,
@@ -321,5 +323,87 @@ test("post pictures are refused for an unsafe item id or a deleted item", async 
   const file = { slot: "avatar", url: "https://pbs.twimg.com/a.jpg", bytes };
   await expect(library.storeXPostMedia("../escape", [file])).rejects.toThrow("escaped");
   expect(await library.storeXPostMedia("missing-item", [file])).toBe(false);
+  expect(existsSync(join(root, "assets", "items"))).toBe(false);
+});
+
+const pageUrl = "https://example.com/notes/tides";
+const pagePicture = (name: string) => `https://cdn.example.com/${name}.png`;
+const pageArticle = (sourceUrl: string) => ({
+  sourceUrl,
+  fetchedUrl: sourceUrl,
+  canonicalUrl: pageUrl,
+  title: "Reading the tide tables",
+  description: "",
+  text: "Spring tides run highest after a full moon.",
+  html:
+    `<p>Spring tides run highest after a full moon.</p><img src="${pagePicture("chart")}">` +
+    `<img src="${pagePicture("flaky")}"><img src="${pagePicture("gone")}">` +
+    `<img src="${pagePicture("../../escape")}"><img src="${pagePicture("huge")}">`,
+  author: "",
+  publishedDate: null,
+  imageUrls: [pagePicture("hero")],
+  imageDimensions: [],
+  safeEmbeds: [],
+  extractor: "defuddle" as const,
+});
+
+test("a saved page keeps its pictures, retries only what the network dropped, and never fails the article", async () => {
+  const { root, library } = await temporaryLibrary();
+  const captured = await library.captureUrl({ sourceUrl: pageUrl, captureSource: "quick link" });
+  const requested: string[] = [];
+  let flakyFailures = 1;
+  const jobs = await createJobs(root, {
+    extractUrl: async (sourceUrl) => pageArticle(sourceUrl),
+    downloadArticleImage: async (url) => {
+      requested.push(url);
+      if (url.includes("gone")) return null;
+      if (url.includes("flaky") && flakyFailures-- > 0) throw new Error("socket hang up");
+      if (url.includes("huge")) return new Uint8Array(MAX_ARTICLE_IMAGES_TOTAL_BYTES);
+      return imageFixture();
+    },
+  });
+  await (await library.worker({ processors: jobs.processors })).drain();
+
+  const folder = `assets/items/${captured.id}`;
+  const files = readdirSync(join(root, folder)).sort();
+  // One file per picture, named by its URL's hash: the retry overwrote nothing twice, and
+  // `../../escape` became a name inside the item's own folder.
+  expect(files).toHaveLength(4);
+  for (const file of files) expect(file).toMatch(/^img-[0-9a-f]{32}\.png$/u);
+  const item = await library.getItem(captured.id);
+  const local = item?.metadata.localImages as Record<string, string>;
+  expect(Object.keys(local).sort()).toEqual(
+    [
+      pagePicture("chart"),
+      pagePicture("flaky"),
+      pagePicture("hero"),
+      "https://cdn.example.com/escape.png",
+    ].sort(),
+  );
+  expect(
+    Object.values(local).every((path) => files.some((file) => path === `${folder}/${file}`)),
+  ).toBe(true);
+  // The article itself is untouched: the reader swaps in the copies, so the stored html keeps
+  // every original address, and a picture that never arrived still loads from the page.
+  expect(item?.title).toBe("Reading the tide tables");
+  expect(item?.metadata.html).toContain(pagePicture("gone"));
+  expect(item?.metadata.localImageBytes).toBe(4 * imageFixture().byteLength);
+  // The first run stored three and failed on the flaky one; the retry asked only for the
+  // pictures still missing. The one over the byte cap is never stored.
+  expect(requested.filter((url) => url.includes("chart"))).toHaveLength(1);
+  expect(requested.filter((url) => url.includes("flaky"))).toHaveLength(2);
+  expect(
+    library.db.prepare("SELECT status FROM jobs WHERE kind = ?").all(ARTICLE_IMAGES_JOB),
+  ).toEqual([{ status: "completed" }]);
+  // The card draws the lead image's copy.
+  const [card] = await library.getItemCards([captured.id]);
+  expect(card?.metadata.leadImagePath).toBe(local[pagePicture("hero")]);
+});
+
+test("page pictures are refused for an unsafe item id or a deleted item", async () => {
+  const { root, library } = await temporaryLibrary();
+  const file = { url: pagePicture("chart"), bytes: imageFixture() };
+  await expect(library.storeArticleImages("../escape", [file])).rejects.toThrow("escaped");
+  expect(await library.storeArticleImages("missing-item", [file])).toBe(false);
   expect(existsSync(join(root, "assets", "items"))).toBe(false);
 });

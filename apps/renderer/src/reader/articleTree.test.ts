@@ -156,6 +156,30 @@ describe("articleTree", () => {
     visit(tree(html));
   });
 
+  test("draws the library's copy of a picture it has, and the page's address for the rest", () => {
+    const asked: string[] = [];
+    const local = (url: string) => {
+      asked.push(url);
+      return url.endsWith("/a.jpg") ? "app://local/library-assets/items/i/img-1.jpg" : undefined;
+    };
+    const nodes = articleTree(
+      window,
+      '<img src="a.jpg"><img src="b.jpg"><img src="javascript:alert(1)"><a href="a.jpg">a</a>',
+      pageUrl,
+      local,
+    );
+    expect(markup(nodes)).toBe(
+      '<img decoding="async" loading="lazy" src="app://local/library-assets/items/i/img-1.jpg"></img>' +
+        '<img decoding="async" loading="lazy" src="https://example.com/articles/b.jpg"></img>' +
+        '<a href="https://example.com/articles/a.jpg">a</a>',
+    );
+    // The lookup only ever sees an address the embed policy already resolved and allowed.
+    expect(asked).toEqual([
+      "https://example.com/articles/a.jpg",
+      "https://example.com/articles/b.jpg",
+    ]);
+  });
+
   test("refuses a DOM DOMPurify cannot trust", () => {
     const { window: linkedomWindow } = parseHTML("<html><body></body></html>");
     expect(() => articleTree(linkedomWindow, "<p>x</p>", pageUrl)).toThrow();

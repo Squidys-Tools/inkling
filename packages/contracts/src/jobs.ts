@@ -201,6 +201,8 @@ export const WorkerRpcs = RpcGroup.make(
   call("extractUrl", { url: Text }, UrlArticle),
   // Only X's image CDN; null when it answers without an image, so the job does not retry it.
   call("downloadXMedia", { url: Text }, Schema.NullOr(Schema.Uint8Array)),
+  // Any public host, for a saved page's own pictures; null as for downloadXMedia.
+  call("downloadArticleImage", { url: Text }, Schema.NullOr(Schema.Uint8Array)),
 );
 
 // Windows and macOS posters come from the shell thumbnailer, which only main can reach,

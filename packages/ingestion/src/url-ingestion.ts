@@ -59,7 +59,7 @@ function decodedFileName(pathname: string) {
 }
 
 // A link straight to an image, PDF or other file is kept as a link titled by
-// its file name or host; the file itself is not downloaded.
+// its file name or host. Only an image is downloaded, later, as the card's picture.
 function linkedFile(sourceUrl: string, fetchedUrl: string, contentType: string): NormalizedArticle {
   const { hostname, pathname } = new URL(fetchedUrl);
   return {

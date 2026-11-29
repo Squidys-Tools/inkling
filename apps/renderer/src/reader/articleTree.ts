@@ -254,15 +254,25 @@ function convertChildren(parent: ParentNode, parentTag: string): ArticleNode[] {
 }
 
 /**
- * The trust boundary for stored article HTML. Stored HTML also comes from
- * extension captures, imports and older versions, so capture-time cleanup is
- * never enough. DOMPurify needs a spec-compliant DOM (on linkedom it returns
- * its input unchanged), and only allowlisted tags and attributes come out.
+ * The trust boundary for stored article HTML, which also comes from imports and older
+ * versions. DOMPurify needs a spec-compliant DOM (on linkedom it returns its input
+ * unchanged). `localImage` may swap in the library's copy of an `<img>` only after
+ * the embed policy has checked its URL.
  */
-export function articleTree(window: WindowLike, html: string, pageUrl: string): ArticleNode[] {
+export function articleTree(
+  window: WindowLike,
+  html: string,
+  pageUrl: string,
+  localImage: (url: string) => string | undefined = () => undefined,
+): ArticleNode[] {
   const purify = createDOMPurify(window);
   if (!purify.isSupported) throw new Error("articleTree needs a spec-compliant DOM");
-  purify.addHook("afterSanitizeAttributes", (node) => applyEmbedPolicy(node, pageUrl));
+  purify.addHook("afterSanitizeAttributes", (node) => {
+    applyEmbedPolicy(node, pageUrl);
+    const src = node.localName === "img" ? node.getAttribute("src") : null;
+    const local = src ? localImage(src) : undefined;
+    if (local) node.setAttribute("src", local);
+  });
   const fragment = purify.sanitize(html, {
     ADD_TAGS: ["iframe"],
     FORBID_TAGS: ["form", "style", "template"],

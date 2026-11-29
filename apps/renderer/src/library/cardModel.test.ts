@@ -124,20 +124,25 @@ describe("card views", () => {
   });
 
   it("takes the image size from the remote image it shows", () => {
-    const view = toCardView(
-      card({
-        kind: "article",
-        metadata: {
-          imageUrls: ["javascript:alert(1)", "https://example.com/a.jpg"],
-          imageDimensions: [
-            { url: "https://example.com/other.jpg", width: 10, height: 10 },
-            { url: "https://example.com/a.jpg", width: 200, height: 100 },
-          ],
-        },
-      }),
-    );
+    const base = {
+      kind: "article",
+      metadata: {
+        imageUrls: ["javascript:alert(1)", "https://example.com/a.jpg"],
+        imageDimensions: [
+          { url: "https://example.com/other.jpg", width: 10, height: 10 },
+          { url: "https://example.com/a.jpg", width: 200, height: 100 },
+        ],
+      },
+    };
+    const view = toCardView(card(base));
     expect(view.image).toBe("https://example.com/a.jpg");
     expect(view.aspectRatio).toBe(2);
+    // The library's copy of that image draws instead, at the same size.
+    const kept = toCardView(
+      card({ ...base, metadata: { ...base.metadata, leadImagePath: "/a.jpg" } }),
+    );
+    expect(kept.image).toBe("/a.jpg");
+    expect(kept.aspectRatio).toBe(2);
   });
 
   it("offers file reveal only for an original local asset, regardless of card kind", () => {

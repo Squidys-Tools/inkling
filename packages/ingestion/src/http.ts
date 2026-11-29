@@ -124,7 +124,7 @@ const requestFollowingRedirects = <A, E>(
 ) =>
   Effect.gen(function* () {
     const client = HttpClient.withScope(withRetries(yield* HttpClient.HttpClient));
-    let url = sourceUrl;
+    let url = yield* parseUrl(sourceUrl, request.allowPrivateNetwork);
     for (let redirectCount = 0; ; redirectCount++) {
       yield* checkHost(url, request);
       const hop = yield* Effect.scoped(
