@@ -32,10 +32,13 @@ test("a query's color words become families and the other words stay a text sear
   expect(colorQuery("blue and orange")).toEqual({ families: ["blue", "orange"], rest: "" });
   expect(colorQuery("black & white")).toEqual({ families: ["black", "white"], rest: "" });
   expect(colorQuery("grey, navy")).toEqual({ families: ["gray", "blue"], rest: "" });
+  expect(colorQuery("the green")).toEqual({ families: ["green"], rest: "" });
+  expect(colorQuery("red and blue cars")).toEqual({ families: ["red", "blue"], rest: "cars" });
   expect(colorQuery("cats and dogs in green")).toEqual({
     families: ["green"],
-    rest: "cats and dogs in",
+    rest: "cats dogs in",
   });
+  expect(colorQuery("the cats and dogs")).toEqual({ families: [], rest: "the cats and dogs" });
   for (const query of ["dark mode", "lemon tart", "gold ring", "redux notes", ""])
     expect(colorQuery(query)).toEqual({ families: [], rest: query });
 });

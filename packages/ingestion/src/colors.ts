@@ -81,7 +81,7 @@ const familyOfWord = new Map(
   ),
 );
 const shades = new Set(["light", "dark", "bright", "pale", "deep"]);
-const connectors = new Set(["and", "or", "&"]);
+const fillers = new Set(["and", "or", "&", "the", "a", "an"]);
 
 const bare = (token: string) => token.toLowerCase().replace(/[^\p{L}&]/gu, "");
 
@@ -98,7 +98,7 @@ export function colorQuery(query: string) {
     if (shades.has(bare(token)) && next && familyOfWord.has(bare(next))) return;
     rest.push(token);
   });
-  const words = families.size && rest.every((token) => connectors.has(bare(token))) ? [] : rest;
+  const words = families.size ? rest.filter((token) => !fillers.has(bare(token))) : rest;
   return { families: [...families], rest: words.join(" ") };
 }
 
