@@ -5,6 +5,7 @@ import {
   type LibraryCannotOpen,
   LibraryError,
   LibraryRpcs,
+  type CapturedItem,
   type LibraryChange,
 } from "@inkling/contracts";
 import { colorQuery } from "@inkling/ingestion/colors";
@@ -89,6 +90,10 @@ const handlers = LibraryRpcs.toLayer(
     // Announce every write, so each window refetches that one card.
     const written = <A extends { id: string }, E, R>(effect: Effect.Effect<A, E, R>) =>
       answer(effect).pipe(Effect.tap((item) => itemChanged(item.id)));
+    const captured = <E, R>(effect: Effect.Effect<CapturedItem, E, R>) =>
+      answer(effect).pipe(
+        Effect.tap((item) => (item.existing ? Effect.void : itemChanged(item.id))),
+      );
 
     return {
       status: () =>
@@ -173,8 +178,8 @@ const handlers = LibraryRpcs.toLayer(
       similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
       createNote: (input) => written(library.createNote(input)),
       createQuote: (input) => written(library.createQuote(input)),
-      captureUrl: (input) => written(library.captureUrl(input)),
-      saveFile: (input) => written(library.saveFile(input)),
+      captureUrl: (input) => captured(library.captureUrl(input)),
+      saveFile: (input) => captured(library.saveFile(input)),
       saveScreenshot: (input) =>
         answer(library.saveScreenshotItem(input)).pipe(
           Effect.tap((id) => (id ? itemChanged(id) : Effect.void)),
@@ -255,6 +260,8 @@ const storage = libraryLayer({
   media: {
     // A header read on capture, kept here so a busy worker never delays a save.
     inspectImage: (bytes) => import("@inkling/jobs/thumbnail").then((m) => m.inspectImage(bytes)),
+    fingerprintImage: (bytes) =>
+      import("@inkling/jobs/thumbnail").then((m) => m.imageFingerprint(bytes)),
     createSnapshot: snapshotDatabase,
   },
 });

@@ -2,7 +2,8 @@ import type { CaptureUrlInput, CreateQuoteInput, SaveFileInput } from "@inkling/
 import type { FailedCapture } from "@inkling/contracts/desktop";
 import { type DeepLinkCapture, parseDeepLink } from "./deep-link.ts";
 
-type Saved = Promise<{ id: string }>;
+// `existing` marks a page or file the library already had: it saved nothing new.
+type Saved = Promise<{ id: string; existing?: boolean }>;
 type Library = {
   captureUrl: (input: CaptureUrlInput) => Saved;
   createQuote: (input: CreateQuoteInput) => Saved;
@@ -40,16 +41,18 @@ export async function saveCapture(
 /**
  * Saves each `inkling://` link through the library in the order they arrived.
  * A link that is not a capture is ignored; one the library could not save goes
- * to `onFailure`, so the window can say so.
+ * to `onFailure`, so the window can say so, and one it already had to `onExisting`.
  */
 export function deepLinkInbox({
   library,
   downloadImage,
   onFailure,
+  onExisting,
 }: {
   library: () => Promise<Library>;
   downloadImage: DownloadImage;
   onFailure: (failure: FailedCapture) => void;
+  onExisting: (itemId: string) => void;
 }) {
   let queue = Promise.resolve();
   return (link: string) => {
@@ -58,7 +61,8 @@ export function deepLinkInbox({
     const url = capture.kind === "image" ? capture.pageUrl : capture.url;
     queue = queue
       .then(async () => {
-        await saveCapture(capture, await library(), downloadImage);
+        const saved = await saveCapture(capture, await library(), downloadImage);
+        if (saved.existing) onExisting(saved.id);
       })
       .catch((error: unknown) =>
         onFailure({

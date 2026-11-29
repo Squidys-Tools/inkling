@@ -31,6 +31,13 @@ export function outsideCaptures({
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
   const pendingFailures: FailedCapture[] = [];
+  let pendingOpen: string | null = null;
+  // A capture the library already had opens that item instead, now or in the next ready window.
+  const openExisting = (itemId: string) => {
+    const live = [...readyWindows].filter((contents) => !contents.isDestroyed());
+    if (live.length === 0) pendingOpen = itemId;
+    for (const contents of live) contents.send(channels.openItem, itemId);
+  };
   // Node's fetch, not net.fetch: it returns a redirect unfollowed, so each hop is checked first.
   const download = (url: string) => downloadImage(url, fetch);
   const receive = deepLinkInbox({
@@ -41,6 +48,7 @@ export function outsideCaptures({
       if (live.length === 0) pendingFailures.push(failure);
       for (const contents of live) contents.send(channels.captures, [failure]);
     },
+    onExisting: openExisting,
   });
   let server: Awaited<ReturnType<typeof startCaptureServer>> | undefined;
   let screenshots: ReturnType<typeof createScreenshotImporter> | undefined;
@@ -86,6 +94,8 @@ export function outsideCaptures({
         contents.once("destroyed", () => readyWindows.delete(contents));
       }
       if (pendingFailures.length > 0) contents.send(channels.captures, pendingFailures.splice(0));
+      if (pendingOpen) contents.send(channels.openItem, pendingOpen);
+      pendingOpen = null;
     },
     async start() {
       // An unpackaged build must not take `inkling://` from the installed app.
@@ -129,7 +139,11 @@ export function outsideCaptures({
       try {
         server = await startCaptureServer({
           libraryDirectory,
-          save: async (capture) => saveCapture(capture, await library(), download),
+          save: async (capture) => {
+            const saved = await saveCapture(capture, await library(), download);
+            if (saved.existing) openExisting(saved.id);
+            return saved;
+          },
           approvePairing,
         });
       } catch (error) {

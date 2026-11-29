@@ -1,6 +1,12 @@
 import { expect, test } from "bun:test";
 import sharp from "sharp";
-import { createImageThumbnail, dominantImageColors, inspectImage } from "./thumbnail.ts";
+import { nearIdenticalImages } from "@inkling/ingestion/image-fingerprint";
+import {
+  createImageThumbnail,
+  dominantImageColors,
+  imageFingerprint,
+  inspectImage,
+} from "./thumbnail.ts";
 
 test("image thumbnails resize asynchronously and preserve source dimensions", async () => {
   const source = await sharp({
@@ -201,4 +207,32 @@ test("image colors report each family's share of the pixels, largest first", asy
     { family: "blue", coverage: 0.531 },
     { family: "red", coverage: 0.469 },
   ]);
+});
+
+test("a re-encoded or resized copy fingerprints as near-identical, a small edit does not", async () => {
+  // Rows of dark blocks stand in for text: no fonts, so it renders the same on every machine.
+  const page = (extra = "") =>
+    Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900">
+      <rect width="100%" height="100%" fill="#f6f6f6"/><rect x="1000" y="120" width="360" height="240" fill="#36c"/>
+      ${Array.from({ length: 216 }, (_, i) => `<rect x="${40 + (i % 9) * 90}" y="${40 + Math.floor(i / 9) * 34}" width="${40 + ((i * 13) % 35)}" height="14" fill="#222"/>`).join("")}
+      ${extra}</svg>`);
+  const original = await sharp(page()).png().toBuffer();
+  const fingerprint = await imageFingerprint(original);
+  if (!fingerprint) throw new Error("the page did not fingerprint");
+  const empty = { coarse: new Uint8Array(), fingerprint: new Uint8Array() };
+  const near = async (bytes: Buffer) =>
+    nearIdenticalImages(fingerprint, (await imageFingerprint(bytes)) ?? empty);
+
+  for (const copy of [
+    await sharp(original).jpeg({ quality: 60 }).toBuffer(),
+    await sharp(original).webp({ quality: 75 }).toBuffer(),
+    await sharp(original).resize(720).jpeg({ quality: 80 }).toBuffer(),
+    await sharp(original).resize(2000).png().toBuffer(),
+  ])
+    expect(await near(copy)).toBe(true);
+  const word = '<rect x="1100" y="600" width="40" height="10" fill="#222"/>';
+  expect(await near(await sharp(page(word)).png().toBuffer())).toBe(false);
+  // Gray is all the fine grid sees; the coarse colors keep a recolored copy apart.
+  expect(await near(await sharp(original).modulate({ hue: 120 }).png().toBuffer())).toBe(false);
+  expect(await imageFingerprint(Buffer.from("not an image"))).toBeNull();
 });

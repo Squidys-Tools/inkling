@@ -1,8 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { storageFailure } from "./errors.ts";
 import { tidyImportedScreenshots } from "./screenshot-title.ts";
+import { pageUrlKey } from "./shared.ts";
 
-export const SCHEMA_VERSION = 12;
+export const SCHEMA_VERSION = 13;
 
 const itemsSchema = `
 CREATE TABLE IF NOT EXISTS items (
@@ -101,6 +102,16 @@ CREATE TABLE IF NOT EXISTS space_exclusions (
   PRIMARY KEY (space_id, item_id)
 );
 CREATE INDEX IF NOT EXISTS idx_space_exclusions_item ON space_exclusions (item_id);
+`;
+
+// What capture compares to find an image the library already has. `coarse` comes first in the row
+// so the scan reads it without the 4 KB fingerprint behind it.
+const imageFingerprintsSchema = `
+CREATE TABLE IF NOT EXISTS item_image_fingerprints (
+  item_id TEXT PRIMARY KEY NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+  coarse BLOB NOT NULL,
+  fingerprint BLOB NOT NULL
+);
 `;
 
 const appSettingsSchema = `
@@ -256,6 +267,35 @@ function setupFts(db: DatabaseSync) {
   }
 }
 
+// Version 13 keys captures to find the item a new one repeats. Files saved before it have no
+// hash to compare and never match; a page's key comes from the URL it already holds.
+function keyCaptures(db: DatabaseSync) {
+  ensureColumns(db, "items", [
+    ["url_key", "TEXT"],
+    ["content_hash", "TEXT"],
+  ]);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_items_url_key ON items (url_key) WHERE url_key IS NOT NULL;
+    CREATE INDEX IF NOT EXISTS idx_items_content_hash ON items (content_hash)
+      WHERE content_hash IS NOT NULL;`);
+  const rows = db
+    .prepare(
+      "SELECT id, kind, source_url FROM items WHERE source_url IS NOT NULL AND url_key IS NULL",
+    )
+    .all() as { id: string; kind: string; source_url: string }[];
+  const update = db.prepare("UPDATE items SET url_key = ? WHERE id = ?");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const row of rows) {
+      const key = pageUrlKey(row.kind, row.source_url);
+      if (key) update.run(key, row.id);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 // Version 12 removed tags. The current trigger no longer sees a tag as searchable, so stripping
 // one does not reindex its item: those index rows are rebuilt here, or the tags stay searchable.
 function removeTags(db: DatabaseSync, ftsEnabled: boolean) {
@@ -315,12 +355,14 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
     ["progress_message", "TEXT"],
   ]);
   migrateItemColumns(db, version < SCHEMA_VERSION);
+  if (version < 13) keyCaptures(db);
   // Optional lookup index, including existing version-9 libraries. Invalid legacy
   // metadata is ignored here rather than preventing the library from opening.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_items_screenshot_hash ON items
     (CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END)`);
   db.exec(embeddingsSchema);
   db.exec(colorsSchema);
+  db.exec(imageFingerprintsSchema);
   db.exec(spacesSchema);
   db.exec(appSettingsSchema);
   ensureColumns(db, "spaces", [["kind", "TEXT NOT NULL DEFAULT 'smart'"]]);

@@ -1,5 +1,7 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { imageFingerprint, inspectImage } from "@inkling/jobs/thumbnail";
+import sharp from "sharp";
 import { join } from "node:path";
 import { IMAGE_THUMBNAIL_JOB } from "./jobs.ts";
 import { closeAll, count, removeTemporaryRoots, temporaryLibrary } from "./test-helpers.ts";
@@ -94,4 +96,50 @@ test("image capture refuses what inspection rejects before it stores anything", 
   expect(count(library, "items")).toBe(0);
   expect(count(library, "jobs")).toBe(0);
   expect(existsSync(join(root, "assets", "items"))).toBe(false);
+});
+
+test("a repeated file or near-identical image answers the item it repeats, and leaves no asset", async () => {
+  const { root, library } = await temporaryLibrary({
+    media: { inspectImage, fingerprintImage: imageFingerprint },
+  });
+  const picture = (color: string) =>
+    sharp({ create: { width: 320, height: 200, channels: 3, background: color } })
+      .composite([
+        {
+          input: { create: { width: 80, height: 60, channels: 3, background: "#222" } },
+          left: 40,
+          top: 30,
+        },
+      ])
+      .png()
+      .toBuffer();
+  const png = await picture("#d8e0ec");
+  const save = (fileName: string, bytes: Uint8Array) =>
+    library.saveFile({ fileName, mimeType: null, bytes });
+
+  // Two at once: the lookup and the insert share one transaction, so they make one item.
+  const [first, alongside] = await Promise.all([save("a.png", png), save("b.png", png)]);
+  const original = first.existing ? alongside : first;
+  expect([first.existing, alongside.existing].sort()).toEqual([false, true]);
+  expect(alongside.id).toBe(first.id);
+  const resized = await sharp(png).resize(160).jpeg({ quality: 80 }).toBuffer();
+  expect(await save("copy.jpg", resized)).toMatchObject({ id: original.id, existing: true });
+  const other = await save("other.png", await picture("#304050"));
+  expect(other.existing).toBe(false);
+  const text = new TextEncoder().encode("same words");
+  const file = await save("notes.txt", text);
+  expect(await save("renamed.txt", text)).toMatchObject({ id: file.id, existing: true });
+  expect(readdirSync(join(root, "assets", "items")).sort()).toEqual(
+    [original.id, other.id, file.id].sort(),
+  );
+  expect(count(library, "items")).toBe(3);
+  expect(original.title).toBe(first.existing ? "b.png" : "a.png");
+
+  await library.archiveItem(original.id);
+  expect(await save("again.png", png)).toMatchObject({ existing: false });
+  // Deleting forever takes the fingerprint with it.
+  await library.deleteItem(original.id);
+  expect(
+    library.db.prepare("SELECT 1 FROM item_image_fingerprints WHERE item_id = ?").get(original.id),
+  ).toBeUndefined();
 });

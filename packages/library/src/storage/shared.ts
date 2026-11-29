@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { Effect, Predicate } from "effect";
+import { urlKey } from "@inkling/ingestion/url";
 import { invalidInput } from "./errors.ts";
 
 export type Metadata = Record<string, unknown>;
@@ -41,6 +42,10 @@ export const normalizeHttpUrl = Effect.fnUntraced(function* (value: unknown) {
   url.hash = "";
   return url.toString();
 });
+
+/** The key a page capture is found by again; notes and quotes only cite their URL. */
+export const pageUrlKey = (kind: string, sourceUrl: string | null) =>
+  sourceUrl && kind !== "note" && kind !== "quote" ? urlKey(sourceUrl) : null;
 
 export const isSafeItemId = (id: string) => /^[a-zA-Z0-9_-]{1,128}$/.test(id);
 

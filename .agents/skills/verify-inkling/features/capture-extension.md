@@ -6,6 +6,7 @@ The loopback receiver the browser extension posts to. `POST /v1/captures` with t
 
 - `receiver-url` a page URL posted to the receiver saves as a card and enriches like a link.
 - `receiver-gates` wrong/missing token 401s, and a foreign browser origin or a Host other than `127.0.0.1:<port>` 403s — `localhost` included (Origin is checked before auth, so foreign+bad gets 403). OPTIONS preflights answer 204.
+- `receiver-repeat` posting a page or image the library already has answers `201` with the existing item's id, saves nothing, and main opens that item in the window (or the next ready one). An image matches by identical bytes or a near-identical fingerprint (a resized copy matches; a grayscale copy does not). Driven 2026-11-29 on the Linux box; `capture` posts pages only, so images were posted with a box-side script.
 - `receiver-pair` `POST /v1/pair` from an extension origin asks the user, and `GET /v1/pair/<id>` polls the answer.
 
 ## How to get to it (user POV)

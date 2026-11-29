@@ -1,4 +1,5 @@
 import { COLOR_FAMILIES, colorFamily } from "@inkling/ingestion/colors";
+import { fingerprintPixels } from "@inkling/ingestion/image-fingerprint";
 import sharp, { type Metadata } from "sharp";
 
 // Limits on what the jobs unpack, never on what the library keeps. These formats can
@@ -114,6 +115,25 @@ export async function inspectImage(bytes: Buffer) {
   }
   if (!metadata.width || !metadata.height) throw new Error("unable to decode image");
   return orientedSize(metadata);
+}
+
+// Capture waits for this to find a near-identical image, so it decodes only what a screen or a
+// phone camera makes; a larger image, or one sharp cannot read, matches by its bytes alone.
+// Shrink-on-load is avoided: a JPEG read at reduced size no longer matches its own PNG copy.
+const maxFingerprintPixels = 25_000_000;
+
+export async function imageFingerprint(bytes: Buffer) {
+  try {
+    const { data, info } = await sharp(bytes, { limitInputPixels: maxFingerprintPixels })
+      .rotate()
+      .flatten({ background: "#ffffff" })
+      .toColourspace("srgb")
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    return fingerprintPixels(data, info.width, info.height, info.channels);
+  } catch {
+    return null;
+  }
 }
 
 /** Every decoding job's gate: bytes sharp can read, or a failure that retrying cannot fix. */

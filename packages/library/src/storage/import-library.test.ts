@@ -29,6 +29,14 @@ test("export snapshots and hashes assets; restore rejects tampering and imports 
       JSON.stringify({ byteLength: 11 }),
       "me-fuji-night",
     );
+  library.db
+    .prepare("UPDATE items SET content_hash = ? WHERE id = 'me-fuji-night'")
+    .run("ab".repeat(32));
+  library.db.exec(`UPDATE items SET kind = 'url', source_url = 'https://example.com/lanterns/',
+    url_key = 'forged' WHERE id = 'me-lanterns'`);
+  library.db
+    .prepare("INSERT INTO item_image_fingerprints VALUES ('me-fuji-night', ?, ?)")
+    .run(new Uint8Array(192), new Uint8Array(4096).fill(7));
   const destination = join(root, "exports");
   mkdirSync(destination);
   const report = await library.exportLibrary(destination, 0);
@@ -62,6 +70,15 @@ test("export snapshots and hashes assets; restore rejects tampering and imports 
   expect((await restored.getItem("me-fuji-night"))?.localAssetPath).toBe(
     "assets/items/me-fuji-night/reference.txt",
   );
+  // The capture keys come along, so capturing a restored item again still finds it.
+  const keys = restored.db.prepare("SELECT url_key, content_hash FROM items").all();
+  expect(keys.filter((row) => row.url_key).map((row) => row.url_key)).toEqual([
+    "example.com/lanterns",
+  ]);
+  expect(keys.filter((row) => row.content_hash).length).toBe(1);
+  expect(restored.db.prepare("SELECT item_id FROM item_image_fingerprints").all()).toEqual([
+    { item_id: "me-fuji-night" },
+  ]);
 });
 
 test("restore rejects item ids that could escape the managed asset directory", async () => {

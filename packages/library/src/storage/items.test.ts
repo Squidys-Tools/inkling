@@ -222,3 +222,32 @@ test("deleting the archive deletes only archived items, and their Space membersh
   expect(ids(await library.listSpaceItems(filed.id))).toEqual([kept.id]);
   expect(await library.deleteArchived()).toEqual([]);
 });
+
+test("a page captured again answers the item it repeats, never one in the archive or a quote", async () => {
+  const { library } = await temporaryLibrary();
+  const quote = await library.createQuote({ body: "Cited", sourceUrl: "https://example.com/a" });
+  const first = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
+  expect(first).toMatchObject({ existing: false });
+  expect(first.id).not.toBe(quote.id);
+  await library.updateItem({ id: first.id, title: "My title" });
+
+  // Two at once: the lookup and the insert share one transaction, so they make one item.
+  const [again, alongside] = await Promise.all([
+    library.captureUrl({ sourceUrl: "HTTPS://Example.com:443/a/?utm_source=feed&id=1#top" }),
+    library.captureUrl({ sourceUrl: "http://example.com/a?id=1&fbclid=x", title: "Other" }),
+  ]);
+  for (const repeat of [again, alongside])
+    expect(repeat).toMatchObject({ id: first.id, existing: true, title: "My title" });
+  expect(count(library, "items")).toBe(2);
+  expect(
+    (await library.jobs.getForItem(first.id)).filter((job) => job.kind === URL_ENRICHMENT_JOB),
+  ).toHaveLength(1);
+
+  expect((await library.captureUrl({ sourceUrl: "https://example.com/a?id=2" })).existing).toBe(
+    false,
+  );
+  await library.archiveItem(first.id);
+  const restored = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
+  expect(restored).toMatchObject({ existing: false, archived: false });
+  expect(restored.id).not.toBe(first.id);
+});

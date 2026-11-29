@@ -1,8 +1,6 @@
-import type { ItemDetail } from "@inkling/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { captureDestination, reportCaptureError, saveCaptured } from "../../capture/capture.ts";
-import type { LibraryClient } from "../../library/connection.ts";
 import { errorMessage } from "../../library/errors.ts";
 import { useStepBack } from "../navigation.ts";
 import { useEscape } from "../useEscape.ts";
@@ -31,13 +29,14 @@ export function useAddPage({ onEscape }: { onEscape?: () => void } = {}) {
   useEscape(onEscape ?? leave);
 
   /** Resolves true once saved; a failure is shown as `error` and rethrown for the caller. */
-  const save = async (write: (client: LibraryClient) => Promise<ItemDetail>) => {
+  const save = async (write: Parameters<typeof saveCaptured>[0]) => {
     if (busy.current) return false;
     busy.current = true;
     setSaving(true);
     setError(null);
+    let existing: string | null;
     try {
-      await saveCaptured(write, destination.current);
+      existing = await saveCaptured(write, destination.current);
     } catch (saveError) {
       setError(errorMessage(saveError));
       reportCaptureError(errorMessage(saveError));
@@ -47,7 +46,10 @@ export function useAddPage({ onEscape }: { onEscape?: () => void } = {}) {
       setSaving(false);
     }
     // Back or a sidebar click may already have taken the user elsewhere.
-    if (mounted.current) leave();
+    if (!mounted.current) return true;
+    // A link the library already had opens that item in this page's place.
+    if (existing) void navigate({ to: "/item/$id", params: { id: existing }, replace: true });
+    else leave();
     return true;
   };
   return { error, saving, save, leave, reject: setError };

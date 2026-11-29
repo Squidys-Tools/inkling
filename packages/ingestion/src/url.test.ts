@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { isWebUrl, safePublicImageUrl, tryParseHttpUrl } from "./url.ts";
+import { isWebUrl, safePublicImageUrl, tryParseHttpUrl, urlKey } from "./url.ts";
 
 describe("URL helpers", () => {
   test("normalizes public HTTP images and rejects private hosts", () => {
@@ -94,5 +94,27 @@ describe("URL helpers", () => {
     ] as const) {
       expect(isWebUrl(value)).toBe(expected);
     }
+  });
+  test("urlKey matches captures of the same page and keeps parameters that pick the page", () => {
+    const key = "example.com/a/b?id=7&page=2";
+    for (const value of [
+      "https://example.com/a/b?id=7&page=2",
+      "HTTP://EXAMPLE.com:80/a/b/?page=2&id=7",
+      "https://example.com:443/a/b?id=7&page=2#comments",
+      "https://example.com./a/b?utm_source=x&id=7&UTM_Medium=y&page=2&fbclid=1&gclid=2",
+      " https://example.com/a/b?id=7&page=2&mc_cid=3&_ga=4 ",
+    ])
+      expect(urlKey(value)).toBe(key);
+    for (const [value, expected] of [
+      ["https://example.com", "example.com"],
+      ["https://example.com/?utm_campaign=launch", "example.com"],
+      ["https://example.com:8080/A", "example.com:8080/A"],
+      ["https://www.example.com/a", "www.example.com/a"],
+      ["https://youtube.com/watch?v=abc&t=10", "youtube.com/watch?t=10&v=abc"],
+      ["ftp://example.com/a", null],
+      ["not a url", null],
+    ] as const)
+      expect(urlKey(value)).toBe(expected);
+    expect(urlKey("https://example.com/a?id=7")).not.toBe(urlKey("https://example.com/a?id=8"));
   });
 });

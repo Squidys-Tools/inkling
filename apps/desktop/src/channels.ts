@@ -5,6 +5,7 @@ export const channels = {
   libraryPort: "inkling:library-port",
   command: "inkling:command",
   captures: "inkling:captures",
+  openItem: "inkling:open-item",
   windowMinimize: "inkling:window:minimize",
   windowToggleMaximize: "inkling:window:toggle-maximize",
   windowIsMaximized: "inkling:window:is-maximized",

@@ -128,6 +128,46 @@ export function normalizeHttpUrl(
   return parsed.toString();
 }
 
+// Query parameters that only say where a click came from, never which page it is.
+const TRACKING_PARAMS = new Set([
+  "fbclid",
+  "gclid",
+  "dclid",
+  "gbraid",
+  "wbraid",
+  "msclkid",
+  "mc_cid",
+  "mc_eid",
+  "igshid",
+  "yclid",
+  "twclid",
+  "ttclid",
+  "_ga",
+  "_gl",
+]);
+
+/**
+ * The key two captures of the same page share: scheme, host case, default port, trailing
+ * slash, fragment, parameter order and tracking parameters do not tell pages apart.
+ */
+export function urlKey(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname) return null;
+  const params = [...url.searchParams].filter(
+    ([name]) => !name.toLowerCase().startsWith("utm_") && !TRACKING_PARAMS.has(name.toLowerCase()),
+  );
+  params.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  const query = new URLSearchParams(params).toString();
+  const host = url.host.replace(/\.$/u, "").replace(/\.:/u, ":");
+  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : "";
+  return `${host}${path}${query ? `?${query}` : ""}`;
+}
+
 export function isWebUrl(value: string): boolean {
   try {
     const { protocol } = new URL(value);
