@@ -1,5 +1,13 @@
 import type { Job, Space } from "@inkling/contracts";
 import type { XPost } from "@inkling/contracts/jobs";
+import {
+  extendedArticles,
+  extendedBodies,
+  extendedItems,
+  extendedJobs,
+  extendedMembership,
+  extendedSpaces,
+} from "./seed-extended.ts";
 
 // The demo library's records as data, with file names instead of bundler URLs:
 // the web preview (./seed.ts) projects them into cards, and tools/dev writes
@@ -21,6 +29,10 @@ export type SeedItem = {
   hasArticleContent?: boolean;
   /** Also appears once more, archived, as `archive-<id>`. */
   archivedCopy?: boolean;
+  /** Only in the archive, with no active copy. */
+  archived?: boolean;
+  /** The text OCR reads from `file`, which the preview has no worker to read. */
+  ocrText?: string;
   /** Stagger slot: createdAt = base - floor(index / 2) days. */
   index: number;
   metadata?: Record<string, unknown>;
@@ -377,7 +389,7 @@ const xPosts: SeedItem[] = [
   }),
 ];
 
-export const seedItems: SeedItem[] = [
+const baseItems: SeedItem[] = [
   ...xPosts,
   {
     id: "me-fuji-night",
@@ -745,12 +757,16 @@ export const seedItems: SeedItem[] = [
   },
 ];
 
+export const seedItems = [...baseItems, ...extendedItems];
+
 export const seedBodies: Record<string, string> = {
+  ...extendedBodies,
   "12": "# Books to reread this fall\n\n- [ ] Pilgrim at Tinker Creek\n- [ ] The Design of Everyday Things\n- [ ] Seeing Like a State\n\nStart with the Dillard.",
 };
 
 // Article HTML for the reader, which the library keeps off the card and the item record.
 export const seedArticles: Record<string, string> = {
+  ...extendedArticles,
   "preview-article-image": [
     '<p class="article-lede">The fortress wall still holds the harbor, though the guns are long gone.</p>',
     "<p>Mornings start at the lighthouse, where the tide decides how far you can walk. By noon the fishing boats are in and the town smells of salt and diesel.</p>",
@@ -762,7 +778,7 @@ export const seedArticles: Record<string, string> = {
   ].join(""),
 };
 
-export const seedSpaces: Space[] = [
+const baseSpaces: Space[] = [
   {
     id: "seed-design-references",
     name: "Design references",
@@ -795,7 +811,9 @@ export const seedSpaces: Space[] = [
   },
 ];
 
-export const seedMembership: Record<string, string[]> = {
+export const seedSpaces = [...baseSpaces, ...extendedSpaces];
+
+const baseMembership: Record<string, string[]> = {
   "seed-design-references": [
     "me-optimus",
     "me-batman",
@@ -808,8 +826,28 @@ export const seedMembership: Record<string, string[]> = {
   "seed-weekend-reading": ["5", "13"],
 };
 
-/** One card mid-processing and one with a failed job, so both states show in the preview. */
-export const seedJobs: { itemId: string; status: Job["status"] }[] = [
-  { itemId: "preview-article", status: "processing" },
-  { itemId: "preview-file", status: "failed" },
+export const seedMembership: Record<string, string[]> = Object.fromEntries(
+  [...new Set([...Object.keys(baseMembership), ...Object.keys(extendedMembership)])].map((id) => [
+    id,
+    [...(baseMembership[id] ?? []), ...(extendedMembership[id] ?? [])],
+  ]),
+);
+
+/** A job state the preview shows on a card; `message` is its progress or error text. */
+export type SeedJob = { itemId: string; status: Job["status"]; kind: string; message?: string };
+
+export const seedJobs: SeedJob[] = [
+  {
+    itemId: "preview-article",
+    status: "processing",
+    kind: "enrich_url",
+    message: "Reading the page",
+  },
+  {
+    itemId: "preview-file",
+    status: "failed",
+    kind: "thumbnail",
+    message: "The file could not be read.",
+  },
+  ...extendedJobs,
 ];

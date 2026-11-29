@@ -44,10 +44,10 @@ export function projectSeed(items: SeedItem[], url: (file: string) => string) {
         : item.thumbnailFile
           ? url(item.thumbnailFile)
           : null,
-    ocrText: "",
+    ocrText: item.ocrText ?? "",
     createdAt: base - Math.floor(item.index / 2) * day,
     updatedAt: base - Math.floor(item.index / 2) * day,
-    archived: false,
+    archived: item.archived ?? false,
     hasArticleContent: item.hasArticleContent ?? false,
     metadata: {
       ...item.metadata,
@@ -55,9 +55,15 @@ export function projectSeed(items: SeedItem[], url: (file: string) => string) {
     },
   });
   return {
-    active: items.map(card).sort((a, b) => b.createdAt - a.createdAt),
-    archived: items
-      .filter((item) => item.archivedCopy)
-      .map((item) => ({ ...card(item), id: `archive-${item.id}`, archived: true })),
+    active: items
+      .filter((item) => !item.archived)
+      .map(card)
+      .sort((a, b) => b.createdAt - a.createdAt),
+    archived: [
+      ...items.filter((item) => item.archived).map(card),
+      ...items
+        .filter((item) => item.archivedCopy)
+        .map((item) => ({ ...card(item), id: `archive-${item.id}`, archived: true })),
+    ],
   };
 }

@@ -70,7 +70,7 @@ in `t3.json`) deletes it too, with `dist/` and `node_modules/`. Passing `dev:app
 `tools/repo/assert-no-demo-seed.ts`, which fails the build if any seed file or
 reference reached them. electron-builder packs only those two folders, and every
 packaging command goes through `build:app`, so no shipped package carries the
-~9.7 MB seed.
+~12 MB seed.
 
 The marketing site deploys from a Vercel project whose root directory is
 `apps/site`; `apps/site/vercel.json` installs the Bun in `.bun-version` and

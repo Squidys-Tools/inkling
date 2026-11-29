@@ -1,5 +1,5 @@
-import type { Job, Space } from "@inkling/contracts";
-import type { SeedItem } from "../seed-data.ts";
+import type { Space } from "@inkling/contracts";
+import type { SeedItem, SeedJob } from "../seed-data.ts";
 
 // The site demo's library (`vite build --mode site`). The marketing site may
 // publish every photo here: each is an Unsplash photo with its credit, and the
@@ -148,4 +148,4 @@ export const seedMembership: Record<string, string[]> = {
   "space-favourites": ["photo-237", "note-tiny-things", "quote-surprise"],
 };
 
-export const seedJobs: { itemId: string; status: Job["status"] }[] = [];
+export const seedJobs: SeedJob[] = [];
