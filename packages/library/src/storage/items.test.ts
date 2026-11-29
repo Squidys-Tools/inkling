@@ -223,7 +223,7 @@ test("deleting the archive deletes only archived items, and their Space membersh
   expect(await library.deleteArchived()).toEqual([]);
 });
 
-test("a page captured again answers the item it repeats, never one in the archive or a quote", async () => {
+test("a page captured again answers the item it repeats, or restores it from the archive, never a quote", async () => {
   const { library } = await temporaryLibrary();
   const quote = await library.createQuote({ body: "Cited", sourceUrl: "https://example.com/a" });
   const first = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
@@ -248,6 +248,6 @@ test("a page captured again answers the item it repeats, never one in the archiv
   );
   await library.archiveItem(first.id);
   const restored = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
-  expect(restored).toMatchObject({ existing: false, archived: false });
-  expect(restored.id).not.toBe(first.id);
+  expect(restored).toMatchObject({ id: first.id, existing: true, archived: false });
+  expect(count(library, "items")).toBe(3);
 });

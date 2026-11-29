@@ -32,7 +32,7 @@ Background jobs read an image's text with OCR, measure its colors for the item v
 
 ### Saving something again
 
-Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. Archived items do not count, so capturing one again makes a fresh item. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
+Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. An archived match counts too: capturing it again restores it from the archive and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
 
 ### Notes and quotes
 

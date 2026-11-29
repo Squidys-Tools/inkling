@@ -98,8 +98,11 @@ export function makeItems(ctx: StorageContext) {
     const existing = yield* sql.withTransaction(
       Effect.gen(function* () {
         const [found] = yield* sql<{ id: string }>`SELECT id FROM items
-          WHERE url_key = ${urlKey} AND archived = 0 ORDER BY created_at LIMIT 1`;
-        if (found) return found.id;
+          WHERE url_key = ${urlKey} ORDER BY archived, created_at LIMIT 1`;
+        if (found) {
+          yield* sql`UPDATE items SET archived = 0, updated_at = ${now} WHERE id = ${found.id} AND archived = 1`;
+          return found.id;
+        }
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
           source_label, metadata, ocr_text, url_key, created_at, updated_at)
           VALUES (${id}, 'url', ${title}, NULL, '', '', ${sourceUrl}, ${sourceLabel},

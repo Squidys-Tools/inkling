@@ -136,8 +136,13 @@ test("a repeated file or near-identical image answers the item it repeats, and l
   expect(original.title).toBe(first.existing ? "b.png" : "a.png");
 
   await library.archiveItem(original.id);
-  expect(await save("again.png", png)).toMatchObject({ existing: false });
+  expect(await save("again.png", png)).toMatchObject({
+    id: original.id,
+    existing: true,
+    archived: false,
+  });
   // Deleting forever takes the fingerprint with it.
+  await library.archiveItem(original.id);
   await library.deleteItem(original.id);
   expect(
     library.db.prepare("SELECT 1 FROM item_image_fingerprints WHERE item_id = ?").get(original.id),

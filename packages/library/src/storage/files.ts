@@ -62,13 +62,11 @@ const normalizeFileKind = Effect.fnUntraced(function* (
 export function makeFiles(ctx: StorageContext) {
   const { sql, jobs } = ctx;
 
-  // The active image the library already has that `image` repeats.
+  // The image the library already has that `image` repeats, archived or not.
   const nearIdenticalImage = Effect.fnUntraced(function* (image: ImageFingerprint) {
     const candidates = (yield* sql<{ item_id: string; coarse: Uint8Array }>`SELECT f.item_id,
       f.coarse FROM item_image_fingerprints f JOIN items i ON i.id = f.item_id
-      WHERE i.archived = 0 ORDER BY i.created_at`).filter((row) =>
-      coarselyAlike(image.coarse, row.coarse),
-    );
+      ORDER BY i.archived, i.created_at`).filter((row) => coarselyAlike(image.coarse, row.coarse));
     for (const { item_id, coarse } of candidates) {
       const [row] = yield* sql<{ fingerprint: Uint8Array }>`SELECT fingerprint
         FROM item_image_fingerprints WHERE item_id = ${item_id}`;
@@ -120,9 +118,12 @@ export function makeFiles(ctx: StorageContext) {
     const existing = yield* sql.withTransaction(
       Effect.gen(function* () {
         const [same] = yield* sql<{ id: string }>`SELECT id FROM items
-          WHERE content_hash = ${contentHash} AND archived = 0 ORDER BY created_at LIMIT 1`;
+          WHERE content_hash = ${contentHash} ORDER BY archived, created_at LIMIT 1`;
         const found = same?.id ?? (fingerprint ? yield* nearIdenticalImage(fingerprint) : null);
-        if (found) return found;
+        if (found) {
+          yield* sql`UPDATE items SET archived = 0, updated_at = ${now} WHERE id = ${found} AND archived = 1`;
+          return found;
+        }
         yield* sql`INSERT INTO items (id, kind, title, body, body_format, source_label,
           local_asset_path, metadata, ocr_text, content_hash, created_at, updated_at)
           VALUES (${id}, ${kind}, ${fileName}, '', 'md', ${mimeType}, ${assetPath}, ${metadata}, '',
