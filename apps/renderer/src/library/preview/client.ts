@@ -301,7 +301,7 @@ export function createPreviewClient(): LibraryClient {
     captureUrl: async ({ sourceUrl, title }) => {
       const url = new URL(sourceUrl);
       const key = urlKey(sourceUrl);
-      const page = [...items.values()].find(
+      const savedPage = [...items.values()].find(
         ({ card }) =>
           !card.archived &&
           card.kind !== "note" &&
@@ -309,7 +309,7 @@ export function createPreviewClient(): LibraryClient {
           urlKey(card.sourceUrl ?? "") === key,
       );
       return (
-        repeated(page) ?? {
+        repeated(savedPage) ?? {
           ...created(
             fresh("url", {
               title: title ?? url.hostname,
