@@ -10,6 +10,7 @@ import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
+import { nearestTerms } from "@inkling/ingestion/typos";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
 import {
@@ -55,14 +56,26 @@ function haystack(card: LibraryCard, body = "") {
     .toLowerCase();
 }
 
-// Plain text, as in the full app: every word must appear, and `kind:` is a word too.
-function matchesSearch({ card, body }: Entry, query: string) {
+// Plain text, as in the full app: every word, or one of its corrections, must appear, and
+// `kind:` is a word too.
+function matchesSearch({ card, body }: Entry, words: ReadonlyArray<ReadonlyArray<string>>) {
   const text = haystack(card, body);
-  return query
-    .toLowerCase()
-    .split(/\s+/u)
-    .filter(Boolean)
-    .every((term) => text.includes(term));
+  return words.every((choices) => choices.some((word) => text.includes(word)));
+}
+
+// As in the full app, a word no card contains stands for its nearest words, and only
+// when the exact words matched nothing.
+function correctTypos(entries: ReadonlyArray<Entry>, words: ReadonlyArray<string>) {
+  const texts = entries.map(({ card, body }) => haystack(card, body));
+  const docs = new Map<string, number>();
+  for (const text of texts)
+    for (const term of new Set(text.split(/[^\p{L}]+/u))) docs.set(term, (docs.get(term) ?? 0) + 1);
+  const terms = [...docs].map(([term, count]) => ({ term, docs: count }));
+  const corrected = words.map((word) =>
+    texts.some((text) => text.includes(word)) ? [] : nearestTerms(word, terms),
+  );
+  if (!corrected.some((choices) => choices.length)) return null;
+  return corrected.map((choices, index) => (choices.length ? choices : [words[index]]));
 }
 
 function job(itemId: string, status: Job["status"], now = Date.now()): Job {
@@ -237,7 +250,15 @@ export function createPreviewClient(): LibraryClient {
     search: async ({ query, limit }) => {
       const { families, rest } = colorQuery(query);
       const entries = ordered(false);
-      const found = entries.filter((found) => matchesSearch(found, rest || query));
+      const words = (rest || query).toLowerCase().split(/\s+/u).filter(Boolean);
+      let found = entries.filter((found) =>
+        matchesSearch(
+          found,
+          words.map((word) => [word]),
+        ),
+      );
+      const corrected = found.length ? null : correctTypos(entries, words);
+      if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
       if (!families.length) return found.map((found) => found.card).slice(0, limit);
       const shown = rest
         ? []

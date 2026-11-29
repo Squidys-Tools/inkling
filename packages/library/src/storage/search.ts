@@ -14,17 +14,22 @@ import {
 import { clampLimit } from "./shared.ts";
 import { searchableMetadata } from "./schema.ts";
 import { invalidInput } from "./errors.ts";
+import { foldWord, nearestTerms, typoTolerance } from "@inkling/ingestion/typos";
 
 const semanticMatchFloor = 0.55;
+const maxScannedWords = 4;
 
 export type QueryVector = ArrayLike<number> | null | undefined;
 
-export function escapeFtsQuery(query: string) {
-  return query
+const queryWords = (query: string) =>
+  query
     .split(/\s+/)
-    .filter(Boolean)
-    .map((token) => `"${token.replaceAll('"', "")}"`)
-    .filter((token) => token !== '""')
+    .map((token) => token.replaceAll('"', ""))
+    .filter(Boolean);
+
+export function escapeFtsQuery(query: string) {
+  return queryWords(query)
+    .map((word) => `"${word}"`)
     .join(" ");
 }
 
@@ -191,6 +196,39 @@ export function makeSearch(ctx: StorageContext) {
     vectorCache = null;
   });
 
+  // Each query word the index lacks becomes an OR of its nearest indexed words. fts5vocab
+  // reads the doclist of every term it scans, so the scan covers only terms sharing the word's
+  // first two letters, and runs only for an unknown word in a query that matched nothing.
+  const correctTypos = Effect.fnUntraced(function* (query: string) {
+    const parts: string[] = [];
+    let scans = 0;
+    let corrected = false;
+    for (const word of queryWords(query)) {
+      const folded = foldWord(word);
+      const tolerance = scans < maxScannedWords ? typoTolerance(folded) : null;
+      const exact = `"${word}"`;
+      const known = tolerance
+        ? yield* sql`SELECT 1 FROM items_fts WHERE items_fts MATCH ${exact} LIMIT 1`
+        : [];
+      if (!tolerance || known.length) {
+        parts.push(exact);
+        continue;
+      }
+      scans += 1;
+      const { prefix, length, distance } = tolerance;
+      const [first, second] = [...prefix];
+      const upper = first + String.fromCodePoint(second.codePointAt(0)! + 1);
+      const terms = yield* sql<{ term: string; docs: number }>`SELECT term, doc AS docs
+        FROM items_fts_vocab WHERE term >= ${prefix} AND term < ${upper}
+        AND length(term) BETWEEN ${length - distance} AND ${length + distance}`;
+      const nearest = nearestTerms(folded, terms);
+      parts.push(nearest.length ? `(${nearest.map((term) => `"${term}"`).join(" OR ")})` : exact);
+      corrected ||= nearest.length > 0;
+    }
+    // FTS5 ANDs a parenthesized group with its neighbours only through an explicit AND.
+    return corrected ? parts.join(" AND ") : null;
+  });
+
   const searchItems = Effect.fnUntraced(function* (
     query: string,
     limit = 100,
@@ -207,14 +245,17 @@ export function makeSearch(ctx: StorageContext) {
     if (!search) return yield* selectCards(ctx, sql`archived = 0 AND ${allowed("id")}`, cap);
     let rows: ReadonlyArray<ItemRow> = [];
     if (ctx.fts5Enabled) {
+      // Filtering items by an index rowid set lets SQLite walk idx_items_active_updated and stop
+      // at the limit. Joining each match first reads every match's whole row, metadata included.
+      const matching = (match: string) => sql<ItemRow>`SELECT ${sql.literal(qualifiedItemColumns)}
+        FROM items i WHERE i.archived = 0 AND ${allowed("i.id")}
+        AND i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ${match})
+        ORDER BY i.updated_at DESC, i.created_at DESC LIMIT ${cap}`;
       const match = escapeFtsQuery(search);
-      if (match) {
-        // Filtering items by an index rowid set lets SQLite walk idx_items_active_updated and stop
-        // at the limit. Joining each match first reads every match's whole row, metadata included.
-        rows = yield* sql<ItemRow>`SELECT ${sql.literal(qualifiedItemColumns)} FROM items i
-          WHERE i.archived = 0 AND ${allowed("i.id")}
-          AND i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ${match})
-          ORDER BY i.updated_at DESC, i.created_at DESC LIMIT ${cap}`;
+      if (match) rows = yield* matching(match);
+      if (match && !rows.length) {
+        const corrected = yield* correctTypos(search);
+        if (corrected) rows = yield* matching(corrected);
       }
     } else {
       rows = yield* sql<ItemRow>`SELECT ${sql.literal(itemColumns)} FROM items
