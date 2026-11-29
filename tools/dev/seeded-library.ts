@@ -3,6 +3,7 @@ import { copyFile, link, mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { openDatabase } from "../../packages/library/src/storage/schema.ts";
+import { pageUrlKey } from "../../packages/library/src/storage/shared.ts";
 import {
   seedArticles,
   seedBodies,
@@ -49,7 +50,7 @@ export async function seedLibrary(directory: string) {
   ];
   const insert = db.prepare(`INSERT INTO items (id, kind, title, description, body, body_format,
     source_url, source_label, local_asset_path, thumbnail_path, ocr_text, metadata,
-    created_at, updated_at, archived) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
+    created_at, updated_at, archived, url_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const fileWrites: Promise<unknown>[] = [];
   db.exec("BEGIN");
   try {
@@ -88,6 +89,7 @@ export async function seedLibrary(directory: string) {
         createdAt,
         createdAt,
         item.archived ? 1 : 0,
+        pageUrlKey(item.kind, item.sourceUrl ?? null),
       );
       const files = [...(fileName ? [fileName] : []), ...postFiles];
       if (files.length > 0) {

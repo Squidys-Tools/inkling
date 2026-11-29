@@ -11,6 +11,7 @@ import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import { nearestTerms } from "@inkling/ingestion/typos";
+import { urlKey } from "@inkling/ingestion/url";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
 import {
@@ -159,6 +160,11 @@ export function createPreviewClient(): LibraryClient {
     return entry;
   };
   const created = (card: LibraryCard, body = "") => detail(write(card, body));
+  // As in the full app, a page or file saved again answers the active item it repeats. The
+  // preview cannot decode images to compare, so only identical bytes match a file.
+  const fileHashes = new Map<string, string>();
+  const repeated = (found: Entry | undefined) =>
+    found && !found.card.archived ? { ...detail(found), existing: true } : null;
 
   const fresh = (
     kind: string,
@@ -294,16 +300,33 @@ export function createPreviewClient(): LibraryClient {
       ),
     captureUrl: async ({ sourceUrl, title }) => {
       const url = new URL(sourceUrl);
-      return created(
-        fresh("url", {
-          title: title ?? url.hostname,
-          sourceUrl: url.toString(),
-          sourceLabel: url.hostname.replace(/^www\./u, ""),
-        }),
+      const key = urlKey(sourceUrl);
+      const savedPage = [...items.values()].find(
+        ({ card }) =>
+          !card.archived &&
+          card.kind !== "note" &&
+          card.kind !== "quote" &&
+          urlKey(card.sourceUrl ?? "") === key,
+      );
+      return (
+        repeated(savedPage) ?? {
+          ...created(
+            fresh("url", {
+              title: title ?? url.hostname,
+              sourceUrl: url.toString(),
+              sourceLabel: url.hostname.replace(/^www\./u, ""),
+            }),
+          ),
+          existing: false,
+        }
       );
     },
     saveScreenshot: () => unavailable("Screenshot auto-import"),
     saveFile: async ({ fileName, mimeType, bytes }) => {
+      const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
+      const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
+      const same = repeated(items.get(fileHashes.get(hash) ?? ""));
+      if (same) return same;
       const type = mimeType ?? "";
       const kind = type.startsWith("image/")
         ? "image"
@@ -323,7 +346,7 @@ export function createPreviewClient(): LibraryClient {
               image.src = url;
             })
           : null;
-      return created(
+      const saved = created(
         fresh(
           kind,
           {
@@ -338,6 +361,8 @@ export function createPreviewClient(): LibraryClient {
           },
         ),
       );
+      fileHashes.set(hash, saved.id);
+      return { ...saved, existing: false };
     },
     updateItem: async ({ id, title, description, body, sourceUrl, metadataPatch }) => {
       const found = entry(id);

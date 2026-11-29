@@ -44,7 +44,18 @@ const saveVideo = (library: TestLibrary, fileName: string) =>
     fileName,
     mimeType: "video/mp4",
     kind: "video",
-    bytes: Uint8Array.from([0, 0, 0, 24, 102, 116, 121, 112]),
+    // Each file its own bytes: the library opens a repeated file instead of saving it again.
+    bytes: Uint8Array.from([
+      0,
+      0,
+      0,
+      24,
+      102,
+      116,
+      121,
+      112,
+      ...new TextEncoder().encode(fileName),
+    ]),
   });
 
 const posterJobs = (library: TestLibrary) =>

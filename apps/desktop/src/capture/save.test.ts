@@ -9,12 +9,15 @@ const link = (query: Record<string, string>) =>
 test("links save in arrival order, an image that will not download keeps its page, and a failure does not stop the rest", async () => {
   const calls: unknown[] = [];
   const failures: FailedCapture[] = [];
+  const opened: string[] = [];
   const library = {
     captureUrl: async (input: { sourceUrl: string }) => {
       calls.push(["captureUrl", input]);
       if (input.sourceUrl === "https://read-only.example/")
         throw new Error("The library is read-only.");
-      return { id: "page" };
+      // The library already had this page: the window opens it instead.
+      if (input.sourceUrl === "https://example.com/after") return { id: "kept", existing: true };
+      return { id: "page", existing: false };
     },
     createQuote: async (input: unknown) => {
       calls.push(["createQuote", input]);
@@ -31,6 +34,7 @@ test("links save in arrival order, an image that will not download keeps its pag
       throw new Error("HTTP 403");
     },
     onFailure: (failure) => failures.push(failure),
+    onExisting: (id) => opened.push(id),
   });
 
   receive(link({ url: "https://example.com/essay", title: "Essay", selection: "Keep this" }));
@@ -70,6 +74,7 @@ test("links save in arrival order, an image that will not download keeps its pag
   expect(failures).toEqual([
     { url: "https://read-only.example/", message: "The library is read-only." },
   ]);
+  expect(opened).toEqual(["kept"]);
 });
 
 test("an image download checks every redirect hop, the content type and the size before saving", async () => {

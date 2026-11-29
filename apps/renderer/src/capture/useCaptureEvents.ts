@@ -1,6 +1,7 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop.ts";
-import { captureFiles, captureText, reportCaptureError } from "./capture.ts";
+import { captureFiles, captureText, reportCaptureError, setCaptureItemOpener } from "./capture.ts";
 import { watchDrops } from "./drops.ts";
 
 const isEditable = (target: EventTarget | null) =>
@@ -9,11 +10,19 @@ const isEditable = (target: EventTarget | null) =>
 
 /**
  * Paste and drag and drop save straight into the library while it is showing,
- * and never open a page. Returns whether something is being dragged over the
- * window, for the drop hint.
+ * and open a page only for something the library already had. Returns whether
+ * something is being dragged over the window, for the drop hint.
  */
 export function useCaptureEvents(libraryShown: boolean) {
   const [dragging, setDragging] = useState(false);
+  const navigate = useNavigate();
+
+  // A capture the library already had opens that item instead of saving it again.
+  useEffect(() => {
+    const open = (id: string) => void navigate({ to: "/item/$id", params: { id } });
+    setCaptureItemOpener(open);
+    return desktop?.onOpenItem(open);
+  }, [navigate]);
 
   useEffect(() => {
     const onPaste = (event: ClipboardEvent) => {

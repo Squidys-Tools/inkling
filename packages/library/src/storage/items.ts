@@ -19,6 +19,7 @@ import {
   type Metadata,
   nonEmpty,
   normalizeHttpUrl,
+  pageUrlKey,
 } from "./shared.ts";
 import { attempt, invalidInput, itemNotFound } from "./errors.ts";
 import { URL_ENRICHMENT_JOB } from "./jobs.ts";
@@ -75,6 +76,8 @@ export function makeItems(ctx: StorageContext) {
     return yield* writtenItem(ctx, id);
   });
 
+  // The lookup and the insert share a transaction, and the client runs one at a time,
+  // so two captures of one page at once still make one item.
   const captureUrl = Effect.fnUntraced(function* (input: CaptureUrlInput) {
     const sourceUrl = yield* normalizeHttpUrl(input.sourceUrl);
     const sourceLabel = new URL(sourceUrl).hostname;
@@ -89,18 +92,23 @@ export function makeItems(ctx: StorageContext) {
       safeEmbeds: [],
       html: "",
     };
+    const urlKey = pageUrlKey("url", sourceUrl);
     const id = randomUUID();
     const now = Date.now();
-    yield* sql.withTransaction(
+    const existing = yield* sql.withTransaction(
       Effect.gen(function* () {
+        const [found] = yield* sql<{ id: string }>`SELECT id FROM items
+          WHERE url_key = ${urlKey} AND archived = 0 ORDER BY created_at LIMIT 1`;
+        if (found) return found.id;
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
-          source_label, metadata, ocr_text, created_at, updated_at)
+          source_label, metadata, ocr_text, url_key, created_at, updated_at)
           VALUES (${id}, 'url', ${title}, NULL, '', '', ${sourceUrl}, ${sourceLabel},
-          ${JSON.stringify(metadata)}, '', ${now}, ${now})`;
+          ${JSON.stringify(metadata)}, '', ${urlKey}, ${now}, ${now})`;
         yield* jobs.enqueue(id, URL_ENRICHMENT_JOB);
+        return null;
       }),
     );
-    return yield* writtenItem(ctx, id);
+    return { ...(yield* writtenItem(ctx, existing ?? id)), existing: existing !== null };
   });
 
   const updateItem = Effect.fnUntraced(function* (input: UpdateItemInput) {
@@ -178,6 +186,7 @@ export function makeItems(ctx: StorageContext) {
           if (!changes(deleted)) return yield* itemNotFound(id);
           yield* sql`DELETE FROM space_items WHERE item_id = ${id}`;
           yield* sql`DELETE FROM space_exclusions WHERE item_id = ${id}`;
+          yield* sql`DELETE FROM item_image_fingerprints WHERE item_id = ${id}`;
         }),
       )
       .pipe(

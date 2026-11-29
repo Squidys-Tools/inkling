@@ -1,8 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
-import { mkdir, realpath, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { Effect } from "effect";
 import type { SaveFileInput } from "@inkling/contracts";
+import {
+  coarselyAlike,
+  type ImageFingerprint,
+  nearIdenticalImages,
+} from "@inkling/ingestion/image-fingerprint";
 import type { StorageContext } from "./context.ts";
 import { writtenItem } from "./rows.ts";
 import { isInside } from "../paths.ts";
@@ -57,6 +62,22 @@ const normalizeFileKind = Effect.fnUntraced(function* (
 export function makeFiles(ctx: StorageContext) {
   const { sql, jobs } = ctx;
 
+  // The active image the library already has that `image` repeats.
+  const nearIdenticalImage = Effect.fnUntraced(function* (image: ImageFingerprint) {
+    const candidates = (yield* sql<{ item_id: string; coarse: Uint8Array }>`SELECT f.item_id,
+      f.coarse FROM item_image_fingerprints f JOIN items i ON i.id = f.item_id
+      WHERE i.archived = 0 ORDER BY i.created_at`).filter((row) =>
+      coarselyAlike(image.coarse, row.coarse),
+    );
+    for (const { item_id, coarse } of candidates) {
+      const [row] = yield* sql<{ fingerprint: Uint8Array }>`SELECT fingerprint
+        FROM item_image_fingerprints WHERE item_id = ${item_id}`;
+      if (row && nearIdenticalImages(image, { coarse, fingerprint: row.fingerprint }))
+        return item_id;
+    }
+    return null;
+  });
+
   const saveFile = Effect.fnUntraced(function* (input: SaveFileInput) {
     const fileName = yield* sanitizeFileName(input.fileName);
     const id = randomUUID();
@@ -67,11 +88,23 @@ export function makeFiles(ctx: StorageContext) {
     if (bytes.length > maxFileBytes)
       return yield* invalidInput("file exceeds the 50 MB input limit");
     if (bytes.length === 0) return yield* invalidInput("file bytes cannot be empty");
-    // Header only: it refuses a non-image and gives the card its shape.
-    // Resizing is the image_thumbnail job's work, never capture's.
-    const inspectImage = ctx.media.inspectImage;
-    const size =
-      kind === "image" && inspectImage ? yield* attempt(() => inspectImage(bytes)) : null;
+    const contentHash = createHash("sha256").update(bytes).digest("hex");
+    // A header read refuses a non-image and gives the card its shape. The fingerprint is the one
+    // decode capture waits for; thumbnails and everything else are the jobs' work.
+    const { inspectImage, fingerprintImage } = ctx.media;
+    const { size, fingerprint } = yield* Effect.all(
+      {
+        size:
+          kind === "image" && inspectImage
+            ? attempt(() => inspectImage(bytes))
+            : Effect.succeed(null),
+        fingerprint:
+          kind === "image" && fingerprintImage
+            ? attempt(() => fingerprintImage(bytes)).pipe(Effect.orElseSucceed(() => null))
+            : Effect.succeed(null),
+      },
+      { concurrency: "unbounded" },
+    );
     const itemDirectory = join(ctx.assetsDirectory, id);
     yield* attempt(() => mkdir(itemDirectory, { recursive: true }));
     yield* attempt(() => writeFile(join(itemDirectory, fileName), bytes));
@@ -83,12 +116,20 @@ export function makeFiles(ctx: StorageContext) {
     });
     const assetPath = `assets/items/${id}/${fileName}`;
     const now = Date.now();
-    yield* sql.withTransaction(
+    // One transaction looks and inserts, so two captures of one image at once make one item.
+    const existing = yield* sql.withTransaction(
       Effect.gen(function* () {
+        const [same] = yield* sql<{ id: string }>`SELECT id FROM items
+          WHERE content_hash = ${contentHash} AND archived = 0 ORDER BY created_at LIMIT 1`;
+        const found = same?.id ?? (fingerprint ? yield* nearIdenticalImage(fingerprint) : null);
+        if (found) return found;
         yield* sql`INSERT INTO items (id, kind, title, body, body_format, source_label,
-          local_asset_path, metadata, ocr_text, created_at, updated_at)
+          local_asset_path, metadata, ocr_text, content_hash, created_at, updated_at)
           VALUES (${id}, ${kind}, ${fileName}, '', 'md', ${mimeType}, ${assetPath}, ${metadata}, '',
-          ${now}, ${now})`;
+          ${contentHash}, ${now}, ${now})`;
+        if (fingerprint)
+          yield* sql`INSERT INTO item_image_fingerprints (item_id, coarse, fingerprint)
+            VALUES (${id}, ${fingerprint.coarse}, ${fingerprint.fingerprint})`;
         if (kind === "image") {
           // The palette job reads the thumbnail, so the thumbnail job queues it.
           yield* jobs.enqueue(id, IMAGE_THUMBNAIL_JOB);
@@ -101,9 +142,11 @@ export function makeFiles(ctx: StorageContext) {
         // Queued ahead of the embedding so the card gets its poster before model loading.
         if (kind === "video") yield* jobs.enqueue(id, VIDEO_POSTER_JOB);
         yield* jobs.enqueue(id, "generate_embedding");
+        return null;
       }),
     );
-    return yield* writtenItem(ctx, id);
+    if (existing) yield* attempt(() => rm(itemDirectory, { recursive: true, force: true }));
+    return { ...(yield* writtenItem(ctx, existing ?? id)), existing: existing !== null };
   });
 
   const resolveAssetPath = Effect.fnUntraced(function* (assetPath: string) {
@@ -134,6 +177,7 @@ export function makeFiles(ctx: StorageContext) {
         OR CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END = ${hash} LIMIT 1`;
         if (existing.length) return null;
         const item = yield* saveFile({ ...input, kind: "image" });
+        if (item.existing) return null;
         yield* sql`UPDATE items SET metadata = json_set(metadata, '$.screenshotHash', ${hash}),
         title = ${screenshotTitle(item.title ?? input.fileName, item.createdAt)},
         source_label = ${SCREENSHOT_SOURCE_LABEL} WHERE id = ${item.id}`;

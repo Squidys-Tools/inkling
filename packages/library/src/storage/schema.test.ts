@@ -179,6 +179,41 @@ test("a v11 library loses its tags, their search index words and tag filters", a
   migrated.db.exec("INSERT INTO items_fts(items_fts) VALUES('integrity-check')");
 });
 
+test("a v12 library keys its saved pages, so capturing one again answers it", async () => {
+  const databasePath = join(temporaryRoot(), "v12.sqlite3");
+  await closeLibrary(await trackedLibrary(databasePath));
+  const old = trackDatabase(new DatabaseSync(databasePath));
+  // As v12 left it: no capture keys, no fingerprints.
+  old.exec(`
+    DROP INDEX idx_items_url_key; DROP INDEX idx_items_content_hash;
+    ALTER TABLE items DROP COLUMN url_key; ALTER TABLE items DROP COLUMN content_hash;
+    DROP TABLE item_image_fingerprints;
+    INSERT INTO items (id, kind, title, source_url, created_at, updated_at) VALUES
+      ('page', 'article', 'Saved page', 'https://example.com/essay/?utm_source=x', 1, 1),
+      ('quote', 'quote', 'Cited', 'https://example.com/cited', 2, 2),
+      ('odd', 'url', 'Odd', 'not a url', 3, 3);
+    PRAGMA user_version = 12;
+  `);
+  closeDatabase(old);
+
+  const migrated = await trackedLibrary(databasePath);
+  expect(
+    migrated.db.prepare("SELECT id, url_key, content_hash FROM items ORDER BY id").all(),
+  ).toEqual([
+    { id: "odd", url_key: null, content_hash: null },
+    { id: "page", url_key: "example.com/essay", content_hash: null },
+    { id: "quote", url_key: null, content_hash: null },
+  ]);
+  expect(await migrated.captureUrl({ sourceUrl: "https://example.com/essay" })).toMatchObject({
+    id: "page",
+    existing: true,
+    title: "Saved page",
+  });
+  expect((await migrated.captureUrl({ sourceUrl: "https://example.com/cited" })).existing).toBe(
+    false,
+  );
+});
+
 test("an upgraded library opens with a partial index that builds behind writes and survives a restart", async () => {
   const databasePath = join(temporaryRoot(), "v9.sqlite3");
   const seed = await trackedLibrary(databasePath);

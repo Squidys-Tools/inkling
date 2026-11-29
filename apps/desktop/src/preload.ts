@@ -35,6 +35,7 @@ const bridge: DesktopBridge = {
   },
   onCommand: (listener) => subscribe(channels.command, listener),
   onCaptures: (listener) => subscribe(channels.captures, listener),
+  onOpenItem: (listener) => subscribe(channels.openItem, listener),
   showContextMenu: (items) => invoke(channels.contextMenu, items),
   chooseDirectory: (title) => invoke(channels.chooseDirectory, title),
   showItemInFolder: (itemId) => invoke(channels.showItemInFolder, itemId),

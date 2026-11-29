@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, mkdtemp, realpath, rename, rm, stat } from "nod
 import { dirname, join } from "node:path";
 import { Effect, Predicate } from "effect";
 import type { ImportReport } from "@inkling/contracts";
+import { COARSE_EDGE, FINGERPRINT_EDGE } from "@inkling/ingestion/image-fingerprint";
 import type { StorageContext } from "./context.ts";
 import { withDatabaseFile } from "./database-file.ts";
 import { attempt, invalidInput, storageFailure } from "./errors.ts";
@@ -16,7 +17,7 @@ import {
 import { IMAGE_THUMBNAIL_JOB, VIDEO_POSTER_JOB } from "./jobs.ts";
 import { openDatabase } from "./schema.ts";
 import { isInside } from "../paths.ts";
-import { isMissing, isSafeItemId, isWebUrl, parseJson } from "./shared.ts";
+import { isMissing, isSafeItemId, isWebUrl, pageUrlKey, parseJson } from "./shared.ts";
 import { normalizeSpaceColor, validateSmartQuery } from "./spaces.ts";
 
 type ImportedItem = {
@@ -36,7 +37,10 @@ type ImportedItem = {
   updated_at: number;
   archived: number;
   favorite: number;
+  content_hash: string | null;
 };
+
+type Fingerprint = { item_id: string; coarse: Uint8Array; fingerprint: Uint8Array };
 
 type ImportedSpace = {
   id: string;
@@ -117,6 +121,7 @@ export function makeImport(ctx: StorageContext) {
     spaces: ReadonlyArray<ImportedSpace>,
     memberships: ReadonlyArray<Membership>,
     exclusions: ReadonlyArray<Exclusion>,
+    fingerprints: ReadonlyArray<Fingerprint>,
     assetFilesByItem: Map<string, number>,
   ) {
     const currentItemIds = yield* ids("items");
@@ -137,10 +142,12 @@ export function makeImport(ctx: StorageContext) {
       }
       yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
         source_label, local_asset_path, thumbnail_path, ocr_text, metadata, created_at, updated_at,
-        archived, favorite) VALUES (${item.id}, ${item.kind}, ${item.title}, ${item.description},
-        ${item.body ?? ""}, ${item.body_format ?? "md"}, ${item.source_url}, ${item.source_label},
-        ${item.local_asset_path}, ${item.thumbnail_path}, ${item.ocr_text}, ${item.metadata},
-        ${item.created_at}, ${item.updated_at}, ${item.archived}, ${item.favorite})`;
+        archived, favorite, url_key, content_hash) VALUES (${item.id}, ${item.kind}, ${item.title},
+        ${item.description}, ${item.body ?? ""}, ${item.body_format ?? "md"}, ${item.source_url},
+        ${item.source_label}, ${item.local_asset_path}, ${item.thumbnail_path}, ${item.ocr_text},
+        ${item.metadata}, ${item.created_at}, ${item.updated_at}, ${item.archived},
+        ${item.favorite}, ${pageUrlKey(item.kind, item.source_url)},
+        ${/^[0-9a-f]{64}$/.test(item.content_hash ?? "") ? item.content_hash : null})`;
       // As on capture: a photo is findable by its pixels before its text is read.
       if (item.kind === "image") {
         yield* jobs.enqueue(item.id, "generate_embedding");
@@ -155,6 +162,14 @@ export function makeImport(ctx: StorageContext) {
       importedItemIds.add(item.id);
       assetFiles += assetFilesByItem.get(item.id) ?? 0;
     }
+    for (const row of fingerprints)
+      if (
+        importedItemIds.has(row.item_id) &&
+        row.coarse.length === COARSE_EDGE * COARSE_EDGE * 3 &&
+        row.fingerprint.length === FINGERPRINT_EDGE * FINGERPRINT_EDGE
+      )
+        yield* sql`INSERT OR IGNORE INTO item_image_fingerprints (item_id, coarse, fingerprint)
+          VALUES (${row.item_id}, ${row.coarse}, ${row.fingerprint})`;
     let [{ value: nextPosition }] = yield* sql<{
       value: number;
     }>`SELECT COALESCE(MAX(position), -1) AS value
@@ -213,7 +228,10 @@ export function makeImport(ctx: StorageContext) {
       Effect.all({
         items: staged<ImportedItem>`SELECT id, kind, title, description, body, body_format,
           source_url, source_label, local_asset_path, thumbnail_path, ocr_text, metadata,
-          created_at, updated_at, archived, favorite FROM items ORDER BY created_at, id`,
+          created_at, updated_at, archived, favorite, content_hash FROM items
+          ORDER BY created_at, id`,
+        fingerprints: staged<Fingerprint>`SELECT item_id, coarse, fingerprint
+          FROM item_image_fingerprints WHERE typeof(coarse) = 'blob' AND typeof(fingerprint) = 'blob'`,
         spaces: staged<ImportedSpace>`SELECT * FROM spaces ORDER BY position, created_at, id`,
         memberships: staged<Membership>`SELECT space_id, item_id, added_at FROM space_items
           ORDER BY added_at, space_id, item_id`,
@@ -282,7 +300,16 @@ export function makeImport(ctx: StorageContext) {
     );
 
     const report = yield* sql
-      .withTransaction(insertStaged(items, spaces, memberships, stage.exclusions, assetFilesByItem))
+      .withTransaction(
+        insertStaged(
+          items,
+          spaces,
+          memberships,
+          stage.exclusions,
+          stage.fingerprints,
+          assetFilesByItem,
+        ),
+      )
       .pipe(Effect.tapError(() => removeDirectories(movedAssetDirectories)));
     return { ...report, unverifiedAssetFiles } satisfies ImportReport;
   });

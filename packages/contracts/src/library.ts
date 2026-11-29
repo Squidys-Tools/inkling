@@ -107,6 +107,11 @@ export const ItemRecord = Schema.Struct({
 });
 export type ItemRecord = typeof ItemRecord.Type;
 
+// What a capture resolved to. `existing` is true when the library already had this page or file,
+// and nothing new was saved.
+export const CapturedItem = Schema.Struct({ ...ItemDetail.fields, existing: Schema.Boolean });
+export type CapturedItem = typeof CapturedItem.Type;
+
 export const CardScope = Schema.Union([
   Schema.TaggedStruct("Active", {}),
   Schema.TaggedStruct("Archived", {}),
@@ -141,8 +146,8 @@ export const LibraryRpcs = RpcGroup.make(
 
   call("createNote", CreateNoteInput.fields, ItemDetail),
   call("createQuote", CreateQuoteInput.fields, ItemDetail),
-  call("captureUrl", CaptureUrlInput.fields, ItemDetail),
-  call("saveFile", SaveFileInput.fields, ItemDetail),
+  call("captureUrl", CaptureUrlInput.fields, CapturedItem),
+  call("saveFile", SaveFileInput.fields, CapturedItem),
   call("saveScreenshot", SaveFileInput.fields, Schema.Boolean),
   call("updateItem", UpdateItemInput.fields, LibraryCard),
   call("setArchived", { id: Text, archived: Schema.Boolean }, LibraryCard),

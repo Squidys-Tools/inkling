@@ -30,6 +30,10 @@ Images can be added by file picker, drag-and-drop into the main library grid vie
 
 Background jobs read an image's text with OCR, measure its colors for the item view's palette and for search by color, and embed it for semantic and similar-image search. None of this is shown as AI output.
 
+### Saving something again
+
+Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. Archived items do not count, so capturing one again makes a fresh item. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
+
 ### Notes and quotes
 
 A quick note opens at once and stays lightweight. Opening a saved note opens its item view like any other card; Edit note there opens its text as a page, edited in place and written only on Save.

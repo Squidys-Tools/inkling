@@ -1,3 +1,4 @@
+import type { ImageFingerprint } from "@inkling/ingestion/image-fingerprint";
 import type { SqlClient } from "effect/sql/SqlClient";
 import type { JobQueue } from "./jobs.ts";
 
@@ -8,6 +9,8 @@ export type StorageMedia = {
   inspectImage?: (
     bytes: Buffer,
   ) => Promise<{ width: number | undefined; height: number | undefined } | null | undefined>;
+  /** What near-identical images share, or null when the image cannot be read cheaply. */
+  fingerprintImage?: (bytes: Buffer) => Promise<ImageFingerprint | null>;
   createSnapshot?: (source: string, destination: string) => Promise<void>;
 };
 

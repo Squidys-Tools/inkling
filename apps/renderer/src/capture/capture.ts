@@ -1,4 +1,4 @@
-import type { ItemDetail } from "@inkling/contracts";
+import type { CapturedItem, ItemDetail } from "@inkling/contracts";
 import { loadScope, reevaluateShownSpace, shownScope, showNewCards } from "../library/cards.ts";
 import { cardFromDetail, toCardView } from "../library/cardModel.ts";
 import { type LibraryClient, libraryClient } from "../library/connection.ts";
@@ -34,15 +34,22 @@ function showNewItem(detail: ItemDetail) {
   void refreshJobs([detail.id]);
 }
 
-export async function saveCaptured(
-  write: (client: LibraryClient) => Promise<ItemDetail>,
-  destination: CaptureSpace,
-) {
+type Write = (client: LibraryClient) => Promise<ItemDetail | CapturedItem>;
+
+// Capture runs outside React, so the shell hands it the router's way to open an item.
+let openItem = (_id: string) => {};
+export const setCaptureItemOpener = (open: (id: string) => void) => {
+  openItem = open;
+};
+
+/** Answers the id of the item the library already had, or null when this saved a new one. */
+export async function saveCaptured(write: Write, destination: CaptureSpace) {
   const client = await libraryClient();
   const detail = await write(client);
+  const existing = "existing" in detail && detail.existing;
   captureState.set((state) => ({ ...state, error: null }));
   notifications.dismiss("capture-error");
-  showNewItem(detail);
+  if (!existing) showNewItem(detail);
   const warning = await finishSpaceCapture(detail.id, destination, {
     add: (spaceId, itemId) => client.addToSpace({ spaceId, itemId }),
     reload: (spaceId) => {
@@ -53,21 +60,20 @@ export async function saveCaptured(
   if (warning) reportCaptureError(warning);
   else {
     const view = toCardView(cardFromDetail(detail));
-    notify("Saved to your library", {
+    notify(existing ? "Already in your library" : "Saved to your library", {
       id: "capture-saved",
       description: view.title,
       subject: itemSubject(view),
     });
   }
+  return existing ? detail.id : null;
 }
 
-async function save(
-  write: (client: LibraryClient) => Promise<ItemDetail>,
-  destination = captureDestination(),
-) {
+async function save(write: Write, destination = captureDestination()) {
   captureState.set((state) => ({ saving: state.saving + 1, error: null }));
   try {
-    await saveCaptured(write, destination);
+    const existing = await saveCaptured(write, destination);
+    if (existing) openItem(existing);
     return true;
   } catch (error) {
     reportCaptureError(errorMessage(error));

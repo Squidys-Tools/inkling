@@ -76,6 +76,8 @@ export type DesktopBridge = {
   };
   onCommand: (listener: (command: Command) => void) => () => void;
   onCaptures: (listener: (failures: FailedCapture[]) => void) => () => void;
+  /** An outside capture repeated an item the library already had; the window opens that item. */
+  onOpenItem: (listener: (itemId: string) => void) => () => void;
   showContextMenu: (items: ContextMenuItem[]) => Promise<string | null>;
   chooseDirectory: (title: string) => Promise<string | null>;
   showItemInFolder: (itemId: string) => Promise<void>;
