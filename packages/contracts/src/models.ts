@@ -11,6 +11,7 @@ const CardMetadata = Schema.Struct({
   social: Schema.optional(Schema.Unknown),
   imageUrls: Schema.optional(Schema.Unknown),
   imageDimensions: Schema.optional(Schema.Unknown),
+  leadImagePath: Schema.optional(Schema.Unknown),
   mediaWidth: Schema.optional(Schema.Unknown),
   mediaHeight: Schema.optional(Schema.Unknown),
   mediaAspectRatio: Schema.optional(Schema.Unknown),

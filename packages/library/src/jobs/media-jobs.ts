@@ -1,7 +1,15 @@
 import type { Job } from "@inkling/contracts";
+import {
+  MAX_ARTICLE_IMAGES_TOTAL_BYTES,
+  missingArticleImages,
+} from "@inkling/ingestion/article-images";
 import { missingXPostMedia } from "@inkling/ingestion/x-post-media";
 import { Effect } from "effect";
-import type { XPostMediaFile } from "../storage/enrichment.ts";
+import {
+  type ArticleImageFile,
+  articleImageBytes,
+  type XPostMediaFile,
+} from "../storage/enrichment.ts";
 import { xPostOf } from "../storage/rows.ts";
 import { storageFailure } from "../storage/errors.ts";
 import { IMAGE_PALETTE_JOB, JobQueue } from "../storage/jobs.ts";
@@ -67,4 +75,38 @@ export const xPostMedia = Effect.fnUntraced(function* (job: Job) {
   }
   if (files.length > 0) yield* library.storeXPostMedia(item.id, files);
   if (missed > 0) return yield* storageFailure(`${missed} post pictures could not be downloaded`);
+});
+
+// A saved page's pictures, so its card and reader survive the page going away. As with post
+// pictures, a refusal is skipped and a network failure fails after storing what arrived; a
+// picture that does not fit the item's byte cap keeps its remote address.
+export const articleImages = Effect.fnUntraced(function* (job: Job) {
+  const library = yield* Library;
+  const item = yield* requireItem(job.itemId, "url");
+  if (xPostOf(item.metadata)) return;
+  const pending = missingArticleImages(item.metadata);
+  if (pending.length === 0) return;
+  const worker = yield* workerClient;
+  let missed = 0;
+  const downloads = yield* Effect.forEach(
+    pending,
+    (url) =>
+      worker.downloadArticleImage({ url }).pipe(
+        Effect.map((bytes) => (bytes ? { url, bytes } : null)),
+        Effect.catchTag("WorkerError", (error) => {
+          if (!error.permanent) missed++;
+          return Effect.succeed(null);
+        }),
+      ),
+    { concurrency: 4 },
+  );
+  let budget = MAX_ARTICLE_IMAGES_TOTAL_BYTES - articleImageBytes(item.metadata);
+  const files: ArticleImageFile[] = [];
+  for (const file of downloads) {
+    if (!file || file.bytes.byteLength > budget) continue;
+    budget -= file.bytes.byteLength;
+    files.push(file);
+  }
+  if (files.length > 0) yield* library.storeArticleImages(item.id, files);
+  if (missed > 0) return yield* storageFailure(`${missed} page pictures could not be downloaded`);
 });

@@ -83,6 +83,8 @@ export function imageExtension(bytes: Uint8Array) {
     [0x57, 0x45, 0x42, 0x50].every((byte, index) => bytes[8 + index] === byte)
   )
     return "webp";
+  const brand = String.fromCharCode(...bytes.subarray(4, 12));
+  if (brand === "ftypavif" || brand === "ftypavis") return "avif";
   return null;
 }
 

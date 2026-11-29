@@ -36,6 +36,7 @@ const cardMetadataFields = [
   "social",
   "imageUrls",
   "imageDimensions",
+  "leadImagePath",
   "mediaWidth",
   "mediaHeight",
   "mediaAspectRatio",

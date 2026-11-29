@@ -26,6 +26,7 @@ export type WorkerOptions = {
   extractPdf?: typeof extractPdfTextByPages;
   extractUrl?: (url: string) => Promise<NormalizedArticle>;
   downloadXMedia?: (url: string) => Promise<Uint8Array | null>;
+  downloadArticleImage?: (url: string) => Promise<Uint8Array | null>;
   shell?: ShellThumbnail;
   videoDecoderPath?: string | null;
 };
@@ -43,6 +44,7 @@ const read = (path: string) => attempt(() => readFile(path));
 const thumbnails = () => import("./thumbnail.ts");
 const pdf = () => import("./pdf.ts");
 const xPostMedia = () => import("@inkling/ingestion/x-post-media");
+const articleImages = () => import("@inkling/ingestion/article-images");
 
 async function cardThumbnail(image: Buffer) {
   const { bytes, width, height } = await (await thumbnails()).createImageThumbnail(image);
@@ -63,6 +65,7 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
   extractPdf,
   extractUrl = extractUrlOnThread,
   downloadXMedia = async (url) => (await xPostMedia()).downloadXPostImage(url),
+  downloadArticleImage = async (url) => (await articleImages()).downloadArticleImage(url),
   shell,
   videoDecoderPath,
 }: WorkerOptions) {
@@ -139,6 +142,7 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
     extractUrl: ({ url }) => attempt(() => extractUrl(url)),
 
     downloadXMedia: ({ url }) => attempt(() => downloadXMedia(url)),
+    downloadArticleImage: ({ url }) => attempt(() => downloadArticleImage(url)),
   });
 });
 
