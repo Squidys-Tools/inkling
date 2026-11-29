@@ -27,7 +27,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11) and again on 2026-11-24 on Windows 11, unless its file says otherwise.
+Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, and again on 2026-11-29 on the Linux instabox, unless its file says otherwise.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
@@ -35,7 +35,7 @@ Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linu
 - [Capture a link](./capture-link.md): a URL in the add tile (uses the network for the URL you type).
 - [Capture by deep link](./capture-deep-link.md): `inkling://capture?url=...` as a launch argument, no GUI.
 - [Capture by the extension receiver](./capture-extension.md): POST to the loopback receiver, no GUI.
-- [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space.
+- [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
 - [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
 - [Archive and restore](./archive-restore.md): item Archive, Archive view, Restore.
 - [Similar items](./item-similar.md): item view > Similar, empty state and populated tiles.

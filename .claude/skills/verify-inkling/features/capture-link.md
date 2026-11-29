@@ -16,7 +16,7 @@ Capture a link saves a URL as a card at once, then fills in title and descriptio
 Preconditions: seeded library; the machine can reach `https://example.com/`.
 
 - **Fill and save.** On Everything, `$I ad set-value "$($I ref textbox 'Add a note or a link')" 'https://example.com/'`, then `$I ad press return --window-id '{window}'`. The tile empties.
-- **Instant proof.** `$I tree | grep -E 'Everything|Article:'` shows `Everything` +1 and group `Article: example.com`; `db "SELECT kind,title,source_url,source_label FROM items ORDER BY created_at DESC LIMIT 1"` → kind `url`, title `example.com`, source_url `https://example.com/`; `metadata` has `captureSource` `add tile`.
+- **Instant proof.** `$I tree | grep -E 'Everything|Article:'` shows `Everything` +1 and group `Article: example.com`; `db "SELECT kind,title,source_url,source_label,json_extract(metadata,'$.captureSource') cs FROM items ORDER BY created_at DESC LIMIT 1"` → kind `url`, title `example.com`, source_url `https://example.com/`, cs `add tile`.
 - **Enrichment proof.** Re-run the same `db` query until `title` is `Example Domain` (about 5 s); `db "SELECT kind,status FROM jobs ORDER BY created_at DESC LIMIT 4"` lists an `enrich_url` job `completed`. Poll the query; do not assume a fixed delay.
 
 ## Gotchas

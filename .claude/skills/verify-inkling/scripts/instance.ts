@@ -214,7 +214,7 @@ const deployWebView2Loader = (exe: string) => {
         .filter((dll) => existsSync(dll))
     : [];
   if (hits.length === 0)
-    throw new Error(`no WebView2Loader.dll under ${buildDir}; run \`bun run dist\` first`);
+    throw new Error(`no WebView2Loader.dll under ${buildDir}; run \`bun run dist win\` first`);
   copyFileSync(hits[0], join(dirname(exe), "WebView2Loader.dll"));
 };
 
