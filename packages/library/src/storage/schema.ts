@@ -221,6 +221,7 @@ function setupFts(db: DatabaseSync) {
       CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
         item_id UNINDEXED, title, description, source_label, ocr_text, metadata, body
       );
+      CREATE VIRTUAL TABLE IF NOT EXISTS items_fts_vocab USING fts5vocab(items_fts, 'row');
       DROP TRIGGER IF EXISTS items_fts_after_insert;
       CREATE TRIGGER items_fts_after_insert AFTER INSERT ON items BEGIN
         INSERT INTO items_fts(rowid, item_id, title, description, source_label, ocr_text, metadata, body)

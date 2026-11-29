@@ -113,6 +113,36 @@ test("photo text-vector similarity needs visual evidence, while literal OCR and 
   ]);
 });
 
+test("a misspelled word matches its nearest indexed words, only when the exact words match nothing", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db
+    .prepare(`INSERT INTO items (id, kind, title, body, created_at, updated_at)
+    VALUES (?, 'note', ?, ?, ?, ?)`);
+  insert.run("recipe", "Pasta recipe", "", 1, 1);
+  insert.run("kubernetes", "Cluster notes", "Running Kubernetes at home", 2, 2);
+  insert.run("biology", "Biology", "How photosynthesis works", 3, 3);
+  insert.run("typo", "Grandma's recipie card", "", 4, 4);
+  insert.run("cafe", "Café opening hours", "", 5, 5);
+  insert.run("cats", "Cats", "", 6, 6);
+
+  for (const [query, expected] of [
+    ["kubernets", ["kubernetes"]],
+    ["photosynthsis biology", ["biology"]],
+    ["pasta recpie", ["recipe"]],
+    ["PASTA RECIPE", ["recipe"]],
+    // The word exists as typed, so the item spelled that way wins and no correction is added.
+    ["recipie", ["typo"]],
+    ["cafés", ["cafe"]],
+    // Too short, a number, or known words that just never meet: nothing is corrected.
+    ["cot", []],
+    ["recipe 2024", []],
+    ["pasta biology", []],
+    ["qwxzvbnm", []],
+  ] as const) {
+    expect(ids(await library.searchItems(query)), query).toEqual([...expected]);
+  }
+});
+
 test("LIKE fallback treats percent and underscore as literal search characters", async () => {
   const { library } = await temporaryLibrary({ useFts5: false });
   const insert = library.db.prepare(`INSERT INTO items (id, kind, title, created_at, updated_at)
