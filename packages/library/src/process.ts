@@ -1,5 +1,5 @@
 import type { LibraryCannotOpen } from "@inkling/contracts";
-import { latestPort, layerProtocol } from "@inkling/rpc-electron/server";
+import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { makeLibraryServer } from "./library-server.ts";
 import { errorMessage } from "./storage/errors.ts";
@@ -13,12 +13,14 @@ const flag = (name: string) => {
   return value;
 };
 
-// Main sends the worker's port as soon as both processes run, which can be before
-// the server starts, so the newest one waits until the client takes it.
+// Main sends the worker's port and each client's as soon as both processes run,
+// before the server listens, and parentPort drops a message nobody hears: both wait here.
 const worker = latestPort();
+const clients = queuedPorts();
 process.parentPort.on("message", ({ data, ports }) => {
-  if ((data as { type?: unknown } | null)?.type !== "worker") return;
-  for (const port of ports) worker.offer(port);
+  const type = (data as { type?: unknown } | null)?.type;
+  if (type === "worker") for (const port of ports) worker.offer(port);
+  if (type === "connect") for (const port of ports) clients.offer(port);
 });
 
 const { server } = await makeLibraryServer({
@@ -26,7 +28,7 @@ const { server } = await makeLibraryServer({
   appVersion: flag("--app-version"),
   rendererDirectory: flag("--renderer-directory"),
   workerPorts: worker.source,
-  desktopProtocol: layerProtocol(),
+  desktopProtocol: layerProtocol(clients.source),
 });
 
 const launched: Effect.Effect<never, unknown> = Layer.launch(server);
