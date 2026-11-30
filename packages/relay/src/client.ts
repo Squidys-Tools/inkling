@@ -54,14 +54,14 @@ export function connectTunnel({
     ws.on("ping", heard);
     ws.on("message", (data) => {
       heard();
-      let message: { type?: unknown; id?: unknown };
+      let message: { type?: unknown; id?: unknown } | null;
       try {
         message = JSON.parse(String(data)) as typeof message;
       } catch {
         return;
       }
       if (
-        message.type === "open" &&
+        message?.type === "open" &&
         typeof message.id === "string" &&
         /^[\w-]{22}$/.test(message.id)
       )

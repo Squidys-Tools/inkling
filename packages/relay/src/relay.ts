@@ -46,8 +46,12 @@ export function createRelay({ loadConfig }: { loadConfig: () => Promise<RelayCon
     return hostname === undefined ? undefined : { hostname, tokenHash };
   };
 
-  const refuse = (socket: Duplex, status: string) =>
+  // An upgrade's socket is ours alone, so nothing else closes it after the answer.
+  const refuse = (socket: Duplex, status: string) => {
+    if (socket.destroyed) return;
+    socket.once("finish", () => socket.destroy());
     socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
+  };
 
   const control = createHttpServer((_, response) => response.writeHead(404).end());
   control.on("upgrade", (request: IncomingMessage, socket: Duplex, head: Buffer) => {

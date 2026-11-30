@@ -28,16 +28,18 @@ async function startRelay() {
   cleanups.push(relay.close);
   const controlPort = await listen(relay.control as unknown as Server);
   const publicPort = await listen(relay.publicServer);
-  return { relayUrl: `ws://127.0.0.1:${controlPort}/`, publicPort, libraries };
+  return { relay, relayUrl: `ws://127.0.0.1:${controlPort}/`, publicPort, libraries };
 }
 
-/** The library's TLS server, standing in: it records what arrives and answers once. */
+/** The library's TLS server, standing in: it records what arrives, answers "ping", and hangs up on "bye". */
 async function startTarget() {
   const received: Buffer[] = [];
   const server = createServer((socket) => {
     socket.on("data", (chunk) => {
       received.push(chunk);
-      if (Buffer.concat(received).toString("latin1").endsWith("ping")) socket.write("pong");
+      const text = Buffer.concat(received).toString("latin1");
+      if (text.endsWith("ping")) socket.write("pong");
+      if (text.endsWith("bye")) socket.end();
     });
   });
   cleanups.push(() => server.close());
@@ -89,6 +91,22 @@ test("a browser's bytes reach the library through its tunnel untouched, both way
     true,
   );
   browser.destroy();
+});
+
+test("a library hanging up frees the relay's socket, even when the browser never does", async () => {
+  const { relay, relayUrl, publicPort } = await startRelay();
+  const target = await startTarget();
+  expect(await tunnel(relayUrl, tokens.library, target.port).settled).toBe("connected");
+  const [[accepted]] = await Promise.all([
+    once(relay.publicServer, "connection") as Promise<[Socket]>,
+    (async () => {
+      const browser = connect({ port: publicPort, host: "127.0.0.1", allowHalfOpen: true });
+      cleanups.push(() => browser.destroy());
+      browser.write(await captureClientHello("lib.relay.test"));
+      browser.write("bye");
+    })(),
+  ]);
+  await once(accepted, "close");
 });
 
 test("a hostname without a tunnel, or no ClientHello at all, is dropped unanswered", async () => {

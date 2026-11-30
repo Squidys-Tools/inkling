@@ -1,18 +1,19 @@
 import type { Duplex } from "node:stream";
 
 /**
- * Pipes two streams into each other. A side that ends cleanly lets the other flush
- * what it holds and end too; an error or an abrupt close destroys both at once.
+ * Pipes a TCP socket and a WebSocket stream into each other. A side that ends cleanly
+ * lets the other flush what it holds and end too; an error or an abrupt close destroys
+ * both at once.
  */
-export function splice(a: Duplex, b: Duplex, onClosed = () => {}) {
+export function splice(socket: Duplex, remote: Duplex, onClosed = () => {}) {
   let open = 2;
   const destroy = () => {
-    a.destroy();
-    b.destroy();
+    socket.destroy();
+    remote.destroy();
   };
   for (const [from, to] of [
-    [a, b],
-    [b, a],
+    [socket, remote],
+    [remote, socket],
   ] as const) {
     from.on("error", destroy);
     from.once("close", () => {
@@ -21,4 +22,10 @@ export function splice(a: Duplex, b: Duplex, onClosed = () => {}) {
     });
     from.pipe(to);
   }
+  // A WebSocket cannot half-close: once it has ended, nothing more can cross, so the
+  // socket goes as soon as it has flushed, even if its peer never hangs up.
+  remote.once("end", () => {
+    if (socket.writableFinished) destroy();
+    else socket.once("finish", destroy);
+  });
 }
