@@ -83,6 +83,7 @@ export function RemoteAccessSection({
         action={
           <ActionButton
             look={enabled ? "plain" : "primary"}
+            aria-label={enabled ? "Turn off reach from anywhere" : "Turn on reach from anywhere"}
             disabled={remote.isPending || change.isPending}
             onClick={() => change.mutate({ enabled: !enabled, signalingUrl })}
           >
@@ -96,10 +97,18 @@ export function RemoteAccessSection({
           description="Your library stays on this computer, which must be on with inkling open. Browsers connect to it directly and encrypted."
           action={
             <div {...stylex.props(styles.actions)}>
-              <ActionButton icon={Copy01Icon} onClick={() => void copy()}>
+              <ActionButton
+                icon={Copy01Icon}
+                aria-label="Copy link for your other devices"
+                onClick={() => void copy()}
+              >
                 Copy link
               </ActionButton>
-              <ActionButton icon={LinkSquare02Icon} onClick={() => void bridge.openExternal(link)}>
+              <ActionButton
+                icon={LinkSquare02Icon}
+                aria-label="Open link for your other devices"
+                onClick={() => void bridge.openExternal(link)}
+              >
                 Open
               </ActionButton>
             </div>

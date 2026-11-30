@@ -29,11 +29,11 @@ export const contentSecurityPolicy = policy({
 
 /**
  * The hosted web app's policy: Clerk's sign-in script from the instance's own Frontend
- * API, its bot check from Cloudflare, and signaling over `wss:`.
+ * API, its bot and fraud checks from Cloudflare and Clerk, and signaling over `wss:`.
  */
 export const hostedContentSecurityPolicy = (clerkHost: string) =>
   policy({
-    scripts: ` https://${clerkHost} https://challenges.cloudflare.com`,
+    scripts: ` https://${clerkHost} https://challenges.cloudflare.com https://*.protect.clerk.com`,
     connections: " wss:",
-    frames: " https://challenges.cloudflare.com",
+    frames: " https://challenges.cloudflare.com https://*.protect.clerk.com",
   });

@@ -5,6 +5,8 @@ import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { forgetLibrary, type HostedStatus, hostedStatus, provideSessionToken } from "./hosted.ts";
 
 const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY as string | undefined;
+// A build without Clerk talks to a signaling server that asks no one to sign in.
+if (!publishableKey) provideSessionToken(async () => null);
 
 /**
  * The hosted app opens only for a signed-in inkling account, and then only shows a
