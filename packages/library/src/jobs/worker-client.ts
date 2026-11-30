@@ -39,6 +39,12 @@ export const layerPorts = (source: PortSource) =>
 
       const connect = Effect.fnUntraced(function* (port: Port) {
         const scope = yield* Scope.make();
+        // Listening before the build: the port can report its close while the client is built.
+        let closed = false;
+        port.on("close", () => {
+          closed = true;
+          if (current === scope && Deferred.isDoneUnsafe(ready)) ready = Deferred.makeUnsafe();
+        });
         const protocol = yield* Layer.buildWithScope(
           RpcClient.layerProtocolWorker({ size: 1, concurrency: Number.MAX_SAFE_INTEGER }).pipe(
             Layer.provide(layerPlatform(port)),
@@ -49,15 +55,14 @@ export const layerPorts = (source: PortSource) =>
           Effect.provideContext(protocol),
           Scope.provide(scope),
         );
+        // A worker that died before it was ready gets no client; the next port replaces it.
+        if (closed) return yield* Scope.close(scope, Exit.void);
         const previous = current;
         current = scope;
         if (Deferred.isDoneUnsafe(ready)) ready = Deferred.makeUnsafe();
         Deferred.doneUnsafe(ready, Effect.succeed(client));
-        // Closing this client now would race the protocol error that fails its
+        // Closing this client on close would race the protocol error that fails its
         // calls in flight, leaving them waiting forever; the next port closes it.
-        port.on("close", () => {
-          if (current === scope && Deferred.isDoneUnsafe(ready)) ready = Deferred.makeUnsafe();
-        });
         if (previous) yield* Scope.close(previous, Exit.void);
       });
 
