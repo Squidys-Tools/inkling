@@ -30,6 +30,19 @@ export function startPeer({
   send: (data: SignalData) => void;
 }) {
   const connection = new RTCPeerConnection({ iceServers });
+  // The other end admits a connection on its offer, so this end's candidates wait until its
+  // description has gone out; a closed connection sends nothing into its replacement's handshake.
+  let described = false;
+  const early: SignalData[] = [];
+  const signal = (data: SignalData) => {
+    if (connection.signalingState === "closed") return;
+    if (described || "description" in data) send(data);
+    else early.push(data);
+    if ("description" in data) {
+      described = true;
+      for (const held of early.splice(0)) send(held);
+    }
+  };
   const auth = connection.createDataChannel("auth", { negotiated: true, id: authChannelId });
   const rpc = connection.createDataChannel("rpc", { negotiated: true, id: rpcChannelId });
   const waitingCandidates: RTCIceCandidateInit[] = [];
@@ -37,7 +50,7 @@ export function startPeer({
 
   connection.addEventListener("icecandidate", ({ candidate }) => {
     if (candidate)
-      send({
+      signal({
         candidate: {
           candidate: candidate.candidate,
           sdpMid: candidate.sdpMid,
@@ -107,7 +120,7 @@ export function startPeer({
       if (data.description.type === "offer") {
         await connection.setLocalDescription(await connection.createAnswer());
         const answer = connection.localDescription;
-        if (answer) send({ description: { type: "answer", sdp: answer.sdp } });
+        if (answer) signal({ description: { type: "answer", sdp: answer.sdp } });
       }
       return;
     }
@@ -119,7 +132,7 @@ export function startPeer({
   async function offer() {
     await connection.setLocalDescription(await connection.createOffer());
     const description = connection.localDescription;
-    if (description) send({ description: { type: "offer", sdp: description.sdp } });
+    if (description) signal({ description: { type: "offer", sdp: description.sdp } });
   }
 
   return { connection, rpc, trusted, receive, offer, close: () => connection.close() };

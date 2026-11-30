@@ -96,10 +96,8 @@ function onSignal(message: ToLibrary) {
   // Each offer starts a connection: a browser whose last one failed offers again.
   if ("description" in message.data && message.data.description.type === "offer")
     admit(message.peer);
-  void peers
-    .get(message.peer)
-    ?.receive(message.data)
-    .catch(() => peers.get(message.peer)?.close());
+  const target = peers.get(message.peer);
+  void target?.receive(message.data).catch(() => target.close());
 }
 
 let attempt = 0;

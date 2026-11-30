@@ -94,6 +94,7 @@ export function connectRemote({
   }
 
   function onSignal(message: ToBrowser) {
+    if (refused) return;
     if (message.type === "ice") {
       iceServers = message.iceServers;
       return;
@@ -115,7 +116,8 @@ export function connectRemote({
       }
       return openPeer();
     }
-    void peer?.receive(message.data).catch(() => peer && dropPeer(peer));
+    const target = peer;
+    void target?.receive(message.data).catch(() => dropPeer(target));
   }
 
   const retrySignaling = () => {
@@ -128,11 +130,13 @@ export function connectRemote({
     try {
       token = await sessionToken();
     } catch {
-      onStatus("offline");
+      if (!trustedPeer && !refused) onStatus("offline");
       return retrySignaling();
     }
+    const room = await roomFor(key);
+    if (refused) return;
     const socket = new WebSocket(
-      `${signalingUrl}/rooms/${await roomFor(key)}?role=browser`,
+      `${signalingUrl}/rooms/${room}?role=browser`,
       token ? [signalProtocol, token] : [signalProtocol],
     );
     signaling = socket;

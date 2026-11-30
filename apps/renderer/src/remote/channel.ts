@@ -50,6 +50,7 @@ export function createSender(channel: Channel) {
   });
   return {
     send(data: string | ArrayBuffer) {
+      if (channel.readyState === "closing" || channel.readyState === "closed") return;
       queue.push(data);
       if (!waiting) pump();
     },

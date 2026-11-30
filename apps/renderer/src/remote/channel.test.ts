@@ -102,6 +102,8 @@ describe("createSender", () => {
     channel.readyState = "closed";
     channel.fire("close");
     await drained;
+    sender.send("after close");
+    await sender.drained();
     expect(sent).toHaveLength(1);
   });
 });
