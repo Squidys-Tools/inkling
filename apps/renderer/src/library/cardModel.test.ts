@@ -183,11 +183,16 @@ describe("card date labels", () => {
 
 describe("asset urls", () => {
   it("serves only paths inside the library's assets folder", () => {
-    expect(assetUrl("assets/items/a b/photo.png", true)).toBe(
+    const desktopAssets = "app://local/library-assets/";
+    expect(assetUrl("assets/items/a b/photo.png", desktopAssets)).toBe(
       "app://local/library-assets/items/a%20b/photo.png",
     );
-    expect(assetUrl("assets\\items\\a\\photo.png", true)).toBe(
+    expect(assetUrl("assets\\items\\a\\photo.png", desktopAssets)).toBe(
       "app://local/library-assets/items/a/photo.png",
+    );
+    // A browser paired with a computer's inkling loads them from that host.
+    expect(assetUrl("assets/items/a/photo.png", "/library-assets/")).toBe(
+      "/library-assets/items/a/photo.png",
     );
     for (const path of [
       "assets/items/a/../../library.sqlite3",
@@ -196,7 +201,7 @@ describe("asset urls", () => {
       "/etc/passwd",
       "https://example.com/a.png",
     ])
-      expect(assetUrl(path, true)).toBeUndefined();
+      expect(assetUrl(path, desktopAssets)).toBeUndefined();
   });
 });
 

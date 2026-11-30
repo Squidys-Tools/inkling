@@ -119,6 +119,17 @@ export const CardScope = Schema.Union([
 ]);
 export type CardScope = typeof CardScope.Type;
 
+/**
+ * Whether a browser can open this library, and the link that pairs it. `url` is null
+ * while off or when the host cannot start; `error` says why it cannot.
+ */
+export const WebAccess = Schema.Struct({
+  enabled: Schema.Boolean,
+  url: Schema.NullOr(Text),
+  error: Schema.NullOr(Text),
+});
+export type WebAccess = typeof WebAccess.Type;
+
 export const LibraryRpcs = RpcGroup.make(
   call("status", {}, LibraryStatus),
   // Unarchived items per card kind, largest first, kinds with none left out.
@@ -179,8 +190,28 @@ export const LibraryRpcs = RpcGroup.make(
   call("onboardingCompleted", {}, Schema.Boolean),
   call("completeOnboarding", {}, Schema.Void),
 
+  call("webAccess", {}, WebAccess),
+  call("setWebAccess", { enabled: Schema.Boolean }, WebAccess),
+  /** Issues a new pairing link and signs out every browser paired with the old one. */
+  call("resetWebAccess", {}, WebAccess),
+
   Rpc.make("changes", { success: LibraryChange, stream: true }),
 );
+
+/**
+ * What a paired browser may call. It leaves out every call that names a path on the
+ * host's disk and the web access controls, so a browser cannot export to, import from,
+ * or re-pair the computer it reaches.
+ */
+export const desktopOnlyRpcs = [
+  "saveScreenshot",
+  "exportLibrary",
+  "importLibrary",
+  "webAccess",
+  "setWebAccess",
+  "resetWebAccess",
+] as const;
+export const WebLibraryRpcs = LibraryRpcs.omit(...desktopOnlyRpcs);
 
 /** The library process sends this to main when it cannot open the library at all. */
 export type LibraryCannotOpen = { type: "cannot-open"; message: string };

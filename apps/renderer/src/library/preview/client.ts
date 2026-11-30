@@ -496,6 +496,9 @@ export function createPreviewClient(): LibraryClient {
     librarySize: async () => 0,
     onboardingCompleted: async () => true,
     completeOnboarding: async () => {},
+    webAccess: () => unavailable("Web access"),
+    setWebAccess: () => unavailable("Web access"),
+    resetWebAccess: () => unavailable("Web access"),
 
     changes: (onValue) => {
       listeners.add(onValue);

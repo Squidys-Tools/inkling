@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { realpath, stat } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { Readable } from "node:stream";
-import { isInside } from "@inkling/library/paths";
+import { isInside } from "./paths.ts";
 
 // Returns the byte window to serve, "unsatisfiable", or null when the header has to be ignored.
 // Multiple ranges, other units and malformed specs are ignored: RFC 9110 lets a server answer

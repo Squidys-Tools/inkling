@@ -2,7 +2,7 @@
 
 ## Decision summary
 
-inkling is a local-first desktop app built with Electron, React, TypeScript, Node.js and SQLite. The main process owns windows and the operating system; a library process owns the database, search and the job queue; a worker process runs OCR, embeddings and extraction. The renderer stays portable enough for a future web version.
+inkling is a local-first desktop app built with Electron, React, TypeScript, Node.js and SQLite. The main process owns windows and the operating system; a library process owns the database, search and the job queue; a worker process runs OCR, embeddings and extraction. The renderer stays portable enough for a web version: with web access on, the library process also serves the renderer, the assets and the same library RPC over a WebSocket to a paired browser.
 
 ## Application stack
 
@@ -89,6 +89,8 @@ The planned model selection supports three modes:
 ## Data, backup, and security
 
 An export is a SQLite snapshot, the asset files its items reference, and a manifest, so it carries source URLs, cleaned article content, notes and Spaces. A restore imports items, Spaces, memberships and Smart Space exclusions but not the snapshot's embeddings: it queues an embedding for every item it imports, OCR again for images and PDFs, and a thumbnail or poster for any image or video without one.
+
+Web access (`packages/library/src/web-host.ts`) binds only to `127.0.0.1`. The pairing token lives in `web-access.json` beside the database, never in it, so an export does not carry it. Assets and the `/rpc` socket need the HttpOnly, SameSite=Strict cookie the pairing link sets, and the socket also needs an `Origin` matching the request's host or `X-Forwarded-Host`, so another site open in the same browser cannot drive the library. A browser gets `WebLibraryRpcs`, which leaves out every call that names a path on the host and the web access controls.
 
 Treat all fetched HTML as untrusted. Sanitize article HTML before rendering, allowlist iframe providers, and strip scripts, event handlers, unsafe URLs and untrusted `srcdoc`. Keep remote content isolated from Electron's privileged main process, and do not expose arbitrary filesystem or shell commands through the preload bridge.
 

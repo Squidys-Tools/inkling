@@ -163,14 +163,13 @@ if (!app.requestSingleInstanceLock()) {
   void app.whenReady().then(() => {
     installMenu((command) => mainWindow?.webContents.send(channels.command, command));
     if (platform === "darwin") app.dock?.setIcon(applicationIcon);
-    handleAppScheme({
-      rendererDirectory: join(bundleDirectory, "..", "renderer"),
-      assetsDirectory: assetsDirectoryOf(libraryDirectory),
-    });
+    const rendererDirectory = join(bundleDirectory, "..", "renderer");
+    handleAppScheme({ rendererDirectory, assetsDirectory: assetsDirectoryOf(libraryDirectory) });
     registerFrameReferer(session.defaultSession.webRequest);
     library = startProcesses({
       bundleDirectory,
       libraryDirectory,
+      rendererDirectory,
       onCannotOpen: (reason) => dialog.showErrorBox("inkling can't open your library", reason),
     });
     library.attachMain(libraryClient.onPort);

@@ -7,12 +7,14 @@ import {
   LibraryRpcs,
   type CapturedItem,
   type LibraryChange,
+  WebLibraryRpcs,
 } from "@inkling/contracts";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import { layerProtocol, type PortSource } from "@inkling/rpc-electron/server";
 import { Cause, Effect, Exit, Fiber, Layer, PubSub, Stream } from "effect";
-import { RpcServer } from "effect/rpc";
+import { RpcSerialization, RpcServer } from "effect/rpc";
+import { SocketServer } from "effect/socket/SocketServer";
 import { join } from "node:path";
 import { prefetchQueryVector, queryVector, warmQueryModel } from "./jobs/query-vector.ts";
 import { jobLanesLayer } from "./jobs/runtime.ts";
@@ -25,6 +27,7 @@ import { Library, libraryLayer } from "./storage/library.ts";
 import { cardItem } from "./storage/rows.ts";
 import { photoSearchSubjects, supplementPhotoMatches } from "./storage/photo-search.ts";
 import { snapshotDatabase } from "./storage/sqlite-snapshot.ts";
+import { createWebHost } from "./web-host.ts";
 
 // The library process: the only owner of the SQLite file. Main starts it with
 // the library directory and app version and hands it one port per client.
@@ -34,6 +37,9 @@ if (directoryFlag < 0 || !libraryDirectory) throw new Error("--library-directory
 const versionFlag = process.argv.indexOf("--app-version");
 const appVersion = process.argv[versionFlag + 1];
 if (versionFlag < 0 || !appVersion) throw new Error("--app-version is required");
+const rendererFlag = process.argv.indexOf("--renderer-directory");
+const rendererDirectory = process.argv[rendererFlag + 1];
+if (rendererFlag < 0 || !rendererDirectory) throw new Error("--renderer-directory is required");
 
 // Main sends the worker's port as soon as both processes run, which can be before
 // the server starts, so the newest one waits here until the client takes it.
@@ -59,6 +65,12 @@ const workerPorts: PortSource = (onPort) => {
 };
 
 const databasePath = join(libraryDirectory, "library.sqlite3");
+// Kept beside the database, not in it, so an export never carries the pairing secret.
+const webHost = await createWebHost({
+  settingsPath: join(libraryDirectory, "web-access.json"),
+  rendererDirectory,
+  assetsDirectory: join(libraryDirectory, "assets"),
+});
 const librarySize = createLibrarySizeCache(databasePath, join(libraryDirectory, "assets"));
 const changes = Effect.runSync(PubSub.unbounded<LibraryChange>());
 const publish = (change: LibraryChange) => PubSub.publish(changes, change);
@@ -245,6 +257,9 @@ const handlers = LibraryRpcs.toLayer(
         ),
       onboardingCompleted: () => answer(library.hasCompletedOnboarding()),
       completeOnboarding: () => answer(library.completeOnboarding()),
+      webAccess: () => answer(Effect.promise(webHost.status)),
+      setWebAccess: ({ enabled }) => answer(Effect.promise(() => webHost.setEnabled(enabled))),
+      resetWebAccess: () => answer(Effect.promise(webHost.reset)),
       changes: () => Stream.fromPubSub(changes),
     };
   }),
@@ -280,8 +295,19 @@ const searchIndex = Layer.effectDiscard(
   }),
 );
 
+// Browsers get their own server, over the web host's sockets, for the calls they may make.
+const webServer = RpcServer.layer(WebLibraryRpcs).pipe(
+  Layer.provide(handlers),
+  Layer.provide(RpcServer.layerProtocolSocketServer),
+  Layer.provide(RpcSerialization.layerJson),
+  Layer.provide(Layer.succeed(SocketServer)(webHost.socketServer)),
+);
+const closeWebHost = Layer.effectDiscard(Effect.addFinalizer(() => Effect.promise(webHost.close)));
+
 const server = Layer.mergeAll(
   RpcServer.layer(LibraryRpcs).pipe(Layer.provide(handlers), Layer.provide(layerProtocol())),
+  webServer,
+  closeWebHost,
   jobLanesLayer(itemChanged),
   searchIndex,
 ).pipe(Layer.provide(Layer.merge(storage, layerPorts(workerPorts))));

@@ -1,8 +1,8 @@
 import { protocol } from "electron";
 import { join } from "node:path";
-import { appContentTypes } from "./app-content-types.ts";
-import { serveAssetFile } from "./asset-response.ts";
-import { contentSecurityPolicy } from "./content-security-policy.ts";
+import { appContentTypes } from "@inkling/library/app-content-types";
+import { serveAssetFile } from "@inkling/library/asset-response";
+import { contentSecurityPolicy } from "@inkling/library/content-security-policy";
 
 /** Must run before `app.whenReady`. */
 export function registerAppScheme() {

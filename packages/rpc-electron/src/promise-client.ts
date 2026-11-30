@@ -31,15 +31,24 @@ export type Connection<Rpcs extends Rpc.Any> = {
  * such as `changes` holds its pool slot for as long as it runs, and the pool's
  * default of one slot would queue every other call behind it.
  */
-export async function connect<Rpcs extends Rpc.Any>(
+export function connect<Rpcs extends Rpc.Any>(
   group: RpcGroup.RpcGroup<Rpcs>,
   platform: Layer.Layer<Worker.WorkerPlatform | Worker.Spawner>,
 ): Promise<Connection<Rpcs>> {
-  const runtime = ManagedRuntime.make(
+  return connectWith(
+    group,
     RpcClient.layerProtocolWorker({ size: 1, concurrency: Number.MAX_SAFE_INTEGER }).pipe(
       Layer.provide(platform),
     ),
   );
+}
+
+/** Opens a client for `group` over any RPC client protocol, such as a WebSocket. */
+export async function connectWith<Rpcs extends Rpc.Any, E>(
+  group: RpcGroup.RpcGroup<Rpcs>,
+  protocol: Layer.Layer<RpcClient.Protocol, E>,
+): Promise<Connection<Rpcs>> {
+  const runtime = ManagedRuntime.make(protocol);
   const scope = Scope.makeUnsafe();
   const rpc = (await runtime.runPromise(
     RpcClient.make(group).pipe(Scope.provide(scope)),
