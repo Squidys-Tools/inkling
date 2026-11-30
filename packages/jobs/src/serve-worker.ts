@@ -30,3 +30,6 @@ process.on("message", (message) => {
 });
 // The library went away without asking: nothing is left to answer.
 process.on("disconnect", stop);
+// Ctrl+C reaches the whole process group. The library stops first and then shuts this down,
+// so its running jobs are handed back instead of failing.
+process.on("SIGINT", () => {});

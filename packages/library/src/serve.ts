@@ -38,11 +38,11 @@ const rendererDirectory = resolve(
 if (!existsSync(join(rendererDirectory, "index.html")))
   fail(`No renderer build in ${rendererDirectory}. Run \`bun run serve\`, which builds it first.`);
 const port = values.port === undefined ? undefined : Number(values.port);
-if (port !== undefined && !(Number.isInteger(port) && port >= 0 && port < 65536))
+if (port !== undefined && !(/^\d+$/.test(values.port ?? "") && port < 65536))
   fail(`--port must be a port number, not ${values.port}`);
 const publicUrl = values["public-url"];
-if (publicUrl !== undefined && !URL.canParse(publicUrl))
-  fail(`--public-url must be a URL, not ${publicUrl}`);
+if (publicUrl !== undefined && !/^https?:$/.test(URL.parse(publicUrl)?.protocol ?? ""))
+  fail(`--public-url must be an http or https URL, not ${publicUrl}`);
 
 const { version: appVersion } = JSON.parse(
   await readFile(new URL("../../../package.json", import.meta.url), "utf8"),
@@ -57,6 +57,8 @@ const workers = supervise({
       // Advanced serialization keeps bytes as bytes across the channel.
       serialization: "advanced",
     });
+    // A send racing the worker's death reports here; without a listener it would crash the library.
+    child.on("error", (cause) => console.error(`the worker's channel failed: ${cause.message}`));
     worker.offer(ipcPort(child));
     return {
       postMessage: (message: unknown) => {
@@ -88,6 +90,7 @@ const fiber = Effect.runFork(launched);
 let stopping = false;
 // The library goes first: it hands its running jobs back while the worker can still answer.
 const stop = (code: number) => {
+  if (stopping) return;
   stopping = true;
   Effect.runFork(Fiber.interrupt(fiber)).addObserver(() =>
     workers.stop().then(() => process.exit(code)),

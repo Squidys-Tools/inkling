@@ -32,12 +32,15 @@ export function ipcPort(channel: IpcChannel): Port {
     if (queued) queued.push(message.data);
     else events.emit("message", { data: message.data });
   };
+  let closedBeforeStart = false;
   const onDisconnect = () => {
     if (!open) return;
     open = false;
     channel.off("message", onMessage);
     channel.off("disconnect", onDisconnect);
-    events.emit("close");
+    // Nobody listens before `start`: keep the close for then, or the client waits forever.
+    if (queued) closedBeforeStart = true;
+    else events.emit("close");
   };
   channel.on("message", onMessage);
   channel.on("disconnect", onDisconnect);
@@ -53,6 +56,7 @@ export function ipcPort(channel: IpcChannel): Port {
       const pending = queued ?? [];
       queued = undefined;
       for (const data of pending) events.emit("message", { data });
+      if (closedBeforeStart) events.emit("close");
     },
     // The channel belongs to the process: closing this end only stops listening.
     close() {

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { Effect, Exit, Layer, Scope } from "effect";
 import { RpcClient } from "effect/rpc";
 import { type ChildProcess, fork } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { fileURLToPath } from "node:url";
 import { layerPlatform } from "./client-main.ts";
 import { Echo } from "./fixtures/echo-rpcs.ts";
@@ -59,4 +60,16 @@ test("a call in flight fails when the child dies", async () => {
   await exited(child);
   expect(Exit.isFailure(await hanging)).toBe(true);
   await close();
+});
+
+// The worker can die before the client starts listening; the client must still hear it close.
+test("a channel that closes before start reports the close once start runs", () => {
+  const channel = Object.assign(new EventEmitter(), { connected: true });
+  const port = ipcPort(channel);
+  let closed = 0;
+  channel.connected = false;
+  channel.emit("disconnect");
+  port.on("close", () => closed++);
+  port.start();
+  expect(closed).toBe(1);
 });

@@ -140,7 +140,11 @@ export async function createWebHost({
 }) {
   let settings = await loadSettings(settingsPath);
   const hostname = listen?.hostname ?? loopback;
-  if (listen) settings = { ...settings, enabled: true, port: listen.port ?? settings.port };
+  if (listen) {
+    // Saved now: a port that binds as given is never saved by `start`, and the token must survive a restart.
+    settings = { ...settings, enabled: true, port: listen.port ?? settings.port };
+    await saveSettings(settingsPath, settings);
+  }
   let server: Server | undefined;
   let listening: Promise<void> | undefined;
   let error: string | null = null;
@@ -344,6 +348,7 @@ export async function createWebHost({
         closeSockets();
       }),
     close: async () => {
+      await listening;
       await queue;
       await stop();
       upgrades.close();
