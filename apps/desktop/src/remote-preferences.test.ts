@@ -1,7 +1,5 @@
-import { describe, expect, it, mock } from "bun:test";
-
-mock.module("electron", () => ({ BrowserWindow: undefined }));
-const { peerStatusOf, readPreferences, webAccessParts } = await import("./remote-access.ts");
+import { describe, expect, it } from "bun:test";
+import { peerStatusOf, readPreferences, webAccessParts } from "./remote-preferences.ts";
 
 describe("remote access", () => {
   it.each([

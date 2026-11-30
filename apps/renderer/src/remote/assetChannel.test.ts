@@ -3,15 +3,20 @@ import { parseAssetRequest, requestAsset, serveAsset } from "./assetChannel.ts";
 import type { Channel } from "./channel.ts";
 
 /** Two ends of one data channel: what either sends, the other receives, in order. */
+type End = Channel & {
+  readyState: RTCDataChannelState;
+  other?: End;
+  fire(type: string, data?: unknown): void;
+};
+
 function channelPair() {
-  const make = () => {
+  const make = (): End => {
     const listeners = new Map<string, Set<(event: { data: unknown }) => void>>();
     return {
       readyState: "open" as RTCDataChannelState,
       bufferedAmount: 0,
       bufferedAmountLowThreshold: 0,
       binaryType: "blob" as BinaryType,
-      other: undefined as ReturnType<typeof make> | undefined,
       send(data: string | ArrayBuffer) {
         queueMicrotask(() => this.other?.fire("message", data));
       },
@@ -37,8 +42,8 @@ function channelPair() {
   browser.other = computer;
   computer.other = browser;
   return {
-    browser: browser satisfies Channel,
-    computer: computer satisfies Channel,
+    browser,
+    computer,
     open: () => browser.fire("open"),
   };
 }
