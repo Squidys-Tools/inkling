@@ -19,6 +19,8 @@ const CardMetadata = Schema.Struct({
   durationSeconds: Schema.optional(Schema.Unknown),
   fileSizeBytes: Schema.optional(Schema.Unknown),
   readingMinutes: Schema.optional(Schema.Unknown),
+  author: Schema.optional(Schema.Unknown),
+  book: Schema.optional(Schema.Unknown),
 });
 
 const itemFields = {
@@ -120,7 +122,17 @@ export const LibraryStatus = Schema.Struct({
 export type LibraryStatus = typeof LibraryStatus.Type;
 
 export const KindCount = Schema.Struct({
-  kind: Schema.Literals(["Article", "Image", "Note", "PDF", "Quote", "Video", "Post", "File"]),
+  kind: Schema.Literals([
+    "Article",
+    "Image",
+    "Note",
+    "PDF",
+    "Quote",
+    "Video",
+    "Post",
+    "Book",
+    "File",
+  ]),
   count: Schema.Number,
 });
 export type KindCount = typeof KindCount.Type;

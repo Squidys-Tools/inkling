@@ -1,4 +1,5 @@
 import { parseHTML } from "linkedom";
+import { type BookLink, bookFromPage, bookLinkFromUrl, isChallengePage } from "./book.ts";
 import { extractWithDefuddle } from "./defuddle-adapter.ts";
 import { collectSafeEmbeds } from "./embeds.ts";
 import { UrlIngestionError } from "./errors.ts";
@@ -79,6 +80,16 @@ function linkedFile(sourceUrl: string, fetchedUrl: string, contentType: string):
   };
 }
 
+// Book sites often refuse a download that is not a browser, with an error or a bot check. The
+// link alone still makes a book card, which finds its cover by the link's ISBN when it has one.
+function bookFromLinkAlone(sourceUrl: string, link: BookLink): NormalizedArticle {
+  return {
+    ...linkedFile(sourceUrl, sourceUrl, "text/html"),
+    title: link.title ?? new URL(sourceUrl).hostname,
+    book: { ...(link.isbn ? { isbn: link.isbn } : {}), coverUrls: [] },
+  };
+}
+
 function parseDocument(html: string): Document {
   try {
     return parseHTML(html).document;
@@ -111,10 +122,15 @@ export async function ingestUrl(
   const xPost = parseXPostUrl(sourceUrl) ? await ingestXPost(sourceUrl, fetch, request) : null;
   if (xPost) return xPost;
 
+  const bookLink = bookLinkFromUrl(sourceUrl);
   const page = await runHttp(
     downloadPage(sourceUrl, { ...request, allowPrivateNetwork: options.allowPrivateNetwork }),
     fetch,
-  );
+  ).catch((error: unknown) => {
+    if (bookLink?.isbn) return null;
+    throw error;
+  });
+  if (!page) return bookFromLinkAlone(sourceUrl, bookLink ?? {});
   if (page.html === null) return linkedFile(sourceUrl, page.fetchedUrl, page.contentType);
   const { fetchedUrl, html: rawHtml } = page;
 
@@ -134,11 +150,26 @@ export async function ingestUrl(
     // A Defuddle failure leaves the fallback extraction in place.
   }
 
+  if (bookLink && isChallengePage(extraction.title)) return bookFromLinkAlone(sourceUrl, bookLink);
+
   const byline = visibleByline(sourceDocument);
   if (byline.author) extraction = { ...extraction, author: byline.author };
   if (byline.publishedDate) extraction = { ...extraction, publishedDate: byline.publishedDate };
 
-  const title = normalizeText(extraction.title) || new URL(fetchedUrl).hostname;
+  const pageBook = bookFromPage(
+    sourceDocument,
+    fetchedUrl,
+    bookLink ?? bookLinkFromUrl(fetchedUrl),
+  );
+  // A book's author comes only from its book markup: a shop page's byline is a reviewer's or a
+  // recommended book's as often as the author's.
+  if (pageBook) extraction = { ...extraction, author: pageBook.author ?? "" };
+  // Amazon's slug beats its page title, which is a run of keywords or, behind a robot check, "Amazon.com".
+  const title =
+    pageBook?.title ||
+    bookLink?.title ||
+    normalizeText(extraction.title) ||
+    new URL(fetchedUrl).hostname;
   const description = normalizeText(extraction.description);
   const contentDocument = parseDocument(
     `<html><head></head><body>${cleanCapturedHtml(extraction.contentHtml ?? "", fetchedUrl)}</body></html>`,
@@ -180,5 +211,6 @@ export async function ingestUrl(
     imageDimensions,
     safeEmbeds: collectSafeEmbeds(sourceDocument, fetchedUrl),
     extractor,
+    ...(pageBook ? { book: pageBook.book } : {}),
   };
 }
