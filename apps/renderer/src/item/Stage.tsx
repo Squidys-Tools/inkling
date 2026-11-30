@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { color, radius } from "@inkling/ui/tokens.stylex";
 import { lazy, type ReactNode, Suspense } from "react";
+import { BookStage } from "../cards/BookArtwork.tsx";
 import { PostArtwork } from "../cards/PostArtwork.tsx";
 import { QuoteArtwork } from "../cards/QuoteArtwork.tsx";
 import { TypedArtworkFor } from "../cards/TypedArtwork.tsx";
@@ -62,6 +63,7 @@ export function Stage({
         <QuoteArtwork view={item} layout="fill" />
       </ArtBox>
     );
+  if (item.kind === "Book") return <BookStage key={item.id} view={item} />;
   if (item.image && item.kind !== "PDF")
     return (
       <ZoomableMedia

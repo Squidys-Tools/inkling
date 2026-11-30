@@ -24,6 +24,10 @@ const online = [
     what: "inkling fetches that page, its images and any media it points to, to make the card and a readable copy.",
   },
   {
+    when: "You save a book",
+    what: "When neither the book's page nor its EPUB has a cover, inkling asks Open Library for one. The request carries only the book's ISBN.",
+  },
+  {
     when: "A saved link is on screen",
     what: "The picture on a link card, a video's preview frame and the pictures inside a saved article load from the site they came from.",
   },

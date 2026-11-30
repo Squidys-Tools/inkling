@@ -2,6 +2,7 @@ import { Duration, Effect, Stream } from "effect";
 import { storageFailure } from "../storage/errors.ts";
 import {
   ARTICLE_IMAGES_JOB,
+  BOOK_COVER_JOB,
   IMAGE_PALETTE_JOB,
   IMAGE_THUMBNAIL_JOB,
   JobQueue,
@@ -17,6 +18,7 @@ import { createBackfill } from "./job-backfill.ts";
 import { assetPath, reportProgress, requireItem } from "./job-items.ts";
 import {
   articleImages,
+  bookCover,
   imagePalette,
   imageThumbnail,
   pdfThumbnail,
@@ -38,6 +40,7 @@ export const jobTimeouts = {
   [IMAGE_PALETTE_JOB]: Duration.minutes(2),
   [X_POST_MEDIA_JOB]: Duration.minutes(2),
   [ARTICLE_IMAGES_JOB]: Duration.minutes(3),
+  [BOOK_COVER_JOB]: Duration.minutes(2),
   ocr_image: Duration.minutes(40),
   ocr_pdf_page: Duration.minutes(90),
   generate_embedding: Duration.minutes(30),
@@ -124,6 +127,7 @@ export function createJobProcessors() {
     [IMAGE_THUMBNAIL_JOB]: imageThumbnail,
     [VIDEO_POSTER_JOB]: videoPoster,
     [X_POST_MEDIA_JOB]: xPostMedia,
+    [BOOK_COVER_JOB]: bookCover,
   };
 
   return { processors, thumbnailProcessors, onIdle: backfill.onIdle };

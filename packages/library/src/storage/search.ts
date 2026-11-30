@@ -327,7 +327,9 @@ export function makeSearch(ctx: StorageContext) {
     const [from, to] = kind === "image" ? [group.textRows, group.ids.length] : [0, group.textRows];
     const scores = dotScores(group, sourceVector, from, to);
     const kinds =
-      kind === "image" ? sql`kind = 'image'` : sql`kind IN ('article', 'url', 'note', 'quote')`;
+      kind === "image"
+        ? sql`kind = 'image'`
+        : sql`kind IN ('article', 'url', 'note', 'quote', 'book')`;
     const cap = clampLimit(limit, 12, 50);
     const accept = (row: number) => group.ids[row] !== itemId;
     for (let k = cap + 8; ; k *= 4) {

@@ -5,6 +5,7 @@ import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 import { cardMarker } from "../markers.stylex.ts";
+import { BookArtwork } from "./BookArtwork.tsx";
 import { CardImage, CardMedia } from "./CardMedia.tsx";
 import { CardText } from "./CardText.tsx";
 import { CardState } from "./CardState.tsx";
@@ -68,6 +69,8 @@ export function CardFace({
               <CardImage view={view} priority={index < priorityCount} />
             </div>
           )
+        ) : view.treatment === "book" ? (
+          <BookArtwork view={view} priority={index < priorityCount} />
         ) : (
           <div {...stylex.props(view.treatment === "quote" && styles.quoteMedia)}>
             <CardMedia view={view} priority={index < priorityCount} waiting={processing?.active} />
@@ -87,6 +90,7 @@ const shapes = stylex.create({
   note: { height: "300px" },
   pdf: { height: "300px" },
   file: { height: "300px" },
+  book: { height: "300px" },
   video: { height: "190px" },
   media: {},
   post: {},

@@ -27,6 +27,7 @@ export type WorkerOptions = {
   extractUrl?: (url: string) => Promise<NormalizedArticle>;
   downloadXMedia?: (url: string) => Promise<Uint8Array | null>;
   downloadArticleImage?: (url: string) => Promise<Uint8Array | null>;
+  downloadBookCover?: (url: string) => Promise<Uint8Array | null>;
   shell?: ShellThumbnail;
   videoDecoderPath?: string | null;
 };
@@ -45,6 +46,8 @@ const thumbnails = () => import("./thumbnail.ts");
 const pdf = () => import("./pdf.ts");
 const xPostMedia = () => import("@inkling/ingestion/x-post-media");
 const articleImages = () => import("@inkling/ingestion/article-images");
+const bookCover = () => import("@inkling/ingestion/book-cover");
+const epub = () => import("./epub.ts");
 
 async function cardThumbnail(image: Buffer) {
   const { bytes, width, height } = await (await thumbnails()).createImageThumbnail(image);
@@ -66,6 +69,7 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
   extractUrl = extractUrlOnThread,
   downloadXMedia = async (url) => (await xPostMedia()).downloadXPostImage(url),
   downloadArticleImage = async (url) => (await articleImages()).downloadArticleImage(url),
+  downloadBookCover = async (url) => (await bookCover()).downloadBookCover(url),
   shell,
   videoDecoderPath,
 }: WorkerOptions) {
@@ -143,6 +147,25 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
 
     downloadXMedia: ({ url }) => attempt(() => downloadXMedia(url)),
     downloadArticleImage: ({ url }) => attempt(() => downloadArticleImage(url)),
+
+    readEpub: ({ path }) =>
+      read(path).pipe(
+        Effect.flatMap((bytes) =>
+          attempt(async () => {
+            const { cover, ...book } = (await epub()).readEpubContents(bytes);
+            // A cover the decoder refuses leaves the book its metadata and the drawn cover.
+            const thumbnail = cover ? await cardThumbnail(cover).catch(() => null) : null;
+            return { ...book, cover: thumbnail };
+          }),
+        ),
+      ),
+
+    bookCover: ({ url }) =>
+      attempt(() => downloadBookCover(url)).pipe(
+        Effect.flatMap((bytes) =>
+          bytes ? attempt(() => cardThumbnail(Buffer.from(bytes))) : Effect.succeed(null),
+        ),
+      ),
   });
 });
 

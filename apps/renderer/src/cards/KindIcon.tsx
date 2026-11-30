@@ -1,4 +1,5 @@
 import AtSignIcon from "@hugeicons/core-free-icons/AtSignIcon";
+import Book02Icon from "@hugeicons/core-free-icons/Book02Icon";
 import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
 import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
 import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
@@ -16,6 +17,7 @@ const icons: Record<ItemKind, IconSvgElement> = {
   Quote: Bookmark01Icon,
   Video: PlayIcon,
   Post: AtSignIcon,
+  Book: Book02Icon,
   File: SparklesIcon,
 };
 
