@@ -14,7 +14,7 @@ export function captureClientHello(servername?: string) {
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
       if (!address || typeof address === "string") return reject(new Error("no port"));
-      connect({ host: "127.0.0.1", port: address.port, servername, rejectUnauthorized: false })
+      connect({ host: "127.0.0.1", port: address.port, servername })
         .on("error", () => {})
         .setTimeout(5_000);
     });
