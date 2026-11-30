@@ -4,7 +4,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Baseline preconditions
 
-- Launch with `instance.ts launch` (seeded demo library: Everything shows 42 active items; Spaces `Design references`, `Read later`, `Weekend reading`; 3 seeded archived copies, ids `archive-5`, `archive-10`, `archive-12`). Run `doctor` and require all PASS.
+- Launch with `instance.ts launch` (seeded demo library: Everything shows 44 active items; Spaces `Design references`, `Read later`, `Weekend reading`; 3 seeded archived copies, ids `archive-5`, `archive-10`, `archive-12`). Run `doctor` and require all PASS.
 - Every recipe starts from that state and uses `$I` for `bun .claude/skills/verify-inkling/scripts/instance.ts`.
 - Never drive an instance this run did not launch.
 

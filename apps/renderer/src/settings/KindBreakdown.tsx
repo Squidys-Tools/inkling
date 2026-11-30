@@ -13,6 +13,7 @@ const plural: Record<ItemKind, string> = {
   Quote: "Quotes",
   Video: "Videos",
   Post: "Posts",
+  Book: "Books",
   File: "Files",
 };
 
@@ -24,6 +25,7 @@ const hue = stylex.create({
   Quote: { backgroundColor: kindColor.quote },
   Video: { backgroundColor: kindColor.video },
   Post: { backgroundColor: kindColor.post },
+  Book: { backgroundColor: kindColor.book },
   File: { backgroundColor: kindColor.file },
 });
 

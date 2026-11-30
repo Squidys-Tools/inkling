@@ -14,7 +14,9 @@ export const VIDEO_POSTER_JOB = "video_poster";
 export const URL_ENRICHMENT_JOB = "enrich_url";
 export const X_POST_MEDIA_JOB = "x_post_media";
 export const ARTICLE_IMAGES_JOB = "article_images";
+export const BOOK_COVER_JOB = "book_cover";
 const SILENT_JOB_KINDS = new Set([
+  BOOK_COVER_JOB,
   PDF_THUMBNAIL_JOB,
   IMAGE_PALETTE_JOB,
   IMAGE_THUMBNAIL_JOB,

@@ -16,8 +16,10 @@ import type { StorageContext, Thumbnail } from "./context.ts";
 import { readItem, xPostOf } from "./rows.ts";
 import { changes, isSafeItemId, nonEmpty, normalizeHttpUrl, parseJson } from "./shared.ts";
 import { attempt, invalidInput, itemNotFound } from "./errors.ts";
+import type { EpubBook } from "@inkling/contracts/jobs";
 import {
   ARTICLE_IMAGES_JOB,
+  BOOK_COVER_JOB,
   IMAGE_PALETTE_JOB,
   PDF_THUMBNAIL_JOB,
   URL_ENRICHMENT_JOB,
@@ -38,6 +40,7 @@ export type UrlArticle = {
   imageDimensions?: unknown;
   safeEmbeds?: unknown;
   social?: unknown;
+  book?: unknown;
 };
 
 type Candidate = { rowid: number; id: string };
@@ -132,8 +135,11 @@ export function makeEnrichment(ctx: StorageContext) {
         }
         if (article.social) metadata.social = article.social;
         const social = xPostOf(metadata);
+        const book = Predicate.isObject(article.book) ? article.book : null;
+        if (book) metadata.book = book;
 
-        yield* sql`UPDATE items SET
+        // A book page becomes a Book item; the stored kind is what cards, counts and Spaces read.
+        yield* sql`UPDATE items SET kind = ${book ? "book" : item.kind},
           title = ${shouldUseArticleTitle ? (articleTitle ?? item.title) : item.title},
           description = ${nonEmpty(item.description) ? item.description : description},
           source_url = ${canonicalUrl}, source_label = ${sourceLabel},
@@ -142,8 +148,13 @@ export function makeEnrichment(ctx: StorageContext) {
         yield* jobs.enqueue(item.id, "generate_embedding");
         if (social && missingXPostMedia(social).length > 0)
           yield* jobs.enqueue(item.id, X_POST_MEDIA_JOB);
-        if (!social && (html || (Array.isArray(metadata.imageUrls) && metadata.imageUrls.length)))
+        if (
+          !social &&
+          !book &&
+          (html || (Array.isArray(metadata.imageUrls) && metadata.imageUrls.length))
+        )
           yield* jobs.enqueue(item.id, ARTICLE_IMAGES_JOB);
+        if (book && !item.thumbnailPath) yield* jobs.enqueue(item.id, BOOK_COVER_JOB);
         return true;
       }),
     );
@@ -285,6 +296,8 @@ export function makeEnrichment(ctx: StorageContext) {
         const staged = join(staging, "thumbnail.webp");
         yield* attempt(() => writeFile(staged, thumbnail.bytes));
         if (!(yield* pending)) return false;
+        // A linked book has no asset directory until its cover arrives.
+        yield* attempt(() => mkdir(join(ctx.assetsDirectory, id), { recursive: true }));
         yield* attempt(() => rename(staged, join(ctx.assetsDirectory, id, "thumbnail.webp")));
         const updated = yield* sql`UPDATE items SET
           thumbnail_path = ${`assets/items/${id}/thumbnail.webp`},
@@ -297,6 +310,32 @@ export function makeEnrichment(ctx: StorageContext) {
         return changes(updated) > 0;
       }),
       (staging) => attempt(() => rm(staging, { recursive: true, force: true })).pipe(Effect.ignore),
+    );
+  });
+
+  // The EPUB's own title replaces only the file name the item was saved under, never a title
+  // the user typed; its author and summary fill only what is empty.
+  const applyEpubBook = Effect.fnUntraced(function* (id: string, epub: Omit<EpubBook, "cover">) {
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const item = yield* readItem(ctx, id);
+        if (item?.kind !== "book") return false;
+        const metadata = { ...item.metadata };
+        const title = epub.title && item.title === metadata.fileName ? epub.title : item.title;
+        if (epub.author && !nonEmpty(metadata.author)) metadata.author = epub.author;
+        const previous = Predicate.isObject(metadata.book) ? metadata.book : {};
+        metadata.book = {
+          coverUrls: [],
+          ...previous,
+          ...(epub.isbn ? { isbn: epub.isbn } : {}),
+          ...(epub.pages ? { pages: epub.pages } : {}),
+        };
+        yield* sql`UPDATE items SET title = ${title},
+          description = ${nonEmpty(item.description) ? item.description : nonEmpty(epub.description)},
+          metadata = ${JSON.stringify(metadata)} WHERE id = ${id}`;
+        yield* jobs.notify(id);
+        return true;
+      }),
     );
   });
 
@@ -317,12 +356,12 @@ export function makeEnrichment(ctx: StorageContext) {
       return yield* invalidInput("image colors must name known families with coverage in (0, 1]");
     }
     const item = yield* readItem(ctx, id);
-    if (item?.kind !== "image") return false;
+    if (item?.kind !== "image" && item?.kind !== "book") return false;
     const metadata = JSON.stringify({ ...item.metadata, palette });
     const updated = yield* sql.withTransaction(
       Effect.gen(function* () {
         const updated = yield* sql`UPDATE items SET metadata = ${metadata}
-          WHERE id = ${id} AND kind = 'image'`.raw;
+          WHERE id = ${id} AND kind = ${item.kind}`.raw;
         if (!changes(updated)) return updated;
         yield* sql`DELETE FROM item_colors WHERE item_id = ${id}`;
         for (const { family, coverage } of colors)
@@ -357,6 +396,9 @@ export function makeEnrichment(ctx: StorageContext) {
     // header-only size, and an EXIF-rotated photo needs its oriented one.
     storeImageThumbnail: (id: string, thumbnail: Thumbnail) =>
       storeDerivedThumbnail(id, "image", thumbnail, true),
+    storeBookCover: (id: string, thumbnail: Thumbnail) =>
+      storeDerivedThumbnail(id, "book", thumbnail, true),
+    applyEpubBook,
     storeImagePalette,
     storeXPostMedia,
     storeArticleImages,

@@ -79,6 +79,13 @@ export function cardItem(item: ItemDetail): LibraryCard {
   }
   const post = xPostOf(metadata);
   if (post) cardMetadata.social = xPostCard(post);
+  // Only a book's card shows its author, on the cover drawn when it has no cover image, and its
+  // page count, as the drawn book's thickness. Cover URLs stay out of cards.
+  if (item.kind === "book") {
+    if (typeof metadata.author === "string") cardMetadata.author = metadata.author;
+    const pages = Predicate.isObject(metadata.book) ? metadata.book.pages : undefined;
+    if (typeof pages === "number") cardMetadata.book = { pages };
+  }
   return {
     id: item.id,
     kind: item.kind,

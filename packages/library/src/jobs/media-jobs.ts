@@ -3,8 +3,9 @@ import {
   MAX_ARTICLE_IMAGES_TOTAL_BYTES,
   missingArticleImages,
 } from "@inkling/ingestion/article-images";
+import { isCoverShape, openLibraryCoverUrl } from "@inkling/ingestion/book";
 import { missingXPostMedia } from "@inkling/ingestion/x-post-media";
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import {
   type ArticleImageFile,
   articleImageBytes,
@@ -30,7 +31,8 @@ export const imageThumbnail = Effect.fnUntraced(function* (job: Job) {
 
 export const imagePalette = Effect.fnUntraced(function* (job: Job) {
   const library = yield* Library;
-  const item = yield* requireItem(job.itemId, "image");
+  const item = yield* requireItem(job.itemId);
+  if (item.kind !== "image" && item.kind !== "book") return;
   if (!item.thumbnailPath) return yield* storageFailure("image thumbnail is not ready");
   const path = yield* assetPath(item.thumbnailPath);
   yield* library.storeImagePalette(item.id, yield* (yield* workerClient).imagePalette({ path }));
@@ -109,4 +111,48 @@ export const articleImages = Effect.fnUntraced(function* (job: Job) {
   }
   if (files.length > 0) yield* library.storeArticleImages(item.id, files);
   if (missed > 0) return yield* storageFailure(`${missed} page pictures could not be downloaded`);
+});
+
+const strings = (value: unknown) =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+
+/**
+ * A book's cover: the one inside its EPUB, else the page's own pictures, else Open Library's
+ * cover for its ISBN. Pictures wider than a cover are banners and are passed over. A network
+ * failure fails the job so it retries; finding no cover leaves the drawn one, quietly.
+ */
+export const bookCover = Effect.fnUntraced(function* (job: Job) {
+  const library = yield* Library;
+  const jobs = yield* JobQueue;
+  const worker = yield* workerClient;
+  let item = yield* requireItem(job.itemId, "book");
+  if (item.thumbnailPath) return;
+  const stored = (thumbnail: Parameters<typeof library.storeBookCover>[1]) =>
+    library
+      .storeBookCover(item.id, thumbnail)
+      .pipe(Effect.tap((done) => (done ? jobs.enqueue(item.id, IMAGE_PALETTE_JOB) : Effect.void)));
+
+  if (item.localAssetPath) {
+    const { cover, ...epub } = yield* worker.readEpub({
+      path: yield* assetPath(item.localAssetPath),
+    });
+    yield* library.applyEpubBook(item.id, epub);
+    if (cover) return yield* stored(cover);
+    item = yield* requireItem(job.itemId, "book");
+  }
+
+  const book = Predicate.isObject(item.metadata.book) ? item.metadata.book : {};
+  const isbn = typeof book.isbn === "string" ? book.isbn : undefined;
+  const candidates = [...strings(book.coverUrls), ...(isbn ? [openLibraryCoverUrl(isbn)] : [])];
+  let missed = 0;
+  for (const url of candidates) {
+    const cover = yield* worker.bookCover({ url }).pipe(
+      Effect.catchTag("WorkerError", (error) => {
+        if (!error.permanent) missed++;
+        return Effect.succeed(null);
+      }),
+    );
+    if (cover && isCoverShape(cover.width, cover.height)) return yield* stored(cover);
+  }
+  if (missed > 0) return yield* storageFailure("the book cover could not be downloaded");
 });

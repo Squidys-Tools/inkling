@@ -29,7 +29,7 @@ Launches `bun run dev:app`'s app (build + Electron) against a scratch library, d
 ## Launch
 
 ```sh
-bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (42 items, 3 Spaces)
+bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (44 items, 3 Spaces)
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --empty    # empty library: opens on Welcome, no seed
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --skip-build   # reuse dist/ when you know it is current
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --link "inkling://capture?url=https://example.com/"   # the app saves the link at startup
