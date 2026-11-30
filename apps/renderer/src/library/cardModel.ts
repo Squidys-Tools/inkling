@@ -8,8 +8,17 @@ import { expireLabelAt } from "./labelClock.ts";
 export { displayKind, type ItemKind };
 
 /** How a card draws in the grid. Kinds with no artwork fall back to the typed file card. */
-type Treatment = "note" | "quote" | "pdf" | "article" | "video" | "file" | "media" | "post";
-type MediaKind = "x-post" | "video" | "image" | "paper";
+type Treatment =
+  | "note"
+  | "quote"
+  | "pdf"
+  | "article"
+  | "video"
+  | "file"
+  | "media"
+  | "post"
+  | "book";
+type MediaKind = "x-post" | "video" | "image" | "paper" | "book";
 
 /** A run of a post's text; `link` runs are a URL, mention, hashtag or cashtag. */
 export type PostPart = { text: string; link: boolean };
@@ -65,6 +74,12 @@ export type CardView = {
   durationSeconds?: number;
   fileSizeBytes?: number;
   readingMinutes?: number;
+  /** A book's author, for the cover drawn when it has no cover image. */
+  author?: string;
+  /** A book's page count, which sets how thick the item view draws it. */
+  bookPages?: number;
+  /** The cover's dominant color, which a book card glows with. */
+  glow?: string;
   post?: PostArt;
   isXPost: boolean;
   isVideoLink: boolean;
@@ -272,6 +287,8 @@ function fallbackRatio(kind: ItemKind) {
       return 4 / 3;
     case "Quote":
       return 1.4;
+    case "Book":
+      return 2 / 3;
     default:
       return 1.45;
   }
@@ -280,6 +297,8 @@ function fallbackRatio(kind: ItemKind) {
 function treatmentOf(kind: ItemKind, image: string | undefined, isXPost: boolean): Treatment {
   if (isXPost) return "post";
   switch (kind) {
+    case "Book":
+      return "book";
     case "Note":
       return "note";
     case "Quote":
@@ -299,6 +318,7 @@ function treatmentOf(kind: ItemKind, image: string | undefined, isXPost: boolean
 
 function mediaOf(kind: ItemKind, image: string | undefined, isXPost: boolean): MediaKind {
   if (isXPost) return "x-post";
+  if (kind === "Book") return "book";
   if (kind === "Video" && image) return "video";
   if (image) return "image";
   return "paper";
@@ -337,7 +357,8 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
   const baseKind = displayKind(card.kind);
   const video = baseKind === "Article" ? videoLinkFromSourceUrl(card.sourceUrl) : null;
   const kind = itemKind(card.kind, card.sourceUrl, Boolean(social));
-  const remote = remoteImage(metadata);
+  // A book shows only its stored cover: a page's pictures are banners as often as covers.
+  const remote = kind === "Book" ? undefined : remoteImage(metadata);
   const image =
     (kind === "Image" ? cardAsset(card) : assetUrl(card.thumbnailPath)) ??
     assetUrl(text(metadata.leadImagePath)) ??
@@ -347,8 +368,9 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
   const dimensions = remoteDimensions(metadata, remote);
   const width = positive(metadata.mediaWidth) ?? dimensions?.width;
   const height = positive(metadata.mediaHeight) ?? dimensions?.height;
-  const aspectRatio =
+  const ratio =
     positive(metadata.mediaAspectRatio) ?? (width && height ? width / height : fallbackRatio(kind));
+  const aspectRatio = kind === "Book" ? clamp(ratio, 0.55, 0.8) : ratio;
   const title = card.title?.trim() || (kind === "Note" ? "Untitled note" : "Untitled");
   const description =
     social?.art.body.trim() ||
@@ -378,6 +400,13 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     durationSeconds: positive(metadata.durationSeconds),
     fileSizeBytes: positive(metadata.fileSizeBytes),
     readingMinutes: positive(metadata.readingMinutes),
+    author: text(metadata.author)?.trim() || undefined,
+    bookPages:
+      kind === "Book" && isRecord(metadata.book) ? positive(metadata.book.pages) : undefined,
+    glow:
+      kind === "Book" && /^#[0-9a-f]{6}$/iu.test(card.palette?.[0] ?? "")
+        ? card.palette?.[0]
+        : undefined,
     post: social?.art,
     isXPost: Boolean(social),
     isVideoLink: Boolean(video),
@@ -431,6 +460,11 @@ export function cardFromDetail(detail: ItemDetail | ItemRecord): LibraryCard {
   const metadata: Record<string, unknown> = {};
   for (const key of cardMetadataKeys)
     if (key in detail.metadata) metadata[key] = detail.metadata[key];
+  if (detail.kind === "book") {
+    if ("author" in detail.metadata) metadata.author = detail.metadata.author;
+    const book = detail.metadata.book;
+    if (book && typeof book === "object" && "pages" in book) metadata.book = { pages: book.pages };
+  }
   const html = detail.metadata.html;
   return {
     id: detail.id,

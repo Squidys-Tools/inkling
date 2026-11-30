@@ -8,6 +8,7 @@ export const ITEM_KINDS = [
   "Quote",
   "Video",
   "Post",
+  "Book",
   "File",
 ] as const;
 export type ItemKind = (typeof ITEM_KINDS)[number];
@@ -30,6 +31,8 @@ export function displayKind(kind: string): ItemKind {
     case "post":
     case "tweet":
       return "Post";
+    case "book":
+      return "Book";
     case "file":
       return "File";
     default:

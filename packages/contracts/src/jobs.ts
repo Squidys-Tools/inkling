@@ -153,6 +153,23 @@ export type XPostLinkCard = typeof XPostLinkCard.Type;
 export type XPostPoll = typeof XPostPoll.Type;
 export type XVerified = typeof XVerified.Type;
 
+export const BookInfo = Schema.Struct({
+  isbn: Schema.optional(Text),
+  coverUrls: Schema.Array(Text),
+  pages: Schema.optional(Schema.Number),
+});
+
+/** What an EPUB's package file says, and its cover as a card thumbnail when it has one. */
+export const EpubBook = Schema.Struct({
+  title: Text,
+  author: Text,
+  description: Text,
+  isbn: Schema.NullOr(Text),
+  pages: Schema.NullOr(Schema.Number),
+  cover: Schema.NullOr(Thumbnail),
+});
+export type EpubBook = typeof EpubBook.Type;
+
 export const UrlArticle = Schema.Struct({
   sourceUrl: Text,
   fetchedUrl: Text,
@@ -168,6 +185,7 @@ export const UrlArticle = Schema.Struct({
   safeEmbeds: Schema.Array(SafeEmbed),
   extractor: Schema.Literals(["defuddle", "fallback"]),
   social: Schema.optional(XPost),
+  book: Schema.optional(BookInfo),
 });
 export type UrlArticle = typeof UrlArticle.Type;
 
@@ -203,6 +221,9 @@ export const WorkerRpcs = RpcGroup.make(
   call("downloadXMedia", { url: Text }, Schema.NullOr(Schema.Uint8Array)),
   // Any public host, for a saved page's own pictures; null as for downloadXMedia.
   call("downloadArticleImage", { url: Text }, Schema.NullOr(Schema.Uint8Array)),
+  call("readEpub", Path, EpubBook),
+  // Null when the URL answers without an image, so the job moves on to the next candidate.
+  call("bookCover", { url: Text }, Schema.NullOr(Thumbnail)),
 );
 
 // Windows and macOS posters come from the shell thumbnailer, which only main can reach,

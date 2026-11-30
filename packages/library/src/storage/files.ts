@@ -13,7 +13,7 @@ import { writtenItem } from "./rows.ts";
 import { isInside } from "../paths.ts";
 import { nonEmpty } from "./shared.ts";
 import { attempt, invalidInput } from "./errors.ts";
-import { IMAGE_THUMBNAIL_JOB, VIDEO_POSTER_JOB } from "./jobs.ts";
+import { BOOK_COVER_JOB, IMAGE_THUMBNAIL_JOB, VIDEO_POSTER_JOB } from "./jobs.ts";
 import { SCREENSHOT_SOURCE_LABEL, screenshotTitle } from "./screenshot-title.ts";
 
 const maxFileBytes = 50 * 1024 * 1024;
@@ -40,9 +40,9 @@ const normalizeFileKind = Effect.fnUntraced(function* (
 ) {
   const requested = nonEmpty(kind)?.toLowerCase();
   if (requested) {
-    if (requested === "image" || requested === "pdf" || requested === "video") return requested;
+    if (["image", "pdf", "video", "book"].includes(requested)) return requested;
     if (requested === "file" || requested === "other") return "file";
-    return yield* invalidInput("kind must be image, pdf, video, or file");
+    return yield* invalidInput("kind must be image, pdf, video, book, or file");
   }
   const extension = extname(fileName).slice(1).toLowerCase();
   if (
@@ -51,6 +51,7 @@ const normalizeFileKind = Effect.fnUntraced(function* (
   )
     return "image";
   if (mimeType === "application/pdf" || extension === "pdf") return "pdf";
+  if (mimeType === "application/epub+zip" || extension === "epub") return "book";
   if (
     mimeType?.startsWith("video/") ||
     ["avi", "m4v", "mkv", "mov", "mp4", "mpeg", "webm", "wmv"].includes(extension)
@@ -142,6 +143,7 @@ export function makeFiles(ctx: StorageContext) {
         if (kind === "pdf") yield* jobs.enqueue(id, "ocr_pdf_page");
         // Queued ahead of the embedding so the card gets its poster before model loading.
         if (kind === "video") yield* jobs.enqueue(id, VIDEO_POSTER_JOB);
+        if (kind === "book") yield* jobs.enqueue(id, BOOK_COVER_JOB);
         yield* jobs.enqueue(id, "generate_embedding");
         return null;
       }),

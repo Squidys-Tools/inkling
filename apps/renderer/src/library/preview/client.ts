@@ -334,7 +334,9 @@ export function createPreviewClient(): LibraryClient {
           ? "pdf"
           : type.startsWith("video/")
             ? "video"
-            : "file";
+            : type === "application/epub+zip" || /\.epub$/iu.test(fileName)
+              ? "book"
+              : "file";
       const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type }));
       const size =
         kind === "image"

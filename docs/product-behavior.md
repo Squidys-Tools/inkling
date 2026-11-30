@@ -51,9 +51,10 @@ The card kinds are the `ItemKind` values in `packages/ingestion/src/item-kind.ts
 - Note
 - Quote
 - Post, for X posts
+- Book, for EPUB files and book pages on Goodreads, Open Library, StoryGraph, Bookshop and Amazon, or any page whose schema.org or Open Graph markup says it is a book
 - File, for anything else
 
-Product, Recipe and Book cards are planned.
+A book card draws the book as a hardcover. Its cover comes from inside the EPUB, else from the saved page, else from Open Library by ISBN; a picture wider than a cover is passed over as a banner. A book with no cover found gets a cloth cover set with its title and author. Product and Recipe cards are planned.
 
 Each card may show a title, source, preview, date, summary, and relevant metadata. The exact fields depend on the type.
 
