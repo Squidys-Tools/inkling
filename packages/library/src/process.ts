@@ -90,9 +90,16 @@ const handlers = LibraryRpcs.toLayer(
     // Announce every write, so each window refetches that one card.
     const written = <A extends { id: string }, E, R>(effect: Effect.Effect<A, E, R>) =>
       answer(effect).pipe(Effect.tap((item) => itemChanged(item.id)));
-    const captured = <E, R>(effect: Effect.Effect<CapturedItem, E, R>) =>
+    // A repeat that restored an archived item changes the counts, like setArchived.
+    const captured = <E, R>(effect: Effect.Effect<CapturedItem & { restored: boolean }, E, R>) =>
       answer(effect).pipe(
-        Effect.tap((item) => (item.existing ? Effect.void : itemChanged(item.id))),
+        Effect.tap((item) =>
+          item.restored
+            ? Effect.andThen(itemChanged(item.id), publish({ _tag: "SpacesChanged" }))
+            : item.existing
+              ? Effect.void
+              : itemChanged(item.id),
+        ),
       );
 
     return {

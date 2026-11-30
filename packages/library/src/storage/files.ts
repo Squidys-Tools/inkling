@@ -11,7 +11,7 @@ import {
 import type { StorageContext } from "./context.ts";
 import { writtenItem } from "./rows.ts";
 import { isInside } from "../paths.ts";
-import { nonEmpty } from "./shared.ts";
+import { changes, nonEmpty } from "./shared.ts";
 import { attempt, invalidInput } from "./errors.ts";
 import { BOOK_COVER_JOB, IMAGE_THUMBNAIL_JOB, VIDEO_POSTER_JOB } from "./jobs.ts";
 import { SCREENSHOT_SOURCE_LABEL, screenshotTitle } from "./screenshot-title.ts";
@@ -122,8 +122,9 @@ export function makeFiles(ctx: StorageContext) {
           WHERE content_hash = ${contentHash} ORDER BY archived, created_at LIMIT 1`;
         const found = same?.id ?? (fingerprint ? yield* nearIdenticalImage(fingerprint) : null);
         if (found) {
-          yield* sql`UPDATE items SET archived = 0, updated_at = ${now} WHERE id = ${found} AND archived = 1`;
-          return found;
+          const restored = yield* sql`UPDATE items SET archived = 0, updated_at = ${now}
+            WHERE id = ${found} AND archived = 1`.raw;
+          return { id: found, restored: changes(restored) > 0 };
         }
         yield* sql`INSERT INTO items (id, kind, title, body, body_format, source_label,
           local_asset_path, metadata, ocr_text, content_hash, created_at, updated_at)
@@ -149,7 +150,11 @@ export function makeFiles(ctx: StorageContext) {
       }),
     );
     if (existing) yield* attempt(() => rm(itemDirectory, { recursive: true, force: true }));
-    return { ...(yield* writtenItem(ctx, existing ?? id)), existing: existing !== null };
+    return {
+      ...(yield* writtenItem(ctx, existing?.id ?? id)),
+      existing: existing !== null,
+      restored: existing?.restored ?? false,
+    };
   });
 
   const resolveAssetPath = Effect.fnUntraced(function* (assetPath: string) {

@@ -6,7 +6,7 @@ Edit note reopens a saved note's body in the full-page editor and saves the chan
 
 - `edit-open` opens the editor with the existing body.
 - `edit-save` replaces the body in place; `Back`/`Details` then returns to the item view.
-- `edit-store` updates `body` and `description`, keeps `title` and `created_at`.
+- `edit-store` updates `body` and `description`, keeps `title` and `created_at`, bumps `updated_at`, and re-enqueues `generate_embedding` on the body change.
 
 ## How to get to it (user POV)
 
