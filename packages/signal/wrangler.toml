@@ -1,0 +1,17 @@
+name = "inkling-signal"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+# CLERK_PUBLISHABLE_KEY, TURN_KEY_ID and TURN_KEY_API_TOKEN are secrets set with
+# `wrangler secret put`; see docs/operations/remote-access.md.
+[vars]
+ALLOWED_ORIGINS = "https://app.getinkling.dev,https://nightly.getinkling.dev"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "SignalRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalRoom"]

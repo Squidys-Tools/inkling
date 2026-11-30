@@ -20,12 +20,18 @@ export type ToLibrary =
 export type FromLibrary = { type: "signal"; peer: string; data: SignalData };
 
 /** What a browser hears from the server. */
-export type ToBrowser = { type: "library"; online: boolean } | { type: "signal"; data: SignalData };
+export type ToBrowser =
+  | { type: "ice"; iceServers: IceServer[] }
+  | { type: "library"; online: boolean }
+  | { type: "signal"; data: SignalData };
 
 /** What a browser tells the server. */
 export type FromBrowser = { type: "signal"; data: SignalData };
 
 export type IceServer = { urls: string | string[]; username?: string; credential?: string };
+
+/** The subprotocol a browser offers first; a Clerk session token follows it as the second. */
+export const signalProtocol = "inkling-signal";
 
 /** A room id: 43 base64url characters, the SHA-256 of the pairing key. */
 export const roomIdPattern = /^[\w-]{43}$/u;

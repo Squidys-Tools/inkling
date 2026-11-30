@@ -1,0 +1,12 @@
+{
+  "name": "@inkling/signal",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./serve": "./src/serve.ts"
+  },
+  "scripts": {
+    "deploy": "wrangler deploy"
+  }
+}

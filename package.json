@@ -27,7 +27,7 @@
     "package:extension": "bun tools/repo/package-extension.ts",
     "dist": "bun run build:app && bun tools/models/prepare.ts && bun tools/repo/dist.ts",
     "test": "bun test --timeout 5000",
-    "typecheck": "tsc-rs -p apps/renderer --noEmit && tsc-rs -p apps/desktop --noEmit && tsc-rs -p apps/site --noEmit && tsc-rs -p packages/library --noEmit && tsc-rs -p packages/jobs --noEmit && tsc-rs -p packages/ingestion --noEmit && tsc-rs -p tools --noEmit && tsc-rs -p extension --noEmit && tsc-rs -p benchmarks --noEmit",
+    "typecheck": "tsc-rs -p apps/renderer --noEmit && tsc-rs -p apps/desktop --noEmit && tsc-rs -p apps/site --noEmit && tsc-rs -p packages/library --noEmit && tsc-rs -p packages/jobs --noEmit && tsc-rs -p packages/ingestion --noEmit && tsc-rs -p packages/signal --noEmit && tsc-rs -p tools --noEmit && tsc-rs -p extension --noEmit && tsc-rs -p benchmarks --noEmit",
     "lint": "oxlint --report-unused-disable-directives && oxfmt --check",
     "lint:fix": "oxlint --report-unused-disable-directives --fix && oxfmt",
     "knip": "knip --no-progress",
@@ -118,6 +118,7 @@
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
     "electron-builder": "26.18.0",
+    "jose": "6.2.17",
     "jsdom": "31.0.1",
     "knip": "6.48.0",
     "oxc-transform-react": "0.158.0",
@@ -127,7 +128,8 @@
     "react-dom": "19.3.1",
     "tsc-rs": "0.8.0",
     "vite": "8.4.0",
-    "vite-imagetools": "12.0.2"
+    "vite-imagetools": "12.0.2",
+    "wrangler": "4.162.0"
   },
   "overrides": {
     "isbinaryfile": "6.0.0"
