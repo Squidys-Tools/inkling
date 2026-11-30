@@ -1,7 +1,6 @@
-import type { MessagePortMain } from "electron";
 import { WorkerRpcs } from "@inkling/contracts/jobs";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
-import type { PortSource } from "@inkling/rpc-electron/server";
+import type { Port, PortSource } from "@inkling/rpc-electron/server";
 import { Context, Deferred, Effect, Exit, Layer, Scope } from "effect";
 import { RpcClient, type RpcClientError, type RpcGroup } from "effect/rpc";
 import { JobPostponed } from "../storage/worker.ts";
@@ -38,7 +37,7 @@ export const layerPorts = (source: PortSource) =>
       let current: Scope.Closeable | undefined;
       const runFork = Effect.runForkWith(yield* Effect.context<never>());
 
-      const connect = Effect.fnUntraced(function* (port: MessagePortMain) {
+      const connect = Effect.fnUntraced(function* (port: Port) {
         const scope = yield* Scope.make();
         const protocol = yield* Layer.buildWithScope(
           RpcClient.layerProtocolWorker({ size: 1, concurrency: Number.MAX_SAFE_INTEGER }).pipe(

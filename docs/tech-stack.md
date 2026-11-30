@@ -92,6 +92,8 @@ An export is a SQLite snapshot, the asset files its items reference, and a manif
 
 Web access (`packages/library/src/web-host.ts`) binds only to `127.0.0.1`. The pairing token lives in `web-access.json` beside the database, never in it, so an export does not carry it. Assets and the `/rpc` socket need the HttpOnly, SameSite=Strict cookie the pairing link sets, and the socket also needs an `Origin` matching the request's host or `X-Forwarded-Host`, so another site open in the same browser cannot drive the library. A browser gets `WebLibraryRpcs`, which leaves out every call that names a path on the host and the web access controls.
 
+A self-hosted library (`packages/library/src/serve.ts`) runs the same library server under Bun with no Electron: it forks the worker (`packages/jobs/src/serve-worker.ts`) as a child process and speaks the worker RPC over the child's IPC channel (`ipcPort`, advanced serialization so bytes stay bytes), under the same restart policy as the desktop's utility processes (`supervise`). It has no shell thumbnailer, so video posters come from the local decoder alone.
+
 Treat all fetched HTML as untrusted. Sanitize article HTML before rendering, allowlist iframe providers, and strip scripts, event handlers, unsafe URLs and untrusted `srcdoc`. Keep remote content isolated from Electron's privileged main process, and do not expose arbitrary filesystem or shell commands through the preload bridge.
 
 ## Update checks

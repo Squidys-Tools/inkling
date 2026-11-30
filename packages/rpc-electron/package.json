@@ -8,6 +8,8 @@
     "./client-main": "./src/client-main.ts",
     "./client-renderer": "./src/client-renderer.ts",
     "./promise-client": "./src/promise-client.ts",
-    "./client-websocket": "./src/client-websocket.ts"
+    "./client-websocket": "./src/client-websocket.ts",
+    "./ipc-port": "./src/ipc-port.ts",
+    "./supervise": "./src/supervise.ts"
   }
 }

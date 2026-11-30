@@ -1,13 +1,14 @@
-import type { MessagePortMain } from "electron";
 import { Deferred, Effect, Layer, Scope } from "effect";
 import { Worker, WorkerError } from "effect/workers";
+import type { Port } from "./server.ts";
 
-// The client half for Node-side callers (main, the worker process), whose ports
-// are MessagePortMain: an EventEmitter that reports `close` when the other end dies.
-export const layerPlatform = (port: MessagePortMain) =>
+// The client half for Node-side callers (main, the library process), whose ports
+// are MessagePortMain or another `Port`: an EventEmitter that reports `close` when
+// the other end dies.
+export const layerPlatform = (port: Port) =>
   Layer.merge(
     Layer.succeed(Worker.WorkerPlatform)(
-      Worker.makePlatform<MessagePortMain>()({
+      Worker.makePlatform<Port>()({
         setup: ({ worker, scope }) =>
           Effect.as(
             Scope.addFinalizer(
@@ -16,14 +17,13 @@ export const layerPlatform = (port: MessagePortMain) =>
             ),
             {
               port: worker,
-              // Effect sends acks and interrupts with no transfer list, and
-              // MessagePortMain throws on an explicit `undefined` one.
-              postMessage: (message: unknown, transfers?: MessagePortMain[]) =>
-                worker.postMessage(message, transfers ?? []),
+              // Nothing here transfers: MessagePortMain can only move ports, and
+              // it throws on an explicit `undefined` transfer list.
+              postMessage: (message: unknown) => worker.postMessage(message),
             },
           ),
         listen: ({ port: { port: listening }, emit, deferred, scope }) => {
-          const onMessage = ({ data }: Electron.MessageEvent) => emit(data);
+          const onMessage = ({ data }: { data: unknown }) => emit(data);
           const onClose = () =>
             Deferred.doneUnsafe(
               deferred,

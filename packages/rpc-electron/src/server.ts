@@ -1,10 +1,48 @@
-import type { MessagePortMain } from "electron";
+import type { MessageEvent } from "electron";
 import { Cause, Effect, Exit, Fiber, Layer, Queue, Scope } from "effect";
 import { RpcServer } from "effect/rpc";
 import { WorkerRunner } from "effect/workers";
 
+/**
+ * One end of a message channel: Electron's MessagePortMain, or an adapter over
+ * another channel such as a forked child's IPC (`ipcPort`). Messages arrive
+ * wrapped as `{ data }` and queue until `start`.
+ */
+export interface Port {
+  postMessage(message: unknown): void;
+  on(event: "message", listener: (event: { data: unknown }) => void): unknown;
+  on(event: "close", listener: () => void): unknown;
+  off(event: "message", listener: (event: { data: unknown }) => void): unknown;
+  off(event: "close", listener: () => void): unknown;
+  start(): void;
+  close(): void;
+}
+
 /** Hands each port that connects to `onPort`, and returns a function that stops listening. */
-export type PortSource = (onPort: (port: MessagePortMain) => void) => () => void;
+export type PortSource = (onPort: (port: Port) => void) => () => void;
+
+/**
+ * A source for ports that can arrive before anyone listens: the newest one
+ * waits for the listener, and an older waiting one is closed.
+ */
+export function latestPort() {
+  let waiting: Port | undefined;
+  let listener: ((port: Port) => void) | undefined;
+  const source: PortSource = (onPort) => {
+    listener = onPort;
+    if (waiting) onPort(waiting);
+    waiting = undefined;
+    return () => {
+      listener = undefined;
+    };
+  };
+  const offer = (port: Port) => {
+    if (listener) return listener(port);
+    waiting?.close();
+    waiting = port;
+  };
+  return { source, offer };
+}
 
 /**
  * Ports main hands to this utility process, one per client (each window, main
@@ -12,7 +50,7 @@ export type PortSource = (onPort: (port: MessagePortMain) => void) => () => void
  * port attached.
  */
 const parentPortSource: PortSource = (onPort) => {
-  const listener = (event: Electron.MessageEvent) => {
+  const listener = (event: MessageEvent) => {
     if ((event.data as { type?: unknown } | null)?.type !== "connect") return;
     for (const port of event.ports) onPort(port);
   };
@@ -27,7 +65,7 @@ const runnerPlatform = (source: PortSource) =>
   WorkerRunner.WorkerRunnerPlatform.of({
     start: <O, I>() =>
       Effect.gen(function* () {
-        const ports = new Map<number, MessagePortMain>();
+        const ports = new Map<number, Port>();
         const disconnects = yield* Queue.make<number>();
         let nextId = 0;
 

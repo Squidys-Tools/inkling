@@ -20,6 +20,9 @@
     "packages/library": {
       "entry": ["src/storage/sqlite-snapshot-worker.ts"]
     },
+    "packages/rpc-electron": {
+      "entry": ["src/fixtures/ipc-echo.ts"]
+    },
     "packages/*": {},
     "tools/*": {
       "entry": ["*.ts"]
