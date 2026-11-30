@@ -1,5 +1,5 @@
 /** The most a ClientHello may take before the relay gives up on a connection: one TLS record. */
-export const maxClientHelloBytes = 5 + 16_384;
+const maxClientHelloBytes = 5 + 16_384;
 
 export type ClientHello =
   | { status: "incomplete" }
@@ -21,21 +21,23 @@ export function readClientHello(bytes: Uint8Array): ClientHello {
   if (bytes.length < 5 + recordLength) return { status: "incomplete" };
   const record = bytes.subarray(5, 5 + recordLength);
 
+  // A ClientHello split over several records is legal and never sent by browsers.
+  if (record.length < 4 || record[0] !== 1) return { status: "invalid" };
+  const helloLength = (record[1] << 16) | (record[2] << 8) | record[3];
+  if (helloLength > record.length - 4) return { status: "invalid" };
+  const hello = record.subarray(4, 4 + helloLength);
+
   let at = 0;
-  const has = (count: number) => at + count <= record.length;
-  const u8 = () => record[at++];
+  const has = (count: number) => at + count <= hello.length;
+  const u8 = () => hello[at++];
   const u16 = () => {
-    const value = (record[at] << 8) | record[at + 1];
+    const value = (hello[at] << 8) | hello[at + 1];
     at += 2;
     return value;
   };
   const skip = (count: number) => {
     at += count;
   };
-  // A ClientHello split over several records is legal and never sent by browsers.
-  if (!has(4) || u8() !== 1) return { status: "invalid" };
-  const helloLength = (u8() << 16) | u16();
-  if (helloLength > record.length - 4) return { status: "invalid" };
   skip(2 + 32); // version and random
   if (!has(1)) return { status: "invalid" };
   skip(u8()); // session id
@@ -43,11 +45,11 @@ export function readClientHello(bytes: Uint8Array): ClientHello {
   skip(u16()); // cipher suites
   if (!has(1)) return { status: "invalid" };
   skip(u8()); // compression methods
-  if (at === record.length) return { status: "complete", hostname: undefined };
+  if (at === hello.length) return { status: "complete", hostname: undefined };
   if (!has(2)) return { status: "invalid" };
   const extensionsLength = u16();
   const extensionsEnd = at + extensionsLength;
-  if (extensionsEnd > record.length) return { status: "invalid" };
+  if (extensionsEnd > hello.length) return { status: "invalid" };
   while (at + 4 <= extensionsEnd) {
     const type = u16();
     const length = u16();
@@ -55,12 +57,12 @@ export function readClientHello(bytes: Uint8Array): ClientHello {
     if (end > extensionsEnd) return { status: "invalid" };
     if (type === 0) {
       // server_name: a list holding one host_name (type 0) entry.
-      if (length < 5) return { status: "invalid" };
-      at += 2;
-      if (u8() !== 0) return { status: "invalid" };
+      const listEnd = at + 2 + ((hello[at] << 8) | hello[at + 1]);
+      skip(2);
+      if (listEnd > end || at + 3 > listEnd || u8() !== 0) return { status: "invalid" };
       const nameLength = u16();
-      if (at + nameLength > end) return { status: "invalid" };
-      const hostname = new TextDecoder().decode(record.subarray(at, at + nameLength));
+      if (nameLength === 0 || at + nameLength > listEnd) return { status: "invalid" };
+      const hostname = new TextDecoder().decode(hello.subarray(at, at + nameLength));
       return { status: "complete", hostname: hostname.toLowerCase() };
     }
     at = end;

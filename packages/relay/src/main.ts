@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import type { Server } from "node:net";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { createRelay, hashToken, type RelayConfig } from "./relay.ts";
@@ -66,8 +67,15 @@ if (command === "add" || command === "remove") {
   const publicPort = port("public-port");
   const controlPort = port("control-port");
   const refused = (cause: Error) => fail(`inkling relay could not start: ${cause.message}`);
-  relay.publicServer.on("error", refused).listen(publicPort, values.host);
-  relay.control.on("error", refused).listen(controlPort, values.host);
+  const listen = (server: Server, port: number) =>
+    new Promise<void>((resolve) => {
+      server.once("error", refused).listen(port, values.host, () => {
+        // Once listening, an accept error such as EMFILE is no reason to stop the relay.
+        server.off("error", refused).on("error", (cause) => console.error(cause));
+        resolve();
+      });
+    });
+  await Promise.all([listen(relay.publicServer, publicPort), listen(relay.control, controlPort)]);
   console.log(
     `inkling relay: browsers on ${values.host}:${publicPort}, libraries on ${values.host}:${controlPort}`,
   );

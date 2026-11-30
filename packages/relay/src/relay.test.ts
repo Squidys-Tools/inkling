@@ -20,18 +20,15 @@ const listen = async (server: Server) => {
 };
 
 async function startRelay() {
-  const relay = createRelay({
-    loadConfig: async () => ({
-      libraries: {
-        "lib.relay.test": hashToken(tokens.library),
-        "other.relay.test": hashToken(tokens.other),
-      },
-    }),
-  });
+  const libraries: Record<string, string> = {
+    "lib.relay.test": hashToken(tokens.library),
+    "other.relay.test": hashToken(tokens.other),
+  };
+  const relay = createRelay({ loadConfig: async () => ({ libraries }) });
   cleanups.push(relay.close);
   const controlPort = await listen(relay.control as unknown as Server);
   const publicPort = await listen(relay.publicServer);
-  return { relayUrl: `ws://127.0.0.1:${controlPort}/`, publicPort };
+  return { relayUrl: `ws://127.0.0.1:${controlPort}/`, publicPort, libraries };
 }
 
 /** The library's TLS server, standing in: it records what arrives and answers once. */
@@ -50,6 +47,7 @@ async function startTarget() {
 function tunnel(relayUrl: string, token: string, port: number) {
   const statuses: TunnelStatus[] = [];
   const settled = Promise.withResolvers<TunnelStatus>();
+  const refused = Promise.withResolvers<void>();
   const client = connectTunnel({
     relayUrl,
     token,
@@ -57,10 +55,11 @@ function tunnel(relayUrl: string, token: string, port: number) {
     onStatus: (status) => {
       statuses.push(status);
       if (status !== "connecting") settled.resolve(status);
+      if (status === "refused") refused.resolve();
     },
   });
   cleanups.push(client.close);
-  return { settled: settled.promise, statuses };
+  return { settled: settled.promise, refused: refused.promise, statuses };
 }
 
 const reply = (socket: Socket) =>
@@ -112,6 +111,20 @@ test("a token the relay does not know is refused and not retried", async () => {
   const { settled, statuses } = tunnel(relayUrl, "not-a-library-token", 1);
   expect(await settled).toBe("refused");
   expect(statuses).toEqual(["connecting", "refused"]);
+});
+
+test("a library given a new token loses its tunnel at its next connection", async () => {
+  const { relayUrl, publicPort, libraries } = await startRelay();
+  const target = await startTarget();
+  const { settled, refused } = tunnel(relayUrl, tokens.library, target.port);
+  expect(await settled).toBe("connected");
+
+  libraries["lib.relay.test"] = hashToken("a-new-token-0123456789abcdef");
+  const browser = connect(publicPort, "127.0.0.1");
+  browser.write(await captureClientHello("lib.relay.test"));
+  expect(await reply(browser)).toBe("");
+  await refused;
+  expect(target.received).toEqual([]);
 });
 
 test("one library cannot take a connection meant for another", async () => {

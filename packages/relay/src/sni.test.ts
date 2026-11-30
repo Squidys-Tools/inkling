@@ -21,4 +21,8 @@ test("anything but a ClientHello whose lengths fit is refused", async () => {
   const name = hello.indexOf("lib.relay.test");
   hello.writeUInt16BE(0x0fff, name - 2);
   expect(readClientHello(hello)).toEqual({ status: "invalid" });
+  // A server name longer than the list that holds it.
+  hello.writeUInt16BE("lib.relay.test".length, name - 2);
+  hello.writeUInt16BE(4, name - 5);
+  expect(readClientHello(hello)).toEqual({ status: "invalid" });
 });

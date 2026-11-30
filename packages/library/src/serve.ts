@@ -127,6 +127,8 @@ fiber.addObserver((exit) => {
 process.once("SIGINT", () => stop(0));
 process.once("SIGTERM", () => stop(0));
 
+const loopbackFor = (host: string) =>
+  host === "0.0.0.0" ? "127.0.0.1" : host === "::" ? "::1" : host;
 const access = values["new-link"] ? await webHost.reset() : await webHost.status();
 if (!access.url) {
   console.error(access.error ?? "inkling could not open web access");
@@ -138,11 +140,10 @@ if (!access.url) {
   if (values["new-link"]) console.log("Browsers signed in with an older link are signed out.");
   const localPort = webHost.port();
   if (values.relay && relayToken && localPort !== undefined) {
-    const wildcard = values.host === "0.0.0.0" || values.host === "::";
     tunnel = connectTunnel({
       relayUrl: values.relay,
       token: relayToken,
-      target: { host: wildcard ? "127.0.0.1" : values.host, port: localPort },
+      target: { host: loopbackFor(values.host), port: localPort },
       onStatus: (status) => {
         if (status === "connected") console.log(`Connected to the relay at ${values.relay}`);
         if (status === "refused") console.error("The relay refused this library's token.");
