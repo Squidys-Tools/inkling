@@ -107,3 +107,17 @@ export function parseRemoteLink(hash: string) {
   const signalingUrl = signal === null ? defaultSignalingUrl : signalingUrlOf(signal);
   return signalingUrl ? { key, signalingUrl } : null;
 }
+
+/** The Frontend API host a Clerk publishable key names: `pk_<env>_` then base64 of `host$`. */
+export function clerkFrontendApi(publishableKey: string) {
+  const match = /^pk_(?:test|live)_([A-Za-z0-9+/=_-]+)$/u.exec(publishableKey);
+  if (!match) return null;
+  try {
+    const decoded = atob(match[1].replaceAll("-", "+").replaceAll("_", "/"));
+    return decoded.endsWith("$") && /^[\w.-]+$/u.test(decoded.slice(0, -1))
+      ? decoded.slice(0, -1)
+      : null;
+  } catch {
+    return null;
+  }
+}

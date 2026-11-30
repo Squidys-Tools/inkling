@@ -16,11 +16,19 @@ export function deploymentUrl(output: string) {
   return urls[0]!;
 }
 
-async function deploy(production: boolean, sha: string) {
+/** Deploys `directory`, or the repository root for the site, to the project in VERCEL_PROJECT_ID. */
+export async function deploy(production: boolean, sha: string, directory?: string) {
   // The CLI reads the project from these; without them it would try to link one interactively.
   env("VERCEL_ORG_ID");
   env("VERCEL_PROJECT_ID");
-  const args = ["deploy", "--archive=tgz", "--yes", "--token", env("VERCEL_TOKEN")];
+  const args = [
+    "deploy",
+    ...(directory ? [directory] : []),
+    "--archive=tgz",
+    "--yes",
+    "--token",
+    env("VERCEL_TOKEN"),
+  ];
   if (production) args.push("--prod", "--skip-domain");
   const vercel = Bun.spawn(["bunx", "vercel@65.9.0", ...args, "--meta", `githubSha=${sha}`], {
     stdout: "pipe",
@@ -47,15 +55,15 @@ export async function vercel<T>(method: string, path: string) {
 // `deploy --prod` exits 0 even when it fails to move the domain, so promote explicitly and wait
 // until the domain serves this deployment. The CLI's promote needs a signed-in user, and a
 // team-scoped token has none ("User not found"), so this goes through the API.
-async function promote(url: string) {
+export async function promote(url: string, domain = DOMAIN) {
   const { id } = await vercel<{ id: string }>("GET", `/v13/deployments/${new URL(url).host}`);
   await vercel("POST", `/v10/projects/${env("VERCEL_PROJECT_ID")}/promote/${id}`);
   for (let attempt = 0; attempt < 30; attempt++) {
-    const { deploymentId } = await vercel<{ deploymentId: string }>("GET", `/v4/aliases/${DOMAIN}`);
-    if (deploymentId === id) return summary(`${DOMAIN} serves ${url}`);
+    const { deploymentId } = await vercel<{ deploymentId: string }>("GET", `/v4/aliases/${domain}`);
+    if (deploymentId === id) return summary(`${domain} serves ${url}`);
     await Bun.sleep(10_000);
   }
-  throw new Error(`${DOMAIN} still does not point at ${id}.`);
+  throw new Error(`${domain} still does not point at ${id}.`);
 }
 
 export async function upsertComment(api: GitHub, pr: number, marker: string, body: string) {

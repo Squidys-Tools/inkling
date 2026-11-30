@@ -14,7 +14,10 @@ type State = {
   acceptWebSocket(socket: HibernatingSocket): void;
   getWebSockets(): HibernatingSocket[];
 };
-type Namespace = { idFromName(name: string): unknown; get(id: unknown): { fetch(request: Request): Promise<Response> } };
+type Namespace = {
+  idFromName(name: string): unknown;
+  get(id: unknown): { fetch(request: Request): Promise<Response> };
+};
 type Env = SignalConfig & { ROOMS: Namespace };
 declare const WebSocketPair: new () => { 0: HibernatingSocket; 1: HibernatingSocket };
 

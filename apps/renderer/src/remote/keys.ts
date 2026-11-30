@@ -58,5 +58,10 @@ export async function checkProof(
 ) {
   const signature = fromBase64url(proof);
   if (!signature) return false;
-  return crypto.subtle.verify("HMAC", await proofKey(key), signature, proofMessage(role, theirs, ours));
+  return crypto.subtle.verify(
+    "HMAC",
+    await proofKey(key),
+    signature,
+    proofMessage(role, theirs, ours),
+  );
 }

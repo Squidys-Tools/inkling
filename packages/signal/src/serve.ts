@@ -24,7 +24,8 @@ export function serveSignal({
     : null;
   const rooms = new Map<string, Set<Socket>>();
   const roomFor = (id: string): Room<Socket> => ({
-    members: () => [...(rooms.get(id) ?? [])].map((socket) => [socket, socket.data.member] as const),
+    members: () =>
+      [...(rooms.get(id) ?? [])].map((socket) => [socket, socket.data.member] as const),
     send: (socket, message) => void socket.send(JSON.stringify(message)),
     close: (socket, code, reason) => socket.close(code, reason),
   });

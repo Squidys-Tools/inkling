@@ -22,6 +22,8 @@
     "serve": "vite build --config apps/renderer/vite.config.ts && bun packages/library/src/serve.ts",
     "build:app": "vite build --config apps/renderer/vite.config.ts && bun apps/desktop/build.ts && bun tools/repo/assert-no-demo-seed.ts",
     "build:web": "vite build --config apps/renderer/vite.config.ts --mode preview",
+    "build:hosted": "vite build --config apps/renderer/vite.config.ts --mode hosted",
+    "dev:signal": "bun packages/signal/src/serve.ts",
     "build:site": "bun run --cwd apps/site build",
     "build:extension": "bun run --cwd extension build",
     "package:extension": "bun tools/repo/package-extension.ts",
@@ -58,6 +60,7 @@
   },
   "devDependencies": {
     "@base-ui/react": "1.9.0",
+    "@clerk/react": "6.19.7",
     "@effect/platform-browser": "4.1.6",
     "@fontsource-variable/dm-sans": "5.3.0",
     "@fontsource/arimo": "5.3.0",

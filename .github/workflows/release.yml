@@ -131,3 +131,6 @@ jobs:
       - name: Deploy the site for the published nightly
         if: needs.resolve.outputs.channel == 'nightly'
         run: gh workflow run site-deploy.yml --ref main
+      - name: Deploy the nightly web app
+        if: needs.resolve.outputs.channel == 'nightly'
+        run: gh workflow run web-app-deploy.yml --ref "$RELEASE_TAG" -f channel=nightly

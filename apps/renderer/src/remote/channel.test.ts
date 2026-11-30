@@ -1,5 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { type Channel, channelSocket, chunkBytes, chunkText, createReassembler, createSender } from "./channel.ts";
+import {
+  type Channel,
+  channelSocket,
+  chunkBytes,
+  chunkText,
+  createReassembler,
+  createSender,
+} from "./channel.ts";
 
 function fakeChannel() {
   const listeners = new Map<string, Set<(event: { data: unknown }) => void>>();
@@ -26,7 +33,7 @@ function fakeChannel() {
       listeners.get(type)?.delete(listener);
     },
     fire(type: string, data?: unknown) {
-      for (const listener of [...(listeners.get(type) ?? [])]) listener({ data });
+      for (const listener of listeners.get(type) ?? []) listener({ data });
     },
     listenerCount: (type: string) => listeners.get(type)?.size ?? 0,
   };

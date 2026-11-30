@@ -1,0 +1,40 @@
+name: Deploy signaling
+
+# The Cloudflare Worker that introduces hosted web app browsers to the computers they pair
+# with. Every push to main that changes it deploys it.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'packages/signal/**'
+      - 'packages/contracts/src/signal.ts'
+      - 'bun.lock'
+      - '.github/workflows/signal-deploy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: signal-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy to Cloudflare
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: signal-production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bunx wrangler deploy
+        working-directory: packages/signal
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

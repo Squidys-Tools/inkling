@@ -5,6 +5,8 @@ import { layerWebSocket } from "@inkling/rpc-electron/client-websocket";
 import { connect, connectWith, type PromiseClient } from "@inkling/rpc-electron/promise-client";
 import type { RpcGroup } from "effect/rpc";
 import { desktop } from "../desktop.ts";
+import type { RemoteSocket } from "../remote/browserPeer.ts";
+import { hosted, startHosted } from "../remote/hosted.ts";
 import { createReconnectingClient } from "./reconnecting.ts";
 import { ensurePaired, rpcUrl, servedByHost } from "./webHost.ts";
 
@@ -80,8 +82,32 @@ function createWebLibrary() {
   };
 }
 
+/**
+ * The hosted app reaches the computer over WebRTC: each trusted connection's RPC
+ * channel stands in for web access's WebSocket, and a dropped one is a restart.
+ */
+function createHostedLibrary() {
+  const remote = createReconnectingClient<LibraryClient, RemoteSocket>({
+    open: async (socket) => {
+      const opened = await connectWith(WebLibraryRpcs, layerWebSocket(socket));
+      return { client: { ...opened.client, ...desktopOnly }, close: opened.close };
+    },
+    requestPort: () => {},
+  });
+  const started = startHosted((socket) => void remote.receivePort(socket));
+  return {
+    client: () => started.then(remote.client),
+    onReconnect: remote.onReconnect,
+  };
+}
+
 let web: ReturnType<typeof createWebLibrary> | undefined;
-const webLibrary = () => (servedByHost ? (web ??= createWebLibrary()) : undefined);
+const webLibrary = () =>
+  servedByHost
+    ? (web ??= createWebLibrary())
+    : hosted
+      ? (web ??= createHostedLibrary())
+      : undefined;
 
 let preview: Promise<LibraryClient> | undefined;
 

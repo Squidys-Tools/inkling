@@ -6,7 +6,10 @@ export type Channel = {
   binaryType: BinaryType;
   send(data: string | ArrayBuffer): void;
   close(): void;
-  addEventListener(type: "open" | "close" | "error" | "bufferedamountlow", listener: () => void): void;
+  addEventListener(
+    type: "open" | "close" | "error" | "bufferedamountlow",
+    listener: () => void,
+  ): void;
   addEventListener(type: "message", listener: (event: { data: unknown }) => void): void;
   removeEventListener(type: "bufferedamountlow", listener: () => void): void;
 };
@@ -14,6 +17,8 @@ export type Channel = {
 // Chromium accepts 256 KB messages and fails a send that fills its 16 MB buffer, so
 // large messages go in pieces, and pieces wait while the buffer holds a few.
 export const chunkBytes = 64 * 1024;
+/** The largest RPC message either end reassembles: web access's own WebSocket frame limit. */
+export const maxRemoteMessageBytes = 80 * 1024 * 1024;
 const highWater = 1024 * 1024;
 
 /**
@@ -105,7 +110,7 @@ export function channelSocket(channel: Channel, maxBytes: number) {
   const listeners = new Map<string, Map<Listener, { once: boolean }>>();
   const emit = (type: string, event: unknown) => {
     const set = listeners.get(type);
-    for (const [listener, { once }] of [...(set ?? [])]) {
+    for (const [listener, { once }] of set ?? []) {
       if (once) set?.delete(listener);
       (listener as (event: unknown) => void)(event);
     }

@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { signalProtocol } from "@inkling/contracts/signal";
-import { clerkFrontendApi } from "./auth.ts";
+import { clerkFrontendApi, signalProtocol } from "@inkling/contracts/signal";
 import { serveSignal } from "./serve.ts";
 
 const room = "a".repeat(43);
@@ -110,8 +109,18 @@ describe("signaling rooms", () => {
   it.each([
     ["a malformed room", `/rooms/short?role=library`, {}, 404],
     ["an unknown role", `/rooms/${room}?role=admin`, {}, 400],
-    ["a browser from another origin", `/rooms/${room}?role=browser`, { origin: "https://evil.example" }, 403],
-    ["a browser without a session", `/rooms/${room}?role=browser`, { origin: "https://app.getinkling.dev" }, 401],
+    [
+      "a browser from another origin",
+      `/rooms/${room}?role=browser`,
+      { origin: "https://evil.example" },
+      403,
+    ],
+    [
+      "a browser without a session",
+      `/rooms/${room}?role=browser`,
+      { origin: "https://app.getinkling.dev" },
+      401,
+    ],
   ])("refuses %s", async (_, path, headers, status) => {
     const server = start({
       ALLOWED_ORIGINS: "https://app.getinkling.dev",

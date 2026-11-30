@@ -1,9 +1,10 @@
 // First, so a pairing link's token is gone before the router reads the hash.
 import "./library/webHost.ts";
+import "./remote/hosted.ts";
 import { applyRootStyles, registerFonts } from "@inkling/ui";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { desktop } from "./desktop.ts";
 import { setSidebarOpen } from "./libraryView/viewState.ts";
@@ -19,11 +20,28 @@ followLibraryChanges();
 // An open sidebar covers a phone-width library, so a narrow window starts on the compact rail.
 if (matchMedia("(max-width: 780px)").matches) setSidebarOpen(false);
 
+// Only the hosted app signs in, so other builds leave Clerk out entirely.
+const HostedGate =
+  import.meta.env.MODE === "hosted"
+    ? lazy(() =>
+        import("./remote/HostedGate.tsx").then(({ HostedGate }) => ({ default: HostedGate })),
+      )
+    : undefined;
+
+const app = (
+  <QueryClientProvider client={queryClient}>
+    <RouterProvider router={router} />
+  </QueryClientProvider>
+);
 createRoot(root).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>
+    {HostedGate ? (
+      <Suspense fallback={null}>
+        <HostedGate>{app}</HostedGate>
+      </Suspense>
+    ) : (
+      app
+    )}
   </StrictMode>,
 );
 

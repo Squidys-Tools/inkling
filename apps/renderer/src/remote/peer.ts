@@ -6,6 +6,13 @@ const authChannelId = 0;
 const rpcChannelId = 1;
 const proofTimeoutMillis = 15_000;
 
+/** The other end answered, but not with this library's key: retrying will not help. */
+export class KeyRefused extends Error {
+  constructor() {
+    super("The other end does not hold this library's key.");
+  }
+}
+
 /**
  * One WebRTC connection between a browser (which offers) and the computer that keeps
  * the library (which answers). `trusted` settles once each end has proven it holds
@@ -70,7 +77,7 @@ export function startPeer({
           return checkProof(pairingKey, other, data, theirs, ours);
         })
         .then((valid) => {
-          if (!valid) throw new Error("The other end does not hold this library's key.");
+          if (!valid) throw new KeyRefused();
           clearTimeout(timer);
           resolve();
         })
@@ -86,7 +93,8 @@ export function startPeer({
   async function receive(data: SignalData) {
     if ("description" in data) {
       await connection.setRemoteDescription(data.description);
-      for (const candidate of waitingCandidates.splice(0)) await connection.addIceCandidate(candidate);
+      for (const candidate of waitingCandidates.splice(0))
+        await connection.addIceCandidate(candidate);
       if (data.description.type === "offer") {
         await connection.setLocalDescription(await connection.createAnswer());
         const answer = connection.localDescription;

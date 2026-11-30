@@ -59,7 +59,9 @@ export function createRemoteAccess({
   updateChannel: () => Promise<UpdateChannel>;
   onChange: (state: RemoteAccess) => void;
 }) {
-  const loaded = readFile(preferencesPath, "utf8").then(readPreferences, () => readPreferences(null));
+  const loaded = readFile(preferencesPath, "utf8").then(readPreferences, () =>
+    readPreferences(null),
+  );
   let preferences: Preferences = { enabled: false, signalingUrl: null };
   let status: RemoteAccess["status"] = "off";
   let message: string | null = null;

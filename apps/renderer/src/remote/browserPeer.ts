@@ -1,0 +1,151 @@
+import {
+  type FromBrowser,
+  type IceServer,
+  signalProtocol,
+  type ToBrowser,
+} from "@inkling/contracts/signal";
+import { type AssetRequest, assetChannelLabel, requestAsset } from "./assetChannel.ts";
+import { channelSocket, maxRemoteMessageBytes } from "./channel.ts";
+import { roomFor } from "./keys.ts";
+import { KeyRefused, type Peer, startPeer } from "./peer.ts";
+
+export type RemoteStatus = "connecting" | "offline" | "connected" | "refused";
+export type RemoteSocket = ReturnType<typeof channelSocket>;
+
+/**
+ * The hosted app's way to a library: waits in the signaling room for the computer,
+ * connects to it directly, and hands each trusted connection's RPC socket to
+ * `onSocket`. A dropped connection is retried for as long as the page is open.
+ */
+export function connectRemote({
+  key,
+  signalingUrl,
+  sessionToken,
+  onSocket,
+  onStatus,
+}: {
+  key: string;
+  signalingUrl: string;
+  sessionToken: () => Promise<string | null>;
+  onSocket: (socket: RemoteSocket) => void;
+  onStatus: (status: RemoteStatus, message?: string) => void;
+}) {
+  let signaling: WebSocket | undefined;
+  let iceServers: IceServer[] = [];
+  let libraryOnline = false;
+  let peer: Peer | undefined;
+  let trustedPeer: Peer | undefined;
+  let attempt = 0;
+  let peerAttempt = 0;
+  let peerRetry: ReturnType<typeof setTimeout> | undefined;
+
+  const send = (message: FromBrowser) => {
+    if (signaling?.readyState === WebSocket.OPEN) signaling.send(JSON.stringify(message));
+  };
+
+  function dropPeer(closing: Peer) {
+    if (peer !== closing) return;
+    peer = undefined;
+    trustedPeer = undefined;
+    closing.close();
+    if (!libraryOnline) return onStatus("offline");
+    onStatus("connecting");
+    clearTimeout(peerRetry);
+    peerRetry = setTimeout(openPeer, Math.min(30_000, 500 * 2 ** peerAttempt++));
+  }
+
+  function openPeer() {
+    if (peer || !libraryOnline) return;
+    const next = startPeer({
+      role: "browser",
+      pairingKey: key,
+      iceServers,
+      send: (data) => send({ type: "signal", data }),
+    });
+    peer = next;
+    onStatus("connecting");
+    next.trusted.then(
+      () => {
+        if (peer !== next) return;
+        peerAttempt = 0;
+        trustedPeer = next;
+        const socket = channelSocket(next.rpc, maxRemoteMessageBytes);
+        socket.addEventListener("close", () => dropPeer(next));
+        onStatus("connected");
+        onSocket(socket);
+      },
+      (cause: unknown) => {
+        const current = peer === next;
+        dropPeer(next);
+        if (current && cause instanceof KeyRefused) onStatus("refused");
+      },
+    );
+    next.connection.addEventListener("connectionstatechange", () => {
+      const state = next.connection.connectionState;
+      if (state === "failed" || state === "closed") dropPeer(next);
+    });
+    void next.offer().catch(() => dropPeer(next));
+  }
+
+  function onSignal(message: ToBrowser) {
+    if (message.type === "ice") {
+      iceServers = message.iceServers;
+      return;
+    }
+    if (message.type === "library") {
+      libraryOnline = message.online;
+      if (!message.online) {
+        // Already-connected peers do not need signaling; only a pending one starts over.
+        if (peer && !trustedPeer) dropPeer(peer);
+        else if (!peer) onStatus("offline");
+        return;
+      }
+      peerAttempt = 0;
+      // The computer came back, perhaps restarted: a peer still waiting for it is stale.
+      if (peer && !trustedPeer) {
+        const stale = peer;
+        peer = undefined;
+        stale.close();
+      }
+      return openPeer();
+    }
+    void peer?.receive(message.data).catch(() => peer && dropPeer(peer));
+  }
+
+  async function connectSignaling() {
+    const token = await sessionToken();
+    const socket = new WebSocket(
+      `${signalingUrl}/rooms/${await roomFor(key)}?role=browser`,
+      token ? [signalProtocol, token] : [signalProtocol],
+    );
+    signaling = socket;
+    let opened = false;
+    socket.addEventListener("open", () => {
+      opened = true;
+      attempt = 0;
+    });
+    socket.addEventListener("message", ({ data }) => {
+      try {
+        onSignal(JSON.parse(String(data)) as ToBrowser);
+      } catch {
+        // Only the server relays these; a malformed one is dropped.
+      }
+    });
+    socket.addEventListener("close", () => {
+      if (signaling !== socket) return;
+      signaling = undefined;
+      if (!trustedPeer) onStatus(opened ? "connecting" : "offline");
+      setTimeout(() => void connectSignaling(), Math.min(60_000, 1_000 * 2 ** attempt++));
+    });
+  }
+
+  void connectSignaling().catch(() => onStatus("offline"));
+
+  return {
+    /** A library asset from the connected computer, or null while there is none. */
+    fetchAsset(request: AssetRequest) {
+      if (!trustedPeer) return null;
+      return requestAsset(trustedPeer.connection.createDataChannel(assetChannelLabel), request);
+    },
+  };
+}

@@ -13,7 +13,10 @@ const key = "k".repeat(43);
 describe("remote links", () => {
   it.each([
     [defaultSignalingUrl, `${hostedAppUrls.latest}#pair=${key}`],
-    ["wss://signal.example.org", `${hostedAppUrls.latest}#pair=${key}&signal=wss%3A%2F%2Fsignal.example.org`],
+    [
+      "wss://signal.example.org",
+      `${hostedAppUrls.latest}#pair=${key}&signal=wss%3A%2F%2Fsignal.example.org`,
+    ],
   ])("round-trips a link for %s", (signalingUrl, link) => {
     expect(remoteLink(hostedAppUrls.latest, key, signalingUrl)).toBe(link);
     expect(parseRemoteLink(new URL(link).hash)).toEqual({ key, signalingUrl });
@@ -46,7 +49,10 @@ describe("signalingUrlOf", () => {
 
 describe("parseSignalData", () => {
   it.each([
-    [{ description: { type: "offer", sdp: "v=0" } }, { description: { type: "offer", sdp: "v=0" } }],
+    [
+      { description: { type: "offer", sdp: "v=0" } },
+      { description: { type: "offer", sdp: "v=0" } },
+    ],
     [{ description: { type: "rollback", sdp: "" } }, null],
     [
       { candidate: { candidate: "candidate:1", sdpMid: "0", sdpMLineIndex: 0, extra: 1 } },
