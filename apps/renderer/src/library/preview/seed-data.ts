@@ -435,6 +435,37 @@ const baseItems: SeedItem[] = [
     metadata: { mediaWidth: 4000, mediaHeight: 6000 },
   },
   {
+    id: "me-moby-dick",
+    kind: "book",
+    title: "Moby-Dick; or, The Whale",
+    description: "Ishmael ships out on the Pequod, whose captain hunts one white whale.",
+    source: "gutenberg.org",
+    sourceUrl: "https://www.gutenberg.org/ebooks/2701",
+    thumbnailFile: "seed-demo-book-moby-dick.jpg",
+    index: 3,
+    metadata: {
+      author: "Herman Melville",
+      book: { coverUrls: [], pages: 635 },
+      mediaWidth: 600,
+      mediaHeight: 900,
+      // oxlint-disable-next-line inkling/no-color-literals -- stored data: the palette job's output for this cover, not a UI color.
+      palette: ["#1c2a3d", "#e8dcc0", "#c9b98f", "#2b3a50", "#efe4c8"],
+    },
+  },
+  {
+    id: "me-pride",
+    kind: "book",
+    title: "Pride and Prejudice",
+    description: "Elizabeth Bennet, Mr Darcy, and a great deal of first impressions.",
+    source: "gutenberg.org",
+    sourceUrl: "https://www.gutenberg.org/ebooks/1342",
+    index: 6,
+    metadata: {
+      author: "Jane Austen",
+      book: { coverUrls: [], pages: 279 },
+    },
+  },
+  {
     id: "me-clip",
     kind: "video",
     title: "Earth rotating from Galileo",

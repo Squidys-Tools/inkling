@@ -89,7 +89,7 @@ export function flightMedia(view: {
   isXPost: boolean;
   isVideoLink: boolean;
 }): FlightMedia | null {
-  if (!view.image || view.isXPost || view.kind === "Quote" || view.kind === "PDF") return null;
+  if (!view.image || view.isXPost || ["Quote", "PDF", "Book"].includes(view.kind)) return null;
   if (view.kind === "Video") return view.isVideoLink ? "poster" : null;
   return "fit";
 }

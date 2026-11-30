@@ -135,6 +135,7 @@ test("only kinds whose stage shows the card's own image lift it", () => {
   expect(flightMedia({ ...card, kind: "Article" })).toBe("fit");
   expect(flightMedia({ ...card, kind: "Note" })).toBe("fit");
   expect(flightMedia({ ...card, kind: "File" })).toBe("fit");
+  expect(flightMedia({ ...card, kind: "Book" })).toBeNull();
   expect(flightMedia({ ...card, kind: "Video", isVideoLink: true })).toBe("poster");
   expect(flightMedia({ ...card, kind: "Video" })).toBe(null);
   expect(flightMedia({ ...card, kind: "PDF" })).toBe(null);

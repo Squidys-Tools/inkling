@@ -1,4 +1,5 @@
 import type { XPost } from "@inkling/contracts/jobs";
+import type { BookInfo } from "./book.ts";
 import type { LookupHost } from "./public-host.ts";
 
 type IngestionExtractor = "defuddle" | "fallback";
@@ -54,6 +55,7 @@ export interface NormalizedArticle {
   safeEmbeds: SafeEmbedCandidate[];
   extractor: IngestionExtractor;
   social?: XPost;
+  book?: BookInfo;
 }
 
 export interface RawArticleExtraction {

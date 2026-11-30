@@ -96,7 +96,29 @@ export const kindColor = stylex.defineVars({
   quote: "#c9b27a",
   video: "#a88ab5",
   post: "#7f9a8c",
+  book: "#b58a6a",
   file: "#8d867c",
+});
+
+// A book card: the cloth of a book with no cover image and its foil type, the page block
+// behind the cover, the hinge's shading and the glow behind a book that has no palette yet.
+export const bookColor = stylex.defineVars({
+  clothRust: "#5b2f2a",
+  clothTeal: "#1f4a4a",
+  clothNavy: "#26304a",
+  clothOlive: "#45452a",
+  clothPlum: "#44283d",
+  foil: "#e6c48c",
+  foilFaint: "rgba(230, 196, 140, 0.5)",
+  page: "#efe7d7",
+  pageLine: "#d0c6b3",
+  hingeShade: "rgba(0, 0, 0, 0.34)",
+  hingeLight: "rgba(255, 255, 255, 0.16)",
+  drop: "rgba(0, 0, 0, 0.55)",
+  glow: "rgba(181, 138, 106, 0.22)",
+  // Mixed into a cover's color so its spine reads as the darker cloth under the jacket.
+  spineShade: "#0b0c10",
+  floor: "rgba(0, 0, 0, 0.7)",
 });
 
 // Body text is each system's own UI face; display, numbers and quotes are bundled

@@ -45,6 +45,7 @@ export function projectSeed(items: SeedItem[], url: (file: string) => string) {
           ? url(item.thumbnailFile)
           : null,
     ocrText: item.ocrText ?? "",
+    palette: Array.isArray(item.metadata?.palette) ? item.metadata.palette : undefined,
     createdAt: base - Math.floor(item.index / 2) * day,
     updatedAt: base - Math.floor(item.index / 2) * day,
     archived: item.archived ?? false,
