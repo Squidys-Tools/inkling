@@ -1,4 +1,5 @@
 import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
+import { connectTunnel } from "@inkling/relay/client";
 import { ipcPort } from "@inkling/rpc-electron/ipc-port";
 import { latestPort } from "@inkling/rpc-electron/server";
 import { supervise } from "@inkling/rpc-electron/supervise";
@@ -22,6 +23,9 @@ const { values } = parseArgs({
     port: { type: "string" },
     "public-url": { type: "string" },
     "new-link": { type: "boolean", default: false },
+    "tls-cert": { type: "string" },
+    "tls-key": { type: "string" },
+    relay: { type: "string" },
   },
 });
 
@@ -43,6 +47,23 @@ if (port !== undefined && !(/^\d+$/.test(values.port ?? "") && port < 65536))
 const publicUrl = values["public-url"];
 if (publicUrl !== undefined && !/^https?:$/.test(URL.parse(publicUrl)?.protocol ?? ""))
   fail(`--public-url must be an http or https URL, not ${publicUrl}`);
+
+if ((values["tls-cert"] === undefined) !== (values["tls-key"] === undefined))
+  fail("--tls-cert and --tls-key go together");
+const tls =
+  values["tls-cert"] && values["tls-key"]
+    ? { cert: await readFile(values["tls-cert"]), key: await readFile(values["tls-key"]) }
+    : undefined;
+// The token stays out of argv, which other users on the machine can read.
+const relayToken = process.env.INKLING_RELAY_TOKEN;
+if (values.relay !== undefined) {
+  if (!/^wss?:$/.test(URL.parse(values.relay)?.protocol ?? ""))
+    fail(`--relay must be a ws or wss URL, not ${values.relay}`);
+  if (!relayToken) fail("--relay needs the library's token in INKLING_RELAY_TOKEN");
+  // The relay only forwards bytes: TLS has to end here, for the name the relay routes by.
+  if (!tls || !publicUrl?.startsWith("https://"))
+    fail("--relay needs --tls-cert, --tls-key and an https --public-url for this library's name");
+}
 
 const { version: appVersion } = JSON.parse(
   await readFile(new URL("../../../package.json", import.meta.url), "utf8"),
@@ -82,16 +103,18 @@ const { server, webHost } = await makeLibraryServer({
   appVersion,
   rendererDirectory,
   workerPorts: worker.source,
-  listen: { hostname: values.host, port, publicUrl },
+  listen: { hostname: values.host, port, publicUrl, tls },
 });
 
 const launched: Effect.Effect<never, unknown> = Layer.launch(server);
 const fiber = Effect.runFork(launched);
 let stopping = false;
+let tunnel: { close(): void } | undefined;
 // The library goes first: it hands its running jobs back while the worker can still answer.
 const stop = (code: number) => {
   if (stopping) return;
   stopping = true;
+  tunnel?.close();
   Effect.runFork(Fiber.interrupt(fiber)).addObserver(() =>
     workers.stop().then(() => process.exit(code)),
   );
@@ -113,4 +136,17 @@ if (!access.url) {
   console.log("Open this link in a browser to sign it in. Anyone with it can open your library:");
   console.log(`  ${access.url}`);
   if (values["new-link"]) console.log("Browsers signed in with an older link are signed out.");
+  const localPort = webHost.port();
+  if (values.relay && relayToken && localPort !== undefined) {
+    const wildcard = values.host === "0.0.0.0" || values.host === "::";
+    tunnel = connectTunnel({
+      relayUrl: values.relay,
+      token: relayToken,
+      target: { host: wildcard ? "127.0.0.1" : values.host, port: localPort },
+      onStatus: (status) => {
+        if (status === "connected") console.log(`Connected to the relay at ${values.relay}`);
+        if (status === "refused") console.error("The relay refused this library's token.");
+      },
+    });
+  }
 }

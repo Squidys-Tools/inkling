@@ -113,4 +113,4 @@ Settings → Web access lets a browser open the library while inkling runs on th
 
 A browser can do what the app does with the library, except what needs the computer itself: exporting or importing a library, screenshot import, and changing web access. Search, reading text in images and embeddings still run on the computer.
 
-A library can also run on its own, with no desktop app, for someone who wants it on a server they keep: `bun run serve -- --library-directory <dir>` (see `docs/operations/self-hosting.md`). Web access is always on there, and the pairing link prints in the terminal.
+A library can also run on its own, with no desktop app, for someone who wants it on a server they keep: `bun run serve -- --library-directory <dir>` (see `docs/operations/self-hosting.md`). Web access is always on there, and the pairing link prints in the terminal. A library that cannot take connections itself can be reached through a relay it dials out to; the relay forwards encrypted traffic it cannot read.

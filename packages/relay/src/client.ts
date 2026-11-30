@@ -1,0 +1,110 @@
+import { connect, type Socket } from "node:net";
+import type { Duplex } from "node:stream";
+import { createWebSocketStream, WebSocket } from "ws";
+
+export type TunnelStatus = "connecting" | "connected" | "refused";
+
+const firstRetryMillis = 1_000;
+const lastRetryMillis = 30_000;
+// The relay pings every 30 seconds; two missed pings mean the tunnel is gone.
+const silenceMillis = 75_000;
+
+/**
+ * Keeps a library reachable through a relay: dials out to the relay's control
+ * server, and for each browser connection the relay announces, opens a stream
+ * WebSocket and pipes it to the library's own TLS server at `target`. The bytes
+ * are TLS end to end, so the relay only forwards them.
+ */
+export function connectTunnel({
+  relayUrl,
+  token,
+  target,
+  onStatus = () => {},
+}: {
+  /** The relay's control address, such as `wss://relay.example/`. */
+  relayUrl: string;
+  token: string;
+  target: { host: string; port: number };
+  onStatus?: (status: TunnelStatus) => void;
+}) {
+  const headers = { Authorization: `Bearer ${token}` };
+  const base = relayUrl.endsWith("/") ? relayUrl : `${relayUrl}/`;
+  const streams = new Set<{ local: Socket; remote: Duplex }>();
+  let control: WebSocket | undefined;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  let delay = firstRetryMillis;
+  let closed = false;
+
+  const dial = () => {
+    onStatus("connecting");
+    const ws = new WebSocket(new URL("tunnel", base), { headers });
+    control = ws;
+    let silence: ReturnType<typeof setTimeout> | undefined;
+    const heard = () => {
+      clearTimeout(silence);
+      silence = setTimeout(() => ws.terminate(), silenceMillis);
+    };
+    ws.on("open", () => {
+      delay = firstRetryMillis;
+      heard();
+      onStatus("connected");
+    });
+    ws.on("ping", heard);
+    ws.on("message", (data) => {
+      heard();
+      let message: { type?: unknown; id?: unknown };
+      try {
+        message = JSON.parse(String(data)) as typeof message;
+      } catch {
+        return;
+      }
+      if (message.type === "open" && typeof message.id === "string") open(message.id);
+    });
+    ws.on("unexpected-response", (_, response) => {
+      // A token the relay does not know will not start working by retrying.
+      if (response.statusCode === 401) {
+        closed = true;
+        onStatus("refused");
+      }
+      ws.terminate();
+    });
+    ws.on("error", () => {});
+    ws.once("close", () => {
+      clearTimeout(silence);
+      if (closed) return;
+      onStatus("connecting");
+      retry = setTimeout(dial, delay);
+      delay = Math.min(delay * 2, lastRetryMillis);
+    });
+  };
+
+  const open = (id: string) => {
+    const remote = createWebSocketStream(new WebSocket(new URL(`stream/${id}`, base), { headers }));
+    const local = connect(target.port, target.host);
+    const stream = { local, remote };
+    streams.add(stream);
+    const close = () => {
+      streams.delete(stream);
+      local.destroy();
+      remote.destroy();
+    };
+    local.on("error", close).on("close", close);
+    remote.on("error", close).on("close", close);
+    local.pipe(remote);
+    remote.pipe(local);
+  };
+
+  dial();
+  return {
+    close() {
+      closed = true;
+      clearTimeout(retry);
+      control?.terminate();
+      for (const { local, remote } of streams) {
+        local.destroy();
+        remote.destroy();
+      }
+      streams.clear();
+    },
+  };
+}

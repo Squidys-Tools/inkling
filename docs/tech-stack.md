@@ -94,6 +94,8 @@ Web access (`packages/library/src/web-host.ts`) binds only to `127.0.0.1`. The p
 
 A self-hosted library (`packages/library/src/serve.ts`) runs the same library server under Bun with no Electron: it forks the worker (`packages/jobs/src/serve-worker.ts`) as a child process and speaks the worker RPC over the child's IPC channel (`ipcPort`, advanced serialization so bytes stay bytes), under the same restart policy as the desktop's utility processes (`supervise`). It has no shell thumbnailer, so video posters come from the local decoder alone.
 
+The relay (`packages/relay`) is a TLS passthrough, not a proxy: it reads the server name from each browser's ClientHello and pipes the raw bytes to that library over a WebSocket the library opens for that one connection (`client.ts`), so TCP's own flow control carries each stream and there is no multiplexer to get wrong. Because TLS ends in the library, the relay holds no certificates for libraries and cannot read their traffic, which is what keeps a hosted relay end-to-end encrypted. A library is told about each connection on its long-lived control WebSocket and proves it is the right library on the stream WebSocket with its token again, so knowing a connection's id is not enough to take it.
+
 Treat all fetched HTML as untrusted. Sanitize article HTML before rendering, allowlist iframe providers, and strip scripts, event handlers, unsafe URLs and untrusted `srcdoc`. Keep remote content isolated from Electron's privileged main process, and do not expose arbitrary filesystem or shell commands through the preload bridge.
 
 ## Update checks

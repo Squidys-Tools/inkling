@@ -6,6 +6,7 @@ import type { SocketServer } from "effect/socket/SocketServer";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer as createTlsServer } from "node:https";
 import { dirname } from "node:path";
 import { type Duplex, Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -30,7 +31,13 @@ type Settings = { enabled: boolean; port: number; token: string };
  * A self-hosted library is always on, at the address its operator gives. A port
  * given here is the one it takes or it fails, unlike the desktop's remembered one.
  */
-export type WebHostListen = { hostname: string; port?: number; publicUrl?: string };
+export type WebHostListen = {
+  hostname: string;
+  port?: number;
+  publicUrl?: string;
+  /** Serve HTTPS itself, as behind a relay, where TLS must end in the library. */
+  tls?: { cert: Buffer; key: Buffer };
+};
 
 const newToken = () => randomBytes(32).toString("base64url");
 
@@ -174,7 +181,8 @@ export async function createWebHost({
     } catch {}
     if (typeof token !== "string" || !tokensEqual(token, settings.token))
       return sendStatus(response, 401);
-    const secure = request.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
+    const secure =
+      listen?.tls || request.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
     sendStatus(response, 204, {
       "Set-Cookie": `${cookieName}=${settings.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
     });
@@ -231,12 +239,15 @@ export async function createWebHost({
 
   const listenOn = (port: number) =>
     new Promise<Server>((resolve, reject) => {
-      const next = createServer((request, response) => {
+      const onRequest = (request: IncomingMessage, response: ServerResponse) => {
         handle(request, response).catch(() => {
           if (!response.headersSent) sendStatus(response, 500);
           else response.destroy();
         });
-      });
+      };
+      const next: Server = listen?.tls
+        ? createTlsServer(listen.tls, onRequest)
+        : createServer(onRequest);
       next.on("upgrade", upgrade);
       next.once("error", reject);
       next.listen(port, hostname, () => {
@@ -282,7 +293,7 @@ export async function createWebHost({
         : hostname.includes(":")
           ? `[${hostname}]`
           : hostname;
-    return `http://${shown}:${settings.port}`;
+    return `${listen?.tls ? "https" : "http"}://${shown}:${settings.port}`;
   };
   const status = (): WebAccess => ({
     enabled: settings.enabled,
@@ -330,6 +341,8 @@ export async function createWebHost({
 
   return {
     socketServer,
+    /** The port it listens on, once it does. */
+    port: () => (server ? settings.port : undefined),
     status: () => (listening ?? Promise.resolve()).then(status),
     setEnabled: (enabled: boolean) =>
       serial(async () => {

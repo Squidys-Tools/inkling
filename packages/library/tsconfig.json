@@ -6,6 +6,7 @@
     "../contracts/src",
     "../rpc-electron/src/server.ts",
     "../rpc-electron/src/client-main.ts",
+    "../relay/src/client.ts",
     "../jobs/src/modules.d.ts"
   ]
 }

@@ -61,6 +61,7 @@
         "@inkling/ingestion": "workspace:*",
         "@inkling/jobs": "workspace:*",
         "@inkling/library": "workspace:*",
+        "@inkling/relay": "workspace:*",
         "@inkling/rpc-electron": "workspace:*",
         "@inkling/ui": "workspace:*",
         "@oxlint/plugins": "1.94.0",
@@ -143,6 +144,10 @@
     },
     "packages/library": {
       "name": "@inkling/library",
+      "version": "0.0.0",
+    },
+    "packages/relay": {
+      "name": "@inkling/relay",
       "version": "0.0.0",
     },
     "packages/rpc-electron": {
@@ -392,6 +397,8 @@
     "@inkling/library": ["@inkling/library@workspace:packages/library"],
 
     "@inkling/oxlint-plugin": ["@inkling/oxlint-plugin@workspace:tools/oxlint-plugin"],
+
+    "@inkling/relay": ["@inkling/relay@workspace:packages/relay"],
 
     "@inkling/renderer": ["@inkling/renderer@workspace:apps/renderer"],
 
