@@ -24,8 +24,12 @@ export function splice(socket: Duplex, remote: Duplex, onClosed = () => {}) {
   }
   // A WebSocket cannot half-close: once it has ended, nothing more can cross, so the
   // socket goes as soon as it has flushed, even if its peer never hangs up.
+  // What the peer still sends, such as its TLS close_notify, is dropped, not written
+  // to the closed WebSocket, whose error would cut the flush short.
   remote.once("end", () => {
-    if (socket.writableFinished) destroy();
+    socket.unpipe(remote);
+    socket.resume();
+    if (socket.writableFinished || socket.destroyed) destroy();
     else socket.once("finish", destroy);
   });
 }
