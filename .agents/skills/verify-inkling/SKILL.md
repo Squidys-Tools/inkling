@@ -29,7 +29,7 @@ Launches `bun run dev:app`'s app (build + Electron) against a scratch library, d
 ## Launch
 
 ```sh
-bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (99 items, 3 Spaces)
+bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (99 active items, 9 Spaces, 8 archived)
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --empty    # empty library: opens on Welcome, no seed
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --skip-build   # reuse dist/ when you know it is current
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --link "inkling://capture?url=https://example.com/"   # the app saves the link at startup
@@ -80,7 +80,7 @@ Handles that hold in this app (from the live run):
 
 - Sidebar: link `Everything <count>`, links per Space (`Design references <n>`, `Read later <n>`, `Weekend reading <n>`), per-Space menubutton `Actions for <name>` (see features/spaces.md), menubutton `Add a Space` (a `<button>` with `aria-expanded`; Windows maps it `menubutton`, other platforms may say `button`), menubutton `Add` (in the top bar beside `Close sidebar`; under the mascot in the rail), link `Archive`, menubutton `Settings` (the row under Archive — also a `<button>` with `aria-expanded`, so `button` on platforms that don't map it `menubutton`, like the Linux box), menubutton `Close sidebar`. Everything's first grid cell is textbox `Add a note or a link`: Enter saves a note, or a link when the text is one URL; Shift+Enter adds a line.
 - The `Add` menubutton opens its menu only through `expand` (a semantic `click` does nothing). Then `tree --surface menu` or `find --role menuitem --name Note --exact`; menu items: Note, Quote, File, Screenshot (a link goes in the add tile).
-- Cards are groups named `<Kind>: <title>` (`Note: Untitled note`, `Image: …`, `Article: …`, `Post: …`); search box is textfield `Search your mind`.
+- Cards are groups named `<Kind>: <title>` (`Note: Untitled note`, `Image: …`, `Article: …`, `Post: …`, `Book: …`, `File: …`); search box is textfield `Search your mind`.
 - Routes show as link/document values: `app://local/index.html#/`, `#/add/note`, `#/space/<id>`, `#/archive`.
 - A note's body is a textfield named `Note` (contenteditable, `set-value` works). A note card opens the item view like any card, which carries `Edit note`, `Archive`, `Keep in a Space`. `Edit note` reaches `#/item/<id>/write`: `Back`/`Details` buttons, `Discard`/`Save` only while dirty (`Save to library` exists only on the new-note form).
 - In-app DOM menus (base-ui popups like the `Item actions` menu behind `Keep in a Space`, and the card context menu) appear via `$I tree --surface menu` with role `menu`/`menuitem`; the native `Menu.popup` bridge exists but no renderer calls it. Confirmations (delete a populated Space, delete forever, discard note edits, install an update) are in-app: an `alertdialog` named by its question in the main window's tree, with `Cancel` focused and a button for the action (`$I ref button 'Delete Space'`). Escape cancels. Radio `Regular` in the Add-a-Space form cannot be clicked; use keyboard (see features/spaces.md).
