@@ -53,6 +53,19 @@ export type ScreenshotImportState = {
 };
 
 /**
+ * Reaching this library from the hosted web app. The computer keeps a connection to
+ * a signaling server, ours unless `signalingUrl` names another, and browsers holding
+ * `link` connect to it directly. `link` carries the pairing key.
+ */
+export type RemoteAccess = {
+  enabled: boolean;
+  signalingUrl: string | null;
+  status: "off" | "connecting" | "online" | "error";
+  link: string | null;
+  message: string | null;
+};
+
+/**
  * An `inkling://` capture main could not save. Main saves every capture itself;
  * saved ones reach the window as library changes, failures through `onCaptures`.
  */
@@ -100,6 +113,12 @@ export type DesktopBridge = {
     state: () => Promise<ScreenshotImportState>;
     setEnabled: (enabled: boolean) => Promise<ScreenshotImportState>;
     chooseDirectory: () => Promise<ScreenshotImportState>;
+  };
+  remoteAccess: {
+    state: () => Promise<RemoteAccess>;
+    /** Turning it on also turns on web access, which serves the library to the connection. */
+    set: (change: { enabled: boolean; signalingUrl: string | null }) => Promise<RemoteAccess>;
+    onState: (listener: (state: RemoteAccess) => void) => () => void;
   };
   capture: {
     receiver: () => Promise<CaptureReceiver>;

@@ -60,3 +60,50 @@ export function parseSignalData(value: unknown): SignalData | null {
   }
   return null;
 }
+
+/** Our signaling service, used unless the user names their own. */
+export const defaultSignalingUrl = "wss://signal.getinkling.dev";
+
+/** The hosted web app for each update channel, so a nightly desktop opens the nightly app. */
+export const hostedAppUrls = {
+  latest: "https://app.getinkling.dev/",
+  nightly: "https://nightly.getinkling.dev/",
+} as const;
+
+const loopbackHosts = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/**
+ * A signaling server address the user may choose: `wss:` anywhere, or `ws:` on this
+ * computer for development. Anything else is null.
+ */
+export function signalingUrlOf(value: string) {
+  try {
+    const url = new URL(value.trim());
+    if (url.username || url.password || url.search || url.hash) return null;
+    if (url.protocol === "wss:" || (url.protocol === "ws:" && loopbackHosts.has(url.hostname)))
+      return url.href.replace(/\/$/u, "");
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The link that opens a library in the hosted app. Everything after `#` stays in the
+ * browser, so neither the app's host nor the signaling server sees the key.
+ */
+export function remoteLink(appUrl: string, key: string, signalingUrl: string | null) {
+  const hash = new URLSearchParams({ pair: key });
+  if (signalingUrl && signalingUrl !== defaultSignalingUrl) hash.set("signal", signalingUrl);
+  return `${appUrl}#${hash}`;
+}
+
+/** Reads a link's hash back into its key and signaling server, or null when it is not one. */
+export function parseRemoteLink(hash: string) {
+  const params = new URLSearchParams(hash.replace(/^#/u, ""));
+  const key = params.get("pair");
+  if (!key || !/^[\w-]{32,128}$/u.test(key)) return null;
+  const signal = params.get("signal");
+  const signalingUrl = signal === null ? defaultSignalingUrl : signalingUrlOf(signal);
+  return signalingUrl ? { key, signalingUrl } : null;
+}
