@@ -11,6 +11,8 @@ function directive(name: string, policy = contentSecurityPolicy) {
 
 test("the app document runs only its own script and frames every embed it builds", () => {
   expect(directive("script-src")).toEqual(["'self'"]);
+  // regression: `https:` does not match `wss:`, which remote access signals over.
+  expect(directive("connect-src")).toContain("wss:");
   const frameUrls = [
     ...[
       "https://www.youtube.com/watch?v=abc12345678",

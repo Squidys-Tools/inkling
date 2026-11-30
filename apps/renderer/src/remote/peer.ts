@@ -61,14 +61,16 @@ export function startPeer({
       if (!ours || !theirs) throw new Error("A description carried no DTLS fingerprint.");
       return { ours, theirs };
     };
-    auth.addEventListener("open", () => {
-      void Promise.resolve()
+    const prove = () =>
+      Promise.resolve()
         .then(() => {
           const { ours, theirs } = fingerprints();
           return proveKey(pairingKey, role, ours, theirs);
         })
-        .then((proof) => auth.send(proof), fail);
-    });
+        .then((proof) => auth.send(proof));
+    // The browser proves first. The library answers only after `trusted` resolves, so its
+    // handlers are already listening on `rpc` when the browser's first message arrives.
+    if (role === "browser") auth.addEventListener("open", () => void prove().catch(fail));
     auth.addEventListener("message", ({ data }) => {
       if (typeof data !== "string") return fail(new Error("A proof was not text."));
       void Promise.resolve()
@@ -80,6 +82,7 @@ export function startPeer({
           if (!valid) throw new KeyRefused();
           clearTimeout(timer);
           resolve();
+          if (role === "library") return prove();
         })
         .catch(fail);
     });
@@ -92,6 +95,12 @@ export function startPeer({
 
   async function receive(data: SignalData) {
     if ("description" in data) {
+      // One exchange per connection: a later one could swap the certificate both ends proved.
+      if (
+        connection.remoteDescription ||
+        data.description.type !== (role === "library" ? "offer" : "answer")
+      )
+        throw new Error("The other end sent an unexpected description.");
       await connection.setRemoteDescription(data.description);
       for (const candidate of waitingCandidates.splice(0))
         await connection.addIceCandidate(candidate);

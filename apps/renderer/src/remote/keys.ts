@@ -20,10 +20,18 @@ export async function roomFor(key: string) {
   return base64url(await crypto.subtle.digest("SHA-256", encoder.encode(`inkling-room\0${key}`)));
 }
 
-/** The DTLS certificate fingerprint an SDP announces, as `sha-256 AB:CD:…`. */
+/**
+ * The DTLS certificate fingerprint an SDP announces, as `sha-256 AB:CD:…`, or null
+ * unless every fingerprint line in it agrees: one section's line can override another's.
+ */
 export function fingerprintOf(sdp: string | undefined) {
-  const match = /^a=fingerprint:(\S+) ([0-9A-Fa-f:]+)\s*$/mu.exec(sdp ?? "");
-  return match ? `${match[1].toLowerCase()} ${match[2].toUpperCase()}` : null;
+  const found = new Set(
+    [...(sdp ?? "").matchAll(/^a=fingerprint:(\S+) ([0-9A-Fa-f:]+)\s*$/gmu)].map(
+      (match) => `${match[1].toLowerCase()} ${match[2].toUpperCase()}`,
+    ),
+  );
+  const [only] = found;
+  return found.size === 1 && only ? only : null;
 }
 
 export type PeerRole = "library" | "browser";

@@ -92,6 +92,18 @@ describe("createSender", () => {
     await sender.drained();
     expect(drained).toBe(true);
   });
+
+  it("settles drained when the channel closes with sends still held", async () => {
+    const { channel, sent } = fakeChannel();
+    const sender = createSender(channel);
+    sender.send(new ArrayBuffer(1024 * 1024));
+    sender.send("held");
+    const drained = sender.drained();
+    channel.readyState = "closed";
+    channel.fire("close");
+    await drained;
+    expect(sent).toHaveLength(1);
+  });
 });
 
 describe("channelSocket", () => {

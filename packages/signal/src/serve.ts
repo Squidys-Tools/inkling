@@ -1,9 +1,10 @@
+import type { IceServer } from "@inkling/contracts/signal";
 import type { ServerWebSocket } from "bun";
 import { admit, iceServersFor } from "./admit.ts";
 import { clerkVerifier, originsOf, type SignalConfig } from "./auth.ts";
 import { hasRoomForBrowser, join, leave, type Member, receive, type Room } from "./room.ts";
 
-type Data = { room: string; member: Member };
+type Data = { room: string; member: Member; iceServers: IceServer[] | null };
 type Socket = ServerWebSocket<Data>;
 
 /**
@@ -25,7 +26,9 @@ export function serveSignal({
   const rooms = new Map<string, Set<Socket>>();
   const roomFor = (id: string): Room<Socket> => ({
     members: () =>
-      [...(rooms.get(id) ?? [])].map((socket) => [socket, socket.data.member] as const),
+      [...(rooms.get(id) ?? [])]
+        .filter((socket) => socket.readyState === 1)
+        .map((socket) => [socket, socket.data.member] as const),
     send: (socket, message) => void socket.send(JSON.stringify(message)),
     close: (socket, code, reason) => socket.close(code, reason),
   });
@@ -36,22 +39,22 @@ export function serveSignal({
     async fetch(request, server) {
       const admission = await admit(request, config, verify);
       if (admission instanceof Response) return admission;
+      const iceServers = admission.member.role === "browser" ? await iceServersFor(config) : null;
       if (admission.member.role === "browser" && !hasRoomForBrowser(roomFor(admission.room)))
         return new Response("Too many devices", { status: 429 });
       const upgraded = server.upgrade(request, {
-        data: { room: admission.room, member: admission.member },
+        data: { room: admission.room, member: admission.member, iceServers },
         headers: admission.protocol ? { "sec-websocket-protocol": admission.protocol } : {},
       });
       return upgraded ? undefined : new Response("Upgrade failed", { status: 400 });
     },
     websocket: {
-      async open(socket) {
-        const { room, member } = socket.data;
+      open(socket) {
+        const { room, member, iceServers } = socket.data;
         const sockets = rooms.get(room) ?? new Set();
         rooms.set(room, sockets);
         sockets.add(socket);
-        if (member.role === "browser")
-          socket.send(JSON.stringify({ type: "ice", iceServers: await iceServersFor(config) }));
+        if (iceServers) socket.send(JSON.stringify({ type: "ice", iceServers }));
         join(roomFor(room), socket, member);
       },
       message(socket, message) {

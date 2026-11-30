@@ -20,6 +20,15 @@ describe("proofs", () => {
 describe("fingerprintOf", () => {
   it.each([
     ["v=0\r\na=fingerprint:SHA-256 ab:cd:ef\r\na=setup:actpass\r\n", "sha-256 AB:CD:EF"],
+    [
+      "v=0\r\na=fingerprint:sha-256 AB:CD\r\nm=application\r\na=fingerprint:sha-256 AB:CD\r\n",
+      "sha-256 AB:CD",
+    ],
+    // A media-level fingerprint overrides the session's, so two that differ are refused.
+    [
+      "v=0\r\na=fingerprint:sha-256 AB:CD\r\nm=application\r\na=fingerprint:sha-256 EE:FF\r\n",
+      null,
+    ],
     ["v=0\r\na=setup:actpass\r\n", null],
     [undefined, null],
   ])("reads %j", (sdp, expected) => {

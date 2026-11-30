@@ -19,11 +19,11 @@ const policy = ({ scripts, connections, frames }: Record<string, string>) =>
     `frame-src ${Object.values(FRAME_ORIGINS).join(" ")}${frames}`,
   ].join("; ");
 
-// X posts render in X's own sandboxed frame, so no third-party script runs here. Loopback
-// WebSockets let remote access reach a signaling server run on this computer for development.
+// X posts render in X's own sandboxed frame, so no third-party script runs here. `https:` does
+// not cover `wss:`: remote access's page needs it for signaling, and loopback `ws:` for development.
 export const contentSecurityPolicy = policy({
   scripts: "",
-  connections: " ws://127.0.0.1:* ws://localhost:*",
+  connections: " wss: ws://127.0.0.1:* ws://localhost:*",
   frames: "",
 });
 

@@ -40,6 +40,7 @@ export async function serveAsset(channel: Channel, fetcher: typeof fetch = fetch
     sender.send("");
     return;
   }
+  let headSent = false;
   try {
     const response = await fetcher(`/library-assets/${request.path}`, {
       headers: request.range ? { range: request.range } : {},
@@ -50,6 +51,7 @@ export async function serveAsset(channel: Channel, fetcher: typeof fetch = fetch
       if (value !== null) headers[name] = value;
     }
     sender.send(JSON.stringify({ status: response.status, headers } satisfies AssetHead));
+    headSent = true;
     const reader = response.body?.getReader();
     for (;;) {
       if (!reader) break;
@@ -62,6 +64,8 @@ export async function serveAsset(channel: Channel, fetcher: typeof fetch = fetch
       if (channel.readyState !== "open") return void reader.cancel();
     }
   } catch {
+    // After the head, only closing early tells the browser its body is cut short.
+    if (headSent) return channel.close();
     sender.send(JSON.stringify({ status: 502, headers: {} } satisfies AssetHead));
   }
   sender.send("");

@@ -83,7 +83,7 @@ function admit(id: string) {
 }
 
 function onSignal(message: ToLibrary) {
-  if (message.type === "joined") return admit(message.peer);
+  if (message.type === "joined") return;
   if (message.type === "left") {
     // A browser that leaves signaling may still be connected directly; it closes its own peer.
     const peer = peers.get(message.peer);
@@ -93,6 +93,9 @@ function onSignal(message: ToLibrary) {
     }
     return;
   }
+  // Each offer starts a connection: a browser whose last one failed offers again.
+  if ("description" in message.data && message.data.description.type === "offer")
+    admit(message.peer);
   void peers
     .get(message.peer)
     ?.receive(message.data)

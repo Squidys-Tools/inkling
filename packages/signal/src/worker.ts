@@ -5,6 +5,7 @@ import { hasRoomForBrowser, join, leave, type Member, receive, type Room } from 
 
 // The few Workers runtime types this file uses, so the package needs no global typings.
 type HibernatingSocket = {
+  readonly readyState: number;
   send(text: string): void;
   close(code?: number, reason?: string): void;
   serializeAttachment(value: Member | null): void;
@@ -24,7 +25,10 @@ declare const WebSocketPair: new () => { 0: HibernatingSocket; 1: HibernatingSoc
 let verifier: { key: string; origins: string; verify: Verifier } | undefined;
 function verifierFor(env: Env) {
   if (!env.CLERK_PUBLISHABLE_KEY) return null;
-  if (verifier?.key !== env.CLERK_PUBLISHABLE_KEY || verifier.origins !== env.ALLOWED_ORIGINS)
+  if (
+    verifier?.key !== env.CLERK_PUBLISHABLE_KEY ||
+    verifier.origins !== (env.ALLOWED_ORIGINS ?? "")
+  )
     verifier = {
       key: env.CLERK_PUBLISHABLE_KEY,
       origins: env.ALLOWED_ORIGINS ?? "",
@@ -40,6 +44,7 @@ export default {
     const headers = new Headers(request.headers);
     headers.set("x-inkling-member", JSON.stringify(admission.member));
     if (admission.protocol) headers.set("x-inkling-protocol", admission.protocol);
+    else headers.delete("x-inkling-protocol");
     const stub = env.ROOMS.get(env.ROOMS.idFromName(admission.room));
     return stub.fetch(new Request(request.url, { headers }));
   },
@@ -58,9 +63,10 @@ export class SignalRoom {
     this.#state = state;
     this.#env = env;
     this.#room = {
+      // A replaced or closing socket stays listed until its close event; it is gone already.
       members: () =>
         state.getWebSockets().flatMap((socket) => {
-          const member = socket.deserializeAttachment();
+          const member = socket.readyState === 1 ? socket.deserializeAttachment() : null;
           return member ? [[socket, member] as const] : [];
         }),
       send: (socket, message: ToLibrary | ToBrowser) => {
@@ -76,14 +82,15 @@ export class SignalRoom {
 
   async fetch(request: Request) {
     const member = JSON.parse(request.headers.get("x-inkling-member") ?? "null") as Member;
+    // Before joining, so a browser has its ICE servers before it hears the library is there.
+    const iceServers = member.role === "browser" ? await iceServersFor(this.#env) : null;
     if (member.role === "browser" && !hasRoomForBrowser(this.#room))
       return new Response("Too many devices", { status: 429 });
     const pair = new WebSocketPair();
     const socket = pair[1];
     this.#state.acceptWebSocket(socket);
     socket.serializeAttachment(member);
-    if (member.role === "browser")
-      this.#room.send(socket, { type: "ice", iceServers: await iceServersFor(this.#env) });
+    if (iceServers) this.#room.send(socket, { type: "ice", iceServers });
     join(this.#room, socket, member);
     const protocol = request.headers.get("x-inkling-protocol");
     return new Response(null, {

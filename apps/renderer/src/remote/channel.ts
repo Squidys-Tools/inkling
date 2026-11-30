@@ -43,6 +43,11 @@ export function createSender(channel: Channel) {
     }
     if (queue.length === 0) for (const resolve of idle.splice(0)) resolve();
   };
+  // Nothing queued will leave a closed channel; waiters settle and check `readyState`.
+  channel.addEventListener("close", () => {
+    queue.length = 0;
+    pump();
+  });
   return {
     send(data: string | ArrayBuffer) {
       queue.push(data);

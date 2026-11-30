@@ -125,7 +125,10 @@ export function createRemoteAccess({
       if (window === peer) report("error", "The connection stopped. Turn it off and on to retry.");
     });
     const hash = new URLSearchParams({ pair: parts.key, signal: signalingUrl });
-    await peer.loadURL(`${parts.origin}/peer.html#${hash}`);
+    await peer.loadURL(`${parts.origin}/peer.html#${hash}`).catch((cause: unknown) => {
+      if (window === peer) close();
+      throw cause;
+    });
   }
 
   const fail = (cause: unknown) =>

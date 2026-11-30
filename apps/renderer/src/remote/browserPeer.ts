@@ -38,6 +38,7 @@ export function connectRemote({
   let attempt = 0;
   let peerAttempt = 0;
   let peerRetry: ReturnType<typeof setTimeout> | undefined;
+  let refused = false;
 
   const send = (message: FromBrowser) => {
     if (signaling?.readyState === WebSocket.OPEN) signaling.send(JSON.stringify(message));
@@ -55,7 +56,7 @@ export function connectRemote({
   }
 
   function openPeer() {
-    if (peer || !libraryOnline) return;
+    if (peer || !libraryOnline || refused) return;
     const next = startPeer({
       role: "browser",
       pairingKey: key,
@@ -75,9 +76,14 @@ export function connectRemote({
         onSocket(socket);
       },
       (cause: unknown) => {
-        const current = peer === next;
-        dropPeer(next);
-        if (current && cause instanceof KeyRefused) onStatus("refused");
+        if (peer !== next) return;
+        if (!(cause instanceof KeyRefused)) return dropPeer(next);
+        // Another key will not appear by retrying, so this page stops looking.
+        refused = true;
+        peer = undefined;
+        next.close();
+        signaling?.close();
+        onStatus("refused");
       },
     );
     next.connection.addEventListener("connectionstatechange", () => {
@@ -112,8 +118,19 @@ export function connectRemote({
     void peer?.receive(message.data).catch(() => peer && dropPeer(peer));
   }
 
+  const retrySignaling = () => {
+    if (!refused)
+      setTimeout(() => void connectSignaling(), Math.min(60_000, 1_000 * 2 ** attempt++));
+  };
+
   async function connectSignaling() {
-    const token = await sessionToken();
+    let token: string | null;
+    try {
+      token = await sessionToken();
+    } catch {
+      onStatus("offline");
+      return retrySignaling();
+    }
     const socket = new WebSocket(
       `${signalingUrl}/rooms/${await roomFor(key)}?role=browser`,
       token ? [signalProtocol, token] : [signalProtocol],
@@ -134,8 +151,12 @@ export function connectRemote({
     socket.addEventListener("close", () => {
       if (signaling !== socket) return;
       signaling = undefined;
+      // Whether the computer is still there is unknown until signaling answers again.
+      libraryOnline = false;
+      clearTimeout(peerRetry);
+      if (refused) return;
       if (!trustedPeer) onStatus(opened ? "connecting" : "offline");
-      setTimeout(() => void connectSignaling(), Math.min(60_000, 1_000 * 2 ** attempt++));
+      retrySignaling();
     });
   }
 

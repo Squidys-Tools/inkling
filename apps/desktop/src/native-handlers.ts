@@ -113,7 +113,10 @@ export function registerNativeHandlers({
     preferencesPath: join(libraryDirectory, "remote-access.json"),
     library,
     updateChannel: async () => (await updates.state()).channel,
-    onChange: (state) => mainWindow()?.webContents.send(channels.remoteChanged, state),
+    onChange: (state) => {
+      const window = mainWindow();
+      if (window && !window.isDestroyed()) window.webContents.send(channels.remoteChanged, state);
+    },
   });
   ipcMain.handle(channels.remoteState, () => remote.state());
   ipcMain.handle(channels.remoteSet, (_event, change: unknown) => {

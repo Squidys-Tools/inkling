@@ -94,12 +94,18 @@ async function answerAssets(fetchAsset: ReturnType<typeof connectRemote>["fetchA
       () => reply({ error: true }),
     );
   });
-  await navigator.serviceWorker.register("/sw.js", { type: "module", scope: "/" });
+  const registration = await navigator.serviceWorker.register("/sw.js", {
+    type: "module",
+    scope: "/",
+  });
   // Assets requested before the worker controls this page would miss it.
-  if (!navigator.serviceWorker.controller)
-    await new Promise((resolve) =>
-      navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }),
-    );
+  if (navigator.serviceWorker.controller) return;
+  const controlled = new Promise((resolve) =>
+    navigator.serviceWorker.addEventListener("controllerchange", resolve, { once: true }),
+  );
+  // After a hard reload the worker is already active and never claims this page by itself.
+  registration.active?.postMessage("claim");
+  await controlled;
 }
 
 /** Connects to the paired library and hands every trusted connection's socket to `onSocket`. */

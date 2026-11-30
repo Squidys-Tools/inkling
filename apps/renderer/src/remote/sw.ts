@@ -31,12 +31,19 @@ type Worker = {
   };
   addEventListener(type: "install" | "activate", listener: (event: ExtendableEvent) => void): void;
   addEventListener(type: "fetch", listener: (event: FetchEvent) => void): void;
+  addEventListener(
+    type: "message",
+    listener: (event: ExtendableEvent & { data: unknown }) => void,
+  ): void;
 };
 const worker = self as unknown as Worker;
 const prefix = "/library-assets/";
 
 worker.addEventListener("install", (event) => event.waitUntil(worker.skipWaiting()));
 worker.addEventListener("activate", (event) => event.waitUntil(worker.clients.claim()));
+worker.addEventListener("message", (event) => {
+  if (event.data === "claim") event.waitUntil(worker.clients.claim());
+});
 
 worker.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
