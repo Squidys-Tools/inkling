@@ -11,7 +11,7 @@ import {
 } from "@inkling/contracts";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
-import { layerProtocol, type PortSource } from "@inkling/rpc-electron/server";
+import { layerProtocol, type PortSource, queuedPorts } from "@inkling/rpc-electron/server";
 import { Cause, Effect, Exit, Fiber, Layer, PubSub, Stream } from "effect";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { SocketServer } from "effect/socket/SocketServer";
@@ -41,12 +41,15 @@ const rendererFlag = process.argv.indexOf("--renderer-directory");
 const rendererDirectory = process.argv[rendererFlag + 1];
 if (rendererFlag < 0 || !rendererDirectory) throw new Error("--renderer-directory is required");
 
-// Main sends the worker's port as soon as both processes run, which can be before
-// the server starts, so the newest one waits here until the client takes it.
+// Main sends the worker's port and each client's as soon as both processes run,
+// before the server listens, and parentPort drops a message nobody hears: both wait here.
 let waitingWorkerPort: MessagePortMain | undefined;
 let onWorkerPort: ((port: MessagePortMain) => void) | undefined;
+const clients = queuedPorts();
 process.parentPort.on("message", ({ data, ports }) => {
-  if ((data as { type?: unknown } | null)?.type !== "worker") return;
+  const type = (data as { type?: unknown } | null)?.type;
+  if (type === "connect") for (const port of ports) clients.offer(port);
+  if (type !== "worker") return;
   for (const port of ports) {
     if (onWorkerPort) onWorkerPort(port);
     else {
@@ -305,7 +308,10 @@ const webServer = RpcServer.layer(WebLibraryRpcs).pipe(
 const closeWebHost = Layer.effectDiscard(Effect.addFinalizer(() => Effect.promise(webHost.close)));
 
 const server = Layer.mergeAll(
-  RpcServer.layer(LibraryRpcs).pipe(Layer.provide(handlers), Layer.provide(layerProtocol())),
+  RpcServer.layer(LibraryRpcs).pipe(
+    Layer.provide(handlers),
+    Layer.provide(layerProtocol(clients.source)),
+  ),
   webServer,
   closeWebHost,
   jobLanesLayer(itemChanged),
