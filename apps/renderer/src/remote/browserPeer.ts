@@ -9,8 +9,12 @@ import { channelSocket, maxRemoteMessageBytes } from "./channel.ts";
 import { roomFor } from "./keys.ts";
 import { KeyRefused, type Peer, startPeer } from "./peer.ts";
 
-export type RemoteStatus = "connecting" | "offline" | "connected" | "refused";
+export type RemoteStatus = "connecting" | "unreachable" | "offline" | "connected" | "refused";
 export type RemoteSocket = ReturnType<typeof channelSocket>;
+
+// Signaling reached the computer, yet this many attempts in a row failed: a network that
+// blocks direct connections (cellular, many offices) fails every one without a relay.
+const unreachableAfter = 2;
 
 /**
  * The hosted app's way to a library: waits in the signaling room for the computer,
@@ -40,6 +44,8 @@ export function connectRemote({
   let peerRetry: ReturnType<typeof setTimeout> | undefined;
   let refused = false;
 
+  const retrying = () => (peerAttempt >= unreachableAfter ? "unreachable" : "connecting");
+
   const send = (message: FromBrowser) => {
     if (signaling?.readyState === WebSocket.OPEN) signaling.send(JSON.stringify(message));
   };
@@ -50,9 +56,9 @@ export function connectRemote({
     trustedPeer = undefined;
     closing.close();
     if (!libraryOnline) return onStatus("offline");
-    onStatus("connecting");
     clearTimeout(peerRetry);
     peerRetry = setTimeout(openPeer, Math.min(30_000, 500 * 2 ** peerAttempt++));
+    onStatus(retrying());
   }
 
   function openPeer() {
@@ -64,7 +70,7 @@ export function connectRemote({
       send: (data) => send({ type: "signal", data }),
     });
     peer = next;
-    onStatus("connecting");
+    onStatus(retrying());
     next.trusted.then(
       () => {
         if (peer !== next) return;

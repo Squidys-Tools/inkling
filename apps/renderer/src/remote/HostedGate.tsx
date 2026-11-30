@@ -37,6 +37,8 @@ function SessionToken() {
 
 const messages: Record<Exclude<HostedStatus, "connected">, string> = {
   connecting: "Looking for your computer…",
+  unreachable:
+    "Found your computer, but this network won't allow a direct connection to it. Try another network, such as Wi-Fi. This page keeps trying.",
   offline: "Your computer is offline or inkling is closed. This page connects once it is back.",
   refused: "This link no longer opens your library. Copy a new one from inkling on your computer.",
   unpaired:
