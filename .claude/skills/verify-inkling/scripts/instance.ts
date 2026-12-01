@@ -72,6 +72,35 @@ const agentDesktop = (run: RunState, args: string[], options: { stdio?: StdioOpt
     ...options,
   });
 
+// agent-desktop refuses private state an inherited extra principal can write; a worktree
+// can carry such an ACL. Give `.dev` only this user, SYSTEM and Administrators before use.
+const secureDevWindows = () => {
+  if (process.platform !== "win32") return;
+  const script = `
+$ErrorActionPreference = "Stop"
+$p = $env:INKLING_SECURE_DIR
+$acl = New-Object System.Security.AccessControl.DirectorySecurity
+$acl.SetAccessRuleProtection($true, $false)
+$inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+foreach ($account in @([Security.Principal.WindowsIdentity]::GetCurrent().Name, 'NT AUTHORITY\\SYSTEM', 'BUILTIN\\Administrators')) {
+  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($account, 'FullControl', $inherit, [System.Security.AccessControl.PropagationFlags]::None, 'Allow')
+  [void]$acl.AddAccessRule($rule)
+}
+(Get-Item -LiteralPath $p).SetAccessControl($acl)
+`;
+  const secured = spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+    { encoding: "utf8", env: { ...process.env, INKLING_SECURE_DIR: devDir } },
+  );
+  if (secured.status !== 0) throw new Error(`could not secure .dev: ${secured.stderr}`);
+};
+
 // The app's window id comes from list-windows, because several windows can identify as electron.exe.
 const ourWindows = (run: RunState): Window[] => {
   const listed = agentDesktop(run, ["list-windows"]);
@@ -226,6 +255,8 @@ const launchInstaller = async (flags: string[]) => {
   const cleared = await cleanDev();
   if (cleared.removed) console.log(`launch: cleared stale ${devDir}`);
 
+  mkdirSync(devDir, { recursive: true });
+  secureDevWindows();
   const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
   const base = join(devDir, "verify-inkling", runId);
   const installDir = join(base, "install");
@@ -350,6 +381,8 @@ const launch = async (flags: string[]) => {
   const cleared = await cleanDev();
   if (cleared.removed) console.log(`launch: cleared stale ${devDir}`);
 
+  mkdirSync(devDir, { recursive: true });
+  secureDevWindows();
   const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
   const base = join(devDir, "verify-inkling", runId);
   const library = join(base, "library");
