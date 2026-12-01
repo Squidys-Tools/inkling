@@ -237,7 +237,12 @@ test("a page captured again answers the item it repeats, or restores it from the
     library.captureUrl({ sourceUrl: "http://example.com/a?id=1&fbclid=x", title: "Other" }),
   ]);
   for (const repeat of [again, alongside])
-    expect(repeat).toMatchObject({ id: first.id, existing: true, title: "My title" });
+    expect(repeat).toMatchObject({
+      id: first.id,
+      existing: true,
+      restored: false,
+      title: "My title",
+    });
   expect(count(library, "items")).toBe(2);
   expect(
     (await library.jobs.getForItem(first.id)).filter((job) => job.kind === URL_ENRICHMENT_JOB),
@@ -248,6 +253,6 @@ test("a page captured again answers the item it repeats, or restores it from the
   );
   await library.archiveItem(first.id);
   const restored = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
-  expect(restored).toMatchObject({ id: first.id, existing: true, archived: false });
+  expect(restored).toMatchObject({ id: first.id, existing: true, restored: true, archived: false });
   expect(count(library, "items")).toBe(3);
 });
