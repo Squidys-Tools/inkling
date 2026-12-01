@@ -181,7 +181,8 @@ export function makeFiles(ctx: StorageContext) {
     const hash = createHash("sha256").update(input.bytes).digest("hex");
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const [imported] = yield* sql<{ id: string }>`SELECT id FROM items WHERE id = ${`screenshot-${hash}`}
+        const [imported] = yield* sql<{ id: string }>`SELECT id FROM items
+        WHERE id = ${`screenshot-${hash}`}
         OR CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END = ${hash} LIMIT 1`;
         if (imported) return { id: imported.id, existing: true, restored: false };
         const item = yield* saveFile({ ...input, kind: "image" });
