@@ -181,19 +181,19 @@ export function makeFiles(ctx: StorageContext) {
     const hash = createHash("sha256").update(input.bytes).digest("hex");
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const existing = yield* sql`SELECT id FROM items WHERE id = ${`screenshot-${hash}`}
+        const [imported] = yield* sql<{ id: string }>`SELECT id FROM items WHERE id = ${`screenshot-${hash}`}
         OR CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END = ${hash} LIMIT 1`;
-        if (existing.length) return null;
+        if (imported) return { id: imported.id, existing: true, restored: false };
         const item = yield* saveFile({ ...input, kind: "image" });
-        if (item.existing) return null;
+        if (item.existing) return { id: item.id, existing: true, restored: item.restored };
         yield* sql`UPDATE items SET metadata = json_set(metadata, '$.screenshotHash', ${hash}),
         title = ${screenshotTitle(item.title ?? input.fileName, item.createdAt)},
         source_label = ${SCREENSHOT_SOURCE_LABEL} WHERE id = ${item.id}`;
-        return item.id;
+        return { id: item.id, existing: false, restored: false };
       }),
     );
   });
   const saveScreenshot = (input: SaveFileInput) =>
-    saveScreenshotItem(input).pipe(Effect.map((id) => id !== null));
+    saveScreenshotItem(input).pipe(Effect.map((saved) => !saved.existing));
   return { saveFile, saveScreenshot, saveScreenshotItem, resolveAssetPath };
 }
