@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import type { ToBrowser } from "@inkling/contracts/signal";
 
-type FakePeer = { connection: EventTarget & { connectionState: string }; closed: boolean };
+type FakePeer = { connection: EventTarget & { connectionState: string } };
 const peers: FakePeer[] = [];
 void mock.module("./peer.ts", () => ({
   KeyRefused: class KeyRefused extends Error {},
@@ -9,11 +9,10 @@ void mock.module("./peer.ts", () => ({
     const connection = Object.assign(new EventTarget(), { connectionState: "new" });
     const peer = {
       connection,
-      closed: false,
       trusted: new Promise(() => {}),
       offer: async () => {},
       receive: async () => {},
-      close: () => void (peer.closed = true),
+      close: () => {},
     };
     peers.push(peer);
     return peer;
@@ -35,16 +34,25 @@ class FakeSocket extends EventTarget {
   }
 }
 
-const timers: Array<() => void> = [];
+const timers = new Map<number, () => void>();
+let lastTimer = 0;
+function runNextTimer() {
+  const [[id, run]] = timers;
+  timers.delete(id);
+  run();
+}
 const realWebSocket = globalThis.WebSocket;
 const realSetTimeout = globalThis.setTimeout;
+const realClearTimeout = globalThis.clearTimeout;
 beforeAll(() => {
   globalThis.WebSocket = FakeSocket as never;
-  globalThis.setTimeout = ((run: () => void) => timers.push(run)) as never;
+  globalThis.setTimeout = ((run: () => void) => (timers.set(++lastTimer, run), lastTimer)) as never;
+  globalThis.clearTimeout = ((id: number) => void timers.delete(id)) as never;
 });
 afterAll(() => {
   globalThis.WebSocket = realWebSocket;
   globalThis.setTimeout = realSetTimeout;
+  globalThis.clearTimeout = realClearTimeout;
 });
 
 function fail(peer: FakePeer) {
@@ -69,10 +77,10 @@ describe("connectRemote", () => {
 
     fail(peers.at(-1)!);
     expect(statuses.at(-1)).toBe("connecting");
-    timers.shift()!();
+    runNextTimer();
     fail(peers.at(-1)!);
     expect(statuses.at(-1)).toBe("unreachable");
-    timers.shift()!();
+    runNextTimer();
     expect(statuses.at(-1)).toBe("unreachable");
 
     // The computer leaving and coming back is a fresh start, not the same blocked network.
