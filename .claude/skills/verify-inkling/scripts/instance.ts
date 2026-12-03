@@ -732,12 +732,9 @@ switch (command) {
     if (!run.screenshotDir) fail("this run was not launched with --screenshots");
     const [source, givenName] = rest;
     if (!source) fail("usage: drop-screenshot <source-path|probe> [file name]");
-    const name = givenName ?? (source === "probe" ? "Screenshot 2026-12-03 094500.png" : basename(source));
-    if (
-      name.includes("/") ||
-      name.includes("\\") ||
-      !/\.(png|jpe?g|webp)$/iu.test(name)
-    )
+    const name =
+      givenName ?? (source === "probe" ? "Screenshot 2026-12-03 094500.png" : basename(source));
+    if (name.includes("/") || name.includes("\\") || !/\.(png|jpe?g|webp)$/iu.test(name))
       fail("drop-screenshot needs a plain .png/.jpg/.jpeg/.webp file name");
     const target = join(run.screenshotDir, name);
     if (source === "probe") {
