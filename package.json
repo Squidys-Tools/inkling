@@ -116,7 +116,7 @@
     "electron": "45.5.0",
     "electron-builder": "26.18.0",
     "jsdom": "31.0.1",
-    "knip": "6.49.0",
+    "knip": "6.50.0",
     "oxc-transform-react": "0.158.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.94.0",
