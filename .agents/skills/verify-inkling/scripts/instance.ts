@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { Database } from "bun:sqlite";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   cleanDev,
   devDir,
@@ -369,6 +369,7 @@ const progressReport = () => {
 
 const launch = async (flags: string[]) => {
   if (flags.includes("--installer")) return launchInstaller(flags);
+  const withScreenshots = flags.includes("--screenshots");
   const linkAt = flags.indexOf("--link");
   const link = linkAt < 0 ? undefined : flags[linkAt + 1];
   if (linkAt >= 0 && !SAFE_LINK.test(link ?? ""))
@@ -406,6 +407,14 @@ const launch = async (flags: string[]) => {
     if (seeded) {
       await seedLibrary(library);
       console.log(`launch: seeded demo library into ${library}`);
+    }
+    if (withScreenshots) {
+      run.screenshotDir = join(base, "screenshots");
+      mkdirSync(run.screenshotDir, { recursive: true });
+      writeFileSync(
+        join(library, "screenshot-import.json"),
+        JSON.stringify({ enabled: true, directory: run.screenshotDir, seen: {} }) + "\n",
+      );
     }
     if (!flags.includes("--skip-build")) {
       console.log("launch: bun run build:app (log: build.log)");
@@ -711,6 +720,38 @@ switch (command) {
     db.close();
     break;
   }
+  case "screenshot-folder": {
+    const run = currentRun();
+    if (!run.screenshotDir) fail("this run was not launched with --screenshots");
+    console.log(run.screenshotDir);
+    break;
+  }
+  case "drop-screenshot": {
+    // Copies a file into the watched folder, or writes the probe PNG with `probe` as the source.
+    const run = currentRun();
+    if (!run.screenshotDir) fail("this run was not launched with --screenshots");
+    const [source, givenName] = rest;
+    if (!source) fail("usage: drop-screenshot <source-path|probe> [file name]");
+    const name = givenName ?? (source === "probe" ? "Screenshot 2026-12-03 094500.png" : basename(source));
+    if (
+      name.includes("/") ||
+      name.includes("\\") ||
+      !/\.(png|jpe?g|webp)$/iu.test(name)
+    )
+      fail("drop-screenshot needs a plain .png/.jpg/.jpeg/.webp file name");
+    const target = join(run.screenshotDir, name);
+    if (source === "probe") {
+      writeFileSync(
+        target,
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      );
+    } else copyFileSync(resolve(source), target);
+    console.log(target);
+    break;
+  }
   case "capture": {
     // Feeds a URL to the app through its extension receiver, not the GUI.
     const run = currentRun();
@@ -811,7 +852,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | press <combo> | shot <name> | db <sql> | capture <url> | cleanup",
+      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
     );
     process.exit(64);
 }
