@@ -53,6 +53,9 @@ export type RunState = {
   // Set by `launch --installer`: the setup window is the "electron" pid, and the
   // test-identity app installs here until cleanup uninstalls it.
   installDir?: string;
+  // Set by `launch --screenshots`: the watched folder, preconfigured because the
+  // native folder picker is outside the accessibility driver.
+  screenshotDir?: string;
 };
 
 // The test-identity installer's fixed NSIS guid, so cleanup can confirm its registry keys are gone.
