@@ -45,7 +45,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "builder-util-runtime": "9.7.0",
     "defuddle": "0.19.13",
-    "dompurify": "3.5.0",
+    "dompurify": "3.5.1",
     "effect": "4.1.6",
     "electron-updater": "6.8.11",
     "entities": "9.0.0",
