@@ -62,7 +62,7 @@ export function parseSignalData(value: unknown): SignalData | null {
 }
 
 /** Our signaling service, used unless the user names their own. */
-export const defaultSignalingUrl = "wss://signal.getinkling.dev";
+export const defaultSignalingUrl = "wss://inkling-signal.squidlee.workers.dev";
 
 /** The hosted web app for each update channel, so a nightly desktop opens the nightly app. */
 export const hostedAppUrls = {

@@ -23,7 +23,7 @@ bunx wrangler secret put TURN_KEY_API_TOKEN
 - **Without the TURN pair,** browsers get STUN only, and networks that block direct connections fail.
 - **Allowed origins.** `ALLOWED_ORIGINS` in `wrangler.toml` lists the hosted origins. A Clerk token is accepted only when its `azp` is one of them.
 
-The desktop's default server is `defaultSignalingUrl` in `packages/contracts/src/signal.ts` (`wss://signal.getinkling.dev`). Point that hostname at the Worker with a Custom Domain in the Worker's settings. If you use the `workers.dev` URL instead, change the constant before release: installed apps only know the URL they were built with.
+The desktop's default server is `defaultSignalingUrl` in `packages/contracts/src/signal.ts`, the Worker's `workers.dev` URL (`wss://inkling-signal.squidlee.workers.dev`), because `getinkling.dev` is not on Cloudflare. Renaming the Worker or moving it to another account changes that URL. Installed apps only know the URL they were built with, so keep the old one serving until those builds update.
 
 To run it locally, use `bun run dev:signal`. It is the same rooms under Bun. `PORT`, `CLERK_PUBLISHABLE_KEY`, `ALLOWED_ORIGINS` and the TURN pair come from the environment.
 
