@@ -10,9 +10,18 @@ const servers: Array<Awaited<ReturnType<typeof startCaptureServer>>> = [];
 
 // A free port each, so a test never meets the installed app or another test.
 const startCaptureServer = (
-  options: Omit<Parameters<typeof startOnKnownPorts>[0], "approvePairing" | "ports"> &
+  options: Omit<
+    Parameters<typeof startOnKnownPorts>[0],
+    "approvePairing" | "ports" | "runCommand"
+  > &
     Partial<Parameters<typeof startOnKnownPorts>[0]>,
-) => startOnKnownPorts({ approvePairing: async () => false, ports: [], ...options });
+) =>
+  startOnKnownPorts({
+    approvePairing: async () => false,
+    runCommand: () => true,
+    ports: [],
+    ...options,
+  });
 
 function temporaryDirectory() {
   const directory = mkdtempSync(join(tmpdir(), "inkling-capture-server-"));
@@ -123,6 +132,49 @@ test("loopback capture uses a persisted bearer token and saves through the libra
   server = await startCaptureServer({ libraryDirectory: directory, save });
   servers.push(server);
   expect(server.getPairingToken()).toBe(nextToken);
+});
+
+test("only a local program holding the token can run a window command", async () => {
+  const ran: string[] = [];
+  let windowOpen = true;
+  const server = await startCaptureServer({
+    libraryDirectory: temporaryDirectory(),
+    save: async () => ({ id: "unused" }),
+    runCommand: (command) => {
+      if (windowOpen) ran.push(command);
+      return windowOpen;
+    },
+  });
+  servers.push(server);
+  const url = `http://127.0.0.1:${server.status().port}/v1/commands`;
+  const post = (body: unknown, headers: Record<string, string> = {}) =>
+    fetch(url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${server.getPairingToken()}`,
+        "Content-Type": "application/json",
+        ...headers,
+      },
+      body: JSON.stringify(body),
+    });
+
+  expect((await post({ command: "showShortcuts" }, { Authorization: "Bearer wrong" })).status).toBe(
+    401,
+  );
+  // A paired extension may save, but not drive the window.
+  expect(
+    (await post({ command: "showShortcuts" }, { Origin: "chrome-extension://abcdef" })).status,
+  ).toBe(403);
+  expect((await post({ command: "toString" })).status).toBe(422);
+  expect((await post({ command: "deleteEverything" })).status).toBe(422);
+  expect((await post(["showShortcuts"])).status).toBe(422);
+
+  const accepted = await post({ command: "showShortcuts" });
+  expect(accepted.status).toBe(202);
+  expect(await accepted.json()).toEqual({ command: "showShortcuts" });
+  windowOpen = false;
+  expect((await post({ command: "openSettings" })).status).toBe(409);
+  expect(ran).toEqual(["showShortcuts"]);
 });
 
 test("a library that cannot save answers 503 instead of a fake success", async () => {
