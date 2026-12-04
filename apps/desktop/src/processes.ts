@@ -10,10 +10,12 @@ import { startWorkerProcess } from "./worker-process.ts";
 export function startProcesses({
   bundleDirectory,
   libraryDirectory,
+  rendererDirectory,
   onCannotOpen,
 }: {
   bundleDirectory: string;
   libraryDirectory: string;
+  rendererDirectory: string;
   onCannotOpen: (reason: string) => void;
 }) {
   const link = () => {
@@ -23,7 +25,14 @@ export function startProcesses({
   };
   const library = startLibraryProcess({
     entry: join(bundleDirectory, "library.mjs"),
-    args: ["--library-directory", libraryDirectory, "--app-version", app.getVersion()],
+    args: [
+      "--library-directory",
+      libraryDirectory,
+      "--app-version",
+      app.getVersion(),
+      "--renderer-directory",
+      rendererDirectory,
+    ],
     onRestart: () => link(),
     onCannotOpen,
   });

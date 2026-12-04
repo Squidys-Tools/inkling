@@ -6,6 +6,24 @@ import { WorkerRunner } from "effect/workers";
 /** Hands each port that connects to `onPort`, and returns a function that stops listening. */
 export type PortSource = (onPort: (port: MessagePortMain) => void) => () => void;
 
+/** A source for ports that can arrive before anyone listens: each one waits for the listener. */
+export function queuedPorts() {
+  const waiting: MessagePortMain[] = [];
+  let listener: ((port: MessagePortMain) => void) | undefined;
+  const source: PortSource = (onPort) => {
+    listener = onPort;
+    for (const port of waiting.splice(0)) onPort(port);
+    return () => {
+      listener = undefined;
+    };
+  };
+  const offer = (port: MessagePortMain) => {
+    if (listener) listener(port);
+    else waiting.push(port);
+  };
+  return { source, offer };
+}
+
 /**
  * Ports main hands to this utility process, one per client (each window, main
  * itself, the worker process). Main sends them as `{ type: "connect" }` with the

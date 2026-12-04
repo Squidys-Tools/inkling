@@ -14,6 +14,7 @@ import { railSections, type SettingsSection } from "./sections.ts";
 import { ScreenshotsPanel } from "./ScreenshotsPanel.tsx";
 import { useLibraryTransfer } from "./useLibraryTransfer.ts";
 import { UpdatesPanel } from "./UpdatesPanel.tsx";
+import { WebAccessPanel } from "./WebAccessPanel.tsx";
 
 function useAppVersion(open: boolean) {
   const [version, setVersion] = useState<string | null>(null);
@@ -111,6 +112,7 @@ export function SettingsSheet() {
           {section === "appearance" && <AppearancePanel onClose={close} />}
           {section === "library" && <LibraryPanel transfer={transfer} onClose={close} />}
           {section === "extension" && <ExtensionPanel onClose={close} />}
+          {section === "web" && <WebAccessPanel onClose={close} />}
           {section === "screenshots" && <ScreenshotsPanel onClose={close} />}
           {section === "updates" && <UpdatesPanel onClose={close} />}
         </Dialog.Popup>

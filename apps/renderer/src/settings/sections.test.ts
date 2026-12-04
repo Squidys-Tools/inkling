@@ -7,6 +7,7 @@ test("the Settings sheet keeps Appearance and screenshot import reachable", () =
     "appearance",
     "library",
     "extension",
+    "web",
     "screenshots",
     "updates",
   ]);

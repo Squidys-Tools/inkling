@@ -5,6 +5,9 @@
   "type": "module",
   "exports": {
     "./process": "./src/process.ts",
-    "./paths": "./src/paths.ts"
+    "./paths": "./src/paths.ts",
+    "./asset-response": "./src/asset-response.ts",
+    "./app-content-types": "./src/app-content-types.ts",
+    "./content-security-policy": "./src/content-security-policy.ts"
   }
 }

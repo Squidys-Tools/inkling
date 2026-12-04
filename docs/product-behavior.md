@@ -106,4 +106,10 @@ The first-run welcome, which Settings → General can show again, explains that:
 
 ## Explicit non-goals
 
-The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing.
+The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing. An optional hosted service with accounts is planned; the desktop app and a self-hosted library never need one.
+
+## Web access
+
+Settings → Web access lets a browser open the library while inkling runs on the computer that keeps it. It is off until the user turns it on, and it listens only on that computer (`127.0.0.1`). Turning it on gives a pairing link; opening the link signs that browser in, and Sign out browsers replaces the link and signs every browser out. Reaching it from another device goes through something the user runs, such as Tailscale Serve or an HTTPS reverse proxy.
+
+A browser can do what the app does with the library, except what needs the computer itself: exporting or importing a library, screenshot import, and changing web access. Search, reading text in images and embeddings still run on the computer.
