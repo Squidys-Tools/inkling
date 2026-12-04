@@ -6,6 +6,8 @@ import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { Toast } from "@base-ui/react/toast";
 import { bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
+import { modal } from "../shell/commands.ts";
+import { readWindowState } from "../shell/readWindowState.ts";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { createAtom } from "@tanstack/react-store";
 import { createNotifications } from "./toasts.ts";
@@ -91,11 +93,13 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
           fromMenu = fn;
           return () => {};
         },
+        answerWindowState: () => () => {},
       },
       platform: "linux",
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
+      modal,
     },
     "useCommands",
   );
@@ -176,10 +180,14 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     });
     expect(calls).toEqual(["search", ".", "search", "back"]);
     expect(escaped).toBe(1);
-    const modal = document.createElement("div");
-    modal.setAttribute("role", "dialog");
-    modal.setAttribute("aria-modal", "true");
-    document.body.append(modal);
+    // The "Archived" toast is a nonmodal dialog: a driver must not read it as one that blocks commands.
+    expect(readWindowState("/").dialogs).toEqual([]);
+    const sheet = document.createElement("div");
+    sheet.setAttribute("role", "dialog");
+    sheet.setAttribute("aria-modal", "true");
+    sheet.setAttribute("aria-label", "Settings");
+    document.body.append(sheet);
+    expect(readWindowState("/").dialogs).toEqual(["Settings"]);
     await act(async () => {
       fromMenu("search");
       page.dispatchEvent(
@@ -190,13 +198,13 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     });
     expect(calls).toHaveLength(4);
     expect(escaped).toBe(1);
-    modal.id = "settings-sheet";
+    sheet.id = "settings-sheet";
     await act(async () => {
       fromMenu("search");
       sideBack();
     });
     expect(calls.slice(4)).toEqual(["back"]);
-    modal.remove();
+    sheet.remove();
     // A bare key runs from the page but stays text in a field.
     const field = document.createElement("input");
     document.body.append(field);
@@ -247,11 +255,12 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
       useEffect: React.useEffect,
       useHotkeys,
       useRouter: () => ({ state: { location: { pathname: "/" } } }),
-      desktop: { onCommand: () => () => {} },
+      desktop: { onCommand: () => () => {}, answerWindowState: () => () => {} },
       platform: "darwin",
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
+      modal,
     },
     "useCommands",
   );

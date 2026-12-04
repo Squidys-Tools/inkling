@@ -1,5 +1,9 @@
 import type { Command } from "@inkling/contracts/shortcuts";
 
+/** Open modal dialogs. Toasts are `role="dialog"` too, but with `aria-modal="false"`. */
+export const modal =
+  '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"])';
+
 const handlers = new Map<Command, () => void>();
 
 /**

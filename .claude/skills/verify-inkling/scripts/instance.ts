@@ -496,22 +496,25 @@ const postCapture = async (run: RunState, url: string) => {
   return null;
 };
 
-// Runs a window command through the receiver, the same path the macOS menu takes. The token is never printed.
-const postCommand = async (run: RunState, command: string) => {
+// The receiver's driver API (commands, state, screenshots), the app's own way to be driven.
+// It probes with /v1/state, which is not rate-limited, unlike /v1/health. The token is never printed.
+const driverRequest = async (run: RunState, path: string, init: RequestInit = {}) => {
   const token = readFileSync(join(run.library, "pairing_token"), "utf8").trim();
-  const auth = { Authorization: `Bearer ${token}` };
+  const headers = { Authorization: `Bearer ${token}` };
   for (const port of receiverPorts(run)) {
-    const base = `http://127.0.0.1:${port}`;
-    const health = await fetch(`${base}/v1/health`, { headers: auth }).catch(() => null);
-    if (!health?.ok) continue;
-    const posted = await fetch(`${base}/v1/commands`, {
-      method: "POST",
-      headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ command }),
-    });
-    return { status: posted.status, body: await posted.text() };
+    const base = `http://127.0.0.1:${port}/v1`;
+    const probe = await fetch(`${base}/state`, { headers }).catch(() => null);
+    if (!probe || (probe.status !== 200 && probe.status !== 409)) continue;
+    if (path === "state") return probe;
+    return fetch(`${base}/${path}`, { ...init, headers: { ...headers, ...init.headers } });
   }
   return null;
+};
+
+const liveRun = () => {
+  const run = currentRun();
+  if (!liveOwned().some((p) => p.pid === run.electronPid)) fail("this run's app is not running");
+  return run;
 };
 
 const doctor = () => {
@@ -781,14 +784,37 @@ switch (command) {
   }
   case "command": {
     // Runs a command from packages/contracts/src/shortcuts.ts without keys, focus or SendKeys.
-    const run = currentRun();
     const command = rest[0];
     if (!command) fail("usage: command <name>  e.g. command showShortcuts / command openSettings");
-    if (!liveOwned().some((p) => p.pid === run.electronPid)) fail("this run's app is not running");
-    const posted = await postCommand(run, command);
+    const posted = await driverRequest(liveRun(), "commands", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ command }),
+    });
     if (!posted) fail("no receiver answered for this run");
-    console.log(`${posted.status} ${posted.body}`);
+    console.log(`${posted.status} ${await posted.text()}`);
     process.exit(posted.status === 202 ? 0 : 1);
+    break;
+  }
+  case "state": {
+    // What the window shows, as the app reports it: route, open dialogs, focus, rendered card ids.
+    const answered = await driverRequest(liveRun(), "state");
+    if (!answered) fail("no receiver answered for this run");
+    if (answered.status !== 200) fail(`state: ${answered.status} ${await answered.text()}`);
+    console.log(JSON.stringify(await answered.json(), null, 2));
+    break;
+  }
+  case "snap": {
+    // The window's own pixels from Electron's capturePage: no raising, focus or OS capture.
+    const name = rest[0];
+    if (!name || !/^[\w.-]+$/.test(name)) fail("usage: snap <name> (letters, digits, dot, dash)");
+    const run = liveRun();
+    const answered = await driverRequest(run, "screenshot");
+    if (!answered) fail("no receiver answered for this run");
+    if (answered.status !== 200) fail(`snap: ${answered.status} ${await answered.text()}`);
+    const file = join(run.evidenceDir, name.endsWith(".png") ? name : `${name}.png`);
+    writeFileSync(file, Buffer.from(await answered.arrayBuffer()));
+    console.log(file);
     break;
   }
   case "press": {
@@ -879,7 +905,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
+      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
     );
     process.exit(64);
 }

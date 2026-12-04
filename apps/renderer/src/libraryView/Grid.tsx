@@ -17,7 +17,7 @@ import { relayoutLanes } from "./masonryLanes.ts";
 import { warmCards } from "../library/cards.ts";
 import { platform } from "../desktop.ts";
 import { setAppearance, useAppearance } from "../settings/appearance.ts";
-import { modal } from "../shell/useCommands.ts";
+import { modal } from "../shell/commands.ts";
 import { AddTile } from "./AddTile.tsx";
 import { animateArrival } from "./cardArrival.ts";
 import { accumulateWheel, nextColumns, type ZoomStep, zoomKey } from "./gridZoom.ts";

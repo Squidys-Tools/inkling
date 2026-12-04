@@ -1,4 +1,4 @@
-import type { DesktopBridge, Platform } from "@inkling/contracts/desktop";
+import type { DesktopBridge, Platform, WindowState } from "@inkling/contracts/desktop";
 import { libraryPortMessage } from "@inkling/contracts/desktop";
 import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import { channels } from "./channels.ts";
@@ -18,6 +18,15 @@ ipcRenderer.on(channels.libraryPort, (event) => {
   window.postMessage(libraryPortMessage, window.location.origin, event.ports);
 });
 
+let windowState: (() => WindowState) | null = null;
+ipcRenderer.on(channels.windowStateRequest, (_event, id: string) => {
+  let state: WindowState | null = null;
+  try {
+    state = windowState?.() ?? null;
+  } catch {}
+  ipcRenderer.send(channels.windowStateReply, id, state);
+});
+
 const platform = process.platform as Platform;
 
 const bridge: DesktopBridge = {
@@ -34,6 +43,12 @@ const bridge: DesktopBridge = {
     ready: () => invoke(channels.windowReady),
   },
   onCommand: (listener) => subscribe(channels.command, listener),
+  answerWindowState: (provider) => {
+    windowState = provider;
+    return () => {
+      if (windowState === provider) windowState = null;
+    };
+  },
   onCaptures: (listener) => subscribe(channels.captures, listener),
   onOpenItem: (listener) => subscribe(channels.openItem, listener),
   showContextMenu: (items) => invoke(channels.contextMenu, items),

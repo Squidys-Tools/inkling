@@ -3,13 +3,11 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { desktop, platform } from "../desktop.ts";
-import { runHandledCommand } from "./commands.ts";
+import { modal, runHandledCommand } from "./commands.ts";
+import { readWindowState } from "./readWindowState.ts";
 
 // Mod resolves from the same platform that picked the bindings, not from the user agent.
 const hotkeyPlatform = { darwin: "mac", win32: "windows", linux: "linux" } as const;
-
-export const modal =
-  '[role="dialog"]:not([aria-modal="false"]), [role="alertdialog"]:not([aria-modal="false"])';
 
 function run(router: ReturnType<typeof useRouter>, command: Command) {
   // The welcome shows these shortcuts as demos; running one would leave it with onboarding unfinished.
@@ -69,9 +67,11 @@ export function useCommands() {
     };
     window.addEventListener("mouseup", onMouseUp);
     const stopMenu = desktop?.onCommand((command) => void run(router, command));
+    const stopState = desktop?.answerWindowState(() => readWindowState(router.state.location.href));
     return () => {
       window.removeEventListener("mouseup", onMouseUp);
       stopMenu?.();
+      stopState?.();
     };
   }, [router]);
 }
