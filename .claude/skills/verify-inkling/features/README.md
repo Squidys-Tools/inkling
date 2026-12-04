@@ -4,7 +4,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Baseline preconditions
 
-- Launch with `instance.ts launch` (seeded demo library: Everything shows 99 active items; Spaces `Design references`, `Read later`, `Weekend reading`; 3 seeded archived copies, ids `archive-5`, `archive-10`, `archive-12`). Run `doctor` and require all PASS.
+- Launch with `instance.ts launch` (seeded demo library: Everything shows 99 active items; nine Spaces — six Regular `Design references`/`Read later`/`Weekend reading`/`Japan, spring 2027 🌸`/`Things to read when the internet is down and the kettle is on`/`Gift ideas` and three Smart `Kyoto`/`All my notes`/`Mountains`; the Archive view holds 8 cards — 3 archived copies of active items, ids `archive-5`/`archive-10`/`archive-12`, plus 5 archive-only seeds). Run `doctor` and require all PASS.
 - Every recipe starts from that state and uses `$I` for `bun .claude/skills/verify-inkling/scripts/instance.ts`.
 - Never drive an instance this run did not launch.
 
@@ -27,7 +27,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11) and again on 2026-11-24 on Windows 11, unless its file says otherwise.
+Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, and again on 2026-12-02 on Windows 11, unless its file says otherwise.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
@@ -35,7 +35,7 @@ Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linu
 - [Capture a link](./capture-link.md): a URL in the add tile (uses the network for the URL you type).
 - [Capture by deep link](./capture-deep-link.md): `inkling://capture?url=...` as a launch argument, no GUI.
 - [Capture by the extension receiver](./capture-extension.md): POST to the loopback receiver, no GUI.
-- [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space.
+- [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
 - [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
 - [Archive and restore](./archive-restore.md): item Archive, Archive view, Restore.
 - [Similar items](./item-similar.md): item view > Similar, empty state and populated tiles.
@@ -43,6 +43,7 @@ Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linu
 - [Grid column zoom](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's column count.
 - [Reader](./item-reader.md): card or item view > Read > Typeface > Esc.
 - [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.
+- [Screenshot auto-import](./screenshot-autoimport.md): Settings > Screenshots watched-folder import.
 - [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.
 - [Welcome tour](./welcome.md): first launch on an unfinished library, `launch --empty`.
 - [Windows setup window](./installer.md): `launch --installer`, Install, progress pacing, ready, failed.
@@ -50,7 +51,7 @@ Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linu
 ## Not covered, with the reason
 
 - The OS-level deep link (a browser or the shell opening `inkling://`): only a packaged build registers the scheme, and that build opens the real library. The app's own intake is covered by [capture-deep-link](./capture-deep-link.md).
-- File and Screenshot capture (native pickers) and drag and drop: OS input this driver does not reach. Paste is driven on the Linux instabox box (`ad clipboard-set "<text>"` then `ad press ctrl+v` with the grid focused saves a `note`/`clipboard` item); on Windows it needs `--headed`.
+- File and Screenshot capture pickers and drag and drop: OS input this driver does not reach. Paste is driven on the Linux instabox box (`ad clipboard-set "<text>"` then `ad press ctrl+v` with the grid focused saves a `note`/`clipboard` item); on Windows it needs `--headed`.
 - Card right-click menu: driven on the Linux instabox box (opens `Item actions` with the `Keep in a Space` submenu); on Windows `right-click` needs `--headed` (real cursor and focus). The item view's `Keep in a Space` offers a flat `Add to`/`Remove from <space>` list; the card's own menu wraps the same Space actions in a submenu (adding `Allow in <smart>` entries) among other card actions, plus a top-level `Remove from <current>` when opened inside a Space.
 - The `/` shortcut's own search binding is driven via `$I press slash` (SendKeys fallback; `ad press` has no key name for it on Windows). Ctrl+K reaches the same field through `ad press`.
 - Permanent delete from Archive: not driven. Unmapped is unverified, not passing.

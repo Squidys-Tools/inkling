@@ -123,7 +123,11 @@ test("a repeated file or near-identical image answers the item it repeats, and l
   expect([first.existing, alongside.existing].sort()).toEqual([false, true]);
   expect(alongside.id).toBe(first.id);
   const resized = await sharp(png).resize(160).jpeg({ quality: 80 }).toBuffer();
-  expect(await save("copy.jpg", resized)).toMatchObject({ id: original.id, existing: true });
+  expect(await save("copy.jpg", resized)).toMatchObject({
+    id: original.id,
+    existing: true,
+    restored: false,
+  });
   const other = await save("other.png", await picture("#304050"));
   expect(other.existing).toBe(false);
   const text = new TextEncoder().encode("same words");
@@ -139,6 +143,7 @@ test("a repeated file or near-identical image answers the item it repeats, and l
   expect(await save("again.png", png)).toMatchObject({
     id: original.id,
     existing: true,
+    restored: true,
     archived: false,
   });
   // Deleting forever takes the fingerprint with it.
