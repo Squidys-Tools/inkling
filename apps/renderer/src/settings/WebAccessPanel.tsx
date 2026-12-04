@@ -3,6 +3,7 @@ import GlobalIcon from "@hugeicons/core-free-icons/GlobalIcon";
 import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
 import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
 import type { WebAccess } from "@inkling/contracts";
+import type { RemoteAccess } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,10 +17,10 @@ import {
   EmptyState,
   Panel,
   PanelBody,
-  Section,
   settingsText,
   TextAction,
 } from "./parts.tsx";
+import { remoteAccessKey, RemoteAccessSection } from "./RemoteAccessSection.tsx";
 
 const webAccessKey = ["webAccess"];
 
@@ -54,17 +55,31 @@ function WebAccessControls() {
   const settle = (next: WebAccess) => queryClient.setQueryData(webAccessKey, next);
   const toggle = useMutation({
     mutationFn: async (enabled: boolean) => (await libraryClient()).setWebAccess({ enabled }),
-    onSuccess: (next) => {
+    onSuccess: async (next) => {
       settle(next);
       setNotice(null);
+      // Remote access is served through web access, so turning that off ends it too.
+      const remote = queryClient.getQueryData<RemoteAccess>(remoteAccessKey);
+      if (!next.enabled && remote?.enabled && desktop)
+        queryClient.setQueryData(
+          remoteAccessKey,
+          await desktop.remoteAccess.set({ enabled: false, signalingUrl: remote.signalingUrl }),
+        );
     },
     onError: () => setNotice({ text: "Could not change web access.", failed: true }),
   });
   const reset = useMutation({
     mutationFn: async () => (await libraryClient()).resetWebAccess({}),
-    onSuccess: (next) => {
+    onSuccess: async (next) => {
       settle(next);
       setNotice({ text: "Signed out. Open the new link in each browser again.", failed: false });
+      // Remote access holds the old key until it opens again with the new one.
+      const remote = queryClient.getQueryData<RemoteAccess>(remoteAccessKey);
+      if (remote?.enabled && desktop)
+        queryClient.setQueryData(
+          remoteAccessKey,
+          await desktop.remoteAccess.set({ enabled: true, signalingUrl: remote.signalingUrl }),
+        );
     },
     onError: () => setNotice({ text: "Could not sign the browsers out.", failed: true }),
   });
@@ -159,12 +174,12 @@ function WebAccessControls() {
           </div>
         </section>
       )}
-      <Section label="From another device">
-        <CardRow
-          title="Put it behind something you trust"
-          description="inkling listens only on this computer. To reach it from your phone or another computer, serve it through Tailscale Serve or your own HTTPS proxy."
+      {desktop && (
+        <RemoteAccessSection
+          bridge={desktop}
+          onChanged={() => void queryClient.invalidateQueries({ queryKey: webAccessKey })}
         />
-      </Section>
+      )}
     </>
   );
 }

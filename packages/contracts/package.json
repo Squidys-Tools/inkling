@@ -8,6 +8,7 @@
     "./capture": "./src/capture.ts",
     "./desktop": "./src/desktop.ts",
     "./jobs": "./src/jobs.ts",
-    "./shortcuts": "./src/shortcuts.ts"
+    "./shortcuts": "./src/shortcuts.ts",
+    "./signal": "./src/signal.ts"
   }
 }

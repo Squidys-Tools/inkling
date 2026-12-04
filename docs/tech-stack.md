@@ -94,6 +94,12 @@ Web access (`packages/library/src/web-host.ts`) binds only to `127.0.0.1`. The p
 
 A self-hosted library (`packages/library/src/serve.ts`) runs the same library server under Bun with no Electron: it forks the worker (`packages/jobs/src/serve-worker.ts`) as a child process and speaks the worker RPC over the child's IPC channel (`ipcPort`, advanced serialization so bytes stay bytes), under the same restart policy as the desktop's utility processes (`supervise`). It has no shell thumbnailer, so video posters come from the local decoder alone.
 
+Reach from anywhere lets the hosted app (app.getinkling.dev, built with `vite --mode hosted`) open a library over WebRTC, with nothing of the library on our servers:
+- **The desktop peer.** Main opens a hidden, sandboxed window on web access's own `peer.html`. This keeps Chromium's WebRTC stack out of Node. The page bridges each trusted connection's `rpc` data channel to the local `/rpc` socket, and each `asset` data channel to `/library-assets/`, using the web access pairing cookie.
+- **Signaling.** `packages/signal` is a Cloudflare Worker with one Durable Object per room. It only relays offers, answers and candidates, and it hands browsers STUN, or Cloudflare TURN when a TURN key is set. The room id is a hash of the pairing key. The key itself travels only in the link's `#` fragment, which no server sees.
+- **Trust.** A browser must come from an allowed origin with a Clerk session. Each side then proves the pairing key with an HMAC over both DTLS fingerprints (`apps/renderer/src/remote/keys.ts`) before any RPC flows, so neither signaling nor TURN can join or read a connection.
+- **The hosted page.** Its service worker answers `/library-assets/` by asking the page, which fetches each asset over its own data channel. This lets `<img>` and range requests work unchanged.
+
 Treat all fetched HTML as untrusted. Sanitize article HTML before rendering, allowlist iframe providers, and strip scripts, event handlers, unsafe URLs and untrusted `srcdoc`. Keep remote content isolated from Electron's privileged main process, and do not expose arbitrary filesystem or shell commands through the preload bridge.
 
 ## Update checks

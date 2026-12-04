@@ -1,10 +1,12 @@
 import { desktop } from "../desktop.ts";
+import { hosted } from "../remote/hosted.ts";
 import { servedByHost } from "./webHost.ts";
 
+// The hosted app's service worker answers this path from the user's computer.
 const libraryAssets =
   desktop !== undefined
     ? "app://local/library-assets/"
-    : servedByHost
+    : servedByHost || hosted
       ? "/library-assets/"
       : undefined;
 

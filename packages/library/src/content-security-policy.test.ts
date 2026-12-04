@@ -2,15 +2,17 @@ import { expect, test } from "bun:test";
 import { embedCandidate } from "@inkling/ingestion/embeds";
 import { xPostFrameUrl } from "@inkling/ingestion/frame-origins";
 import { videoLinkFromSourceUrl } from "@inkling/ingestion/video-links";
-import { contentSecurityPolicy } from "./content-security-policy.ts";
+import { contentSecurityPolicy, hostedContentSecurityPolicy } from "./content-security-policy.ts";
 
-function directive(name: string) {
-  const entry = contentSecurityPolicy.split("; ").find((part) => part.startsWith(`${name} `));
+function directive(name: string, policy = contentSecurityPolicy) {
+  const entry = policy.split("; ").find((part) => part.startsWith(`${name} `));
   return entry?.split(" ").slice(1) ?? [];
 }
 
 test("the app document runs only its own script and frames every embed it builds", () => {
   expect(directive("script-src")).toEqual(["'self'"]);
+  // regression: `https:` does not match `wss:`, which remote access signals over.
+  expect(directive("connect-src")).toContain("wss:");
   const frameUrls = [
     ...[
       "https://www.youtube.com/watch?v=abc12345678",
@@ -28,4 +30,20 @@ test("the app document runs only its own script and frames every embed it builds
     if (!url) throw new Error("An embed URL was refused.");
     expect(directive("frame-src")).toContain(new URL(url).origin);
   }
+});
+
+test("the hosted app also loads Clerk's sign-in, bot and fraud checks, and nothing else", () => {
+  const hosted = hostedContentSecurityPolicy("clerk.example.org");
+  expect(directive("script-src", hosted)).toEqual([
+    "'self'",
+    "https://clerk.example.org",
+    "https://challenges.cloudflare.com",
+    "https://*.protect.clerk.com",
+  ]);
+  expect(directive("frame-src", hosted)).toEqual([
+    ...directive("frame-src"),
+    "https://challenges.cloudflare.com",
+    "https://*.protect.clerk.com",
+  ]);
+  expect(directive("connect-src", hosted)).toEqual(["'self'", "https:", "wss:"]);
 });

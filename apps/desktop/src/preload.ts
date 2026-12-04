@@ -57,6 +57,11 @@ const bridge: DesktopBridge = {
     setEnabled: (enabled) => invoke(channels.screenshotSetEnabled, enabled),
     chooseDirectory: () => invoke(channels.screenshotChooseDirectory),
   },
+  remoteAccess: {
+    state: () => invoke(channels.remoteState),
+    set: (change) => invoke(channels.remoteSet, change),
+    onState: (listener) => subscribe(channels.remoteChanged, listener),
+  },
   capture: {
     receiver: () => invoke(channels.captureReceiver),
     regeneratePairingToken: () => invoke(channels.captureRegenerateToken),

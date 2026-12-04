@@ -11,12 +11,14 @@ import {
   session,
   shell,
 } from "electron";
+import { join } from "node:path";
 import { channels } from "./channels.ts";
 import { createDisplayCaptureHandler } from "./display-capture.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
 import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
 import { assetsDirectoryOf } from "./protocol.ts";
+import { createRemoteAccess } from "./remote-access.ts";
 import { appUpdates } from "./updates/app-updates.ts";
 
 // The page is untrusted, so every argument it sends is checked before use.
@@ -102,9 +104,26 @@ export function registerNativeHandlers({
   const updates = appUpdates({
     libraryDirectory,
     onChange: (state) => {
+      remote.channelChanged(state.channel);
       for (const window of BrowserWindow.getAllWindows())
         window.webContents.send(channels.updateChanged, state);
     },
+  });
+  const remote = createRemoteAccess({
+    preferencesPath: join(libraryDirectory, "remote-access.json"),
+    library,
+    updateChannel: async () => (await updates.state()).channel,
+    onChange: (state) => {
+      const window = mainWindow();
+      if (window && !window.isDestroyed()) window.webContents.send(channels.remoteChanged, state);
+    },
+  });
+  ipcMain.handle(channels.remoteState, () => remote.state());
+  ipcMain.handle(channels.remoteSet, (_event, change: unknown) => {
+    const { enabled, signalingUrl } = (change ?? {}) as Record<string, unknown>;
+    if (typeof enabled !== "boolean" || (signalingUrl !== null && typeof signalingUrl !== "string"))
+      throw new Error("Invalid request.");
+    return remote.set({ enabled, signalingUrl: signalingUrl === null ? null : text(signalingUrl) });
   });
   ipcMain.handle(channels.updateState, () => updates.state());
   ipcMain.handle(channels.updateCheck, () => updates.check());
@@ -149,6 +168,7 @@ export function registerNativeHandlers({
   return {
     stop: async () => {
       sharingClosed = true;
+      await remote.stop();
       await (await transfers)?.close();
     },
   };

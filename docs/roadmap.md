@@ -81,5 +81,5 @@ Production readiness and first release.
 - [x] Keyboard-first operation across all surfaces
 - [ ] Accessibility audit (contrast, focus indicators, screen readers)
 - [x] Windows installer and update mechanism
-- [ ] Web version portability (frontend + domain boundaries)
+- [x] Web version portability (frontend + domain boundaries)
 - [ ] Performance and refactoring pass, then establish the frontend bundle-size baseline and add a bundle-size PR comment check (deferred until the bundle is feature-complete; `pdfjs-dist` / `tesseract.js` chunking is the main risk)

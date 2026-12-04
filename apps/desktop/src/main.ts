@@ -81,6 +81,8 @@ function createWindow() {
   });
   window.on("closed", () => {
     if (mainWindow === window) mainWindow = undefined;
+    // Remote access keeps a hidden window, so "window-all-closed" never fires while it is on.
+    if (platform !== "darwin") app.quit();
   });
   void window.loadURL(appUrl);
   mainWindow = window;
