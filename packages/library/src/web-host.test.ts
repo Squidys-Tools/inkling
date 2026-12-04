@@ -114,6 +114,49 @@ test("the saved port and token survive a restart, and a host that is off serves 
   ).toBe("refused");
 });
 
+test("a self-hosted host is on at the port it is given, or fails rather than move", async () => {
+  const { host, options, origin } = await startHost();
+  const taken = Number(new URL(origin).port);
+  const directory = await mkdtemp(join(tmpdir(), "inkling-web-host-"));
+  cleanups.push(() => rm(directory, { recursive: true, force: true }));
+  const settingsPath = join(directory, "web-access.json");
+
+  const busy = await createWebHost({
+    ...options,
+    settingsPath,
+    listen: { hostname: "127.0.0.1", port: taken },
+  });
+  cleanups.push(busy.close);
+  const refused = await busy.status();
+  expect(refused.url).toBeNull();
+  expect(refused.error).toContain(String(taken));
+
+  // A port that binds as given still saves the token, so a restart keeps browsers signed in.
+  const fixed = {
+    ...options,
+    settingsPath: join(directory, "fixed.json"),
+    listen: { hostname: "127.0.0.1", port: taken },
+  };
+  await host.close();
+  const first = await createWebHost(fixed);
+  const link = (await first.status()).url;
+  await first.close();
+  const again = await createWebHost(fixed);
+  cleanups.push(again.close);
+  expect(link).toContain(`:${taken}/`);
+  expect((await again.status()).url).toBe(link);
+
+  const proxied = await createWebHost({
+    ...options,
+    settingsPath,
+    listen: { hostname: "0.0.0.0", publicUrl: "https://desk.tail1.ts.net/ignored" },
+  });
+  cleanups.push(proxied.close);
+  const access = await proxied.status();
+  expect(access.enabled).toBe(true);
+  expect(access.url).toStartWith("https://desk.tail1.ts.net/#pair=");
+});
+
 test("the Origin check accepts the host a proxy forwarded and nothing else", () => {
   expect(sameOrigin({ origin: "http://127.0.0.1:5000", host: "127.0.0.1:5000" })).toBe(true);
   expect(

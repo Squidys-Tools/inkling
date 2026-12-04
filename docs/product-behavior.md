@@ -113,3 +113,5 @@ The first releases should not include social feeds, likes, public profiles, coll
 Settings → Web access lets a browser open the library while inkling runs on the computer that keeps it. It is off until the user turns it on, and it listens only on that computer (`127.0.0.1`). Turning it on gives a pairing link; opening the link signs that browser in, and Sign out browsers replaces the link and signs every browser out. Reaching it from another device goes through something the user runs, such as Tailscale Serve or an HTTPS reverse proxy.
 
 A browser can do what the app does with the library, except what needs the computer itself: exporting or importing a library, screenshot import, and changing web access. Search, reading text in images and embeddings still run on the computer.
+
+A library can also run on its own, with no desktop app, for someone who wants it on a server they keep: `bun run serve -- --library-directory <dir>` (see `docs/operations/self-hosting.md`). Web access is always on there, and the pairing link prints in the terminal.

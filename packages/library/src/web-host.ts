@@ -14,9 +14,9 @@ import { appContentTypes } from "./app-content-types.ts";
 import { serveAssetFile } from "./asset-response.ts";
 import { contentSecurityPolicy } from "./content-security-policy.ts";
 
-// Loopback only: reaching it from elsewhere goes through something the user runs
-// (Tailscale Serve, a TLS reverse proxy), which also brings the TLS.
-const hostname = "127.0.0.1";
+// Loopback by default: reaching it from elsewhere goes through something the user
+// runs (Tailscale Serve, a TLS reverse proxy), which also brings the TLS.
+const loopback = "127.0.0.1";
 const cookieName = "inkling_web";
 const assetPrefix = "/library-assets/";
 // A 50 MB file (the capture limit) grows by a third as base64 inside a JSON frame.
@@ -25,6 +25,12 @@ const maxPairBodyBytes = 1024;
 const pairAttemptsPerMinute = 10;
 
 type Settings = { enabled: boolean; port: number; token: string };
+
+/**
+ * A self-hosted library is always on, at the address its operator gives. A port
+ * given here is the one it takes or it fails, unlike the desktop's remembered one.
+ */
+export type WebHostListen = { hostname: string; port?: number; publicUrl?: string };
 
 const newToken = () => randomBytes(32).toString("base64url");
 
@@ -125,12 +131,20 @@ export async function createWebHost({
   settingsPath,
   rendererDirectory,
   assetsDirectory,
+  listen,
 }: {
   settingsPath: string;
   rendererDirectory: string;
   assetsDirectory: string;
+  listen?: WebHostListen;
 }) {
   let settings = await loadSettings(settingsPath);
+  const hostname = listen?.hostname ?? loopback;
+  if (listen) {
+    // Saved now: a port that binds as given is never saved by `start`, and the token must survive a restart.
+    settings = { ...settings, enabled: true, port: listen.port ?? settings.port };
+    await saveSettings(settingsPath, settings);
+  }
   let server: Server | undefined;
   let listening: Promise<void> | undefined;
   let error: string | null = null;
@@ -236,7 +250,8 @@ export async function createWebHost({
     try {
       server = await listenOn(settings.port).catch((cause: NodeJS.ErrnoException) => {
         // The saved port is taken: take any free one, and the link changes with it.
-        if (cause.code === "EADDRINUSE" && settings.port !== 0) return listenOn(0);
+        if (cause.code === "EADDRINUSE" && settings.port !== 0 && listen?.port === undefined)
+          return listenOn(0);
         throw cause;
       });
       const address = server.address();
@@ -258,12 +273,20 @@ export async function createWebHost({
     if (closing) await new Promise<void>((resolve) => closing.close(() => resolve()));
   }
 
+  const origin = () => {
+    if (listen?.publicUrl) return new URL(listen.publicUrl).origin;
+    // A host bound to every interface is still reachable on loopback.
+    const shown =
+      hostname === "0.0.0.0" || hostname === "::"
+        ? loopback
+        : hostname.includes(":")
+          ? `[${hostname}]`
+          : hostname;
+    return `http://${shown}:${settings.port}`;
+  };
   const status = (): WebAccess => ({
     enabled: settings.enabled,
-    url:
-      settings.enabled && server
-        ? `http://${hostname}:${settings.port}/#pair=${settings.token}`
-        : null,
+    url: settings.enabled && server ? `${origin()}/#pair=${settings.token}` : null,
     error: settings.enabled ? error : null,
   });
 
@@ -279,7 +302,7 @@ export async function createWebHost({
 
   /** The RPC server's view of the host: every paired WebSocket becomes one client. */
   const socketServer: SocketServer["Service"] = {
-    address: inetAddressFromIpStringUnsafe(hostname, 0),
+    address: inetAddressFromIpStringUnsafe(loopback, 0),
     run: <R, E, _>(handler: (socket: Socket.Socket) => Effect.Effect<_, E, R>) =>
       Effect.gen(function* () {
         const runFork = Effect.runForkWith(yield* Effect.context<R>());
@@ -325,6 +348,7 @@ export async function createWebHost({
         closeSockets();
       }),
     close: async () => {
+      await listening;
       await queue;
       await stop();
       upgrades.close();
