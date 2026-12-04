@@ -88,10 +88,15 @@ export async function makeLibraryServer({
       // Announce every write, so each window refetches that one card.
       const written = <A extends { id: string }, E, R>(effect: Effect.Effect<A, E, R>) =>
         answer(effect).pipe(Effect.tap((item) => itemChanged(item.id)));
-      const captured = <E, R>(effect: Effect.Effect<CapturedItem, E, R>) =>
-        answer(effect).pipe(
-          Effect.tap((item) => (item.existing ? Effect.void : itemChanged(item.id))),
-        );
+      // A repeat that restored an archived item changes the counts, like setArchived.
+      const announceCapture = (item: { id: string; existing: boolean; restored: boolean }) =>
+        item.restored
+          ? Effect.andThen(itemChanged(item.id), publish({ _tag: "SpacesChanged" }))
+          : item.existing
+            ? Effect.void
+            : itemChanged(item.id);
+      const captured = <E, R>(effect: Effect.Effect<CapturedItem & { restored: boolean }, E, R>) =>
+        answer(effect).pipe(Effect.tap(announceCapture));
 
       return {
         status: () =>
@@ -188,8 +193,8 @@ export async function makeLibraryServer({
         saveFile: (input) => captured(library.saveFile(input)),
         saveScreenshot: (input) =>
           answer(library.saveScreenshotItem(input)).pipe(
-            Effect.tap((id) => (id ? itemChanged(id) : Effect.void)),
-            Effect.map((id) => id !== null),
+            Effect.tap(announceCapture),
+            Effect.map((saved) => !saved.existing),
           ),
         updateItem: (input) => written(Effect.map(library.updateItem(input), cardItem)),
         // Archiving or deleting an item changes the counts of the Spaces it is in.
