@@ -47,6 +47,9 @@ export const shortcuts: Record<Command, Shortcut> = {
   },
 };
 
+export const isCommand = (value: unknown): value is Command =>
+  typeof value === "string" && Object.hasOwn(shortcuts, value);
+
 export const bindingsFor = (command: Command, platform: Platform) =>
   platform === "darwin" ? shortcuts[command].mac : shortcuts[command].other;
 

@@ -33,8 +33,9 @@ export function outsideCaptures({
   const pendingFailures: FailedCapture[] = [];
   let pendingOpen: string | null = null;
   // A capture the library already had opens that item instead, now or in the next ready window.
+  const liveWindows = () => [...readyWindows].filter((contents) => !contents.isDestroyed());
   const openExisting = (itemId: string) => {
-    const live = [...readyWindows].filter((contents) => !contents.isDestroyed());
+    const live = liveWindows();
     if (live.length === 0) pendingOpen = itemId;
     for (const contents of live) contents.send(channels.openItem, itemId);
   };
@@ -44,7 +45,7 @@ export function outsideCaptures({
     library,
     downloadImage: download,
     onFailure: (failure) => {
-      const live = [...readyWindows].filter((contents) => !contents.isDestroyed());
+      const live = liveWindows();
       if (live.length === 0) pendingFailures.push(failure);
       for (const contents of live) contents.send(channels.captures, [failure]);
     },
@@ -143,6 +144,11 @@ export function outsideCaptures({
             const saved = await saveCapture(capture, await library(), download);
             if (saved.existing) openExisting(saved.id);
             return saved;
+          },
+          runCommand: (command) => {
+            const live = liveWindows();
+            for (const contents of live) contents.send(channels.command, command);
+            return live.length > 0;
           },
           approvePairing,
         });

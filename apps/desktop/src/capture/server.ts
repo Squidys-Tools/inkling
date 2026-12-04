@@ -2,6 +2,7 @@ import type { CaptureReceiver } from "@inkling/contracts/desktop";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
+import { type Command, isCommand } from "@inkling/contracts/shortcuts";
 import {
   bearerToken,
   corsHeaders,
@@ -23,6 +24,7 @@ const SAVE_TIMEOUT = 45_000;
 const HEALTH_PATH = "/v1/health";
 const CAPTURES_PATH = "/v1/captures";
 const PAIR_PATH = "/v1/pair";
+const COMMANDS_PATH = "/v1/commands";
 
 function send(
   response: ServerResponse,
@@ -74,6 +76,8 @@ async function readBody(request: IncomingMessage) {
 }
 
 type SaveCapture = (capture: DeepLinkCapture) => Promise<{ id: string }>;
+/** Hands a command to the window; false when no window is ready to take it. */
+type RunCommand = (command: Command) => boolean;
 
 async function handleRequest(
   request: IncomingMessage,
@@ -82,11 +86,13 @@ async function handleRequest(
     token,
     allowRequest,
     save,
+    runCommand,
     pairing,
   }: {
     token: string;
     allowRequest: () => boolean;
     save: SaveCapture;
+    runCommand: RunCommand;
     pairing: ReturnType<typeof createPairRequests>;
   },
 ) {
@@ -146,8 +152,14 @@ async function handleRequest(
     send(response, 200, cors, { status: "ok" });
     return;
   }
-  if (request.method !== "POST" || path !== CAPTURES_PATH) {
+  if (request.method !== "POST" || (path !== CAPTURES_PATH && path !== COMMANDS_PATH)) {
     send(response, 404, cors, { error: "not-found" });
+    return;
+  }
+  // The extension's token lets it save, not drive the window: commands come only from
+  // local programs, which send no Origin.
+  if (path === COMMANDS_PATH && origin !== undefined) {
+    send(response, 403, cors, { error: "origin-not-allowed" });
     return;
   }
   const contentType = request.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
@@ -164,6 +176,14 @@ async function handleRequest(
     send(response, tooLarge ? 413 : 400, cors, {
       error: tooLarge ? "body-too-large" : "bad-request",
     });
+    return;
+  }
+  if (path === COMMANDS_PATH) {
+    const command = parseCommand(body);
+    if (!command) send(response, 422, cors, { error: "unknown-command" });
+    // Accepted, not done: the window still declines commands on the welcome screen or under a dialog.
+    else if (runCommand(command)) send(response, 202, cors, { command });
+    else send(response, 409, cors, { error: "no-window" });
     return;
   }
   let capture: DeepLinkCapture;
@@ -188,19 +208,33 @@ async function handleRequest(
   }
 }
 
+function parseCommand(body: Buffer) {
+  try {
+    const value: unknown = JSON.parse(body.toString("utf8"));
+    const command =
+      typeof value === "object" && value !== null && "command" in value ? value.command : null;
+    return isCommand(command) ? command : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The loopback receiver the browser extension posts captures to. It answers
  * only extension origins holding the pairing token, and saves through `save`.
+ * Local programs holding the token can also run the window's commands through `runCommand`.
  * `approvePairing` asks the user whether an extension may be handed that token.
  */
 export async function startCaptureServer({
   libraryDirectory,
   save,
+  runCommand,
   approvePairing,
   ports = captureReceiverPorts,
 }: {
   libraryDirectory: string;
   save: SaveCapture;
+  runCommand: RunCommand;
   approvePairing: (signal: AbortSignal) => Promise<boolean>;
   ports?: readonly number[];
 }) {
@@ -218,6 +252,7 @@ export async function startCaptureServer({
       token: pairing.current(),
       allowRequest,
       save,
+      runCommand,
       pairing: pairRequests,
     });
   });
