@@ -16,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { Database } from "bun:sqlite";
-import { dirname, join } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   cleanDev,
   devDir,
@@ -71,6 +71,35 @@ const agentDesktop = (run: RunState, args: string[], options: { stdio?: StdioOpt
     env: { ...process.env, AGENT_DESKTOP_HOME: run.agentHome },
     ...options,
   });
+
+// agent-desktop refuses private state an inherited extra principal can write; a worktree
+// can carry such an ACL. Give `.dev` only this user, SYSTEM and Administrators before use.
+const secureDevWindows = () => {
+  if (process.platform !== "win32") return;
+  const script = `
+$ErrorActionPreference = "Stop"
+$p = $env:INKLING_SECURE_DIR
+$acl = New-Object System.Security.AccessControl.DirectorySecurity
+$acl.SetAccessRuleProtection($true, $false)
+$inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
+foreach ($account in @([Security.Principal.WindowsIdentity]::GetCurrent().Name, 'NT AUTHORITY\\SYSTEM', 'BUILTIN\\Administrators')) {
+  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($account, 'FullControl', $inherit, [System.Security.AccessControl.PropagationFlags]::None, 'Allow')
+  [void]$acl.AddAccessRule($rule)
+}
+(Get-Item -LiteralPath $p).SetAccessControl($acl)
+`;
+  const secured = spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-EncodedCommand",
+      Buffer.from(script, "utf16le").toString("base64"),
+    ],
+    { encoding: "utf8", env: { ...process.env, INKLING_SECURE_DIR: devDir } },
+  );
+  if (secured.status !== 0) throw new Error(`could not secure .dev: ${secured.stderr}`);
+};
 
 // The app's window id comes from list-windows, because several windows can identify as electron.exe.
 const ourWindows = (run: RunState): Window[] => {
@@ -214,7 +243,7 @@ const deployWebView2Loader = (exe: string) => {
         .filter((dll) => existsSync(dll))
     : [];
   if (hits.length === 0)
-    throw new Error(`no WebView2Loader.dll under ${buildDir}; run \`bun run dist\` first`);
+    throw new Error(`no WebView2Loader.dll under ${buildDir}; run \`bun run dist win\` first`);
   copyFileSync(hits[0], join(dirname(exe), "WebView2Loader.dll"));
 };
 
@@ -226,6 +255,8 @@ const launchInstaller = async (flags: string[]) => {
   const cleared = await cleanDev();
   if (cleared.removed) console.log(`launch: cleared stale ${devDir}`);
 
+  mkdirSync(devDir, { recursive: true });
+  secureDevWindows();
   const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
   const base = join(devDir, "verify-inkling", runId);
   const installDir = join(base, "install");
@@ -338,6 +369,7 @@ const progressReport = () => {
 
 const launch = async (flags: string[]) => {
   if (flags.includes("--installer")) return launchInstaller(flags);
+  const withScreenshots = flags.includes("--screenshots");
   const linkAt = flags.indexOf("--link");
   const link = linkAt < 0 ? undefined : flags[linkAt + 1];
   if (linkAt >= 0 && !SAFE_LINK.test(link ?? ""))
@@ -350,6 +382,8 @@ const launch = async (flags: string[]) => {
   const cleared = await cleanDev();
   if (cleared.removed) console.log(`launch: cleared stale ${devDir}`);
 
+  mkdirSync(devDir, { recursive: true });
+  secureDevWindows();
   const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
   const base = join(devDir, "verify-inkling", runId);
   const library = join(base, "library");
@@ -373,6 +407,14 @@ const launch = async (flags: string[]) => {
     if (seeded) {
       await seedLibrary(library);
       console.log(`launch: seeded demo library into ${library}`);
+    }
+    if (withScreenshots) {
+      run.screenshotDir = join(base, "screenshots");
+      mkdirSync(run.screenshotDir, { recursive: true });
+      writeFileSync(
+        join(library, "screenshot-import.json"),
+        JSON.stringify({ enabled: true, directory: run.screenshotDir, seen: {} }) + "\n",
+      );
     }
     if (!flags.includes("--skip-build")) {
       console.log("launch: bun run build:app (log: build.log)");
@@ -678,6 +720,35 @@ switch (command) {
     db.close();
     break;
   }
+  case "screenshot-folder": {
+    const run = currentRun();
+    if (!run.screenshotDir) fail("this run was not launched with --screenshots");
+    console.log(run.screenshotDir);
+    break;
+  }
+  case "drop-screenshot": {
+    // Copies a file into the watched folder, or writes the probe PNG with `probe` as the source.
+    const run = currentRun();
+    if (!run.screenshotDir) fail("this run was not launched with --screenshots");
+    const [source, givenName] = rest;
+    if (!source) fail("usage: drop-screenshot <source-path|probe> [file name]");
+    const name =
+      givenName ?? (source === "probe" ? "Screenshot 2026-12-03 094500.png" : basename(source));
+    if (name.includes("/") || name.includes("\\") || !/\.(png|jpe?g|webp)$/iu.test(name))
+      fail("drop-screenshot needs a plain .png/.jpg/.jpeg/.webp file name");
+    const target = join(run.screenshotDir, name);
+    if (source === "probe") {
+      writeFileSync(
+        target,
+        Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+          "base64",
+        ),
+      );
+    } else copyFileSync(resolve(source), target);
+    console.log(target);
+    break;
+  }
   case "capture": {
     // Feeds a URL to the app through its extension receiver, not the GUI.
     const run = currentRun();
@@ -778,7 +849,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | press <combo> | shot <name> | db <sql> | capture <url> | cleanup",
+      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
     );
     process.exit(64);
 }

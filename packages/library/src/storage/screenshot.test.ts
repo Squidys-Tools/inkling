@@ -36,16 +36,32 @@ test("screenshot content identity is committed with the random-ID item and survi
 
 test("screenshot storage returns the exact changed ID internally and indexes content lookup", async () => {
   const { library } = await temporaryLibrary();
-  const id = await library.saveScreenshotItem(input);
-  expect(typeof id).toBe("string");
-  if (id === null) throw new Error("Expected a newly saved screenshot ID");
+  const { id, existing } = await library.saveScreenshotItem(input);
+  expect(existing).toBe(false);
   expect((await library.listActiveItems()).map((item) => item.id)).toEqual([id]);
-  expect(await library.saveScreenshotItem(input)).toBeNull();
+  expect(await library.saveScreenshotItem(input)).toEqual({ id, existing: true, restored: false });
   const plan = library.db
     .prepare(`EXPLAIN QUERY PLAN SELECT id FROM items
     WHERE id = ? OR CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END = ? LIMIT 1`)
     .all("screenshot-hash", "hash");
   expect(plan.map((row) => row.detail).join(" ")).toContain("idx_items_screenshot_hash");
+});
+
+test("a screenshot matching an archived drop restores it and reports the restore", async () => {
+  const { library } = await temporaryLibrary();
+  const dropped = await library.saveFile({ ...input, kind: "image" });
+  await library.archiveItem(dropped.id, true);
+  expect(await library.saveScreenshotItem(input)).toEqual({
+    id: dropped.id,
+    existing: true,
+    restored: true,
+  });
+  expect((await library.listActiveItems()).map((item) => item.id)).toEqual([dropped.id]);
+  expect(await library.saveScreenshotItem(input)).toEqual({
+    id: dropped.id,
+    existing: true,
+    restored: false,
+  });
 });
 
 test("a rejected screenshot is neither checkpointed nor stored", async () => {
