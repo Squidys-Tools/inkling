@@ -13,6 +13,12 @@ The `Settings` button or `Ctrl+,` opens a settings sheet over the current page (
 
 - Choose **Settings** in the sidebar or press **Ctrl+,**. Pick a section on the left; close with **Close settings** or Escape.
 
+## Driving it through the app
+
+- **Open.** `$I command openSettings` → `$I state` shows route `/?settings=general`, `dialogs: ["Settings"]`, focus `button "General"`. `$I snap <name>` for evidence.
+- **Close.** `$I command back` → route `/`, no dialogs: the sheet is one history entry, and back runs under it (see Gotchas).
+- Switching sections, `Show again` and the panel controls have no command yet: drive them with agent-desktop below and check the route with `$I state` (`?settings=<section>`).
+
 ## Driving it with agent-desktop
 
 Preconditions: any launched run.

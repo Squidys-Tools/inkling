@@ -1,4 +1,4 @@
-import type { CaptureReceiver } from "@inkling/contracts/desktop";
+import type { CaptureReceiver, WindowState } from "@inkling/contracts/desktop";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
@@ -25,6 +25,9 @@ const HEALTH_PATH = "/v1/health";
 const CAPTURES_PATH = "/v1/captures";
 const PAIR_PATH = "/v1/pair";
 const COMMANDS_PATH = "/v1/commands";
+const STATE_PATH = "/v1/state";
+const SCREENSHOT_PATH = "/v1/screenshot";
+const DRIVER_PATHS = new Set([COMMANDS_PATH, STATE_PATH, SCREENSHOT_PATH]);
 
 function send(
   response: ServerResponse,
@@ -76,8 +79,12 @@ async function readBody(request: IncomingMessage) {
 }
 
 type SaveCapture = (capture: DeepLinkCapture) => Promise<{ id: string }>;
-/** Hands a command to the window; false when no window is ready to take it. */
-type RunCommand = (command: Command) => boolean;
+/** Drives the window for local programs. Each answers false or null when no window is ready. */
+export type WindowDriver = {
+  run: (command: Command) => boolean;
+  state: () => Promise<WindowState | null>;
+  screenshot: () => Promise<Buffer | null>;
+};
 
 async function handleRequest(
   request: IncomingMessage,
@@ -86,13 +93,13 @@ async function handleRequest(
     token,
     allowRequest,
     save,
-    runCommand,
+    driver,
     pairing,
   }: {
     token: string;
     allowRequest: () => boolean;
     save: SaveCapture;
-    runCommand: RunCommand;
+    driver: WindowDriver;
     pairing: ReturnType<typeof createPairRequests>;
   },
 ) {
@@ -144,6 +151,13 @@ async function handleRequest(
     send(response, 401, cors, { error: "unauthorized" });
     return;
   }
+  if (DRIVER_PATHS.has(path)) {
+    // The extension's token lets it save, not drive the window: only local programs, which
+    // send no Origin, drive it. Not rate-limited: a driver asks after every step.
+    if (origin !== undefined) send(response, 403, cors, { error: "origin-not-allowed" });
+    else await drive(request, response, path, driver);
+    return;
+  }
   if (!allowRequest()) {
     send(response, 429, { ...cors, "Retry-After": "60" }, { error: "rate-limited" });
     return;
@@ -152,40 +166,12 @@ async function handleRequest(
     send(response, 200, cors, { status: "ok" });
     return;
   }
-  if (request.method !== "POST" || (path !== CAPTURES_PATH && path !== COMMANDS_PATH)) {
+  if (request.method !== "POST" || path !== CAPTURES_PATH) {
     send(response, 404, cors, { error: "not-found" });
     return;
   }
-  // The extension's token lets it save, not drive the window: commands come only from
-  // local programs, which send no Origin.
-  if (path === COMMANDS_PATH && origin !== undefined) {
-    send(response, 403, cors, { error: "origin-not-allowed" });
-    return;
-  }
-  const contentType = request.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
-  if (contentType !== "application/json") {
-    send(response, 415, cors, { error: "json-only" });
-    return;
-  }
-  let body: Buffer;
-  try {
-    body = await readBody(request);
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "bad-request";
-    const tooLarge = reason === "body-too-large";
-    send(response, tooLarge ? 413 : 400, cors, {
-      error: tooLarge ? "body-too-large" : "bad-request",
-    });
-    return;
-  }
-  if (path === COMMANDS_PATH) {
-    const command = parseCommand(body);
-    if (!command) send(response, 422, cors, { error: "unknown-command" });
-    // Accepted, not done: the window still declines commands on the welcome screen or under a dialog.
-    else if (runCommand(command)) send(response, 202, cors, { command });
-    else send(response, 409, cors, { error: "no-window" });
-    return;
-  }
+  const body = await readJson(request, response, cors);
+  if (!body) return;
   let capture: DeepLinkCapture;
   try {
     capture = validateCapturePayload(body);
@@ -208,6 +194,61 @@ async function handleRequest(
   }
 }
 
+async function readJson(
+  request: IncomingMessage,
+  response: ServerResponse,
+  headers: Record<string, string>,
+) {
+  const contentType = request.headers["content-type"]?.split(";", 1)[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    send(response, 415, headers, { error: "json-only" });
+    return null;
+  }
+  try {
+    return await readBody(request);
+  } catch (error) {
+    const tooLarge = error instanceof Error && error.message === "body-too-large";
+    send(response, tooLarge ? 413 : 400, headers, {
+      error: tooLarge ? "body-too-large" : "bad-request",
+    });
+    return null;
+  }
+}
+
+async function drive(
+  request: IncomingMessage,
+  response: ServerResponse,
+  path: string,
+  driver: WindowDriver,
+) {
+  const noWindow = () => send(response, 409, {}, { error: "no-window" });
+  if (request.method === "POST" && path === COMMANDS_PATH) {
+    const body = await readJson(request, response, {});
+    if (!body) return;
+    const command = parseCommand(body);
+    if (!command) send(response, 422, {}, { error: "unknown-command" });
+    // Accepted, not done: the window still declines commands on the welcome screen or under a dialog.
+    else if (driver.run(command)) send(response, 202, {}, { command });
+    else noWindow();
+  } else if (request.method === "GET" && path === STATE_PATH) {
+    const state = await driver.state().catch(() => null);
+    if (state) send(response, 200, {}, state);
+    else noWindow();
+  } else if (request.method === "GET" && path === SCREENSHOT_PATH) {
+    // A window closing or crashing mid-capture rejects; that is no window to show.
+    const png = await driver.screenshot().catch(() => null);
+    if (!png) return noWindow();
+    response.writeHead(200, {
+      "Content-Type": "image/png",
+      "Content-Length": png.length,
+      Connection: "close",
+    });
+    response.end(png);
+  } else {
+    send(response, 404, {}, { error: "not-found" });
+  }
+}
+
 function parseCommand(body: Buffer) {
   try {
     const value: unknown = JSON.parse(body.toString("utf8"));
@@ -222,19 +263,19 @@ function parseCommand(body: Buffer) {
 /**
  * The loopback receiver the browser extension posts captures to. It answers
  * only extension origins holding the pairing token, and saves through `save`.
- * Local programs holding the token can also run the window's commands through `runCommand`.
+ * Local programs holding the token can also drive the window through `driver`.
  * `approvePairing` asks the user whether an extension may be handed that token.
  */
 export async function startCaptureServer({
   libraryDirectory,
   save,
-  runCommand,
+  driver,
   approvePairing,
   ports = captureReceiverPorts,
 }: {
   libraryDirectory: string;
   save: SaveCapture;
-  runCommand: RunCommand;
+  driver: WindowDriver;
   approvePairing: (signal: AbortSignal) => Promise<boolean>;
   ports?: readonly number[];
 }) {
@@ -252,7 +293,7 @@ export async function startCaptureServer({
       token: pairing.current(),
       allowRequest,
       save,
-      runCommand,
+      driver,
       pairing: pairRequests,
     });
   });

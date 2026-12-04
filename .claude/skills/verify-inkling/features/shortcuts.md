@@ -13,12 +13,23 @@
 
 - Press **?** anywhere outside a field. The dialog lists: Search `Ctrl+K` or `/`, New note `Ctrl+N` or `N`, New quote `Ctrl+Shift+N`, Add files `Ctrl+O`, sidebar `Ctrl+\`, this dialog `Ctrl+/` or `?`, Settings `Ctrl+,`, Back `Alt+Left`, Forward `Alt+Right` (⌘[/⌘] on macOS). Grid-zoom keys (`Ctrl+=`/`Ctrl++`/`-`/`0` plus `Ctrl+wheel`, [grid-zoom](./grid-zoom.md)), the PDF viewer's page keys (Left/Right and PageUp/PageDown) and sidebar row arrows exist too but are not commands, so they are not listed.
 
-## Driving it with agent-desktop
+## Driving it through the app
+
+Preconditions: any launched run. Each command is proven by `$I state`, not by reading the tree; `$I snap <name>` is the evidence.
+
+- `$I command showShortcuts` → `dialogs: ["Keyboard shortcuts"]`, focus `button "Close keyboard shortcuts"`.
+- `$I command openSettings` → route `/?settings=general`, `dialogs: ["Settings"]`; `$I command back` closes it (route `/`, no dialogs).
+- `$I command search` → focus `textbox "Search your mind"`.
+- `$I command addNote` → route `/add/note`, focus `textbox "Note"`, `cards: []` (the grid stays mounted but inert); `$I command back` returns. `addQuote` → `/add/quote`. `toggleSidebar`, `forward` likewise; `addFile` opens the native picker, which only agent-desktop reaches.
+- A command under a dialog answers 202 but the window declines it: with the shortcuts dialog open, `command openSettings` leaves `dialogs: ["Keyboard shortcuts"]`. Closing that dialog has no command yet: use Escape or `Close keyboard shortcuts` below.
+
+This proves each command, not its key. The bindings are proven with keys below.
+
+## Proving the bindings with agent-desktop
 
 Preconditions: any launched run; focus off a text field for bare keys (`ad press tab --window-id '{window}'` once if a field was just used).
 
 - **Dialog.** Punctuation keys have no `ad press` name on Windows — use the SendKeys fallback: `$I press 'shift+?'` (or `$I press ctrl+slash`). `dialog "Keyboard shortcuts"` opens with the description "Single keys work when you’re not typing in a field." (the `’` is a curly quote — match it byte-exact when asserting on the description) and lists an `option "<command>"` per row on Windows (a `term "<command>"`/`definition "<keys>"` pair on Linux) (Search, New note, New quote, Add files, Show or hide the sidebar, Keyboard shortcuts, Settings, Back, Forward) with `button "Close keyboard shortcuts"` focused. Escape or that button closes it.
-- **Without keys.** `$I command <name>` runs any command (`showShortcuts`, `openSettings`, `addNote`, `addQuote`, `toggleSidebar`, `search`, `back`, `forward`; `addFile` opens the native picker) through `POST /v1/commands`, the path the macOS menu takes. It proves the command, not its binding; it answers 202 even when the window then declines it (welcome screen, open dialog), so check the effect.
 - **Commands.** Each binding is proven by its effect: `$I press ctrl+comma` → `dialog "Settings"`; `$I ad press n --window-id '{window}'` → the note editor (leave with `Back` or Escape — the editor has no `Cancel`; Escape on a dirty draft opens the discard confirm instead of leaving — see [capture-note](./capture-note.md)); `$I ad press alt+Left|alt+Right --window-id '{window}'` → back/forward between grid and item view; `$I ad press ctrl+shift+n --window-id '{window}'` → the quote form (leave with `Back`; `Discard` and `Save to library` appear only once it is dirty, and the discard dialog's `Cancel` is the only `Cancel` — see [capture-quote](./capture-quote.md)).
 
 ## Gotchas

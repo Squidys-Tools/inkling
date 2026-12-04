@@ -1,4 +1,4 @@
-import type { FailedCapture } from "@inkling/contracts/desktop";
+import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
 import {
   app,
   BrowserWindow,
@@ -7,6 +7,7 @@ import {
   type IpcMainInvokeEvent,
   type WebContents,
 } from "electron";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { createScreenshotImporter } from "./screenshot-import.ts";
 import { createSingleFlightDirectoryPicker } from "../native-dialog.ts";
@@ -14,7 +15,7 @@ import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
 import { downloadImage } from "./image-download.ts";
 import { deepLinkInbox, saveCapture } from "./save.ts";
-import { startCaptureServer } from "./server.ts";
+import { startCaptureServer, type WindowDriver } from "./server.ts";
 
 /**
  * Captures that come from outside the app: `inkling://` links and the browser
@@ -51,6 +52,34 @@ export function outsideCaptures({
     },
     onExisting: openExisting,
   });
+  const stateReplies = new Map<
+    string,
+    { resolve: (state: WindowState | null) => void; timer: NodeJS.Timeout }
+  >();
+  const driver: WindowDriver = {
+    run(command) {
+      const live = liveWindows();
+      for (const contents of live) contents.send(channels.command, command);
+      return live.length > 0;
+    },
+    state() {
+      const contents = liveWindows()[0];
+      if (!contents) return Promise.resolve(null);
+      const id = randomUUID();
+      const { promise, resolve } = Promise.withResolvers<WindowState | null>();
+      // A page that is reloading never answers; the request must not hang the receiver.
+      const timer = setTimeout(() => stateReplies.delete(id) && resolve(null), 5_000);
+      stateReplies.set(id, { resolve, timer });
+      contents.send(channels.windowStateRequest, id);
+      return promise;
+    },
+    async screenshot() {
+      const contents = liveWindows()[0];
+      if (!contents) return null;
+      const image = await contents.capturePage();
+      return image.isEmpty() ? null : image.toPNG();
+    },
+  };
   let server: Awaited<ReturnType<typeof startCaptureServer>> | undefined;
   let screenshots: ReturnType<typeof createScreenshotImporter> | undefined;
   const trustedScreenshot = (event: IpcMainInvokeEvent) => {
@@ -101,6 +130,14 @@ export function outsideCaptures({
     async start() {
       // An unpackaged build must not take `inkling://` from the installed app.
       if (app.isPackaged) app.setAsDefaultProtocolClient("inkling");
+      ipcMain.on(channels.windowStateReply, (event, id: unknown, state: WindowState | null) => {
+        if (!readyWindows.has(event.sender) || typeof id !== "string") return;
+        const pending = stateReplies.get(id);
+        if (!pending) return;
+        stateReplies.delete(id);
+        clearTimeout(pending.timer);
+        pending.resolve(state);
+      });
       ipcMain.handle(
         channels.captureReceiver,
         () => server?.status() ?? { running: false, port: null },
@@ -145,11 +182,7 @@ export function outsideCaptures({
             if (saved.existing) openExisting(saved.id);
             return saved;
           },
-          runCommand: (command) => {
-            const live = liveWindows();
-            for (const contents of live) contents.send(channels.command, command);
-            return live.length > 0;
-          },
+          driver,
           approvePairing,
         });
       } catch (error) {

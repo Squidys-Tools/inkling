@@ -10,15 +10,12 @@ const servers: Array<Awaited<ReturnType<typeof startCaptureServer>>> = [];
 
 // A free port each, so a test never meets the installed app or another test.
 const startCaptureServer = (
-  options: Omit<
-    Parameters<typeof startOnKnownPorts>[0],
-    "approvePairing" | "ports" | "runCommand"
-  > &
+  options: Omit<Parameters<typeof startOnKnownPorts>[0], "approvePairing" | "ports" | "driver"> &
     Partial<Parameters<typeof startOnKnownPorts>[0]>,
 ) =>
   startOnKnownPorts({
     approvePairing: async () => false,
-    runCommand: () => true,
+    driver: { run: () => true, state: async () => null, screenshot: async () => null },
     ports: [],
     ...options,
   });
@@ -134,46 +131,66 @@ test("loopback capture uses a persisted bearer token and saves through the libra
   expect(server.getPairingToken()).toBe(nextToken);
 });
 
-test("only a local program holding the token can run a window command", async () => {
+test("only a local program holding the token can drive the window", async () => {
   const ran: string[] = [];
   let windowOpen = true;
+  const state = { route: "/", dialogs: ["Keyboard shortcuts"], focus: null, cards: ["a", "b"] };
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   const server = await startCaptureServer({
     libraryDirectory: temporaryDirectory(),
     save: async () => ({ id: "unused" }),
-    runCommand: (command) => {
-      if (windowOpen) ran.push(command);
-      return windowOpen;
+    driver: {
+      run: (command) => {
+        if (windowOpen) ran.push(command);
+        return windowOpen;
+      },
+      state: async () => (windowOpen ? state : null),
+      screenshot: async () => (windowOpen ? png : null),
     },
   });
   servers.push(server);
-  const url = `http://127.0.0.1:${server.status().port}/v1/commands`;
+  const base = `http://127.0.0.1:${server.status().port}/v1`;
+  const auth = (headers: Record<string, string> = {}) => ({
+    Authorization: `Bearer ${server.getPairingToken()}`,
+    ...headers,
+  });
   const post = (body: unknown, headers: Record<string, string> = {}) =>
-    fetch(url, {
+    fetch(`${base}/commands`, {
       method: "POST",
-      headers: {
-        Authorization: `Bearer ${server.getPairingToken()}`,
-        "Content-Type": "application/json",
-        ...headers,
-      },
+      headers: auth({ "Content-Type": "application/json", ...headers }),
       body: JSON.stringify(body),
     });
+  const get = (path: string, headers: Record<string, string> = {}) =>
+    fetch(`${base}/${path}`, { headers: auth(headers) });
 
   expect((await post({ command: "showShortcuts" }, { Authorization: "Bearer wrong" })).status).toBe(
     401,
   );
-  // A paired extension may save, but not drive the window.
-  expect(
-    (await post({ command: "showShortcuts" }, { Origin: "chrome-extension://abcdef" })).status,
-  ).toBe(403);
+  expect((await get("state", { Authorization: "Bearer wrong" })).status).toBe(401);
+  // A paired extension may save, but not drive or read the window.
+  const extension = { Origin: "chrome-extension://abcdef" };
+  expect((await post({ command: "showShortcuts" }, extension)).status).toBe(403);
+  expect((await get("state", extension)).status).toBe(403);
+  expect((await get("screenshot", extension)).status).toBe(403);
   expect((await post({ command: "toString" })).status).toBe(422);
   expect((await post({ command: "deleteEverything" })).status).toBe(422);
   expect((await post(["showShortcuts"])).status).toBe(422);
+  expect((await fetch(`${base}/state`, { method: "POST", headers: auth() })).status).toBe(404);
 
   const accepted = await post({ command: "showShortcuts" });
   expect(accepted.status).toBe(202);
   expect(await accepted.json()).toEqual({ command: "showShortcuts" });
+  expect(await (await get("state")).json()).toEqual(state);
+  // A driver reads state after every step, past the capture limit of 60 a minute.
+  for (let request = 0; request < 61; request++) expect((await get("state")).status).toBe(200);
+  const shot = await get("screenshot");
+  expect(shot.headers.get("content-type")).toBe("image/png");
+  expect(Buffer.from(await shot.arrayBuffer())).toEqual(png);
+
   windowOpen = false;
   expect((await post({ command: "openSettings" })).status).toBe(409);
+  expect((await get("state")).status).toBe(409);
+  expect((await get("screenshot")).status).toBe(409);
   expect(ran).toEqual(["showShortcuts"]);
 });
 

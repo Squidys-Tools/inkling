@@ -71,6 +71,20 @@ export type RemoteAccess = {
  */
 export type FailedCapture = { url: string; message: string };
 
+/**
+ * What the window shows, reported by the page for programs that drive it through the
+ * capture receiver. Names are the accessible names a person's screen reader would read.
+ */
+export type WindowState = {
+  /** The router location, such as `/?settings=general`. */
+  route: string;
+  /** Open dialogs by name, outermost first. */
+  dialogs: string[];
+  focus: { role: string; name: string } | null;
+  /** Ids of the cards a person can reach, in order: the virtualized grid renders only those near view. */
+  cards: string[];
+};
+
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */
 export type DesktopBridge = {
   platform: Platform;
@@ -88,6 +102,8 @@ export type DesktopBridge = {
     ready: () => Promise<void>;
   };
   onCommand: (listener: (command: Command) => void) => () => void;
+  /** The page answers main's state requests with `provider`; the last one registered answers. */
+  answerWindowState: (provider: () => WindowState) => () => void;
   onCaptures: (listener: (failures: FailedCapture[]) => void) => () => void;
   /** An outside capture repeated an item the library already had; the window opens that item. */
   onOpenItem: (listener: (itemId: string) => void) => () => void;
