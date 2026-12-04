@@ -56,7 +56,7 @@
     "semver": "7.8.6",
     "sharp": "0.35.5",
     "tesseract.js": "7.0.0",
-    "ws": "8.23.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@base-ui/react": "1.9.0",
@@ -117,7 +117,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/semver": "7.8.0",
-    "@types/ws": "8.18.1",
+    "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.3.0",
     "electron": "45.5.0",
     "electron-builder": "26.18.0",
