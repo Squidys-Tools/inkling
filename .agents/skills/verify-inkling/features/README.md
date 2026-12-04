@@ -27,7 +27,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, and again on 2026-12-02 on Windows 11, unless its file says otherwise.
+Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, unless its file says otherwise.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
@@ -43,6 +43,7 @@ Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linu
 - [Grid column zoom](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's column count.
 - [Reader](./item-reader.md): card or item view > Read > Typeface > Esc.
 - [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.
+- [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
 - [Screenshot auto-import](./screenshot-autoimport.md): Settings > Screenshots watched-folder import.
 - [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.
 - [Welcome tour](./welcome.md): first launch on an unfinished library, `launch --empty`.

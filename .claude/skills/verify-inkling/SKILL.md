@@ -115,6 +115,7 @@ The settle action (`tools/repo/clean-worktree.ts`, see the operational requireme
 | Script | What |
 |---|---|
 | `scripts/instance.ts` | `launch [--empty] [--skip-build] [--link <inkling:// link>]`, `launch --installer [--fail]`, `progress`, `doctor`, `window`, `windows`, `ref <role> <name> [--contains] [--in <ref>]`, `tree [snapshot args]`, `ad <agent-desktop args>`, `press <combo>` (Windows SendKeys fallback for punctuation keys), `shot <name>`, `db "<SELECT>"`, `capture <url>`, `cleanup` |
+| `scripts/web-access-probe.ts` | Probes the live run's loopback web access host without printing its pairing token: auth, Origin, page, asset and WebSocket gates |
 | `scripts/clean-dev.ts` | Library, no CLI: stop the run's recorded processes, keep their logs, delete `.dev`; shared guards and process logic for `cleanup` and the settle action |
 | `../../../tools/repo/clean-worktree.ts` | The worktree settle action (`Clean up worktree` in `t3.json`): the `.dev` cleanup, then `.dev-library/`, `dist/` and every `node_modules` |
 
