@@ -41,6 +41,15 @@ export function closeContextMenu(menu: OpenMenu, id: string | null) {
   menu.resolve(id);
 }
 
+export const currentMenu = () => openMenu.get();
+
+/** Picks an enabled item of the open menu, as a click on it would. */
+export function chooseMenuItem(id: string) {
+  const menu = openMenu.get();
+  if (menu?.items.some((item) => item.type === "item" && item.id === id && item.enabled !== false))
+    closeContextMenu(menu, id);
+}
+
 export function menuPoint(event: { clientX?: number; clientY?: number; currentTarget: Element }) {
   if (event.clientX || event.clientY) return { x: event.clientX ?? 0, y: event.clientY ?? 0 };
   const rect = event.currentTarget.getBoundingClientRect();

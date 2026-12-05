@@ -34,6 +34,8 @@ function fixture() {
     "document",
     "navigator",
     "HTMLElement",
+    "HTMLInputElement",
+    "HTMLTextAreaElement",
     "Element",
     "Node",
     "NodeFilter",
@@ -94,12 +96,16 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
           return () => {};
         },
         answerWindowState: () => () => {},
+        onAction: () => () => {},
       },
       platform: "linux",
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
       modal,
+      chooseMenuItem: () => {},
+      answerConfirm: () => {},
+      openSpaceDraft: () => {},
     },
     "useCommands",
   );
@@ -181,7 +187,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     expect(calls).toEqual(["search", ".", "search", "back"]);
     expect(escaped).toBe(1);
     // The "Archived" toast is a nonmodal dialog: a driver must not read it as one that blocks commands.
-    expect(readWindowState("/").dialogs).toEqual([]);
+    expect(readWindowState("/")).toMatchObject({ dialogs: [], toasts: ["Archived"] });
     const sheet = document.createElement("div");
     sheet.setAttribute("role", "dialog");
     sheet.setAttribute("aria-modal", "true");
@@ -236,6 +242,8 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
         (node) => node.textContent?.includes(error ? "Failed" : "Saved"),
       )!;
       expect(toast).toBeDefined();
+      // An error toast is an alertdialog hidden from assistive tech, yet a driver must see it.
+      expect(readWindowState("/").toasts).toContain(error ? "Failed" : "Saved");
       await act(async () => toast.focus());
       await act(async () => expect(escape(toast).defaultPrevented).toBe(true));
       expect(escaped).toBe(1);
@@ -255,12 +263,19 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
       useEffect: React.useEffect,
       useHotkeys,
       useRouter: () => ({ state: { location: { pathname: "/" } } }),
-      desktop: { onCommand: () => () => {}, answerWindowState: () => () => {} },
+      desktop: {
+        onCommand: () => () => {},
+        answerWindowState: () => () => {},
+        onAction: () => () => {},
+      },
       platform: "darwin",
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
       modal,
+      chooseMenuItem: () => {},
+      answerConfirm: () => {},
+      openSpaceDraft: () => {},
     },
     "useCommands",
   );

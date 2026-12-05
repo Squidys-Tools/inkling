@@ -43,6 +43,7 @@ const bridge: DesktopBridge = {
     ready: () => invoke(channels.windowReady),
   },
   onCommand: (listener) => subscribe(channels.command, listener),
+  onAction: (listener) => subscribe(channels.action, listener),
   answerWindowState: (provider) => {
     windowState = provider;
     return () => {

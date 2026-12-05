@@ -16,7 +16,7 @@ export type Command =
   | "forward";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
-type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
+export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
 
 type Shortcut = {
   label: string;
@@ -49,6 +49,79 @@ export const shortcuts: Record<Command, Shortcut> = {
 
 export const isCommand = (value: unknown): value is Command =>
   typeof value === "string" && Object.hasOwn(shortcuts, value);
+
+/** What a program can do in the window beyond the shortcut commands, through `POST /v1/commands`. */
+export type PageAction =
+  /** Any route the app has, such as `/item/12/write` or `/?settings=library`. */
+  | { command: "navigate"; to: string }
+  | { command: "newSpace" }
+  /** The menu a right-click opens on a card or a Space row the person can reach. */
+  | { command: "openMenu"; item: string }
+  | { command: "openMenu"; space: string }
+  /** Picks an item of the open menu by its id. */
+  | { command: "choose"; id: string }
+  /** Answers the open confirm dialog. */
+  | { command: "answer"; confirm: boolean };
+
+/** Keyboard input, delivered as real key events to whatever has focus. */
+export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
+
+export type Action = { command: Command } | PageAction | InputAction;
+
+export const isShortcutAction = (action: Action): action is { command: Command } =>
+  isCommand(action.command);
+
+const MAX_TYPED = 10_000;
+
+/** Reads an action from untrusted JSON, or null if it is not one. */
+export function parseAction(value: unknown): Action | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const field = (name: string): unknown =>
+    Object.hasOwn(value, name) ? Reflect.get(value, name) : undefined;
+  const command = field("command");
+  const text = (name: string) => {
+    const found = field(name);
+    return typeof found === "string" && found.length > 0 ? found : null;
+  };
+  const flag = (name: string) => {
+    const found = field(name);
+    return found === undefined ? false : typeof found === "boolean" ? found : null;
+  };
+  switch (command) {
+    case "navigate": {
+      const to = text("to");
+      return to?.startsWith("/") ? { command, to } : null;
+    }
+    case "newSpace":
+      return { command };
+    case "openMenu": {
+      const item = text("item");
+      const space = text("space");
+      if (item && !space) return { command, item };
+      return space && !item ? { command, space } : null;
+    }
+    case "choose": {
+      const id = text("id");
+      return id ? { command, id } : null;
+    }
+    case "answer": {
+      const confirm = field("confirm");
+      return typeof confirm === "boolean" ? { command, confirm } : null;
+    }
+    case "type": {
+      const typed = text("text");
+      return typed && typed.length <= MAX_TYPED ? { command, text: typed } : null;
+    }
+    case "press": {
+      const key = text("key");
+      const [mod, shift, alt] = [flag("mod"), flag("shift"), flag("alt")];
+      if (!key || mod === null || shift === null || alt === null) return null;
+      return { command, key, mod, shift, alt };
+    }
+    default:
+      return isCommand(command) ? { command } : null;
+  }
+}
 
 export const bindingsFor = (command: Command, platform: Platform) =>
   platform === "darwin" ? shortcuts[command].mac : shortcuts[command].other;

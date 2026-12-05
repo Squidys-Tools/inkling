@@ -1,6 +1,6 @@
 # Edit a note
 
-Edit note reopens a saved note's body in the full-page editor and saves the change in place. Status: **driven** on 2026-11-19 (note card opens the item view; `Edit note` reaches the write page; saving stays on the write page).
+Edit note reopens a saved note's body in the full-page editor and saves the change in place. Status: **driven** on 2026-11-19 with agent-desktop (note card opens the item view; `Edit note` reaches the write page; saving stays on the write page) and on 2026-12-04 through the app's API.
 
 ## Sub-features
 
@@ -13,21 +13,20 @@ Edit note reopens a saved note's body in the full-page editor and saves the chan
 - Open a note card — it lands on the item view; choose **Edit note** there to reach the write page.
 - Leaving with unsaved edits (`Back`, `Details`, Escape, other navigation) asks "Discard your changes to this note?" through the shared confirm (`Cancel`/`Discard`; not driven). Inside the editor, Escape on a dirty buffer asks to revert in place.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
-Preconditions: a note with body `verify probe alpha` exists (run capture-note first), Everything is shown.
+Preconditions: a note with body `verify probe alpha` exists (run capture-note first). Read its id with `$I db "SELECT id FROM items WHERE body='verify probe alpha'"`.
 
-- **Open the note.** `$I ad click "$($I ref group 'Note: Untitled note')"` lands on the item view: `Info`, `Similar`, `Close`, `Edit note`, `Keep in a Space`, `Archive` (plus the title button and `Saved`/`From` rows; `Keep in a Space` renders only while at least one Regular Space exists); `$I shot 04-open`.
-- **Open the editor.** `$I ad click "$($I ref button 'Edit note')"` lands on `#/item/<id>/write`: textfield `Note` has value `verify probe alpha`; buttons `Back` and `Details` only — `Discard`/`Save` render only while dirty.
-- **Replace the body.** `$I ad set-value "$($I ref textfield Note)" 'verify probe edited'`; `Discard`/`Save` appear with the `Edited` status. `$I shot 05-typed`.
-- **Save.** `$I ad click "$($I ref button Save)"` — the button is named `Save`, not `Save note`. Saving does not navigate: the route stays `#/item/<id>/write` and `Discard`/`Save` disappear. `$I ad click "$($I ref button Back)"` (or `Details`) returns to the item view (`Edit note` visible again).
-- **Proof.** `$I shot 06-saved`; `$I db "SELECT title,body,description,created_at,updated_at FROM items WHERE body LIKE 'verify probe%'"` returns body and description `verify probe edited`, title `null`, `created_at` unchanged, `updated_at` later.
+- **Open the note.** `$I command navigate to=/item/<id>` lands on the item view (`Edit note`, `Keep in a Space`, `Archive`; `Keep in a Space` renders only while a Regular Space exists); `$I snap 04-open`.
+- **Open the editor.** `$I command navigate to=/item/<id>/write` (what `Edit note` does) → focus `{textbox, Note}` holding `verify probe alpha`; `Back` and `Details` only — `Discard`/`Save` render only while dirty.
+- **Replace the body.** `$I command press key=a mod=true`, then `$I command type 'text=verify probe edited'`; `Discard`/`Save` appear with the `Edited` status. `$I snap 05-typed`.
+- **Save.** `$I command press key=Enter mod=true`. Saving does not navigate: the route stays `/item/<id>/write` and `Discard`/`Save` disappear. `$I command back` returns to the item view.
+- **Proof.** `$I snap 06-saved`; `$I db "SELECT title,body,description,created_at,updated_at FROM items WHERE id='<id>'"` returns body and description `verify probe edited`, title `null`, `created_at` unchanged, `updated_at` later. Driven on the Linux box on 2026-12-04.
 
 ## Gotchas
 
-- After ONE untitled capture there are already two `Note: Untitled note` cards — the seed carries its own (`seed-note-landlord`) — and `ref group` refuses. A twin's ref read from `tree` cannot be clicked either — the click is refused `AMBIGUOUS_TARGET` because the ref was not captured unique. Search a unique body token (`alpha`) so only that card remains in the grid, then click it.
-- After a click that opens a view, the first snapshot may fail with `atomic replace failed … retry: safe`; take a fresh one (`ref` and `tree` retry for you or can be re-run). Do not repeat the click.
+- Address the note by id, never by card name: after ONE untitled capture there are already two `Note: Untitled note` cards (the seed carries `seed-note-landlord`).
 - The editor is a full-page route, not a dialog; the Save button's name is `Save` — `Save to library` exists only on the add forms (the new-note and new-quote pages), never on the write page.
-- The editable field is a contenteditable body: `set-value` replaces it whole.
+- The editable field is a contenteditable body: `press key=a mod=true` selects all of it, and `type` replaces the selection.
 - A stored body whose first LINE equals the item's title opens in the editor without it and gets it re-attached on save (`notes.ts`) — `textfield Note`'s value is the rest of the body only, while `description` still derives from the full stored body.
 - The `Edited` status's accessible text joins its pieces without a space — `EditedCtrl ↵ saves · Esc discards` — match `Edited` as a prefix or use `--contains`. Undoing every edit re-hides `Discard`/`Save` (the dirty check compares against the opening or, after a save, the last-saved body); while a save is in flight the button reads `Saving…` disabled and page Escape/`Back` is swallowed.
