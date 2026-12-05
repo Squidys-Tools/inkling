@@ -16,7 +16,7 @@ The library grid zooms between the `Grid columns` choices in Settings > Appearan
 
 ## Driving it through the app
 
-Preconditions: seeded library, on `/` (the listener lives in `Grid.tsx`, so a grid view must be mounted: an item view, a form, or an empty or error scope does not zoom, and neither does a covered page's grid, which is `inert`).
+Preconditions: seeded library, on `/` (the listener lives in `Grid.tsx`, so a grid view must be mounted: an item view, a form, or an empty or error scope does not zoom, and neither does a covered page's grid, which is `inert`). `Grid.tsx` also ignores the keys while focus is in an editable element or a modal is open: `state.focus` must not be a textbox (the add tile, the search field) and `dialogs` must be empty, or the keys do nothing.
 
 - **Zoom.** `$I command press key=- mod=true` shows one more column, `press key== mod=true` one fewer, `press key=0 mod=true` resets to `4`. `mod` is Ctrl, Cmd on macOS. `$I snap` between steps shows the cards resizing.
 - **Read the result.** `$I command navigate 'to=/?settings=appearance'`, then `$I snap`: exactly one of `Grid columns` `3`/`4`/`5`/`6` is selected. `$I command back` closes the sheet; send zoom keys only after it has closed.

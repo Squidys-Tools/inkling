@@ -10,10 +10,11 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Driving conventions
 
-- Drive through the app's API first (SKILL.md, Drive): `$I command` acts by name, `$I state` reads the route, focus, reachable card ids, open menu, confirm and toasts, and `$I snap` records the window. Recipes headed "Driving it through the app" use it, with agent-desktop only for the steps they name; the rest still drive real controls through the accessibility tree.
+- Drive through the app's API first (SKILL.md, Drive). Name the route in the proof: `openMenu` dispatches a `contextmenu` event and `navigate` pushes a route, so they prove the menu and the page, not a right-click, Shift+F10 or a card click.
+- `$I command` acts by name, `$I state` reads the route, focus, reachable card ids, open menu, confirm and toasts, and `$I snap` records the window. Recipes headed "Driving it through the app" use it, with agent-desktop only for the steps they name; the rest still drive real controls through the accessibility tree.
 - The grid is virtualized: `state.cards` and the tree list the rendered cards, not the library. Count items with `db`.
-- Cards are reachable only on a grid with no page over it: if `openMenu item=<id>` does nothing or `ref group '<Kind>: <title>'` finds nothing, `$I command navigate to=/` first.
-- With agent-desktop: look up controls by exact accessible name with `$I ref <role> "<name>"`, act with `$I ad click|set-value|expand '<ref>'`, and re-resolve after every UI change. Right after launch the `Add` menu mounts lazily, so `ref menubutton Add` can match 0 while its chunk loads; retry once. On Windows an open confirm wedges `ref`/`tree`: settle it with `$I command answer`.
+- Cards are reachable only on a grid with no page over it: if `openMenu item=<id>` does nothing or `ref group '<Kind>: <title>'` finds nothing, close any dialog (`answer`, `back` for the settings sheet, `press key=Escape`), then `$I command navigate to=/`; `navigate` is declined while a dialog is open.
+- With agent-desktop, roles differ by platform: a card is `group` `<Kind>: <title>` on Windows (`article` on Linux), a confirm is an `alertdialog` (`alert` on Linux) named by its question with `Cancel` focused, and Escape cancels it. Look up controls by exact accessible name with `$I ref <role> "<name>"`, act with `$I ad click|set-value|expand '<ref>'`, and re-resolve after every UI change. Right after launch the `Add` menu mounts lazily, so `ref menubutton Add` can match 0 while its chunk loads; retry once. On Windows an open confirm wedges `ref`/`tree`: settle it with `$I command answer`.
 - After every mutation read the stored row with `$I db "<SELECT>"` and record `$I snap <name>`.
 
 ## Proof and skip reporting
@@ -24,7 +25,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end with agent-desktop on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, unless its file says otherwise.
+Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Files headed "Driving it through the app" were redriven through the app's API on the Linux instabox on 2026-12-04 (spaces) and 2026-12-05.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.

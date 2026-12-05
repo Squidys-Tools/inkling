@@ -14,11 +14,11 @@ The app's `inkling://capture?url=...` intake saves the URL as a card at once, th
 
 ## Driving it through the app
 
-Preconditions: the machine can reach the URL.
+Preconditions: the machine can reach the URL. The app opens on `/`, where `state.cards` can show the new card.
 
 - `$I launch --link "inkling://capture?url=https://example.com/"`. The launcher accepts only a plain `inkling://capture?url=...` value and passes it to Electron as an argument; `main.ts` hands the arguments to the capture intake at startup.
-- **Proof.** `$I db "SELECT kind,title,source_url,metadata FROM items ORDER BY created_at DESC LIMIT 1"` → kind `url`, source_url `https://example.com/`, metadata `captureSource` `browser extension` (the label outside url and quote captures get; a saved image row writes none — though a failed image download falls back to a `url` row of the page URL, not the image URL, that does carry it). The title starts as `example.com` and becomes `Example Domain`; on a warm machine enrichment finishes before the first query, so poll until `Example Domain` and do not require seeing the domain title. Enrichment can rewrite `source_url` to the page's canonical URL — `example.com` is canonical to itself, but for a URL that redirects, assert `kind`/`title`/`captureSource`, not the posted `source_url`.
-- `$I state` lists the new row's id first in `cards`, and `$I snap` shows its card `Example Domain`.
+- **Proof.** `$I db "SELECT id,kind,title,source_url,metadata FROM items ORDER BY created_at DESC LIMIT 1"` → kind `url`, source_url `https://example.com/`, metadata `captureSource` `browser extension` (the label outside url and quote captures get; a saved image row writes none — though a failed image download falls back to a `url` row of the page URL, not the image URL, that does carry it). The title starts as `example.com` and becomes `Example Domain`; on a warm machine enrichment finishes before the first query, so poll until `Example Domain` and do not require seeing the domain title. Enrichment can rewrite `source_url` to the page's canonical URL — `example.com` is canonical to itself, but for a URL that redirects, assert `kind`/`title`/`captureSource`, not the posted `source_url`.
+- `$I state` lists the new row's `id` first in `cards` (the capture does not navigate, so stay on `/` with no page over the grid), and `$I snap` shows its card `Example Domain`.
 
 ## Gotchas
 

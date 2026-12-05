@@ -13,7 +13,7 @@ Launches `bun run dev:app`'s app (build + Electron) against a scratch library, d
 - One instance per worktree. Cleanup deletes the whole `.dev`, so a second concurrent run would lose its state. `launch` refuses while one is live.
 - Never drive an app you did not launch with `launch`: other inkling windows (the user's, other worktrees') are also `electron.exe`. `cleanup` never touches `.dev-library/` (the plain `dev:app` library); the worktree's settle action does delete it, with the other generated scratch.
 - Never kill by process name or path pattern. The helpers stop only the pids `launch` recorded, after confirming each pid's command line still names our `.dev` path.
-- Act with the app's API: `$I command <name> [field=value ...]` acts, `$I state` reads what the window shows, `$I snap <name>` records it, `$I capture` captures. Use agent-desktop only for a control with no named action yet, and SendKeys only to prove a key binding itself. Never add `--headed` (physical cursor and keyboard, takes the user's focus) without the user's say-so.
+- Act with the app's API: `$I command <name> [field=value ...]` acts, `$I state` reads what the window shows, `$I snap <name>` records it, `$I capture` captures. Use agent-desktop only for a control with no named action yet, and SendKeys only to prove a key binding itself. Name the route in the report: `openMenu` and `navigate` prove the menu and the page, not the right-click, Shift+F10 or card click that reaches them. Never add `--headed` (physical cursor and keyboard, takes the user's focus) without the user's say-so.
 - A bare-key shortcut (`n`, `?`, `/`) is dropped as typing while an editable field has focus (`ignoreInputs`): check `state.focus` first. `set-value` is an accessibility ValuePattern write, not keystrokes; say so in the report when you use it.
 - What cannot be reached (file pickers, paste, drag and drop) is listed in `features/README.md`; report it as unverified. Before calling a path unreachable, check whether the app has its own intake for it: the deep link and the extension receiver are driven without the GUI.
 - The scratch library is seeded, not captured. `seedLibrary` (`tools/dev/seeded-library.ts`) writes `items` rows straight into SQLite: no ingestion, no OCR text, no `item_embeddings` or `item_colors`, and one failed thumbnail job. Its FTS row comes from a trigger, so text search works on it, and the `image_palette` backfill fills `item_colors` for the seed images in the first minutes after launch (pure pixel work, no model — color-word search needs that drain, not a capture). A claim that depends on the pipeline (OCR, embeddings, enrichment, job states) needs a real capture through an entry point, and the proof must name that entry point. Put fixtures in through the seed before `launch`. Never write to the scratch library while the app runs: the library utility process owns the SQLite file.
@@ -44,7 +44,7 @@ bun .claude/skills/verify-inkling/scripts/instance.ts launch --link "inkling://c
 
 It clears stale `.dev`, creates `.dev/verify-inkling/<run>/{library,agent-desktop}`, seeds the library with `seedLibrary` from `tools/dev/seeded-library.ts` (the same seed `dev:app` uses; it marks onboarding complete), runs `bun run build:app` (about 10 s warm), then starts `bun tools/dev/dev-app.ts --user-data-dir=<run>/library` detached (this is `dev:app` with an explicit, un-seeded data dir that we seeded ourselves). Ready means: Electron main found, its window listed by `agent-desktop list-windows`, `library.sqlite3` present, and the window snapshot shows the sidebar link "Everything" (or "Skip" with `--empty`). It prints a JSON object with `windowId`, `library`, `evidenceDir`, pids. About 15 s total. Logs: `.dev/verify-inkling/<run>/build.log`, `electron.log`. Cleanup copies both into the run's evidence folder before it deletes `.dev`, failed launches included.
 
-`--empty` opens on the Welcome screen; skip it once (`find --role button --name Skip`, `click`) to reach an empty Everything; that marks onboarding complete in the scratch library.
+`--empty` opens on the Welcome screen; skip it once (`$I command press key=Escape`, then read `state` until `route` is `/`) to reach an empty Everything; that marks onboarding complete in the scratch library.
 
 ## Doctor
 
@@ -63,7 +63,7 @@ Drive through the app's own API: it acts by name and reads the app's state, not 
 ```sh
 I="bun .claude/skills/verify-inkling/scripts/instance.ts"
 $I command openSettings                  # runs a command from packages/contracts/src/shortcuts.ts through the receiver (202 = handed to the window)
-$I command navigate to=/item/12           # any route: /space/<id>, /archive, /item/<id>/read, /?settings=appearance
+$I command navigate to=/item/12           # any route: /space/<id>, /archive, /item/<id>/read, /item/<id>/write, /?settings=library
 $I command openMenu item=12               # the card's right-click menu (space=<id> for a Space row); the target must be reachable
 $I command choose id=archive              # picks an item of the open menu by the id `state` lists
 $I command answer confirm=true            # settles the open confirm dialog (false cancels)
@@ -77,7 +77,8 @@ $I capture https://example.org/          # POSTs to the extension receiver with 
 
 - `type` and `press` focus the page first, since Chromium drops input to an unfocused one, and that raises the window and takes the keyboard: run them on the instabox box, or on the user's desktop only with their OK, as with `--headed`.
 - A 202 means the window was handed the action, not that it landed: read `state` until it settles (a closing dialog animates out), and until `focus` is the field you expect before `type` or `press`, since text typed earlier is lost. Read `toasts` as "includes", since earlier toasts can still be on screen.
-- `navigate`, `newSpace` and `openMenu` are declined while any dialog is open, the settings sheet included (`back` closes it), and every action but `choose` and `answer` is declined on `/welcome`.
+- While any dialog is open, the settings sheet included, every shortcut command and `navigate`, `newSpace` and `openMenu` are declined; `back` and `forward` still run under the settings sheet (`back` closes it). On `/welcome` the same set is declined whatever is open. `choose`, `answer`, `type` and `press` are never declined.
+- `openMenu` on a card in the library builds its menu after two lookups: read `state.menu` until it is non-null before `choose`, since a `choose` with no menu open does nothing.
 - `state.cards` lists the reachable cards of the virtualized grid, not the library: count items with `db`.
 
 ### Real controls with agent-desktop
@@ -101,7 +102,8 @@ $I press ctrl+comma                       # SendKeys fallback for punctuation co
 Per run, in `.artifacts/verify-inkling/<run>/` (gitignored; cleanup and settle never delete it). This is where the run's logs end up too:
 
 ```sh
-$I shot 01-before          # PNG of our window only -> prints the path
+$I snap 01-before          # PNG of the window's pixels from capturePage -> prints the path
+$I shot 01-before          # agent-desktop's OS screenshot of our window, for what capturePage cannot see (a native dialog)
 $I db "SELECT kind, title, body, archived FROM items ORDER BY created_at DESC LIMIT 1"   # read-only SQLite
 ```
 
