@@ -320,6 +320,8 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       <button data-control="twin">A</button><button data-control="twin">B</button>
       <div inert><button data-control="covered">Covered</button></div>
       <button data-control="gone" hidden>Gone</button>
+      <div aria-hidden="true"><button data-control="behind">Behind</button></div>
+      <div aria-modal="false" inert><button data-control="limited">Limited</button></div>
       <details><summary data-control="more">More</summary><button data-control="folded">Folded</button></details>
       <select data-control="face" aria-label="Typeface">
         <option value="a">A</option><option value="b">B</option><option value="c" disabled>C</option>
@@ -343,7 +345,17 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       { id: "face", label: "Typeface", enabled: true, value: "a", options: ["a", "b"] },
       { id: "cols", label: "Grid columns", enabled: true, value: "4", options: ["3", "4"] },
     ]);
-    for (const id of ["go", "off", "twin", "covered", "gone", "folded", "missing"])
+    for (const id of [
+      "go",
+      "off",
+      "twin",
+      "covered",
+      "gone",
+      "behind",
+      "limited",
+      "folded",
+      "missing",
+    ])
       clickControl(id);
     selectControl("face", "c");
     selectControl("face", "b");
