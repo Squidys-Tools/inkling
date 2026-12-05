@@ -7,7 +7,7 @@ Spaces are named collections in the sidebar: Smart (a saved search) or Regular (
 - `space-create-smart` creates a Smart Space from the form.
 - `space-create-regular` creates a Regular Space (keyboard-selected, see below).
 - `space-rename` renames a Space.
-- `space-file` files an item into a Regular Space through the **Keep in a Space** menu (an in-app DOM menu that still surfaces through `--surface menu`).
+- `space-file` files an item into a Regular Space through the card menu's `Keep in a Space` submenu or the item view's `Keep in a Space` menu.
 - `space-delete` deletes a Space (populated Regular Spaces ask in an in-app dialog) and keeps the items.
 - `space-color` cycles a row's color through the row menu's `Change color`.
 - `space-move` reorders rows through the row menu's `Move up`/`Move down`.
@@ -16,7 +16,7 @@ Spaces are named collections in the sidebar: Smart (a saved search) or Regular (
 
 - Sidebar **Add a Space** (the `+` beside the Spaces heading); each row is a `<name>` link (count as a separate statictext) with a menubutton `Actions for <name>` — visually hidden until the row is hovered or focused, but always in the tree — whose menu holds `Rename`, `Change color`, `Move up`, `Move down`, `Delete Space`. The compact rail has no `Actions for` button; there the row link's context menu (Shift+F10 or the `ContextMenu` key, or right-click where driveable) carries it. Shift+F10 or `ContextMenu` on a full row's link opens the same menu, and double-clicking the link renames in place. The cover is decorative and has no accessible name: a Regular Space's newest picture in a dashed outline, a Smart Space's two latest matches split by a diagonal seam, both in the Space's color. Settings > Appearance > **Sidebar** switches between radios `Cover` (the default) and `Strip` (name over four pictures — a Smart strip's four panes are cut by slanted seams, dashed past its last known match).
 - Search > Save as Space (see search.md).
-- Item view > **Keep in a Space**, or the card's right-click menu, a flat menu that lists `Add to <space>`/`Remove from <space>` for each Regular Space, `Allow in <smart>` for each Smart Space the item is excluded from, and `Remove from <current>` when opened inside a Space (`cardActions.ts`).
+- Item view > **Keep in a Space**, a flat menu of the Regular Spaces. The card's right-click menu nests the same actions in a `Keep in a Space` submenu (`presentation.ts`), which also lists `Allow in <smart>` for each Smart Space the item is excluded from, while `Remove from <current>` stays top-level when opened inside a Space.
 
 ## Driving it through the app
 
@@ -26,12 +26,12 @@ Preconditions: seeded library. Nine Spaces exist — six Regular (`Design refere
 - **Regular.** `command newSpace`, `type 'text=Verify Regular'`, `press key=Tab`, `press key=ArrowRight` → focus `{radio, Regular}`. `press key=Tab shift=true` back to the name, then `press key=Enter`. `db` → kind `regular`. Always read `kind` from `db`: a skipped step silently creates a Smart Space.
 - **Row menu.** `command openMenu space=<id>` → `state.menu` is `Actions for <name>` with ids `rename`, `color`, `up`, `down`, `delete` (`up` is disabled on the first row, `down` on the last, as `enabled: false`). `command choose id=color` cycles the color (`db "SELECT color FROM spaces WHERE id='<id>'"`); `choose id=up`/`down` reorders (`db "SELECT name, position FROM spaces ORDER BY position"`).
 - **Rename.** `openMenu space=<id>`, `choose id=rename` → focus `{textbox, Rename Verify Regular}` with the name selected. `type 'text=Verify Renamed'`, `press key=Enter` → toasts include `Space renamed`, `db` name `Verify Renamed`.
-- **File an item.** `command navigate to=/`, then `command openMenu item=12` (`Note: Books to reread this fall`; the card must be in `state.cards`) → `state.menu` `Item actions` lists `space:<id>` entries for every Regular Space (`Add to …`, or `Remove from …` for a member), never a Smart one. `choose id=space:<id>` → `db "SELECT item_id FROM space_items WHERE space_id='<id>'"` → `12`; `$I snap` shows the sidebar count `1`.
+- **File an item.** `command navigate to=/`, then `command openMenu item=12` (`Note: Books to reread this fall`; the card must be in `state.cards`) → `state.menu` `Item actions` lists `space:<id>` entries for every Regular Space (`Add to …`, or `Remove from …` for a member), never a Smart one. On screen these sit inside the `Keep in a Space` submenu; `state.menu` lists them flat, and `choose` picks one without opening it. `choose id=space:<id>` → `db "SELECT item_id FROM space_items WHERE space_id='<id>'"` → `12`; `$I snap` shows the sidebar count `1`.
 - **Delete populated.** `openMenu space=<id>`, `choose id=delete` → `state.confirm` `{message: "Delete the Space “Verify Renamed”?", detail: "Its 1 item stays in your library.", confirmLabel: "Delete Space"}`, focus `{button, Cancel}`. `command answer confirm=false` keeps it; repeat and `answer confirm=true` → toasts include `Space deleted`, no `spaces` row, item `12` still in `items`.
 - **Card-menu remove and allow-in.** Inside a Space (`navigate to=/space/<id>`), `openMenu item=<id>` lists a top-level `remove-here` (`Remove from <current>`). In a Smart Space it writes a `space_exclusions` row; in a Regular Space it deletes the `space_items` row instead — assert the right table; toasts `Removed from <name>`. In Everything the same card's menu then lists `allow:<smart id>` (`Allow in <smart>`), which deletes the exclusion and toasts `Added to <name>`. The sidebar count is remembered, not live: it catches up when the Space is next opened.
 - **Evidence.** `$I snap` after create, after filing (sidebar count) and with the confirm open; plus the `db` rows above.
 
-Not driven through the API: dragging a row to reorder, double-click rename, the compact rail's menu, and the item view's own `Keep in a Space` button (the card menu files the same way). Those still need agent-desktop: the row's menubutton is `Actions for <name>`, opened with `$I ad expand` (a semantic `click` does nothing).
+Not driven through the API: dragging a row to reorder, double-click rename, the compact rail's menu, and the item view's own `Keep in a Space` button (it files into the same rows, but its menu items use bare Space ids, not `space:<id>`). Those still need agent-desktop: the row's menubutton is `Actions for <name>`, opened with `$I ad expand` (a semantic `click` does nothing).
 
 ## Gotchas
 

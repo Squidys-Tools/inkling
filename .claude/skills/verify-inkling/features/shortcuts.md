@@ -21,7 +21,7 @@ Preconditions: any launched run. Each command is proven by `$I state`, not by re
 - `$I command openSettings` → route `/?settings=general`, `dialogs: ["Settings"]`; `$I command back` closes it (route `/`, no dialogs).
 - `$I command search` → focus `textbox "Search your mind"`.
 - `$I command addNote` → route `/add/note`, focus `textbox "Note"`, `cards: []` (the grid stays mounted but inert); `$I command back` returns. `addQuote` → `/add/quote`. `toggleSidebar`, `forward` likewise; `addFile` opens the native picker, which only agent-desktop reaches.
-- A command under a dialog answers 202 but the window declines it: with the shortcuts dialog open, `command openSettings` leaves `dialogs: ["Keyboard shortcuts"]`. Closing that dialog has no command yet: use Escape or `Close keyboard shortcuts` below.
+- A command under a dialog answers 202 but the window declines it: with the shortcuts dialog open, `command openSettings` leaves `dialogs: ["Keyboard shortcuts"]`. Close it with `$I command press key=Escape` (never declined), or `Close keyboard shortcuts` below.
 
 This proves each command, not its key. The bindings are proven with keys below.
 

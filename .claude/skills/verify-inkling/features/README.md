@@ -10,7 +10,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Driving conventions
 
-- Drive through the app's API first (SKILL.md, Drive). Name the route in the proof: `openMenu` dispatches a `contextmenu` event and `navigate` pushes a route, so they prove the menu and the page, not a right-click, Shift+F10 or a card click.
+- Drive through the app's API first (SKILL.md, Drive). Name the route in the proof: `openMenu` dispatches a `contextmenu` event, `navigate` pushes a route and `newSpace` opens the form directly, so they prove the menu, page or form, not a right-click, card click or `+` button; `choose` and `answer` skip the click on the menu item or confirm button.
 - `$I command` acts by name, `$I state` reads the route, focus, reachable card ids, open menu, confirm and toasts, and `$I snap` records the window. Recipes headed "Driving it through the app" use it, with agent-desktop only for the steps they name; the rest still drive real controls through the accessibility tree.
 - The grid is virtualized: `state.cards` and the tree list the rendered cards, not the library. Count items with `db`.
 - Cards are reachable only on a grid with no page over it: if `openMenu item=<id>` does nothing or `ref group '<Kind>: <title>'` finds nothing, close any dialog (`answer`, `back` for the settings sheet, `press key=Escape`), then `$I command navigate to=/`; `navigate` is declined while a dialog is open.
@@ -25,7 +25,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Files headed "Driving it through the app" were redriven through the app's API on the Linux instabox on 2026-12-04 (spaces) and 2026-12-05.
+Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Redriven through the app's API on the Linux instabox: spaces, capture-note and edit-note on 2026-12-04; archive-restore, capture-quote, grid-zoom, item-reader, search, welcome and capture-extension's `state.cards` check on 2026-12-05. capture-deep-link, item-similar, settings and shortcuts carry API steps not yet redriven.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
