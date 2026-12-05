@@ -23,7 +23,7 @@ export function SegmentedControl<Value extends string>({
   style?: stylex.StyleXStyles;
 }) {
   return (
-    <fieldset disabled={disabled} {...stylex.props(styles.root, style)}>
+    <fieldset disabled={disabled} data-control={name} {...stylex.props(styles.root, style)}>
       <legend {...stylex.props(srOnly)}>{label}</legend>
       {options.map((option) => {
         const checked = option.value === value;

@@ -32,6 +32,7 @@ export function AddMenu({ compact }: { compact: boolean }) {
     else void navigate({ to: `/add/${id}` });
   };
   const trigger = {
+    "data-control": "add",
     "aria-label": compact ? (saving ? "Saving…" : "Add") : undefined,
     title: compact ? "Add" : undefined,
     ...stylex.props(styles.trigger, compact && styles.compact),

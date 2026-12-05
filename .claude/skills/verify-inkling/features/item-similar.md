@@ -17,8 +17,8 @@ An open item's Similar section lists items the library ranks as related. Status:
 Preconditions: seeded library. Similar results lazy-load once the section approaches the fold, and choosing the tab scrolls it in.
 
 - **Open.** `$I command navigate to=/item/preview-article` (`The Hundred-Year Language`).
-- **Go to Similar.** The section tabs have no named action yet: `$I ad click "$($I ref button Similar)"` (inside `navigation "Item sections"`; the active button carries `current` state).
-- **Proof.** `$I snap s1` shows `Nothing similar yet.` under Similar. With agent-desktop, `$I ad find --name 'Nothing similar yet.'` returns one `statictext` under `group:Similar`.
+- **Go to Similar.** `$I command click control=section-similar` (the tabs are `section-info` and `section-similar`, inside `navigation "Item sections"`). Driven on the Linux box on 2026-12-05.
+- **Proof.** `$I snap s1` shows `Nothing similar yet.` under Similar.
 
 ## Gotchas
 

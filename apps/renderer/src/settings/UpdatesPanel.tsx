@@ -110,7 +110,11 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               )}
             </div>
             {downloading ? (
-              <ActionButton disabled={update.cancelling} onClick={() => void update.cancel()}>
+              <ActionButton
+                data-control="cancel-download"
+                disabled={update.cancelling}
+                onClick={() => void update.cancel()}
+              >
                 {update.cancelling ? "Cancelling…" : "Cancel download"}
               </ActionButton>
             ) : verifying ? (
@@ -120,6 +124,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
                 look="primary"
                 icon={ready || installing ? undefined : Download04Icon}
                 disabled={disabled || isBusy}
+                data-control={ready || installing ? "install-update" : "download-update"}
                 onClick={() => void (ready ? update.install() : update.download())}
               >
                 {installing ? "Installing…" : ready ? "Restart to update" : "Download"}
@@ -128,6 +133,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               <ActionButton
                 icon={RotateCwIcon}
                 disabled={disabled || isBusy}
+                data-control="check-for-updates"
                 onClick={() => void update.check()}
               >
                 {state?.status === "checking" ? "Checking…" : "Check for updates"}

@@ -9,6 +9,7 @@ import { type PageAction, bindingsFor, shortcuts } from "@inkling/contracts/shor
 import { chooseMenuItem, showContextMenu } from "../menu/contextMenu.tsx";
 import { answerConfirm, confirm } from "../shell/confirm.ts";
 import { modal } from "../shell/commands.ts";
+import { clickControl, selectControl } from "../shell/controls.ts";
 import { readWindowState } from "../shell/readWindowState.ts";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
 import { createAtom } from "@tanstack/react-store";
@@ -38,6 +39,9 @@ function fixture() {
     "HTMLElement",
     "HTMLInputElement",
     "HTMLTextAreaElement",
+    "HTMLSelectElement",
+    "HTMLFieldSetElement",
+    "PointerEvent",
     "Element",
     "Node",
     "NodeFilter",
@@ -117,6 +121,8 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       chooseMenuItem: (id: string) => acted.push(`choose ${id}`),
       answerConfirm: (yes: boolean) => acted.push(`answer ${yes}`),
       openSpaceDraft: () => acted.push("newSpace"),
+      clickControl: (id: string) => acted.push(`click ${id}`),
+      selectControl: (id: string, value: string) => acted.push(`select ${id} ${value}`),
     },
     "useCommands",
   );
@@ -282,9 +288,12 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       );
       sideBack();
       fromProgram({ command: "newSpace" });
+      // The welcome's own buttons are the controls a program reaches there.
+      fromProgram({ command: "click", control: "welcome-next" });
+      fromProgram({ command: "select", control: "cols", value: "3" });
     });
     expect(calls).toHaveLength(6);
-    expect(acted).toHaveLength(4);
+    expect(acted.slice(4)).toEqual(["click welcome-next", "select cols 3"]);
     router.state.location.pathname = "/";
     for (const error of [false, true]) {
       await act(async () => {
@@ -298,10 +307,49 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       expect(toast).toBeDefined();
       // An error toast is an alertdialog hidden from assistive tech, yet a driver must see it.
       expect(readWindowState("/").toasts).toContain(error ? "Failed" : "Saved");
+      expect(readWindowState("/").controls.map(({ id }) => id)).toContain("dismiss-focused");
       await act(async () => toast.focus());
       await act(async () => expect(escape(toast).defaultPrevented).toBe(true));
       expect(escaped).toBe(1);
     }
+    // A program reaches a control by its id only where a person could, and never one of a pair.
+    const panel = document.createElement("div");
+    panel.innerHTML = `
+      <button data-control="go">Go</button>
+      <button data-control="off" disabled>Off</button>
+      <button data-control="twin">A</button><button data-control="twin">B</button>
+      <div inert><button data-control="covered">Covered</button></div>
+      <select data-control="face" aria-label="Typeface">
+        <option value="a">A</option><option value="b">B</option><option value="c" disabled>C</option>
+      </select>
+      <fieldset data-control="cols"><legend>Grid columns</legend>
+        <input type="radio" name="cols" value="3"><input type="radio" name="cols" value="4" checked>
+      </fieldset>`;
+    document.body.append(panel);
+    const seen: string[] = [];
+    for (const type of ["mousedown", "click", "change"])
+      panel.addEventListener(type, (event) => {
+        const target = event.target as HTMLElement;
+        seen.push(`${type} ${target.dataset.control ?? (target as HTMLInputElement).value}`);
+      });
+    expect(readWindowState("/").controls).toEqual([
+      { id: "go", label: "Go", enabled: true },
+      { id: "off", label: "Off", enabled: false },
+      { id: "twin", label: "A", enabled: true },
+      { id: "twin", label: "B", enabled: true },
+      { id: "face", label: "Typeface", enabled: true, value: "a", options: ["a", "b", "c"] },
+      { id: "cols", label: "Grid columns", enabled: true, value: "4", options: ["3", "4"] },
+    ]);
+    for (const id of ["go", "off", "twin", "covered", "missing"]) clickControl(id);
+    selectControl("face", "c");
+    selectControl("face", "b");
+    selectControl("cols", "9");
+    selectControl("cols", "3");
+    // Base UI menus open on mousedown, so a click arrives with the press before it.
+    expect(seen).toEqual(["mousedown go", "click go", "change face", "click 3", "change 3"]);
+    expect(document.activeElement?.getAttribute("data-control")).toBe("go");
+    expect(readWindowState("/").controls.find(({ id }) => id === "face")?.value).toBe("b");
+    panel.remove();
   } finally {
     await act(async () => root.unmount());
     f.restore();
@@ -330,6 +378,8 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
       chooseMenuItem: () => {},
       answerConfirm: () => {},
       openSpaceDraft: () => {},
+      clickControl: () => {},
+      selectControl: () => {},
     },
     "useCommands",
   );

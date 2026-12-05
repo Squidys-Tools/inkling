@@ -139,7 +139,7 @@ export function InfoPanel({
       {(item.kind === "Note" || canOpenPdf || canRead) && (
         <div {...stylex.props(styles.actions)}>
           {item.kind === "Note" && (
-            <Button variant="outline" onClick={onEditNote}>
+            <Button variant="outline" data-control="edit-note" onClick={onEditNote}>
               Edit note
             </Button>
           )}
@@ -147,6 +147,7 @@ export function InfoPanel({
             <Button
               variant="outline"
               icon={<HugeiconsIcon icon={FileTextIcon} size={14} />}
+              data-control="open-pdf"
               onClick={onOpenPdf}
             >
               Open PDF
@@ -156,6 +157,7 @@ export function InfoPanel({
             <Button
               variant="outline"
               icon={<HugeiconsIcon icon={BookOpen01Icon} size={14} />}
+              data-control="read"
               onClick={onRead}
             >
               Read

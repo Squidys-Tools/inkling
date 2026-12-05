@@ -49,7 +49,11 @@ export function LibraryPanel({
               )}
             </div>
             {desktop && (
-              <ActionButton icon={Folder01Icon} onClick={showFolder}>
+              <ActionButton
+                icon={Folder01Icon}
+                data-control="show-library-folder"
+                onClick={showFolder}
+              >
                 Show folder
               </ActionButton>
             )}
@@ -65,6 +69,7 @@ export function LibraryPanel({
               <ActionButton
                 icon={Download04Icon}
                 disabled={!desktop || busy !== null}
+                data-control="export-copy"
                 onClick={exportCopy}
               >
                 {busy === "export" ? "Exporting…" : "Export…"}
@@ -90,6 +95,7 @@ export function LibraryPanel({
               <ActionButton
                 icon={Upload04Icon}
                 disabled={!desktop || busy !== null}
+                data-control="restore-copy"
                 onClick={restoreCopy}
               >
                 {busy === "import" ? "Restoring…" : "Restore…"}

@@ -143,6 +143,7 @@ test("only a local program holding the token can drive the window", async () => 
     menu: null,
     confirm: null,
     toasts: [],
+    controls: [],
   };
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   const server = await startCaptureServer({
@@ -195,6 +196,9 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "answer", confirm: "yes" },
     { command: "press", key: "Enter", mod: 1 },
     { command: "type", text: "x".repeat(10_001) },
+    { command: "click", control: "a b" },
+    { command: "click" },
+    { command: "select", control: "typeface" },
   ])
     expect((await post(malformed)).status).toBe(422);
   expect((await fetch(`${base}/state`, { method: "POST", headers: auth() })).status).toBe(404);
@@ -206,6 +210,9 @@ test("only a local program holding the token can drive the window", async () => 
   expect((await post({ command: "press", key: "Enter", mod: true })).status).toBe(202);
   expect((await post({ command: "press", key: "ArrowRight" })).status).toBe(202);
   expect((await post({ command: "press", key: "a", shift: true })).status).toBe(202);
+  expect((await post({ command: "select", control: "typeface", value: "bookplate" })).status).toBe(
+    202,
+  );
   expect(await (await get("state")).json()).toEqual(state);
   // A driver reads state after every step, past the capture limit of 60 a minute.
   for (let request = 0; request < 61; request++) expect((await get("state")).status).toBe(200);
@@ -224,6 +231,7 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "press", key: "Enter", mod: true, shift: false, alt: false },
     { command: "press", key: "ArrowRight", mod: false, shift: false, alt: false },
     { command: "press", key: "a", mod: false, shift: true, alt: false },
+    { command: "select", control: "typeface", value: "bookplate" },
   ]);
 });
 

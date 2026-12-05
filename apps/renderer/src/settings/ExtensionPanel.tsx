@@ -100,6 +100,7 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
               <ActionButton
                 icon={FlashIcon}
                 disabled={port === null || test.isPending}
+                data-control="test-extension"
                 onClick={() => test.mutate()}
               >
                 {test.isPending ? "Testing…" : "Test connection"}
@@ -107,6 +108,7 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
               <ActionButton
                 icon={Unlink03Icon}
                 look="danger"
+                data-control="disconnect-browsers"
                 onClick={() => setConfirmingRenew(true)}
               >
                 Disconnect browsers
@@ -130,9 +132,12 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
             Disconnect every browser? Each one will need to connect again.
           </p>
           <div {...stylex.props(styles.actions)}>
-            <TextAction onClick={() => setConfirmingRenew(false)}>Cancel</TextAction>
+            <TextAction data-control="cancel-disconnect" onClick={() => setConfirmingRenew(false)}>
+              Cancel
+            </TextAction>
             <ActionButton
               look="danger"
+              data-control="confirm-disconnect"
               onClick={() => {
                 setConfirmingRenew(false);
                 renew.mutate();

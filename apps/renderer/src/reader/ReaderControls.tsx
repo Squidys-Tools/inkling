@@ -28,6 +28,7 @@ export function ReaderControls({
         </span>
         <select
           aria-label="Typeface"
+          data-control="typeface"
           value={fontSet}
           onChange={(event) => {
             const chosen = fontSets.find((set) => set.id === event.target.value);
@@ -45,6 +46,7 @@ export function ReaderControls({
       <span aria-hidden="true" {...stylex.props(styles.rule)} />
       <SizeStepper
         label="Text size"
+        control="text-size"
         percent={textSize}
         canShrink={at > 0}
         canGrow={at < textSizes.length - 1}

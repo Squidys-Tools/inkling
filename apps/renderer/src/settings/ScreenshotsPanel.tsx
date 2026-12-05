@@ -115,6 +115,7 @@ export function ScreenshotsPanel({ onClose }: { onClose: () => void }) {
                 </span>
                 <ActionButton
                   disabled={busy}
+                  data-control="change-screenshot-folder"
                   onClick={() => change.mutate(() => bridge.chooseDirectory())}
                 >
                   Change…
