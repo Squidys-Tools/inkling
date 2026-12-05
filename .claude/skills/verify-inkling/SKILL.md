@@ -103,7 +103,7 @@ Per run, in `.artifacts/verify-inkling/<run>/` (gitignored; cleanup and settle n
 
 ```sh
 $I snap 01-before          # PNG of the window's pixels from capturePage -> prints the path
-$I shot 01-before          # agent-desktop's OS screenshot of the main window; a native dialog is another window: `$I windows`, then `$I ad screenshot --window-id <id> <file>`
+$I shot 01-before-os       # agent-desktop's OS screenshot of the main window; a native dialog is another window: `$I windows`, then `$I ad screenshot --window-id <id> <file>`
 $I db "SELECT kind, title, body, archived FROM items ORDER BY created_at DESC LIMIT 1"   # read-only SQLite
 ```
 
