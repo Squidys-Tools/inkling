@@ -127,7 +127,9 @@ export function RemoteAccessSection({
         </p>
       )}
       <details {...stylex.props(styles.advanced)}>
-        <summary {...stylex.props(styles.summary)}>Advanced</summary>
+        <summary data-control="signaling-advanced" {...stylex.props(styles.summary)}>
+          Advanced
+        </summary>
         <SignalingServer
           key={signalingUrl ?? ""}
           current={signalingUrl}

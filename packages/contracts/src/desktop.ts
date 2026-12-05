@@ -91,7 +91,7 @@ export type WindowState = {
   toasts: string[];
   /**
    * Controls the person can reach that `click` and `select` take, by `data-control` id.
-   * A `<select>` or radio group also lists its `value` and the `options` `select` takes.
+   * A `<select>` or radio group also lists its `value` and the enabled `options` `select` takes.
    */
   controls: { id: string; label: string; enabled: boolean; value?: string; options?: string[] }[];
 };

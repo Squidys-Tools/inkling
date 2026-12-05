@@ -319,6 +319,8 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       <button data-control="off" disabled>Off</button>
       <button data-control="twin">A</button><button data-control="twin">B</button>
       <div inert><button data-control="covered">Covered</button></div>
+      <button data-control="gone" hidden>Gone</button>
+      <details><summary data-control="more">More</summary><button data-control="folded">Folded</button></details>
       <select data-control="face" aria-label="Typeface">
         <option value="a">A</option><option value="b">B</option><option value="c" disabled>C</option>
       </select>
@@ -337,10 +339,12 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       { id: "off", label: "Off", enabled: false },
       { id: "twin", label: "A", enabled: true },
       { id: "twin", label: "B", enabled: true },
-      { id: "face", label: "Typeface", enabled: true, value: "a", options: ["a", "b", "c"] },
+      { id: "more", label: "More", enabled: true },
+      { id: "face", label: "Typeface", enabled: true, value: "a", options: ["a", "b"] },
       { id: "cols", label: "Grid columns", enabled: true, value: "4", options: ["3", "4"] },
     ]);
-    for (const id of ["go", "off", "twin", "covered", "missing"]) clickControl(id);
+    for (const id of ["go", "off", "twin", "covered", "gone", "folded", "missing"])
+      clickControl(id);
     selectControl("face", "c");
     selectControl("face", "b");
     selectControl("cols", "9");

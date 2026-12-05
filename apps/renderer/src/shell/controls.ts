@@ -1,10 +1,11 @@
 /** Controls a program reaches by name: each carries a `data-control` id a person never sees. */
 export const reachableControls = () =>
   [...document.querySelectorAll<HTMLElement>("[data-control]")].filter((element) => {
+    if (element.closest("[inert], [hidden], details:not([open]) > :not(summary)")) return false;
     // Base UI hides a toast's close button, and an error toast, from assistive tech, yet both
     // are on screen and clickable, so inside a toast only what covers the toast itself counts.
     const from = element.closest('[aria-modal="false"]')?.parentElement ?? element;
-    return !from.closest('[inert], [aria-hidden="true"]');
+    return !from.closest('[aria-hidden="true"]');
   });
 
 export const enabled = (element: HTMLElement) =>
@@ -25,11 +26,10 @@ export function clickControl(id: string) {
   const control = only(id);
   if (!control) return;
   control.focus({ preventScroll: true });
-  const Pointer = typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
   const press = { bubbles: true, cancelable: true, button: 0, view: window };
-  control.dispatchEvent(new Pointer("pointerdown", { ...press, pointerType: "mouse" }));
+  control.dispatchEvent(new PointerEvent("pointerdown", { ...press, pointerType: "mouse" }));
   control.dispatchEvent(new MouseEvent("mousedown", press));
-  control.dispatchEvent(new Pointer("pointerup", { ...press, pointerType: "mouse" }));
+  control.dispatchEvent(new PointerEvent("pointerup", { ...press, pointerType: "mouse" }));
   control.dispatchEvent(new MouseEvent("mouseup", press));
   control.click();
 }

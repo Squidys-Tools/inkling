@@ -90,13 +90,19 @@ export function readWindowState(route: string): WindowState {
         enabled: enabled(control),
       };
       if (control instanceof HTMLSelectElement) {
-        const options = [...control.options].map((option) => option.value);
+        const options = [...control.options]
+          .filter((option) => !option.disabled)
+          .map((option) => option.value);
         return { ...listed, value: control.value, options };
       }
       const radios = radiosOf(control);
       if (radios.length === 0) return listed;
       const value = radios.find((radio) => radio.checked)?.value;
-      return { ...listed, ...(value && { value }), options: radios.map((radio) => radio.value) };
+      return {
+        ...listed,
+        ...(value && { value }),
+        options: radios.filter((radio) => !radio.disabled).map((radio) => radio.value),
+      };
     }),
   };
 }

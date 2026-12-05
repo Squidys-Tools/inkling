@@ -151,7 +151,7 @@ export async function deleteSpace(space: Space) {
   }));
   let restored = false;
   notify("Space deleted", {
-    id: `space-deleted ${space.id}`,
+    id: `space-deleted:${space.id}`,
     description: `${space.name}. Its items are still in your library.`,
     subject: { _tag: "Space", space },
     action: {
