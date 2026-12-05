@@ -13,7 +13,19 @@
 
 - Press **?** anywhere outside a field. The dialog lists: Search `Ctrl+K` or `/`, New note `Ctrl+N` or `N`, New quote `Ctrl+Shift+N`, Add files `Ctrl+O`, sidebar `Ctrl+\`, this dialog `Ctrl+/` or `?`, Settings `Ctrl+,`, Back `Alt+Left`, Forward `Alt+Right` (⌘[/⌘] on macOS). Grid-zoom keys (`Ctrl+=`/`Ctrl++`/`-`/`0` plus `Ctrl+wheel`, [grid-zoom](./grid-zoom.md)), the PDF viewer's page keys (Left/Right and PageUp/PageDown) and sidebar row arrows exist too but are not commands, so they are not listed.
 
-## Driving it with agent-desktop
+## Driving it through the app
+
+Preconditions: any launched run. Each command is proven by `$I state`, not by reading the tree; `$I snap <name>` is the evidence.
+
+- `$I command showShortcuts` → `dialogs: ["Keyboard shortcuts"]`, focus `button "Close keyboard shortcuts"`.
+- `$I command openSettings` → route `/?settings=general`, `dialogs: ["Settings"]`; `$I command back` closes it (route `/`, no dialogs).
+- `$I command search` → focus `textbox "Search your mind"`.
+- `$I command addNote` → route `/add/note`, focus `textbox "Note"`, `cards: []` (the grid stays mounted but inert); `$I command back` returns. `addQuote` → `/add/quote`. `toggleSidebar`, `forward` likewise; `addFile` opens the native picker, which only agent-desktop reaches.
+- A command under a dialog answers 202 but the window declines it: with the shortcuts dialog open, `command openSettings` leaves `dialogs: ["Keyboard shortcuts"]`. Closing that dialog has no command yet: use Escape or `Close keyboard shortcuts` below.
+
+This proves each command, not its key. The bindings are proven with keys below.
+
+## Proving the bindings with agent-desktop
 
 Preconditions: any launched run; focus off a text field for bare keys (`ad press tab --window-id '{window}'` once if a field was just used).
 
