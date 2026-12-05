@@ -25,7 +25,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Redriven through the app's API on the Linux instabox: spaces, capture-note and edit-note on 2026-12-04; archive-restore, capture-quote, grid-zoom, item-reader, search, welcome and capture-extension's `state.cards` check on 2026-12-05. capture-deep-link, item-similar, settings and shortcuts carry API steps not yet redriven.
+Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Redriven through the app's API on the Linux instabox: spaces, capture-note and edit-note on 2026-12-04; archive-restore, capture-quote, grid-zoom, item-reader, search, welcome, the compact rail's Space menu, the shortcuts dialog's open, Escape close and `openSettings`/`back`, and capture-extension's `state.cards` check on 2026-12-05. capture-deep-link, item-similar and settings carry API steps not yet redriven.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
@@ -54,5 +54,4 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - Item-view media wheel zoom and pan (`ZoomableMedia`): needs `--headed` wheel input.
 - The Post item view's `Load post from X` (`XPostFrame`; reloads the embed from x.com over the network): not driven.
 - The sidebar update row (`apps/renderer/src/shell/UpdateRow.tsx`): only an installed release build with an `app-update.yml` feed can update, so an unpackaged run never shows it.
-- The compact sidebar rail (collapsed sidebar): Space rows become their covers, whose context menu is the expanded rows' `Actions for <name>` menu. It opens only by right-click, Shift+F10 or the `ContextMenu` key, so the rail's menu is not driven.
 - Custom window controls (`Minimize`, `Maximize window`, `Close window` buttons) and toast buttons (a toast's `Undo` and `Dismiss notification`): visible in the tree, not driven. `state.toasts` reads the toasts' titles.

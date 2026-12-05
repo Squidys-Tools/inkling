@@ -17,7 +17,7 @@
 
 Preconditions: any launched run. Each command is proven by `$I state`, not by reading the tree; `$I snap <name>` is the evidence.
 
-- `$I command showShortcuts` → `dialogs: ["Keyboard shortcuts"]`, focus `button "Close keyboard shortcuts"`.
+- `$I command showShortcuts` → `dialogs: ["Keyboard shortcuts"]`, focus `button "Close keyboard shortcuts"`. Close it before the next command (`$I command press key=Escape`, then read `state` until `dialogs` is empty): commands are declined under it.
 - `$I command openSettings` → route `/?settings=general`, `dialogs: ["Settings"]`; `$I command back` closes it (route `/`, no dialogs).
 - `$I command search` → focus `textbox "Search your mind"`.
 - `$I command addNote` → route `/add/note`, focus `textbox "Note"`, `cards: []` (the grid stays mounted but inert); `$I command back` returns. `addQuote` → `/add/quote`. `toggleSidebar`, `forward` likewise; `addFile` opens the native picker, which only agent-desktop reaches.

@@ -14,7 +14,7 @@ Archiving moves an item out of Everything into the Archive view; Restore brings 
 
 ## Driving it through the app
 
-Preconditions: seeded library. The Archive view opens with 8 seeded cards (`8 items` in the header): 3 archived copies of active items (`archive-5`, `archive-10`, `archive-12`, same titles as the active items) plus 5 archive-only seeds (`seed-shot-chart`, `seed-note-arabic`, `seed-quote-goethe`, `seed-pdf-lease-ja`, `seed-file-tripod-stl`). Everything counts the 99 active rows; the seed writes 107 `items` in total.
+Preconditions: seeded library. Before the Archive step the Archive view holds 8 seeded cards (`8 items` in the header; `9 items` after it): 3 archived copies of active items (`archive-5`, `archive-10`, `archive-12`, same titles as the active items) plus 5 archive-only seeds (`seed-shot-chart`, `seed-note-arabic`, `seed-quote-goethe`, `seed-pdf-lease-ja`, `seed-file-tripod-stl`). Everything counts the 99 active rows; the seed writes 107 `items` in total.
 
 - **Archive.** `$I command openMenu item=12`; `state` shows `menu` `Item actions` with `open`, a `space:<id>` entry per Regular Space, and `archive`. `$I command choose id=archive` → toasts include `Archived`, and `12` leaves `state.cards`. `$I db "SELECT id,archived FROM items WHERE id IN ('12','archive-12')"` → both `1`.
 - **View.** `$I command navigate to=/archive`; `state.cards` lists the archived ids. `$I snap` shows the header `Archive`, `<n> item(s), kept until you restore or delete them`, `Delete all…`, and each card dimmed with its `Archived <when>` line (`Archived just now`, `Archived today` for 1–24 h, `Archived Nov 18`; it reads `updated_at`, so a later edit relabels it). An empty Archive renders `EmptyState` instead, with no header and no `Delete all…`.
