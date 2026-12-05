@@ -17,7 +17,7 @@ Preconditions: a non-Quote item with a title (a note with no title shows `Untitl
 
 - **Open.** `$I ad click "$($I ref group 'Article: <title>')"` then `$I ad click "$($I ref button '<title>')"` (the button also carries a `Rename` tooltip via `title=`) → a focused field `Title` with `value="<title>"` — role `textfield` on Windows UIA; if `ref textfield` finds nothing on another platform, try `textbox`. A title ending in a file extension opens with only the stem selected.
 - **Save.** `$I ad set-value <field> "<new title>"` then `$I ad press return --window-id '{window}'`. `$I db "SELECT title FROM items WHERE id='<id>'"` → the new title (poll it — the write lands after the field's short exit animation, so an instant read can still show the old title; under reduced motion there is no animation and the write is synchronous); closing the item shows `group "<Kind>: <new title>"` in the grid (`article` on Linux).
-- **Proof.** The row's `title` plus the retitled card; `$I shot`.
+- **Proof.** The row's `title` plus the retitled card; `$I shot <name>`.
 
 ## Gotchas
 
