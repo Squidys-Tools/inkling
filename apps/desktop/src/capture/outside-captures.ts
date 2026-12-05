@@ -1,4 +1,5 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
+import { type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
 import {
   app,
   BrowserWindow,
@@ -16,6 +17,27 @@ import type { LibraryClient } from "../library-client.ts";
 import { downloadImage } from "./image-download.ts";
 import { deepLinkInbox, saveCapture } from "./save.ts";
 import { startCaptureServer, type WindowDriver } from "./server.ts";
+
+/**
+ * Types or presses keys in the page as real input, so the page cannot tell it from a person's.
+ * Chromium drops input to an unfocused page, so this focuses it, which raises the window.
+ */
+function sendInput(contents: WebContents, action: InputAction) {
+  if (!contents.isFocused()) contents.focus();
+  if (action.command === "type") return void contents.insertText(action.text).catch(() => {});
+  const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
+  if (action.mod) modifiers.push(process.platform === "darwin" ? "meta" : "control");
+  if (action.shift) modifiers.push("shift");
+  if (action.alt) modifiers.push("alt");
+  // Electron names arrow keys Left, Right, Up and Down; KeyboardEvent.key names them ArrowLeft.
+  const keyCode = action.key.startsWith("Arrow") ? action.key.slice(5) : action.key;
+  contents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+  // A printable key types, and Enter submits a form, only through a char event; a chord types nothing.
+  const char = keyCode === "Enter" ? "\r" : keyCode;
+  if (char.length === 1 && !action.mod)
+    contents.sendInputEvent({ type: "char", keyCode: char, modifiers });
+  contents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+}
 
 /**
  * Captures that come from outside the app: `inkling://` links and the browser
@@ -57,10 +79,13 @@ export function outsideCaptures({
     { resolve: (state: WindowState | null) => void; timer: NodeJS.Timeout }
   >();
   const driver: WindowDriver = {
-    run(command) {
-      const live = liveWindows();
-      for (const contents of live) contents.send(channels.command, command);
-      return live.length > 0;
+    run(action) {
+      const contents = liveWindows()[0];
+      if (!contents) return false;
+      if (isShortcutAction(action)) contents.send(channels.command, action.command);
+      else if (action.command === "type" || action.command === "press") sendInput(contents, action);
+      else contents.send(channels.action, action);
+      return true;
     },
     state() {
       const contents = liveWindows()[0];

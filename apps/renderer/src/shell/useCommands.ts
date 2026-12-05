@@ -1,24 +1,60 @@
-import { type Command, bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
+import {
+  type Command,
+  type PageAction,
+  bindingsFor,
+  shortcuts,
+} from "@inkling/contracts/shortcuts";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { desktop, platform } from "../desktop.ts";
+import { chooseMenuItem } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
+import { answerConfirm } from "./confirm.ts";
+import { openSpaceDraft } from "./spaceDraft.ts";
 import { readWindowState } from "./readWindowState.ts";
 
 // Mod resolves from the same platform that picked the bindings, not from the user agent.
 const hotkeyPlatform = { darwin: "mac", win32: "windows", linux: "linux" } as const;
 
-function run(router: ReturnType<typeof useRouter>, command: Command) {
+type Router = ReturnType<typeof useRouter>;
+
+function declined(router: Router, navigation: boolean) {
   // The welcome shows these shortcuts as demos; running one would leave it with onboarding unfinished.
-  if (router.state.location.pathname === "/welcome") return;
+  if (router.state.location.pathname === "/welcome") return true;
   // An open dialog owns the keyboard: it keeps Escape and the shortcuts
   // until it closes. The settings sheet lives in the URL, so back and
   // forward from the mouse or the menu still close and reopen it (Base UI
   // keeps Alt+arrow keys inside the sheet).
-  const navigation = command === "back" || command === "forward";
   const owners = [...document.querySelectorAll(modal)];
-  if (owners.some((dialog) => !navigation || dialog.id !== "settings-sheet")) return;
+  return owners.some((dialog) => !navigation || dialog.id !== "settings-sheet");
+}
+
+const reachable = (selector: string) =>
+  [...document.querySelectorAll<HTMLElement>(selector)].find(
+    (element) => !element.closest('[inert], [aria-hidden="true"]'),
+  );
+
+/** Runs what a program asked for the way a person's click would, so it passes the same checks. */
+function act(router: Router, action: PageAction) {
+  // The open menu or confirm is what these answer, so a dialog does not decline them.
+  if (action.command === "choose") return chooseMenuItem(action.id);
+  if (action.command === "answer") return answerConfirm(action.confirm);
+  if (declined(router, false)) return;
+  if (action.command === "navigate") return router.history.push(action.to);
+  if (action.command === "newSpace") return openSpaceDraft();
+  const target =
+    "item" in action
+      ? `[data-item-id="${CSS.escape(action.item)}"]`
+      : `[data-space-id="${CSS.escape(action.space)}"]`;
+  // The row's or card's own context-menu handler builds the menu a right-click shows.
+  reachable(target)?.dispatchEvent(
+    new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+  );
+}
+
+function run(router: Router, command: Command) {
+  if (declined(router, command === "back" || command === "forward")) return;
   switch (command) {
     case "addNote":
       return router.navigate({ to: "/add/note" });
@@ -67,10 +103,12 @@ export function useCommands() {
     };
     window.addEventListener("mouseup", onMouseUp);
     const stopMenu = desktop?.onCommand((command) => void run(router, command));
+    const stopActions = desktop?.onAction((action) => void act(router, action));
     const stopState = desktop?.answerWindowState(() => readWindowState(router.state.location.href));
     return () => {
       window.removeEventListener("mouseup", onMouseUp);
       stopMenu?.();
+      stopActions?.();
       stopState?.();
     };
   }, [router]);

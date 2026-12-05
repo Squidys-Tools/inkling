@@ -783,13 +783,26 @@ switch (command) {
     break;
   }
   case "command": {
-    // Runs a command from packages/contracts/src/shortcuts.ts without keys, focus or SendKeys.
-    const command = rest[0];
-    if (!command) fail("usage: command <name>  e.g. command showShortcuts / command openSettings");
+    // Runs an action from packages/contracts/src/shortcuts.ts without keys, focus or SendKeys.
+    const [command, ...args] = rest;
+    if (!command)
+      fail(
+        "usage: command <name> [field=value ...]  e.g. command openSettings / command navigate to=/archive / command type text='Verify Smart' / command press key=Enter mod=true",
+      );
+    const fields = Object.fromEntries(
+      args.map((arg) => {
+        const at = arg.indexOf("=");
+        if (at < 1) fail(`expected field=value, got ${arg}`);
+        const [name, value] = [arg.slice(0, at), arg.slice(at + 1)];
+        // Only flags are booleans, so `type text=true` still types the word.
+        const flag = ["mod", "shift", "alt", "confirm"].includes(name);
+        return [name, flag && (value === "true" || value === "false") ? value === "true" : value];
+      }),
+    );
     const posted = await driverRequest(liveRun(), "commands", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ command }),
+      body: JSON.stringify({ ...fields, command }),
     });
     if (!posted) fail("no receiver answered for this run");
     console.log(`${posted.status} ${await posted.text()}`);
@@ -905,7 +918,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
+      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> [field=value ...] | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
     );
     process.exit(64);
 }

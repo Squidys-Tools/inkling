@@ -4,6 +4,7 @@ export const channels = {
   libraryConnect: "inkling:library:connect",
   libraryPort: "inkling:library-port",
   command: "inkling:command",
+  action: "inkling:action",
   windowStateRequest: "inkling:window-state:request",
   windowStateReply: "inkling:window-state:reply",
   captures: "inkling:captures",

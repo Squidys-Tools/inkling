@@ -1,5 +1,7 @@
 import type { WindowState } from "@inkling/contracts/desktop";
+import { currentMenu } from "../menu/contextMenu.tsx";
 import { modal } from "./commands.ts";
+import { confirmRequests } from "./confirm.ts";
 
 const implicitRoles: Record<string, string> = {
   A: "link",
@@ -9,8 +11,15 @@ const implicitRoles: Record<string, string> = {
   SELECT: "combobox",
 };
 
+const inputRoles: Record<string, string> = {
+  checkbox: "checkbox",
+  radio: "radio",
+  range: "slider",
+};
+
 const roleOf = (element: HTMLElement) =>
   element.getAttribute("role") ??
+  (element instanceof HTMLInputElement ? inputRoles[element.type] : undefined) ??
   (element.isContentEditable ? "textbox" : implicitRoles[element.tagName]) ??
   element.tagName.toLowerCase();
 
@@ -38,6 +47,8 @@ function nameOf(element: HTMLElement) {
 /** What the window shows now, for programs that drive it instead of reading the accessibility tree. */
 export function readWindowState(route: string): WindowState {
   const focused = document.activeElement;
+  const menu = currentMenu();
+  const confirm = confirmRequests.get();
   return {
     route,
     dialogs: [...document.querySelectorAll<HTMLElement>(modal)].map(nameOf),
@@ -50,6 +61,24 @@ export function readWindowState(route: string): WindowState {
       card.dataset.itemId && !card.closest('[inert], [aria-hidden="true"]')
         ? [card.dataset.itemId]
         : [],
+    ),
+    menu: menu && {
+      label: menu.label,
+      items: menu.items.flatMap((item) =>
+        item.type === "item"
+          ? [{ id: item.id, label: item.label, enabled: item.enabled !== false }]
+          : [],
+      ),
+    },
+    confirm: confirm && {
+      message: confirm.message,
+      detail: confirm.detail ?? null,
+      confirmLabel: confirm.confirmLabel,
+    },
+    // Error toasts are alertdialogs, hidden from assistive tech until focused, yet on screen.
+    // Base UI links the title only after a render, so read its title element (an h2) itself.
+    toasts: [...document.querySelectorAll<HTMLElement>('[aria-modal="false"]')].map((toast) =>
+      text(toast.querySelector("h2")?.textContent),
     ),
   };
 }

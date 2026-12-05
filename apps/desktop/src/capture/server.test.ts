@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, request } from "node:http";
+import type { Action } from "@inkling/contracts/shortcuts";
 import { startCaptureServer as startOnKnownPorts } from "./server.ts";
 
 const roots: string[] = [];
@@ -132,16 +133,24 @@ test("loopback capture uses a persisted bearer token and saves through the libra
 });
 
 test("only a local program holding the token can drive the window", async () => {
-  const ran: string[] = [];
+  const ran: Action[] = [];
   let windowOpen = true;
-  const state = { route: "/", dialogs: ["Keyboard shortcuts"], focus: null, cards: ["a", "b"] };
+  const state = {
+    route: "/",
+    dialogs: ["Keyboard shortcuts"],
+    focus: null,
+    cards: ["a", "b"],
+    menu: null,
+    confirm: null,
+    toasts: [],
+  };
   const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
   const server = await startCaptureServer({
     libraryDirectory: temporaryDirectory(),
     save: async () => ({ id: "unused" }),
     driver: {
-      run: (command) => {
-        if (windowOpen) ran.push(command);
+      run: (action) => {
+        if (windowOpen) ran.push(action);
         return windowOpen;
       },
       state: async () => (windowOpen ? state : null),
@@ -175,11 +184,28 @@ test("only a local program holding the token can drive the window", async () => 
   expect((await post({ command: "toString" })).status).toBe(422);
   expect((await post({ command: "deleteEverything" })).status).toBe(422);
   expect((await post(["showShortcuts"])).status).toBe(422);
+  for (const malformed of [
+    { command: "navigate", to: "https://example.com" },
+    { command: "navigate", to: "//example.com" },
+    { command: "navigate", to: "/item/1 2" },
+    { command: "press", key: "Enterr" },
+    { command: "press", key: "é" },
+    { command: "openMenu", item: "a", space: "b" },
+    { command: "openMenu" },
+    { command: "answer", confirm: "yes" },
+    { command: "press", key: "Enter", mod: 1 },
+    { command: "type", text: "x".repeat(10_001) },
+  ])
+    expect((await post(malformed)).status).toBe(422);
   expect((await fetch(`${base}/state`, { method: "POST", headers: auth() })).status).toBe(404);
 
   const accepted = await post({ command: "showShortcuts" });
   expect(accepted.status).toBe(202);
   expect(await accepted.json()).toEqual({ command: "showShortcuts" });
+  expect((await post({ command: "navigate", to: "/archive", extra: true })).status).toBe(202);
+  expect((await post({ command: "press", key: "Enter", mod: true })).status).toBe(202);
+  expect((await post({ command: "press", key: "ArrowRight" })).status).toBe(202);
+  expect((await post({ command: "press", key: "a", shift: true })).status).toBe(202);
   expect(await (await get("state")).json()).toEqual(state);
   // A driver reads state after every step, past the capture limit of 60 a minute.
   for (let request = 0; request < 61; request++) expect((await get("state")).status).toBe(200);
@@ -191,7 +217,14 @@ test("only a local program holding the token can drive the window", async () => 
   expect((await post({ command: "openSettings" })).status).toBe(409);
   expect((await get("state")).status).toBe(409);
   expect((await get("screenshot")).status).toBe(409);
-  expect(ran).toEqual(["showShortcuts"]);
+  // Only the fields an action defines reach the window.
+  expect(ran).toEqual([
+    { command: "showShortcuts" },
+    { command: "navigate", to: "/archive" },
+    { command: "press", key: "Enter", mod: true, shift: false, alt: false },
+    { command: "press", key: "ArrowRight", mod: false, shift: false, alt: false },
+    { command: "press", key: "a", mod: false, shift: true, alt: false },
+  ]);
 });
 
 test("a library that cannot save answers 503 instead of a fake success", async () => {

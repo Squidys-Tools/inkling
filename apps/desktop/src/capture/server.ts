@@ -2,7 +2,7 @@ import type { CaptureReceiver, WindowState } from "@inkling/contracts/desktop";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
-import { type Command, isCommand } from "@inkling/contracts/shortcuts";
+import { type Action, parseAction } from "@inkling/contracts/shortcuts";
 import {
   bearerToken,
   corsHeaders,
@@ -79,9 +79,9 @@ async function readBody(request: IncomingMessage) {
 }
 
 type SaveCapture = (capture: DeepLinkCapture) => Promise<{ id: string }>;
-/** Drives the window for local programs. Each answers false or null when no window is ready. */
+/** Drives the first ready window for local programs. Each answers false or null when none is ready. */
 export type WindowDriver = {
-  run: (command: Command) => boolean;
+  run: (action: Action) => boolean;
   state: () => Promise<WindowState | null>;
   screenshot: () => Promise<Buffer | null>;
 };
@@ -225,10 +225,10 @@ async function drive(
   if (request.method === "POST" && path === COMMANDS_PATH) {
     const body = await readJson(request, response, {});
     if (!body) return;
-    const command = parseCommand(body);
-    if (!command) send(response, 422, {}, { error: "unknown-command" });
+    const action = parseCommand(body);
+    if (!action) send(response, 422, {}, { error: "unknown-command" });
     // Accepted, not done: the window still declines commands on the welcome screen or under a dialog.
-    else if (driver.run(command)) send(response, 202, {}, { command });
+    else if (driver.run(action)) send(response, 202, {}, { command: action.command });
     else noWindow();
   } else if (request.method === "GET" && path === STATE_PATH) {
     const state = await driver.state().catch(() => null);
@@ -251,10 +251,7 @@ async function drive(
 
 function parseCommand(body: Buffer) {
   try {
-    const value: unknown = JSON.parse(body.toString("utf8"));
-    const command =
-      typeof value === "object" && value !== null && "command" in value ? value.command : null;
-    return isCommand(command) ? command : null;
+    return parseAction(JSON.parse(body.toString("utf8")));
   } catch {
     return null;
   }

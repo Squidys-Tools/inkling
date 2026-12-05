@@ -1,4 +1,4 @@
-import type { Command, Platform } from "./shortcuts.ts";
+import type { Command, PageAction, Platform } from "./shortcuts.ts";
 
 export type { Platform } from "./shortcuts.ts";
 
@@ -83,6 +83,12 @@ export type WindowState = {
   focus: { role: string; name: string } | null;
   /** Ids of the cards a person can reach, in order: the virtualized grid renders only those near view. */
   cards: string[];
+  /** The open context menu: `choose` takes one of its item ids. */
+  menu: { label: string; items: { id: string; label: string; enabled: boolean }[] } | null;
+  /** The open confirm dialog, which `answer` settles. */
+  confirm: { message: string; detail: string | null; confirmLabel: string } | null;
+  /** Titles of the toasts on screen, errors included. */
+  toasts: string[];
 };
 
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */
@@ -102,6 +108,8 @@ export type DesktopBridge = {
     ready: () => Promise<void>;
   };
   onCommand: (listener: (command: Command) => void) => () => void;
+  /** Actions a local program asked the window to take through the capture receiver. */
+  onAction: (listener: (action: PageAction) => void) => () => void;
   /** The page answers main's state requests with `provider`; the last one registered answers. */
   answerWindowState: (provider: () => WindowState) => () => void;
   onCaptures: (listener: (failures: FailedCapture[]) => void) => () => void;
