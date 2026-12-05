@@ -12,7 +12,7 @@ Preconditions: launch with `--screenshots`, not a plain seeded launch. This writ
 
 - `$I screenshot-folder` prints the scratch watched folder.
 - `$I drop-screenshot probe` writes a tiny PNG named `Screenshot 2026-12-03 094500.png` there. Alternatively pass an existing image path and optional plain file name.
-- Poll read-only: `SELECT kind,title,source_label,archived,json_extract(metadata,'$.screenshotHash') hash FROM items WHERE source_label='Screenshots' AND title LIKE 'Screenshot - 2026-12-03%' LIMIT 1` -> kind `image`, title `Screenshot - 2026-12-03 09.45.00.png`, source label `Screenshots`, archived `0`, non-null hash. Everything count rises by one; `$I shot`.
+- Poll read-only: `SELECT kind,title,source_label,archived,json_extract(metadata,'$.screenshotHash') hash FROM items WHERE source_label='Screenshots' AND title LIKE 'Screenshot - 2026-12-03%' LIMIT 1` -> kind `image`, title `Screenshot - 2026-12-03 09.45.00.png`, source label `Screenshots`, archived `0`, non-null hash. Everything count rises by one; `$I shot <name>`.
 - Open Settings > Screenshots and check the On radio is checked and the session count/status is visible. Do not click the folder chooser.
 
 ## Sharp edges

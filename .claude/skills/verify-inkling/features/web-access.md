@@ -21,7 +21,7 @@ Settings > Web access serves this library from the desktop app to browsers on th
 Preconditions: seeded desktop run, `doctor` all PASS.
 
 - **Open.** `$I press ctrl+comma` (or expand the sidebar's `Settings`), then `$I ad click "$($I ref button 'Web access')"`. Before enabling, the tree has button `Turn on` and the separate button `Turn on reach from anywhere`; do not confuse them.
-- **Enable.** `$I ad click "$($I ref button 'Turn on')"`. The first controls become `Turn off`, `Copy link`, `Open`, `Sign out browsers`; the remote button keeps its longer accessible name. `$I shot`.
+- **Enable.** `$I ad click "$($I ref button 'Turn on')"`. The first controls become `Turn off`, `Copy link`, `Open`, `Sign out browsers`; the remote button keeps its longer accessible name. `$I shot <name>`.
 - **Probe the host.** With the run live, run `bun .claude/skills/verify-inkling/scripts/web-access-probe.ts` from the worktree. It reads the scratch `web-access.json` without printing the token and must print: anonymous session 401, pair without Origin 403, pair with Origin 204, paired session 204, paired page 200 with `id=root`, unpaired asset 401, websocket `open`.
 - **Reset.** Click `Sign out browsers`; the inline confirm has `Cancel` and `Sign out`. Click `Sign out`; the token in `web-access.json` changes (compare hashes/values without recording either one).
 - **Off.** Click `Turn off`. The controls return to `Turn on`, `web-access.json` has `enabled:false`, and a request to the remembered loopback port is refused.
