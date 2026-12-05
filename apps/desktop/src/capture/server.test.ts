@@ -189,6 +189,7 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "navigate", to: "//example.com" },
     { command: "navigate", to: "/item/1 2" },
     { command: "press", key: "Enterr" },
+    { command: "press", key: "é" },
     { command: "openMenu", item: "a", space: "b" },
     { command: "openMenu" },
     { command: "answer", confirm: "yes" },
@@ -203,6 +204,8 @@ test("only a local program holding the token can drive the window", async () => 
   expect(await accepted.json()).toEqual({ command: "showShortcuts" });
   expect((await post({ command: "navigate", to: "/archive", extra: true })).status).toBe(202);
   expect((await post({ command: "press", key: "Enter", mod: true })).status).toBe(202);
+  expect((await post({ command: "press", key: "ArrowRight" })).status).toBe(202);
+  expect((await post({ command: "press", key: "a", shift: true })).status).toBe(202);
   expect(await (await get("state")).json()).toEqual(state);
   // A driver reads state after every step, past the capture limit of 60 a minute.
   for (let request = 0; request < 61; request++) expect((await get("state")).status).toBe(200);
@@ -219,6 +222,8 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "showShortcuts" },
     { command: "navigate", to: "/archive" },
     { command: "press", key: "Enter", mod: true, shift: false, alt: false },
+    { command: "press", key: "ArrowRight", mod: false, shift: false, alt: false },
+    { command: "press", key: "a", mod: false, shift: true, alt: false },
   ]);
 });
 

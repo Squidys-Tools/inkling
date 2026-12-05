@@ -256,7 +256,9 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     await act(async () => {
       fromMenu("search");
       sideBack();
+      program.slice(0, 3).forEach((action) => fromProgram(action));
     });
+    expect(acted).toHaveLength(2);
     expect(calls.slice(4)).toEqual(["back"]);
     sheet.remove();
     // A bare key runs from the page but stays text in a field.

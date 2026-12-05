@@ -135,7 +135,8 @@ export function parseAction(value: unknown): Action | null {
     case "press": {
       const key = text("key");
       const [mod, shift, alt] = [flag("mod"), flag("shift"), flag("alt")];
-      if (!key || !([...key].length === 1 || namedKeys.has(key))) return null;
+      // Electron maps only ASCII key codes; other text goes through `type`.
+      if (!key || !(/^[ -~]$/u.test(key) || namedKeys.has(key))) return null;
       if (mod === null || shift === null || alt === null) return null;
       return { command, key, mod, shift, alt };
     }

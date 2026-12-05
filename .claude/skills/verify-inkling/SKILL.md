@@ -80,7 +80,7 @@ $I command choose id=archive              # picks an item of the open menu by th
 $I command answer confirm=true            # settles the open confirm dialog (false cancels)
 $I command newSpace                       # opens the new-Space form with its name field focused
 $I command type 'text=Verify Smart'       # inserts text into the focused field as real input
-$I command press key=Enter mod=true       # a real key press to the focused element: one character, or a KeyboardEvent.key name (Enter, Tab, Escape, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Arrow*, F1–F24; others get 422), mod = Ctrl/Cmd, plus shift/alt
+$I command press key=Enter mod=true       # a real key press to the focused element: one printable ASCII character (use `type` for other text), or a KeyboardEvent.key name (Enter, Tab, Escape, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Arrow*, F1–F24; others get 422), mod = Ctrl/Cmd, plus shift/alt
 $I state                                  # what the window shows, from the app: route, open dialogs by name, focus {role, name}, reachable card ids, the open menu {label, items: [{id, label, enabled}]}, the open confirm {message, detail, confirmLabel}, toast titles. 202 from `command` comes before the effect lands (a closing dialog animates out): read `state` again until it settles
 $I snap 01-settings                       # the window's pixels from Electron's capturePage: no raising, focus or OS capture
 ```
