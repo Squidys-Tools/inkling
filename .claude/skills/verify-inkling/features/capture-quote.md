@@ -12,15 +12,15 @@ Capture a quote saves quote text with an optional attribution as a quote card. S
 
 - Choose **Add**, then **Quote**, or press Ctrl+Shift+N.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
-Preconditions: seeded library; leave `Source URL` empty to stay offline.
+Preconditions: seeded library, on `/`; leave `Source URL` empty to stay offline.
 
-- **Open.** `$I ad expand "$($I ref menubutton Add)"`, then `$I ad click "$($I ref menuitem Quote)"`. Route `#/add/quote` under `heading "New quote"`; a multiline `Quote text` textfield plus `Attribution` and `Source URL`; `Back` button. Once any field has text the status line reads `New quote` · `Ctrl ↵ saves · Esc discards`, and `Discard`/`Save to library` appear — Save stays disabled until quote text is set.
-- **Fill.** `$I ad set-value "$($I ref textfield 'Quote text')" 'Small steps cross oceans'` and `$I ad set-value "$($I ref textfield Attribution)" 'Ada Probe, Notes'`. `$I shot q1`.
-- **Save.** `$I ad click "$($I ref button 'Save to library')"`, or Ctrl+Enter from any field (Enter from `Attribution` or `Source URL`).
-- **Discard.** Escape with text opens an `alertdialog` `Discard this quote?` (`Cancel` focused); `Discard` empties the fields and stays. Escape on an empty page goes back.
-- **Proof.** Saving steps back to the view you came from, so go to Everything first if a card or item was open. `$I tree | grep -E 'Everything|Quote:'` shows `Everything` +1 and a group `Quote: Small steps cross oceans`; `$I shot q2`; `$I db "SELECT kind,title,description,body,source_label,metadata FROM items ORDER BY created_at DESC LIMIT 1"` → kind `quote`, title = the quote, description = `Ada Probe, Notes`, body `''`, source_label `Ada Probe`, metadata `captureSource` `quick quote` plus `quoteText`, `attribution` and `text`.
+- **Open.** `$I command addQuote` (Ctrl+Shift+N), then read `state` until route is `/add/quote` and focus `{textbox, Quote text}`. The page has a multiline `Quote text` field plus `Attribution` and `Source URL`, and a `Back` button. Once any field has text the status line reads `New quote` · `Ctrl ↵ saves · Esc discards`, and `Discard`/`Save to library` appear; Save stays disabled until quote text is set.
+- **Fill.** `$I command type 'text=Small steps cross oceans'`, `$I command press key=Tab` (focus moves to `Attribution`), `$I command type 'text=Ada Probe, Notes'`. `$I snap q1`.
+- **Save.** `$I command press key=Enter mod=true` from any field (plain Enter from `Attribution` or `Source URL`). The `Add` menu's `Quote` opens the same page; that menu has no named action yet (see capture-note.md).
+- **Discard.** `$I command press key=Escape` with text opens the confirm `Discard this quote?` (`confirmLabel` `Discard`); `$I command answer confirm=true` empties the fields and stays, `false` keeps the draft. Escape on an empty page goes back.
+- **Proof.** Saving steps back to the view you came from. `state.cards` gains the new id; `$I snap q2`; `$I db "SELECT kind,title,description,body,source_label,metadata FROM items ORDER BY created_at DESC LIMIT 1"` → kind `quote`, title = the quote, description = `Ada Probe, Notes`, body `''`, source_label `Ada Probe`, metadata `captureSource` `quick quote` plus `attribution` and `text`. Driven through the app on the Linux box on 2026-12-05.
 
 ## Gotchas
 

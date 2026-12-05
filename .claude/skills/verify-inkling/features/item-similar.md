@@ -12,13 +12,13 @@ An open item's Similar section lists items the library ranks as related. Status:
 
 - Open an item card; choose **Similar** in the Item sections row, or scroll — Similar follows Info on the same page.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
 Preconditions: seeded library. Similar results lazy-load once the section approaches the fold, and choosing the tab scrolls it in.
 
-- **Open.** `$I ad click "$($I ref group 'Article: The Hundred-Year Language')"`.
-- **Go to Similar.** `$I ad click "$($I ref button Similar)"` (inside `navigation "Item sections"`; the active button carries `current` state).
-- **Proof.** `$I ad find --name 'Nothing similar yet.'` returns one `statictext` under `group:Similar`. On the Linux box `tree`'s deeper snapshot lists it directly; on Windows `tree` lists only interactive nodes, so `ad find` is the portable probe. `$I shot s1`.
+- **Open.** `$I command navigate to=/item/preview-article` (`The Hundred-Year Language`).
+- **Go to Similar.** The section tabs have no named action yet: `$I ad click "$($I ref button Similar)"` (inside `navigation "Item sections"`; the active button carries `current` state).
+- **Proof.** `$I snap s1` shows `Nothing similar yet.` under Similar. With agent-desktop, `$I ad find --name 'Nothing similar yet.'` returns one `statictext` under `group:Similar`.
 
 ## Gotchas
 

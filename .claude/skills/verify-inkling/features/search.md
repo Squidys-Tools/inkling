@@ -1,6 +1,6 @@
 # Search
 
-Search narrows the library to items matching a query, shows an empty state with Clear search when nothing matches, and can save the query as a Smart Space. Status: **driven** on 2026-11-19 (query narrows, empty state + Clear search, Save as Space persists `kind='smart'`); typo tolerance driven 2026-11-30 on Windows (`hundread` matched `The Hundred-Year Language`). The `/` shortcut focuses the same field through `$I press slash` (the SendKeys fallback — `ad press` has no `/` key name on Windows).
+Search narrows the library to items matching a query, shows an empty state with Clear search when nothing matches, and can save the query as a Smart Space. Status: **driven** on 2026-11-19 (query narrows, empty state + Clear search, Save as Space persists `kind='smart'`); typo tolerance driven 2026-11-30 on Windows (`hundread` matched `The Hundred-Year Language`). The `/` shortcut focuses the same field: `$I command press key=/`.
 
 ## Sub-features
 
@@ -15,17 +15,17 @@ Search narrows the library to items matching a query, shows an empty state with 
 
 - Click the search pill, or press Ctrl+K. The pill shows the current view's name at rest (`Everything`); its accessible name is `Search your mind`. While the field is focused it shows an `esc to close` hint.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
-Preconditions: seeded library, Everything selected.
+Preconditions: seeded library, on `/`.
 
-- **Focus by key.** `$I ad press ctrl+k --window-id '{window}'`; `$I tree | grep 'Search your mind'` shows `states=focused`.
-- **Match.** `$I ad set-value "$($I ref textfield 'Search your mind')" hundred`; results debounce about 220 ms but wait ~3 s before asserting (semantic ranking can still be resolving; the query-side embedding waits at most ~5 s — a longer cold model load forfeits semantic for that query rather than extending the wait. On the seeded library there are no embeddings, so text alone answers), then `$I tree | grep -E '(article|group) "(Article|Note|Image|Post|Quote|Video|PDF|File|Book):'` shows only `Article: The Hundred-Year Language` (assert the card-kind prefix: the tree also carries landmark groups like `Window controls`; on Linux the card role is `article`, on Windows it may read `group`). `$I shot s1`.
-- **Color.** `set-value` `blue`; `tree` then shows `Image:` cards whose text never says "blue" — seeded images rank by `item_colors` coverage. The palette data comes from the `image_palette` job, backfilled for seed images after launch (pure pixel work, no model): wait on `$I db "SELECT COUNT(*) n FROM jobs WHERE kind='image_palette' AND status IN ('pending','processing')"` → 0, not a fixed delay. The top cards are the highest-coverage blues; `$I shot`.
-- **Empty.** `set-value` `zzzzqqqq`; no card groups remain and a button `Clear search` appears. `$I shot s2`.
-- **Clear.** `$I ad click "$($I ref button 'Clear search')"`; card groups return (the rendered window of the virtualized grid, offscreen groups included; do not assert a number).
-- **Save as Space.** Search `hundred` again, then blur the field with `$I ad press tab --window-id '{window}'`. A button `Save as Space` appears (it only shows once the field is unfocused). Click it, `set-value` the textfield `Space name` to `Hundred Smart`, click `Create Space`.
-- **Proof.** `$I db "SELECT name,kind,query FROM spaces WHERE name='Hundred Smart'"` → kind `smart`, query `{"text":"hundred"}`; the sidebar link reads `Hundred Smart 1` and the Space shows the one article. Search alone stores nothing: `db "SELECT COUNT(*) n FROM items"` is unchanged around the query steps.
+- **Focus.** `$I command search` (Ctrl+K); `state.focus` is `{textbox, Search your mind}`. The query outlives a blur and a page change, and `type` appends to it: start from an empty field (`press key=Escape` while it is focused clears it).
+- **Match.** `$I command type text=hundred`. Results debounce about 220 ms; read `state` until `cards` settles (the query-side embedding waits at most ~5 s, and on the seeded library there are no embeddings, so text alone answers). `state.cards` is then `["preview-article"]`, `The Hundred-Year Language`. `$I snap s1`.
+- **Color.** Clear the field (`press key=Escape`, then `command search`) and type `blue`; `state.cards` lists seeded images whose text never says "blue", ranked by `item_colors` coverage. The palette comes from the `image_palette` job, backfilled for seed images after launch (pure pixel work, no model): wait on `$I db "SELECT COUNT(*) n FROM jobs WHERE kind='image_palette' AND status IN ('pending','processing')"` → 0, not a fixed delay. `$I snap`.
+- **Empty.** Type `zzzzqqqq`; `state.cards` is empty and `$I snap s2` shows `Clear search`.
+- **Clear.** `$I command press key=Escape` clears the query and blurs the field; `state.cards` returns to the rendered window of the virtualized grid (do not assert a number). The empty state's `Clear search` button does the same and has no named action.
+- **Save as Space.** Search `hundred`, then `$I command press key=Tab` to blur the field: `Save as Space` appears only once the field is unfocused. It has no named action yet: `$I ad click "$($I ref button 'Save as Space')"`; the inline form focuses `Space name`, so `$I command press key=a mod=true`, `$I command type 'text=Hundred Smart'`, `$I command press key=Enter`.
+- **Proof.** `$I db "SELECT name,kind,query FROM spaces WHERE name='Hundred Smart'"` → kind `smart`, query `{"text":"hundred"}`; the Space shows the one article. Search alone stores nothing: `db "SELECT COUNT(*) n FROM items"` is unchanged around the query steps. Driven through the app on the Linux box on 2026-12-05.
 
 ## Gotchas
 

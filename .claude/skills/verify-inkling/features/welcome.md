@@ -13,13 +13,13 @@ The first launch over an unfinished library opens a five-screen welcome (`#/welc
 
 - The app's first launch (when `onboardingCompleted` is false). In a verification run: `launch --empty` — the seeded run has completed onboarding, so it never shows the tour. Settings > General replays it.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
-Preconditions: `$I launch --empty` (unseeded library). `doctor` accepts `Skip` as the ready marker on an unseeded run — the shell under the welcome overlay is `inert` (the `TitleBar` sits outside the inert wrapper and stays live), so the sidebar's `Everything` link is not the marker here.
+Preconditions: `$I launch --empty` (unseeded library). `doctor` accepts `Skip` as the ready marker on an unseeded run; the shell under the welcome overlay is `inert`, so the sidebar's `Everything` link is not the marker here. `state.route` is `/welcome`.
 
-- **Screens.** `$I tree` shows `group "Welcome to inkling"` (`region` on Linux) with `Continue` and `Skip` on screen one; from screen two a `Back` button joins. `$I ad click "$($I ref button Continue)"` four times walks all five; on the last screen `Continue` is replaced by `Open my library`, and a static `Settings › Library › Export a copy` breadcrumb shows under `nav "Where to export"` (plain list items, not buttons — only `Open my library`/`Back`/`Skip` are actionable).
-- **Finish.** `$I ad click "$($I ref button 'Open my library')"` lands on `document …#/` with `Everything 0`. `$I db "SELECT value FROM app_settings WHERE key='onboarding_completed'"` → `1`. `$I shot`.
-- **Skip.** `Skip` on any screen finishes identically (same flag, same landing); Escape does the same. To prove Skip instead of finishing, click it on screen one and check the flag.
+- **Skip.** `$I command press key=Escape` leaves the tour from any screen: route `/`, and `$I db "SELECT value FROM app_settings WHERE key='onboarding_completed'"` → `1`. Driven through the app on the Linux box on 2026-12-05. Shortcut commands and `navigate` are declined while `/welcome` shows.
+- **Screens.** Nothing has focus on screen one and Tab reaches the title bar first, so the tour's buttons have no API path yet: `$I tree` shows `group "Welcome to inkling"` (`region` on Linux) with `Continue` and `Skip`; from screen two a `Back` button joins. `$I ad click "$($I ref button Continue)"` four times walks all five; on the last screen `Continue` is replaced by `Open my library`, and a static `Settings › Library › Export a copy` breadcrumb shows under `nav "Where to export"`.
+- **Finish.** `$I ad click "$($I ref button 'Open my library')"` lands on `/` with no cards and the same flag. `$I snap`.
 
 ## Gotchas
 

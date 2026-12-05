@@ -12,14 +12,14 @@ A `Read` control opens a clean reading view of a url item's extracted article at
 
 - Choose **Read** on an article card's footer (always rendered there — no hover needed), in the card's right-click menu, or open the item and choose **Read** in its Info actions (those two appear for any kind with extracted article content). Escape leaves.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
-Preconditions: an item with readable content — the card's `Read` is `states=disabled` when there is nothing to read (seen on an unextracted seed article). A freshly captured link works once `enrich_url` has run.
+Preconditions: an item with readable content; the card's `Read` is disabled when there is nothing to read (seen on an unextracted seed article). A freshly captured link works once `enrich_url` has run. `seed-article-bus-pass` reads on the seeded library.
 
-- **Open.** `$I ad click "$($I ref button Read)"` on the card or in the item view — on the grid several readable cards can expose `Read` at once, so open the item first or scope with `--in <card>` (the item view's `Read` is unique). The view is `document "<title>"` with `heading "<title>"`, a `site · author · N min read` byline and body paragraphs — there is no `Saved <date>` line (that lives on the item view's Details).
-- **Typeface.** `$I ad expand "$($I ref combobox Typeface)"` (the accessible name is `Typeface`, not `TYPEFACE`), then pick an `option "<name>"`. Options below the fold are `states=offscreen` and refuse a semantic click — the open list takes arrow keys: `ad press down …` then `ad press return --window-id '{window}'`. The picked `option` gains `selected`; `Quiet Classic` is the default. On Linux the open list is a `menu` of `menuitem`s (the combobox `value` reads `￼`), so assert the `selected` state on the picked `menuitem`. The full list: Quiet Classic, Bookplate, Print Shop, Bold Editorial, Statement, Web Standard, Casual Web.
-- **Exit.** `$I ad press escape --window-id '{window}'` returns to the page under it; the `Back (Esc)` button does the same.
-- **Proof.** The title/byline/body nodes plus `link "<site>"` in the byline and `link "Open original"` after the body exist under `document`; the combobox `get`/`tree` value changes after a pick; `$I shot`. The choice persists in renderer `localStorage` (`reader-font-set`, `reader-text-size`) — not `app_settings` — so it survives reopening within the run.
+- **Open.** `$I command navigate to=/item/seed-article-bus-pass/read`; `state.route` is that path. `$I snap` shows the title, a `site · author · N min read` byline and body paragraphs, with no `Saved <date>` line (that lives on the item view's Details).
+- **Exit.** `$I command press key=Escape` returns to the page under it (`/` when opened from the grid).
+- **Typeface.** The `Typeface` picker has no named action yet: `$I ad expand "$($I ref combobox Typeface)"` (the accessible name is `Typeface`), then pick an `option "<name>"`. Options below the fold are `states=offscreen` and refuse a semantic click; the open list takes arrow keys: `$I command press key=ArrowDown`, then `press key=Enter`. The picked `option` gains `selected`; `Quiet Classic` is the default. On Linux the open list is a `menu` of `menuitem`s. The full list: Quiet Classic, Bookplate, Print Shop, Bold Editorial, Statement, Web Standard, Casual Web.
+- **Proof.** `$I snap` of the article, `link "<site>"` in the byline and `link "Open original"` after the body; after a pick the article's face changes. The choice persists in renderer `localStorage` (`reader-font-set`, `reader-text-size`), not `app_settings`. Driven through the app on the Linux box on 2026-12-05 (navigate, a Typeface pick by keys, Escape).
 
 ## Gotchas
 

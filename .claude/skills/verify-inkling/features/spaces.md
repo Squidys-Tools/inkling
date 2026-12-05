@@ -1,6 +1,6 @@
 # Spaces
 
-Spaces are named collections in the sidebar: Smart (a saved search) or Regular (hand-filed). Status: **driven** on 2026-11-19 with agent-desktop and on 2026-12-04 through the app's API (create Smart and Regular, rename, change color, file an item, delete populated with its confirm). Not driven: dragging a row to reorder it and right-clicking a row (both need `--headed`), and a Smart Space's remembered count after a restart (`launch` reseeds). The card right-click menu is driven on the Linux instabox box; on Windows `right-click` needs `--headed`.
+Spaces are named collections in the sidebar: Smart (a saved search) or Regular (hand-filed). Status: **driven** on 2026-11-19 with agent-desktop and on 2026-12-04 through the app's API (create Smart and Regular, rename, change color, file an item, delete populated with its confirm). Not driven: dragging a row to reorder it (needs `--headed`), and a Smart Space's remembered count after a restart (`launch` reseeds). A card's or a row's right-click menu opens through `$I command openMenu`.
 
 ## Sub-features
 
