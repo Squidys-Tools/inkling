@@ -14,18 +14,17 @@ The library grid zooms between the `Grid columns` choices in Settings > Appearan
 
 - On a grid view (Everything, search results, a Space or Archive), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The columns step between `3` and `6`; the same value shows under Settings > Appearance > **Grid columns**.
 
-## Driving it with instance.ts
+## Driving it through the app
 
-Preconditions: seeded library, on `#/` (the listener lives in `Grid.tsx`, so a grid view must be mounted — an item view or a form does not zoom, and neither does an empty/error scope, which mounts a placeholder instead of `Grid`; a covered page's grid stays mounted underneath, blocked by `inert`, which also does not zoom).
+Preconditions: seeded library, on `/` (the listener lives in `Grid.tsx`, so a grid view must be mounted: an item view, a form, or an empty or error scope does not zoom, and neither does a covered page's grid, which is `inert`). `Grid.tsx` also ignores the keys while focus is in an editable element or a modal is open: `state.focus` must not be a textbox (the add tile, the search field) and `dialogs` must be empty, or the keys do nothing.
 
-- **Zoom.** `-`/`=`/`+`/`0`: on Windows `-`/`=`/`+` are punctuation keys `ad press` cannot name — use the SendKeys fallback `$I press ctrl+minus`, `$I press ctrl+equal`. `ctrl+0` works through either there. On Linux `ad press` takes xdotool names directly (`$I ad press ctrl+minus`); `press` is the Windows fallback and refuses to run there.
-- **Read the result.** Open Settings (`$I ad expand "$($I ref menubutton Settings)"` — the row is a plain `<button>` carrying `aria-expanded`, which Windows maps `menubutton` and the Linux box reports as `button`; `ref` matches one role exactly with no fallback, so pass the platform's role), `$I ad click "$($I ref button Appearance)"`, then `$I tree | grep radiobutton`: exactly one of `3`/`4`/`5`/`6` carries the checked state (`states=checked` on the Linux box's AT-SPI; UIA may report `selected`) — that is the live `gridColumns`. Escape closes the sheet.
-- **Proof.** Baseline `4` → `press ctrl+minus` → `5` selected; `press ctrl+equal` → `4`; `press ctrl+minus` then `press ctrl+0` → `4` (reset is only distinct when the value is off default). `$I shot` of the grid between steps also shows the cards resizing.
+- **Zoom.** `$I command press key=- mod=true` shows one more column, `press key== mod=true` one fewer, `press key=0 mod=true` resets to `4`. `mod` is Ctrl, Cmd on macOS. `$I snap <name>` between steps shows the cards resizing.
+- **Read the result.** `$I command navigate 'to=/?settings=appearance'`, then `$I snap <name>`: exactly one of `Grid columns` `3`/`4`/`5`/`6` is selected. `$I command back` closes the sheet; send zoom keys only after it has closed.
+- **Proof.** Baseline `4` → `press key=- mod=true` → `5`; `press key== mod=true` → `4`; `press key=- mod=true` then `press key=0 mod=true` → `4` (reset is only distinct when the value is off default). Driven through the app on the Linux box on 2026-12-05 (`Ctrl+-` → `5`).
 
 ## Gotchas
 
-- The handler is a `keydown` listener on the window inside `Grid.tsx`; send the keys while a grid view is mounted, not while the Settings sheet reads the value back.
 - Steps clamp at the ends of `appearanceOptions.gridColumns` (3..6) — a `ctrl+minus` at `6` changes nothing; don't read a no-change as failure.
-- Bare `+` needs Shift on a US layout, so the `Ctrl++` binding arrives as `ctrl+shift+=`; `zoomKey` maps it to the same `fewer` step. `$I press ctrl+shift+equal` reaches it if a proof is ever needed.
+- Bare `+` needs Shift on a US layout, so the `Ctrl++` binding arrives as `ctrl+shift+=`; `zoomKey` maps it to the same `fewer` step. `$I command press key== mod=true shift=true` reaches it (driven 2026-12-05: 4 → 3).
 - `accumulateWheel` folds wheel deltas into one step after a threshold, so a single wheel tick may do nothing by design.
 - The value lives in renderer `localStorage` (the `appearance` blob), not `app_settings`, and the whole path is DOM-level — zoom works in the web preview too.
