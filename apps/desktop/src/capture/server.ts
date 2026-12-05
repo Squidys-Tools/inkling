@@ -79,7 +79,7 @@ async function readBody(request: IncomingMessage) {
 }
 
 type SaveCapture = (capture: DeepLinkCapture) => Promise<{ id: string }>;
-/** Drives the window for local programs. Each answers false or null when no window is ready. */
+/** Drives the first ready window for local programs. Each answers false or null when none is ready. */
 export type WindowDriver = {
   run: (action: Action) => boolean;
   state: () => Promise<WindowState | null>;

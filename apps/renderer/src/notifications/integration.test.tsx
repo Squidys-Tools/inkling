@@ -5,7 +5,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { Toast } from "@base-ui/react/toast";
-import { bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
+import { type PageAction, bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
+import { chooseMenuItem, showContextMenu } from "../menu/contextMenu.tsx";
+import { answerConfirm, confirm } from "../shell/confirm.ts";
 import { modal } from "../shell/commands.ts";
 import { readWindowState } from "../shell/readWindowState.ts";
 import { useHotkey, useHotkeys } from "@tanstack/react-hotkeys";
@@ -78,11 +80,17 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
   const notices = createNotifications();
   const calls: string[] = [];
   let fromMenu = (_command: string) => {};
+  const acted: string[] = [];
+  let fromProgram = (_action: PageAction) => {};
   let escaped = 0;
   const router = {
     state: { location: { pathname: "/" } },
     navigate: ({ to }: { to: string }) => calls.push(to),
-    history: { back: () => calls.push("back"), forward: () => {} },
+    history: {
+      back: () => calls.push("back"),
+      forward: () => {},
+      push: (to: string) => acted.push(`push ${to}`),
+    },
   };
   const { useCommands } = load<{ useCommands: () => void }>(
     "../shell/useCommands.ts",
@@ -96,19 +104,29 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
           return () => {};
         },
         answerWindowState: () => () => {},
-        onAction: () => () => {},
+        onAction: (fn: typeof fromProgram) => {
+          fromProgram = fn;
+          return () => {};
+        },
       },
       platform: "linux",
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
       modal,
-      chooseMenuItem: () => {},
-      answerConfirm: () => {},
-      openSpaceDraft: () => {},
+      chooseMenuItem: (id: string) => acted.push(`choose ${id}`),
+      answerConfirm: (yes: boolean) => acted.push(`answer ${yes}`),
+      openSpaceDraft: () => acted.push("newSpace"),
     },
     "useCommands",
   );
+  const program: PageAction[] = [
+    { command: "navigate", to: "/archive" },
+    { command: "newSpace" },
+    { command: "openMenu", item: "missing" },
+    { command: "choose", id: "archive" },
+    { command: "answer", confirm: true },
+  ];
   const { useEscape } = load<{ useEscape: (run: () => void) => void }>(
     "../item/useEscape.ts",
     { useHotkey },
@@ -188,6 +206,33 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     expect(escaped).toBe(1);
     // The "Archived" toast is a nonmodal dialog: a driver must not read it as one that blocks commands.
     expect(readWindowState("/")).toMatchObject({ dialogs: [], toasts: ["Archived"] });
+    // A driver reads the open menu and confirm from their stores, before any popup mounts.
+    const chosen = showContextMenu(
+      [
+        { type: "item", id: "open", label: "Open" },
+        { type: "separator" },
+        { type: "item", id: "off", label: "Off", enabled: false },
+      ],
+      { x: 0, y: 0 },
+    );
+    const asked = confirm({ message: "Delete?", confirmLabel: "Delete" });
+    expect(readWindowState("/")).toMatchObject({
+      menu: {
+        label: "Item actions",
+        items: [
+          { id: "open", label: "Open", enabled: true },
+          { id: "off", label: "Off", enabled: false },
+        ],
+      },
+      confirm: { message: "Delete?", detail: null, confirmLabel: "Delete" },
+    });
+    chooseMenuItem("off");
+    chooseMenuItem("missing");
+    expect(readWindowState("/").menu).not.toBeNull();
+    chooseMenuItem("open");
+    answerConfirm(false);
+    expect([await chosen, await asked]).toEqual(["open", false]);
+    expect(readWindowState("/")).toMatchObject({ menu: null, confirm: null });
     const sheet = document.createElement("div");
     sheet.setAttribute("role", "dialog");
     sheet.setAttribute("aria-modal", "true");
@@ -204,6 +249,9 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     });
     expect(calls).toHaveLength(4);
     expect(escaped).toBe(1);
+    // Under a dialog a program may only settle the menu or confirm it opened.
+    await act(async () => program.forEach((action) => fromProgram(action)));
+    expect(acted).toEqual(["choose archive", "answer true"]);
     sheet.id = "settings-sheet";
     await act(async () => {
       fromMenu("search");
@@ -220,6 +268,8 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       field.dispatchEvent(new f.dom.window.KeyboardEvent("keydown", { key: "n", bubbles: true }));
     });
     expect(calls.slice(5)).toEqual(["/add/note"]);
+    await act(async () => program.slice(0, 2).forEach((action) => fromProgram(action)));
+    expect(acted.slice(2)).toEqual(["push /archive", "newSpace"]);
     field.remove();
     // The welcome demos these shortcuts; running one would leave onboarding unfinished.
     router.state.location.pathname = "/welcome";
@@ -229,8 +279,10 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
         new f.dom.window.KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
       );
       sideBack();
+      fromProgram({ command: "newSpace" });
     });
     expect(calls).toHaveLength(6);
+    expect(acted).toHaveLength(4);
     router.state.location.pathname = "/";
     for (const error of [false, true]) {
       await act(async () => {

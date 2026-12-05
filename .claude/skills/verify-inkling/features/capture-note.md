@@ -18,9 +18,9 @@ Capture a note saves typed text as a note card in Everything immediately, with a
 Preconditions: seeded library, `doctor` all PASS, sidebar reads `Everything 99`.
 
 - **Before.** `$I snap 01-before`; `$I db "SELECT count(*) FROM items WHERE archived=0"` → 99.
-- **Open the editor.** `$I command addNote` → `state` route `/add/note`, focus `{textbox, Note}`. The editor shows no save or close control while empty; once dirty, `Discard` and `Save to library` appear beside an `Edited` status.
+- **Open the editor.** `$I command addNote`, then read `state` until route is `/add/note` and focus `{textbox, Note}` (text typed before that is lost). The editor shows no save or close control while empty; once dirty, `Discard` and `Save to library` appear beside an `Edited` status.
 - **Enter text.** `$I command type 'text=verify probe alpha'`; `$I snap 02-typed`.
-- **Save.** `$I command press key=Enter mod=true` (Ctrl+Enter, Cmd+Enter on macOS) → route back to `/`, toasts `["Saved to your library"]`.
+- **Save.** `$I command press key=Enter mod=true` (Ctrl+Enter, Cmd+Enter on macOS) → route back to `/`, toasts include `Saved to your library`.
 - **Proof.** `$I snap 03-saved`; `$I db "SELECT kind,title,body,body_format,archived,metadata FROM items ORDER BY created_at DESC LIMIT 1"` returns kind `note`, title `null`, body `verify probe alpha`, body_format `md`, archived `0`, metadata `{"captureSource":"quick note"}`; a `generate_embedding` job is queued for it. Driven on the Linux box on 2026-12-04.
 - **The Add menu path.** The `Add` menubutton's `Note` item opens the same editor; the menu is Base UI's, not `showContextMenu`, so it has no `choose` yet: `$I ad expand "$($I ref menubutton Add)"`, then `$I ad click "$($I ref menuitem Note)"` (a semantic `click` on Add does nothing).
 

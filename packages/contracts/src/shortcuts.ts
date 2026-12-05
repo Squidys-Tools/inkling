@@ -73,6 +73,25 @@ export const isShortcutAction = (action: Action): action is { command: Command }
 
 const MAX_TYPED = 10_000;
 
+/** KeyboardEvent.key names `press` takes besides single characters; main maps each to Electron's. */
+const namedKeys = new Set([
+  "Enter",
+  "Tab",
+  "Escape",
+  "Backspace",
+  "Delete",
+  "Insert",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  ...Array.from({ length: 24 }, (_, i) => `F${i + 1}`),
+]);
+
 /** Reads an action from untrusted JSON, or null if it is not one. */
 export function parseAction(value: unknown): Action | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -90,7 +109,8 @@ export function parseAction(value: unknown): Action | null {
   switch (command) {
     case "navigate": {
       const to = text("to");
-      return to?.startsWith("/") ? { command, to } : null;
+      // A path in the app: not protocol-relative, no whitespace or backslashes.
+      return to && /^\/(?!\/)[^\s\\]*$/u.test(to) ? { command, to } : null;
     }
     case "newSpace":
       return { command };
@@ -115,7 +135,8 @@ export function parseAction(value: unknown): Action | null {
     case "press": {
       const key = text("key");
       const [mod, shift, alt] = [flag("mod"), flag("shift"), flag("alt")];
-      if (!key || mod === null || shift === null || alt === null) return null;
+      if (!key || !([...key].length === 1 || namedKeys.has(key))) return null;
+      if (mod === null || shift === null || alt === null) return null;
       return { command, key, mod, shift, alt };
     }
     default:

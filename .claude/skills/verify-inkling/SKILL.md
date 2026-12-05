@@ -79,11 +79,13 @@ $I command openMenu item=12               # the card's right-click menu (space=<
 $I command choose id=archive              # picks an item of the open menu by the id `state` lists
 $I command answer confirm=true            # settles the open confirm dialog (false cancels)
 $I command newSpace                       # opens the new-Space form with its name field focused
-$I command type 'text=Verify Smart'       # inserts text into the focused field as real input; type and press focus the page first, since Chromium drops input to an unfocused one
-$I command press key=Enter mod=true       # a real key press to the focused element: KeyboardEvent.key names, mod = Ctrl/Cmd, plus shift/alt
+$I command type 'text=Verify Smart'       # inserts text into the focused field as real input
+$I command press key=Enter mod=true       # a real key press to the focused element: one character, or a KeyboardEvent.key name (Enter, Tab, Escape, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Arrow*, F1–F24; others get 422), mod = Ctrl/Cmd, plus shift/alt
 $I state                                  # what the window shows, from the app: route, open dialogs by name, focus {role, name}, reachable card ids, the open menu {label, items: [{id, label, enabled}]}, the open confirm {message, detail, confirmLabel}, toast titles. 202 from `command` comes before the effect lands (a closing dialog animates out): read `state` again until it settles
 $I snap 01-settings                       # the window's pixels from Electron's capturePage: no raising, focus or OS capture
 ```
+
+- `type` and `press` focus the page first, since Chromium drops input to an unfocused one, and that raises the window and takes the keyboard: run them on the instabox box, or on the user's desktop only with their OK, as with `--headed`. A 202 means the window was handed the action, not that it landed, and text typed before a field takes focus is lost: read `state` until `focus` is the field you expect before `type` or `press`. Read `toasts` as "includes", since earlier toasts can still be on screen. `navigate`, `newSpace` and `openMenu` are declined while any dialog is open, the settings sheet included (`back` closes it).
 
 Loop: `ref` (or `tree`) → act on the returned ref → `tree`/`find` again to verify. Refs are valid for one snapshot only; after any UI change take a new one. Prefer `ref <role> <exact accessible name>` over reading refs out of `tree`; it fails on 0 or 2+ matches. `--contains` matches part of a name (`ref link Everything --contains`, since the link is `Everything <count>`); `--in <ref>` searches only inside that element (`ref button Restore --in "$GROUP"`). Compose it inline: `$I ad click "$($I ref button "Save to library")"` (bash) or `$I ad click (bun … ref button "Save to library")` in PowerShell.
 

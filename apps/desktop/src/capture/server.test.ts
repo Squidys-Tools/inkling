@@ -186,6 +186,9 @@ test("only a local program holding the token can drive the window", async () => 
   expect((await post(["showShortcuts"])).status).toBe(422);
   for (const malformed of [
     { command: "navigate", to: "https://example.com" },
+    { command: "navigate", to: "//example.com" },
+    { command: "navigate", to: "/item/1 2" },
+    { command: "press", key: "Enterr" },
     { command: "openMenu", item: "a", space: "b" },
     { command: "openMenu" },
     { command: "answer", confirm: "yes" },

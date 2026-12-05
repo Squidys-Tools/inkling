@@ -18,11 +18,13 @@ import { downloadImage } from "./image-download.ts";
 import { deepLinkInbox, saveCapture } from "./save.ts";
 import { startCaptureServer, type WindowDriver } from "./server.ts";
 
-/** Types or presses keys in the page as real input, so the page cannot tell it from a person's. */
+/**
+ * Types or presses keys in the page as real input, so the page cannot tell it from a person's.
+ * Chromium drops input to an unfocused page, so this focuses it, which raises the window.
+ */
 function sendInput(contents: WebContents, action: InputAction) {
-  // Chromium drops key events and inserted text for a page without focus.
   if (!contents.isFocused()) contents.focus();
-  if (action.command === "type") return void contents.insertText(action.text);
+  if (action.command === "type") return void contents.insertText(action.text).catch(() => {});
   const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
   if (action.mod) modifiers.push(process.platform === "darwin" ? "meta" : "control");
   if (action.shift) modifiers.push("shift");
@@ -30,9 +32,10 @@ function sendInput(contents: WebContents, action: InputAction) {
   // Electron names arrow keys Left, Right, Up and Down; KeyboardEvent.key names them ArrowLeft.
   const keyCode = action.key.startsWith("Arrow") ? action.key.slice(5) : action.key;
   contents.sendInputEvent({ type: "keyDown", keyCode, modifiers });
-  // A printable key types, and Enter submits a form, only through a char event.
+  // A printable key types, and Enter submits a form, only through a char event; a chord types nothing.
   const char = keyCode === "Enter" ? "\r" : keyCode;
-  if (char.length === 1) contents.sendInputEvent({ type: "char", keyCode: char, modifiers });
+  if (char.length === 1 && !action.mod)
+    contents.sendInputEvent({ type: "char", keyCode: char, modifiers });
   contents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
 }
 

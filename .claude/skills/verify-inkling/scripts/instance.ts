@@ -793,8 +793,10 @@ switch (command) {
       args.map((arg) => {
         const at = arg.indexOf("=");
         if (at < 1) fail(`expected field=value, got ${arg}`);
-        const value = arg.slice(at + 1);
-        return [arg.slice(0, at), value === "true" ? true : value === "false" ? false : value];
+        const [name, value] = [arg.slice(0, at), arg.slice(at + 1)];
+        // Only flags are booleans, so `type text=true` still types the word.
+        const flag = ["mod", "shift", "alt", "confirm"].includes(name);
+        return [name, flag && (value === "true" || value === "false") ? value === "true" : value];
       }),
     );
     const posted = await driverRequest(liveRun(), "commands", {
