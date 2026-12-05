@@ -51,12 +51,14 @@ const glyphs = {
 
 /** A short word on the bar; the full action stays its accessible name and tooltip. */
 function Action({
+  control,
   label,
   word,
   glyph,
   style,
   onClick,
 }: {
+  control: string;
   label: string;
   word: string;
   glyph: ReactNode;
@@ -67,6 +69,7 @@ function Action({
     <Button
       aria-label={label}
       title={label}
+      data-control={control}
       icon={<Glyph>{glyph}</Glyph>}
       style={[styles.button, style]}
       onClick={onClick}
@@ -115,6 +118,7 @@ export function ActionBar({
     <footer {...stylex.props(styles.bar)}>
       {!item.archived && spaces.length > 0 && (
         <Action
+          control="keep-in-space"
           label="Keep in a Space"
           word="Space"
           glyph={glyphs.space}
@@ -123,6 +127,7 @@ export function ActionBar({
       )}
       {url && (
         <Action
+          control="open-original"
           label={openLabel}
           word="Open"
           glyph={glyphs.open}
@@ -135,6 +140,7 @@ export function ActionBar({
       )}
       {desktop && item.hasFile && (
         <Action
+          control="show-in-folder"
           label="Show in folder"
           word="Folder"
           glyph={glyphs.folder}
@@ -150,12 +156,14 @@ export function ActionBar({
       {item.archived ? (
         <>
           <Action
+            control="restore"
             label="Restore to library"
             word="Restore"
             glyph={glyphs.restore}
             onClick={onRestore}
           />
           <Action
+            control="delete"
             label="Delete permanently"
             word="Delete"
             glyph={glyphs.delete}
@@ -165,6 +173,7 @@ export function ActionBar({
         </>
       ) : (
         <Action
+          control="archive"
           label="Archive"
           word="Archive"
           glyph={glyphs.archive}

@@ -62,9 +62,18 @@ function ToastList() {
                 {toast.description && <Toast.Description {...stylex.props(styles.description)} />}
               </Toast.Content>
               {toast.actionProps && (
-                <button type="button" {...toast.actionProps} {...stylex.props(styles.action)} />
+                <button
+                  type="button"
+                  data-control={`toast-${toast.id}`}
+                  {...toast.actionProps}
+                  {...stylex.props(styles.action)}
+                />
               )}
-              <Toast.Close aria-label="Dismiss notification" {...stylex.props(styles.close)}>
+              <Toast.Close
+                aria-label="Dismiss notification"
+                data-control={`dismiss-${toast.id}`}
+                {...stylex.props(styles.close)}
+              >
                 <HugeiconsIcon icon={Cancel01Icon} size={12} />
               </Toast.Close>
               {toast.timeout !== undefined && toast.timeout > 0 && (

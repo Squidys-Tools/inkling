@@ -1,6 +1,7 @@
 import type { WindowState } from "@inkling/contracts/desktop";
 import { currentMenu } from "../menu/contextMenu.tsx";
 import { modal } from "./commands.ts";
+import { enabled, radiosOf, reachableControls } from "./controls.ts";
 import { confirmRequests } from "./confirm.ts";
 
 const implicitRoles: Record<string, string> = {
@@ -27,6 +28,8 @@ const text = (value: string | null | undefined) =>
   (value ?? "").replace(/\s+/gu, " ").trim().slice(0, 120);
 
 function nameOf(element: HTMLElement) {
+  if (element instanceof HTMLFieldSetElement)
+    return text(element.querySelector("legend")?.textContent);
   const label = element.getAttribute("aria-label");
   if (label) return text(label);
   const labelledBy = element.getAttribute("aria-labelledby");
@@ -80,5 +83,26 @@ export function readWindowState(route: string): WindowState {
     toasts: [...document.querySelectorAll<HTMLElement>('[aria-modal="false"]')].map((toast) =>
       text(toast.querySelector("h2")?.textContent),
     ),
+    controls: reachableControls().map((control) => {
+      const listed = {
+        id: control.dataset.control ?? "",
+        label: nameOf(control),
+        enabled: enabled(control),
+      };
+      if (control instanceof HTMLSelectElement) {
+        const options = [...control.options]
+          .filter((option) => !option.disabled)
+          .map((option) => option.value);
+        return { ...listed, value: control.value, options };
+      }
+      const radios = radiosOf(control);
+      if (radios.length === 0) return listed;
+      const value = radios.find((radio) => radio.checked)?.value;
+      return {
+        ...listed,
+        ...(value && { value }),
+        options: radios.filter((radio) => !radio.disabled).map((radio) => radio.value),
+      };
+    }),
   };
 }

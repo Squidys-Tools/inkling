@@ -61,7 +61,11 @@ export type PageAction =
   /** Picks an item of the open menu by its id. */
   | { command: "choose"; id: string }
   /** Answers the open confirm dialog. */
-  | { command: "answer"; confirm: boolean };
+  | { command: "answer"; confirm: boolean }
+  /** Clicks a control the person can reach, by the id it carries in `data-control`. */
+  | { command: "click"; control: string }
+  /** Sets a `<select>` or radio group the person can reach, by its `data-control` id, to one of its values. */
+  | { command: "select"; control: string; value: string };
 
 /** Keyboard input, delivered as real key events to whatever has focus. */
 export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
@@ -72,6 +76,7 @@ export const isShortcutAction = (action: Action): action is { command: Command }
   isCommand(action.command);
 
 const MAX_TYPED = 10_000;
+const controlId = /^[\w:.-]{1,100}$/u;
 
 /** KeyboardEvent.key names `press` takes besides single characters; main maps each to Electron's. */
 const namedKeys = new Set([
@@ -123,6 +128,17 @@ export function parseAction(value: unknown): Action | null {
     case "choose": {
       const id = text("id");
       return id ? { command, id } : null;
+    }
+    case "click": {
+      const control = text("control");
+      return control && controlId.test(control) ? { command, control } : null;
+    }
+    case "select": {
+      const control = text("control");
+      const chosen = text("value");
+      return control && controlId.test(control) && chosen && chosen.length <= 200
+        ? { command, control, value: chosen }
+        : null;
     }
     case "answer": {
       const confirm = field("confirm");

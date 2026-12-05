@@ -37,6 +37,7 @@ export function Panel({
           <button
             type="button"
             aria-label="Close settings"
+            data-control="close-settings"
             onClick={onClose}
             {...stylex.props(styles.close)}
           >

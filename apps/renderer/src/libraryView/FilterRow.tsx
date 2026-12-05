@@ -18,6 +18,7 @@ export function FilterRow({ query, count }: { query: string; count: number | nul
           type="button"
           aria-label="Clear search"
           title="Clear search"
+          data-control="clear-search"
           onClick={() => search.clear()}
           {...stylex.props(styles.clear)}
         >
@@ -30,7 +31,12 @@ export function FilterRow({ query, count }: { query: string; count: number | nul
             <AnimatedCount value={count} /> {count === 1 ? "result" : "results"}
           </span>
         )}
-        <button type="button" onClick={() => openSpaceDraft(query)} {...stylex.props(styles.save)}>
+        <button
+          type="button"
+          data-control="save-as-space"
+          onClick={() => openSpaceDraft(query)}
+          {...stylex.props(styles.save)}
+        >
           <HugeiconsIcon icon={Bookmark01Icon} size={13} /> Save as Space
         </button>
       </div>

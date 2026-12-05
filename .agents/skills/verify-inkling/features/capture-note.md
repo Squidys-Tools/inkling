@@ -22,7 +22,7 @@ Preconditions: seeded library, `doctor` all PASS, sidebar reads `Everything 99`.
 - **Enter text.** `$I command type 'text=verify probe alpha'`; `$I snap 02-typed`.
 - **Save.** `$I command press key=Enter mod=true` (Ctrl+Enter, Cmd+Enter on macOS) → route back to `/`, toasts include `Saved to your library`.
 - **Proof.** `$I snap 03-saved`; `$I db "SELECT kind,title,body,body_format,archived,metadata FROM items ORDER BY created_at DESC LIMIT 1"` returns kind `note`, title `null`, body `verify probe alpha`, body_format `md`, archived `0`, metadata `{"captureSource":"quick note"}`; a `generate_embedding` job is queued for it. Driven on the Linux box on 2026-12-04.
-- **The Add menu path.** The `Add` menubutton's `Note` item opens the same editor; the menu is Base UI's, not `showContextMenu`, so it has no `choose` yet: `$I ad expand "$($I ref menubutton Add)"`, then `$I ad click "$($I ref menuitem Note)"` (a semantic `click` on Add does nothing).
+- **The Add menu path.** `$I command click control=add` opens the `Add` menu (it opens on mousedown, which `click` sends first); `state.controls` then lists `add-note`, `add-quote`, `add-file` and `add-screenshot`, and `click control=add-note` opens the same editor. The menu is Base UI's, not `showContextMenu`, so `state.menu` stays null and `choose` does not apply. Driven with `add-quote` on the Linux box on 2026-12-05.
 
 ## Gotchas
 

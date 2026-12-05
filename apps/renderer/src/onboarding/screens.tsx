@@ -110,15 +110,30 @@ function Actions({
 }) {
   return (
     <div {...stylex.props(styles.actions, style)}>
-      <button type="button" {...stylex.props(styles.primary)} onClick={nav.onAdvance}>
+      <button
+        type="button"
+        data-control="welcome-next"
+        {...stylex.props(styles.primary)}
+        onClick={nav.onAdvance}
+      >
         {screen === LAST_SCREEN ? "Open my library" : "Continue"}
       </button>
       {screen > 0 ? (
-        <button type="button" {...stylex.props(styles.quiet)} onClick={nav.onBack}>
+        <button
+          type="button"
+          data-control="welcome-back"
+          {...stylex.props(styles.quiet)}
+          onClick={nav.onBack}
+        >
           Back
         </button>
       ) : null}
-      <button type="button" {...stylex.props(styles.quiet)} onClick={nav.onSkip}>
+      <button
+        type="button"
+        data-control="welcome-skip"
+        {...stylex.props(styles.quiet)}
+        onClick={nav.onSkip}
+      >
         Skip
       </button>
     </div>

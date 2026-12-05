@@ -32,7 +32,9 @@ Preconditions: seeded library. Nine Spaces exist — six Regular (`Design refere
 - **Compact rail.** `command toggleSidebar` collapses the sidebar after a 300 ms glide that `state` does not show: `$I snap <name>` until the rail of covers shows, or `openMenu` can still hit the full row (same `data-space-id`, same menu). Then `openMenu space=<id>` → `state.menu` `Actions for <name>` with the same ids. Close it (`press key=Escape`, or `choose`) before `toggleSidebar` restores the sidebar. Driven through the app on the Linux box on 2026-12-05 (`seed-read-later`).
 - **Evidence.** `$I snap <name>` after create, after filing (sidebar count) and with the confirm open; plus the `db` rows above.
 
-Not driven through the API: dragging a row to reorder, double-click rename, and the item view's own `Keep in a Space` button (it files into the same rows, but its menu items use bare Space ids, not `space:<id>`). Those still need agent-desktop: the row's menubutton is `Actions for <name>`, opened with `$I ad expand` (a semantic `click` does nothing).
+- **From the item view.** `navigate to=/item/12`, `click control=keep-in-space` → `state.menu` lists one item per Regular Space by its bare id (`seed-design-references`, `Add to Design references`), not `space:<id>`. `choose id=<space id>` → toasts include `Added to <name>`, and `space_items` gains the row. Driven on the Linux box on 2026-12-05.
+
+Not driven through the API: dragging a row to reorder (needs `--headed`) and double-click rename.
 
 ## Gotchas
 

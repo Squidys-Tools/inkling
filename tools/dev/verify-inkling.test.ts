@@ -1,4 +1,5 @@
-import { sep } from "node:path";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import { expect, test } from "bun:test";
 import {
   devDir,
@@ -35,4 +36,19 @@ test("a live Electron process keeps a run active", () => {
 
 test("a stale run does not count as active", () => {
   expect(runHasLiveProcess({ launcherPid: 41, electronPid: 42 }, new Set([99]))).toBe(false);
+});
+
+test("the agents copy of verify-inkling matches the Claude copy", () => {
+  const read = (root: string) =>
+    Object.fromEntries(
+      readdirSync(root, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile())
+        .map((entry) => {
+          const path = join(entry.parentPath, entry.name);
+          return [path.slice(root.length), readFileSync(path, "utf8")];
+        }),
+    );
+  const skill = (tree: string) =>
+    join(import.meta.dir, "..", "..", tree, "skills", "verify-inkling");
+  expect(read(skill(".agents"))).toEqual(read(skill(".claude")));
 });

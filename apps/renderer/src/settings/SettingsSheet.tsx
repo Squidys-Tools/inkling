@@ -83,6 +83,7 @@ export function SettingsSheet() {
                     <button
                       type="button"
                       aria-current={id === selected ? "page" : undefined}
+                      data-control={`settings-${id}`}
                       onClick={() => show(id)}
                       {...stylex.props(styles.tab, id === selected && styles.tabSelected)}
                     >

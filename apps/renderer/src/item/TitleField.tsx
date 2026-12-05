@@ -224,6 +224,7 @@ export function TitleField({
           <button
             type="button"
             title="Rename"
+            data-control="rename"
             onClick={() => setEditing(title)}
             {...stylex.props(styles.reset, styles.button)}
           >

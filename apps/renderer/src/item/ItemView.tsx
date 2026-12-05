@@ -194,6 +194,7 @@ function ItemBody({
                     key={target}
                     type="button"
                     aria-current={section === target ? "true" : undefined}
+                    data-control={`section-${target}`}
                     onClick={() => goTo(target)}
                     {...stylex.props(styles.tab, section === target && styles.tabActive)}
                   >
@@ -207,6 +208,7 @@ function ItemBody({
               aria-label="Close"
               title="Close (Esc)"
               data-bench="item-close"
+              data-control="close-item"
               style={styles.close}
               onClick={onClose}
             >

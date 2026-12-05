@@ -85,6 +85,7 @@ export function RemoteAccessSection({
             look={enabled ? "plain" : "primary"}
             aria-label={enabled ? "Turn off reach from anywhere" : "Turn on reach from anywhere"}
             disabled={remote.isPending || change.isPending}
+            data-control="remote-access"
             onClick={() => change.mutate({ enabled: !enabled, signalingUrl })}
           >
             {enabled ? "Turn off" : "Turn on"}
@@ -100,6 +101,7 @@ export function RemoteAccessSection({
               <ActionButton
                 icon={Copy01Icon}
                 aria-label="Copy link for your other devices"
+                data-control="copy-remote-link"
                 onClick={() => void copy()}
               >
                 Copy link
@@ -107,6 +109,7 @@ export function RemoteAccessSection({
               <ActionButton
                 icon={LinkSquare02Icon}
                 aria-label="Open link for your other devices"
+                data-control="open-remote-link"
                 onClick={() => void bridge.openExternal(link)}
               >
                 Open
@@ -124,7 +127,9 @@ export function RemoteAccessSection({
         </p>
       )}
       <details {...stylex.props(styles.advanced)}>
-        <summary {...stylex.props(styles.summary)}>Advanced</summary>
+        <summary data-control="signaling-advanced" {...stylex.props(styles.summary)}>
+          Advanced
+        </summary>
         <SignalingServer
           key={signalingUrl ?? ""}
           current={signalingUrl}
@@ -165,16 +170,25 @@ function SignalingServer({
           inputMode="url"
           placeholder="wss://signal.example.org"
           aria-label="Signaling server address"
+          data-control="signaling-server"
           value={draft}
           onChange={(event) => setDraft(event.target.value)}
           disabled={disabled}
           {...stylex.props(styles.input)}
         />
-        <ActionButton type="submit" disabled={disabled || draft.trim() === (current ?? "")}>
+        <ActionButton
+          type="submit"
+          data-control="save-signaling-server"
+          disabled={disabled || draft.trim() === (current ?? "")}
+        >
           Save
         </ActionButton>
         {current && (
-          <TextAction disabled={disabled} onClick={() => onSave(null)}>
+          <TextAction
+            disabled={disabled}
+            data-control="default-signaling-server"
+            onClick={() => onSave(null)}
+          >
             Use ours
           </TextAction>
         )}

@@ -27,7 +27,7 @@ export function GeneralPanel({
             title="Welcome tour"
             description="Replay the screens from your first launch: saving things, finding them again, and keeping your library on this computer."
             action={
-              <ActionButton icon={PlayIcon} onClick={onShowWelcome}>
+              <ActionButton icon={PlayIcon} data-control="show-welcome" onClick={onShowWelcome}>
                 Show again
               </ActionButton>
             }
@@ -38,7 +38,12 @@ export function GeneralPanel({
             title={version ? `inkling ${version}` : "inkling"}
             description={channel && `${channelName(channel)} channel`}
           />
-          <button type="button" onClick={onShowLicenses} {...stylex.props(styles.link)}>
+          <button
+            type="button"
+            data-control="show-licenses"
+            onClick={onShowLicenses}
+            {...stylex.props(styles.link)}
+          >
             <span {...stylex.props(styles.linkText)}>
               <span {...stylex.props(styles.linkTitle)}>Open source licenses</span>
               <span {...stylex.props(styles.linkDescription)}>

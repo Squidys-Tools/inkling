@@ -9,6 +9,7 @@ import { useLayoutEffect, useRef, useState } from "react";
  * step rolls the changed digits toward the new value.
  */
 export function SizeStepper({
+  control,
   label,
   percent,
   canShrink,
@@ -16,6 +17,8 @@ export function SizeStepper({
   onShrink,
   onGrow,
 }: {
+  /** Names the buttons `<control>-smaller` and `<control>-larger` for programs. */
+  control?: string;
   label: string;
   percent: number;
   canShrink: boolean;
@@ -55,6 +58,7 @@ export function SizeStepper({
         ref={shrinkRef}
         type="button"
         aria-label={`Smaller (${label.toLowerCase()})`}
+        data-control={control && `${control}-smaller`}
         title="Smaller"
         disabled={!canShrink}
         tabIndex={canShrink ? 0 : -1}
@@ -107,6 +111,7 @@ export function SizeStepper({
         ref={growRef}
         type="button"
         aria-label={`Larger (${label.toLowerCase()})`}
+        data-control={control && `${control}-larger`}
         title="Larger"
         disabled={!canGrow}
         tabIndex={canGrow ? 0 : -1}

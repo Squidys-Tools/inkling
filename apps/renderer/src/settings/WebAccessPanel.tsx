@@ -114,6 +114,7 @@ function WebAccessControls() {
             <ActionButton
               look={state?.enabled ? "plain" : "primary"}
               disabled={access.isPending || toggle.isPending}
+              data-control="web-access"
               onClick={() => toggle.mutate(!state?.enabled)}
             >
               {state?.enabled ? "Turn off" : "Turn on"}
@@ -126,11 +127,16 @@ function WebAccessControls() {
             description="Opening it signs that browser in. Anyone with the link can open your library."
             action={
               <div {...stylex.props(styles.actions)}>
-                <ActionButton icon={Copy01Icon} onClick={() => void copy()}>
+                <ActionButton
+                  icon={Copy01Icon}
+                  data-control="copy-pairing-link"
+                  onClick={() => void copy()}
+                >
                   Copy link
                 </ActionButton>
                 <ActionButton
                   icon={LinkSquare02Icon}
+                  data-control="open-pairing-link"
                   onClick={() => void desktop?.openExternal(url)}
                 >
                   Open
@@ -138,6 +144,7 @@ function WebAccessControls() {
                 <ActionButton
                   icon={Logout01Icon}
                   look="danger"
+                  data-control="sign-out-browsers"
                   onClick={() => setConfirmingReset(true)}
                 >
                   Sign out browsers
@@ -161,9 +168,12 @@ function WebAccessControls() {
             Sign out every browser? The old link stops working.
           </p>
           <div {...stylex.props(styles.actions)}>
-            <TextAction onClick={() => setConfirmingReset(false)}>Cancel</TextAction>
+            <TextAction data-control="cancel-sign-out" onClick={() => setConfirmingReset(false)}>
+              Cancel
+            </TextAction>
             <ActionButton
               look="danger"
+              data-control="confirm-sign-out"
               onClick={() => {
                 setConfirmingReset(false);
                 reset.mutate();

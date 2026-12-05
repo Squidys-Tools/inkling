@@ -48,6 +48,7 @@ export function AddChoices({
                 <Menu.Item
                   key={choice.id}
                   onClick={() => onChoose(choice.id)}
+                  data-control={`add-${choice.id === "screen" ? "screenshot" : choice.id}`}
                   aria-label={choice.id === "screen" ? "Screenshot" : undefined}
                   className={(state) =>
                     stylex.props(styles.tile, state.highlighted && styles.tileHighlighted)

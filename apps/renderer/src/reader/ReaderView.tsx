@@ -121,6 +121,7 @@ export function ReaderView({ id }: { id: string }) {
       >
         <IconButton
           label="Back (Esc)"
+          data-control="close-reader"
           icon={<HugeiconsIcon icon={ArrowLeft01Icon} size={18} />}
           onClick={close}
         />

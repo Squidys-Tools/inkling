@@ -1,6 +1,6 @@
 # Web access
 
-Settings > Web access serves this library from the desktop app to browsers on the same computer. **Turn on** starts a loopback-only host; its pairing link signs one browser in with an HttpOnly cookie, the host serves the renderer, library assets and library RPC only to paired browsers, **Sign out browsers** rotates the key, and **Turn off** closes the listener. Status: **driven** on 2026-12-04 on Windows 11 (panel open, enable, HTTP/WebSocket probes, reset, off, custom loopback signaling connect/disconnect). Not driven: the hosted app/account browser end of a "Reach from anywhere" WebRTC connection, and the self-hosted `bun run serve` mode, which is outside this desktop-app harness.
+Settings > Web access serves this library from the desktop app to browsers on the same computer. **Turn on** starts a loopback-only host; its pairing link signs one browser in with an HttpOnly cookie, the host serves the renderer, library assets and library RPC only to paired browsers, **Sign out browsers** rotates the key, and **Turn off** closes the listener. Status: **driven** on 2026-12-04 on Windows 11 (panel open, enable, HTTP/WebSocket probes, reset, off, custom loopback signaling connect/disconnect), and on 2026-12-05 on the Linux box through named controls (open, enable, reset, off). Not driven: the hosted app/account browser end of a "Reach from anywhere" WebRTC connection, and the self-hosted `bun run serve` mode, which is outside this desktop-app harness.
 
 ## Sub-features
 
@@ -16,16 +16,16 @@ Settings > Web access serves this library from the desktop app to browsers on th
 - Choose **Settings**, then **Web access**. Turn on **Open in a browser** and open or copy its pairing link. The link is a secret: anyone holding it can open the library, so never print it in evidence. **Sign out browsers** invalidates old links. **Turn off** stops the host.
 - **Reach from anywhere** uses the hosted app and signaling server so a browser on another device can connect directly to this computer. Its **Advanced** section accepts a custom `wss://` signaling server, or `ws://` loopback for development.
 
-## Driving it with agent-desktop
+## Driving it through the app
 
 Preconditions: seeded desktop run, `doctor` all PASS.
 
-- **Open.** `$I press ctrl+comma` (or expand the sidebar's `Settings`), then `$I ad click "$($I ref button 'Web access')"`. Before enabling, the tree has button `Turn on` and the separate button `Turn on reach from anywhere`; do not confuse them.
-- **Enable.** `$I ad click "$($I ref button 'Turn on')"`. The first controls become `Turn off`, `Copy link`, `Open`, `Sign out browsers`; the remote button keeps its longer accessible name. `$I shot <name>`.
+- **Open.** `$I command openSettings`, then `$I command click control=settings-web`. Before enabling, `state.controls` lists `web-access` (`Turn on`) and the separate `remote-access` (`Turn on reach from anywhere`); do not confuse them.
+- **Enable.** `$I command click control=web-access`. Its label becomes `Turn off`, and `copy-pairing-link`, `open-pairing-link` and `sign-out-browsers` join. `$I snap <name>`.
 - **Probe the host.** With the run live, run `bun .claude/skills/verify-inkling/scripts/web-access-probe.ts` from the worktree. It reads the scratch `web-access.json` without printing the token and must print: anonymous session 401, pair without Origin 403, pair with Origin 204, paired session 204, paired page 200 with `id=root`, unpaired asset 401, websocket `open`.
-- **Reset.** Click `Sign out browsers`; the inline confirm has `Cancel` and `Sign out`. Click `Sign out`; the token in `web-access.json` changes (compare hashes/values without recording either one).
-- **Off.** Click `Turn off`. The controls return to `Turn on`, `web-access.json` has `enabled:false`, and a request to the remembered loopback port is refused.
-- **Custom signaling.** Start `PORT=0 HOST=127.0.0.1 bun packages/signal/src/serve.ts` detached and read its port. In **Advanced**, use `set-value` on `Signaling server address` for `ws://127.0.0.1:<port>` (`type` is policy-denied there), click **Save**, then **Turn on reach from anywhere**. `netstat` must show an established loopback connection owned client-side by the run's Electron network-service process; **Turn off reach from anywhere** closes it.
+- **Reset.** `click control=sign-out-browsers`; the inline confirm adds `cancel-sign-out` and `confirm-sign-out`. `click control=confirm-sign-out`; the token in `web-access.json` changes (compare hashes/values without recording either one).
+- **Off.** `click control=web-access` again. Its label returns to `Turn on`, `web-access.json` has `enabled:false`, and a request to the remembered loopback port is refused.
+- **Custom signaling.** Start `PORT=0 HOST=127.0.0.1 bun packages/signal/src/serve.ts` detached and read its port. Open **Advanced** with `click control=signaling-advanced` (its controls are listed only while it is open), then use agent-desktop's `set-value` on `Signaling server address` for `ws://127.0.0.1:<port>` (`type` is policy-denied there), then `click control=save-signaling-server` and `click control=remote-access`. `netstat` must show an established loopback connection owned client-side by the run's Electron network-service process; **Turn off reach from anywhere** closes it.
 
 ## Gotchas
 

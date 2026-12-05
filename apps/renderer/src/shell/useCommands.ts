@@ -11,6 +11,7 @@ import { desktop, platform } from "../desktop.ts";
 import { chooseMenuItem } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
 import { answerConfirm } from "./confirm.ts";
+import { clickControl, selectControl } from "./controls.ts";
 import { openSpaceDraft } from "./spaceDraft.ts";
 import { readWindowState } from "./readWindowState.ts";
 
@@ -40,6 +41,9 @@ function act(router: Router, action: PageAction) {
   // The open menu or confirm is what these answer, so a dialog does not decline them.
   if (action.command === "choose") return chooseMenuItem(action.id);
   if (action.command === "answer") return answerConfirm(action.confirm);
+  // Only controls a person can reach are listed, so a dialog or the welcome already scopes these.
+  if (action.command === "click") return clickControl(action.control);
+  if (action.command === "select") return selectControl(action.control, action.value);
   if (declined(router, false)) return;
   if (action.command === "navigate") return router.history.push(action.to);
   if (action.command === "newSpace") return openSpaceDraft();

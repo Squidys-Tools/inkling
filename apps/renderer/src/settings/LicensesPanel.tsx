@@ -36,7 +36,12 @@ export function LicensesPanel({ onBack, onClose }: { onBack: () => void; onClose
       title="Open source licenses"
       note="inkling is built on the work of these projects. Their licenses travel with it."
       before={
-        <button type="button" onClick={onBack} {...stylex.props(styles.back)}>
+        <button
+          type="button"
+          data-control="licenses-back"
+          onClick={onBack}
+          {...stylex.props(styles.back)}
+        >
           <HugeiconsIcon icon={ArrowLeft01Icon} size={14} />
           General
         </button>

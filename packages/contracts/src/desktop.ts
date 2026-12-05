@@ -89,6 +89,11 @@ export type WindowState = {
   confirm: { message: string; detail: string | null; confirmLabel: string } | null;
   /** Titles of the toasts on screen, errors included. */
   toasts: string[];
+  /**
+   * Controls the person can reach that `click` and `select` take, by `data-control` id.
+   * A `<select>` or radio group also lists its `value` and the enabled `options` `select` takes.
+   */
+  controls: { id: string; label: string; enabled: boolean; value?: string; options?: string[] }[];
 };
 
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */
