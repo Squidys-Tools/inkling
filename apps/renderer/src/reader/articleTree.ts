@@ -280,5 +280,5 @@ export function articleTree(
     FORBID_ATTR: ["style", "srcset", "popover", "popovertarget", "popovertargetaction"],
     RETURN_DOM_FRAGMENT: true,
   });
-  return convertChildren(fragment, "article");
+  return fragment ? convertChildren(fragment, "article") : [];
 }

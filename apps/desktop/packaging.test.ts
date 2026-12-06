@@ -47,10 +47,10 @@ test("desktop identity and capture scheme agree", () => {
 });
 
 test("sharp WASM dependency is pinned with the Linux Electron-only patch", async () => {
-  expect(pkg.dependencies.sharp).toBe("0.35.5");
+  expect(pkg.dependencies.sharp).toBe("0.35.6");
   expect(pkg.dependencies["@img/sharp-wasm32"]).toBe(pkg.dependencies.sharp);
   const patch = await readFile(
-    new URL(`../../${pkg.patchedDependencies["sharp@0.35.5"]}`, import.meta.url),
+    new URL(`../../${pkg.patchedDependencies["sharp@0.35.6"]}`, import.meta.url),
     "utf8",
   );
   expect(patch).toContain("a/dist/sharp.cjs");
