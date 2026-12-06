@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, test } from "bun:test";
 import {
@@ -38,17 +38,19 @@ test("a stale run does not count as active", () => {
   expect(runHasLiveProcess({ launcherPid: 41, electronPid: 42 }, new Set([99]))).toBe(false);
 });
 
-test("the agents copy of verify-inkling matches the Claude copy", () => {
-  const read = (root: string) =>
+test("the agents skills tree matches the Claude skills tree", async () => {
+  const read = async (root: string) =>
     Object.fromEntries(
-      readdirSync(root, { recursive: true, withFileTypes: true })
-        .filter((entry) => entry.isFile())
-        .map((entry) => {
-          const path = join(entry.parentPath, entry.name);
-          return [path.slice(root.length), readFileSync(path, "utf8")];
-        }),
+      await Promise.all(
+        readdirSync(root, { recursive: true, withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map(async (entry) => {
+            const path = join(entry.parentPath, entry.name);
+            return [path.slice(root.length), await Bun.file(path).text()] as const;
+          }),
+      ),
     );
-  const skill = (tree: string) =>
-    join(import.meta.dir, "..", "..", tree, "skills", "verify-inkling");
-  expect(read(skill(".agents"))).toEqual(read(skill(".claude")));
+  const skills = (tree: string) => join(import.meta.dir, "..", "..", tree, "skills");
+  const [agents, claude] = await Promise.all([read(skills(".agents")), read(skills(".claude"))]);
+  expect(agents).toEqual(claude);
 });
