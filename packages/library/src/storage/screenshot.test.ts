@@ -36,10 +36,10 @@ test("screenshot content identity is committed with the random-ID item and survi
 
 test("screenshot storage returns the exact changed ID internally and indexes content lookup", async () => {
   const { library } = await temporaryLibrary();
-  const { id, existing } = await library.saveScreenshotItem(input);
-  expect(existing).toBe(false);
+  const { id, _tag } = await library.saveScreenshotItem(input);
+  expect(_tag).toBe("created");
   expect((await library.listActiveItems()).map((item) => item.id)).toEqual([id]);
-  expect(await library.saveScreenshotItem(input)).toEqual({ id, existing: true, restored: false });
+  expect(await library.saveScreenshotItem(input)).toMatchObject({ id, _tag: "existing" });
   const plan = library.db
     .prepare(`EXPLAIN QUERY PLAN SELECT id FROM items
     WHERE id = ? OR CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END = ? LIMIT 1`)
@@ -51,16 +51,14 @@ test("a screenshot matching an archived drop restores it and reports the restore
   const { library } = await temporaryLibrary();
   const dropped = await library.saveFile({ ...input, kind: "image" });
   await library.archiveItem(dropped.id, true);
-  expect(await library.saveScreenshotItem(input)).toEqual({
+  expect(await library.saveScreenshotItem(input)).toMatchObject({
     id: dropped.id,
-    existing: true,
-    restored: true,
+    _tag: "restored",
   });
   expect((await library.listActiveItems()).map((item) => item.id)).toEqual([dropped.id]);
-  expect(await library.saveScreenshotItem(input)).toEqual({
+  expect(await library.saveScreenshotItem(input)).toMatchObject({
     id: dropped.id,
-    existing: true,
-    restored: false,
+    _tag: "existing",
   });
 });
 

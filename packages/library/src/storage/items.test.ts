@@ -227,7 +227,7 @@ test("a page captured again answers the item it repeats, or restores it from the
   const { library } = await temporaryLibrary();
   const quote = await library.createQuote({ body: "Cited", sourceUrl: "https://example.com/a" });
   const first = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
-  expect(first).toMatchObject({ existing: false });
+  expect(first).toMatchObject({ _tag: "created" });
   expect(first.id).not.toBe(quote.id);
   await library.updateItem({ id: first.id, title: "My title" });
 
@@ -239,8 +239,7 @@ test("a page captured again answers the item it repeats, or restores it from the
   for (const repeat of [again, alongside])
     expect(repeat).toMatchObject({
       id: first.id,
-      existing: true,
-      restored: false,
+      _tag: "existing",
       title: "My title",
     });
   expect(count(library, "items")).toBe(2);
@@ -248,11 +247,11 @@ test("a page captured again answers the item it repeats, or restores it from the
     (await library.jobs.getForItem(first.id)).filter((job) => job.kind === URL_ENRICHMENT_JOB),
   ).toHaveLength(1);
 
-  expect((await library.captureUrl({ sourceUrl: "https://example.com/a?id=2" })).existing).toBe(
-    false,
+  expect((await library.captureUrl({ sourceUrl: "https://example.com/a?id=2" }))._tag).toBe(
+    "created",
   );
   await library.archiveItem(first.id);
   const restored = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
-  expect(restored).toMatchObject({ id: first.id, existing: true, restored: true, archived: false });
+  expect(restored).toMatchObject({ id: first.id, _tag: "restored", archived: false });
   expect(count(library, "items")).toBe(3);
 });

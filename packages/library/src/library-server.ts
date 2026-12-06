@@ -3,7 +3,6 @@ import {
   type ItemRecord,
   LibraryError,
   LibraryRpcs,
-  type CapturedItem,
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
@@ -16,6 +15,11 @@ import { SocketServer } from "effect/socket/SocketServer";
 import { join } from "node:path";
 import { prefetchQueryVector, queryVector, warmQueryModel } from "./jobs/query-vector.ts";
 import { jobLanesLayer } from "./jobs/runtime.ts";
+import {
+  captureOutcomeChanges,
+  capturedItem,
+  type CaptureOutcome,
+} from "./storage/capture-outcome.ts";
 import { makeSubjectVectors } from "./jobs/subject-vectors.ts";
 import { layerPorts } from "./jobs/worker-client.ts";
 import { createLibrarySizeCache } from "./library-size.ts";
@@ -88,15 +92,12 @@ export async function makeLibraryServer({
       // Announce every write, so each window refetches that one card.
       const written = <A extends { id: string }, E, R>(effect: Effect.Effect<A, E, R>) =>
         answer(effect).pipe(Effect.tap((item) => itemChanged(item.id)));
-      // A repeat that restored an archived item changes the counts, like setArchived.
-      const announceCapture = (item: { id: string; existing: boolean; restored: boolean }) =>
-        item.restored
-          ? Effect.andThen(itemChanged(item.id), publish({ _tag: "SpacesChanged" }))
-          : item.existing
-            ? Effect.void
-            : itemChanged(item.id);
-      const captured = <E, R>(effect: Effect.Effect<CapturedItem & { restored: boolean }, E, R>) =>
-        answer(effect).pipe(Effect.tap(announceCapture));
+      const publishCaptureOutcome = (outcome: CaptureOutcome) =>
+        Effect.forEach(captureOutcomeChanges(outcome), publish, { discard: true });
+      const captureEvents = <E, R>(effect: Effect.Effect<CaptureOutcome, E, R>) =>
+        answer(effect).pipe(Effect.tap(publishCaptureOutcome));
+      const captured = <E, R>(effect: Effect.Effect<CaptureOutcome, E, R>) =>
+        captureEvents(effect).pipe(Effect.map(capturedItem));
 
       return {
         status: () =>
@@ -192,9 +193,8 @@ export async function makeLibraryServer({
         captureUrl: (input) => captured(library.captureUrl(input)),
         saveFile: (input) => captured(library.saveFile(input)),
         saveScreenshot: (input) =>
-          answer(library.saveScreenshotItem(input)).pipe(
-            Effect.tap(announceCapture),
-            Effect.map((saved) => !saved.existing),
+          captureEvents(library.saveScreenshotItem(input)).pipe(
+            Effect.map((saved) => saved._tag === "created"),
           ),
         updateItem: (input) => written(Effect.map(library.updateItem(input), cardItem)),
         // Archiving or deleting an item changes the counts of the Spaces it is in.
@@ -321,5 +321,5 @@ export async function makeLibraryServer({
     searchIndex,
   ).pipe(Layer.provide(Layer.merge(storage, layerPorts(workerPorts))));
 
-  return { webHost, server };
+  return { webHost, server, changes };
 }

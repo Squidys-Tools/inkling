@@ -206,11 +206,11 @@ test("a v12 library keys its saved pages, so capturing one again answers it", as
   ]);
   expect(await migrated.captureUrl({ sourceUrl: "https://example.com/essay" })).toMatchObject({
     id: "page",
-    existing: true,
+    _tag: "existing",
     title: "Saved page",
   });
-  expect((await migrated.captureUrl({ sourceUrl: "https://example.com/cited" })).existing).toBe(
-    false,
+  expect((await migrated.captureUrl({ sourceUrl: "https://example.com/cited" }))._tag).toBe(
+    "created",
   );
 });
 

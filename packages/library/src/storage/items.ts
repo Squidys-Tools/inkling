@@ -11,6 +11,7 @@ import type {
 import { ITEM_KINDS, itemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import type { StorageContext } from "./context.ts";
+import { createdCapture, existingCapture, restoredCapture } from "./capture-outcome.ts";
 import { pageCards, readItem, selectCards, writtenItem } from "./rows.ts";
 import {
   changes,
@@ -95,28 +96,24 @@ export function makeItems(ctx: StorageContext) {
     const urlKey = pageUrlKey("url", sourceUrl);
     const id = randomUUID();
     const now = Date.now();
-    const existing = yield* sql.withTransaction(
+    return yield* sql.withTransaction(
       Effect.gen(function* () {
         const [found] = yield* sql<{ id: string }>`SELECT id FROM items
           WHERE url_key = ${urlKey} ORDER BY archived, created_at LIMIT 1`;
         if (found) {
           const restored = yield* sql`UPDATE items SET archived = 0, updated_at = ${now}
             WHERE id = ${found.id} AND archived = 1`.raw;
-          return { id: found.id, restored: changes(restored) > 0 };
+          const item = yield* writtenItem(ctx, found.id);
+          return changes(restored) > 0 ? restoredCapture(item) : existingCapture(item);
         }
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
           source_label, metadata, ocr_text, url_key, created_at, updated_at)
           VALUES (${id}, 'url', ${title}, NULL, '', '', ${sourceUrl}, ${sourceLabel},
           ${JSON.stringify(metadata)}, '', ${urlKey}, ${now}, ${now})`;
         yield* jobs.enqueue(id, URL_ENRICHMENT_JOB);
-        return null;
+        return createdCapture(yield* writtenItem(ctx, id));
       }),
     );
-    return {
-      ...(yield* writtenItem(ctx, existing?.id ?? id)),
-      existing: existing !== null,
-      restored: existing?.restored ?? false,
-    };
   });
 
   const updateItem = Effect.fnUntraced(function* (input: UpdateItemInput) {
