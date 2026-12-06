@@ -1,0 +1,62 @@
+import { describe, expect, test } from "bun:test";
+import { planChecks, type CheckStep } from "./check-changed.ts";
+
+const step = (steps: CheckStep[], name: string) =>
+  steps.find((candidate) => candidate.name === name);
+const testCommand = (steps: CheckStep[]) => step(steps, "test")?.cmd ?? [];
+
+describe("planChecks", () => {
+  test("lint plugin changes run the full lint and the plugin rule tests", () => {
+    const file = "tools/oxlint-plugin/rules/no-css-imports.ts";
+    const steps = planChecks([file], [file]);
+    expect(step(steps, "lint")?.cmd).toEqual(["bun", "run", "lint"]);
+    expect(step(steps, "oxlint")).toBeUndefined();
+    expect(step(steps, "oxfmt")).toBeUndefined();
+    expect(testCommand(steps)).toContain("tools/oxlint-plugin/rules.test");
+  });
+
+  test("lint config changes still run the full lint without implying plugin tests", () => {
+    const file = ".oxlintrc.json";
+    const steps = planChecks([file], [file]);
+    expect(step(steps, "lint")?.cmd).toEqual(["bun", "run", "lint"]);
+    expect(testCommand(steps)).not.toContain("tools/oxlint-plugin/rules.test");
+  });
+
+  test("every app or package change includes the boundary test, including deletions and assets", () => {
+    for (const [touched, changed] of [
+      ["apps/renderer/src/main.tsx", "apps/renderer/src/main.tsx"],
+      ["packages/ui/src/index.ts", "packages/ui/src/index.ts"],
+      ["apps/site/public/logo.svg", "apps/site/public/logo.svg"],
+      ["packages/contracts/src/index.ts", ""],
+    ] as const) {
+      const steps = planChecks([touched], changed ? [changed] : []);
+      expect(testCommand(steps)).toContain("./tools/repo/boundaries.test.ts");
+    }
+  });
+
+  test("skill changes include the verification skill's tests", () => {
+    for (const file of [
+      ".agents/skills/verify-inkling/SKILL.md",
+      ".claude/skills/verify-inkling/scripts/clean-dev.ts",
+    ]) {
+      expect(testCommand(planChecks([file], [file]))).toContain(
+        "./tools/dev/verify-inkling.test.ts",
+      );
+    }
+  });
+
+  test("a source change asks bun for its sibling test without requiring it to exist", () => {
+    const file = "tools/repo/check-changed.ts";
+    const command = testCommand(planChecks([file], [file]));
+    expect(command).toContain("tools/repo/check-changed.test");
+    expect(command).toContain("--pass-with-no-tests");
+  });
+
+  test("ordinary code changes keep the targeted lint steps", () => {
+    const file = "tools/repo/check-changed.ts";
+    const steps = planChecks([file], [file]);
+    expect(step(steps, "lint")).toBeUndefined();
+    expect(step(steps, "oxlint")?.cmd).toContain(file);
+    expect(step(steps, "oxfmt")?.cmd).toContain(file);
+  });
+});
