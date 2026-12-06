@@ -121,18 +121,21 @@ export const LibraryStatus = Schema.Struct({
 });
 export type LibraryStatus = typeof LibraryStatus.Type;
 
+export const ITEM_KINDS = [
+  "Article",
+  "Image",
+  "Note",
+  "PDF",
+  "Quote",
+  "Video",
+  "Post",
+  "Book",
+  "File",
+] as const;
+export type ItemKind = (typeof ITEM_KINDS)[number];
+
 export const KindCount = Schema.Struct({
-  kind: Schema.Literals([
-    "Article",
-    "Image",
-    "Note",
-    "PDF",
-    "Quote",
-    "Video",
-    "Post",
-    "Book",
-    "File",
-  ]),
+  kind: Schema.Literals(ITEM_KINDS),
   count: Schema.Number,
 });
 export type KindCount = typeof KindCount.Type;

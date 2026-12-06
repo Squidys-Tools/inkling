@@ -1,17 +1,7 @@
+import { ITEM_KINDS, type ItemKind } from "@inkling/contracts";
 import { videoLinkFromSourceUrl } from "./video-links.ts";
 
-export const ITEM_KINDS = [
-  "Article",
-  "Image",
-  "Note",
-  "PDF",
-  "Quote",
-  "Video",
-  "Post",
-  "Book",
-  "File",
-] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
+export { ITEM_KINDS, type ItemKind };
 
 /** Maps a stored `kind`, including the older spellings, to the kind a card shows. */
 export function displayKind(kind: string): ItemKind {
