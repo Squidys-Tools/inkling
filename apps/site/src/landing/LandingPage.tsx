@@ -94,6 +94,7 @@ function Site({ calm, setCalm }: { calm: boolean; setCalm: (calm: boolean) => vo
     return () => cancelAnimationFrame(handle);
   }, [hydrated]);
   return (
+    // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- delegates link clicks; keyboard users activate the links themselves.
     <div id="top" onClick={openLibrary} {...stylex.props(styles.page)}>
       <a href="#main" {...stylex.props(base.link, base.focus, styles.skip)}>
         Skip to content

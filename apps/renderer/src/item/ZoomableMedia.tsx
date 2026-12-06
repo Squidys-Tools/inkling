@@ -249,6 +249,7 @@ export function ZoomableMedia({
             {...mediaProps}
           />
         ) : (
+          // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- dragging a saved file out is a pointer gesture, not activation of the image.
           <img
             src={original?.url ?? src}
             alt={alt}

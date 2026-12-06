@@ -121,7 +121,8 @@ export function tunnel(): Plugin {
         let found = false;
         // cloudflared prints the address before its name resolves.
         const announce = async (url: string) => {
-          for (let tries = 0; tries < 60 && child === started && !(await resolves(url)); tries++) {
+          for (let tries = 0; tries < 60; tries++) {
+            if (child !== started || (await resolves(url))) break;
             await new Promise((resolve) => setTimeout(resolve, 1000));
           }
           if (child !== started) return;

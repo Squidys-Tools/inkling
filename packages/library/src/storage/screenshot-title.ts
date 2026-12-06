@@ -6,7 +6,7 @@ export const SCREENSHOT_SOURCE_LABEL = "Screenshots";
 const pad = (value: number) => String(value).padStart(2, "0");
 
 // A date, a short non-digit gap (" at ", " um ", " à ", "_"), then a time with optional seconds:
-// Windows "Screenshot 2026-11-15 114827", macOS "Screenshot 2026-11-15 at 1.48.27 PM"
+// Windows "Screenshot 2026-11-15 114827", macOS "Screenshot 2026-11-15 at 1.48.27\u202fPM"
 // (localized words, a narrow no-break space before AM/PM), GNOME "Screenshot from 2026-11-15
 // 11-48-27", KDE "Screenshot_20261115_114827", Xfce "Screenshot_2026-11-15_11-48-27".
 const stamped =

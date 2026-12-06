@@ -93,8 +93,10 @@ export function DemoLibrary({
         ref={attachFrame}
         title="Interactive inkling library"
         src="/demo/"
+        // oxlint-disable-next-line react/iframe-missing-sandbox -- same-origin is deliberate for this trusted same-origin demo.
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerPolicy="no-referrer"
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- the live demo takes focus only while it is active.
         tabIndex={active ? 0 : -1}
         onLoad={ready}
         {...stylex.props(styles.frame)}
