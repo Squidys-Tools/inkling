@@ -59,6 +59,8 @@ export type CardView = {
   kind: ItemKind;
   title: string;
   description: string;
+  /** The item's own words for a card drawn as paper, without a leading copy of its title. */
+  excerpt?: string;
   source: string;
   /** Only http(s) links; seeded and file items carry local paths in sourceUrl. */
   webUrl?: string;
@@ -255,6 +257,15 @@ function xPost(value: unknown, now: number) {
   };
 }
 
+function excerptOf(title: string, words: string) {
+  const text = words.replace(/\s+/gu, " ").trim();
+  const lead = title.replace(/\s+/gu, " ").trim().toLowerCase();
+  const lower = text.toLowerCase();
+  const rest =
+    lead && (lower === lead || lower.startsWith(`${lead} `)) ? text.slice(lead.length) : text;
+  return rest.trim() || undefined;
+}
+
 const hour = 60 * 60 * 1000;
 
 /** A card's date label, and the moment it next changes. */
@@ -387,6 +398,10 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     kind,
     title,
     description,
+    excerpt: excerptOf(
+      card.title ?? "",
+      card.description?.trim() || card.ocrText.trim().slice(0, 400),
+    ),
     source,
     webUrl: webUrl(card.sourceUrl),
     date: itemDateLabel(card.createdAt, now).label,

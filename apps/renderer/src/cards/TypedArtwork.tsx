@@ -1,34 +1,57 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, kindColor } from "@inkling/ui/tokens.stylex";
 import { formatByteSize } from "../format.ts";
-import { type CardView, fileExtensionLabel, pdfPreviewTitle } from "../library/cardModel.ts";
-import texture from "./assets/typed-texture.png";
+import {
+  type CardView,
+  fileExtensionLabel,
+  type ItemKind,
+  pdfPreviewTitle,
+} from "../library/cardModel.ts";
 
-// PDFs, notes and files share one layout: a mono label and ring, the title in
-// DM Sans caps, three dots and a mono footnote over the same dotted texture.
-function TypedArtwork({
-  label,
+/**
+ * A card with no picture draws a sheet of paper in its kind's color: the kind and a footnote, the
+ * title, then the item's own words, or its file's extension when it has none. A note's sheet has a
+ * margin rule, a PDF's has pages stacked behind it and a corner folded, as a file's does.
+ */
+export function TypedArtwork({
+  kind,
   title,
+  excerpt,
   footnote,
+  extension,
+  pages = 0,
 }: {
-  label: string;
+  kind: ItemKind;
   title: string;
+  excerpt?: string;
   footnote?: string;
+  extension?: string;
+  pages?: number;
 }) {
+  const stack = kind === "PDF" ? (pages > 9 ? 2 : pages === 1 ? 0 : 1) : 0;
+  const folded = kind === "PDF" || kind === "File";
   return (
-    <div {...stylex.props(styles.art)} aria-hidden="true">
-      <img src={texture} alt="" decoding="async" {...stylex.props(styles.texture)} />
-      <div {...stylex.props(styles.labelRow)}>
-        <span {...stylex.props(styles.label)}>{label}</span>
-        <span {...stylex.props(styles.ring)} />
+    <div {...stylex.props(styles.art, tones[kind])} aria-hidden="true">
+      <span {...stylex.props(styles.glow)} />
+      {stack > 1 && <span {...stylex.props(styles.sheet, styles.backFar)} />}
+      {stack > 0 && <span {...stylex.props(styles.sheet, styles.back)} />}
+      <div {...stylex.props(styles.sheet, styles.front, folded && styles.cut)}>
+        {folded && <span {...stylex.props(styles.fold)} />}
+        {kind === "Note" && <span {...stylex.props(styles.margin)} />}
+        <div {...stylex.props(styles.head, folded && styles.clearFold)}>
+          <span {...stylex.props(styles.label)}>
+            <span {...stylex.props(styles.dot)} />
+            <span {...stylex.props(styles.kind)}>{kind}</span>
+          </span>
+          {footnote && <span {...stylex.props(styles.footnote)}>{footnote}</span>}
+        </div>
+        <span {...stylex.props(styles.title, !excerpt && styles.titleAlone)}>{title}</span>
+        {excerpt ? (
+          <p {...stylex.props(styles.excerpt)}>{excerpt}</p>
+        ) : (
+          extension && <span {...stylex.props(styles.extension)}>.{extension}</span>
+        )}
       </div>
-      <span {...stylex.props(styles.title)}>{title}</span>
-      <div {...stylex.props(styles.dots)}>
-        <span {...stylex.props(styles.dot, styles.dotAccent)} />
-        <span {...stylex.props(styles.dot, styles.dotYellow)} />
-        <span {...stylex.props(styles.dot, styles.dotGreen)} />
-      </div>
-      {footnote && <span {...stylex.props(styles.footnote)}>{footnote}</span>}
     </div>
   );
 }
@@ -47,125 +70,197 @@ export function TypedArtworkFor({
   /** Jobs are still running, so a missing thumbnail may yet arrive. */
   waiting?: boolean;
 }) {
-  if (view.kind === "PDF")
-    return (
-      <TypedArtwork
-        label="PDF"
-        title={pdfPreviewTitle(view.title) || "Document"}
-        footnote={view.pdfPageCount ? `${view.pdfPageCount} PAGES` : undefined}
-      />
-    );
-  if (view.kind === "Note") {
-    const words = wordCount(view.description);
-    return (
-      <TypedArtwork
-        label="NOTE"
-        title={view.title}
-        footnote={words > 0 ? `${words} WORDS` : undefined}
-      />
-    );
-  }
-  // A file shows its extension; a post, image or video with no artwork shows its kind.
-  const extension = view.kind === "File" ? fileExtensionLabel(view.title) : "";
+  const words = view.kind === "Note" ? wordCount(view.description) : 0;
+  const size = view.fileSizeBytes ? formatByteSize(view.fileSizeBytes) : undefined;
+  // A web page's title is not a file name: "example.net" keeps its dot and draws no ".net".
+  const fileName = view.kind === "PDF" || view.kind === "File" || view.hasLocalFile;
   return (
     <TypedArtwork
-      label={extension || view.kind.toUpperCase()}
-      title={view.noPreview && !waiting ? "No preview" : pdfPreviewTitle(view.title) || view.kind}
-      footnote={view.fileSizeBytes ? formatByteSize(view.fileSizeBytes) : undefined}
+      kind={view.kind}
+      title={
+        view.noPreview && !waiting
+          ? "No preview"
+          : (fileName ? pdfPreviewTitle(view.title) : view.title) ||
+            (view.kind === "PDF" ? "Document" : view.kind)
+      }
+      excerpt={view.excerpt}
+      footnote={
+        view.pdfPageCount
+          ? `${view.pdfPageCount} ${view.pdfPageCount === 1 ? "page" : "pages"}`
+          : words > 0
+            ? `${words} ${words === 1 ? "word" : "words"}`
+            : size
+      }
+      extension={(fileName && fileExtensionLabel(view.title).toLowerCase()) || undefined}
+      pages={view.pdfPageCount}
     />
   );
 }
+
+// Every length is a share of the card's shorter side, so one sheet fits the grid, the item view
+// and the welcome's small cards alike.
+const sheetTop = "17cqmin";
+const sheetInset = "max(9cqw, calc(50cqw - 40cqh))";
+const fold = "clamp(12px, 9cqmin, 40px)";
+const corner = "max(4px, 1.6cqmin)";
+
+const tones = stylex.create({
+  Article: { color: kindColor.article },
+  Image: { color: kindColor.image },
+  Note: { color: kindColor.note },
+  PDF: { color: kindColor.pdf },
+  Quote: { color: kindColor.quote },
+  Video: { color: kindColor.video },
+  Post: { color: kindColor.post },
+  Book: { color: kindColor.book },
+  File: { color: kindColor.file },
+});
 
 const styles = stylex.create({
   art: {
     position: "absolute",
     inset: 0,
     isolation: "isolate",
-    display: "flex",
-    flexDirection: "column",
     overflow: "hidden",
+    containerType: "size",
     backgroundColor: color.window,
-    paddingTop: "42px",
-    paddingInline: "28px",
-    paddingBottom: "30px",
-  },
-  texture: {
-    position: "absolute",
-    inset: 0,
-    zIndex: 0,
-    width: "100%",
-    height: "100%",
-    objectFit: "cover",
     pointerEvents: "none",
   },
-  labelRow: {
-    position: "relative",
-    zIndex: 2,
+  // The kind's color lights the ground behind the sheet, as a book's cover color does.
+  glow: {
+    position: "absolute",
+    inset: 0,
+    backgroundImage: "radial-gradient(120% 60% at 50% 0%, currentColor, transparent 72%)",
+    opacity: 0.2,
+  },
+  sheet: {
+    position: "absolute",
+    top: sheetTop,
+    bottom: "-8px",
+    insetInline: sheetInset,
+    borderRadius: `${corner} ${corner} 0 0`,
+    boxShadow: `inset 0 1px 0 ${cardColor.paperEdge}, inset 0 0 0 1px ${cardColor.paperRim}`,
+  },
+  backFar: {
+    top: `calc(${sheetTop} - 7cqmin)`,
+    insetInline: `calc(${sheetInset} + 7cqmin)`,
+    backgroundColor: cardColor.paperBackFar,
+  },
+  back: {
+    top: `calc(${sheetTop} - 3.5cqmin)`,
+    insetInline: `calc(${sheetInset} + 3.5cqmin)`,
+    backgroundColor: cardColor.paperBack,
+  },
+  front: {
+    display: "flex",
+    flexDirection: "column",
+    paddingTop: "6.5cqmin",
+    paddingInline: "7cqmin",
+    backgroundColor: cardColor.paper,
+    backgroundImage: `linear-gradient(180deg, ${cardColor.paperLight}, transparent 40%)`,
+    boxShadow: `inset 0 1px 0 ${cardColor.paperEdge}, inset 0 0 0 1px ${cardColor.paperRim}, 0 -6px 28px ${cardColor.paperShadow}`,
+  },
+  cut: {
+    clipPath: `polygon(0 0, calc(100% - ${fold}) 0, 100% ${fold}, 100% 100%, 0 100%)`,
+  },
+  fold: {
+    position: "absolute",
+    top: 0,
+    right: 0,
+    width: fold,
+    height: fold,
+    borderBottomLeftRadius: corner,
+    backgroundImage: `linear-gradient(to bottom left, transparent 50%, ${cardColor.paperFold} 50%)`,
+  },
+  // A note's margin rule, in its kind's color, with the words set to its right.
+  margin: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    left: "4.5cqmin",
+    width: "1px",
+    backgroundColor: "currentColor",
+    opacity: 0.3,
+  },
+  head: {
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingRight: "4px",
-  },
-  label: {
+    gap: "3cqmin",
+    minWidth: 0,
     fontFamily: font.mono,
-    fontSize: "10px",
-    lineHeight: "12px",
-    letterSpacing: "0.15em",
-    color: color.muted,
-  },
-  ring: {
-    width: "22px",
-    height: "22px",
-    flexShrink: 0,
-    borderRadius: radius.round,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.muted,
-    opacity: 0.85,
-  },
-  title: {
-    position: "relative",
-    zIndex: 2,
-    marginTop: "36px",
-    paddingRight: "12px",
-    fontFamily: font.display,
-    fontSize: "21px",
-    lineHeight: "116%",
-    fontWeight: 600,
-    letterSpacing: "-0.025em",
+    fontSize: "clamp(8px, 3.9cqmin, 12px)",
+    lineHeight: 1.2,
+    letterSpacing: "0.12em",
     textTransform: "uppercase",
-    color: color.ink,
-    display: "-webkit-box",
-    WebkitBoxOrient: "vertical",
-    WebkitLineClamp: 2,
-    overflow: "hidden",
+    whiteSpace: "nowrap",
   },
-  dots: {
-    position: "relative",
-    zIndex: 2,
+  clearFold: { paddingRight: `calc(${fold} - 3cqmin)` },
+  label: {
     display: "flex",
     alignItems: "center",
-    gap: "8px",
-    marginTop: "14px",
+    gap: "0.7em",
+    flexShrink: 0,
   },
   dot: {
-    width: "10px",
-    height: "10px",
-    flexShrink: 0,
-    borderRadius: radius.round,
+    width: "0.62em",
+    height: "0.62em",
+    borderRadius: "50%",
+    backgroundColor: "currentColor",
   },
-  dotAccent: { backgroundColor: color.accent },
-  dotYellow: { backgroundColor: color.paperYellow },
-  dotGreen: { backgroundColor: color.success },
+  kind: { color: color.muted },
   footnote: {
-    position: "relative",
-    zIndex: 2,
-    marginTop: "auto",
-    alignSelf: "flex-end",
-    fontFamily: font.mono,
-    fontSize: "10px",
-    lineHeight: "12px",
-    letterSpacing: "0.08em",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    color: color.faint,
+  },
+  title: {
+    marginTop: "5.5cqmin",
+    flexShrink: 0,
+    fontFamily: font.display,
+    fontSize: "clamp(11px, 7.4cqmin, 30px)",
+    lineHeight: 1.16,
+    fontWeight: 600,
+    letterSpacing: "-0.022em",
+    color: color.inkStrong,
+    overflowWrap: "anywhere",
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 3,
+    overflow: "hidden",
+  },
+  titleAlone: {
+    fontSize: "clamp(13px, 9.6cqmin, 38px)",
+    lineHeight: 1.1,
+    letterSpacing: "-0.03em",
+    WebkitLineClamp: 4,
+  },
+  // The sheet runs off the card's foot, so its words fade out instead of ending on an ellipsis.
+  excerpt: {
+    flexGrow: 1,
+    minHeight: 0,
+    marginTop: "3.5cqmin",
+    marginBottom: 0,
+    overflow: "hidden",
+    fontFamily: font.body,
+    fontSize: "clamp(9px, 5cqmin, 17px)",
+    lineHeight: 1.55,
     color: color.muted,
+    overflowWrap: "anywhere",
+    maskImage: `linear-gradient(180deg, ${color.window} 45%, transparent 92%)`,
+  },
+  extension: {
+    marginTop: "auto",
+    paddingBottom: "calc(8px + 8cqmin)",
+    fontFamily: font.display,
+    fontSize: "clamp(18px, 15cqmin, 64px)",
+    lineHeight: 1,
+    fontWeight: 600,
+    letterSpacing: "-0.045em",
+    color: "currentColor",
+    whiteSpace: "nowrap",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
   },
 });

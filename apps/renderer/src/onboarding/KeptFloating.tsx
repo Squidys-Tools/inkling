@@ -3,8 +3,9 @@ import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { color, font, onboardingColor } from "@inkling/ui/tokens.stylex";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
+import { TypedArtwork } from "../cards/TypedArtwork.tsx";
 import { onboardingPhotos } from "./media.ts";
-import { QuoteArtwork, TypedArtwork } from "./MiniArtwork.tsx";
+import { QuoteArtwork } from "./MiniArtwork.tsx";
 
 type Layer = "far" | "mid" | "near";
 /** Mini versions of inkling's own card kinds, so the backdrop reads as a library. */
@@ -12,8 +13,8 @@ type Content =
   | { kind: "photo"; src: string }
   | { kind: "video"; src: string; duration: string }
   | { kind: "article"; src: string; title: string; domain: string }
-  | { kind: "note"; title: string; words: string }
-  | { kind: "pdf"; title: string; pages: string }
+  | { kind: "note"; title: string; text: string; words: string }
+  | { kind: "pdf"; title: string; pages: number }
   | { kind: "quote"; text: string; by: string };
 type FloatCard = {
   content: Content;
@@ -48,7 +49,12 @@ const CARDS: FloatCard[] = [
     h: 200,
   },
   {
-    content: { kind: "note", title: "Call the framer", words: "9 WORDS" },
+    content: {
+      kind: "note",
+      title: "Call the framer",
+      text: "Oak, not walnut. Ask whether the print can be ready by Friday.",
+      words: "12 words",
+    },
     layer: "mid",
     angle: 106,
     ring: 1.06,
@@ -79,7 +85,7 @@ const CARDS: FloatCard[] = [
     h: 204,
   },
   {
-    content: { kind: "pdf", title: "Studio lease", pages: "8 PAGES" },
+    content: { kind: "pdf", title: "Studio lease", pages: 8 },
     layer: "near",
     angle: 189,
     ring: 1.02,
@@ -142,9 +148,24 @@ function CardBody({ content }: { content: Content }): ReactNode {
         </>
       );
     case "note":
-      return <TypedArtwork label="NOTE" title={content.title} footnote={content.words} />;
+      return (
+        <TypedArtwork
+          kind="Note"
+          title={content.title}
+          excerpt={content.text}
+          footnote={content.words}
+        />
+      );
     case "pdf":
-      return <TypedArtwork label="PDF" title={content.title} footnote={content.pages} />;
+      return (
+        <TypedArtwork
+          kind="PDF"
+          title={content.title}
+          footnote={`${content.pages} pages`}
+          extension="pdf"
+          pages={content.pages}
+        />
+      );
     case "quote":
       return <QuoteArtwork text={content.text} attribution={`— ${content.by}`} />;
   }
