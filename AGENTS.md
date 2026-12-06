@@ -43,6 +43,17 @@ The usual defect works on the tested path and is missing elsewhere. Before calli
 - **Reverse states.** A way in needs a way out and a way to see it: trash needs restore, and a Space needs rename and a delete that keeps its items.
 - **Modes.** A feature must not silently do nothing in preview or in the full app.
 
+## Eliminate repeat corrections
+
+A maintainer correction or a recurring bug class is a missing constraint. Climb as high as you can:
+
+1. **Architecture.** Make the bad state unrepresentable: a canonical type in `packages/contracts`, a data-structure invariant, or a shared primitive.
+2. **CI.** Make lint or a test reject it: an `inkling` rule in `tools/oxlint-plugin/`, `no-restricted-imports` in `.oxlintrc.json`, `tools/repo/boundaries.test.ts`, or a focused regression test.
+3. **Prose.** Write down only judgment calls, in `AGENTS.md` or a skill kept identical under `.agents/skills/` and `.claude/skills/`.
+4. **Review.** Human review alone means the correction is not eliminated.
+
+Use the `eliminate-correction` skill for the procedure. When a rule moves up the ladder, delete the prose it replaces.
+
 ## Code
 
 - `apps/renderer` is the React renderer. It reaches the library only through the Effect RPC client in `apps/renderer/src/library/connection.ts`, whose groups live in `packages/contracts`, and the desktop only through the preload bridge typed in `packages/contracts/src/desktop.ts`.
@@ -62,7 +73,7 @@ The usual defect works on the tested path and is missing elsewhere. Before calli
 - Test what breaks quietly: extraction and sanitizing, embed allowlists, OCR scoring, queue leases and recovery, migrations, asset path containment and range requests, deep link and external-format parsing, and ordering and races. Leave out tests of what the types prove, trivial logic, static renders, mock-call mirrors, smoke tests and timing.
 - A logic, data, state or protocol bug gets a test that fails on `main`, then the fix; mark it `// regression: #NNN` if its name does not say so. A visual bug gets before and after screenshots instead. Capture and background changes ship with focused tests.
 - Add a row or assertion to an existing test before writing a new `it`, at the lowest layer that fails.
-- Wait for the real signal of async work: a job drain, a lease state, an event. No sleeps, retries, polling or clock deltas.
+- Wait for the real signal of async work: a job drain, a lease state, an event. `inkling/no-test-sleep` rejects sleeps; do not route around it with retries, polling or clock deltas.
 - A UI change is not done until you have driven it once in the running app with the `verify-inkling` skill (preview for layout, the full app for anything native), run its cleanup, and put the screenshot in your report. Subagents do not launch the app, since a worktree has one harness instance: after integrating a subagent's work, run the check yourself, even when the subagent reports success. If the check cannot run here, say so in the report instead of skipping it.
 - The demo seed in `apps/renderer/src/library/preview/seed.ts` and `seed-demo/` beside it is the default data for UI work.
 
