@@ -123,7 +123,7 @@
     "electron-builder": "26.18.0",
     "jose": "6.2.19",
     "jsdom": "31.0.1",
-    "knip": "6.51.0",
+    "knip": "6.52.0",
     "oxc-transform-react": "0.158.0",
     "oxfmt": "0.81.0",
     "oxlint": "1.94.0",
