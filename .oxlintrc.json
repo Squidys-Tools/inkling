@@ -88,6 +88,96 @@
   ],
   "overrides": [
     {
+      "files": ["apps/desktop/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "Import each icon from its own path, such as @hugeicons/core-free-icons/PlusSignIcon. The package root makes every tool load about 6,000 icon files."
+              },
+              {
+                "name": "@effect/sql-sqlite-node",
+                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+              },
+              {
+                "name": "@effect/sql",
+                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+              },
+              {
+                "name": "better-sqlite3",
+                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["@effect/sql-sqlite-node/*", "@effect/sql/*", "better-sqlite3/*"],
+                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["apps/renderer/**"],
+      "rules": {
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "@hugeicons/core-free-icons",
+                "message": "Import each icon from its own path, such as @hugeicons/core-free-icons/PlusSignIcon. The package root makes every tool load about 6,000 icon files."
+              },
+              {
+                "name": "@effect/sql-sqlite-node",
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              },
+              {
+                "name": "@effect/sql",
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              },
+              {
+                "name": "node:sqlite",
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              },
+              {
+                "name": "better-sqlite3",
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              },
+              {
+                "name": "@inkling/library",
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              },
+              {
+                "name": "@inkling/jobs",
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": [
+                  "@effect/sql-sqlite-node/*",
+                  "@effect/sql/*",
+                  "better-sqlite3/*",
+                  "@inkling/library/*",
+                  "@inkling/jobs/*"
+                ],
+                "message": "Use the Effect RPC client in apps/renderer/src/library/connection.ts and keep shared types in @inkling/contracts."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "files": [
         "apps/desktop/**",
         "packages/jobs/**",
