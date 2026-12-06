@@ -29,7 +29,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 
 - Kill only a PID you captured at spawn, or the owner of your port after checking that its command line or cwd is your worktree. Never kill by name or path pattern (`pkill -f`, `pgrep | kill`): your own agent process has this worktree's path in its argv, and other dev servers run on this machine.
 - The developer's real library, the database and assets the installed app owns, is read-only to you. Never start a server against it or open it read-write. To test with real data, back the database up through SQLite into a scratch directory (a raw copy of a live database is corrupt without its `-wal` and `-shm` files) and copy only the assets your flow needs. Data flows into the sandbox, never back.
-- Source and committed config carry no localhost ports, absolute user paths or machine-specific cache paths; a fresh clone on another Windows machine must work. Never commit a database, model, embedding, real user item, pairing secret, token, or capture URL with real content. Of `benchmarks/results/`, only `results-latest.json` and `summary.md` are tracked.
+- Source and committed config carry no localhost ports, absolute user paths or machine-specific cache paths; a fresh clone on another Windows machine must work. Never commit a database, model, embedding, real user item, pairing secret, token, or capture URL with real content.
 - Start servers detached, read the port from their output, and poll the log or port instead of sleeping. Stop what you started.
 
 ## Hit every surface
@@ -47,16 +47,14 @@ The usual defect works on the tested path and is missing elsewhere. Before calli
 
 - `apps/renderer` is the React renderer. It reaches the library only through the Effect RPC client in `apps/renderer/src/library/connection.ts`, whose groups live in `packages/contracts`, and the desktop only through the preload bridge typed in `packages/contracts/src/desktop.ts`.
 - `apps/site` is the marketing site. It imports renderer modules (cards, mascot, welcome demos, demo seed), which therefore must not touch `window` or `document` at import: the site prerenders them on a server.
-- `apps/desktop` is the Electron main process and preload: windows, menus, dialogs, the `app://` protocol, capture intake and updates. It never opens the database.
+- `apps/desktop` is the Electron main process and preload: windows, menus, dialogs, the `app://` protocol, capture intake and updates.
 - `packages/library` runs in the library utility process, the only owner of the SQLite file and the job queue. `packages/jobs` is the stateless worker process it calls for OCR, embeddings, thumbnails, PDF and URL extraction. `packages/ingestion` is shared by the worker and the renderer. `packages/rpc-electron` carries Effect RPC over Electron message ports.
 - The processes are written with Effect 4, whose API differs a lot from the Effect 3 most models remember. Read `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` before writing Effect code. Effect stops at the UI edge: React code calls the promise client from `packages/rpc-electron/src/promise-client.ts`. Reusable functions use `Effect.fnUntraced`, inline programs and layers use `Effect.gen`.
-- Style with StyleX only. Colors live only in `packages/ui/src/tokens.stylex.ts`, and there are no CSS files; `inkling/no-color-literals` and `inkling/no-css-imports` enforce both.
 - Fetched HTML is untrusted: sanitize it, pass embeds through the allowlist, strip scripts and event handlers. Keep the preload bridge narrow. Dev-only and maintainer tooling can stay simple.
 - Keep partial results when extraction fails. A card with a title and domain beats an error card.
-- Let TypeScript infer types, and never use `any`.
-- Write a comment only where a reader would likely break something without it: an ordering or race guarantee, a security check, a Chromium, Electron, WebGPU or OS quirk, or an invariant another file relies on. One line where you can, four at most. `inkling/no-low-value-comments` (in `tools/oxlint-plugin/`) enforces part of this, and every `oxlint-disable` needs a `-- reason`.
+- Let TypeScript infer types.
+- Write a comment only where a reader would likely break something without it: an ordering or race guarantee, a security check, a Chromium, Electron, WebGPU or OS quirk, or an invariant another file relies on. One line where you can, four at most.
 - Merging to `main` deploys the marketing site to production when the merge changes anything the site builds from, through the `Deploy site` workflow. Treat a merge of site, renderer or shared UI code as a release of the site. See `docs/operations/development.md`.
-- When a package.json script is renamed or removed, or its command changes, update `t3.json` in the same change.
 
 ## Tests and checks
 
