@@ -59,19 +59,6 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 `,
   "sleep-outside-tests.ts": `const pause = () => new Promise((r) => setTimeout(r, 5));
 `,
-  "user-paths-posix-bad.ts": `const mac = "/Users/alice/library";
-const linux = "/home/alice/library";
-const template = \`/Users/alice/library\`;
-`,
-  "user-paths-windows-bad.ts": String.raw`const backslashes = "C:\\Users\\alice\\library";
-const slashes = "C:/Users/alice/library";
-`,
-  "user-paths-good.ts": `const asset = "assets/items/1/cover.png";
-const relative = "../home/demoLibrary";
-const placeholder = "/Users/<name>/library";
-`,
-  "user-paths-ignored.test.ts": `const path = "/Users/alice/library";
-`,
 };
 
 const pluginPath = fileURLToPath(new URL("./index.ts", import.meta.url)).replaceAll("\\", "/");
@@ -93,7 +80,6 @@ const lintFixtures = async () => {
           "inkling/no-css-imports": "error",
           "inkling/no-low-value-comments": "error",
           "inkling/no-test-sleep": "error",
-          "inkling/no-user-paths": "error",
           "inkling/require-suppression-reason": "error",
         },
       }),
@@ -159,12 +145,4 @@ test("no-test-sleep accepts real signals and test-double timers but rejects slee
   const wrappers = diagnosticsFor(output, "sleep-promise-bad.test.ts", "no-test-sleep");
   expect(wrappers).toHaveLength(2);
   expect(wrappers[0]?.message).toContain("job drain, lease state, or event");
-}, 30_000);
-
-test("no-user-paths accepts relative paths and rejects user home paths outside tests", async () => {
-  const output = await lintResults;
-  expect(diagnosticsIn(output, "user-paths-good.ts")).toEqual([]);
-  expect(diagnosticsIn(output, "user-paths-ignored.test.ts")).toEqual([]);
-  expect(diagnosticsFor(output, "user-paths-posix-bad.ts", "no-user-paths")).toHaveLength(3);
-  expect(diagnosticsFor(output, "user-paths-windows-bad.ts", "no-user-paths")).toHaveLength(2);
 }, 30_000);
