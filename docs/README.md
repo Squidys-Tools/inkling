@@ -26,4 +26,4 @@ Index of project documentation. Product docs describe what inkling is; operation
 - [benchmarks/README.md](../benchmarks/README.md) — the extraction and OCR benchmark corpus and harness.
 - [extension/README.md](../extension/README.md) — loading and pairing the Chrome extension.
 
-[AGENTS.md](../AGENTS.md) says which doc owns which kind of fact.
+Each fact lives in the one doc above that owns its kind; link to it instead of repeating it.

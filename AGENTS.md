@@ -70,12 +70,12 @@ Use the `eliminate-correction` skill for the procedure. When a rule moves up the
 - A logic, data, state or protocol bug gets a test that fails on `main`, then the fix; mark it `// regression: #NNN` if its name does not say so. A visual bug gets before and after screenshots instead. Capture and background changes ship with focused tests.
 - Add a row or assertion to an existing test before writing a new `it`, at the lowest layer that fails.
 - Wait for the real signal of async work: a job drain, a lease state, an event. `inkling/no-test-sleep` rejects sleeps; do not route around it with retries, polling or clock deltas.
-- A UI change is not done until you have driven it once in the running app with the `verify-inkling` skill (preview for layout, the full app for anything native), run its cleanup, and put the screenshot in your report. Subagents do not launch the app, since a worktree has one harness instance: after integrating a subagent's work, run the check yourself, even when the subagent reports success. If the check cannot run here, say so in the report instead of skipping it.
+- A UI change is not done until you have driven it with the `verify-inkling` skill and put its screenshot in your report. Run it yourself after integrating a subagent's work, even when the subagent reports success. If it cannot run here, say so in the report.
 - The demo seed in `apps/renderer/src/library/preview/seed.ts` and `seed-demo/` beside it is the default data for UI work.
 
 ## Docs
 
-Most code changes need no docs change. Product intent lives in `docs/product.md` and `docs/product-behavior.md`, architecture reasons in `docs/tech-stack.md`, maintainer procedures in `docs/operations/`, milestone status in `docs/roadmap.md`, and what shipped in each release in `docs/changelog.md`. Keep each fact in one place. Write down only what a maintainer would get wrong without it, and when a decision changes, rewrite the text that described it. Keep plans and scratch notes outside the worktree.
+Most code changes need no docs change. `docs/README.md` says which doc owns which fact; keep each fact in that one place. Write down only what a maintainer would get wrong without it, and when a decision changes, rewrite the text that described it. Keep plans and scratch notes outside the worktree.
 
 ## Pull requests
 
