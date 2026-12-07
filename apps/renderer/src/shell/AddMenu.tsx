@@ -2,7 +2,7 @@ import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
 import { HugeiconsIcon } from "@hugeicons/react";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useRef } from "react";
+import { type ComponentProps, lazy, Suspense, useEffect, useRef } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import { captureFiles, captureScreenshot, useCaptureState } from "../capture/capture.ts";
 import type { Choice } from "./AddChoices.tsx";
@@ -36,7 +36,7 @@ export function AddMenu({ compact }: { compact: boolean }) {
     "aria-label": compact ? (saving ? "Saving…" : "Add") : undefined,
     title: compact ? "Add" : undefined,
     ...stylex.props(styles.trigger, compact && styles.compact),
-  };
+  } satisfies ComponentProps<"button">;
   const label = (
     <>
       <HugeiconsIcon icon={PlusSignIcon} size={compact ? 18 : 14} />

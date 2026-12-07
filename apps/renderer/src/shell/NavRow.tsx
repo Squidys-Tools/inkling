@@ -1,3 +1,4 @@
+import type { ControlId } from "@inkling/contracts/controls";
 import * as stylex from "@stylexjs/stylex";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -103,7 +104,7 @@ export function NavButton({
   expanded?: boolean;
   controls?: string;
   /** The `data-control` id programs click it by. */
-  control: string;
+  control: ControlId;
   onClick: () => void;
 }) {
   return (

@@ -1,3 +1,4 @@
+import type { ControlId } from "@inkling/contracts/controls";
 import BoldIcon from "@hugeicons/core-free-icons/BoldIcon";
 import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
 import Heading02Icon from "@hugeicons/core-free-icons/Heading02Icon";
@@ -122,7 +123,7 @@ function BubbleButton({
   onClick,
   children,
 }: {
-  control: string;
+  control: ControlId;
   label: string;
   pressed: boolean;
   onClick: () => void;

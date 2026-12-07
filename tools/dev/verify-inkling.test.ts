@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join, sep } from "node:path";
 import { expect, test } from "bun:test";
+import { isControlId, namedControls } from "@inkling/contracts/controls";
 import { shortcuts } from "@inkling/contracts/shortcuts";
 import {
   devDir,
@@ -100,189 +101,13 @@ const parseActionCommands = () => {
   return [...body.matchAll(/case "([^"]+)":/g)].map((match) => match[1]);
 };
 
-const controlId = /^[\w:.-]+$/u;
-
-type ControlFamily = { pattern: RegExp; unbounded: boolean };
-
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-const dynamicPattern = (template: string) => {
-  let source = "";
-  let at = 0;
-  for (const match of template.matchAll(/\$\{[^}]*\}/g)) {
-    if (match.index === undefined) continue;
-    source += escapeRegExp(template.slice(at, match.index));
-    source += "[\\w:.-]+";
-    at = match.index + match[0].length;
-  }
-  source += escapeRegExp(template.slice(at));
-  return new RegExp(`^${source}$`, "u");
-};
-
-const readBalanced = (text: string, start: number) => {
-  let depth = 0;
-  let quote: string | undefined;
-  let escaped = false;
-  for (let at = start; at < text.length; at++) {
-    const char = text[at];
-    if (quote) {
-      if (escaped) escaped = false;
-      else if (char === "\\") escaped = true;
-      else if (char === quote) quote = undefined;
-      continue;
-    }
-    if (char === '"' || char === "'" || char === "`") {
-      quote = char;
-      continue;
-    }
-    if (char === "{") depth++;
-    if (char === "}") {
-      depth--;
-      if (depth === 0) return text.slice(start + 1, at);
-    }
-  }
-  return undefined;
-};
-
-const readQuoted = (text: string, start: number) => {
-  const quote = text[start];
-  let escaped = false;
-  for (let at = start + 1; at < text.length; at++) {
-    const char = text[at];
-    if (escaped) escaped = false;
-    else if (char === "\\") escaped = true;
-    else if (char === quote) return text.slice(start, at + 1);
-  }
-  return undefined;
-};
-
-const skipWhitespace = (text: string, start: number) => {
-  let at = start;
-  while (/\s/u.test(text[at] ?? "")) at++;
-  return at;
-};
-
-const controlExpressions = (text: string) => {
-  const expressions: string[] = [];
-  for (const match of text.matchAll(/\bdata-control\b/g)) {
-    let at = skipWhitespace(text, match.index + "data-control".length);
-    if (text[at] === '"' || text[at] === "'") {
-      const pastQuote = skipWhitespace(text, at + 1);
-      if (text[pastQuote] === ":") at = pastQuote;
-    }
-    const separator = text[at];
-    if (separator !== "=" && separator !== ":") continue;
-    at = skipWhitespace(text, at + 1);
-    if (text[at] === "{") {
-      const expression = readBalanced(text, at);
-      if (expression !== undefined) expressions.push(expression);
-    } else if (text[at] === '"' || text[at] === "'" || text[at] === "`") {
-      const expression = readQuoted(text, at);
-      if (expression !== undefined) expressions.push(expression);
-    }
-  }
-  return expressions;
-};
-
-const stringLiterals = (value: string) =>
-  [...value.matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-
-const posixPath = (path: string) => path.replaceAll("\\", "/");
-
-const controlDefinitions = () => {
-  const sourceFiles = [join(root, "apps", "renderer", "src"), join(root, "packages", "ui", "src")]
-    .flatMap((directory) => filesIn(directory))
-    .filter((path) => /\.tsx?$/u.test(path) && !/\.test\.tsx?$/u.test(path));
-  const sources = new Map(sourceFiles.map((path) => [path, readFileSync(path, "utf8")]));
-  const exact = new Set<string>();
-  const templates: { template: string; file: string }[] = [];
-  const forwardedControlFiles = new Set<string>();
-  let segmentedNames = false;
-  let sizeControls = false;
-
-  for (const [path, source] of sources) {
-    for (const expression of controlExpressions(source)) {
-      const expressionTemplates = [...expression.matchAll(/`((?:\\.|[^`\\])*)`/g)].map(
-        (match) => match[1],
-      );
-      const withoutTemplates = expression.replace(/`(?:\\.|[^`\\])*`/g, "");
-      for (const match of withoutTemplates.matchAll(/["']([\w:.-]+)["']/g))
-        if (controlId.test(match[1])) exact.add(match[1]);
-      if (expression.trim() === "control") forwardedControlFiles.add(path);
-      if (expression.trim() === "name") segmentedNames = true;
-      if (expressionTemplates.some((template) => /\$\{\s*control\s*\}/u.test(template)))
-        sizeControls = true;
-      for (const template of expressionTemplates) templates.push({ template, file: path });
-    }
-  }
-
-  for (const path of forwardedControlFiles) {
-    const source = sources.get(path) ?? "";
-    for (const match of source.matchAll(/\bcontrol="([^"]+)"/g)) exact.add(match[1]);
-  }
-
-  const componentControls = (component: string) => {
-    const values = new Set<string>();
-    for (const source of sources.values())
-      for (const match of source.matchAll(new RegExp(`<${component}\\b[\\s\\S]*?/>`, "g"))) {
-        const control = /\b(?:name|control)="([^"]+)"/u.exec(match[0]);
-        if (control) values.add(control[1]);
-      }
-    return values;
-  };
-
-  if (segmentedNames) for (const name of componentControls("SegmentedControl")) exact.add(name);
-  if (sizeControls)
-    for (const control of componentControls("SizeStepper")) {
-      exact.add(`${control}-smaller`);
-      exact.add(`${control}-larger`);
-    }
-
-  const families: ControlFamily[] = [];
-  // Bounded templates are expanded above so a renamed member fails; unbounded ones carry live ids.
-  for (const { template, file } of templates) {
-    if (!template.includes("${")) {
-      if (controlId.test(template)) exact.add(template);
-      continue;
-    }
-    let enumerable = /\$\{\s*control\s*\}/u.test(template);
-    const normalized = posixPath(file);
-    const source = sources.get(file) ?? "";
-    if (normalized.endsWith("shell/AddChoices.tsx") && template.startsWith("add-")) {
-      const union = /type\s+Choice\s*=\s*\{[\s\S]*?\bid\s*:\s*([^;]+);/u.exec(source)?.[1] ?? "";
-      for (const id of stringLiterals(union))
-        exact.add(`add-${id === "screen" ? "screenshot" : id}`);
-      enumerable = true;
-    }
-    if (normalized.endsWith("settings/SettingsSheet.tsx") && template === "settings-${id}") {
-      const sectionsPath = [...sources.keys()].find((path) =>
-        posixPath(path).endsWith("settings/sections.ts"),
-      );
-      const sectionsSource = sectionsPath ? (sources.get(sectionsPath) ?? "") : "";
-      const rail = /railSections\s*=\s*\[([\s\S]*?)\]\s*as const/u.exec(sectionsSource)?.[1] ?? "";
-      for (const match of rail.matchAll(/\bid:\s*"([^"]+)"/g)) exact.add(`settings-${match[1]}`);
-      enumerable = true;
-    }
-    if (normalized.endsWith("item/ItemView.tsx") && template === "section-${target}") {
-      const union = /type\s+Section\s*=\s*([^;]+);/u.exec(source)?.[1] ?? "";
-      for (const id of stringLiterals(union)) exact.add(`section-${id}`);
-      enumerable = true;
-    }
-    families.push({ pattern: dynamicPattern(template), unbounded: !enumerable });
-  }
-  return { exact, families };
-};
-
-const controlExists = (
-  name: string,
-  definitions: { exact: Set<string>; families: ControlFamily[] },
-) => {
-  if (definitions.exact.has(name)) return true;
-  const templated = /<[^<>]+>/u.test(name);
-  const sample = name.replace(/<[^<>]+>/g, "x");
-  return definitions.families.some(
-    (family) => (templated || family.unbounded) && family.pattern.test(sample),
-  );
+// A placeholder, as in `restore-<id>` or `settings-<section>`, stands for any id or a registered one.
+const controlExists = (name: string) => {
+  const parts = name.split(/<[^<>]+>/u);
+  if (parts.length === 1) return isControlId(name);
+  const escaped = parts.map((part) => part.replaceAll(".", "\\."));
+  const pattern = new RegExp(`^${escaped.join("[\\w:.-]+")}$`, "u");
+  return isControlId(parts.join("x")) || namedControls.some((id) => pattern.test(id));
 };
 
 const verificationReferences = featureReferences();
@@ -352,10 +177,9 @@ test("verification features name only commands the app defines", () => {
   expect(missing).toEqual([]);
 });
 
-test("verification features name only controls the renderer defines", () => {
-  const definitions = controlDefinitions();
+test("verification features name only registered controls", () => {
   const missing = verificationReferences.controls.flatMap(({ name, file, line }) =>
-    controlExists(name, definitions) ? [] : [`${file}:${line}: ${name}`],
+    controlExists(name) ? [] : [`${file}:${line}: ${name}`],
   );
   expect(missing).toEqual([]);
 });
