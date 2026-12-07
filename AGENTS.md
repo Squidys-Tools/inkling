@@ -82,6 +82,5 @@ Most code changes need no docs change. Product intent lives in `docs/product.md`
 
 ## Pull requests
 
-- Open a PR only when asked, one per request. Use a conventional commit title such as `fix(reader): code blocks keep line breaks`, because release notes are drafted from PR titles. The body gives the problem, the fix, and the model and harness that did the work. UI changes need before and after images and motion needs a short video, uploaded to GitHub rather than committed.
+- Open a PR only when asked, one per request. Write the title as a release note. The body gives the problem, the fix, and the model and harness that did the work. UI changes need before and after images and motion needs a short video, uploaded to GitHub rather than committed.
 - When a GitHub issue tracks the task, read it and its comments before starting and put `Closes #N` in the PR body. If the PR finishes a roadmap item, tick its box in `docs/roadmap.md` in the same PR.
-- Do not add a changelog entry in a PR. The changelog is written when a release is cut; its rules are at the top of `docs/changelog.md`.
