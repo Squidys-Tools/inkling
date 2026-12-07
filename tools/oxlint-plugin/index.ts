@@ -1,5 +1,6 @@
 import { definePlugin } from "@oxlint/plugins";
 
+import effectFnUntraced from "./rules/effect-fn-untraced.ts";
 import noColorLiterals from "./rules/no-color-literals.ts";
 import noCssImports from "./rules/no-css-imports.ts";
 import noLowValueComments from "./rules/no-low-value-comments.ts";
@@ -9,6 +10,7 @@ import requireSuppressionReason from "./rules/require-suppression-reason.ts";
 export default definePlugin({
   meta: { name: "inkling" },
   rules: {
+    "effect-fn-untraced": effectFnUntraced,
     "no-color-literals": noColorLiterals,
     "no-css-imports": noCssImports,
     "no-low-value-comments": noLowValueComments,

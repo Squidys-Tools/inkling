@@ -66,6 +66,7 @@
     "inkling/no-color-literals": "error",
     "inkling/no-css-imports": "error",
     "inkling/no-test-sleep": "error",
+    "inkling/effect-fn-untraced": "error",
     "eslint/no-restricted-imports": [
       "error",
       {
