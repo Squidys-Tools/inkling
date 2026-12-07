@@ -10,7 +10,7 @@ Users keep things here they do not want to lose. A change that breaks one of the
 2. **Performance.** Send summaries and thumbnails over IPC, not full content. Keep the card grid virtualized. Load a thumbnail where one will do. FTS, vector search and Smart Space evaluation do not run on every keystroke. Nothing repaints continuously except the mascot, the sidebar's ring while an upgrade builds the search index, and the card of a newly captured item while its first jobs run, within the caps in `cardFx.ts`. The sidebar's download bar, while a download runs, and a toast's countdown line, while its timer runs, are also allowed to repaint and sit outside them.
 3. **Local first.** The library is a SQLite file plus assets under `assets/items/<id>/`. The network is used only for URLs the user saves, the cover of a saved book looked up on Open Library by its ISBN, the one-time model download, update checks, video embeds the user plays, and web access the user turns on. No account is ever required: the desktop app and a self-hosted library work without one, and send no analytics. Accounts, and the user count they give us, belong only to the hosted service a user chooses to sign up for.
 4. **Quiet intelligence.** AI improves search and stays out of the interface: no confidence scores, AI labels or model management. Never rewrite a user's title or note. When AI fails, fall back to metadata and text search. The ink-blot mascot never talks: calm at rest, subtly alive while jobs run, sad only when capture fails.
-5. **Visual by type.** Each `ItemKind` in `apps/renderer/src/library/cardModel.ts` has its own card and thumbnail treatment. Keep that when adding a kind.
+5. **Visual by type.** Each `ItemKind` in `apps/renderer/src/library/cardModel.ts` has its own card and thumbnail treatment.
 6. **Driveable.** Anything a person can do in inkling, a program can do through a named API, not the accessibility tree. Library actions are RPCs in `packages/contracts/src/library.ts`; window actions are commands in `packages/contracts/src/shortcuts.ts`, which local programs run with `POST /v1/commands` on the capture receiver. A new control adds its action to one of them instead of keeping it in a click handler.
 
 Find the real constraint, then build the smallest thing that makes the correct behavior unsurprising. Remove complexity that does not earn its place and add none for show. If a rule here fights the task, say so and get a maintainer's sign-off.
@@ -38,7 +38,7 @@ The usual defect works on the tested path and is missing elsewhere. Before calli
 - **Entry points.** Add button, paste, drag and drop, clipboard, screenshot, deep link.
 - **Capture paths.** URL, article, image, screenshot, PDF, note, quote, video link, X post, other file. An extractor change needs a decision for each.
 - **Search.** Say how search reaches a newly indexed field.
-- **Card kinds.** Every `ItemKind`. Shared thumbnail logic stays in one place.
+- **Card kinds.** Shared thumbnail logic stays in one place.
 - **Reverse states.** A way in needs a way out and a way to see it: trash needs restore, and a Space needs rename and a delete that keeps its items.
 - **Modes.** A feature must not silently do nothing in preview or in the full app.
 
