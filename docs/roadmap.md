@@ -1,6 +1,6 @@
 # Roadmap
 
-The checked items reflect shipped work. See [changelog.md](changelog.md) for completed work and [bugs.md](bugs.md) for defects that are still open.
+The checked items reflect shipped work. See the GitHub releases for completed work and [bugs.md](bugs.md) for defects that are still open.
 
 ## Milestone 0 -- Capture and storage
 

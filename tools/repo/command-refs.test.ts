@@ -20,9 +20,4 @@ describe("findBrokenCommandRefs", () => {
     const text = "bun run --cwd extension build";
     expect(findBrokenCommandRefs([{ file: "docs/a.md", text }], scripts)).toEqual([]);
   });
-
-  test("skips the changelog, whose entries record past commands", () => {
-    const text = "- `bun run preview:win` no longer fails.";
-    expect(findBrokenCommandRefs([{ file: "docs/changelog.md", text }], scripts)).toEqual([]);
-  });
 });

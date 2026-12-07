@@ -159,8 +159,7 @@ To cut a release:
 
 1. Push a `vX.Y.Z` tag, or run the Release workflow with the `stable` channel; a dispatched stable builds the latest published nightly's commit, so stable only ever ships a build nightly users already ran (`version` overrides the nightly-derived version). Nightlies have no schedule: run the workflow with the `nightly` channel to ship one from `main`, whether or not `main` has changed since the last nightly. Their version is the next patch with a `-nightly.YYYYMMDD.<run>` suffix. The `preview` channel exercises the whole flow from any branch and releases nothing.
 2. The workflow runs the same typecheck, lint, unit-test and web-build gates as CI, builds the Windows installer, the Linux `.deb` and AppImage, and the macOS disk image, runs the packaged smoke checks and launches each build, creates the release tag at the built commit, then a draft GitHub release. Nothing is published unless every gate passes. A nightly publishes itself once every asset is attached; a stable release stays a draft, with its tag already in place. If you discard a stable draft, delete its tag too.
-3. For stable, review the draft, which holds notes generated from merged PR titles, and publish it. Until a channel has a published release, update checks on it show an error.
-4. For a stable release, add its section to `docs/changelog.md` from those notes, following the rules at the top of that file.
+3. For stable, review the draft, which holds notes generated from merged PR titles, and publish it. The GitHub release is the record of what shipped. Until a channel has a published release, update checks on it show an error.
 
 To test the updater locally, run `bun tools/smoke/update-feed.ts`, or pass `.artifacts/electron/linux-unpacked` to run it on the packaged runtime. It downloads from loopback feeds, verifies SHA512, replaces a scratch AppImage and checks Debian metadata, and never installs as root.
 

@@ -15,11 +15,7 @@ export type TrackedFileViolation =
 
 export const scansUserPaths = (file: string) => {
   const name = file.slice(file.lastIndexOf("/") + 1);
-  return (
-    file !== "docs/changelog.md" &&
-    !TEST_FILE.test(file) &&
-    (USER_PATH_SCAN.test(file) || name.startsWith("."))
-  );
+  return !TEST_FILE.test(file) && (USER_PATH_SCAN.test(file) || name.startsWith("."));
 };
 
 export function findTrackedFileViolations(files: string[], read: (path: string) => string) {
