@@ -236,11 +236,13 @@ test("the renderer stays out of Electron, Node, and Effect", () => {
   const violations = allEdges.filter((edge) => {
     if (!edge.file.startsWith("apps/renderer/src/") || TEST_FILE.test(edge.file)) return false;
     const effectImport = isPackage(edge.specifier, "effect");
-    const allowedEffectType =
-      edge.file === "apps/renderer/src/library/connection.ts" && edge.typeOnly && effectImport;
+    const connection = edge.file === "apps/renderer/src/library/connection.ts";
+    const rpc = isPackage(edge.specifier, "@inkling/rpc-electron");
     return (
-      !allowedEffectType &&
+      !(connection && ((edge.typeOnly && effectImport) || rpc)) &&
       (isPackage(edge.specifier, "electron") ||
+        edge.specifier.startsWith("@effect/") ||
+        rpc ||
         edge.specifier.startsWith("node:") ||
         effectImport ||
         isPackage(edge.specifier, "@inkling/ingestion/public-host"))

@@ -59,6 +59,19 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 `,
   "sleep-outside-tests.ts": `const pause = () => new Promise((r) => setTimeout(r, 5));
 `,
+  "effect-fn-bad.ts": `const load = Effect.fn("load")(function* () {});
+`,
+  "effect-fn-good.ts": `const load = Effect.fnUntraced(function* () {});
+const run = Effect.gen(function* () {});
+const fn = other.fn;
+`,
+  "html-bad.ts": `el.innerHTML = html;
+el.outerHTML = html;
+el.insertAdjacentHTML("beforeend", html);
+`,
+  "html-good.ts": `const text = el.innerHTML;
+el.textContent = html;
+`,
 };
 
 const pluginPath = fileURLToPath(new URL("./index.ts", import.meta.url)).replaceAll("\\", "/");
@@ -76,7 +89,9 @@ const lintFixtures = async () => {
         jsPlugins: [pluginPath],
         categories: { correctness: "off" },
         rules: {
+          "inkling/effect-fn-untraced": "error",
           "inkling/no-color-literals": "error",
+          "inkling/no-html-injection": "error",
           "inkling/no-css-imports": "error",
           "inkling/no-low-value-comments": "error",
           "inkling/no-test-sleep": "error",
@@ -145,4 +160,16 @@ test("no-test-sleep accepts real signals and test-double timers but rejects slee
   const wrappers = diagnosticsFor(output, "sleep-promise-bad.test.ts", "no-test-sleep");
   expect(wrappers).toHaveLength(2);
   expect(wrappers[0]?.message).toContain("job drain, lease state, or event");
+}, 30_000);
+
+test("effect-fn-untraced accepts fnUntraced and gen and rejects Effect.fn", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "effect-fn-good.ts")).toEqual([]);
+  expect(diagnosticsFor(output, "effect-fn-bad.ts", "effect-fn-untraced")).toHaveLength(1);
+}, 30_000);
+
+test("no-html-injection accepts reading HTML and rejects writing it", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "html-good.ts")).toEqual([]);
+  expect(diagnosticsFor(output, "html-bad.ts", "no-html-injection")).toHaveLength(3);
 }, 30_000);
