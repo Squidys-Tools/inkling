@@ -8,6 +8,7 @@
     "./paths": "./src/paths.ts",
     "./asset-response": "./src/asset-response.ts",
     "./app-content-types": "./src/app-content-types.ts",
-    "./content-security-policy": "./src/content-security-policy.ts"
+    "./content-security-policy": "./src/content-security-policy.ts",
+    "./test-library": "./src/storage/test-library.ts"
   }
 }

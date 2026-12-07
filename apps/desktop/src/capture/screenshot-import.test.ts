@@ -14,7 +14,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createScreenshotImporter } from "./screenshot-import.ts";
-import { openTestLibrary } from "../../../../packages/library/src/storage/test-library.ts";
+import { openTestLibrary } from "@inkling/library/test-library";
 
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 async function until(check: () => Promise<boolean>) {

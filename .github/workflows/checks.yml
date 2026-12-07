@@ -30,6 +30,7 @@ jobs:
       - run: bun run knip
       - run: bun run lint
       - run: bun run build:web
+      - run: bun run build:site
       - run: bun run --cwd extension build
 
   test:
