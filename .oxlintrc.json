@@ -67,6 +67,8 @@
     "inkling/no-css-imports": "error",
     "inkling/no-test-sleep": "error",
     "inkling/effect-fn-untraced": "error",
+    "inkling/no-html-injection": "error",
+    "react/no-danger": "error",
     "eslint/no-restricted-imports": [
       "error",
       {
@@ -260,6 +262,12 @@
       ],
       "rules": {
         "inkling/no-color-literals": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "inkling/no-html-injection": "off"
       }
     }
   ]

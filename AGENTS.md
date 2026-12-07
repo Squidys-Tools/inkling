@@ -57,7 +57,7 @@ Use the `eliminate-correction` skill for the procedure. When a rule moves up the
 
 - The package map, with each process's job, is at the top of `docs/operations/development.md`.
 - The Node processes are written with Effect 4, whose API differs a lot from the Effect 3 most models remember. Read `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` before writing Effect code.
-- Fetched HTML is untrusted: sanitize it, pass embeds through the allowlist, strip scripts and event handlers. Keep the preload bridge narrow. Dev-only and maintainer tooling can stay simple.
+- Fetched HTML is untrusted: sanitize it and pass embeds through the allowlist. Keep the preload bridge narrow. Dev-only and maintainer tooling can stay simple.
 - Keep partial results when extraction fails. A card with a title and domain beats an error card.
 - Let TypeScript infer types.
 - Write a comment only where a reader would likely break something without it: an ordering or race guarantee, a security check, a Chromium, Electron, WebGPU or OS quirk, or an invariant another file relies on. One line where you can, four at most.
