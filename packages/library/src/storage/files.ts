@@ -9,6 +9,7 @@ import {
   nearIdenticalImages,
 } from "@inkling/ingestion/image-fingerprint";
 import type { StorageContext } from "./context.ts";
+import { createdCapture, existingCapture, restoredCapture } from "./capture-outcome.ts";
 import { writtenItem } from "./rows.ts";
 import { isInside } from "../paths.ts";
 import { changes, nonEmpty } from "./shared.ts";
@@ -116,7 +117,7 @@ export function makeFiles(ctx: StorageContext) {
     const assetPath = `assets/items/${id}/${fileName}`;
     const now = Date.now();
     // One transaction looks and inserts, so two captures of one image at once make one item.
-    const existing = yield* sql.withTransaction(
+    const outcome = yield* sql.withTransaction(
       Effect.gen(function* () {
         const [same] = yield* sql<{ id: string }>`SELECT id FROM items
           WHERE content_hash = ${contentHash} ORDER BY archived, created_at LIMIT 1`;
@@ -124,7 +125,8 @@ export function makeFiles(ctx: StorageContext) {
         if (found) {
           const restored = yield* sql`UPDATE items SET archived = 0, updated_at = ${now}
             WHERE id = ${found} AND archived = 1`.raw;
-          return { id: found, restored: changes(restored) > 0 };
+          const item = yield* writtenItem(ctx, found);
+          return changes(restored) > 0 ? restoredCapture(item) : existingCapture(item);
         }
         yield* sql`INSERT INTO items (id, kind, title, body, body_format, source_label,
           local_asset_path, metadata, ocr_text, content_hash, created_at, updated_at)
@@ -146,15 +148,12 @@ export function makeFiles(ctx: StorageContext) {
         if (kind === "video") yield* jobs.enqueue(id, VIDEO_POSTER_JOB);
         if (kind === "book") yield* jobs.enqueue(id, BOOK_COVER_JOB);
         yield* jobs.enqueue(id, "generate_embedding");
-        return null;
+        return createdCapture(yield* writtenItem(ctx, id));
       }),
     );
-    if (existing) yield* attempt(() => rm(itemDirectory, { recursive: true, force: true }));
-    return {
-      ...(yield* writtenItem(ctx, existing?.id ?? id)),
-      existing: existing !== null,
-      restored: existing?.restored ?? false,
-    };
+    if (outcome._tag !== "created")
+      yield* attempt(() => rm(itemDirectory, { recursive: true, force: true }));
+    return outcome;
   });
 
   const resolveAssetPath = Effect.fnUntraced(function* (assetPath: string) {
@@ -184,17 +183,17 @@ export function makeFiles(ctx: StorageContext) {
         const [imported] = yield* sql<{ id: string }>`SELECT id FROM items
         WHERE id = ${`screenshot-${hash}`}
         OR CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END = ${hash} LIMIT 1`;
-        if (imported) return { id: imported.id, existing: true, restored: false };
-        const item = yield* saveFile({ ...input, kind: "image" });
-        if (item.existing) return { id: item.id, existing: true, restored: item.restored };
+        if (imported) return existingCapture(yield* writtenItem(ctx, imported.id));
+        const outcome = yield* saveFile({ ...input, kind: "image" });
+        if (outcome._tag !== "created") return outcome;
         yield* sql`UPDATE items SET metadata = json_set(metadata, '$.screenshotHash', ${hash}),
-        title = ${screenshotTitle(item.title ?? input.fileName, item.createdAt)},
-        source_label = ${SCREENSHOT_SOURCE_LABEL} WHERE id = ${item.id}`;
-        return { id: item.id, existing: false, restored: false };
+        title = ${screenshotTitle(outcome.title ?? input.fileName, outcome.createdAt)},
+        source_label = ${SCREENSHOT_SOURCE_LABEL} WHERE id = ${outcome.id}`;
+        return createdCapture(yield* writtenItem(ctx, outcome.id));
       }),
     );
   });
   const saveScreenshot = (input: SaveFileInput) =>
-    saveScreenshotItem(input).pipe(Effect.map((saved) => !saved.existing));
+    saveScreenshotItem(input).pipe(Effect.map((saved) => saved._tag === "created"));
   return { saveFile, saveScreenshot, saveScreenshotItem, resolveAssetPath };
 }

@@ -119,31 +119,26 @@ test("a repeated file or near-identical image answers the item it repeats, and l
 
   // Two at once: the lookup and the insert share one transaction, so they make one item.
   const [first, alongside] = await Promise.all([save("a.png", png), save("b.png", png)]);
-  const original = first.existing ? alongside : first;
-  expect([first.existing, alongside.existing].sort()).toEqual([false, true]);
+  const original = first._tag !== "created" ? alongside : first;
+  expect([first._tag, alongside._tag].sort()).toEqual(["created", "existing"]);
   expect(alongside.id).toBe(first.id);
   const resized = await sharp(png).resize(160).jpeg({ quality: 80 }).toBuffer();
-  expect(await save("copy.jpg", resized)).toMatchObject({
-    id: original.id,
-    existing: true,
-    restored: false,
-  });
+  expect(await save("copy.jpg", resized)).toMatchObject({ id: original.id, _tag: "existing" });
   const other = await save("other.png", await picture("#304050"));
-  expect(other.existing).toBe(false);
+  expect(other._tag).toBe("created");
   const text = new TextEncoder().encode("same words");
   const file = await save("notes.txt", text);
-  expect(await save("renamed.txt", text)).toMatchObject({ id: file.id, existing: true });
+  expect(await save("renamed.txt", text)).toMatchObject({ id: file.id, _tag: "existing" });
   expect(readdirSync(join(root, "assets", "items")).sort()).toEqual(
     [original.id, other.id, file.id].sort(),
   );
   expect(count(library, "items")).toBe(3);
-  expect(original.title).toBe(first.existing ? "b.png" : "a.png");
+  expect(original.title).toBe(first._tag !== "created" ? "b.png" : "a.png");
 
   await library.archiveItem(original.id);
   expect(await save("again.png", png)).toMatchObject({
     id: original.id,
-    existing: true,
-    restored: true,
+    _tag: "restored",
     archived: false,
   });
   // Deleting forever takes the fingerprint with it.
