@@ -45,6 +45,13 @@ describe("findTrackedFileViolations", () => {
     ).toEqual([{ file, rule: "user-path", line: 1, match }]);
   });
 
+  test.each(["localhost:5173", "127.0.0.1:8317"])("flags localhost port %s", (match) => {
+    const file = "apps/desktop/src/config.ts";
+    expect(
+      findTrackedFileViolations([file], reading({ [file]: `fetch("http://${match}/v1");` })),
+    ).toEqual([{ file, rule: "localhost-port", line: 1, match }]);
+  });
+
   test("exempts test fixtures and the changelog from the user path scan", () => {
     const files = ["apps/desktop/src/config.test.ts", "docs/changelog.md"];
     const read = reading(Object.fromEntries(files.map((file) => [file, "C:/Users/me"])));

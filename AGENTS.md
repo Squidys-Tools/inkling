@@ -29,7 +29,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 
 - Kill only a PID you captured at spawn, or the owner of your port after checking that its command line or cwd is your worktree. Never kill by name or path pattern (`pkill -f`, `pgrep | kill`): your own agent process has this worktree's path in its argv, and other dev servers run on this machine.
 - The developer's real library, the database and assets the installed app owns, is read-only to you. Never start a server against it or open it read-write. To test with real data, back the database up through SQLite into a scratch directory (a raw copy of a live database is corrupt without its `-wal` and `-shm` files) and copy only the assets your flow needs. Data flows into the sandbox, never back.
-- Source and committed config carry no localhost ports, absolute user paths or machine-specific cache paths; a fresh clone on another Windows machine must work. Never commit a database, model, embedding, real user item, pairing secret, token, or capture URL with real content.
+- Committed files carry no machine-specific cache paths. Never commit a real user item, pairing secret, token, or capture URL with real content.
 - Start servers detached, read the port from their output, and poll the log or port instead of sleeping. Stop what you started.
 
 ## Hit every surface
