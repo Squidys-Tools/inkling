@@ -202,10 +202,10 @@ const controlDefinitions = () => {
 
   for (const [path, source] of sources) {
     for (const expression of controlExpressions(source)) {
-      const expressionTemplates = [...expression.matchAll(/`((?:\\.|[^`])*)`/g)].map(
+      const expressionTemplates = [...expression.matchAll(/`((?:\\.|[^`\\])*)`/g)].map(
         (match) => match[1],
       );
-      const withoutTemplates = expression.replace(/`(?:\\.|[^`])*`/g, "");
+      const withoutTemplates = expression.replace(/`(?:\\.|[^`\\])*`/g, "");
       for (const match of withoutTemplates.matchAll(/["']([\w:.-]+)["']/g))
         if (controlId.test(match[1])) exact.add(match[1]);
       if (expression.trim() === "control") forwardedControlFiles.add(path);
