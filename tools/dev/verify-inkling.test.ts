@@ -60,7 +60,7 @@ const referencesInCodeSpan = (text: string) => {
   for (const pattern of [controlArgument, dataControlReference, spacedControlReference])
     for (const match of text.matchAll(pattern)) {
       const name = match[1];
-      if (name.replace(/<[^<>]+>/g, "")) controls.add(name);
+      if (!/^(?:<[^<>]+>)+$/.test(name)) controls.add(name);
     }
   return { commands: [...commands].sort(), controls: [...controls].sort() };
 };
