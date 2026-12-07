@@ -173,6 +173,7 @@ export function Sidebar({
           {...stylex.props(styles.scrim)}
         />
       )}
+      {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- key events bubble from the rows; the aside itself is never a keyboard target. */}
       <aside
         ref={area}
         id="library-navigation"

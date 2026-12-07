@@ -3,6 +3,7 @@ import { definePlugin } from "@oxlint/plugins";
 import noColorLiterals from "./rules/no-color-literals.ts";
 import noCssImports from "./rules/no-css-imports.ts";
 import noLowValueComments from "./rules/no-low-value-comments.ts";
+import noTestSleep from "./rules/no-test-sleep.ts";
 import requireSuppressionReason from "./rules/require-suppression-reason.ts";
 
 export default definePlugin({
@@ -11,6 +12,7 @@ export default definePlugin({
     "no-color-literals": noColorLiterals,
     "no-css-imports": noCssImports,
     "no-low-value-comments": noLowValueComments,
+    "no-test-sleep": noTestSleep,
     "require-suppression-reason": requireSuppressionReason,
   },
 });
