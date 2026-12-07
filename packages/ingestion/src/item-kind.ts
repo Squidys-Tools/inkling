@@ -1,4 +1,4 @@
-import { ITEM_KINDS, type ItemKind } from "@inkling/contracts";
+import { ITEM_KINDS, type ItemKind } from "@inkling/contracts/item-kinds";
 import { videoLinkFromSourceUrl } from "./video-links.ts";
 
 export { ITEM_KINDS, type ItemKind };

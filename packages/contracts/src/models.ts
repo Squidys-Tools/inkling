@@ -1,4 +1,5 @@
 import { Schema } from "effect";
+import { ITEM_KINDS } from "./item-kinds.ts";
 
 const Text = Schema.String;
 const NullableText = Schema.NullOr(Schema.String);
@@ -120,19 +121,6 @@ export const LibraryStatus = Schema.Struct({
   itemCount: Schema.Number,
 });
 export type LibraryStatus = typeof LibraryStatus.Type;
-
-export const ITEM_KINDS = [
-  "Article",
-  "Image",
-  "Note",
-  "PDF",
-  "Quote",
-  "Video",
-  "Post",
-  "Book",
-  "File",
-] as const;
-export type ItemKind = (typeof ITEM_KINDS)[number];
 
 export const KindCount = Schema.Struct({
   kind: Schema.Literals(ITEM_KINDS),
