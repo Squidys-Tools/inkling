@@ -20,7 +20,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 - **we** and **maintainers** are the people you work for. The **user** is the person using inkling.
 - An **item** is one saved thing, as data. A **card** is how an item looks, as UI.
 - **Capture** is getting something in, through the entry points under Hit every surface. The Chrome extension in `extension/` uses the **deep link** `inkling://capture?url=...` or the loopback receiver in `apps/desktop/src/capture/server.ts`.
-- A **job** is one unit of background work on the persisted queue with leases. Jobs retry, leases expire, and interrupted jobs recover on restart.
+- A **job** is one unit of background work on the persisted, leased queue.
 - A **Space** is a collection. A Smart Space is a saved search that runs each time it loads; a regular Space holds items the user picked.
 - **Preview** (`bun run dev`) runs the demo seed in memory with no desktop backend. The **full app** (`bun run dev:app`) is the Electron app, where OCR, embeddings and file access run.
 
@@ -71,7 +71,6 @@ Use the `eliminate-correction` skill for the procedure. When a rule moves up the
 - Add a row or assertion to an existing test before writing a new `it`, at the lowest layer that fails.
 - Wait for the real signal of async work: a job drain, a lease state, an event. `inkling/no-test-sleep` rejects sleeps; do not route around it with retries, polling or clock deltas.
 - A UI change is not done until you have driven it with the `verify-inkling` skill and put its screenshot in your report. Run it yourself after integrating a subagent's work, even when the subagent reports success. If it cannot run here, say so in the report.
-- The demo seed in `apps/renderer/src/library/preview/seed.ts` and `seed-demo/` beside it is the default data for UI work.
 
 ## Docs
 
