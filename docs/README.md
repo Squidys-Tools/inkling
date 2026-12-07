@@ -15,9 +15,7 @@ Index of project documentation. Product docs describe what inkling is; operation
 
 ## Planning
 
-- [roadmap.md](roadmap.md) — milestones and status.
-- [bugs.md](bugs.md) — open defects with severity and where the code is. Start here when picking up unfinished work.
-- [changelog.md](changelog.md) — what shipped in each release, written when a release is cut.
+GitHub issues track planned work and bugs; GitHub releases record what shipped.
 
 ## Contributor operations
 
@@ -26,4 +24,4 @@ Index of project documentation. Product docs describe what inkling is; operation
 - [benchmarks/README.md](../benchmarks/README.md) — the extraction and OCR benchmark corpus and harness.
 - [extension/README.md](../extension/README.md) — loading and pairing the Chrome extension.
 
-[AGENTS.md](../AGENTS.md) says which doc owns which kind of fact.
+Each fact lives in the one doc above that owns its kind; link to it instead of repeating it. Most code changes need no docs change: write down only what a maintainer would get wrong without it, and when a decision changes, rewrite the text that described it. Plans and scratch notes stay outside the repo.

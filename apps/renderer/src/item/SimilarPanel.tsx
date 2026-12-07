@@ -81,6 +81,7 @@ function SimilarTile({
   const height = styles.tileBox(tileHeight(view), Math.min(order, 8) * 35);
   if (view.image)
     return (
+      // oxlint-disable-next-line inkling/named-control -- each tile opens a route, which the `navigate` command reaches at /item/<id>.
       <button
         type="button"
         aria-label={view.title}
@@ -98,6 +99,7 @@ function SimilarTile({
     );
   if (view.kind === "Quote")
     return (
+      // oxlint-disable-next-line inkling/named-control -- each tile opens a route, which the `navigate` command reaches at /item/<id>.
       <button
         type="button"
         aria-label={view.title}
@@ -116,6 +118,7 @@ function SimilarTile({
       </button>
     );
   return (
+    // oxlint-disable-next-line inkling/named-control -- each tile opens a route, which the `navigate` command reaches at /item/<id>.
     <button
       type="button"
       aria-label={view.title}

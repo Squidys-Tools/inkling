@@ -205,6 +205,7 @@ export function PdfViewer({
         <nav ref={setRail} aria-label="Pages" {...stylex.props(styles.rail)}>
           {pages.map(({ number, size }) => (
             <button
+              data-control={`pdf-page-${number}`}
               key={number}
               type="button"
               data-page={number}
@@ -280,13 +281,14 @@ export function PdfViewer({
                 onGrow={() => resize(scale + ZOOM_STEP)}
               />
               {zoom !== null && (
-                <Button style={styles.fit} onClick={() => setZoom(null)}>
+                <Button data-control="pdf-fit" style={styles.fit} onClick={() => setZoom(null)}>
                   Fit
                 </Button>
               )}
             </Glass>
             <Glass style={[styles.pill, styles.closeGlass]}>
               <IconButton
+                data-control="close-pdf"
                 label="Close PDF (Esc)"
                 icon={<HugeiconsIcon icon={Cancel01Icon} size={14} />}
                 style={styles.round}

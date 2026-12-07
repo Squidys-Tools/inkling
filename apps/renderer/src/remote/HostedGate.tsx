@@ -60,7 +60,12 @@ function Gate({ children }: { children: ReactNode }) {
         <div role="status" {...stylex.props(styles.banner)}>
           <span>{messages[status]}</span>
           {status === "refused" && (
-            <button type="button" onClick={forgetLibrary} {...stylex.props(styles.forget)}>
+            <button
+              data-control="forget-library"
+              type="button"
+              onClick={forgetLibrary}
+              {...stylex.props(styles.forget)}
+            >
               Forget this library
             </button>
           )}

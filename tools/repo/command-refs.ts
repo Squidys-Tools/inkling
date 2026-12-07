@@ -1,12 +1,10 @@
 // Fails when the docs, t3.json, or contributor files name a `bun run <script>`
-// that package.json no longer defines. docs/changelog.md is exempt, and
-// `bun run --cwd` scripts belong to their workspace.
+// that package.json no longer defines. `bun run --cwd` scripts belong to their workspace.
 
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const DOC_ROOTS = ["AGENTS.md", "README.md", "CONTRIBUTING.md", "t3.json", "docs"];
-const EXEMPT_FILES = new Set(["docs/changelog.md"]);
 const COMMAND_REF = /\bbun run (?!--)([\w:-]+)/g;
 
 export function findBrokenCommandRefs(
@@ -15,7 +13,6 @@ export function findBrokenCommandRefs(
 ) {
   const findings: { file: string; line: number; script: string }[] = [];
   for (const { file, text } of documents) {
-    if (EXEMPT_FILES.has(file)) continue;
     text.split("\n").forEach((line, index) => {
       for (const match of line.matchAll(COMMAND_REF)) {
         const script = match[1];

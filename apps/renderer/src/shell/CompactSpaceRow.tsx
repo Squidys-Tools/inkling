@@ -23,6 +23,7 @@ export function CompactSpaceRow({
   actions: SpaceActions;
 }) {
   return (
+    // oxlint-disable-next-line inkling/named-control -- the row opens a route, which the `navigate` command reaches at /space/<id>.
     <Link
       to="/space/$id"
       params={{ id: space.id }}

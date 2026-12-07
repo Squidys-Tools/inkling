@@ -84,6 +84,7 @@ export function LicenseFilter({
             </ScrollArea>
             {selected.size > 0 && (
               <Menu.Item
+                data-control="clear-license-filter"
                 onClick={() => onChange(new Set())}
                 className={(state) =>
                   stylex.props(

@@ -197,6 +197,8 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "press", key: "Enter", mod: 1 },
     { command: "type", text: "x".repeat(10_001) },
     { command: "click", control: "a b" },
+    { command: "click", control: "save-notes" },
+    { command: "click", control: "restore-" },
     { command: "click" },
     { command: "select", control: "typeface" },
   ])
@@ -213,6 +215,7 @@ test("only a local program holding the token can drive the window", async () => 
   expect((await post({ command: "select", control: "typeface", value: "bookplate" })).status).toBe(
     202,
   );
+  expect((await post({ command: "click", control: "restore-12" })).status).toBe(202);
   expect(await (await get("state")).json()).toEqual(state);
   // A driver reads state after every step, past the capture limit of 60 a minute.
   for (let request = 0; request < 61; request++) expect((await get("state")).status).toBe(200);
@@ -232,6 +235,7 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "press", key: "ArrowRight", mod: false, shift: false, alt: false },
     { command: "press", key: "a", mod: false, shift: true, alt: false },
     { command: "select", control: "typeface", value: "bookplate" },
+    { command: "click", control: "restore-12" },
   ]);
 });
 

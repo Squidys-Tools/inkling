@@ -168,6 +168,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               action={
                 <SegmentedControl
                   name="update-channel"
+                  control="update-channel"
                   label="Update channel"
                   value={state?.channel ?? "latest"}
                   options={channelOptions}

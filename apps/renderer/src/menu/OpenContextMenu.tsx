@@ -53,6 +53,7 @@ function actionIcon(id: string) {
 
 function Action({ item, menu }: { item: MenuAction; menu: Open }) {
   return (
+    // oxlint-disable-next-line inkling/named-control -- the `choose` command picks a menu item by id.
     <Menu.Item
       disabled={item.enabled === false}
       onClick={() => close(menu, item.id)}

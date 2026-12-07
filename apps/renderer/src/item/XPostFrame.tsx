@@ -71,7 +71,7 @@ export function XPostFrame({ postId, fallback }: { postId?: string; fallback: Re
         {!shown && fallback}
       </div>
       {postId && !mounted && (
-        <Button variant="primary" onClick={() => setStatus("loading")}>
+        <Button data-control="load-post" variant="primary" onClick={() => setStatus("loading")}>
           {status === "failed" ? "Try loading from X again" : "Load post from X"}
         </Button>
       )}

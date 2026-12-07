@@ -46,6 +46,7 @@ export function LinkPopover({
         {...stylex.props(styles.input)}
       />
       <Button
+        data-control="apply-link"
         variant="primary"
         style={styles.action}
         disabled={!isWebUrl(draft.trim())}
@@ -53,7 +54,12 @@ export function LinkPopover({
       >
         Apply
       </Button>
-      <Button style={styles.action} disabled={!canRemove} onClick={onRemove}>
+      <Button
+        data-control="remove-link"
+        style={styles.action}
+        disabled={!canRemove}
+        onClick={onRemove}
+      >
         Remove
       </Button>
     </fieldset>

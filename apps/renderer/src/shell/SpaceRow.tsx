@@ -211,6 +211,7 @@ export function SpaceRow({
           {...stylex.props(styles.rename, strip && styles.stripRename)}
         />
       ) : (
+        // oxlint-disable-next-line inkling/named-control -- the row opens a route, which the `navigate` command reaches at /space/<id>.
         <Link
           to="/space/$id"
           params={{ id: space.id }}
@@ -248,6 +249,7 @@ export function SpaceRow({
         </span>
       )}
       {renaming === null && (
+        // oxlint-disable-next-line inkling/named-control -- the `openMenu` command opens a Space's menu by name.
         <button
           type="button"
           aria-label={`Actions for ${space.name}`}

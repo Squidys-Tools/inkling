@@ -1,3 +1,4 @@
+import type { ControlId } from "@inkling/contracts/controls";
 import * as stylex from "@stylexjs/stylex";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
@@ -92,6 +93,7 @@ export function NavButton({
   disabled = false,
   expanded,
   controls,
+  control,
   onClick,
 }: RowLook & {
   icon: ReactNode;
@@ -101,10 +103,13 @@ export function NavButton({
   /** The overlay this row owns, for aria-expanded/aria-controls. */
   expanded?: boolean;
   controls?: string;
+  /** The `data-control` id programs click it by. */
+  control: ControlId;
   onClick: () => void;
 }) {
   return (
     <button
+      data-control={control}
       type="button"
       title={description ?? (compact ? label : undefined)}
       aria-label={compact ? label : undefined}

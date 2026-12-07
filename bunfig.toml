@@ -1,5 +1,6 @@
 [test]
 root = "."
+preload = ["./tools/repo/check-bun-version.ts"]
 
 [install]
 exact = true

@@ -1,3 +1,4 @@
+import type { ControlId } from "@inkling/contracts/controls";
 import BoldIcon from "@hugeicons/core-free-icons/BoldIcon";
 import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
 import Heading02Icon from "@hugeicons/core-free-icons/Heading02Icon";
@@ -116,11 +117,13 @@ function caretBox(editor: Editor, pos: number, origin: HTMLElement) {
 }
 
 function BubbleButton({
+  control,
   label,
   pressed,
   onClick,
   children,
 }: {
+  control: ControlId;
   label: string;
   pressed: boolean;
   onClick: () => void;
@@ -128,6 +131,7 @@ function BubbleButton({
 }) {
   return (
     <button
+      data-control={control}
       type="button"
       aria-label={label}
       title={label}
@@ -170,6 +174,7 @@ export function SelectionBubble({
         {...stylex.props(styles.bubble)}
       >
         <BubbleButton
+          control="format-bold"
           label="Bold"
           pressed={state.bold}
           onClick={() => editor.chain().focus().toggleBold().run()}
@@ -177,17 +182,19 @@ export function SelectionBubble({
           <HugeiconsIcon icon={BoldIcon} size={14} />
         </BubbleButton>
         <BubbleButton
+          control="format-italic"
           label="Italic"
           pressed={state.italic}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         >
           <HugeiconsIcon icon={ItalicIcon} size={14} />
         </BubbleButton>
-        <BubbleButton label="Link" pressed={state.link} onClick={onLink}>
+        <BubbleButton control="format-link" label="Link" pressed={state.link} onClick={onLink}>
           <HugeiconsIcon icon={Link01Icon} size={14} />
         </BubbleButton>
         <span aria-hidden="true" {...stylex.props(styles.divider)} />
         <BubbleButton
+          control="format-heading"
           label="Heading"
           pressed={state.heading}
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
@@ -195,6 +202,7 @@ export function SelectionBubble({
           <span {...stylex.props(styles.letter)}>H</span>
         </BubbleButton>
         <BubbleButton
+          control="format-quote"
           label="Quote"
           pressed={state.quote}
           onClick={() => editor.chain().focus().toggleBlockquote().run()}

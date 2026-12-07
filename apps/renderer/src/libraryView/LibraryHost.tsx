@@ -131,6 +131,7 @@ export function LibraryHost({
 
       <div {...stylex.props(styles.bar)}>
         {sidebarCollapsed && (
+          // oxlint-disable-next-line inkling/named-control -- the `toggleSidebar` command opens and closes the sidebar.
           <button
             type="button"
             data-bench="sidebar-toggle"

@@ -45,6 +45,7 @@ export function CardFace({
   return (
     <div {...stylex.props(styles.cell, cardMarker)}>
       <span {...stylex.props(styles.lift)} aria-hidden="true" />
+      {/* oxlint-disable-next-line inkling/named-control -- a card opens a route, which the `navigate` command reaches at /item/<id>, and `openMenu` opens its menu. */}
       <article
         tabIndex={0}
         aria-label={`${view.kind}: ${view.title}`}

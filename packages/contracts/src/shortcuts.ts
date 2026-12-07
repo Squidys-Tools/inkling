@@ -1,6 +1,8 @@
 // One table drives the macOS menu, the renderer's key handler and every hint in
-// the UI, so a binding changes in one place. Keep it free of runtime imports:
-// the main process and the preload both load it.
+// the UI, so a binding changes in one place. Keep it free of runtime imports
+// beyond controls.ts: the main process and the preload both load it.
+
+import { type ControlId, isControlId } from "./controls.ts";
 
 export type Platform = "darwin" | "win32" | "linux";
 
@@ -63,9 +65,9 @@ export type PageAction =
   /** Answers the open confirm dialog. */
   | { command: "answer"; confirm: boolean }
   /** Clicks a control the person can reach, by the id it carries in `data-control`. */
-  | { command: "click"; control: string }
+  | { command: "click"; control: ControlId }
   /** Sets a `<select>` or radio group the person can reach, by its `data-control` id, to one of its values. */
-  | { command: "select"; control: string; value: string };
+  | { command: "select"; control: ControlId; value: string };
 
 /** Keyboard input, delivered as real key events to whatever has focus. */
 export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
@@ -76,7 +78,6 @@ export const isShortcutAction = (action: Action): action is { command: Command }
   isCommand(action.command);
 
 const MAX_TYPED = 10_000;
-const controlId = /^[\w:.-]{1,100}$/u;
 
 /** KeyboardEvent.key names `press` takes besides single characters; main maps each to Electron's. */
 const namedKeys = new Set([
@@ -131,12 +132,12 @@ export function parseAction(value: unknown): Action | null {
     }
     case "click": {
       const control = text("control");
-      return control && controlId.test(control) ? { command, control } : null;
+      return control && isControlId(control) ? { command, control } : null;
     }
     case "select": {
       const control = text("control");
       const chosen = text("value");
-      return control && controlId.test(control) && chosen && chosen.length <= 200
+      return control && isControlId(control) && chosen && chosen.length <= 200
         ? { command, control, value: chosen }
         : null;
     }

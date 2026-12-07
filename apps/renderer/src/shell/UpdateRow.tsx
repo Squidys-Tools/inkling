@@ -58,6 +58,7 @@ export function UpdateRow({ compact }: { compact: boolean }) {
   return (
     <div {...stylex.props(styles.card, compact && styles.cardCompact, styles[tone])}>
       <button
+        data-control="update"
         type="button"
         title={row.description}
         aria-label={compact ? row.label : failed ? `${row.label}. Try again` : undefined}
@@ -107,6 +108,7 @@ export function UpdateRow({ compact }: { compact: boolean }) {
       )}
       {row.phase === "downloading" && !compact && (
         <button
+          data-control="cancel-download"
           type="button"
           data-sidebar-label
           aria-label="Cancel download"
