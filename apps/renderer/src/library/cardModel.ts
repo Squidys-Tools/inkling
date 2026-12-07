@@ -287,52 +287,54 @@ function archivedLabel(timestamp: number, now: number) {
   };
 }
 
-function fallbackRatio(kind: ItemKind) {
-  switch (kind) {
-    case "Video":
-      return 16 / 9;
-    case "Article":
-      return 16 / 10;
-    case "Image":
-    case "PDF":
-      return 4 / 3;
-    case "Quote":
-      return 1.4;
-    case "Book":
-      return 2 / 3;
-    default:
-      return 1.45;
-  }
-}
+const fallbackRatios: Record<ItemKind, number> = {
+  Article: 16 / 10,
+  Image: 4 / 3,
+  Note: 1.45,
+  PDF: 4 / 3,
+  Quote: 1.4,
+  Video: 16 / 9,
+  Post: 1.45,
+  Book: 2 / 3,
+  File: 1.45,
+};
+
+const fallbackRatio = (kind: ItemKind) => fallbackRatios[kind];
+
+const fileOrMedia = (image: string | undefined): Treatment => (image ? "media" : "file");
+const treatments: Record<ItemKind, (image: string | undefined) => Treatment> = {
+  Article: () => "article",
+  Image: fileOrMedia,
+  Note: () => "note",
+  PDF: () => "pdf",
+  Quote: () => "quote",
+  Video: (image) => (image ? "video" : "file"),
+  Post: fileOrMedia,
+  Book: () => "book",
+  File: () => "file",
+};
 
 function treatmentOf(kind: ItemKind, image: string | undefined, isXPost: boolean): Treatment {
   if (isXPost) return "post";
-  switch (kind) {
-    case "Book":
-      return "book";
-    case "Note":
-      return "note";
-    case "Quote":
-      return "quote";
-    case "PDF":
-      return "pdf";
-    case "Article":
-      return "article";
-    case "Video":
-      return image ? "video" : "file";
-    case "File":
-      return "file";
-    default:
-      return image ? "media" : "file";
-  }
+  return treatments[kind](image);
 }
+
+const imageOrPaper = (image: string | undefined): MediaKind => (image ? "image" : "paper");
+const mediaKinds: Record<ItemKind, (image: string | undefined) => MediaKind> = {
+  Article: imageOrPaper,
+  Image: imageOrPaper,
+  Note: imageOrPaper,
+  PDF: imageOrPaper,
+  Quote: imageOrPaper,
+  Video: (image) => (image ? "video" : "paper"),
+  Post: imageOrPaper,
+  Book: () => "book",
+  File: imageOrPaper,
+};
 
 function mediaOf(kind: ItemKind, image: string | undefined, isXPost: boolean): MediaKind {
   if (isXPost) return "x-post";
-  if (kind === "Book") return "book";
-  if (kind === "Video" && image) return "video";
-  if (image) return "image";
-  return "paper";
+  return mediaKinds[kind](image);
 }
 
 // The browser holds 4 bytes per pixel for each image it draws, so a card waits for the thumbnail.

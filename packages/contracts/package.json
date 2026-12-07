@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./capture": "./src/capture.ts",
     "./desktop": "./src/desktop.ts",
+    "./item-kinds": "./src/item-kinds.ts",
     "./jobs": "./src/jobs.ts",
     "./shortcuts": "./src/shortcuts.ts",
     "./signal": "./src/signal.ts"
