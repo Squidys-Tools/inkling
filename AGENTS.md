@@ -19,10 +19,9 @@ Find the real constraint, then build the smallest thing that makes the correct b
 
 - **we** and **maintainers** are the people you work for. The **user** is the person using inkling.
 - An **item** is one saved thing, as data. A **card** is how an item looks, as UI.
-- **Capture** is getting something in, through the entry points under Hit every surface. The Chrome extension in `extension/` uses the **deep link** `inkling://capture?url=...` or the loopback receiver in `apps/desktop/src/capture/server.ts`.
+- **Capture** is getting something in. The Chrome extension in `extension/` uses the **deep link** `inkling://capture?url=...` or the loopback receiver in `apps/desktop/src/capture/server.ts`.
 - A **job** is one unit of background work on the persisted, leased queue.
 - A **Space** is a collection. A Smart Space is a saved search that runs each time it loads; a regular Space holds items the user picked.
-- **Preview** (`bun run dev`) runs the demo seed in memory with no desktop backend. The **full app** (`bun run dev:app`) is the Electron app, where OCR, embeddings and file access run.
 
 ## Safety
 
@@ -30,28 +29,6 @@ Find the real constraint, then build the smallest thing that makes the correct b
 - The developer's real library, the database and assets the installed app owns, is read-only to you. Never start a server against it or open it read-write. To test with real data, back the database up through SQLite into a scratch directory (a raw copy of a live database is corrupt without its `-wal` and `-shm` files) and copy only the assets your flow needs. Data flows into the sandbox, never back.
 - Committed files carry no machine-specific cache paths. Never commit a real user item, pairing secret, token, or capture URL with real content.
 - Start servers detached, read the port from their output, and poll the log or port instead of sleeping. Stop what you started.
-
-## Hit every surface
-
-The usual defect works on the tested path and is missing elsewhere. Before calling capture or display work done, check each entry that applies and name it in your report:
-
-- **Entry points.** Add button, paste, drag and drop, clipboard, screenshot, deep link.
-- **Capture paths.** URL, article, image, screenshot, PDF, note, quote, video link, X post, other file. An extractor change needs a decision for each.
-- **Search.** Say how search reaches a newly indexed field.
-- **Card kinds.** Shared thumbnail logic stays in one place.
-- **Reverse states.** A way in needs a way out and a way to see it: trash needs restore, and a Space needs rename and a delete that keeps its items.
-- **Modes.** A feature must not silently do nothing in preview or in the full app.
-
-## Eliminate repeat corrections
-
-A maintainer correction or a recurring bug class is a missing constraint. Climb as high as you can:
-
-1. **Architecture.** Make the bad state unrepresentable: a canonical type in `packages/contracts`, a data-structure invariant, or a shared primitive.
-2. **CI.** Make lint or a test reject it: an `inkling` rule in `tools/oxlint-plugin/`, `no-restricted-imports` in `.oxlintrc.json`, `tools/repo/boundaries.test.ts`, or a focused regression test.
-3. **Prose.** Write down only judgment calls, in `AGENTS.md` or a skill kept identical under `.agents/skills/` and `.claude/skills/`.
-4. **Review.** Human review alone means the correction is not eliminated.
-
-Use the `eliminate-correction` skill for the procedure. When a rule moves up the ladder, delete the prose it replaces.
 
 ## Code
 
@@ -61,22 +38,9 @@ Use the `eliminate-correction` skill for the procedure. When a rule moves up the
 - Keep partial results when extraction fails. A card with a title and domain beats an error card.
 - Let TypeScript infer types.
 - Write a comment only where a reader would likely break something without it: an ordering or race guarantee, a security check, a Chromium, Electron, WebGPU or OS quirk, or an invariant another file relies on. One line where you can, four at most.
-- Treat a merge of site, renderer or shared UI code as a production release of the site (`Deploy site`).
 
-## Tests and checks
+## Workflow
 
-- While iterating, run `bun test <files>`. Before pushing, run `bun run check:changed`. Leave `bun run check`, a full `bun test` and a full `tsc` to CI unless asked.
-- Test what breaks quietly: extraction and sanitizing, embed allowlists, OCR scoring, queue leases and recovery, migrations, asset path containment and range requests, deep link and external-format parsing, and ordering and races. Leave out tests of what the types prove, trivial logic, static renders, mock-call mirrors, smoke tests and timing.
-- A logic, data, state or protocol bug gets a test that fails on `main`, then the fix; mark it `// regression: #NNN` if its name does not say so. A visual bug gets before and after screenshots instead. Capture and background changes ship with focused tests.
-- Add a row or assertion to an existing test before writing a new `it`, at the lowest layer that fails.
-- Wait for the real signal of async work: a job drain, a lease state, an event. `inkling/no-test-sleep` rejects sleeps; do not route around it with retries, polling or clock deltas.
-- A UI change is not done until you have driven it with the `verify-inkling` skill and put its screenshot in your report. Run it yourself after integrating a subagent's work, even when the subagent reports success. If it cannot run here, say so in the report.
-
-## Docs
-
-Most code changes need no docs change. `docs/README.md` says which doc owns which fact; keep each fact in that one place. Write down only what a maintainer would get wrong without it, and when a decision changes, rewrite the text that described it. Keep plans and scratch notes outside the worktree.
-
-## Pull requests
-
-- Open a PR only when asked, one per request. Write the title as a release note. The body gives the problem, the fix, and the model and harness that did the work. UI changes need before and after images and motion needs a short video, uploaded to GitHub rather than committed.
-- When a GitHub issue tracks the task, read it and its comments before starting and put `Closes #N` in the PR body.
+- When a GitHub issue tracks the task, read it and its comments first. Open a PR only when asked.
+- Before writing tests, calling a change done, or opening a PR, load the `finish-change` skill: it holds the surfaces to check, the testing rules, `verify-inkling` for UI changes, and the PR format.
+- A maintainer correction or recurring bug class is a missing constraint: use the `eliminate-correction` skill to turn it into a type, lint or test, and delete the prose it replaces.
