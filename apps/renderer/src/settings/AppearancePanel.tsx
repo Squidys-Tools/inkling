@@ -18,6 +18,7 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
             action={
               <SegmentedControl
                 name="appearance-sidebar"
+                control="appearance-sidebar"
                 label="Sidebar style"
                 options={appearanceOptions.sidebar}
                 value={sidebar}
@@ -32,6 +33,7 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
             action={
               <SegmentedControl
                 name="appearance-grid-columns"
+                control="appearance-grid-columns"
                 label="Grid columns"
                 options={appearanceOptions.gridColumns}
                 value={gridColumns}
@@ -49,6 +51,7 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
               action={
                 <SegmentedControl
                   name="appearance-window-controls-at-rest"
+                  control="appearance-window-controls-at-rest"
                   label="Window controls visibility"
                   options={appearanceOptions.windowControlsAtRest}
                   value={windowControlsAtRest}

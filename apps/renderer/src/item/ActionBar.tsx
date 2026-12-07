@@ -1,3 +1,4 @@
+import type { ControlId } from "@inkling/contracts/controls";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
@@ -58,7 +59,7 @@ function Action({
   style,
   onClick,
 }: {
-  control: string;
+  control: ControlId;
   label: string;
   word: string;
   glyph: ReactNode;

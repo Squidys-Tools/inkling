@@ -91,6 +91,7 @@ export function ScreenshotsPanel({ onClose }: { onClose: () => void }) {
                 action={
                   <SegmentedControl
                     name="screenshots-import"
+                    control="screenshots-import"
                     label="Import new screenshots"
                     options={importOptions}
                     value={state?.enabled ? "on" : "off"}

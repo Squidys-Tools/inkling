@@ -1,7 +1,7 @@
 import { defineRule } from "@oxlint/plugins";
 
 const message =
-  "Give this control a `data-control` id (or a `control` prop that forwards one) so programs can drive it with the `click` and `select` commands.";
+  "Give this control a `data-control` id (or a `control` prop that forwards one) registered in `packages/contracts/src/controls.ts`, so programs can drive it with the `click` and `select` commands.";
 
 const isStylexProps = (node: { type: string; callee?: unknown }) => {
   if (node.type !== "CallExpression") return false;

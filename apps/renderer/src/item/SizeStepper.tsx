@@ -17,8 +17,8 @@ export function SizeStepper({
   onShrink,
   onGrow,
 }: {
-  /** Names the buttons `<control>-smaller` and `<control>-larger` for programs. */
-  control?: string;
+  /** Names the buttons `<control>-smaller` and `<control>-larger`, both registered control ids. */
+  control?: "text-size";
   label: string;
   percent: number;
   canShrink: boolean;

@@ -290,10 +290,10 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       fromProgram({ command: "newSpace" });
       // The welcome's own buttons are the controls a program reaches there.
       fromProgram({ command: "click", control: "welcome-next" });
-      fromProgram({ command: "select", control: "cols", value: "3" });
+      fromProgram({ command: "select", control: "appearance-grid-columns", value: "3" });
     });
     expect(calls).toHaveLength(6);
-    expect(acted.slice(4)).toEqual(["click welcome-next", "select cols 3"]);
+    expect(acted.slice(4)).toEqual(["click welcome-next", "select appearance-grid-columns 3"]);
     router.state.location.pathname = "/";
     for (const error of [false, true]) {
       await act(async () => {

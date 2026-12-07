@@ -1,3 +1,4 @@
+import type { ControlId } from "@inkling/contracts/controls";
 import * as stylex from "@stylexjs/stylex";
 import { srOnly } from "./a11y.ts";
 import { color, font, motion, radius, space, text } from "./tokens.stylex.ts";
@@ -5,6 +6,7 @@ import { color, font, motion, radius, space, text } from "./tokens.stylex.ts";
 /** One choice among a few, as native radios. It has no surface of its own; pass one in `style`. */
 export function SegmentedControl<Value extends string>({
   name,
+  control,
   label,
   options,
   value,
@@ -14,6 +16,8 @@ export function SegmentedControl<Value extends string>({
 }: {
   /** Groups the radios, so it must be unique on the page. */
   name: string;
+  /** The id programs `select` it by, where it is an app control. */
+  control?: ControlId;
   /** Read by screen readers; not shown. */
   label: string;
   options: readonly { value: Value; label: string }[];
@@ -23,7 +27,7 @@ export function SegmentedControl<Value extends string>({
   style?: stylex.StyleXStyles;
 }) {
   return (
-    <fieldset disabled={disabled} data-control={name} {...stylex.props(styles.root, style)}>
+    <fieldset disabled={disabled} data-control={control} {...stylex.props(styles.root, style)}>
       <legend {...stylex.props(srOnly)}>{label}</legend>
       {options.map((option) => {
         const checked = option.value === value;
