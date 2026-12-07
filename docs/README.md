@@ -15,7 +15,7 @@ Index of project documentation. Product docs describe what inkling is; operation
 
 ## Planning
 
-- [bugs.md](bugs.md) — open defects with severity and where the code is. Start here when picking up unfinished work.
+GitHub issues track planned work and bugs; GitHub releases record what shipped.
 
 ## Contributor operations
 

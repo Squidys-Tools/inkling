@@ -53,7 +53,7 @@ A small ink blot lives in the sidebar and pops into the search bar when you sear
 
 Early development, but the core works: capture, search by words and meaning (including text inside images), the reader, video cards and Smart Spaces. Expect rough edges, and please file issues for the ones that bug you.
 
-Next up: on-device summaries and concept extraction, an accessibility audit, and a signed macOS build that updates itself (the Apple silicon build does not yet). [Open issues](https://github.com/Squidys-Tools/inkling/issues) track planned work and [open bugs](docs/bugs.md) lists what is known to be broken.
+Next up: on-device summaries and concept extraction, an accessibility audit, and a signed macOS build that updates itself (the Apple silicon build does not yet). [Open issues](https://github.com/Squidys-Tools/inkling/issues) track planned work and known bugs.
 
 ## For developers
 
