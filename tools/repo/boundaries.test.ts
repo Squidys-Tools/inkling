@@ -292,7 +292,7 @@ function resolveWorkspaceImport(specifier: string) {
     let target = workspace.exports[subpath];
     const wildcard = workspace.exports["./*"];
     if (!target && wildcard && subpath.startsWith("./")) {
-      target = wildcard.replace("*", subpath.slice(2));
+      target = wildcard.replaceAll("*", subpath.slice(2));
     }
     if (target) {
       return resolveRepoFile(posix.normalize(posix.join(workspace.directory, target)));
