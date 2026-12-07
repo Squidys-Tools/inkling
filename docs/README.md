@@ -24,4 +24,4 @@ GitHub issues track planned work and bugs; GitHub releases record what shipped.
 - [benchmarks/README.md](../benchmarks/README.md) — the extraction and OCR benchmark corpus and harness.
 - [extension/README.md](../extension/README.md) — loading and pairing the Chrome extension.
 
-Each fact lives in the one doc above that owns its kind; link to it instead of repeating it.
+Each fact lives in the one doc above that owns its kind; link to it instead of repeating it. Most code changes need no docs change: write down only what a maintainer would get wrong without it, and when a decision changes, rewrite the text that described it. Plans and scratch notes stay outside the repo.

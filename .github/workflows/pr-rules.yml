@@ -8,10 +8,10 @@ permissions:
   contents: read
 
 jobs:
-  title:
-    name: Conventional title
-    # An edit matters only when it changes the title.
-    if: github.event.action != 'edited' || github.event.changes.title
+  rules:
+    name: Title and body
+    # An edit matters only when it changes the title or the body.
+    if: github.event.action != 'edited' || github.event.changes.title || github.event.changes.body
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -20,7 +20,9 @@ jobs:
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
-      # The title goes through env, never into the script text, so it can't inject shell.
+      # Title and body go through env, never into the script text, so they can't inject shell.
       - run: bun tools/ci/pr-rules.ts
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}

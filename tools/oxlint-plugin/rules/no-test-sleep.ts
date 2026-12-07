@@ -2,7 +2,7 @@ import { defineRule, type ESTree } from "@oxlint/plugins";
 
 const TEST_FILE = /\.test\.tsx?$/u;
 const MESSAGE =
-  "Wait for the real signal (job drain, lease state, or event) instead of sleeping in a test.";
+  "Wait for the real signal (job drain, lease state, or event) instead of sleeping in a test. Retries, polling and clock deltas are sleeps too.";
 
 const isNamed = (node: ESTree.Node | null | undefined, name: string) =>
   node?.type === "Identifier" && "name" in node && node.name === name;

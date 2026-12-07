@@ -112,6 +112,8 @@ $I db "SELECT kind, title, body, archived FROM items ORDER BY created_at DESC LI
 
 A proof shows (1) state before, (2) each user action with the command that did it, (3) the visible result, (4) the stored side effect from `db`, (5) any unexpected `error` envelopes. Write the sequence into `PROOF.md` beside the screenshots. A card without a row, or a row without a card, is not a pass. `db` opens the scratch `library.sqlite3` read-only; it can only be our library. Never write to it, never open the user's real library.
 
+A change the user can see or operate is not done until a run here proves it and its screenshot is in your report. Run it yourself after integrating a subagent's work, even when the subagent reports success. If it cannot run, say so in the report.
+
 ## Cleanup
 
 Run after every run, including failed ones and before you finish:
