@@ -1,6 +1,6 @@
 # Bugs
 
-Open defects, one entry each, worst first. [roadmap.md](roadmap.md) holds what is planned; GitHub releases hold what shipped.
+Open defects, one entry each, worst first. GitHub issues hold what is planned; GitHub releases hold what shipped.
 
 Rules for entries:
 

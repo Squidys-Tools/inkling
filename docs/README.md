@@ -15,7 +15,6 @@ Index of project documentation. Product docs describe what inkling is; operation
 
 ## Planning
 
-- [roadmap.md](roadmap.md) — milestones and status.
 - [bugs.md](bugs.md) — open defects with severity and where the code is. Start here when picking up unfinished work.
 
 ## Contributor operations

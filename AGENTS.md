@@ -79,4 +79,4 @@ Most code changes need no docs change. `docs/README.md` says which doc owns whic
 ## Pull requests
 
 - Open a PR only when asked, one per request. Write the title as a release note. The body gives the problem, the fix, and the model and harness that did the work. UI changes need before and after images and motion needs a short video, uploaded to GitHub rather than committed.
-- When a GitHub issue tracks the task, read it and its comments before starting and put `Closes #N` in the PR body. If the PR finishes a roadmap item, tick its box in `docs/roadmap.md` in the same PR.
+- When a GitHub issue tracks the task, read it and its comments before starting and put `Closes #N` in the PR body.

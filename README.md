@@ -12,7 +12,7 @@
   <a href="https://getinkling.dev/download"><strong>Download</strong></a> ·
   <a href="https://getinkling.dev">Website</a> ·
   <a href="docs/README.md">Docs</a> ·
-  <a href="docs/roadmap.md">Roadmap</a> ·
+  <a href="https://github.com/Squidys-Tools/inkling/issues">Roadmap</a> ·
   <a href="https://github.com/Squidys-Tools/inkling/issues/new/choose">Report a bug</a>
 </p>
 
@@ -53,7 +53,7 @@ A small ink blot lives in the sidebar and pops into the search bar when you sear
 
 Early development, but the core works: capture, search by words and meaning (including text inside images), the reader, video cards and Smart Spaces. Expect rough edges, and please file issues for the ones that bug you.
 
-Next up: on-device summaries and concept extraction, an accessibility audit, and a signed macOS build that updates itself (the Apple silicon build does not yet). The [roadmap](docs/roadmap.md) has the checkbox-level status and [open bugs](docs/bugs.md) lists what is known to be broken.
+Next up: on-device summaries and concept extraction, an accessibility audit, and a signed macOS build that updates itself (the Apple silicon build does not yet). [Open issues](https://github.com/Squidys-Tools/inkling/issues) track planned work and [open bugs](docs/bugs.md) lists what is known to be broken.
 
 ## For developers
 
