@@ -36,8 +36,6 @@ export const color = stylex.defineVars({
   successStrong: "#a5c3b1",
   successSoft: "rgba(127, 160, 141, 0.15)",
 
-  paperYellow: "#3a3524",
-
   glass: "rgba(12, 11, 10, 0.62)",
   glassEdge: "rgba(255, 255, 255, 0.08)",
   // Glass controls over the library and media (search, filter chips): a heavy blur under a dark tint.
@@ -86,8 +84,8 @@ export const spaceColor = stylex.defineVars({
   yellow: "#c9b27a",
 });
 
-// The Settings breakdown paints each card kind in its own hue, drawn from the Space
-// palette and the card paper tones so the bar sits in the same family as the grid.
+// The Settings breakdown and the paper a card draws when it has no picture paint each card
+// kind in its own hue, drawn from the Space palette and the card paper tones.
 export const kindColor = stylex.defineVars({
   article: "#c27f5b",
   image: "#8e9bbf",
@@ -208,6 +206,15 @@ export const cardColor = stylex.defineVars({
   quoteMark: "#c4ba8c",
   quoteText: "#d0c68f",
   quoteRule: "#81764c",
+  // A card with no picture draws a dark sheet of paper, with older sheets stacked behind it.
+  paper: "#1b1916",
+  paperLight: "rgba(255, 244, 228, 0.035)",
+  paperEdge: "rgba(255, 244, 228, 0.1)",
+  paperRim: "rgba(255, 244, 228, 0.045)",
+  paperBack: "#131210",
+  paperBackFar: "#0d0c0b",
+  paperFold: "#2b2723",
+  paperShadow: "rgba(0, 0, 0, 0.5)",
   // A post is drawn in X's dark theme: near black, below the library sheet like the other dark cards.
   postPaper: "#08090a",
   postInk: "#e7e9ea",

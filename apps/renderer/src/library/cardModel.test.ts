@@ -157,6 +157,27 @@ describe("card views", () => {
     }
   });
 
+  it.each([
+    [
+      "note",
+      "Kyoto, three days",
+      "Kyoto, three days\n  Day 1 — east side",
+      "",
+      "Day 1 — east side",
+    ],
+    ["note", "Gate 23", "Gate 23", "", undefined],
+    ["note", "Kyoto", "Kyotoist cafés", "", "Kyotoist cafés"],
+    ["note", "", "call the landlord", "", "call the landlord"],
+    ["pdf", "scan_0001.pdf", null, "  Page one\n\ntext ", "Page one text"],
+    // Never the placeholder a card's description falls back to.
+    ["file", "budget.xlsx", null, "", undefined],
+  ] as const)(
+    "a %s titled %j sets its excerpt from its own words",
+    (kind, title, description, ocrText, excerpt) => {
+      expect(toCardView(card({ kind, title, description, ocrText })).excerpt).toBe(excerpt);
+    },
+  );
+
   it("keeps only web links as links", () => {
     expect(toCardView(card({ sourceUrl: "file:///C:/secret.png" })).webUrl).toBeUndefined();
     expect(toCardView(card({ sourceUrl: "https://example.com" })).webUrl).toBe(
