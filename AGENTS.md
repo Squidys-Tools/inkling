@@ -22,7 +22,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 - **Capture** is getting something in, through the entry points under Hit every surface. The Chrome extension in `extension/` uses the **deep link** `inkling://capture?url=...` or the loopback receiver in `apps/desktop/src/capture/server.ts`.
 - A **job** is one unit of background work on the persisted queue with leases. Jobs retry, leases expire, and interrupted jobs recover on restart.
 - A **Space** is a collection. A Smart Space is a saved search that runs each time it loads; a regular Space holds items the user picked.
-- **Preview** is `bun run dev`, or its static build `bun run build:web`: the demo seed in memory and no desktop backend. The **full app** is `bun run dev:app` (unpackaged, on the seeded `.dev-library/` scratch library in the worktree) or the packaged build from `bun run dist`. OCR, embeddings and file access run only in the full app.
+- **Preview** (`bun run dev`) runs the demo seed in memory with no desktop backend. The **full app** (`bun run dev:app`) is the Electron app, where OCR, embeddings and file access run.
 
 ## Safety
 
@@ -55,16 +55,13 @@ Use the `eliminate-correction` skill for the procedure. When a rule moves up the
 
 ## Code
 
-- `apps/renderer` is the React renderer.
-- `apps/site` is the marketing site. It prerenders renderer modules (cards, mascot, welcome demos, demo seed) on a server.
-- `apps/desktop` is the Electron main process and preload: windows, menus, dialogs, the `app://` protocol, capture intake and updates.
-- `packages/library` runs in the library utility process, the only owner of the SQLite file and the job queue. `packages/jobs` is the stateless worker process it calls for OCR, embeddings, thumbnails, PDF and URL extraction. `packages/ingestion` is shared by the worker and the renderer. `packages/rpc-electron` carries Effect RPC over Electron message ports.
-- The processes are written with Effect 4, whose API differs a lot from the Effect 3 most models remember. Read `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` before writing Effect code.
+- The package map, with each process's job, is at the top of `docs/operations/development.md`.
+- The Node processes are written with Effect 4, whose API differs a lot from the Effect 3 most models remember. Read `node_modules/effect/AGENTS.md` and `node_modules/effect/ai-docs/` before writing Effect code.
 - Fetched HTML is untrusted: sanitize it, pass embeds through the allowlist, strip scripts and event handlers. Keep the preload bridge narrow. Dev-only and maintainer tooling can stay simple.
 - Keep partial results when extraction fails. A card with a title and domain beats an error card.
 - Let TypeScript infer types.
 - Write a comment only where a reader would likely break something without it: an ordering or race guarantee, a security check, a Chromium, Electron, WebGPU or OS quirk, or an invariant another file relies on. One line where you can, four at most.
-- Merging to `main` deploys the marketing site to production when the merge changes anything the site builds from, through the `Deploy site` workflow. Treat a merge of site, renderer or shared UI code as a release of the site. See `docs/operations/development.md`.
+- Treat a merge of site, renderer or shared UI code as a production release of the site (`Deploy site`).
 
 ## Tests and checks
 
