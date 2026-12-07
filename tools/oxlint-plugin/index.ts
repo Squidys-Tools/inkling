@@ -3,6 +3,7 @@ import { definePlugin } from "@oxlint/plugins";
 import effectFnUntraced from "./rules/effect-fn-untraced.ts";
 import noColorLiterals from "./rules/no-color-literals.ts";
 import noCssImports from "./rules/no-css-imports.ts";
+import namedControl from "./rules/named-control.ts";
 import noHtmlInjection from "./rules/no-html-injection.ts";
 import noLowValueComments from "./rules/no-low-value-comments.ts";
 import noTestSleep from "./rules/no-test-sleep.ts";
@@ -14,6 +15,7 @@ export default definePlugin({
     "effect-fn-untraced": effectFnUntraced,
     "no-color-literals": noColorLiterals,
     "no-css-imports": noCssImports,
+    "named-control": namedControl,
     "no-html-injection": noHtmlInjection,
     "no-low-value-comments": noLowValueComments,
     "no-test-sleep": noTestSleep,

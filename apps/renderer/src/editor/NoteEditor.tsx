@@ -203,6 +203,7 @@ export function NoteEditor({
         )}
       >
         <IconButton
+          data-control="note-back"
           label="Back"
           icon={<HugeiconsIcon icon={ArrowLeft01Icon} size={18} />}
           onClick={onCancel}
@@ -210,6 +211,7 @@ export function NoteEditor({
         <span {...stylex.props(styles.grow)} />
         {onDetails && (
           <IconButton
+            data-control="note-details"
             label="Details"
             icon={<HugeiconsIcon icon={InformationCircleIcon} size={18} />}
             onClick={onDetails}
@@ -299,10 +301,11 @@ export function NoteEditor({
       )}
       {dirty && (
         <div {...stylex.props(styles.actions)}>
-          <Button style={styles.pill} onClick={() => void discard()}>
+          <Button data-control="discard-note" style={styles.pill} onClick={() => void discard()}>
             Discard
           </Button>
           <Button
+            data-control="save-note"
             variant="primary"
             style={styles.pill}
             disabled={saving}

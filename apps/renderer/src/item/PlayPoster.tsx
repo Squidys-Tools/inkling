@@ -29,6 +29,7 @@ export function PlayPoster({
 }) {
   return (
     <button
+      data-control="play-video"
       type="button"
       aria-label={label}
       onClick={onPlay}

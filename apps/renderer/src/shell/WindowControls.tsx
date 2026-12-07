@@ -11,6 +11,7 @@ export function WindowControls({ actions }: { actions: DesktopBridge["window"] }
   return (
     <div role="group" aria-label="Window controls" {...stylex.props(styles.capsule)}>
       <button
+        data-control="minimize-window"
         type="button"
         aria-label="Minimize"
         title="Minimize"
@@ -28,6 +29,7 @@ export function WindowControls({ actions }: { actions: DesktopBridge["window"] }
         </svg>
       </button>
       <button
+        data-control="maximize-window"
         type="button"
         aria-label={maximized ? "Restore window" : "Maximize window"}
         title={maximized ? "Restore window" : "Maximize window"}
@@ -49,6 +51,7 @@ export function WindowControls({ actions }: { actions: DesktopBridge["window"] }
         </svg>
       </button>
       <button
+        data-control="close-window"
         type="button"
         aria-label="Close window"
         title="Close window"

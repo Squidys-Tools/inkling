@@ -20,7 +20,12 @@ export function EmptyState({
       <h2 {...stylex.props(styles.title)}>{title}</h2>
       <p {...stylex.props(styles.detail)}>{detail}</p>
       {action && (
-        <button type="button" onClick={action.run} {...stylex.props(styles.action)}>
+        <button
+          data-control="empty-state-action"
+          type="button"
+          onClick={action.run}
+          {...stylex.props(styles.action)}
+        >
           {action.label}
         </button>
       )}

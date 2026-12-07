@@ -25,9 +25,11 @@ export function ConfirmDialog() {
             </AlertDialog.Description>
           )}
           <div {...stylex.props(styles.actions)}>
+            {/* oxlint-disable-next-line inkling/named-control -- the `answer` command settles the confirm dialog. */}
             <Button variant="outline" onClick={() => answerConfirm(false)}>
               Cancel
             </Button>
+            {/* oxlint-disable-next-line inkling/named-control -- the `answer` command settles the confirm dialog. */}
             <Button
               variant={request?.destructive ? "danger" : "primary"}
               onClick={() => answerConfirm(true)}

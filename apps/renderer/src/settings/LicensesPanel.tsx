@@ -117,6 +117,7 @@ function Notice({
   return (
     <li {...stylex.props(styles.notice)}>
       <div {...stylex.props(styles.noticeRow)}>
+        {/* oxlint-disable-next-line inkling/named-control -- a license notice is reference text, not a library or window action. */}
         <button
           type="button"
           aria-expanded={open}
@@ -133,6 +134,7 @@ function Notice({
           <span {...stylex.props(styles.license)}>{entry.license}</span>
         </button>
         {sourceUrl && (
+          // oxlint-disable-next-line inkling/named-control -- a license source link is reference text, not a library or window action.
           <a
             href={sourceUrl}
             target="_blank"

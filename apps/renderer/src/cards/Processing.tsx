@@ -63,6 +63,7 @@ export function ProcessingBadge({
   if (failed && !processing.active)
     return (
       <button
+        data-control={`retry-${failed.id}`}
         type="button"
         aria-label={`${failed.message} Try again`}
         title={`${failed.message} Try again`}
@@ -117,6 +118,7 @@ export function ProcessingRows({
           <HugeiconsIcon icon={AlertCircleIcon} size={13} />
           <span>{failed.message}</span>
           <button
+            data-control={`retry-row-${failed.id}`}
             type="button"
             onClick={(event) => {
               event.stopPropagation();

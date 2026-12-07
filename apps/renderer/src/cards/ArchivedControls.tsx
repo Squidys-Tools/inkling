@@ -14,6 +14,7 @@ export function ArchivedControls({ view }: { view: CardView }) {
       {view.archivedLabel && <span {...stylex.props(styles.when)}>{view.archivedLabel}</span>}
       <div {...stylex.props(styles.actions)}>
         <button
+          data-control={`restore-${view.id}`}
           type="button"
           title="Restore to library"
           onClick={() => void setArchived(view.id, false)}
@@ -23,6 +24,7 @@ export function ArchivedControls({ view }: { view: CardView }) {
           Restore
         </button>
         <button
+          data-control={`delete-${view.id}`}
           type="button"
           aria-label={`Delete ${view.title}`}
           title="Delete permanently"

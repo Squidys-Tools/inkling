@@ -71,6 +71,7 @@ function StripEverything({ active, count }: { active: boolean; count: ReactNode 
   const thumbs = useScopeThumbs(activeScope, 4);
   const urls = thumbs ? thumbs.split("\n").flatMap((path) => assetUrl(path) ?? []) : [];
   return (
+    // oxlint-disable-next-line inkling/named-control -- the logo opens a route, which the `navigate` command reaches at /.
     <Link
       to="/"
       draggable={false}
@@ -166,6 +167,7 @@ export function Sidebar({
   return (
     <>
       {narrow && open && (
+        // oxlint-disable-next-line inkling/named-control -- the `toggleSidebar` command opens and closes the sidebar.
         <button
           type="button"
           aria-label="Close navigation"
@@ -193,6 +195,7 @@ export function Sidebar({
       >
         <div {...stylex.props(styles.brand, rail && styles.brandRail)}>
           {compact ? (
+            // oxlint-disable-next-line inkling/named-control -- the `toggleSidebar` command opens and closes the sidebar.
             <button
               type="button"
               ref={reopenButton}
@@ -220,6 +223,7 @@ export function Sidebar({
                 inkling
               </span>
               {!rail && <AddMenu compact={false} />}
+              {/* oxlint-disable-next-line inkling/named-control -- the `toggleSidebar` command opens and closes the sidebar. */}
               <button
                 type="button"
                 ref={reopenButton}
@@ -257,6 +261,7 @@ export function Sidebar({
                 count={indexing ? indexingRing : total}
               />
             ) : (
+              // oxlint-disable-next-line inkling/named-control -- Everything opens a route, which the `navigate` command reaches at /.
               <NavLink
                 to="/"
                 glide="everything"
@@ -275,6 +280,7 @@ export function Sidebar({
         </div>
         <div {...stylex.props(styles.footer, rail && styles.railFooter)}>
           <UpdateRow compact={compact} />
+          {/* oxlint-disable-next-line inkling/named-control -- Archive opens a route, which the `navigate` command reaches at /archive. */}
           <NavLink
             to="/archive"
             tone="footer"
@@ -288,6 +294,7 @@ export function Sidebar({
           />
           <div data-glide="settings">
             <NavButton
+              control="settings"
               tone="footer"
               active={settingsOpen}
               expanded={settingsOpen}

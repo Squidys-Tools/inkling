@@ -14,7 +14,12 @@ export function ArchiveHeader({ count }: { count: number }) {
           delete them
         </p>
       </div>
-      <Button variant="danger" onClick={() => void deleteArchive(count)} style={styles.deleteAll}>
+      <Button
+        data-control="delete-archive"
+        variant="danger"
+        onClick={() => void deleteArchive(count)}
+        style={styles.deleteAll}
+      >
         Delete all…
       </Button>
     </header>

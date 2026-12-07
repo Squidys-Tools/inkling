@@ -87,6 +87,7 @@ export function SpacesSection({
               Spaces
             </span>
             <button
+              data-control="add-space"
               type="button"
               aria-label="Add a Space"
               title="Add a Space"
@@ -134,6 +135,7 @@ export function SpacesSection({
             {error}
           </p>
           <button
+            data-control="dismiss-space-error"
             type="button"
             aria-label="Dismiss Space error"
             onClick={dismissSpaceError}
@@ -206,7 +208,9 @@ function SpaceDraftForm() {
             : "An empty Smart Space matches everything you have saved."}
       </p>
       <div {...stylex.props(styles.actions)}>
-        <Button onClick={closeSpaceDraft}>Cancel</Button>
+        <Button data-control="cancel-space" onClick={closeSpaceDraft}>
+          Cancel
+        </Button>
         <Button variant="primary" type="submit" disabled={!draft.name.trim()}>
           Create Space
         </Button>

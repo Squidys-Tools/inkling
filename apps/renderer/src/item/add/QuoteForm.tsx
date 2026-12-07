@@ -85,6 +85,7 @@ export function QuoteForm() {
         )}
       >
         <IconButton
+          data-control="quote-back"
           label="Back"
           icon={<HugeiconsIcon icon={ArrowLeft01Icon} size={18} />}
           onClick={page.leave}
@@ -165,10 +166,11 @@ export function QuoteForm() {
       )}
       {dirty && (
         <div {...stylex.props(styles.actions)}>
-          <Button style={styles.pill} onClick={() => void discard()}>
+          <Button data-control="discard-quote" style={styles.pill} onClick={() => void discard()}>
             Discard
           </Button>
           <Button
+            data-control="save-quote"
             variant="primary"
             style={styles.pill}
             disabled={page.saving || !canSave}

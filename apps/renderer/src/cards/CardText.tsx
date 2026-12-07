@@ -17,6 +17,7 @@ function Action({
   if (view.kind === "Article")
     return (
       <button
+        data-control={`read-${view.id}`}
         type="button"
         disabled={!view.hasArticleContent}
         title={view.hasArticleContent ? "Open reader" : "No saved article text"}
@@ -33,6 +34,7 @@ function Action({
   if (view.isVideoLink)
     return (
       <button
+        data-control={`open-${view.id}`}
         type="button"
         onClick={(event) => {
           event.stopPropagation();

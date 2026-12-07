@@ -132,6 +132,7 @@
     {
       "files": ["apps/renderer/**"],
       "rules": {
+        "inkling/named-control": "error",
         "eslint/no-restricted-imports": [
           "error",
           {
@@ -211,7 +212,8 @@
     {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": {
-        "inkling/no-html-injection": "off"
+        "inkling/no-html-injection": "off",
+        "inkling/named-control": "off"
       }
     }
   ]

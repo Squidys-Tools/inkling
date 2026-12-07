@@ -228,6 +228,7 @@ function Failed({
       <span aria-hidden="true" {...stylex.props(styles.layer, styles.veil)} />
       <span {...stylex.props(styles.layer, styles.center)}>
         <button
+          data-control={`retry-card-${failed.id}`}
           type="button"
           aria-label={`${failed.message} Try again`}
           title={failed.message}

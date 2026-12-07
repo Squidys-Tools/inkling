@@ -72,6 +72,15 @@ el.insertAdjacentHTML("beforeend", html);
   "html-good.ts": `const text = el.innerHTML;
 el.textContent = html;
 `,
+  "control-bad.tsx": `const a = <button onClick={go} {...stylex.props(styles.a)}>Go</button>;
+const b = <Button onClick={go}>Go</Button>;
+const c = <select onChange={pick} />;
+`,
+  "control-good.tsx": `const a = <button data-control="go" onClick={go} {...stylex.props(styles.a)}>Go</button>;
+const b = <Row control="settings" onClick={go} />;
+const c = <button onClick={go} {...props} />;
+const d = <input onChange={type} />;
+`,
 };
 
 const pluginPath = fileURLToPath(new URL("./index.ts", import.meta.url)).replaceAll("\\", "/");
@@ -90,6 +99,7 @@ const lintFixtures = async () => {
         categories: { correctness: "off" },
         rules: {
           "inkling/effect-fn-untraced": "error",
+          "inkling/named-control": "error",
           "inkling/no-color-literals": "error",
           "inkling/no-html-injection": "error",
           "inkling/no-css-imports": "error",
@@ -172,4 +182,10 @@ test("no-html-injection accepts reading HTML and rejects writing it", async () =
   const output = await lintResults;
   expect(diagnosticsIn(output, "html-good.ts")).toEqual([]);
   expect(diagnosticsFor(output, "html-bad.ts", "no-html-injection")).toHaveLength(3);
+}, 30_000);
+
+test("named-control accepts named or forwarded controls and rejects unnamed ones", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "control-good.tsx")).toEqual([]);
+  expect(diagnosticsFor(output, "control-bad.tsx", "named-control")).toHaveLength(3);
 }, 30_000);
