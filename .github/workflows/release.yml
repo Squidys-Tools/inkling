@@ -3,10 +3,14 @@ name: Release
 on:
   push:
     tags: ["v*.*.*", "!v*-nightly.*", "!v*-preview.*"]
+  # Every tick checks whether a nightly is due (tools/release/resolve.ts), so a dropped or late
+  # tick is caught by the next one. Off minute zero, when scheduled jobs are busiest.
+  schedule:
+    - cron: "8,38 * * * *"
   workflow_dispatch:
     inputs:
       channel:
-        description: Release train (preview builds only, never releases)
+        description: Release channel (preview builds any branch and publishes nothing; nightly ships main only when due)
         type: choice
         options: [preview, stable, nightly]
         default: preview
@@ -14,12 +18,13 @@ on:
         description: Stable version override; defaults to the version the latest nightly previewed
         type: string
 
-# Nightly and preview runs share one group and stable gets its own, so a nightly never blocks a
-# stable. Publishers are never canceled, and `queue: max` keeps every pending run instead of only
-# the newest, so a queued stable tag cannot be dropped.
+# Nightly, scheduled and preview runs share one group and stable gets its own, so a nightly never
+# blocks a stable. Publishers are never canceled, and `queue: max` keeps every pending run instead
+# of only the newest, so a queued stable tag cannot be dropped. A queued tick decides whether a
+# nightly is due only once it leaves the queue, so it sees the nightly that ran ahead of it.
 concurrency:
   group: >-
-    inkling-release-${{ (inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
+    inkling-release-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
   cancel-in-progress: false
   queue: max
 
@@ -52,6 +57,8 @@ jobs:
           GH_REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           DISPATCH_CHANNEL: ${{ inputs.channel }}
+          # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, scheduled or dispatched.
+          PAUSE_NIGHTLY: ${{ vars.PAUSE_NIGHTLY }}
         run: bun tools/release/resolve.ts
       - if: steps.resolve.outputs.due == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,13 +121,17 @@ jobs:
       # personal or app token here would start a second run.
       - run: bun tools/release/tag.ts
       - run: bun tools/release/feed.ts release-assets
+      - id: notes
+        run: bun tools/release/notes.ts
       # The release starts as a draft so a channel's feed goes live only once every asset is
       # attached. A nightly publishes right after; a stable stays a draft a maintainer reviews.
       - name: Create the release as a draft
         env:
           PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
+          NOTES_START_TAG: ${{ steps.notes.outputs.start_tag }}
         run: |
           args=(--draft --target "$RELEASE_COMMIT" --title "inkling $RELEASE_TAG" --generate-notes)
+          if [ -n "$NOTES_START_TAG" ]; then args+=(--notes-start-tag "$NOTES_START_TAG"); fi
           if [ "$PRERELEASE" = true ]; then args+=(--prerelease --latest=false); fi
           gh release create "$RELEASE_TAG" "${args[@]}" release-assets/*
       - name: Publish the nightly
@@ -134,3 +145,25 @@ jobs:
       - name: Deploy the nightly web app
         if: needs.resolve.outputs.channel == 'nightly'
         run: gh workflow run web-app-deploy.yml --ref "$RELEASE_TAG" -f channel=nightly
+
+  # Nightly installs take the first nightly in releases.atom, which lists only the 10 newest tags,
+  # so other tags can hide the newest nightly. Every unpaused tick and every nightly checks it.
+  update_feed:
+    name: Check the nightly update feed
+    needs: [resolve, publish]
+    if: >-
+      !cancelled() && github.repository == 'Squidys-Tools/inkling' && vars.PAUSE_NIGHTLY != 'true' &&
+      (github.event_name == 'schedule' || needs.resolve.outputs.channel == 'nightly')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: bun tools/release/nightly-feed.ts
