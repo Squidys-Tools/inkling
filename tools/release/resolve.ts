@@ -1,10 +1,11 @@
-// Picks the commit and channel a Release run builds, and whether a scheduled run ships.
+// Picks the commit and channel a Release run builds, and whether a nightly ships.
 // Nightlies and tag pushes build the triggering commit. A dispatched stable builds the latest
 // published nightly's commit, so stable only ships a build nightly users already ran.
 import { env, gh, setOutputs, type GitHub } from "../ci/github.ts";
 
 type Channel = "stable" | "nightly" | "preview";
 type Release = { tag_name: string; draft: boolean; published_at: string | null };
+type PublishedNightly = Release & { published_at: string };
 type Comparison = { status: "ahead" | "behind" | "identical" | "diverged" };
 
 export type Trigger = {
@@ -13,16 +14,14 @@ export type Trigger = {
   sha: string;
   defaultBranch: string;
   dispatchChannel?: string;
+  /** The PAUSE_NIGHTLY repository variable. */
+  nightlyPaused?: boolean;
 };
 
-// Nightlies ship in 8-hour slots that open at midnight, 8am and 4pm EST
-// (05:00, 13:00 and 21:00 UTC); the first tick that finds its slot unreleased ships it.
-const SLOT_MS = 8 * 60 * 60 * 1000;
-const FIRST_SLOT_MS = Date.UTC(2026, 0, 1, 5);
-const NIGHTLY_TAG = /^v(\d+\.\d+\.\d+)-nightly\./;
-
-const slotStart = (now: number) =>
-  FIRST_SLOT_MS + Math.floor((now - FIRST_SLOT_MS) / SLOT_MS) * SLOT_MS;
+// Every tick, scheduled or dispatched, ships main once this long has passed since the last
+// nightly and main has moved past it. A dropped or late cron tick is caught by the next one.
+export const MINIMUM_NIGHTLY_GAP_MS = 6 * 60 * 60 * 1000;
+export const NIGHTLY_TAG = /^v(\d+\.\d+\.\d+)-nightly\./;
 
 const compare = (api: GitHub, base: string, head: string) =>
   api.get<Comparison>(`repos/{owner}/{repo}/compare/${base}...${head}?per_page=1`);
@@ -33,24 +32,31 @@ async function assertOnDefaultBranch(api: GitHub, sha: string, defaultBranch: st
     throw new Error(`Release commit ${sha} is not contained in ${defaultBranch} (${status}).`);
 }
 
-async function latestNightly(api: GitHub) {
+const isPublishedNightly = (release: Release): release is PublishedNightly =>
+  !release.draft && release.published_at !== null && NIGHTLY_TAG.test(release.tag_name);
+
+/** The published nightly with the newest publish time. */
+export async function latestNightly(api: GitHub) {
   const releases = await api.list<Release>("repos/{owner}/{repo}/releases?per_page=100");
   return releases
-    .filter(
-      (release) => !release.draft && release.published_at && NIGHTLY_TAG.test(release.tag_name),
-    )
-    .sort((a, b) => Date.parse(b.published_at!) - Date.parse(a.published_at!))[0];
+    .filter(isPublishedNightly)
+    .sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at))[0];
 }
 
-async function nightlyDue(api: GitHub, sha: string, now: number) {
-  const last = await latestNightly(api);
-  if (!last) return true;
-  if (Date.parse(last.published_at!) >= slotStart(now)) {
-    console.log(`${last.tag_name} already shipped in this slot.`);
+async function nightlyDue(api: GitHub, trigger: Trigger, now: number) {
+  if (trigger.nightlyPaused) {
+    console.log("Nightlies are paused by the PAUSE_NIGHTLY repository variable.");
     return false;
   }
-  const { status } = await compare(api, last.tag_name, sha);
-  console.log(`${sha} is ${status} relative to ${last.tag_name}.`);
+  const last = await latestNightly(api);
+  if (!last) return true;
+  const age = now - Date.parse(last.published_at);
+  if (age < MINIMUM_NIGHTLY_GAP_MS) {
+    console.log(`${last.tag_name} published ${Math.round(age / 60_000)} minutes ago.`);
+    return false;
+  }
+  const { status } = await compare(api, last.tag_name, trigger.sha);
+  console.log(`${trigger.sha} is ${status} relative to ${last.tag_name}.`);
   return status === "ahead";
 }
 
@@ -77,9 +83,8 @@ export async function resolveRelease(api: GitHub, trigger: Trigger, now = Date.n
     );
   await assertOnDefaultBranch(api, trigger.sha, trigger.defaultBranch);
 
-  if (trigger.event === "schedule")
-    return { ...result, due: await nightlyDue(api, trigger.sha, now) };
-  if (trigger.event !== "workflow_dispatch" || channel !== "stable") return result;
+  if (channel === "nightly") return { ...result, due: await nightlyDue(api, trigger, now) };
+  if (trigger.event !== "workflow_dispatch") return result;
 
   const nightly = await latestNightly(api);
   if (!nightly)
@@ -99,6 +104,7 @@ if (import.meta.main) {
     sha: env("GITHUB_SHA"),
     defaultBranch: env("DEFAULT_BRANCH"),
     dispatchChannel: process.env.DISPATCH_CHANNEL,
+    nightlyPaused: process.env.PAUSE_NIGHTLY === "true",
   });
   await setOutputs({ channel, ref, due: String(due), nightly_version: nightlyVersion });
 }
