@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release train (preview builds only, never releases)
+        description: Release channel (preview builds any branch and publishes nothing; nightly ships main only when due)
         type: choice
         options: [preview, stable, nightly]
         default: preview
