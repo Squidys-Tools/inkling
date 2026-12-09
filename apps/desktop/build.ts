@@ -1,12 +1,17 @@
 import { rm } from "node:fs/promises";
 
-// Every runtime dependency stays external: electron-builder ships them from
-// node_modules, and native ones (sharp, onnxruntime, canvas) cannot be bundled.
-// Workspace packages are bundled into each entry.
+// Runtime dependencies ship from node_modules; native ones cannot be bundled.
+// Effect is bundled: loading its thousand-plus files took seconds before each
+// process could start. `@effect/*` is bundled with it, since an external one
+// would load a second Effect.
+const isEffect = (name: string) => name === "effect" || name.startsWith("@effect/");
 const { dependencies } = (await Bun.file("package.json").json()) as {
   dependencies: Record<string, string>;
 };
-const external = ["electron", ...Object.keys(dependencies).flatMap((name) => [name, `${name}/*`])];
+const external = [
+  "electron",
+  ...Object.keys(dependencies).flatMap((name) => (isEffect(name) ? [] : [name, `${name}/*`])),
+];
 const outdir = "dist/desktop";
 await rm(outdir, { recursive: true, force: true });
 
