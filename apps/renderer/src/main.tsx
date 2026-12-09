@@ -50,4 +50,4 @@ createRoot(root).render(
 void firstScreen.then(() =>
   requestAnimationFrame(() => requestAnimationFrame(() => void desktop?.window.ready())),
 );
-preloadPagesWhenIdle();
+if (import.meta.env.MODE !== "site") preloadPagesWhenIdle();

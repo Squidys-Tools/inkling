@@ -66,6 +66,9 @@ export const landingColor = stylex.defineVars({
   surface: "#292929",
   surfaceAlt: "#1c1c1c",
   muted: "#b0aeaa",
+  mutedDeep: "#8a8883",
+  edge: "rgba(244, 242, 237, 0.08)",
+  edgeSoft: "rgba(244, 242, 237, 0.07)",
   demo: "#121212",
   controlHover: "#3b3b3b",
   closeHover: "rgba(0, 0, 0, 0.1)",
@@ -73,6 +76,7 @@ export const landingColor = stylex.defineVars({
   sheetInk: "#1b1b1b",
   sheetMuted: "#56534f",
   sheetDisc: "#e4e1db",
+  sheetRule: "rgba(27, 27, 27, 0.12)",
 });
 
 export const spaceColor = stylex.defineVars({

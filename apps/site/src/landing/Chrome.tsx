@@ -18,9 +18,9 @@ export function Header() {
     <header {...stylex.props(base.frame, styles.header)}>
       <a href="/" aria-label="inkling home" {...stylex.props(base.link, base.focus, styles.brand)}>
         <img
-          src="/media/inkling-mark.png"
-          width="512"
-          height="512"
+          src="/media/inkling-mark.webp"
+          width="128"
+          height="128"
           alt=""
           {...stylex.props(base.image, styles.logo)}
         />
@@ -34,7 +34,7 @@ export function Header() {
           href="/#privacy"
           {...stylex.props(base.link, base.focus, base.textLink, styles.secondaryLink)}
         >
-          Yours, always
+          Privacy
         </a>
       </nav>
       <div {...stylex.props(styles.actions)}>
@@ -140,7 +140,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: { default: "32px", [media.phone]: "16px" },
+    gap: { default: "32px", [media.phone]: "8px" },
     height: { default: "112px", [media.tablet]: "96px", [media.phone]: "84px" },
   },
   brand: { display: "inline-flex", alignItems: "center", gap: "10px", minHeight: "48px" },
@@ -151,6 +151,7 @@ const styles = stylex.create({
     filter: "invert(1)",
   },
   brandName: {
+    display: { default: "inline", [media.narrow]: "none" },
     fontSize: { default: "1.65rem", [media.phone]: "1.375rem" },
     fontWeight: 700,
     letterSpacing: "-0.055em",
@@ -167,7 +168,7 @@ const styles = stylex.create({
   secondaryLink: { display: { default: "inline-flex", [media.tablet]: "none" } },
   actions: { display: "flex", alignItems: "center", gap: { default: "20px", [media.phone]: 0 } },
   github: {
-    display: "grid",
+    display: { default: "grid", [media.phone]: "none" },
     placeItems: "center",
     minWidth: "44px",
     minHeight: "44px",

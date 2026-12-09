@@ -33,10 +33,13 @@ export const Route = createRootRoute({
       { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    styles: [
+      {
+        children: `@font-face{font-family:"DM Sans Variable";src:url(${dmSans}) format("woff2");font-weight:100 1000;font-display:swap}`,
+      },
+    ],
     links: [
       { rel: "stylesheet", href: stylesheet },
-      // The same URL registerFonts loads, so headings do not wait for hydration to fetch their face.
-      { rel: "preload", href: dmSans, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
       { rel: "icon", href: "/media/inkling-mark.png" },
       { rel: "apple-touch-icon", href: "/icon.png" },
     ],
@@ -68,8 +71,10 @@ function Layout() {
 }
 
 function Shell({ children }: { children: ReactNode }) {
-  useEffect(registerFonts, []);
   const isLanding = useIsLanding();
+  useEffect(() => {
+    if (!isLanding) registerFonts();
+  }, [isLanding]);
   return (
     <html lang="en" {...stylex.props(styles.html, isLanding && styles.landingHtml)}>
       <head>

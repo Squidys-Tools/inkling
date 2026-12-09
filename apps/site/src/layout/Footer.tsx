@@ -11,8 +11,8 @@ export function Footer() {
         <div {...stylex.props(styles.about)}>
           <span {...stylex.props(styles.wordmark)}>inkling</span>
           <p {...stylex.props(styles.note)}>
-            Free and open source under the MIT license. No account, no tracking on this site or in
-            the app.
+            Free and open source under the MIT license. The desktop app has no account and no
+            analytics.
           </p>
         </div>
         <nav aria-label="Footer" {...stylex.props(styles.columns)}>

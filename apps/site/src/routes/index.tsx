@@ -6,11 +6,17 @@ export const Route = createFileRoute("/")({
     const tags = seo({
       title: "inkling — finally, you can just find it",
       description:
-        "A quiet little home for photos and screenshots. Find them later in your own words with inkling.",
+        "A private visual library for your desktop. Save articles, images, screenshots, PDFs, notes, quotes and video links, then find them again by describing them.",
       path: "/",
     });
     return {
       ...tags,
+      styles: [
+        {
+          children:
+            '@font-face{font-family:"Red Hat";src:url(/media/red-hat.woff2) format("woff2");font-weight:300 900;font-display:swap}',
+        },
+      ],
       links: [
         ...tags.links,
         {

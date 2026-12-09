@@ -25,7 +25,7 @@ const practical = [
   {
     id: "spaces",
     title: "Do I need to file everything?",
-    body: "Only if you want to. Regular Spaces are collections you curate. Smart Spaces collect items that match a saved search.",
+    body: "No. Search is the organizer. Regular Spaces are collections you curate when you want them, and Smart Spaces collect items that match a saved search.",
   },
   {
     id: "export",
@@ -73,10 +73,10 @@ function Reveal({ children, style }: { children: ReactNode; style?: stylex.Style
             { opacity: 0.35, transform: "translateY(24px)" },
             { opacity: 1, transform: "none" },
           ],
-          { duration: 650, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+          { duration: 450, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
         );
       },
-      { threshold: 0, rootMargin: "0px 0px 64px 0px" },
+      { threshold: 0, rootMargin: "0px 0px -64px 0px" },
     );
     observer.observe(el);
     return () => {
@@ -122,7 +122,8 @@ function CloseToHome() {
           <div {...stylex.props(styles.explanation)}>
             <p {...stylex.props(base.flush, styles.explanationText)}>
               Your library lives on your computer.
-              <br />A little less elsewhere. A little more yours.
+              <br />
+              No account. No cloud library. No analytics.
             </p>
             <a
               href={repository}

@@ -52,7 +52,11 @@ export function Questions({ items }: { items: { id: string; title: string; body:
 }
 
 const styles = stylex.create({
-  item: { overflow: "hidden" },
+  item: {
+    overflow: "hidden",
+    borderTop: `1px solid ${landingColor.sheetRule}`,
+    borderBottom: { default: null, ":last-child": `1px solid ${landingColor.sheetRule}` },
+  },
   header: { fontSize: "inherit" },
   trigger: {
     boxSizing: "border-box",
@@ -77,7 +81,12 @@ const styles = stylex.create({
   },
   chevron: { display: "grid", placeItems: "center", flex: "none", width: "36px", height: "36px" },
   disc: { display: "block", overflow: "visible" },
-  ground: { fill: landingColor.sheetDisc },
+  ground: {
+    fill: landingColor.sheetDisc,
+    transitionProperty: "fill",
+    transitionDuration: { default: "0.16s", [media.reduced]: "0s" },
+    transitionTimingFunction: "ease",
+  },
   groundOpen: { fill: landingColor.sheetInk },
   mark: {
     stroke: landingColor.sheetInk,

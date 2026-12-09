@@ -29,8 +29,8 @@ function Waitlist() {
         Get an email when a stable beta is ready.
       </h1>
       <p {...stylex.props(type.lede)}>
-        Leave your address and we will write once, when a stable beta is ready for people to try. We
-        use it for that and nothing else.
+        Early builds are already available. Leave your address if you would rather wait for the
+        stable beta. We will write once, and only about the beta.
       </p>
       {publishableKey ? (
         // Clerk renders only in the browser, so the prerendered page has no form until it loads.
@@ -93,7 +93,7 @@ function WaitlistForm() {
       </div>
       {status === "failed" && (
         <p role="alert" {...stylex.props(type.small, styles.error)}>
-          That did not go through. Check the address and try again.
+          That did not go through. Try again in a moment.
         </p>
       )}
     </form>

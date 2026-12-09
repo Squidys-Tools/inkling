@@ -60,9 +60,9 @@ function Features() {
         <div {...stylex.props(styles.copy)}>
           <h2 {...stylex.props(type.heading)}>Spaces that fill themselves.</h2>
           <p {...stylex.props(type.body)}>
-            A Smart Space is a search you keep. Save one for everything tagged reference and new
-            references show up in it on their own. Name one after a subject, like Cats, and it
-            gathers the photos with cats in them.
+            A Smart Space is a search you keep. Save one for “reference” and new matching items show
+            up in it on their own. Name one after a subject, like Cats, and it gathers the photos
+            with cats in them.
           </p>
           <p {...stylex.props(type.body)}>
             When you would rather choose, a regular Space holds exactly the things you put in it.
@@ -75,7 +75,7 @@ function Features() {
       <section {...stylex.props(page.column, styles.stack)}>
         <h2 {...stylex.props(type.heading)}>Made for the keyboard.</h2>
         <p {...stylex.props(type.body)}>
-          Everything has a shortcut, and search is always one key away.
+          Capture, search and navigation have shortcuts, and search is always one key away.
         </p>
         <Shortcuts />
       </section>

@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { base } from "./base.ts";
 import { Cast } from "./Cast.tsx";
 import { useCalm, useMediaQuery } from "./environment.ts";
-import { landing, media } from "./landing.stylex.ts";
+import { landing } from "./landing.stylex.ts";
 
 export function MascotHint({
   character,
@@ -45,7 +45,7 @@ export function MascotHint({
             index={character}
             gaze={gaze}
             alive={!reduced && visible}
-            engaged={open || hovered}
+            engaged={!reduced && (open || hovered)}
           />
         </Popover.Trigger>
         <Popover.Portal>
@@ -94,11 +94,7 @@ const styles = stylex.create({
     color: landingColor.ink,
     pointerEvents: "auto",
     outline: { default: null, ":focus-visible": `3px solid ${landingColor.ink}` },
-    outlineOffset: {
-      default: null,
-      ":focus-visible": "-40px",
-      [media.phone]: { default: null, ":focus-visible": "-24px" },
-    },
+    outlineOffset: { default: null, ":focus-visible": "4px" },
   },
   positioner: { zIndex: 60 },
   bubble: {
@@ -126,10 +122,10 @@ const styles = stylex.create({
   close: {
     boxSizing: "border-box",
     position: "absolute",
-    right: "8px",
-    top: "8px",
-    minWidth: "40px",
-    minHeight: "40px",
+    right: "6px",
+    top: "6px",
+    minWidth: "44px",
+    minHeight: "44px",
     borderStyle: "none",
     borderRadius: "50%",
     backgroundColor: { default: "transparent", ":hover": landingColor.closeHover },

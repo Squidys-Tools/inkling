@@ -69,8 +69,9 @@ function Download() {
     <main {...stylex.props(page.column, styles.main)}>
       <h1 {...stylex.props(type.display, styles.title)}>Download inkling</h1>
       <p {...stylex.props(type.lede)}>
-        {release ? `Version ${release.version}. ` : ""}Free, with nothing to sign up for. The search
-        models come inside the app, so it works offline from the first launch.
+        {release ? `Version ${release.version}. ` : ""}Free and open source, with nothing to sign up
+        for. These early builds have rough edges. The search models come inside the app, so local
+        search works offline from the first launch.
       </p>
       <div {...stylex.props(styles.systems)}>
         {ordered.map((system) => (
@@ -118,7 +119,7 @@ function Download() {
         </p>
       </section>
       <section {...stylex.props(styles.aside)}>
-        <h2 {...stylex.props(type.subheading)}>Get an email when a stable beta is ready</h2>
+        <h2 {...stylex.props(type.subheading)}>Prefer to wait for the stable beta?</h2>
         <p {...stylex.props(type.body)}>
           Leave your address on the{" "}
           <Link to="/waitlist" {...stylex.props(action.inline)}>
@@ -128,7 +129,7 @@ function Download() {
         </p>
       </section>
       <p {...stylex.props(type.small)}>
-        Older versions and checksums are on{" "}
+        Verify downloads and find older versions on{" "}
         <a href={latestRelease} {...stylex.props(action.inline)}>
           the release page
         </a>

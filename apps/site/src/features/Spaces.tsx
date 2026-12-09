@@ -4,8 +4,13 @@ import { color, radius } from "@inkling/ui/tokens.stylex";
 import { SpaceSwatch } from "../../../renderer/src/shell/SpaceCover.tsx";
 
 const spaces: { name: string; color: SpaceColor; holds: string; smart: boolean }[] = [
-  { name: "Design references", color: "orange", holds: "Everything tagged reference", smart: true },
-  { name: "Read later", color: "green", holds: "Articles tagged essay", smart: true },
+  {
+    name: "Design references",
+    color: "orange",
+    holds: "Everything matching “reference”",
+    smart: true,
+  },
+  { name: "Read later", color: "green", holds: "Articles matching “essay”", smart: true },
   { name: "Cats", color: "yellow", holds: "Photos with a cat in them", smart: true },
   { name: "Weekend reading", color: "pink", holds: "The things you put there", smart: false },
 ];

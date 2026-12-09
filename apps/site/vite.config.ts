@@ -17,7 +17,7 @@ export default defineConfig(({ command }) => ({
   plugins: [
     // The demo seed's photos are full camera files; the cards only ever show them at column width.
     imagetools({
-      include: /\/seed-demo\/[^?]+\.jpg\?/u,
+      include: /\/(?:seed-demo|preview\/site)\/[^?]+\.jpg(\?.*)?$/u,
       defaultDirectives: () => new URLSearchParams({ w: "480", format: "webp", quality: "70" }),
     }),
     demoIndex(),

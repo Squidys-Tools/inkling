@@ -17,13 +17,13 @@ import { landing, media } from "./landing.stylex.ts";
 import { MascotHint } from "./MascotHint.tsx";
 
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
-const spring = { stiffness: 130, damping: 28, mass: 0.4 };
+const spring = { stiffness: 400, damping: 32, mass: 0.25 };
 const demoFocused = (frame: HTMLElement | null) =>
   document.activeElement === frame?.querySelector("iframe");
 
 function aperturePose(value: number) {
-  const p = clamp(value / 0.62);
-  const scale = 5.1 + 14.9 * p * p;
+  const p = clamp(value / 0.86);
+  const scale = 5.1 + 14.9 * Math.pow(p, 1.6);
   // The full organic upper contour fits before the mask opens past the frame.
   return {
     scale,
@@ -36,12 +36,15 @@ function aperturePose(value: number) {
 export function Aperture() {
   const area = useRef<HTMLElement>(null),
     frame = useRef<HTMLDivElement>(null),
+    frameWidth = useRef(1920),
+    frameHeight = useRef(1080),
     path = useRef<SVGPathElement>(null),
     livePath = useRef<SVGPathElement>(null),
     eyes = useRef<SVGGElement>(null);
   const reduced = useCalm();
   const ready = useHydrated();
   const [demoLoaded, setDemoLoaded] = useState(false);
+  const [demoRequested, setDemoRequested] = useState(false);
   const { scrollYProgress } = useScroll({ target: area, offset: ["start 55%", "end 100%"] });
   const progress = useSpring(scrollYProgress, spring);
   const focusFloor = useSpring(0, spring);
@@ -60,12 +63,12 @@ export function Aperture() {
   const live = useSyncExternalStore(
     subscribeLive,
     () =>
-      reduced || progress.get() >= 0.53 || (progress.get() > 0.12 && demoFocused(frame.current)),
+      reduced || progress.get() >= 0.72 || (progress.get() > 0.12 && demoFocused(frame.current)),
     () => false,
   );
   const paint = useCallback(
     (value: number) => {
-      const floor = demoFocused(frame.current) && value > 0.12 ? 0.62 : 0;
+      const floor = demoFocused(frame.current) && value > 0.12 ? 0.86 : 0;
       if (reduced) {
         focusTarget.current = floor;
         if (focusFloor.get() !== floor) focusFloor.jump(floor);
@@ -78,8 +81,8 @@ export function Aperture() {
       // Focus keeps the usable mask open through the same spring, never a geometry snap.
       const shown = reduced ? 1 : Math.max(value, focusFloor.get());
       const pose = aperturePose(shown);
-      const w = frame.current?.clientWidth || 1920,
-        h = frame.current?.clientHeight || 1080,
+      const w = frameWidth.current,
+        h = frameHeight.current,
         unit = Math.min(w / 1920, h / 1080),
         initialHold = reduced ? 0 : 1 - clamp(shown / 0.53);
       if (w < 640) {
@@ -125,11 +128,40 @@ export function Aperture() {
     };
   }, [paint, progress]);
   useLayoutEffect(() => {
+    const measure = () => {
+      if (!frame.current) return;
+      frameWidth.current = frame.current.clientWidth || 1920;
+      frameHeight.current = frame.current.clientHeight || 1080;
+    };
+    measure();
     paint(progress.get());
-    const observer = new ResizeObserver(() => paint(progress.get()));
+    const observer = new ResizeObserver(() => {
+      measure();
+      paint(progress.get());
+    });
     if (frame.current) observer.observe(frame.current);
     return () => observer.disconnect();
   }, [paint, progress]);
+  useEffect(() => {
+    if (!ready || demoRequested) return;
+    let idle = 0,
+      timeout = 0;
+    const request = () => setDemoRequested(true);
+    const schedule = () => {
+      const requestIdle = window.requestIdleCallback?.bind(window);
+      if (requestIdle) idle = requestIdle(request, { timeout: 2500 });
+      else timeout = window.setTimeout(request, 1200);
+    };
+    window.addEventListener("scroll", request, { once: true, passive: true });
+    if (document.readyState === "complete") schedule();
+    else window.addEventListener("load", schedule, { once: true });
+    return () => {
+      window.removeEventListener("scroll", request);
+      window.removeEventListener("load", schedule);
+      if (idle) window.cancelIdleCallback(idle);
+      if (timeout) window.clearTimeout(timeout);
+    };
+  }, [ready, demoRequested]);
   const onDemoLoad = useCallback(() => setDemoLoaded(true), []);
   const onDemoWheel = useCallback(
     (event: WheelEvent) => {
@@ -148,9 +180,13 @@ export function Aperture() {
       ref={area}
       id="library"
       aria-labelledby="library-heading"
-      {...stylex.props(styles.area, ready && styles.scrollable)}
+      {...stylex.props(
+        styles.area,
+        ready && !reduced && styles.scrollable,
+        ready && reduced && styles.calmArea,
+      )}
     >
-      <div {...stylex.props(styles.sticky, ready && styles.pinned)}>
+      <div {...stylex.props(styles.sticky, ready && !reduced && styles.pinned)}>
         <div ref={frame} {...stylex.props(styles.frame)}>
           <svg
             viewBox="0 0 1920 1080"
@@ -210,6 +246,7 @@ export function Aperture() {
             active={live}
             calm={reduced}
             loaded={demoLoaded}
+            requested={demoRequested}
             onLoad={onDemoLoad}
             onWheel={onDemoWheel}
           />
@@ -221,13 +258,15 @@ export function Aperture() {
             everything worth keeping.
           </h2>
           <p {...stylex.props(base.flush, styles.captionText)}>
-            Photos, screenshots, notes and more.
+            Photos, screenshots, articles, PDFs, notes and links.
             <br />
             Saved on your computer. Found in your own words.
           </p>
         </div>
         <div {...stylex.props(styles.hint)}>
-          <p {...stylex.props(base.flush, styles.hintText)}>Search titles and notes. Try “dog”.</p>
+          <p {...stylex.props(base.flush, styles.hintText)}>
+            Search the demo. Try “dog” or “rain”.
+          </p>
         </div>
         <div {...stylex.props(styles.buddies)}>
           <MascotHint
@@ -274,6 +313,11 @@ const styles = stylex.create({
     minHeight: { default: null, [media.phone]: "115svh" },
     paddingBottom: { default: null, [media.reducedAbovePhone]: "60px" },
   },
+  calmArea: {
+    height: "auto",
+    minHeight: 0,
+    paddingBottom: { default: "60px", [media.phone]: "40px" },
+  },
   sticky: {
     boxSizing: "border-box",
     position: "relative",
@@ -298,6 +342,7 @@ const styles = stylex.create({
     minHeight: { default: "440px", [media.tablet]: "400px", [media.phone]: 0 },
     overflow: "hidden",
     borderRadius: "24px",
+    boxShadow: `inset 0 0 0 1px ${landingColor.edge}`,
   },
   canvas: {
     position: "absolute",
