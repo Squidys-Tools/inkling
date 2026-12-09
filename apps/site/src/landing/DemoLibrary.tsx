@@ -89,7 +89,12 @@ export function DemoLibrary({
     <div
       aria-hidden={!active}
       inert={!active}
-      {...stylex.props(styles.live, active && styles.active, !loaded && styles.loading)}
+      {...stylex.props(
+        styles.live,
+        active && styles.active,
+        calm && styles.still,
+        !loaded && styles.loading,
+      )}
     >
       <iframe
         ref={attachFrame}
@@ -112,11 +117,16 @@ const styles = stylex.create({
     position: "absolute",
     inset: 0,
     zIndex: 1,
+    // A nonzero but imperceptible opacity keeps the loaded iframe rasterized;
+    // zero lets browsers defer that expensive first paint until the reveal.
+    opacity: 0.001,
+    transitionProperty: "opacity",
+    transitionDuration: "0.18s",
     borderRadius: "inherit",
-    clipPath: "url(#inkling-live-window)",
     pointerEvents: "none",
   },
-  active: { pointerEvents: "auto" },
+  active: { opacity: 1, pointerEvents: "auto" },
+  still: { transitionDuration: "0s" },
   loading: { visibility: "hidden" },
   frame: {
     boxSizing: "border-box",
