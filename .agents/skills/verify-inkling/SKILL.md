@@ -62,6 +62,9 @@ Every line must be PASS (exit 0): launcher pid alive and owning our `.dev` path,
 Drive through the app's own API: it acts by name and reads the app's state, not the accessibility tree.
 
 ```sh
+# Git Bash on Windows rewrites a route value that starts with `/` to a Windows path;
+# this opt-out keeps `to=/item/12` intact and is harmless in other POSIX shells.
+export MSYS2_ARG_CONV_EXCL='*'
 I="bun .claude/skills/verify-inkling/scripts/instance.ts"
 $I command openSettings                  # runs a command from packages/contracts/src/shortcuts.ts through the receiver (202 = handed to the window)
 $I command navigate to=/item/12           # any route: /space/<id>, /archive, /item/<id>/read, /item/<id>/write, /?settings=library
