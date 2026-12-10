@@ -63,6 +63,7 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: "8px",
+    minHeight: "44px",
     color: color.inkStrong,
     textDecoration: "none",
     borderRadius: radius.control,
@@ -77,7 +78,7 @@ const styles = stylex.create({
   },
   nav: { display: "flex", alignItems: "center", gap: "4px" },
   link: {
-    paddingBlock: "8px",
+    paddingBlock: "12px",
     paddingInline: { default: "12px", "@media (max-width: 480px)": "8px" },
     borderRadius: radius.round,
     color: { default: color.muted, ":hover": color.inkStrong },

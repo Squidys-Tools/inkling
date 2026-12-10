@@ -122,14 +122,14 @@ function Site({ calm, setCalm }: { calm: boolean; setCalm: (calm: boolean) => vo
           </div>
           <MascotHint
             character={0}
-            label="Inkling tip: save the good stuff"
+            label="inkling tip: save the good stuff"
             tip="Photos, screenshots, notes, links. Keep the things you want to come back to."
             style={styles.peekLeft}
           />
           <MascotHint
             character={1}
             side="right"
-            label="Inkling tip: your library stays yours"
+            label="inkling tip: your library stays yours"
             tip="Your library lives on your own computer. No cloud library. No account needed."
             style={styles.peekRight}
           />

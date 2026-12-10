@@ -19,7 +19,7 @@ const panels: Panel[] = [
   {
     id: "pictures",
     title: "The picture you paused on.",
-    body: "Photos, screenshots, and the details you want to remember. Keep them together instead of losing them in the camera roll.",
+    body: "Photos, screenshots, and the details you want to remember. Keep them together instead of losing them in a downloads folder.",
     picture: {
       src: "/media/stories/jellyfish.jpg",
       alt: "An orange jellyfish drifting in deep blue water.",
@@ -35,7 +35,7 @@ const panels: Panel[] = [
   {
     id: "spaces",
     title: "A corner of your own.",
-    body: "Put favourites in a regular Space, or let a Smart Space collect items that match a saved search. A little structure, only when you want it.",
+    body: "Put favorites in a regular Space, or let a Smart Space collect items that match a saved search. A little structure, only when you want it.",
     picture: {
       src: bear,
       alt: "A brown bear on rocky ground, snowy trees behind it.",

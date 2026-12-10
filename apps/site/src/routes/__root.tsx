@@ -63,6 +63,9 @@ function Layout() {
   if (useIsLanding()) return <Outlet />;
   return (
     <>
+      <a href="#main" {...stylex.props(styles.skip)}>
+        Skip to content
+      </a>
       <Header />
       <Outlet />
       <Footer />
@@ -99,6 +102,21 @@ const styles = stylex.create({
     WebkitFontSmoothing: "antialiased",
   },
   body: { margin: 0 },
+  skip: {
+    position: "fixed",
+    zIndex: 100,
+    top: "12px",
+    left: "20px",
+    padding: "12px 20px",
+    borderRadius: "999px",
+    backgroundColor: color.ink,
+    color: color.app,
+    fontWeight: 600,
+    textDecoration: "none",
+    transform: { default: "translateY(-150%)", ":focus": "none" },
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "3px",
+  },
   landingHtml: {
     backgroundColor: landingColor.paper,
     color: landingColor.ink,

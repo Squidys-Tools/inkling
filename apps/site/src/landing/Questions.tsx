@@ -13,7 +13,10 @@ export function Questions({ items }: { items: { id: string; title: string; body:
         const expanded = open.includes(id);
         return (
           <Accordion.Item key={id} value={id} {...stylex.props(styles.item)}>
-            <Accordion.Header {...stylex.props(base.flush, styles.header)}>
+            <Accordion.Header
+              render={({ children, ...props }) => <h4 {...props}>{children}</h4>}
+              {...stylex.props(base.flush, styles.header)}
+            >
               <Accordion.Trigger {...stylex.props(base.button, styles.trigger)}>
                 <span>{title}</span>
                 <span aria-hidden="true" {...stylex.props(styles.chevron)}>

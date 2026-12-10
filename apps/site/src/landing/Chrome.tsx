@@ -79,7 +79,7 @@ function Wordmark() {
 export function Finale({ calm, setCalm }: { calm: boolean; setCalm: (calm: boolean) => void }) {
   const reduced = useCalm();
   return (
-    <footer id="ending" aria-label="Inkling" {...stylex.props(styles.footer)}>
+    <footer id="ending" aria-label="inkling" {...stylex.props(styles.footer)}>
       <div {...stylex.props(base.frame)}>
         <div {...stylex.props(styles.top)}>
           <a
@@ -99,7 +99,7 @@ export function Finale({ calm, setCalm }: { calm: boolean; setCalm: (calm: boole
         <div {...stylex.props(styles.bottom)}>
           <nav aria-label="Explore inkling" {...stylex.props(styles.links)}>
             <a href="#library" {...stylex.props(base.link, base.focus, styles.link)}>
-              Try the library
+              Try the demo
             </a>
             <a
               href={repository}
@@ -143,7 +143,14 @@ const styles = stylex.create({
     gap: { default: "32px", [media.phone]: "8px" },
     height: { default: "112px", [media.tablet]: "96px", [media.phone]: "84px" },
   },
-  brand: { display: "inline-flex", alignItems: "center", gap: "10px", minHeight: "48px" },
+  brand: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "10px",
+    minWidth: "48px",
+    minHeight: "48px",
+  },
   logo: {
     width: { default: "44px", [media.phone]: "36px" },
     height: { default: "44px", [media.phone]: "36px" },

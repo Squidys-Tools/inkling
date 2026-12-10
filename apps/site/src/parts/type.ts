@@ -43,7 +43,7 @@ export const type = stylex.create({
     fontSize: "17px",
     lineHeight: 1.6,
   },
-  small: { margin: 0, color: color.muted, fontSize: "14px", lineHeight: 1.55 },
+  small: { maxWidth: "60ch", margin: 0, color: color.muted, fontSize: "14px", lineHeight: 1.55 },
 });
 
 const focus = {
@@ -55,7 +55,9 @@ export const action = stylex.create({
   primary: {
     display: "inline-flex",
     alignItems: "center",
-    height: "48px",
+    minHeight: "48px",
+    boxSizing: "border-box",
+    paddingBlock: "12px",
     paddingInline: "24px",
     borderRadius: radius.round,
     backgroundColor: { default: color.ink, ":hover": color.inkStrong },
@@ -68,7 +70,9 @@ export const action = stylex.create({
   secondary: {
     display: "inline-flex",
     alignItems: "center",
-    height: "48px",
+    minHeight: "48px",
+    boxSizing: "border-box",
+    paddingBlock: "12px",
     paddingInline: "20px",
     borderRadius: radius.round,
     borderWidth: 1,

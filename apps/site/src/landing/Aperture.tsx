@@ -178,7 +178,7 @@ export function Aperture() {
             viewBox="0 0 1920 1080"
             preserveAspectRatio="xMidYMin meet"
             role="img"
-            aria-label="Inkling’s real desktop library, with saved images, notes and screenshots in a visual grid"
+            aria-label="inkling’s real desktop library, with saved images, notes and screenshots in a visual grid"
             {...stylex.props(styles.canvas)}
           >
             <defs>
@@ -254,15 +254,15 @@ export function Aperture() {
         <div {...stylex.props(styles.buddies)}>
           <MascotHint
             character={2}
-            label="Inkling tip: find it in your own words"
-            tip="Remember a colour, a subject, or a few words? Describe it to find what you saved."
+            label="inkling tip: find it in your own words"
+            tip="Remember a color, a subject, or a few words? Describe it to find what you saved."
             pinned
             style={styles.buddy}
           />
           <MascotHint
             character={3}
             side="right"
-            label="Inkling tip: everything together"
+            label="inkling tip: everything together"
             tip="Images, notes, articles and videos can all live in the same visual library. No perfect filing system required."
             pinned
             style={styles.buddy}
@@ -272,7 +272,7 @@ export function Aperture() {
       <noscript>
         <p {...stylex.props(base.flush, styles.noScript)}>
           <a href="/media/library.webp" {...stylex.props(base.link, base.focus)}>
-            Open the Inkling library screenshot
+            Open the inkling library screenshot
           </a>
         </p>
       </noscript>

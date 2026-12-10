@@ -10,7 +10,7 @@ const spaces: { name: string; color: SpaceColor; holds: string; smart: boolean }
     holds: "Everything matching “reference”",
     smart: true,
   },
-  { name: "Read later", color: "green", holds: "Articles matching “essay”", smart: true },
+  { name: "Essays", color: "green", holds: "Everything matching “essay”", smart: true },
   { name: "Cats", color: "yellow", holds: "Photos with a cat in them", smart: true },
   { name: "Weekend reading", color: "pink", holds: "The things you put there", smart: false },
 ];
@@ -57,6 +57,6 @@ const styles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": color.overlayHover },
   },
   name: { gridArea: "name", color: color.ink, fontSize: "15px" },
-  holds: { gridArea: "holds", color: color.muted, fontSize: "13px" },
-  kind: { gridArea: "kind", color: color.faint, fontSize: "12px" },
+  holds: { gridArea: "holds", color: color.muted, fontSize: "14px" },
+  kind: { gridArea: "kind", color: color.muted, fontSize: "13px" },
 });

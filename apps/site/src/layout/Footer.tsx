@@ -11,7 +11,7 @@ export function Footer() {
         <div {...stylex.props(styles.about)}>
           <span {...stylex.props(styles.wordmark)}>inkling</span>
           <p {...stylex.props(styles.note)}>
-            Free and open source under the MIT license. The desktop app has no account and no
+            Free and open source under the MIT license. The desktop app needs no account and runs no
             analytics.
           </p>
         </div>
@@ -94,12 +94,14 @@ const styles = stylex.create({
   list: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
     margin: 0,
     padding: 0,
     listStyle: "none",
   },
   link: {
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: "44px",
     color: { default: color.inkSoft, ":hover": color.inkStrong },
     fontSize: "15px",
     textDecoration: "none",

@@ -14,8 +14,16 @@ const kinds: { kind: ItemKind; id?: string; caption: string }[] = [
   { kind: "Quote", caption: "Quotes keep who said them and where you found them." },
   { kind: "Note", caption: "Notes are Markdown, and open into a full page for longer writing." },
   { kind: "Post", id: "5", caption: "Posts from X keep their author, date and text." },
-  { kind: "Video", caption: "YouTube and Vimeo links play inside inkling." },
+  {
+    kind: "Video",
+    caption: "YouTube and Vimeo links play inside inkling, and so do video files you save.",
+  },
   { kind: "PDF", caption: "PDFs open in a page viewer, and scanned pages become searchable too." },
+  {
+    kind: "Book",
+    id: "me-moby-dick",
+    caption: "Books show as a hardcover, with their cover and author.",
+  },
   { kind: "File", caption: "Anything else is kept as a file, with its name and size." },
 ];
 

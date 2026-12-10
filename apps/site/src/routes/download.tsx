@@ -32,8 +32,8 @@ const systems: System[] = [
     name: "Windows",
     files: [{ label: "Installer (.exe)", href: release?.windows }],
     notes: [
-      "The installer is not code-signed yet, so SmartScreen may warn you. Choose More info, then Run anyway.",
-      "inkling checks for updates only when you ask it to, and installs them only when you say so.",
+      "The installer is not code-signed yet, so SmartScreen may warn you. Choose “More info”, then “Run anyway”.",
+      "inkling checks GitHub for a new version when it starts, and downloads or installs one only when you say so.",
     ],
   },
   {
@@ -42,7 +42,7 @@ const systems: System[] = [
     files: [{ label: "Apple silicon (.dmg)", href: release?.mac }],
     notes: [
       "Intel Macs are not supported: the engine that runs the search models has no Intel Mac build.",
-      "The app has no Apple developer signature yet. The first time you open it, macOS blocks it; go to System Settings, Privacy & Security, and choose Open Anyway.",
+      "The app has no Apple developer signature yet. The first time you open it, macOS blocks it; go to System Settings → Privacy & Security and choose “Open Anyway”.",
       "Updates on macOS are manual for now: download the new disk image.",
     ],
   },
@@ -66,7 +66,7 @@ function Download() {
     ? [...systems].sort((a, b) => Number(b.platform === platform) - Number(a.platform === platform))
     : systems;
   return (
-    <main {...stylex.props(page.column, styles.main)}>
+    <main id="main" tabIndex={-1} {...stylex.props(page.column, styles.main)}>
       <h1 {...stylex.props(type.display, styles.title)}>Download inkling</h1>
       <p {...stylex.props(type.lede)}>
         {release ? `Version ${release.version}. ` : ""}Free and open source, with nothing to sign up
@@ -155,7 +155,7 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: "20px",
-    padding: "28px",
+    padding: { default: "28px", "@media (max-width: 480px)": "20px" },
     borderRadius: radius.card,
     borderWidth: 1,
     borderStyle: "solid",
@@ -167,12 +167,13 @@ const styles = stylex.create({
   yoursLabel: {
     color: color.accentStrong,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: "14px",
     fontWeight: 500,
     letterSpacing: 0,
   },
   files: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "10px" },
   notes: {
+    maxWidth: "60ch",
     display: "flex",
     flexDirection: "column",
     gap: "10px",
