@@ -162,7 +162,8 @@ const styles = stylex.create({
     borderColor: color.border,
     backgroundColor: color.sunken,
   },
-  yours: { borderColor: color.borderStrong, backgroundColor: color.surface },
+  // The accent ties the card to its "Your system" label.
+  yours: { borderColor: color.accent, backgroundColor: color.surface },
   heading: { display: "flex", alignItems: "baseline", gap: "10px" },
   yoursLabel: {
     color: color.accentStrong,

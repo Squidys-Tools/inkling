@@ -102,7 +102,7 @@ function WaitlistForm() {
 
 const styles = stylex.create({
   main: { display: "flex", flexDirection: "column", gap: "32px", paddingTop: "72px" },
-  title: { maxWidth: "18ch" },
+  title: { maxWidth: "15ch" },
   form: {
     display: "flex",
     flexDirection: "column",

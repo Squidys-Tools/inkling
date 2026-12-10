@@ -64,7 +64,11 @@ export function CardKinds() {
 const styles = stylex.create({
   grid: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+    gridTemplateColumns: {
+      default: "repeat(5, minmax(0, 1fr))",
+      "@media (max-width: 1023px)": "repeat(3, minmax(0, 1fr))",
+      "@media (max-width: 640px)": "repeat(2, minmax(0, 1fr))",
+    },
     gap: "40px 16px",
     alignItems: "start",
   },

@@ -85,6 +85,13 @@ const styles = stylex.create({
     fontSize: "15px",
     textDecoration: "none",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    transitionProperty: "background-color, border-color, color, transform",
+    transitionDuration: {
+      default: "160ms",
+      ":active": "80ms",
+      "@media (prefers-reduced-motion: reduce)": "0s",
+    },
+    transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
   },
   here: { color: color.inkStrong },
   optional: { display: { default: "inline", "@media (max-width: 560px)": "none" } },
@@ -101,5 +108,13 @@ const styles = stylex.create({
     textDecoration: "none",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: "3px",
+    transform: { default: null, ":active": "scale(0.97)" },
+    transitionProperty: "background-color, border-color, color, transform",
+    transitionDuration: {
+      default: "160ms",
+      ":active": "80ms",
+      "@media (prefers-reduced-motion: reduce)": "0s",
+    },
+    transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
   },
 });

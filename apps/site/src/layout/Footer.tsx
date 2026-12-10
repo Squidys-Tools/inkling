@@ -107,5 +107,12 @@ const styles = stylex.create({
     textDecoration: "none",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: "3px",
+    transitionProperty: "background-color, border-color, color, transform",
+    transitionDuration: {
+      default: "160ms",
+      ":active": "80ms",
+      "@media (prefers-reduced-motion: reduce)": "0s",
+    },
+    transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
   },
 });

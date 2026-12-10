@@ -21,7 +21,7 @@ const styles = stylex.create({
     flexDirection: "column",
     alignItems: "flex-start",
     gap: "24px",
-    paddingTop: "96px",
+    paddingTop: "72px",
     minHeight: "50vh",
   },
 });
