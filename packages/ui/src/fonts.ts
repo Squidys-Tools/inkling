@@ -14,7 +14,7 @@ const faces: [family: string, url: string, descriptors: FontFaceDescriptors][] =
   ["Libre Baskerville", baskervilleItalic, { weight: "400", style: "italic" }],
 ];
 
-export function registerFonts() {
+export function registerFonts({ preload = true }: { preload?: boolean } = {}) {
   for (const [family, url, descriptors] of faces) {
     const face = new FontFace(family, `url(${url}) format("woff2")`, {
       display: "swap",
@@ -22,6 +22,6 @@ export function registerFonts() {
     });
     document.fonts.add(face);
     // Load now so the first card that uses a face does not wait for it.
-    void face.load().catch(() => {});
+    if (preload) void face.load().catch(() => {});
   }
 }

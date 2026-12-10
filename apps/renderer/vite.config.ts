@@ -1,6 +1,7 @@
 import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath, type Plugin } from "vite";
+import { imagetools } from "vite-imagetools";
 import { findSeedLeaks } from "../../tools/repo/assert-no-demo-seed.ts";
 import { thirdPartyLicenses } from "./licenses/plugin.ts";
 import { stylexPlugin } from "./stylexPlugin.ts";
@@ -26,6 +27,9 @@ const linkStylexCss = (command: "build" | "serve"): Plugin => ({
 const siteSeed = normalizePath(
   fileURLToPath(new URL("./src/library/preview/site/seed.ts", import.meta.url)),
 );
+const siteConnection = normalizePath(
+  fileURLToPath(new URL("./src/library/preview/site/connection.ts", import.meta.url)),
+);
 
 // The marketing site's /demo/: the web preview on a seed the site may publish,
 // under a CSP of its own, since the desktop app's comes from the app:// protocol.
@@ -33,10 +37,13 @@ const siteSeed = normalizePath(
 // symlinks; generateBundle fails the build if the dev seed still gets in.
 const siteDemo = (): Plugin => ({
   name: "inkling-site-demo",
+  // The demo only reaches the in-memory library, so it skips the RPC transport and Effect.
   load: (id) =>
     id.endsWith("/src/library/preview/seed.ts")
       ? `export * from ${JSON.stringify(siteSeed)};`
-      : null,
+      : id.endsWith("/src/library/connection.ts")
+        ? `export * from ${JSON.stringify(siteConnection)};`
+        : null,
   transformIndexHtml: () => [
     {
       tag: "meta",
@@ -56,6 +63,13 @@ const siteDemo = (): Plugin => ({
     if (leaks.length > 0)
       this.error(
         `The dev seed reached the site's /demo/: ${leaks.map((leak) => `${leak.path} (${leak.reason})`).join(", ")}`,
+      );
+    const effect = Object.values(bundle).flatMap((output) =>
+      output.type === "chunk" ? output.moduleIds.filter((id) => /[\\/]effect[\\/]/u.test(id)) : [],
+    );
+    if (effect.length > 0)
+      this.error(
+        `Effect reached the site's /demo/ (import the in-memory library, not the RPC client): ${effect.slice(0, 3).join(", ")}`,
       );
   },
 });
@@ -79,6 +93,12 @@ export default defineConfig(({ command, mode }) => ({
     linkStylexCss(command),
     thirdPartyLicenses(workspace),
     mode === "site" && siteDemo(),
+    // The site seed's photos are full camera files; the cards only show them at column width.
+    mode === "site" &&
+      imagetools({
+        include: /\/preview\/site\/[^?]+\.jpg(\?.*)?$/u,
+        defaultDirectives: () => new URLSearchParams({ w: "480", format: "webp", quality: "70" }),
+      }),
   ],
   build: {
     outDir: `${workspace}/${outDirs[mode] ?? outDirs.production}`,

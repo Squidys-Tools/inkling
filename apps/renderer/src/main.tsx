@@ -15,7 +15,8 @@ import { firstScreen } from "./shell/firstScreen.ts";
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");
 applyRootStyles(root);
-registerFonts();
+// The site's demo comes over the network, so each face loads when its text first shows.
+registerFonts({ preload: import.meta.env.MODE !== "site" });
 followLibraryChanges();
 // An open sidebar covers a phone-width library, so a narrow window starts on the compact rail.
 if (matchMedia("(max-width: 780px)").matches) setSidebarOpen(false);
