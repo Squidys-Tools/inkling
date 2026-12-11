@@ -56,7 +56,7 @@
     "semver": "7.8.6",
     "sharp": "0.35.6",
     "tesseract.js": "7.0.0",
-    "ws": "8.23.1"
+    "ws": "8.23.2"
   },
   "devDependencies": {
     "@base-ui/react": "1.9.0",
