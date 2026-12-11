@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, type ViteDevServer } from "vite";
 import { demoIndex } from "./demoIndex.ts";
+import { demo } from "./src/layout/links.ts";
 
 const root = mkdtempSync(join(tmpdir(), "demo-index-"));
 let server: ViteDevServer;
@@ -30,7 +31,11 @@ afterAll(async () => {
 });
 
 it("serves the demo's page at /demo/ without redirecting", async () => {
-  const response = await fetch(`${origin}demo/`, { redirect: "manual" });
+  const entry = new URL(demo, origin);
+  // Production's clean URLs strip /index.html before resolving relative assets.
+  const clean = new URL(entry.pathname.replace(/\/index\.html$/u, ""), origin);
+  expect(new URL("./assets/stylex.css", clean).pathname).toBe("/demo/assets/stylex.css");
+  const response = await fetch(entry, { redirect: "manual" });
   expect(response.status).toBe(200);
   expect(response.headers.get("content-type")).toContain("text/html");
   expect(await response.text()).toContain("the demo");

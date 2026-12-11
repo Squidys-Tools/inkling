@@ -6,9 +6,7 @@ import { reveal, useReveal } from "./scrollMotion.ts";
 import { media, site } from "./site.stylex.ts";
 import { column, type } from "./type.ts";
 import { Window } from "./Window.tsx";
-
-// The real renderer with the site seed, built by tools/dev/site-demo.ts.
-const DEMO = "/demo/index.html";
+import { demo } from "../layout/links.ts";
 
 export function Try() {
   const stage = useRef<HTMLDivElement>(null);
@@ -74,7 +72,7 @@ export function Try() {
               // oxlint-disable-next-line react/iframe-missing-sandbox -- the tour drives this same-origin demo, which needs scripts and its own origin; a sandbox would void both.
               <iframe
                 ref={frame}
-                src={DEMO}
+                src={demo}
                 title="inkling, running in your browser"
                 // The app paints a moment after its document loads.
                 onLoad={() => window.setTimeout(() => setReady(true), 1200)}
@@ -100,7 +98,7 @@ export function Try() {
         </Window>
       </div>
       <p {...stylex.props(column.wrap, styles.links)}>
-        <a href={DEMO} target="_blank" rel="noreferrer" {...stylex.props(styles.link)}>
+        <a href={demo} target="_blank" rel="noreferrer" {...stylex.props(styles.link)}>
           Open it full screen ↗
         </a>
       </p>
