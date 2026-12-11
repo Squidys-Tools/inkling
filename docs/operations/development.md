@@ -58,8 +58,10 @@ memory, only in `dev` and in `build:web`'s preview mode, which writes `dist/web`
 The site's interactive library at `/demo/` is the same preview built in `site`
 mode: the site's `dev` and `build` scripts build it into `apps/site/public/demo`
 first. It swaps in the seed in `preview/site/`: Unsplash photos whose credits the
-site's `/credits` page lists, which the dev seed's photos do not have. The build
-fails if a dev seed file still reaches it.
+site's `/credits` page lists, which the dev seed's photos do not have, resized to
+480px WebP. It also swaps `library/connection.ts` for `preview/site/connection.ts`,
+which reaches only the in-memory library, so the demo ships no RPC client. The
+build fails if a dev seed file or Effect still reaches it.
 `dev:app` runs the app on `.dev-library/` in the worktree, which
 `tools/dev/seeded-library.ts` fills with the same seed on first run, so both dev
 modes show the same library and a dev run can never touch or stamp the real one.
