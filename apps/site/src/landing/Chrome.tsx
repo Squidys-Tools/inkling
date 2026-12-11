@@ -98,24 +98,39 @@ export function Finale({ calm, setCalm }: { calm: boolean; setCalm: (calm: boole
         </div>
         <div {...stylex.props(styles.bottom)}>
           <nav aria-label="Explore inkling" {...stylex.props(styles.links)}>
-            <a href="#library" {...stylex.props(base.link, base.focus, styles.link)}>
+            <a href="#library" {...stylex.props(base.link, base.focus, base.textLink, styles.link)}>
               Try the demo
             </a>
             <a
               href={repository}
-              {...stylex.props(stylex.defaultMarker(), base.link, base.focus, styles.link)}
+              {...stylex.props(
+                stylex.defaultMarker(),
+                base.link,
+                base.focus,
+                base.textLink,
+                styles.link,
+              )}
             >
               GitHub
               <ExternalArrow />
             </a>
             <a
               href={`${repository}/releases`}
-              {...stylex.props(stylex.defaultMarker(), base.link, base.focus, styles.link)}
+              {...stylex.props(
+                stylex.defaultMarker(),
+                base.link,
+                base.focus,
+                base.textLink,
+                styles.link,
+              )}
             >
               Releases
               <ExternalArrow />
             </a>
-            <Link to="/credits" {...stylex.props(base.link, base.focus, styles.link)}>
+            <Link
+              to="/credits"
+              {...stylex.props(base.link, base.focus, base.textLink, styles.link)}
+            >
               Image credits
             </Link>
           </nav>
@@ -251,8 +266,8 @@ const styles = stylex.create({
     gap: "0.3em",
     minHeight: "44px",
     fontSize: "14px",
-    textDecoration: { default: "none", ":hover": "underline" },
-    textUnderlineOffset: { default: null, ":hover": "5px" },
+    // base.textLink's underline, moved up for the shorter row and smaller text.
+    "::after": { bottom: "11px" },
   },
   motionSwitch: {
     boxSizing: "border-box",

@@ -22,8 +22,8 @@ const demoFocused = (frame: HTMLElement | null) =>
   document.activeElement === frame?.querySelector("iframe");
 
 function aperturePose(value: number) {
-  const p = clamp(value / 0.86);
-  const scale = 5.1 + 14.9 * Math.pow(p, 1.6);
+  const p = clamp(value / 0.62);
+  const scale = 5.1 + 14.9 * p * p;
   // The full organic upper contour fits before the mask opens past the frame.
   return {
     scale,
@@ -37,7 +37,9 @@ export function Aperture() {
   const area = useRef<HTMLElement>(null),
     frame = useRef<HTMLDivElement>(null),
     frameWidth = useRef(1920),
+    frameHeight = useRef(1080),
     path = useRef<SVGPathElement>(null),
+    livePath = useRef<SVGPathElement>(null),
     eyes = useRef<SVGGElement>(null);
   const reduced = useCalm();
   const ready = useHydrated();
@@ -61,12 +63,12 @@ export function Aperture() {
   const live = useSyncExternalStore(
     subscribeLive,
     () =>
-      reduced || progress.get() >= 0.86 || (progress.get() > 0.12 && demoFocused(frame.current)),
+      reduced || progress.get() >= 0.53 || (progress.get() > 0.12 && demoFocused(frame.current)),
     () => false,
   );
   const paint = useCallback(
     (value: number) => {
-      const floor = demoFocused(frame.current) && value > 0.12 ? 0.86 : 0;
+      const floor = demoFocused(frame.current) && value > 0.12 ? 0.62 : 0;
       if (reduced) {
         focusTarget.current = floor;
         if (focusFloor.get() !== floor) focusFloor.jump(floor);
@@ -80,6 +82,8 @@ export function Aperture() {
       const shown = reduced ? 1 : Math.max(value, focusFloor.get());
       const pose = aperturePose(shown);
       const w = frameWidth.current,
+        h = frameHeight.current,
+        unit = Math.min(w / 1920, h / 1080),
         initialHold = reduced ? 0 : 1 - clamp(shown / 0.53);
       if (w < 640) {
         pose.scale += 2.3 * initialHold * initialHold;
@@ -88,6 +92,15 @@ export function Aperture() {
       path.current?.setAttribute(
         "transform",
         `translate(960 ${pose.y}) rotate(${pose.rotate}) scale(${pose.scale})`,
+      );
+      // Keep the initial silhouette isotropic, then grow it to cover this viewport's
+      // aspect ratio before interaction starts (the phone is taller than the artboard).
+      const growth = clamp((shown - 0.18) / 0.35),
+        blend = growth * growth * (3 - 2 * growth);
+      const coveringScale = pose.scale * (1 + (Math.max(w / 1920, h / 1080) / unit - 1) * blend);
+      livePath.current?.setAttribute(
+        "transform",
+        `translate(.5 ${(pose.y * unit) / h}) scale(${(coveringScale * unit) / w} ${(coveringScale * unit) / h}) rotate(${pose.rotate})`,
       );
       if (eyes.current) {
         eyes.current.style.opacity = reduced ? "0" : String(pose.eyes);
@@ -118,6 +131,7 @@ export function Aperture() {
     const measure = () => {
       if (!frame.current) return;
       frameWidth.current = frame.current.clientWidth || 1920;
+      frameHeight.current = frame.current.clientHeight || 1080;
     };
     measure();
     paint(progress.get());
@@ -190,17 +204,20 @@ export function Aperture() {
                   transform="translate(960 540) scale(13)"
                 />
               </clipPath>
+              <clipPath id="inkling-live-window" clipPathUnits="objectBoundingBox">
+                <path
+                  ref={livePath}
+                  d={inklingBody}
+                  transform="translate(.5 .5) scale(.00677 .01204)"
+                />
+              </clipPath>
             </defs>
             <image
               href="/media/library.webp"
               width="1920"
               height="1080"
               clipPath="url(#inkling-window)"
-              {...stylex.props(
-                styles.poster,
-                live && demoLoaded && styles.covered,
-                reduced && styles.still,
-              )}
+              {...stylex.props(demoLoaded && styles.covered)}
             />
             <use
               href="#inkling-shape"
@@ -325,7 +342,6 @@ const styles = stylex.create({
     minHeight: { default: "440px", [media.tablet]: "400px", [media.phone]: 0 },
     overflow: "hidden",
     borderRadius: "24px",
-    boxShadow: `inset 0 0 0 1px ${landingColor.edge}`,
   },
   canvas: {
     position: "absolute",
@@ -337,12 +353,7 @@ const styles = stylex.create({
     overflow: "visible",
     pointerEvents: "none",
   },
-  covered: { opacity: 0 },
-  poster: {
-    opacity: 1,
-    transitionProperty: "opacity",
-    transitionDuration: "0.18s",
-  },
+  covered: { visibility: "hidden" },
   shade: {
     fill: landingColor.ink,
     opacity: 0.055,

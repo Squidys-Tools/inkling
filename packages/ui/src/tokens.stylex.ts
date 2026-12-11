@@ -67,7 +67,6 @@ export const landingColor = stylex.defineVars({
   surfaceAlt: "#1c1c1c",
   muted: "#b0aeaa",
   mutedDeep: "#8a8883",
-  edge: "rgba(244, 242, 237, 0.08)",
   edgeSoft: "rgba(244, 242, 237, 0.07)",
   demo: "#121212",
   controlHover: "#3b3b3b",
