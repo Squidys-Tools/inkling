@@ -11,7 +11,7 @@ import { SiteFooter } from "../landing/SiteFooter.tsx";
 import { PageChange } from "../landing/PageChange.tsx";
 import { Header } from "../layout/Header.tsx";
 import { NotFound } from "../layout/NotFound.tsx";
-import { shareImage } from "../layout/seo.ts";
+import { shareImage, shareImageAlt } from "../layout/seo.ts";
 import { site, media } from "../landing/site.stylex.ts";
 import { registerFonts } from "@inkling/ui";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
@@ -31,7 +31,10 @@ export const Route = createRootRoute({
       { property: "og:image", content: shareImage },
       { property: "og:image:width", content: "1200" },
       { property: "og:image:height", content: "630" },
+      { property: "og:image:alt", content: shareImageAlt },
       { name: "twitter:card", content: "summary_large_image" },
+      { name: "twitter:image", content: shareImage },
+      { name: "twitter:image:alt", content: shareImageAlt },
     ],
     styles: [
       {

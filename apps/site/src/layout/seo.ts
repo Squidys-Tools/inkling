@@ -41,4 +41,6 @@ export function seo({
   };
 }
 
-export const shareImage = `${origin}/og.jpg`;
+export const shareImage = `${origin}/og-meadow.jpg`;
+export const shareImageAlt =
+  "inkling: finally, you can just find it. Two pictures float above a meadow at sunset beside the ink blot mascot.";

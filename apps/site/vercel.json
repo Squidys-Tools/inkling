@@ -15,6 +15,7 @@
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ],
+  "rewrites": [{ "source": "/og.jpg", "destination": "/og-meadow.jpg" }],
   "redirects": [
     { "source": "/features", "destination": "/", "permanent": true },
     { "source": "/media/stories/credits.html", "destination": "/credits", "permanent": true },
