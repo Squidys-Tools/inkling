@@ -1,5 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, paintColor, radius } from "@inkling/ui/tokens.stylex";
+import { useRef } from "react";
+import { Blot } from "../landing/Blot.tsx";
+import { column, type as display } from "../landing/type.ts";
+import { repository } from "../layout/links.ts";
+import { pageStyles } from "../pages/PageTop.tsx";
+import { Wire } from "../pages/Wire.tsx";
+import { useTextReveal } from "../pages/motion.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { page } from "../layout/page.ts";
 import { seo } from "../layout/seo.ts";
@@ -63,84 +70,180 @@ const local = [
 ];
 
 function Privacy() {
+  const ref = useRef<HTMLElement>(null);
+  useTextReveal(ref);
   return (
-    <main id="main" tabIndex={-1} {...stylex.props(page.column, styles.main)}>
-      <h1 {...stylex.props(type.display, styles.title)}>Your library stays with you.</h1>
-      <p {...stylex.props(type.lede)}>
-        The desktop app needs no account and runs no analytics, and your library never goes to a
-        server. What you save lives in one folder on your computer, and everything inkling does with
-        it happens there too.
-      </p>
-
-      <section {...stylex.props(styles.section)}>
-        <h2 {...stylex.props(type.heading)}>Where it lives</h2>
-        <p {...stylex.props(type.body)}>
-          One SQLite database, <code {...stylex.props(styles.code)}>library.sqlite3</code>, and an{" "}
-          <code {...stylex.props(styles.code)}>assets</code> folder with the files you saved. You
-          can export a full copy from Settings whenever you like, and open it in any SQLite tool.
-        </p>
-        <dl {...stylex.props(styles.paths)}>
-          {folders.map(({ system, path }) => (
-            <div key={system} {...stylex.props(styles.pathRow)}>
-              <dt {...stylex.props(styles.pathSystem)}>{system}</dt>
-              <dd {...stylex.props(styles.path)}>{path}</dd>
-            </div>
-          ))}
-        </dl>
+    <main id="main" tabIndex={-1} ref={ref} {...stylex.props(pageStyles.main)}>
+      <section
+        data-st-03="22"
+        data-st-mobile-resolution="10"
+        data-st-height="22vh"
+        data-st-start="bottom 94%"
+        {...stylex.props(pageStyles.dark, styles.open)}
+      >
+        <div {...stylex.props(column.wrap)}>
+          <Blot size={118} tone="bone" style={styles.heroBlot} />
+          <h1
+            data-reveal-03=""
+            {...stylex.props(display.display, pageStyles.display, styles.heroTitle)}
+          >
+            Your library{" "}
+            <em {...stylex.props(display.accent, pageStyles.accent, styles.heroAccent)}>
+              stays yours.
+            </em>
+          </h1>
+          <p
+            data-reveal-03=""
+            data-delay="0.5"
+            data-stagger="0.018"
+            {...stylex.props(styles.heroIntro)}
+          >
+            No account. No analytics. Nothing social. What you save is one database file and a
+            folder, on your own disk.
+          </p>
+        </div>
       </section>
-
-      <section {...stylex.props(styles.section)}>
-        <h2 {...stylex.props(type.heading)}>What runs on your computer</h2>
-        <p {...stylex.props(type.body)}>
-          The text and image models ship inside the app. Nothing you save is sent anywhere to be
-          processed, and nothing about how you use inkling is reported.
-        </p>
-        <ul {...stylex.props(styles.list)}>
-          {local.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
+      <Wire />
+      <section {...stylex.props(styles.check)}>
+        <div {...stylex.props(column.wrap)}>
+          <h2 data-reveal-03="" data-scroll="" {...stylex.props(display.display)}>
+            Don’t take our word <em {...stylex.props(display.accent)}>for it.</em>
+          </h2>
+          <p {...stylex.props(styles.checkCopy)}>
+            The whole app is open source, so you can read exactly what it does.
+          </p>
+          <a
+            href={repository}
+            target="_blank"
+            rel="noreferrer"
+            {...stylex.props(pageStyles.button)}
+          >
+            Read the code on GitHub ↗
+          </a>
+        </div>
       </section>
+      <details {...stylex.props(column.wrap, styles.details)}>
+        <summary {...stylex.props(styles.summary)}>Full privacy details</summary>
+        <div {...stylex.props(page.column, styles.main)}>
+          <p {...stylex.props(type.lede)}>
+            The desktop app needs no account and runs no analytics, and your library never goes to a
+            server. What you save lives in one folder on your computer, and everything inkling does
+            with it happens there too.
+          </p>
 
-      <section {...stylex.props(styles.section)}>
-        <h2 {...stylex.props(type.heading)}>Every time it goes online</h2>
-        <p {...stylex.props(type.body)}>
-          This is the whole list. Apart from one update check when inkling starts, nothing goes out
-          unless you save a link or press a button.
-        </p>
-        <dl {...stylex.props(styles.online)}>
-          {online.map(({ when, what }) => (
-            <div key={when} {...stylex.props(styles.onlineRow)}>
-              <dt {...stylex.props(type.subheading)}>{when}</dt>
-              <dd {...stylex.props(type.body, styles.flush)}>{what}</dd>
-            </div>
-          ))}
-        </dl>
-        <p {...stylex.props(type.body)}>
-          The Chrome extension sends the page address to inkling on your own computer and nowhere
-          else.
-        </p>
-      </section>
+          <section {...stylex.props(styles.section)}>
+            <h2 {...stylex.props(type.heading)}>Where it lives</h2>
+            <p {...stylex.props(type.body)}>
+              One SQLite database, <code {...stylex.props(styles.code)}>library.sqlite3</code>, and
+              an <code {...stylex.props(styles.code)}>assets</code> folder with the files you saved.
+              You can export a full copy from Settings whenever you like, and open it in any SQLite
+              tool.
+            </p>
+            <dl {...stylex.props(styles.paths)}>
+              {folders.map(({ system, path }) => (
+                <div key={system} {...stylex.props(styles.pathRow)}>
+                  <dt {...stylex.props(styles.pathSystem)}>{system}</dt>
+                  <dd {...stylex.props(styles.path)}>{path}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
 
-      <section {...stylex.props(styles.section)}>
-        <h2 {...stylex.props(type.heading)}>This website</h2>
-        <p {...stylex.props(type.body)}>
-          Outside the beta waitlist page, this site sets no cookies and runs no analytics. Downloads
-          come from GitHub.
-        </p>
-        <p {...stylex.props(type.body)}>
-          The waitlist page loads Clerk, the service that holds the list. The address you enter
-          there is stored by Clerk, and we use it only to tell you when a stable beta is ready.
-          Clerk may set its own cookies on that page.
-        </p>
-      </section>
+          <section {...stylex.props(styles.section)}>
+            <h2 {...stylex.props(type.heading)}>What runs on your computer</h2>
+            <p {...stylex.props(type.body)}>
+              The text and image models ship inside the app. Nothing you save is sent anywhere to be
+              processed, and nothing about how you use inkling is reported.
+            </p>
+            <ul {...stylex.props(styles.list)}>
+              {local.map((item) => (
+                <li key={item}>{item}</li>
+              ))}
+            </ul>
+          </section>
+
+          <section {...stylex.props(styles.section)}>
+            <h2 {...stylex.props(type.heading)}>Every time it goes online</h2>
+            <p {...stylex.props(type.body)}>
+              This is the whole list. Apart from one update check when inkling starts, nothing goes
+              out unless you save a link or press a button.
+            </p>
+            <dl {...stylex.props(styles.online)}>
+              {online.map(({ when, what }) => (
+                <div key={when} {...stylex.props(styles.onlineRow)}>
+                  <dt {...stylex.props(type.subheading)}>{when}</dt>
+                  <dd {...stylex.props(type.body, styles.flush)}>{what}</dd>
+                </div>
+              ))}
+            </dl>
+            <p {...stylex.props(type.body)}>
+              The Chrome extension sends the page address to inkling on your own computer and
+              nowhere else.
+            </p>
+          </section>
+
+          <section {...stylex.props(styles.section)}>
+            <h2 {...stylex.props(type.heading)}>This website</h2>
+            <p {...stylex.props(type.body)}>
+              Outside the beta waitlist page, this site sets no cookies and runs no analytics.
+              Downloads come from GitHub.
+            </p>
+            <p {...stylex.props(type.body)}>
+              The waitlist page loads Clerk, the service that holds the list. The address you enter
+              there is stored by Clerk, and we use it only to tell you when a stable beta is ready.
+              Clerk may set its own cookies on that page.
+            </p>
+          </section>
+        </div>
+      </details>
     </main>
   );
 }
 
 const styles = stylex.create({
-  main: { display: "flex", flexDirection: "column", gap: "32px", paddingTop: "72px" },
-  title: { maxWidth: "13ch" },
+  main: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "32px",
+    paddingBlock: "24px",
+    colorScheme: "dark",
+    backgroundColor: color.window,
+    color: color.ink,
+  },
+  open: {
+    boxSizing: "border-box",
+    display: "grid",
+    placeItems: "center",
+    minHeight: "max(100svh, 640px)",
+    padding: "150px 0 22vh",
+  },
+  heroBlot: { margin: "0 auto 34px" },
+  heroTitle: { fontSize: "clamp(46px, 8.4vw, 128px)" },
+  heroAccent: { display: "block" },
+  heroIntro: {
+    maxWidth: "760px",
+    margin: "40px auto 0",
+    fontSize: "clamp(22px, 2.5vw, 34px)",
+    lineHeight: 1.36,
+    letterSpacing: "-0.02em",
+    fontWeight: 600,
+    textWrap: "balance",
+  },
+  check: { padding: "clamp(50px, 8vh, 90px) 0 clamp(80px, 11vh, 130px)", textAlign: "center" },
+  checkCopy: {
+    maxWidth: "520px",
+    margin: "18px auto 28px",
+    fontSize: "18px",
+    lineHeight: 1.55,
+    color: paintColor.ink64,
+  },
+  details: { paddingBottom: "32px" },
+  summary: {
+    cursor: "pointer",
+    textAlign: "center",
+    textDecoration: "underline",
+    textUnderlineOffset: "4px",
+  },
   section: {
     display: "flex",
     flexDirection: "column",

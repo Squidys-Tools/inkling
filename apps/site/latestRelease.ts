@@ -1,10 +1,18 @@
 import type { Plugin } from "vite";
 
-const api = "https://api.github.com/repos/Squidys-Tools/inkling/releases/latest";
+// The list, not /releases/latest: every build so far is a nightly, which GitHub marks as a
+// prerelease, and /latest never answers with one.
+const api = "https://api.github.com/repos/Squidys-Tools/inkling/releases?per_page=5";
 const id = "virtual:latest-release";
 
-type Asset = { name: string; browser_download_url: string };
-type Release = { tag_name: string; html_url: string; assets: Asset[] };
+type Asset = { name: string; browser_download_url: string; size: number };
+type Release = {
+  tag_name: string;
+  html_url: string;
+  published_at: string;
+  draft: boolean;
+  assets: Asset[];
+};
 
 // Installers by file type, as electron-builder names them in package.json's build block.
 // Windows prefers the custom setup exe; older releases only have the plain NSIS one.
@@ -27,20 +35,35 @@ async function lookUp() {
     // 404 means no release is published yet, which the fallback is for.
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    const release = (await response.json()) as Release;
-    const pick = (patterns: RegExp[]) => {
+    const release = ((await response.json()) as Release[]).find(
+      (candidate) => !candidate.draft && candidate.assets.length > 0,
+    );
+    if (!release) return null;
+    const find = (patterns: RegExp[]) => {
       for (const pattern of patterns) {
-        const url = release.assets.find((asset) => pattern.test(asset.name))?.browser_download_url;
-        if (url) return url;
+        const asset = release.assets.find((candidate) => pattern.test(candidate.name));
+        if (asset) return asset;
       }
       return null;
     };
+    const pick = (patterns: RegExp[]) => find(patterns)?.browser_download_url ?? null;
+    const megabytes = (patterns: RegExp[]) => {
+      const asset = find(patterns);
+      return asset ? Math.round(asset.size / 1_000_000) : null;
+    };
     return {
       version: release.tag_name.replace(/^v/u, ""),
+      published: release.published_at,
       windows: pick(kinds.windows),
       mac: pick(kinds.mac),
       appImage: pick(kinds.appImage),
       deb: pick(kinds.deb),
+      megabytes: {
+        windows: megabytes(kinds.windows),
+        mac: megabytes(kinds.mac),
+        appImage: megabytes(kinds.appImage),
+        deb: megabytes(kinds.deb),
+      },
     };
   } catch (error) {
     // A rate limit or outage must not ship a production site whose buttons skip the installers.

@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, landingColor, siteColor } from "@inkling/ui/tokens.stylex";
+import { color, font, paintColor, siteColor } from "@inkling/ui/tokens.stylex";
 import {
   createRootRoute,
   HeadContent,
@@ -7,18 +7,18 @@ import {
   Scripts,
   useRouterState,
 } from "@tanstack/react-router";
-import { Footer } from "../layout/Footer.tsx";
+import { SiteFooter } from "../landing/SiteFooter.tsx";
+import { PageChange } from "../landing/PageChange.tsx";
 import { Header } from "../layout/Header.tsx";
 import { NotFound } from "../layout/NotFound.tsx";
 import { shareImage } from "../layout/seo.ts";
-import { landing, media } from "../landing/landing.stylex.ts";
+import { site, media } from "../landing/site.stylex.ts";
 import { registerFonts } from "@inkling/ui";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
+import lora from "@fontsource/lora/files/lora-latin-500-italic.woff2?url";
+import mono from "@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url";
 import { type ReactNode, Suspense, useEffect } from "react";
-
-// StyleX writes one stylesheet: a virtual module in dev, stylex.css beside the client bundle in a build.
 const stylesheet = import.meta.env.DEV ? "/virtual:stylex.css" : "/assets/stylex.css";
-
 export const Route = createRootRoute({
   head: () => ({
     meta: [
@@ -35,93 +35,110 @@ export const Route = createRootRoute({
     ],
     styles: [
       {
-        children: `@font-face{font-family:"DM Sans Variable";src:url(${dmSans}) format("woff2");font-weight:100 1000;font-display:swap}`,
+        children: `@font-face{font-family:"DM Sans Variable";src:url(${dmSans}) format("woff2");font-weight:100 1000;font-display:swap}
+@font-face{font-family:Epilogue;src:url(/media/epilogue.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Lora;src:url(${lora}) format("woff2");font-weight:500;font-style:italic;font-display:swap}
+@font-face{font-family:"DM Mono";src:url(${mono}) format("woff2");font-weight:400;font-display:swap}`,
       },
     ],
     links: [
       { rel: "stylesheet", href: stylesheet },
       { rel: "icon", href: "/media/inkling-mark.png" },
       { rel: "apple-touch-icon", href: "/icon.png" },
+      {
+        rel: "preload",
+        href: "/media/epilogue.woff2",
+        as: "font",
+        type: "font/woff2",
+        crossOrigin: "anonymous",
+      },
+      { rel: "preload", href: lora, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
     ],
   }),
   shellComponent: Shell,
   component: Layout,
   notFoundComponent: () => (
-    // The router wraps a route's component, like 404.html's, in Suspense but not the
-    // not-found page; the same boundary here lets 404.html hydrate at any unknown path.
     <Suspense>
       <NotFound />
     </Suspense>
   ),
 });
-
-function useIsLanding() {
-  return useRouterState({ select: (state) => state.location.pathname === "/" });
-}
-
 function Layout() {
-  if (useIsLanding()) return <Outlet />;
+  const path = useRouterState({ select: (s) => s.location.pathname });
+  const dark = path === "/waitlist" || path === "/credits";
+  useEffect(() => {
+    if (dark) registerFonts();
+  }, [dark]);
   return (
     <>
       <a href="#main" {...stylex.props(styles.skip)}>
         Skip to content
       </a>
-      <Header />
-      <Outlet />
-      <Footer />
+      <PageChange />
+      <Header key={path} dark={dark} />
+      <div data-footer-1="" data-theme="dark" {...stylex.props(styles.ground)}>
+        <div data-footer-page="" {...stylex.props(styles.page, dark && styles.dark)}>
+          <Outlet />
+        </div>
+        <SiteFooter />
+      </div>
     </>
   );
 }
-
 function Shell({ children }: { children: ReactNode }) {
-  const isLanding = useIsLanding();
-  useEffect(() => {
-    if (!isLanding) registerFonts();
-  }, [isLanding]);
   return (
-    <html lang="en" {...stylex.props(styles.html, isLanding && styles.landingHtml)}>
+    <html lang="en" {...stylex.props(styles.html)}>
       <head>
         <HeadContent />
       </head>
-      <body {...stylex.props(styles.body, isLanding && styles.landingBody)}>
+      <body {...stylex.props(styles.body)}>
         {children}
         <Scripts />
       </body>
     </html>
   );
 }
-
 const styles = stylex.create({
   html: {
-    colorScheme: "dark",
-    backgroundColor: color.window,
-    color: color.ink,
-    fontFamily: font.body,
-    fontSynthesis: "none",
-    textRendering: "optimizeLegibility",
+    colorScheme: "light",
+    backgroundColor: paintColor.paper,
+    color: paintColor.ink,
+    fontFamily: site.sans,
     WebkitFontSmoothing: "antialiased",
+    scrollPaddingTop: "24px",
+    scrollBehavior: { default: "smooth", [media.reduced]: "auto" },
   },
-  body: { margin: 0 },
+  body: { margin: 0, overflowX: "clip" },
+  ground: { backgroundColor: paintColor.night },
+  page: {
+    backgroundColor: paintColor.paper,
+    position: "relative",
+    zIndex: 2,
+    overflow: "clip",
+    transformOrigin: "50% 100%",
+    willChange: "transform",
+  },
+  dark: {
+    colorScheme: "dark",
+    color: color.ink,
+    backgroundColor: color.window,
+    fontFamily: font.body,
+    paddingTop: "76px",
+    minHeight: "80svh",
+  },
   skip: {
     position: "fixed",
-    zIndex: 100,
+    zIndex: 250,
     top: "12px",
     left: "20px",
     padding: "12px 20px",
     borderRadius: "999px",
-    backgroundColor: color.ink,
-    color: color.app,
+    backgroundColor: paintColor.ink,
+    color: paintColor.cream,
     fontWeight: 600,
     textDecoration: "none",
     transform: { default: "translateY(-150%)", ":focus": "none" },
-    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outline: { default: "none", ":focus-visible": `2px solid ${paintColor.peach}` },
     outlineOffset: "3px",
   },
-  landingHtml: {
-    backgroundColor: landingColor.paper,
-    color: landingColor.ink,
-    scrollBehavior: { default: "smooth", [media.reduced]: "auto" },
-    scrollPaddingTop: "24px",
-  },
-  landingBody: { fontFamily: landing.font, fontSize: landing.body, lineHeight: 1.5 },
 });

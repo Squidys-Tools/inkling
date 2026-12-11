@@ -5,6 +5,7 @@ import { seedItems } from "../../../renderer/src/library/preview/site/seed-data.
 import { page } from "../layout/page.ts";
 import { seo } from "../layout/seo.ts";
 import { action, type } from "../parts/type.ts";
+import { imageCredits } from "../pages/imageCredits.ts";
 
 export const Route = createFileRoute("/credits")({
   head: () =>
@@ -81,6 +82,45 @@ function Credits() {
         </ul>
       </section>
 
+      <section {...stylex.props(styles.section)}>
+        <h2 {...stylex.props(type.heading)}>Art and space imagery</h2>
+        <ul {...stylex.props(styles.photos)}>
+          {imageCredits.map(({ name, title, source, author, license }) => (
+            <li key={name} {...stylex.props(styles.photo)}>
+              <img
+                src={`/media/things/${name}.webp`}
+                alt=""
+                loading="lazy"
+                {...stylex.props(styles.thumbnail)}
+              />
+              <div {...stylex.props(styles.credit)}>
+                <h3 {...stylex.props(type.subheading)}>
+                  <a href={source} {...stylex.props(action.inline)}>
+                    {title}
+                  </a>
+                </h3>
+                <p {...stylex.props(type.body)}>
+                  {author} · {license}
+                </p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section {...stylex.props(styles.section)}>
+        <h2 {...stylex.props(type.heading)}>Typography</h2>
+        <p {...stylex.props(type.body)}>
+          Epilogue by the Epilogue Project Authors is distributed under the{" "}
+          <a
+            href="https://github.com/google/fonts/blob/main/ofl/epilogue/OFL.txt"
+            {...stylex.props(action.inline)}
+          >
+            SIL Open Font License 1.1
+          </a>
+          .
+        </p>
+      </section>
       <section {...stylex.props(styles.section)}>
         <h2 {...stylex.props(type.heading)}>Pictures of the app</h2>
         <p {...stylex.props(type.body)}>

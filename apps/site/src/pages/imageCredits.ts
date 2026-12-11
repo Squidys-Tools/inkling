@@ -1,0 +1,88 @@
+const commons = "https://commons.wikimedia.org/wiki/File:";
+
+export const imageCredits = [
+  [
+    "earthrise",
+    "Earthrise",
+    "NASA / Bill Anders",
+    "NASA-Apollo8-Dec24-Earthrise.jpg",
+    "Public domain",
+  ],
+  ["pale-blue-dot", "Pale Blue Dot", "NASA / JPL", "Pale_Blue_Dot.png", "Public domain"],
+  [
+    "apollo-11-launch",
+    "Apollo 11 Launch",
+    "NASA",
+    "Apollo_11_Launch_-_GPN-2000-000630.jpg",
+    "Public domain",
+  ],
+  [
+    "curiosity-yardangs",
+    "Dawn breaking on wind-carved cliffs",
+    "NASA / JPL-Caltech / MSSS",
+    "NASA’s_Curiosity_Captures_Dawn_Breaking_on_Wind-Carved_Cliffs_(PIA25629).png",
+    "Public domain",
+  ],
+  [
+    "aurora-iss",
+    "Aurora Australis from the ISS",
+    "NASA / ISS Expedition 23 crew",
+    "Aurora_Australis_From_ISS.JPG",
+    "Public domain",
+  ],
+  [
+    "saturn-equinox",
+    "Saturn during Equinox",
+    "NASA / JPL / Space Science Institute",
+    "Saturn_during_Equinox.jpg",
+    "Public domain",
+  ],
+  [
+    "great-wave",
+    "The Great Wave off Kanagawa",
+    "Katsushika Hokusai",
+    "Tsunami_by_hokusai_19th_century.jpg",
+    "Public domain",
+  ],
+  [
+    "sudden-shower",
+    "Sudden Shower over Shin-Ōhashi Bridge and Atake",
+    "Utagawa Hiroshige",
+    "Hiroshige,_Sudden_shower_over_Shin-Ōhashi_bridge_and_Atake,_1857.jpg",
+    "Public domain",
+  ],
+  [
+    "arashiyama",
+    "Cherry Blossoms at Arashiyama",
+    "Utagawa Hiroshige / The Metropolitan Museum of Art",
+    "京都名所之内_あらし山満花-Cherry_Blossoms_at_Arashiyama,_from_the_series_Famous_Places_of_Kyōto_MET_DP120462.jpg",
+    "CC0",
+  ],
+  [
+    "beauties-umbrella",
+    "Beauties with an Umbrella",
+    "Katsukawa Shunshō / The Metropolitan Museum of Art",
+    "MET_DP145634.jpg",
+    "CC0",
+  ],
+  [
+    "wheat-field",
+    "Wheat Field with Cypresses",
+    "Vincent van Gogh / The Metropolitan Museum of Art",
+    "Wheat-Field-with-Cypresses-(1889)-Vincent-van-Gogh-Met.jpg",
+    "Public domain",
+  ],
+  [
+    "kiyomizu",
+    "Interior of Kiyomizu-dera in Kyoto",
+    "Unknown photographer / Rijksmuseum",
+    "Interieur_van_de_Kiyomizu-dera_tempel_in_Kyoto,_Japan,_RP-F-2003-147-152.jpg",
+    "CC0",
+  ],
+].map(([name, title, author, file, license]) => ({
+  name,
+  title,
+  author,
+  source: `${commons}${encodeURIComponent(file)}`,
+  license,
+}));

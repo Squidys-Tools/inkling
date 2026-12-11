@@ -6,6 +6,7 @@ import { imagetools } from "vite-imagetools";
 import { stylexPlugin } from "../renderer/stylexPlugin.ts";
 import { demoIndex } from "./demoIndex.ts";
 import { latestRelease } from "./latestRelease.ts";
+import { recentHistory } from "./recentHistory.ts";
 import { tunnel } from "./tunnel.ts";
 
 const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
@@ -25,6 +26,7 @@ export default defineConfig(({ command }) => ({
     }),
     demoIndex(),
     latestRelease(),
+    recentHistory(),
     tunnel(),
     stylexPlugin(command),
     tanstackStart({
@@ -33,7 +35,8 @@ export default defineConfig(({ command }) => ({
       pages: [
         { path: "/" },
         { path: "/download" },
-        { path: "/features" },
+        { path: "/changelog" },
+        { path: "/about" },
         { path: "/privacy" },
         { path: "/credits" },
         { path: "/waitlist", sitemap: { exclude: true } },

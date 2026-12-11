@@ -1,188 +1,383 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { downloadColor as d, paintColor as c } from "@inkling/ui/tokens.stylex";
+import { createFileRoute } from "@tanstack/react-router";
+import { useRef, useState, useSyncExternalStore } from "react";
 import release from "virtual:latest-release";
-import { extensionGuide, latestRelease } from "../layout/links.ts";
-import { page } from "../layout/page.ts";
+import { Faq } from "../landing/Faq.tsx";
+import { media, site } from "../landing/site.stylex.ts";
+import { type } from "../landing/type.ts";
+import { repository } from "../layout/links.ts";
 import { seo } from "../layout/seo.ts";
+import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
+import { dissolve, pageStyles } from "../pages/PageTop.tsx";
+import { useTextReveal } from "../pages/motion.ts";
 import { usePlatform } from "../parts/platform.ts";
-import { action, type } from "../parts/type.ts";
-
 export const Route = createFileRoute("/download")({
   head: () =>
     seo({
       title: "Download inkling",
       description:
-        "Download inkling for Windows, Linux or an Apple silicon Mac. Free, with nothing to sign up for.",
+        "Download inkling for Windows, Linux or an Apple silicon Mac. Free and open source.",
       path: "/download",
     }),
   component: Download,
 });
-
-type System = {
-  platform: "win32" | "darwin" | "linux";
-  name: string;
-  files: { label: string; href: string | null | undefined }[];
-  notes: string[];
-};
-
-const systems: System[] = [
+const builds = [
   {
-    platform: "win32",
-    name: "Windows",
-    files: [{ label: "Installer (.exe)", href: release?.windows }],
-    notes: [
-      "The installer is not code-signed yet, so SmartScreen may warn you. Choose “More info”, then “Run anyway”.",
-      "inkling checks GitHub for a new version when it starts, and downloads or installs one only when you say so.",
-    ],
+    key: "windows",
+    tab: "Windows",
+    file: ".exe",
+    target: "Windows · x64",
+    art: "ridges",
+    pose: pose.attentive,
   },
   {
-    platform: "darwin",
-    name: "macOS",
-    files: [{ label: "Apple silicon (.dmg)", href: release?.mac }],
-    notes: [
-      "Intel Macs are not supported: the engine that runs the search models has no Intel Mac build.",
-      "The app has no Apple developer signature yet. The first time you open it, macOS blocks it; go to System Settings → Privacy & Security and choose “Open Anyway”.",
-      "Updates on macOS are manual for now: download the new disk image.",
-    ],
+    key: "mac",
+    tab: "Mac",
+    file: ".dmg",
+    target: "macOS · Apple silicon",
+    art: "oaks",
+    pose: pose.curious,
   },
   {
-    platform: "linux",
-    name: "Linux",
-    files: [
-      { label: "Debian and Ubuntu (.deb)", href: release?.deb },
-      { label: "AppImage", href: release?.appImage },
-    ],
-    notes: [
-      "Install the .deb with apt, so it brings along the ffmpeg and python3 it needs.",
-      "Updates to the .deb ask for your password through PolicyKit before they install.",
-    ],
+    key: "deb",
+    tab: "Debian",
+    file: ".deb",
+    target: "Debian & Ubuntu · amd64",
+    art: "hills",
+    pose: pose.wink,
   },
-];
-
+  {
+    key: "appImage",
+    tab: "AppImage",
+    file: "AppImage",
+    target: "Linux · x86_64",
+    art: "sky",
+    pose: pose.calm,
+  },
+] as const;
+const releases = `${repository}/releases`;
+const day = release?.published
+  ? new Date(release.published).toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      timeZone: "UTC",
+    })
+  : null;
+const subscribe = () => () => {};
 function Download() {
+  const ref = useRef<HTMLElement>(null);
+  useTextReveal(ref);
   const platform = usePlatform();
-  const ordered = platform
-    ? [...systems].sort((a, b) => Number(b.platform === platform) - Number(a.platform === platform))
-    : systems;
+  const tablet = useSyncExternalStore(
+    subscribe,
+    () => navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1,
+    () => false,
+  );
+  const [pick, select] = useState<number>();
+  const index =
+    pick ?? (!platform || tablet ? -1 : platform === "win32" ? 0 : platform === "darwin" ? 1 : 2);
+  const selected = builds[index];
+  const asset = selected && release?.[selected.key];
+  const mb = selected && release?.megabytes[selected.key];
   return (
-    <main id="main" tabIndex={-1} {...stylex.props(page.column, styles.main)}>
-      <h1 {...stylex.props(type.display, styles.title)}>Download inkling</h1>
-      <p {...stylex.props(type.lede)}>
-        {release ? `Version ${release.version}. ` : ""}Free and open source, with nothing to sign up
-        for. These early builds have rough edges. The search models come inside the app, so local
-        search works offline from the first launch.
-      </p>
-      <div {...stylex.props(styles.systems)}>
-        {ordered.map((system) => (
-          <section
-            key={system.platform}
-            aria-labelledby={`system-${system.platform}`}
-            {...stylex.props(styles.system, system.platform === platform && styles.yours)}
+    <main id="main" tabIndex={-1} ref={ref} {...stylex.props(pageStyles.main)}>
+      <header
+        {...dissolve}
+        data-st-fill-color={c.paper}
+        data-st-height="min(8svh, 92px)"
+        {...stylex.props(pageStyles.dark, s.head)}
+      >
+        <div aria-hidden="true" {...stylex.props(s.fill, s.art)}>
+          {builds.map((build) => (
+            <img
+              key={build.key}
+              {...stylex.props(s.fill, s.image, build.key === (selected?.key ?? "deb") && s.active)}
+              src={`/media/art/${build.art}.webp`}
+              alt=""
+            />
+          ))}
+        </div>
+        <div {...stylex.props(s.intro)}>
+          <LiveBlot pose={selected?.pose ?? pose.calm} size={158} follow style={[s.rise, s.blot]} />
+          <h1 data-reveal-03="" {...stylex.props(s.title)}>
+            Get <em {...stylex.props(type.accent, s.accent)}>inkling.</em>
+          </h1>
+          <p {...stylex.props(s.meta)}>
+            Free and open source ·{" "}
+            <a
+              href={
+                release?.windows?.split("/download/")[0] === releases
+                  ? release.windows
+                      .replace("/download/", "/tag/")
+                      .slice(0, release.windows.replace("/download/", "/tag/").lastIndexOf("/"))
+                  : releases
+              }
+              target="_blank"
+              rel="noreferrer"
+              {...stylex.props(s.metaLink)}
+            >
+              {day ? `Nightly, ${day}` : "Releases"}
+            </a>
+          </p>
+          <div
+            role="radiogroup"
+            aria-label="Choose your installer"
+            {...stylex.props(s.rise, s.chooser)}
           >
-            <div {...stylex.props(styles.heading)}>
-              <h2 id={`system-${system.platform}`} {...stylex.props(type.subheading)}>
-                {system.name}
-              </h2>
-              {system.platform === platform && (
-                <span {...stylex.props(styles.yoursLabel)}>Your system</span>
-              )}
-            </div>
-            <div {...stylex.props(styles.files)}>
-              {system.files.map((file, index) => (
+            <span
+              aria-hidden="true"
+              {...stylex.props(s.slider, s.slot(Math.max(0, index)), !selected && s.hidden)}
+            />
+            {builds.map((build, i) => (
+              <label key={build.key} {...stylex.props(s.label, index === i && s.checked)}>
+                <input
+                  type="radio"
+                  name="installer"
+                  checked={index === i}
+                  value={build.key}
+                  onChange={() => select(i)}
+                  {...stylex.props(s.fill, s.input)}
+                />
+                {build.tab}
+              </label>
+            ))}
+          </div>
+          <div aria-live="polite" {...stylex.props(s.rise, s.info)}>
+            {selected ? (
+              <>
                 <a
-                  key={file.label}
-                  href={file.href ?? latestRelease}
-                  {...stylex.props(index === 0 ? action.primary : action.secondary)}
+                  href={asset ?? releases}
+                  {...stylex.props(
+                    stylex.defaultMarker(),
+                    pageStyles.button,
+                    pageStyles.paperButton,
+                    s.button,
+                  )}
                 >
-                  {file.label}
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 16 16"
+                    aria-hidden="true"
+                    {...stylex.props(s.arrow)}
+                  >
+                    <path
+                      d="M8 1.5v9m0 0L4.2 6.8M8 10.5l3.8-3.7M2.5 14h11"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span key={selected.key} {...stylex.props(s.change, s.clip)}>
+                    <span {...stylex.props(s.roll)}>
+                      {asset
+                        ? `Download ${selected.file}${mb ? ` · ${mb} MB` : ""}`
+                        : "View releases on GitHub"}
+                    </span>
+                  </span>
                 </a>
-              ))}
-            </div>
-            <ul {...stylex.props(styles.notes)}>
-              {system.notes.map((note) => (
-                <li key={note}>{note}</li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-      <section {...stylex.props(styles.aside)}>
-        <h2 {...stylex.props(type.subheading)}>Save from Chrome</h2>
-        <p {...stylex.props(type.body)}>
-          The companion extension saves the page you are on, or a link you right-click, straight
-          into inkling. It is not in the Chrome Web Store yet;{" "}
-          <a href={extensionGuide} {...stylex.props(action.inline)}>
-            load it from the source
-          </a>
-          . It talks only to inkling on your own computer.
-        </p>
-      </section>
-      <section {...stylex.props(styles.aside)}>
-        <h2 {...stylex.props(type.subheading)}>Prefer to wait for the stable beta?</h2>
-        <p {...stylex.props(type.body)}>
-          Leave your address on the{" "}
-          <Link to="/waitlist" {...stylex.props(action.inline)}>
-            beta waitlist
-          </Link>
-          . We will write once, and only about the beta.
-        </p>
-      </section>
-      <p {...stylex.props(type.small)}>
-        Verify downloads and find older versions on{" "}
-        <a href={latestRelease} {...stylex.props(action.inline)}>
-          the release page
-        </a>
-        .
-      </p>
+                <p key={selected.key} {...stylex.props(s.change, s.target)}>
+                  {selected.target}
+                </p>
+              </>
+            ) : (
+              <p {...stylex.props(s.change, s.target)}>Choose a build for your computer.</p>
+            )}
+          </div>
+          <div {...stylex.props(s.rise, s.more)}>
+            <a href="/changelog" {...stylex.props(s.link)}>
+              What’s new
+            </a>
+            <a href={releases} target="_blank" rel="noreferrer" {...stylex.props(s.link)}>
+              All releases on GitHub ↗
+            </a>
+          </div>
+        </div>
+      </header>
+      <Faq />
     </main>
   );
 }
-
-const styles = stylex.create({
-  main: { display: "flex", flexDirection: "column", gap: "32px", paddingTop: "72px" },
-  title: { maxWidth: "14ch" },
-  systems: {
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(3, minmax(0, 1fr))",
-      "@media (max-width: 900px)": "1fr",
+const small = "@media (max-width: 540px)";
+const short = "@media (max-height: 760px)";
+const rise = stylex.keyframes({ from: { opacity: 0, transform: "translateY(26px)" } });
+const change = stylex.keyframes({ from: { opacity: 0, transform: "translateY(6px)" } });
+const drop = stylex.keyframes({
+  "45%": { transform: "translateY(150%)", opacity: 0 },
+  "46%": { transform: "translateY(-150%)", opacity: 0 },
+  "100%": { transform: "none", opacity: 1 },
+});
+const s = stylex.create({
+  head: { position: "relative", isolation: "isolate" },
+  fill: { position: "absolute", inset: 0, width: "100%", height: "100%" },
+  art: {
+    zIndex: -1,
+    overflow: "hidden",
+    pointerEvents: "none",
+    isolation: "isolate",
+    "::after": { content: "''", position: "absolute", inset: 0, backgroundImage: d.shade },
+  },
+  image: {
+    objectFit: "cover",
+    opacity: 0,
+    transform: "scale(1.065)",
+    mixBlendMode: "plus-lighter",
+    transition: {
+      default: `opacity .58s ease-in-out, transform .95s ${site.ease}`,
+      [media.reduced]: "none",
     },
-    gap: "16px",
-    marginTop: "24px",
   },
-  system: {
+  active: { opacity: 1, transform: "scale(1)" },
+  intro: {
+    boxSizing: "border-box",
     display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
     flexDirection: "column",
-    gap: "20px",
-    padding: { default: "28px", "@media (max-width: 480px)": "20px" },
-    borderRadius: radius.card,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    backgroundColor: color.sunken,
+    minHeight: "100svh",
+    padding: "max(100px, 11svh) 16px max(86px, 11svh)",
   },
-  // The accent ties the card to its "Your system" label.
-  yours: { borderColor: color.accent, backgroundColor: color.surface },
-  heading: { display: "flex", alignItems: "baseline", gap: "10px" },
-  yoursLabel: {
-    color: color.accentStrong,
-    fontFamily: font.body,
-    fontSize: "14px",
-    fontWeight: 500,
-    letterSpacing: 0,
+  rise: {
+    animationName: { default: rise, [media.reduced]: "none" },
+    animationDuration: ".8s",
+    animationTimingFunction: site.ease,
+    animationFillMode: "both",
   },
-  files: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: "10px" },
-  notes: {
-    maxWidth: "60ch",
-    display: "flex",
-    flexDirection: "column",
-    gap: "10px",
+  blot: {
+    marginBottom: "clamp(8px, 1.5svh, 21px)",
+    filter: `drop-shadow(0 12px 24px ${d.blotShadow})`,
+    width: { default: "clamp(82px, 15svh, 158px)", [short]: "84px" },
+    height: { default: "clamp(82px, 15svh, 158px)", [short]: "84px" },
+  },
+  title: {
     margin: 0,
-    paddingLeft: "18px",
-    color: color.muted,
-    fontSize: "14px",
-    lineHeight: 1.55,
+    fontSize: "min(12.7vw, 14.5svh, 142px)",
+    letterSpacing: "-.056em",
+    lineHeight: 1.02,
+    fontWeight: 850,
+    textShadow: `0 8px 42px ${d.titleShadow}`,
   },
-  aside: { display: "flex", flexDirection: "column", gap: "12px", marginTop: "24px" },
+  accent: { color: c.peach },
+  meta: {
+    fontWeight: 500,
+    fontSize: "clamp(13px, 1.25vw, 16px)",
+    lineHeight: 1.45,
+    margin: "16px 0 clamp(22px, 4svh, 52px)",
+    textShadow: `0 2px 12px ${d.metaShadow}`,
+    textWrap: "balance",
+  },
+  metaLink: {
+    color: "inherit",
+    textUnderlineOffset: "4px",
+    textDecorationColor: { default: c.peach, ":hover": "currentColor" },
+  },
+  chooser: {
+    boxSizing: "border-box",
+    width: "min(470px, 100%)",
+    display: "grid",
+    gridTemplateColumns: "repeat(4,minmax(0,1fr))",
+    borderRadius: "50px",
+    padding: "5px",
+    position: "relative",
+    backgroundColor: d.chooser,
+    border: `1px solid ${c.cream30}`,
+    backdropFilter: "blur(14px)",
+  },
+  // Delta Cafés’ sliding highlight, adapted to four equal slots.
+  slider: {
+    position: "absolute",
+    inset: "5px auto 5px 5px",
+    width: "calc((100% - 10px)/4)",
+    borderRadius: "110px",
+    backgroundColor: c.cream,
+    transition: {
+      default: "transform .5s cubic-bezier(.77,0,.175,1), opacity .3s",
+      [media.reduced]: "none",
+    },
+  },
+  slot: (index: number) => ({ transform: `translateX(${index * 100}%)` }),
+  hidden: { opacity: 0, transition: "none" },
+  label: {
+    position: "relative",
+    display: "grid",
+    placeItems: "center",
+    minHeight: "44px",
+    color: c.cream,
+    fontWeight: 600,
+    fontSize: { default: "14px", [small]: "clamp(11px, 3.3vw, 14px)" },
+    cursor: "pointer",
+    transition: { default: "color .18s .12s", [media.reduced]: "none" },
+    borderRadius: "99px",
+    outline: { default: null, ":has(:focus-visible)": `2px solid ${c.peach}` },
+    outlineOffset: "2px",
+  },
+  checked: { color: c.ink },
+  input: { margin: 0, opacity: 0, cursor: "pointer" },
+  info: {
+    display: "grid",
+    placeItems: "center",
+    alignContent: "center",
+    gap: { default: "15px", [short]: "12px" },
+    margin: { default: "22px 0", [short]: "16px 0" },
+    minHeight: "94px",
+    width: "100%",
+  },
+  button: {
+    width: "min(322px,100%)",
+    gap: "10px",
+    fontSize: { default: "16px", [small]: "clamp(13px, 3.85vw, 15px)" },
+    height: "58px",
+    padding: "0 12px",
+    boxShadow: `0 14px 34px -10px ${d.buttonShadow}`,
+  },
+  target: {
+    margin: 0,
+    fontFamily: site.mono,
+    fontSize: { default: "13px", [small]: "12px" },
+    lineHeight: 1.5,
+    textShadow: `0 1px 8px ${c.night}`,
+  },
+  change: {
+    animationName: { default: change, [media.reduced]: "none" },
+    animationDuration: ".42s",
+    animationTimingFunction: site.ease,
+    animationFillMode: "both",
+  },
+  clip: { display: "inline-flex", overflow: "hidden", lineHeight: 1.3 },
+  roll: {
+    textShadow: "0 -2em 0 currentColor",
+    transform: { default: null, [stylex.when.ancestor(":hover")]: "translateY(2em)" },
+    transition: { default: "transform .3s cubic-bezier(.165,.84,.44,1)", [media.reduced]: "none" },
+  },
+  arrow: {
+    animationName: {
+      default: "none",
+      "@media (prefers-reduced-motion: no-preference)": {
+        default: "none",
+        [stylex.when.ancestor(":hover")]: drop,
+      },
+    },
+    animationDuration: ".55s",
+    animationTimingFunction: "cubic-bezier(.165,.84,.44,1)",
+  },
+  more: {
+    display: "flex",
+    gap: { default: "22px", [small]: "14px" },
+    alignItems: "center",
+    justifyContent: "center",
+    flexWrap: "wrap",
+  },
+  link: {
+    fontSize: { default: "14px", [small]: "13px" },
+    fontWeight: 550,
+    color: c.cream,
+    textShadow: `0 1px 8px ${c.night}`,
+    textDecorationLine: "underline",
+    textUnderlineOffset: "5px",
+    textDecorationColor: { default: d.underline, ":hover": "currentColor" },
+  },
 });

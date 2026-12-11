@@ -16,6 +16,7 @@
     }
   ],
   "redirects": [
+    { "source": "/features", "destination": "/", "permanent": true },
     { "source": "/media/stories/credits.html", "destination": "/credits", "permanent": true },
     { "source": "/media/stories/credits", "destination": "/credits", "permanent": true }
   ],
