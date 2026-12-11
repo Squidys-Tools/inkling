@@ -34,7 +34,7 @@
         "@fontsource/bitter": "5.3.0",
         "@fontsource/cormorant-garamond": "5.3.0",
         "@fontsource/crimson-pro": "5.3.0",
-        "@fontsource/dm-mono": "5.3.0",
+        "@fontsource/dm-mono": "5.3.1",
         "@fontsource/eb-garamond": "5.3.0",
         "@fontsource/fraunces": "5.3.0",
         "@fontsource/gelasio": "5.3.0",
@@ -353,7 +353,7 @@
 
     "@fontsource/crimson-pro": ["@fontsource/crimson-pro@5.3.0", "", {}, "sha512-PXQH0NGma2wwskZAySBH+s/ezAYBwyDH0I4oRURBu9u81nNUCm5DcNCJaUS9H0UR1y8qlslLfVRU6mnDBpffrA=="],
 
-    "@fontsource/dm-mono": ["@fontsource/dm-mono@5.3.0", "", {}, "sha512-OINjI8C1S/wpchhQxl7njZdMn4+hnDCpQ4YtvvOpKNARo+0J8O1x1IcrChxNjHOhfVv1by8C/FQoy3hXK+C1Ug=="],
+    "@fontsource/dm-mono": ["@fontsource/dm-mono@5.3.1", "", {}, "sha512-yoXra+9ITIeHYnFfAxL99LyS3kbDsELwTDeO4V4S9NejRdZotGggEz40tr/a6zg0CO/pvLqw1FoySRgicng6Wg=="],
 
     "@fontsource/eb-garamond": ["@fontsource/eb-garamond@5.3.0", "", {}, "sha512-VplwHpB8FLuzl+4G5LDci1b3Z4SghiuXH8XEgaxjnOb5aue5mEt1njmDKeO6iyLeGa73LffU7PC7hzncLRx0ZA=="],
 
