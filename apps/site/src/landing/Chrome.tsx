@@ -18,9 +18,9 @@ export function Header() {
     <header {...stylex.props(base.frame, styles.header)}>
       <a href="/" aria-label="inkling home" {...stylex.props(base.link, base.focus, styles.brand)}>
         <img
-          src="/media/inkling-mark.png"
-          width="512"
-          height="512"
+          src="/media/inkling-mark.webp"
+          width="128"
+          height="128"
           alt=""
           {...stylex.props(base.image, styles.logo)}
         />
@@ -34,7 +34,7 @@ export function Header() {
           href="/#privacy"
           {...stylex.props(base.link, base.focus, base.textLink, styles.secondaryLink)}
         >
-          Yours, always
+          Privacy
         </a>
       </nav>
       <div {...stylex.props(styles.actions)}>
@@ -79,7 +79,7 @@ function Wordmark() {
 export function Finale({ calm, setCalm }: { calm: boolean; setCalm: (calm: boolean) => void }) {
   const reduced = useCalm();
   return (
-    <footer id="ending" aria-label="Inkling" {...stylex.props(styles.footer)}>
+    <footer id="ending" aria-label="inkling" {...stylex.props(styles.footer)}>
       <div {...stylex.props(base.frame)}>
         <div {...stylex.props(styles.top)}>
           <a
@@ -98,24 +98,39 @@ export function Finale({ calm, setCalm }: { calm: boolean; setCalm: (calm: boole
         </div>
         <div {...stylex.props(styles.bottom)}>
           <nav aria-label="Explore inkling" {...stylex.props(styles.links)}>
-            <a href="#library" {...stylex.props(base.link, base.focus, styles.link)}>
-              Try the library
+            <a href="#library" {...stylex.props(base.link, base.focus, base.textLink, styles.link)}>
+              Try the demo
             </a>
             <a
               href={repository}
-              {...stylex.props(stylex.defaultMarker(), base.link, base.focus, styles.link)}
+              {...stylex.props(
+                stylex.defaultMarker(),
+                base.link,
+                base.focus,
+                base.textLink,
+                styles.link,
+              )}
             >
               GitHub
               <ExternalArrow />
             </a>
             <a
               href={`${repository}/releases`}
-              {...stylex.props(stylex.defaultMarker(), base.link, base.focus, styles.link)}
+              {...stylex.props(
+                stylex.defaultMarker(),
+                base.link,
+                base.focus,
+                base.textLink,
+                styles.link,
+              )}
             >
               Releases
               <ExternalArrow />
             </a>
-            <Link to="/credits" {...stylex.props(base.link, base.focus, styles.link)}>
+            <Link
+              to="/credits"
+              {...stylex.props(base.link, base.focus, base.textLink, styles.link)}
+            >
               Image credits
             </Link>
           </nav>
@@ -140,10 +155,17 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: { default: "32px", [media.phone]: "16px" },
+    gap: { default: "32px", [media.phone]: "8px" },
     height: { default: "112px", [media.tablet]: "96px", [media.phone]: "84px" },
   },
-  brand: { display: "inline-flex", alignItems: "center", gap: "10px", minHeight: "48px" },
+  brand: {
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "10px",
+    minWidth: "48px",
+    minHeight: "48px",
+  },
   logo: {
     width: { default: "44px", [media.phone]: "36px" },
     height: { default: "44px", [media.phone]: "36px" },
@@ -151,6 +173,7 @@ const styles = stylex.create({
     filter: "invert(1)",
   },
   brandName: {
+    display: { default: "inline", [media.narrow]: "none" },
     fontSize: { default: "1.65rem", [media.phone]: "1.375rem" },
     fontWeight: 700,
     letterSpacing: "-0.055em",
@@ -167,7 +190,7 @@ const styles = stylex.create({
   secondaryLink: { display: { default: "inline-flex", [media.tablet]: "none" } },
   actions: { display: "flex", alignItems: "center", gap: { default: "20px", [media.phone]: 0 } },
   github: {
-    display: "grid",
+    display: { default: "grid", [media.phone]: "none" },
     placeItems: "center",
     minWidth: "44px",
     minHeight: "44px",
@@ -243,8 +266,8 @@ const styles = stylex.create({
     gap: "0.3em",
     minHeight: "44px",
     fontSize: "14px",
-    textDecoration: { default: "none", ":hover": "underline" },
-    textUnderlineOffset: { default: null, ":hover": "5px" },
+    // base.textLink's underline, moved up for the shorter row and smaller text.
+    "::after": { bottom: "11px" },
   },
   motionSwitch: {
     boxSizing: "border-box",

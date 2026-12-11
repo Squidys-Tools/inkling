@@ -12,7 +12,7 @@ export const Route = createFileRoute("/waitlist")({
     seo({
       title: "Beta waitlist · inkling",
       description:
-        "Leave your email and inkling will write once, when a stable beta is ready for people to try.",
+        "Early builds are out now. Leave your email if you would rather wait, and we will write once, when a stable beta is ready.",
       path: "/waitlist",
     }),
   component: Waitlist,
@@ -24,13 +24,13 @@ const publishableKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY;
 
 function Waitlist() {
   return (
-    <main {...stylex.props(page.column, styles.main)}>
+    <main id="main" tabIndex={-1} {...stylex.props(page.column, styles.main)}>
       <h1 {...stylex.props(type.display, styles.title)}>
         Get an email when a stable beta is ready.
       </h1>
       <p {...stylex.props(type.lede)}>
-        Leave your address and we will write once, when a stable beta is ready for people to try. We
-        use it for that and nothing else.
+        Early builds are already available. Leave your address if you would rather wait for the
+        stable beta. We will write once, and only about the beta.
       </p>
       {publishableKey ? (
         // Clerk renders only in the browser, so the prerendered page has no form until it loads.
@@ -93,7 +93,7 @@ function WaitlistForm() {
       </div>
       {status === "failed" && (
         <p role="alert" {...stylex.props(type.small, styles.error)}>
-          That did not go through. Check the address and try again.
+          That did not go through. Try again in a moment.
         </p>
       )}
     </form>
@@ -102,7 +102,7 @@ function WaitlistForm() {
 
 const styles = stylex.create({
   main: { display: "flex", flexDirection: "column", gap: "32px", paddingTop: "72px" },
-  title: { maxWidth: "18ch" },
+  title: { maxWidth: "15ch" },
   form: {
     display: "flex",
     flexDirection: "column",
@@ -121,7 +121,7 @@ const styles = stylex.create({
     borderRadius: radius.round,
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: color.borderStrong,
+    borderColor: color.muted,
     backgroundColor: color.sunken,
     color: color.inkStrong,
     fontFamily: font.body,

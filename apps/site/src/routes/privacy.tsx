@@ -10,7 +10,7 @@ export const Route = createFileRoute("/privacy")({
     seo({
       title: "Privacy · inkling",
       description:
-        "inkling has no account, no server and no analytics. Your library is one folder on your computer. Here is every time the app goes online.",
+        "The inkling desktop app needs no account and runs no analytics. Your library is one folder on your computer. Here is every time the app goes online.",
       path: "/privacy",
     }),
   component: Privacy,
@@ -40,8 +40,12 @@ const online = [
     what: "Choosing Load post from X shows the post through X's own embed.",
   },
   {
-    when: "You check for updates",
-    what: "inkling asks GitHub whether a newer version exists. The request carries the app's version and nothing from your library.",
+    when: "inkling starts, or you check for updates",
+    what: "On Windows and Linux, inkling asks GitHub whether a newer version exists. The request carries the app's version and nothing from your library.",
+  },
+  {
+    when: "You turn on Reach from anywhere",
+    what: "inkling connects to our signaling server, which only introduces browsers signed in to your inkling account to this computer. Your library never passes through it. If a network blocks a direct connection, the encrypted connection may be relayed through Cloudflare. You can name your own signaling server instead.",
   },
 ];
 
@@ -60,11 +64,12 @@ const local = [
 
 function Privacy() {
   return (
-    <main {...stylex.props(page.column, styles.main)}>
+    <main id="main" tabIndex={-1} {...stylex.props(page.column, styles.main)}>
       <h1 {...stylex.props(type.display, styles.title)}>Your library stays with you.</h1>
       <p {...stylex.props(type.lede)}>
-        inkling has no account, no server of its own and no analytics. What you save lives in one
-        folder on your computer, and everything inkling does with it happens there too.
+        The desktop app needs no account and runs no analytics, and your library never goes to a
+        server. What you save lives in one folder on your computer, and everything inkling does with
+        it happens there too.
       </p>
 
       <section {...stylex.props(styles.section)}>
@@ -100,7 +105,8 @@ function Privacy() {
       <section {...stylex.props(styles.section)}>
         <h2 {...stylex.props(type.heading)}>Every time it goes online</h2>
         <p {...stylex.props(type.body)}>
-          This is the whole list. Nothing goes out unless you saved a link or pressed a button.
+          This is the whole list. Apart from one update check when inkling starts, nothing goes out
+          unless you save a link or press a button.
         </p>
         <dl {...stylex.props(styles.online)}>
           {online.map(({ when, what }) => (
@@ -119,8 +125,8 @@ function Privacy() {
       <section {...stylex.props(styles.section)}>
         <h2 {...stylex.props(type.heading)}>This website</h2>
         <p {...stylex.props(type.body)}>
-          This site sets no cookies and runs no analytics, except on its beta waitlist page.
-          Downloads come from GitHub.
+          Outside the beta waitlist page, this site sets no cookies and runs no analytics. Downloads
+          come from GitHub.
         </p>
         <p {...stylex.props(type.body)}>
           The waitlist page loads Clerk, the service that holds the list. The address you enter
@@ -170,6 +176,7 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
   },
   list: {
+    maxWidth: "60ch",
     display: "flex",
     flexDirection: "column",
     gap: "8px",
@@ -179,7 +186,18 @@ const styles = stylex.create({
     fontSize: "17px",
     lineHeight: 1.5,
   },
-  online: { display: "flex", flexDirection: "column", gap: "28px", margin: 0 },
-  onlineRow: { display: "flex", flexDirection: "column", gap: "8px" },
+  online: { display: "flex", flexDirection: "column", margin: 0 },
+  onlineRow: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "8px",
+    paddingBlock: "20px",
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: color.border,
+    borderBottomWidth: { default: 0, ":last-child": 1 },
+    borderBottomStyle: "solid",
+    borderBottomColor: color.border,
+  },
   flush: { marginLeft: 0 },
 });

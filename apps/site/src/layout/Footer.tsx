@@ -11,8 +11,8 @@ export function Footer() {
         <div {...stylex.props(styles.about)}>
           <span {...stylex.props(styles.wordmark)}>inkling</span>
           <p {...stylex.props(styles.note)}>
-            Free and open source under the MIT license. No account, no tracking on this site or in
-            the app.
+            Free and open source under the MIT license. The desktop app needs no account and runs no
+            analytics.
           </p>
         </div>
         <nav aria-label="Footer" {...stylex.props(styles.columns)}>
@@ -94,16 +94,25 @@ const styles = stylex.create({
   list: {
     display: "flex",
     flexDirection: "column",
-    gap: "10px",
     margin: 0,
     padding: 0,
     listStyle: "none",
   },
   link: {
+    display: "inline-flex",
+    alignItems: "center",
+    minHeight: "44px",
     color: { default: color.inkSoft, ":hover": color.inkStrong },
     fontSize: "15px",
     textDecoration: "none",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: "3px",
+    transitionProperty: "background-color, border-color, color, transform",
+    transitionDuration: {
+      default: "160ms",
+      ":active": "80ms",
+      "@media (prefers-reduced-motion: reduce)": "0s",
+    },
+    transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
   },
 });

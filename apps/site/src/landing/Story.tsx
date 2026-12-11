@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { landingColor } from "@inkling/ui/tokens.stylex";
+import { Link } from "@tanstack/react-router";
 import { useInView } from "motion/react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { repository } from "../layout/links.ts";
@@ -25,12 +26,12 @@ const practical = [
   {
     id: "spaces",
     title: "Do I need to file everything?",
-    body: "Only if you want to. Regular Spaces are collections you curate. Smart Spaces collect items that match a saved search.",
+    body: "No. Search is the organizer. Regular Spaces are collections you curate when you want them, and Smart Spaces collect items that match a saved search.",
   },
   {
     id: "export",
     title: "Can I take my library with me?",
-    body: "The desktop app can export your library together with its assets.",
+    body: "Yes. Settings exports a full copy, the database and every file you saved, to a folder you pick, and can restore a library from one.",
   },
 ];
 
@@ -73,10 +74,10 @@ function Reveal({ children, style }: { children: ReactNode; style?: stylex.Style
             { opacity: 0.35, transform: "translateY(24px)" },
             { opacity: 1, transform: "none" },
           ],
-          { duration: 650, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
+          { duration: 450, easing: "cubic-bezier(0.16, 1, 0.3, 1)" },
         );
       },
-      { threshold: 0, rootMargin: "0px 0px 64px 0px" },
+      { threshold: 0, rootMargin: "0px 0px -64px 0px" },
     );
     observer.observe(el);
     return () => {
@@ -122,22 +123,37 @@ function CloseToHome() {
           <div {...stylex.props(styles.explanation)}>
             <p {...stylex.props(base.flush, styles.explanationText)}>
               Your library lives on your computer.
-              <br />A little less elsewhere. A little more yours.
+              <br />
+              No account. No cloud library. No analytics.
             </p>
-            <a
-              href={repository}
-              {...stylex.props(
-                stylex.defaultMarker(),
-                base.link,
-                base.focus,
-                base.focusOnSheet,
-                base.textLink,
-                styles.hood,
-              )}
-            >
-              Look under the hood
-              <ExternalArrow />
-            </a>
+            <div {...stylex.props(styles.hood)}>
+              <Link
+                to="/privacy"
+                {...stylex.props(
+                  base.link,
+                  base.focus,
+                  base.focusOnSheet,
+                  base.textLink,
+                  styles.hoodLink,
+                )}
+              >
+                Every time it goes online
+              </Link>
+              <a
+                href={repository}
+                {...stylex.props(
+                  stylex.defaultMarker(),
+                  base.link,
+                  base.focus,
+                  base.focusOnSheet,
+                  base.textLink,
+                  styles.hoodLink,
+                )}
+              >
+                Look under the hood
+                <ExternalArrow />
+              </a>
+            </div>
           </div>
           <div id="questions" {...stylex.props(styles.questions)}>
             <h3 {...stylex.props(base.flush, styles.questionsHeading)}>The good-to-knows.</h3>
@@ -277,10 +293,13 @@ const styles = stylex.create({
     lineHeight: { default: 1.5, [media.phone]: 1.55 },
   },
   hood: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
     flex: "none",
-    fontSize: { default: "16px", [media.phone]: "15px" },
     marginTop: { default: null, [media.phone]: "18px" },
   },
+  hoodLink: { fontSize: { default: "16px", [media.phone]: "15px" } },
   questions: {
     display: { default: "grid", [media.phone]: "block" },
     gridTemplateColumns: { default: "1fr 1.6fr", [media.tablet]: "0.8fr 1.4fr" },

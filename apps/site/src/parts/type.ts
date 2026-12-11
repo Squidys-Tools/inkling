@@ -43,7 +43,7 @@ export const type = stylex.create({
     fontSize: "17px",
     lineHeight: 1.6,
   },
-  small: { margin: 0, color: color.muted, fontSize: "14px", lineHeight: 1.55 },
+  small: { maxWidth: "60ch", margin: 0, color: color.muted, fontSize: "14px", lineHeight: 1.55 },
 });
 
 const focus = {
@@ -51,11 +51,26 @@ const focus = {
   outlineOffset: "3px",
 } as const;
 
+// The landing's controls ease; these match them. A press lands fast and releases slower.
+const ease = {
+  transitionProperty: "background-color, border-color, color, transform",
+  transitionDuration: {
+    default: "160ms",
+    ":active": "80ms",
+    "@media (prefers-reduced-motion: reduce)": "0s",
+  },
+  transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
+} as const;
+
+const press = { transform: { default: null, ":active": "scale(0.97)" } } as const;
+
 export const action = stylex.create({
   primary: {
     display: "inline-flex",
     alignItems: "center",
-    height: "48px",
+    minHeight: "48px",
+    boxSizing: "border-box",
+    paddingBlock: "12px",
     paddingInline: "24px",
     borderRadius: radius.round,
     backgroundColor: { default: color.ink, ":hover": color.inkStrong },
@@ -64,11 +79,15 @@ export const action = stylex.create({
     fontWeight: 600,
     textDecoration: "none",
     ...focus,
+    ...ease,
+    ...press,
   },
   secondary: {
     display: "inline-flex",
     alignItems: "center",
-    height: "48px",
+    minHeight: "48px",
+    boxSizing: "border-box",
+    paddingBlock: "12px",
     paddingInline: "20px",
     borderRadius: radius.round,
     borderWidth: 1,
@@ -78,6 +97,8 @@ export const action = stylex.create({
     fontSize: "16px",
     textDecoration: "none",
     ...focus,
+    ...ease,
+    ...press,
   },
   inline: {
     color: { default: color.inkStrong, ":hover": color.accentStrong },
@@ -85,5 +106,6 @@ export const action = stylex.create({
     textDecorationColor: color.borderStrong,
     textUnderlineOffset: "4px",
     ...focus,
+    ...ease,
   },
 });

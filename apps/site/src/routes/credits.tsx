@@ -42,7 +42,7 @@ const photos = seedItems.flatMap(({ title, description, file, credit }) =>
 
 function Credits() {
   return (
-    <main {...stylex.props(page.column, styles.main)}>
+    <main id="main" tabIndex={-1} {...stylex.props(page.column, styles.main)}>
       <h1 {...stylex.props(type.display, styles.title)}>Image credits</h1>
       <p {...stylex.props(type.lede)}>
         The photographs below appear on the landing page and in the demo library. They are from

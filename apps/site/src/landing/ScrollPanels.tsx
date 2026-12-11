@@ -19,7 +19,7 @@ const panels: Panel[] = [
   {
     id: "pictures",
     title: "The picture you paused on.",
-    body: "Photos, screenshots, and the details you want to remember. Keep them together instead of losing them in the camera roll.",
+    body: "Photos, screenshots, and the details you want to remember. Keep them together instead of losing them in a downloads folder.",
     picture: {
       src: "/media/stories/jellyfish.jpg",
       alt: "An orange jellyfish drifting in deep blue water.",
@@ -35,7 +35,7 @@ const panels: Panel[] = [
   {
     id: "spaces",
     title: "A corner of your own.",
-    body: "Put favourites in a regular Space, or let a Smart Space collect items that match a saved search. A little structure, only when you want it.",
+    body: "Put favorites in a regular Space, or let a Smart Space collect items that match a saved search. A little structure, only when you want it.",
     picture: {
       src: bear,
       alt: "A brown bear on rocky ground, snowy trees behind it.",
@@ -117,6 +117,7 @@ export function ScrollPanels() {
                   {panel.title}
                 </h3>
                 <div
+                  aria-hidden={pinned && !current ? true : undefined}
                   {...stylex.props(
                     pinned ? styles.pinnedBody : styles.stackedBody,
                     pinned && current && styles.currentBody,
@@ -151,7 +152,7 @@ export function ScrollPanels() {
               {...stylex.props(
                 base.flush,
                 styles.picture,
-                active !== index && styles.pictureAway,
+                active !== index && (index < active ? styles.pictureBefore : styles.pictureAfter),
                 calm && styles.still,
               )}
             >
@@ -159,13 +160,20 @@ export function ScrollPanels() {
             </figure>
           ))}
           <p {...stylex.props(base.flush, styles.caption, styles.pinnedCaption)}>
-            {panels[active]!.caption}
+            <span key={active} {...stylex.props(styles.captionSwap)}>
+              {panels[active]!.caption}
+            </span>
           </p>
         </div>
       </div>
     </div>
   );
 }
+
+const captionIn = stylex.keyframes({
+  from: { opacity: 0, transform: "translateY(4px)" },
+  to: { opacity: 1, transform: "none" },
+});
 
 const styles = stylex.create({
   root: {
@@ -201,7 +209,10 @@ const styles = stylex.create({
     transitionDuration: { default: "0.3s", [media.reduced]: "0s" },
     transitionTimingFunction: "ease",
   },
-  currentPanel: { backgroundColor: landingColor.surfaceAlt },
+  currentPanel: {
+    backgroundColor: landingColor.surfaceAlt,
+    boxShadow: `inset 0 0 0 1px ${landingColor.edgeSoft}`,
+  },
   stackedPanel: {
     display: { default: "grid", [media.phone]: "block" },
     gridTemplateColumns: "1fr 1fr",
@@ -218,7 +229,7 @@ const styles = stylex.create({
   pinnedTitle: {
     maxWidth: { default: "17ch", [media.phone]: "none" },
     fontSize: { default: "clamp(27px, 2.8vw, 42px)", [media.phone]: "24px" },
-    color: landingColor.muted,
+    color: landingColor.mutedDeep,
     transitionProperty: "color",
     transitionDuration: { default: "0.2s", [media.reduced]: "0s" },
     transitionTimingFunction: "ease",
@@ -275,7 +286,7 @@ const styles = stylex.create({
   },
   inlineNote: { minHeight: { default: "430px", [media.phone]: "330px" } },
   pinnedNote: { flex: 1, minHeight: 0 },
-  noteKicker: { fontSize: { default: "15px", [media.phone]: "13px" } },
+  noteKicker: { fontSize: { default: "15px", [media.phone]: "14px" } },
   noteTitle: {
     fontSize: { default: "clamp(32px, 4vw, 60px)", [media.phone]: "34px" },
     lineHeight: 1.06,
@@ -304,18 +315,25 @@ const styles = stylex.create({
     gap: { default: "20px", [media.phone]: "12px" },
     pointerEvents: "none",
     transitionProperty: "opacity, transform",
-    transitionDuration: "0.38s",
+    transitionDuration: "0.32s",
     transitionTimingFunction: "cubic-bezier(0.22, 1, 0.36, 1)",
   },
-  pictureAway: { opacity: 0, transform: "translateY(22px) scale(1.025)" },
+  pictureBefore: { opacity: 0, transform: "translateY(-18px) scale(0.985)" },
+  pictureAfter: { opacity: 0, transform: "translateY(18px) scale(1.015)" },
   still: { transitionDuration: "0s" },
   jellyfish: { objectPosition: "42% center" },
   bear: { objectPosition: "40% center" },
+  captionSwap: {
+    display: "inline-block",
+    animationName: captionIn,
+    animationDuration: { default: "0.16s", [media.reduced]: "0s" },
+    animationTimingFunction: "ease-out",
+  },
   pinnedCaption: {
     position: "absolute",
     bottom: 0,
     left: 0,
-    fontSize: { default: "15px", [media.phone]: "13px" },
+    fontSize: { default: "15px", [media.phone]: "14px" },
     lineHeight: 1.5,
   },
 });

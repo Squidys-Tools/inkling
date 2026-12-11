@@ -67,19 +67,16 @@ export function Cast({
     const paths = art.current?.querySelectorAll("path");
     if (!paths || !alive) return;
     const [body, ...eyes] = paths;
-    const attachment = player.attach(
-      (frame) => {
-        body?.setAttribute("d", frame.bodyPath);
-        for (const [i, path] of eyes.entries()) {
-          const eye = frame.eyes[i];
-          path.setAttribute("opacity", String(eye?.alpha ?? 0));
-          if (!eye) continue;
-          path.setAttribute("d", eye.d);
-          path.setAttribute("transform", eye.matrix);
-        }
-      },
-      { live: true },
-    );
+    const attachment = player.attach((frame) => {
+      body?.setAttribute("d", frame.bodyPath);
+      for (const [i, path] of eyes.entries()) {
+        const eye = frame.eyes[i];
+        path.setAttribute("opacity", String(eye?.alpha ?? 0));
+        if (!eye) continue;
+        path.setAttribute("d", eye.d);
+        path.setAttribute("transform", eye.matrix);
+      }
+    });
     attachment.setVisible(true);
     return attachment.detach;
   }, [player, alive]);

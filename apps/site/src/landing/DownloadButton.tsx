@@ -1,10 +1,9 @@
 // Interaction adapted from BEUI ExpandingArrowButton (MIT): a tile expands
 // on real hover or keyboard focus, with reversible motion and press feedback.
-// It links to the releases page and never pretends a file is downloading.
+// It links to the download page and never pretends a file is downloading.
 import * as stylex from "@stylexjs/stylex";
 import { landingColor } from "@inkling/ui/tokens.stylex";
 import { useState } from "react";
-import { repository } from "../layout/links.ts";
 import { useCalm, useMediaQuery } from "./environment.ts";
 import { landing, media } from "./landing.stylex.ts";
 
@@ -36,7 +35,7 @@ export function DownloadButton({
   const active = (canHover && hovered) || focused;
   return (
     <a
-      href={`${repository}/releases`}
+      href="/download"
       aria-label="Download inkling"
       onPointerEnter={(event) => setHovered(event.pointerType !== "touch")}
       onPointerLeave={() => setHovered(false)}
@@ -118,8 +117,8 @@ const styles = stylex.create({
     cursor: "pointer",
     WebkitTapHighlightColor: "transparent",
     transitionProperty: "transform",
-    transitionDuration: "0.15s",
-    transitionTimingFunction: "ease-out",
+    transitionDuration: { default: "0.16s", ":active": "0.07s" },
+    transitionTimingFunction: landing.controlEase,
     outline: { default: null, ":focus-visible": `3px solid ${landingColor.ink}` },
     outlineOffset: { default: null, ":focus-visible": "5px" },
   },
@@ -149,7 +148,7 @@ const styles = stylex.create({
     color: landingColor.paper,
     pointerEvents: "none",
     transitionProperty: "width",
-    transitionDuration: "0.4s",
+    transitionDuration: "0.24s",
     transitionTimingFunction: landing.ease,
   },
   compactFill: { borderRadius: "13px" },
@@ -189,7 +188,7 @@ const styles = stylex.create({
     width: "24px",
     height: "48px",
     transitionProperty: "transform",
-    transitionDuration: "0.4s",
+    transitionDuration: "0.24s",
     transitionTimingFunction: landing.ease,
   },
   arrowDropped: { transform: "translateY(24px)" },

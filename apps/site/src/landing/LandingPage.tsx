@@ -10,24 +10,17 @@ import { landing, media } from "./landing.stylex.ts";
 import { MascotHint } from "./MascotHint.tsx";
 import { Story } from "./Story.tsx";
 
-// Registered through the FontFace API, as the rest of the site's faces are: the
-// route preloads the same file so the first paint rarely waits for it.
-let registered = false;
-
-function registerRedHat() {
-  if (registered) return;
-  registered = true;
-  const face = new FontFace("Red Hat", 'url(/media/red-hat.woff2) format("woff2")', {
-    weight: "300 900",
-    display: "swap",
-  });
-  document.fonts.add(face);
-  void face.load().catch(() => {});
-}
-
 export function LandingPage() {
   const [calm, setCalm] = useState(false);
-  useEffect(registerRedHat, []);
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.landingMotion = calm ? "calm" : "full";
+    root.style.scrollBehavior = calm ? "auto" : "";
+    return () => {
+      delete root.dataset.landingMotion;
+      root.style.scrollBehavior = "";
+    };
+  }, [calm]);
   return (
     <CalmContext.Provider value={calm}>
       <Site calm={calm} setCalm={setCalm} />
@@ -77,7 +70,11 @@ function scrollLibraryIntoView(behavior: ScrollBehavior) {
       : top;
   window.scrollTo({
     top: Math.max(0, destination),
-    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : behavior,
+    behavior:
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+      document.documentElement.dataset.landingMotion === "calm"
+        ? "instant"
+        : behavior,
   });
 }
 
@@ -100,7 +97,7 @@ function Site({ calm, setCalm }: { calm: boolean; setCalm: (calm: boolean) => vo
         Skip to content
       </a>
       <Header />
-      <main id="main">
+      <main id="main" tabIndex={-1}>
         <section aria-labelledby="hero-heading" {...stylex.props(base.frame, styles.hero)}>
           <h1 id="hero-heading" {...stylex.props(base.heading, styles.title, rise && styles.rise)}>
             <span {...stylex.props(styles.line)}>finally, you can</span>{" "}
@@ -111,28 +108,28 @@ function Site({ calm, setCalm }: { calm: boolean; setCalm: (calm: boolean) => vo
           <div {...stylex.props(styles.lower, rise && styles.rise, rise && styles.later)}>
             <div>
               <p {...stylex.props(base.flush, styles.lede)}>
-                A quiet little home for your photos and screenshots.
-                <br {...stylex.props(styles.desktopBreak)} /> Find them later by describing what you
-                remember.
+                A private visual library for photos, screenshots, pages, PDFs, notes and links.
+                <br {...stylex.props(styles.desktopBreak)} /> Save without organizing. Find it in
+                your own words.
               </p>
               <div {...stylex.props(styles.actions)}>
                 <DownloadButton style={styles.heroDownload} />
                 <a href="#library" {...stylex.props(base.link, base.focus, base.textLink)}>
-                  See what’s inside
+                  Try the demo
                 </a>
               </div>
             </div>
           </div>
           <MascotHint
             character={0}
-            label="Inkling tip: save the good stuff"
+            label="inkling tip: save the good stuff"
             tip="Photos, screenshots, notes, links. Keep the things you want to come back to."
             style={styles.peekLeft}
           />
           <MascotHint
             character={1}
             side="right"
-            label="Inkling tip: your library stays yours"
+            label="inkling tip: your library stays yours"
             tip="Your library lives on your own computer. No cloud library. No account needed."
             style={styles.peekRight}
           />
@@ -220,7 +217,7 @@ const styles = stylex.create({
     height: { default: "220px", [media.phone]: "125px" },
   },
   peekRight: {
-    right: { default: `calc(-1 * ${landing.gutter} - 100px)`, [media.phone]: "-100px" },
+    right: { default: `calc(-1 * ${landing.gutter} - 160px)`, [media.phone]: "-120px" },
     top: { default: "66px", [media.phone]: "auto" },
     bottom: { default: null, [media.phone]: "-28px" },
     width: { default: "280px", [media.phone]: "145px" },

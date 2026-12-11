@@ -33,10 +33,13 @@ export const Route = createRootRoute({
       { property: "og:image:height", content: "630" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
+    styles: [
+      {
+        children: `@font-face{font-family:"DM Sans Variable";src:url(${dmSans}) format("woff2");font-weight:100 1000;font-display:swap}`,
+      },
+    ],
     links: [
       { rel: "stylesheet", href: stylesheet },
-      // The same URL registerFonts loads, so headings do not wait for hydration to fetch their face.
-      { rel: "preload", href: dmSans, as: "font", type: "font/woff2", crossOrigin: "anonymous" },
       { rel: "icon", href: "/media/inkling-mark.png" },
       { rel: "apple-touch-icon", href: "/icon.png" },
     ],
@@ -60,6 +63,9 @@ function Layout() {
   if (useIsLanding()) return <Outlet />;
   return (
     <>
+      <a href="#main" {...stylex.props(styles.skip)}>
+        Skip to content
+      </a>
       <Header />
       <Outlet />
       <Footer />
@@ -68,8 +74,10 @@ function Layout() {
 }
 
 function Shell({ children }: { children: ReactNode }) {
-  useEffect(registerFonts, []);
   const isLanding = useIsLanding();
+  useEffect(() => {
+    if (!isLanding) registerFonts();
+  }, [isLanding]);
   return (
     <html lang="en" {...stylex.props(styles.html, isLanding && styles.landingHtml)}>
       <head>
@@ -94,6 +102,21 @@ const styles = stylex.create({
     WebkitFontSmoothing: "antialiased",
   },
   body: { margin: 0 },
+  skip: {
+    position: "fixed",
+    zIndex: 100,
+    top: "12px",
+    left: "20px",
+    padding: "12px 20px",
+    borderRadius: "999px",
+    backgroundColor: color.ink,
+    color: color.app,
+    fontWeight: 600,
+    textDecoration: "none",
+    transform: { default: "translateY(-150%)", ":focus": "none" },
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "3px",
+  },
   landingHtml: {
     backgroundColor: landingColor.paper,
     color: landingColor.ink,

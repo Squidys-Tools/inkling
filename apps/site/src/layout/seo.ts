@@ -1,3 +1,5 @@
+import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
+
 // Vercel names the production domain at build time. Without it, as in local
 // builds, share links stay relative and no sitemap is written.
 const origin = import.meta.env.VITE_SITE_URL;
@@ -20,7 +22,22 @@ export function seo({
       { property: "og:description", content: description },
       ...(origin ? [{ property: "og:url", content: `${origin}${path}` }] : []),
     ],
-    links: origin ? [{ rel: "canonical", href: `${origin}${path}` }] : [],
+    links: [
+      ...(origin ? [{ rel: "canonical", href: `${origin}${path}` }] : []),
+      // The landing overrides every display face with Red Hat, so only the app-shaped
+      // marketing pages spend a connection on DM Sans before hydration.
+      ...(path === "/"
+        ? []
+        : [
+            {
+              rel: "preload",
+              href: dmSans,
+              as: "font",
+              type: "font/woff2",
+              crossOrigin: "anonymous" as const,
+            },
+          ]),
+    ],
   };
 }
 

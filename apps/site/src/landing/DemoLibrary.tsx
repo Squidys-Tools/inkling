@@ -47,12 +47,14 @@ export function DemoLibrary({
   active,
   calm,
   loaded,
+  requested,
   onLoad,
   onWheel,
 }: {
   active: boolean;
   calm: boolean;
   loaded: boolean;
+  requested: boolean;
   onLoad: () => void;
   onWheel: (event: WheelEvent) => boolean;
 }) {
@@ -92,7 +94,7 @@ export function DemoLibrary({
       <iframe
         ref={attachFrame}
         title="Interactive inkling library"
-        src="/demo/"
+        src={requested ? "/demo/" : undefined}
         // oxlint-disable-next-line react/iframe-missing-sandbox -- same-origin is deliberate for this trusted same-origin demo.
         sandbox="allow-scripts allow-same-origin allow-forms"
         referrerPolicy="no-referrer"
@@ -125,6 +127,6 @@ const styles = stylex.create({
     borderRadius: "inherit",
     backgroundColor: landingColor.demo,
     outline: { default: null, ":focus-visible": `3px solid ${landingColor.ink}` },
-    outlineOffset: { default: null, ":focus-visible": "5px" },
+    outlineOffset: { default: null, ":focus-visible": "-4px" },
   },
 });
