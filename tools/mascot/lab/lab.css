@@ -1,0 +1,133 @@
+:root {
+  color-scheme: light;
+  --ink: #141210;
+  --paper: #ece8de;
+  --line: #cfc9b9;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 320px 1fr;
+  min-height: 100vh;
+  font:
+    13px/1.45 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+}
+.panel {
+  padding: 18px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: auto;
+  max-height: 100vh;
+}
+h1 {
+  font-size: 15px;
+  margin: 0;
+  letter-spacing: 0.02em;
+}
+h2 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin: 14px 0 4px;
+}
+.hint {
+  margin: 0;
+  color: #6b6558;
+}
+label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+label.inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 6px;
+  font-weight: 400;
+}
+select,
+button,
+input[type="range"] {
+  font: inherit;
+}
+select,
+button {
+  padding: 5px 7px;
+  border: 1px solid var(--line);
+  background: #fff;
+  border-radius: 6px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+main {
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  position: relative;
+}
+#stage {
+  width: 560px;
+  height: 560px;
+  max-width: 74vh;
+  max-height: 74vh;
+  background: #f7f4ec;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.small {
+  position: absolute;
+  right: 28px;
+  bottom: 24px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #6b6558;
+}
+#small {
+  width: 40px;
+  height: 40px;
+  background: #f7f4ec;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+#readout {
+  font-variant-numeric: tabular-nums;
+  color: #6b6558;
+}
+#tracks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.track {
+  display: grid;
+  grid-template-columns: 70px 1fr;
+  gap: 8px;
+  align-items: center;
+}
+.track canvas {
+  width: 100%;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #fff;
+}
+code {
+  background: #fff;
+  padding: 0 3px;
+  border-radius: 3px;
+}
