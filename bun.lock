@@ -56,7 +56,7 @@
         "@fontsource/spectral": "5.3.0",
         "@fontsource/vollkorn": "5.3.0",
         "@fontsource/zilla-slab": "5.3.0",
-        "@hugeicons/core-free-icons": "4.4.0",
+        "@hugeicons/core-free-icons": "4.5.0",
         "@hugeicons/react": "1.1.10",
         "@inkling/contracts": "workspace:*",
         "@inkling/ingestion": "workspace:*",
@@ -397,7 +397,7 @@
 
     "@fontsource/zilla-slab": ["@fontsource/zilla-slab@5.3.0", "", {}, "sha512-xbdDx5OESJDQqp3GIp4pjBgI+qpcg4AxnHLN15ekfJbG+ZYaOXg3uBjDpYlkuPQpey91afxHBNaqZgzluJ2FWA=="],
 
-    "@hugeicons/core-free-icons": ["@hugeicons/core-free-icons@4.4.0", "", {}, "sha512-7Mz8bmGoY6tZ6l3C2TXwNMLVSr0I8HPwjjFIERAuJFj3rWwLxdF2ZLkDqdrVuEE1dx5b/VXyIsP4WoSU6Q40KQ=="],
+    "@hugeicons/core-free-icons": ["@hugeicons/core-free-icons@4.5.0", "", {}, "sha512-rtYzoqplxsB+pY9FRMkSb3CC8wCQkI8yNcBv4b1323SyYbQHpghK4hn4Mg7RxvA8hPtDka0aPXnyz/iZRzCn9w=="],
 
     "@hugeicons/react": ["@hugeicons/react@1.1.10", "", { "peerDependencies": { "react": ">=16.0.0" } }, "sha512-9tAsd92yMVVGP+E+d8cM+wc0VnXuYZHNbWQi7TOe8k2neawmhiaFmVFbzyruejhOMa197/LbgvSED32ayUo3ZA=="],
 
