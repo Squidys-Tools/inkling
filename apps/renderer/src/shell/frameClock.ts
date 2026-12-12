@@ -3,7 +3,9 @@ type Frame = (ms: number) => void;
 const frames = new Set<Frame>();
 let handle = 0;
 // Bun's test runner has no display loop; the fallbacks keep the clock callable.
-const request = globalThis.requestAnimationFrame ?? ((callback: Frame) => setTimeout(() => callback(performance.now()), 16) as unknown as number);
+const request =
+  globalThis.requestAnimationFrame ??
+  ((callback: Frame) => setTimeout(() => callback(performance.now()), 16) as unknown as number);
 const cancel = globalThis.cancelAnimationFrame ?? ((id: number) => clearTimeout(id));
 
 function tick(ms: number) {
