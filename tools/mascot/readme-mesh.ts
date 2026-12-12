@@ -1,10 +1,8 @@
 /**
- * README mascot from the prototype's data path: a 24 s SMIL loop and a still,
- * with the same path-and-mask contract as `readme-loop.ts`.
- * Run with `--write` to regenerate the prototype SVGs.
+ * The README/installer mascot from the mesh data path: a 24 s SMIL loop and a
+ * still, with the same path-and-mask contract as `readme-loop.ts`. The
+ * generator that writes those files is `mesh-artifacts.ts`.
  */
-import { writeFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { ANIMS, FACES, type ExpressionId } from "../../apps/renderer/src/mascot/mesh/data.ts";
 import { buildFrame, HALF, RING } from "../../apps/renderer/src/mascot/mesh/geometry.ts";
 import {
@@ -13,7 +11,7 @@ import {
   readBody,
   type Face,
 } from "../../apps/renderer/src/mascot/mesh/rig.ts";
-import { outlinePath } from "../../apps/renderer/src/mascot/mesh/render.ts";
+import { capsulePath, outlinePath } from "../../apps/renderer/src/mascot/mesh/render.ts";
 import { blinkScale, liveliness, REST_GAZE } from "../../apps/renderer/src/mascot/bot/face.ts";
 
 export const LOOP_SECONDS = 24;
@@ -106,13 +104,6 @@ function eyeTransform(eye: number, t: number) {
   return `matrix(${r2(placed.ax)},${r2(placed.ay * placed.k)},${r2(placed.cx)},${r2(placed.cy * placed.k)},${r2(placed.x)},${r2(placed.y)})`;
 }
 
-function capsule(w: number, h: number) {
-  const hw = w / 2;
-  const hh = h / 2;
-  const r = Math.min(hw, hh);
-  return `M${-hw} ${-hh + r}A${r} ${r} 0 0 1 ${-hw + r} ${-hh}L${hw - r} ${-hh}A${r} ${r} 0 0 1 ${hw} ${-hh + r}L${hw} ${hh - r}A${r} ${r} 0 0 1 ${hw - r} ${hh}L${-hw + r} ${hh}A${r} ${r} 0 0 1 ${-hw} ${hh}Z`;
-}
-
 export function meshReadmeSvg(animated: boolean): string {
   const first = frameAt(0);
   const vb = HALF;
@@ -121,7 +112,7 @@ export function meshReadmeSvg(animated: boolean): string {
     .map(
       (eye, index) =>
         `<g${animated ? ` class="inkling-eye-${index}"` : ""} transform="${eyeTransform(index, 0)}">` +
-        `<path d="${capsule(eye.w, eye.h)}" fill="#000"/></g>`,
+        `<path d="${capsulePath(eye.w, eye.h)}" fill="#000"/></g>`,
     )
     .join("");
   const style = animated
@@ -145,15 +136,4 @@ export function meshReadmeSvg(animated: boolean): string {
     `<g mask="url(#mesh)"><rect x="${-vb}" y="${-vb}" width="${vb * 2}" height="${vb * 2}" fill="${INK}"/></g>` +
     `</svg>`
   );
-}
-
-if (import.meta.main) {
-  const svg = meshReadmeSvg(false);
-  console.log(`still ${svg.length} bytes`);
-  if (process.argv.includes("--write")) {
-    const dir = resolve(import.meta.dir, "../../docs/assets/mascots");
-    writeFileSync(resolve(dir, "inkling-mesh-still.svg"), `${meshReadmeSvg(false)}\n`);
-    writeFileSync(resolve(dir, "inkling-mesh-loop.svg"), `${meshReadmeSvg(true)}\n`);
-    console.log("wrote docs/assets/mascots/inkling-mesh-{still,loop}.svg");
-  }
 }

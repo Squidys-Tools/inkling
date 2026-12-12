@@ -182,8 +182,11 @@ export const ANIMS: Record<string, Anim> = {
     morph: 0.3,
     body: { lobes: SPLASH_LOBES },
     face: { gaze: { yaw: 4, pitch: 6, roll: 0 }, split: 18.5, eyes: pair(0.34, 0.42) },
-    shatter: { at: 0.35, count: 7, spread: 0.5, turn: 0.9, life: 1.25 },
+    shatter: { at: 0.35, count: 9, spread: 0.34, turn: 0.9, life: 1.25 },
     puff: { at: 0.35, count: 22, speed: 0.95, life: 0.95, size: 0.042, gravity: 0.32 },
+    // The fragments leave as ink droplets, each still strung to the body until it
+    // is too far to hold on, then they come back and the blot closes again.
+    ink: { neck: 0.07, shards: true },
   },
   // EXTREME — the blot sags, drips off the rim and pools, then pulls itself up.
   droop: {
@@ -227,6 +230,7 @@ export const ANIMS: Record<string, Anim> = {
       },
     },
     face: FACES.triste,
+    ink: { neck: 0.09, drops: true, puddle: true },
   },
   // NEW STATE — the blot settles into a puddle and stays there, dripping
   // slowly. Authored only as data: tracks, a face row and a product mapping.
@@ -266,6 +270,7 @@ export const ANIMS: Record<string, Anim> = {
       },
     },
     face: FACES.moue,
+    ink: { neck: 0.09, drops: true, puddle: true },
   },
 };
 

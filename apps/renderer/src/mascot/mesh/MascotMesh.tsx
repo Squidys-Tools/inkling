@@ -6,6 +6,7 @@ import type { MascotMood } from "../mood.ts";
 import { eyesCrop, MeshPlayer, type MeshPose } from "./player.ts";
 import { drawMesh, drawMeshEyes, type Ink } from "./render.ts";
 import { meshPoseFor } from "./data.ts";
+import { ALWAYS_ALIVE } from "./enabled.ts";
 import type { Frame } from "./geometry";
 
 function subscribePixelRatio(listener: () => void) {
@@ -79,7 +80,14 @@ const portraitPaint: Ink = {
   notification: mascotColor.notification,
 };
 
-const liveMesh = new MeshPlayer(browserMotion, { anim: "drift", face: "neutre" }, { fps: 30 });
+const liveMesh = new MeshPlayer(
+  browserMotion,
+  { anim: "drift", face: "neutre" },
+  {
+    fps: 30,
+    alive: ALWAYS_ALIVE,
+  },
+);
 
 export function MeshMascot({
   mood,

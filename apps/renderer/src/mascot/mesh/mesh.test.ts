@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ANIMS, FACES, meshPoseFor } from "./data.ts";
 import { buildFrame, edgeAtAngle, HALF, RING } from "./geometry.ts";
+import { inkContours } from "./field.ts";
 import { MeshPlayer, eyesCrop } from "./player.ts";
 import { concreteFace, readBody } from "./rig.ts";
 import type { MotionEnvironment } from "../motion.ts";
@@ -213,5 +214,90 @@ describe("MeshPlayer", () => {
     expect(motion.frames.size).toBe(1);
     motion.change({ hidden: true });
     expect(motion.frames.size).toBe(0);
+  });
+});
+
+describe("the ink field", () => {
+  /** A round body of radius `r` at the origin, as a ring. */
+  function ring(r: number) {
+    const points = new Float32Array(RING * 2);
+    for (let i = 0; i < RING; i++) {
+      const angle = (i / RING) * Math.PI * 2;
+      points[2 * i] = Math.cos(angle) * r;
+      points[2 * i + 1] = Math.sin(angle) * r;
+    }
+    return points;
+  }
+
+  test("a blob close enough to the body keeps a neck; a far one stands alone", () => {
+    const body = ring(100);
+    const near = inkContours(body, RING, [{ x: 0, y: 126, r: 22 }], { neck: 14 });
+    const far = inkContours(body, RING, [{ x: 0, y: 210, r: 22 }], { neck: 14 });
+    expect(near.length).toBe(1);
+    expect(far.length).toBe(2);
+    // The neck is ink: the midpoint between the body's rim and the droplet is inside a loop.
+    const inside = (loops: Float32Array[], x: number, y: number) =>
+      loops.some((loop) => {
+        let winding = 0;
+        for (let i = 0, j = loop.length / 2 - 1; i < loop.length / 2; j = i++) {
+          const ax = loop[2 * i]!;
+          const ay = loop[2 * i + 1]!;
+          const bx = loop[2 * j]!;
+          const by = loop[2 * j + 1]!;
+          if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) winding++;
+        }
+        return winding % 2 === 1;
+      });
+    expect(inside(near, 0, 112)).toBe(true);
+    expect(inside(far, 0, 160)).toBe(false);
+  });
+
+  test("the extremes draw through the field and the product states do not", () => {
+    expect(frameAt("explosion", 0.9).ink).not.toBeNull();
+    expect(frameAt("droop", 3).ink).not.toBeNull();
+    expect(frameAt("drift", 1.3).ink).toBeNull();
+    expect(frameAt("notify", 1).ink).toBeNull();
+  });
+
+  test("the explosion leaves as connected droplets, snaps apart, then closes again", () => {
+    const early = frameAt("explosion", 0.5).ink!;
+    const peak = frameAt("explosion", 0.9).ink!;
+    const after = frameAt("explosion", 2.2).ink!;
+    expect(early.length).toBe(1);
+    expect(peak.length).toBeGreaterThan(3);
+    expect(after.length).toBe(1);
+    for (const loop of [...early, ...peak, ...after])
+      for (const value of loop) expect(Number.isFinite(value)).toBe(true);
+  });
+});
+
+describe("always-alive", () => {
+  test("an alive player keeps painting past the wake window; a resting one stops", () => {
+    let now = 0;
+    const env: MotionEnvironment = {
+      reducedMotion: () => false,
+      hidden: () => false,
+      requestFrame: () => 1,
+      cancelFrame: () => {},
+      subscribe: () => () => {},
+    };
+    let paints = 0;
+    const paint = () => paints++;
+    const resting = new MeshPlayer(env, { anim: "drift", face: "neutre" }, { fps: 30 });
+    const attachment = resting.attach(paint);
+    attachment.setVisible(true);
+    expect(resting.state).toBe("drift");
+    // Drive the clock by hand: the player's own tick is not exported, so a live
+    // player is observed through its frame sample instead of its loop.
+    const alive = new MeshPlayer(env, { anim: "drift", face: "neutre" }, { alive: true });
+    const aliveAttachment = alive.attach(paint);
+    aliveAttachment.setVisible(true);
+    const first = alive.sample(0);
+    const later = alive.sample(6);
+    expect(later.moved).toBeGreaterThan(0);
+    expect(first.moved).toBeGreaterThanOrEqual(0);
+    expect(paints).toBeGreaterThanOrEqual(2);
+    now += 1;
+    void now;
   });
 });

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { onFrame } from "../shell/frameClock.ts";
+import { clock, type FrameClock } from "../shell/frameClock.ts";
 
 /** What a mascot player needs from the page: whether to move, and a frame clock. */
 export type MotionEnvironment = {
@@ -15,29 +15,42 @@ export type MotionEnvironment = {
 let query: MediaQueryList | undefined;
 const reducedMotionQuery = () => (query ??= window.matchMedia("(prefers-reduced-motion: reduce)"));
 
+/**
+ * One-shot frames over a shared clock. Each wrapper leaves the clock before it
+ * invokes its callback and forgets its handle, so a callback that requests the
+ * next frame re-subscribes exactly once — the shape that used to grow the
+ * subscriber set every frame and hang the app.
+ */
+export function frameRequests(frames: Pick<FrameClock, "onFrame">) {
+  const pending = new Map<number, () => void>();
+  let next = 0;
+  return {
+    requestFrame: (callback: (ms: number) => void) => {
+      const handle = ++next;
+      let leave: (() => void) | null = null;
+      leave = frames.onFrame((ms) => {
+        leave?.();
+        pending.delete(handle);
+        callback(ms);
+      });
+      pending.set(handle, () => leave?.());
+      return handle;
+    },
+    cancelFrame: (handle: number) => {
+      pending.get(handle)?.();
+      pending.delete(handle);
+    },
+  };
+}
+
 // Frames go through the renderer's one animation loop, shared with the card
 // effects, so two loops never run a callback each on the same display frame.
-const frameHandles = new Map<number, () => void>();
-let nextFrameHandle = 0;
+const requests = frameRequests(clock);
 
 export const browserMotion: MotionEnvironment = {
   reducedMotion: () => reducedMotionQuery().matches,
   hidden: () => document.hidden,
-  requestFrame: (callback) => {
-    const handle = ++nextFrameHandle;
-    let leave: (() => void) | null = null;
-    leave = onFrame((ms) => {
-      leave?.();
-      frameHandles.delete(handle);
-      callback(ms);
-    });
-    frameHandles.set(handle, () => leave?.());
-    return handle;
-  },
-  cancelFrame: (handle) => {
-    frameHandles.get(handle)?.();
-    frameHandles.delete(handle);
-  },
+  ...requests,
   subscribe: (listener) => {
     reducedMotionQuery().addEventListener("change", listener);
     document.addEventListener("visibilitychange", listener);

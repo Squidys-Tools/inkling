@@ -7,9 +7,7 @@ import { browserMotion, type MotionEnvironment, useReducedMotion } from "./motio
 import { MascotPlayer } from "./player.ts";
 import { useMascotCanvas } from "./useMascotCanvas.ts";
 import { MeshEyes, MeshMascot, MeshStill } from "./mesh/MascotMesh.tsx";
-
-/** Prototype seam: build with `VITE_INKLING_MASCOT=mesh` to swap in the mesh renderer. */
-const MESH = import.meta.env.VITE_INKLING_MASCOT === "mesh";
+import { MESH_ENABLED } from "./mesh/enabled.ts";
 
 // One engine for the sidebar figure and the search field's eyes, so the two
 // show the same moment and the mascot keeps its clock as it moves between them.
@@ -22,15 +20,15 @@ const paint = { ink: mascotColor.body, paper: null, notification: mascotColor.no
  * over it still counts as on screen to an IntersectionObserver.
  */
 export function Mascot(props: { mood: MascotMood; size?: number; visible?: boolean }) {
-  return MESH ? <MeshMascot {...props} /> : <CanvasMascot {...props} />;
+  return MESH_ENABLED ? <MeshMascot {...props} /> : <CanvasMascot {...props} />;
 }
 
 export function MascotStill({ size }: { size: number }) {
-  return MESH ? <MeshStill size={size} /> : <CanvasStill size={size} />;
+  return MESH_ENABLED ? <MeshStill size={size} /> : <CanvasStill size={size} />;
 }
 
 export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobbing?: boolean }) {
-  return MESH ? (
+  return MESH_ENABLED ? (
     <MeshEyes size={size} bobbing={bobbing} />
   ) : (
     <CanvasEyes size={size} bobbing={bobbing} />

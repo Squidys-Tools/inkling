@@ -90,6 +90,23 @@ export interface Anim {
   eyefit?: string;
   shatter?: Shatter;
   puff?: Puff;
+  /**
+   * Draw the body through the ink field instead of as the ring: the ring and
+   * these sidecars are united with a soft neck, so extremes read as liquid ink
+   * rather than as separate shapes.
+   */
+  ink?: InkSource;
+}
+
+interface InkSource {
+  /** Neck width between the body and anything joining it, in ball radii. */
+  neck: number;
+  /** Join the exploded fragments as droplets. */
+  shards?: boolean;
+  /** Join the drips hanging off the rim. */
+  drops?: boolean;
+  /** Swell a puddle under the body as it sags. */
+  puddle?: boolean;
 }
 
 interface EyeData {

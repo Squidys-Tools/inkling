@@ -7,6 +7,7 @@
 import { blinkScale, eyePoses } from "../bot/face";
 import { NOTIF_ANGLE, NOTIF_DIST, NOTIF_MARGIN, NOTIF_POP, NOTIF_R } from "../bot/decor";
 import { type Anim, type BodyState, type Face } from "./rig";
+import { inkContours, type InkBlob } from "./field";
 import { EYE_OFFSETS } from "./eyefit.generated";
 
 export const RING = 64;
@@ -54,6 +55,8 @@ export interface Frame {
   drops: Particle[];
   dropCount: number;
   bodyAlpha: number;
+  /** The merged ink silhouette, when the anim draws through the field. */
+  ink: Float32Array[] | null;
   /** device-independent extent of everything drawn */
   left: number;
   top: number;
@@ -144,6 +147,8 @@ const scratch = {
   retreat: new Float32Array(RING * 2),
   initialised: false,
   eyes: [] as PlacedEye[],
+  blobs: [] as InkBlob[],
+  scaled: new Float32Array(RING * 2),
   particles: [] as Particle[],
   drops: [] as Particle[],
   frame: null as Frame | null,
@@ -201,9 +206,14 @@ function buildRing(body: BodyState, t: number, out: Float32Array) {
     if (body.shear) x += body.shear * 0.35 * y;
     if (body.droop) {
       const down = y > 0 ? y : 0;
-      y += body.droop * (0.26 * down * down + 0.04 * down);
-      x *= 1 + body.droop * 0.18 * down;
-      if (y < 0) y *= 1 - body.droop * 0.07;
+      y += body.droop * (0.28 * down * down + 0.05 * down);
+      x *= 1 + body.droop * 0.16 * down;
+      if (y < 0) {
+        // The top settles onto the sagging body and narrows, so the silhouette
+        // becomes a pear rather than a stretched ball.
+        y *= 1 - body.droop * 0.12;
+        x *= 1 - body.droop * 0.16;
+      }
     }
     if (body.drip) {
       const angle = Math.atan2(y, x);
@@ -212,10 +222,10 @@ function buildRing(body: BodyState, t: number, out: Float32Array) {
         let delta = angle - tongue;
         while (delta > Math.PI) delta -= TAU;
         while (delta < -Math.PI) delta += TAU;
-        const width = Math.max(0, 1 - (delta / 0.38) ** 2);
+        const width = Math.max(0, 1 - (delta / 0.46) ** 2);
         const window = width * width;
-        const neck = Math.max(0, 1 - (delta / 0.7) ** 2);
-        y += body.drip * (0.16 + 0.06 * Math.sin(t * 0.9 + k)) * window;
+        const neck = Math.max(0, 1 - (delta / 0.8) ** 2);
+        y += body.drip * (0.26 + 0.09 * Math.sin(t * 0.9 + k)) * window;
         // The tongue curls as it falls: the rim crosses over itself, which a
         // radial profile can never do.
         x += body.drip * 0.1 * window * Math.sin(t * 0.45 + k * 1.7);
@@ -289,6 +299,7 @@ export function buildFrame(
       partLengths: [],
       holes: scratch.eyes,
       holeCount: 0,
+      ink: null,
       notch: null,
       notif: null,
       particles: scratch.particles,
@@ -304,6 +315,7 @@ export function buildFrame(
     };
   }
   const frame = scratch.frame;
+  scratch.blobs.length = 0;
   buildRing(body, t, scratch.body);
 
   // Displacement against the previous build: the paint gate in the player.
@@ -370,6 +382,25 @@ export function buildFrame(
         if (y > bottom) bottom = y;
       }
       frame.partLengths[frame.partCount++] = n;
+      if (anim.ink?.shards) {
+        let reach = 0;
+        for (let i = 0; i < n; i++) {
+          const dx = scratch.parts[k]![2 * i]! - cx;
+          const dy = scratch.parts[k]![2 * i + 1]! - cy;
+          reach = Math.max(reach, Math.hypot(dx, dy));
+        }
+        const push = Math.atan2(cy, cx);
+        const unitX = Math.cos(push);
+        const unitY = Math.sin(push);
+        // Two circles per fragment, the outer one smaller: a droplet with a tail,
+        // so the burst reads as thrown ink rather than as floating balls.
+        scratch.blobs.push({ x: cx + unitX * distance, y: cy + unitY * distance, r: reach * 0.62 });
+        scratch.blobs.push({
+          x: cx + unitX * (distance + reach * 0.7),
+          y: cy + unitY * (distance + reach * 0.7),
+          r: reach * 0.3,
+        });
+      }
     }
     // The face is gone while the body is in pieces.
     frame.bodyAlpha = 1;
@@ -413,7 +444,9 @@ export function buildFrame(
       eye.y = pose.y * fit + (drift.y + offset.y) * R;
       eye.alpha = Math.min(1, pose.depth / 0.12);
     }
-    if (anim.steadyFace) keepFaceInside(frame, scratch.body);
+    // An ink-deformed body moves away from the baked eye offsets, so the face
+    // is pushed back inside against the drawn ring.
+    if (anim.steadyFace || anim.ink) keepFaceInside(frame, scratch.body);
     for (let i = 0; i < frame.holeCount; i++) {
       const eye = frame.holes[i]!;
       const reach = Math.max(eye.w, eye.h) / 2;
@@ -456,7 +489,7 @@ export function buildFrame(
       const angle = 1.35 + k * 0.55 + Math.sin(t * 0.7 + k * 2.1) * 0.1;
       const phase = (((t * (0.35 + k * 0.07) + k * 0.41) % 1) + 1) % 1;
       const rim = edgeAt(scratch.body, angle);
-      const fall = (0.04 + phase * 0.22) * R;
+      const fall = (0.02 + phase * 0.12) * R;
       const drop = dropPool(frame.dropCount++);
       drop.x = Math.cos(angle) * (rim + fall);
       drop.y = Math.sin(angle) * (rim + fall);
@@ -494,6 +527,48 @@ export function buildFrame(
   frame.top = top;
   frame.right = right;
   frame.bottom = bottom;
+  frame.ink = null;
+  const source = anim.ink;
+  if (source) {
+    if (source.drops) {
+      for (let i = 0; i < frame.dropCount; i++) {
+        const drop = frame.drops[i]!;
+        if (drop.alpha > 0.35) scratch.blobs.push({ x: drop.x, y: drop.y, r: drop.r * 1.2 });
+      }
+    }
+    if (source.puddle) {
+      const swell = Math.min(1, 0.5 * body.droop + body.drip);
+      const radius = (0.24 + 0.14 * swell) * R;
+      const depth = (0.86 + 0.12 * swell) * R;
+      for (let k = -2; k <= 2; k++) {
+        const spread = k / 2;
+        scratch.blobs.push({
+          x: spread * radius * 1.5,
+          y: depth - Math.abs(spread) * radius * 0.35,
+          r: radius * (1 - Math.abs(spread) * 0.3),
+        });
+      }
+      // Three strands hang out of the body and end in a bulb, so the sag reads
+      // as ink pulling down, not as a wider circle.
+      for (let k = 0; k < 3; k++) {
+        const angle = 1.25 + k * 0.62;
+        const along = 1.1 + 0.04 * Math.sin(t * 0.6 + k);
+        const unitX = Math.cos(angle);
+        const unitY = Math.sin(angle);
+        const pull = swell * 0.15 * R;
+        scratch.blobs.push({ x: unitX * along * R, y: unitY * along * R, r: 0.09 * R });
+        scratch.blobs.push({
+          x: unitX * (along * R + pull) + 0.02 * R * Math.sin(t + k),
+          y: unitY * (along * R + pull),
+          r: (0.12 + 0.04 * swell) * R,
+        });
+      }
+    }
+    // The core the droplets leave from, shrinking as they fly.
+    const core = 1 - 0.3 * Math.sin(Math.PI * progress);
+    for (let i = 0; i < RING * 2; i++) scratch.scaled[i] = scratch.body[i]! * core;
+    frame.ink = inkContours(scratch.scaled, RING, scratch.blobs, { neck: source.neck * R });
+  }
   return frame;
 }
 

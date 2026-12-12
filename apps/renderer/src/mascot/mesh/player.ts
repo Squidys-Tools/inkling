@@ -47,16 +47,23 @@ export class MeshPlayer {
   private faceTime = 0;
   private faceFrom = NO_FACE;
   private stopListening: (() => void) | null = null;
+  private readonly alive: boolean;
 
   constructor(
     env: MotionEnvironment,
     pose: MeshPose,
-    { speed = 1, fps = 30, look }: { speed?: number; fps?: number; look?: Look } = {},
+    {
+      speed = 1,
+      fps = 30,
+      look,
+      alive = false,
+    }: { speed?: number; fps?: number; look?: Look; alive?: boolean } = {},
   ) {
     this.env = env;
     this.pose = pose;
     this.speed = speed;
     this.fps = fps;
+    this.alive = alive;
     if (look) this.look = look;
     this.lookPrev = this.look;
     this.frame = this.sample(0);
@@ -212,7 +219,10 @@ export class MeshPlayer {
       !this.env.reducedMotion() &&
       !this.env.hidden() &&
       shown.length > 0 &&
-      (this.awakeMs > 0 || shown.some((painter) => painter.live) || liveliness(this.clock).lid < 1);
+      (this.alive ||
+        this.awakeMs > 0 ||
+        shown.some((painter) => painter.live) ||
+        liveliness(this.clock).lid < 1);
     if (wanted === this.running) return;
     this.running = wanted;
     if (wanted) {

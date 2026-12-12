@@ -7,8 +7,7 @@ import { browserMotion } from "./motion.ts";
 import { MascotPlayer } from "./player.ts";
 import { useMascotCanvas } from "./useMascotCanvas.ts";
 import { MeshPortrait } from "./mesh/MascotMesh.tsx";
-
-const MESH = import.meta.env.VITE_INKLING_MASCOT === "mesh";
+import { MESH_ENABLED } from "./mesh/enabled.ts";
 
 /** How much the eyes still wander while they hold a look, so they stay alive. */
 const HELD_LOOK_WANDER = 0.35;
@@ -30,7 +29,7 @@ export function MascotPortrait(props: {
   look: { yaw: number; pitch: number };
   speed?: number;
 }) {
-  return MESH ? <MeshPortrait {...props} /> : <CanvasPortrait {...props} />;
+  return MESH_ENABLED ? <MeshPortrait {...props} /> : <CanvasPortrait {...props} />;
 }
 
 function CanvasPortrait({

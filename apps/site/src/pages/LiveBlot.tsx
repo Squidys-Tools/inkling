@@ -6,9 +6,7 @@ import { browserMotion } from "../../../renderer/src/mascot/motion.ts";
 import { MascotPlayer, type MascotPose } from "../../../renderer/src/mascot/player.ts";
 import { useMascotCanvas } from "../../../renderer/src/mascot/useMascotCanvas.ts";
 import { LiveBlotMesh } from "./LiveBlotMesh.tsx";
-
-/** Prototype seam: `VITE_INKLING_MASCOT=mesh` builds the site on the mesh renderer. */
-const MESH = import.meta.env.VITE_INKLING_MASCOT === "mesh";
+import { MESH_ENABLED } from "../../../renderer/src/mascot/mesh/enabled.ts";
 
 const meshAnim: Record<string, string> = {
   "inkling-drift": "drift",
@@ -44,7 +42,7 @@ export function LiveBlot(props: {
   shadow?: boolean;
   style?: stylex.StyleXStyles;
 }) {
-  return MESH ? (
+  return MESH_ENABLED ? (
     <LiveBlotMesh
       {...props}
       pose={{ anim: meshAnim[props.pose.state] ?? "drift", face: props.pose.expression }}

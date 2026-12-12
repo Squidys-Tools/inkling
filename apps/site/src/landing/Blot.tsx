@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
-import { BODY, EYES } from "./blot-paths.ts";
+import paths from "./blot-paths.json";
 
 export type Mood = "idle" | "wink" | "wide" | "sleepy";
 
@@ -81,13 +81,13 @@ export function Blot({
   return (
     <svg
       ref={root}
-      viewBox="-112 -118 224 224"
+      viewBox={paths.viewBox}
       aria-hidden="true"
       {...stylex.props(styles.blot, styles.size(size), style)}
     >
-      <path d={BODY} {...stylex.props(bodies[tone])} />
+      <path d={paths.body} {...stylex.props(bodies[tone])} />
       <g ref={eyes}>
-        {EYES.map((eye, index) => (
+        {paths.eyes.map((eye, index) => (
           <g key={eye.transform} {...stylex.props(styles.eye, styles.shape(shape(index)))}>
             <path d={eye.d} transform={eye.transform} {...stylex.props(eyesOf[tone])} />
           </g>

@@ -45,6 +45,41 @@ function addClosed(ctx: CanvasRenderingContext2D, points: Float32Array, count: n
   ctx.closePath();
 }
 
+/** A traced ink loop: quadratic curves through edge midpoints, so the grid does not show. */
+function addSmoothClosed(ctx: CanvasRenderingContext2D, points: Float32Array) {
+  const n = points.length / 2;
+  if (n < 3) return;
+  const midX = (i: number) => {
+    const j = (i + 1) % n;
+    return (points[2 * i]! + points[2 * j]!) / 2;
+  };
+  const midY = (i: number) => {
+    const j = (i + 1) % n;
+    return (points[2 * i + 1]! + points[2 * j + 1]!) / 2;
+  };
+  ctx.moveTo(midX(n - 1), midY(n - 1));
+  for (let i = 0; i < n; i++)
+    ctx.quadraticCurveTo(points[2 * i]!, points[2 * i + 1]!, midX(i), midY(i));
+  ctx.closePath();
+}
+
+/** Appends the eye capsules and the dot's notch as holes of the path being built. */
+function addHoles(ctx: CanvasRenderingContext2D, frame: Frame) {
+  for (let i = 0; i < frame.holeCount; i++) {
+    const eye = frame.holes[i]!;
+    ctx.save();
+    ctx.transform(eye.ax, eye.ay * eye.k, eye.cx, eye.cy * eye.k, eye.x, eye.y);
+    const r = Math.min(eye.w, eye.h) / 2;
+    ctx.roundRect(-eye.w / 2, -eye.h / 2, eye.w, eye.h, r);
+    ctx.restore();
+  }
+  if (frame.notch) {
+    const notch = frame.notch;
+    ctx.moveTo(notch.x + notch.r, notch.y);
+    ctx.arc(notch.x, notch.y, notch.r, 0, Math.PI * 2);
+  }
+}
+
 /** The same outline as an SVG path string, for the README exporter and tests. */
 export function outlinePath(points: Float32Array, count: number): string {
   if (count < 3) return "";
@@ -118,47 +153,46 @@ export function drawMesh(
     ctx.globalAlpha = 1;
   }
 
-  for (let p = 0; p < frame.partCount; p++) {
-    const part = frame.parts[p]!;
+  if (frame.ink) {
+    // The merged field already includes the drops and the shards.
     ctx.beginPath();
-    addClosed(ctx, part, frame.partLengths[p]!);
-    if (p === 0) {
-      for (let i = 0; i < frame.holeCount; i++) {
-        const eye = frame.holes[i]!;
-        ctx.save();
-        ctx.transform(eye.ax, eye.ay * eye.k, eye.cx, eye.cy * eye.k, eye.x, eye.y);
-        const r = Math.min(eye.w, eye.h) / 2;
-        ctx.roundRect(-eye.w / 2, -eye.h / 2, eye.w, eye.h, r);
-        ctx.restore();
-      }
-      if (frame.notch) {
-        const notch = frame.notch;
-        ctx.moveTo(notch.x + notch.r, notch.y);
-        ctx.arc(notch.x, notch.y, notch.r, 0, Math.PI * 2);
-      }
-    }
-    if (paint.paper && p === 0) {
-      // Nonzero fills the whole body, eye subpaths included, so the holes the
-      // ink pass cuts fall through to paper rather than to the page.
+    for (const loop of frame.ink) addSmoothClosed(ctx, loop);
+    addHoles(ctx, frame);
+    if (paint.paper) {
       ctx.fillStyle = paint.paper;
       ctx.fill();
     }
-    // The intact body needs even-odd for its eye holes; a fragment sector is a
-    // simple loop whose inner return path even-odd would cancel out.
-    const intact = frame.partCount === 1;
     ctx.fillStyle = paint.ink;
-    ctx.fill(p === 0 && intact ? "evenodd" : "nonzero");
-  }
+    ctx.fill("evenodd");
+  } else {
+    for (let p = 0; p < frame.partCount; p++) {
+      const part = frame.parts[p]!;
+      ctx.beginPath();
+      addClosed(ctx, part, frame.partLengths[p]!);
+      if (p === 0) addHoles(ctx, frame);
+      if (paint.paper && p === 0) {
+        // Nonzero fills the whole body, eye subpaths included, so the holes the
+        // ink pass cuts fall through to paper rather than to the page.
+        ctx.fillStyle = paint.paper;
+        ctx.fill();
+      }
+      // The intact body needs even-odd for its eye holes; a fragment sector is a
+      // simple loop whose inner return path even-odd would cancel out.
+      const intact = frame.partCount === 1;
+      ctx.fillStyle = paint.ink;
+      ctx.fill(p === 0 && intact ? "evenodd" : "nonzero");
+    }
 
-  for (let i = 0; i < frame.dropCount; i++) {
-    const drop = frame.drops[i]!;
-    ctx.globalAlpha = drop.alpha;
-    ctx.fillStyle = paint.ink;
-    ctx.beginPath();
-    ctx.arc(drop.x, drop.y, drop.r, 0, Math.PI * 2);
-    ctx.fill();
+    for (let i = 0; i < frame.dropCount; i++) {
+      const drop = frame.drops[i]!;
+      ctx.globalAlpha = drop.alpha;
+      ctx.fillStyle = paint.ink;
+      ctx.beginPath();
+      ctx.arc(drop.x, drop.y, drop.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
   }
-  ctx.globalAlpha = 1;
 
   if (frame.notif) {
     ctx.fillStyle = paint.notification;
@@ -191,4 +225,12 @@ export function drawMeshEyes(
     ctx.fill();
     ctx.restore();
   }
+}
+
+/** One eye as a centred capsule path, for the exporters. */
+export function capsulePath(w: number, h: number): string {
+  const hw = w / 2;
+  const hh = h / 2;
+  const r = Math.min(hw, hh);
+  return `M${-hw} ${-hh + r}A${r} ${r} 0 0 1 ${-hw + r} ${-hh}L${hw - r} ${-hh}A${r} ${r} 0 0 1 ${hw} ${-hh + r}L${hw} ${hh - r}A${r} ${r} 0 0 1 ${hw - r} ${hh}L${-hw + r} ${hh}A${r} ${r} 0 0 1 ${-hw} ${hh - r}Z`;
 }
