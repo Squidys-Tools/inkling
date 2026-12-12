@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>inkling — mascot lab</title>
+    <link rel="stylesheet" href="./lab.css" />
+  </head>
+  <body>
+    <aside class="panel">
+      <h1>mascot lab</h1>
+      <p class="hint">Edit <code>mesh/data.ts</code> and the frame updates without a reload.</p>
+
+      <label
+        >state
+        <select id="state"></select
+      ></label>
+      <label
+        >face
+        <select id="face"></select
+      ></label>
+      <label>size <input id="size" type="range" min="24" max="560" step="4" value="340" /></label>
+
+      <div class="row">
+        <button id="play">pause</button>
+        <label class="inline"><input id="slow" type="checkbox" /> ¼ speed</label>
+        <label class="inline"><input id="onion" type="checkbox" /> onion skin</label>
+        <label class="inline"><input id="reduced" type="checkbox" /> reduced motion</label>
+      </div>
+
+      <label>time <input id="time" type="range" min="0" max="1" step="0.001" value="0" /></label>
+      <output id="readout"></output>
+
+      <h2>tracks</h2>
+      <div id="tracks"></div>
+    </aside>
+    <main>
+      <canvas id="stage"></canvas>
+      <div class="small"><canvas id="small"></canvas><span id="smallLabel">40px</span></div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

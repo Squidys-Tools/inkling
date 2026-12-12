@@ -5,6 +5,18 @@ import { drawFigure } from "../../../renderer/src/mascot/draw.ts";
 import { browserMotion } from "../../../renderer/src/mascot/motion.ts";
 import { MascotPlayer, type MascotPose } from "../../../renderer/src/mascot/player.ts";
 import { useMascotCanvas } from "../../../renderer/src/mascot/useMascotCanvas.ts";
+import { LiveBlotMesh } from "./LiveBlotMesh.tsx";
+
+/** Prototype seam: `VITE_INKLING_MASCOT=mesh` builds the site on the mesh renderer. */
+const MESH = import.meta.env.VITE_INKLING_MASCOT === "mesh";
+
+const meshAnim: Record<string, string> = {
+  "inkling-drift": "drift",
+  "inkling-drift-faced": "welcome",
+  notify: "notify",
+  idle: "idle",
+  wink: "wink",
+};
 
 export const pose = {
   calm: { state: "inkling-drift", expression: "neutre" },
@@ -24,7 +36,25 @@ const subscribe = (listener: () => void) => {
   return () => media.removeEventListener("change", listener);
 };
 
-export function LiveBlot({
+export function LiveBlot(props: {
+  pose: MascotPose;
+  size: number;
+  phoneSize?: number;
+  follow?: boolean;
+  shadow?: boolean;
+  style?: stylex.StyleXStyles;
+}) {
+  return MESH ? (
+    <LiveBlotMesh
+      {...props}
+      pose={{ anim: meshAnim[props.pose.state] ?? "drift", face: props.pose.expression }}
+    />
+  ) : (
+    <CanvasBlot {...props} />
+  );
+}
+
+function CanvasBlot({
   pose: { state, expression },
   size,
   phoneSize,
