@@ -1,5 +1,6 @@
 {
   "extends": "../tsconfig.base.json",
   "compilerOptions": { "types": ["bun"] },
-  "include": [".", "../.claude/skills", "../packages/jobs/src/modules.d.ts"]
+  "include": [".", "../.claude/skills", "../packages/jobs/src/modules.d.ts"],
+  "exclude": ["mascot-bake/preview"]
 }

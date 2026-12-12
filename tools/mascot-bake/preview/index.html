@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>inkling mascot lab</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --paper: #faf9f6;
+        --ink: #1a1a1a;
+        --line: #ddd8cf;
+        --blue: #3b93f0;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font:
+          13px/1.45 ui-sans-serif,
+          system-ui,
+          sans-serif;
+        color: var(--ink);
+        background: #f2efe9;
+      }
+      header {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        padding: 10px 16px;
+        border-bottom: 1px solid var(--line);
+        background: #fff;
+      }
+      header h1 {
+        font-size: 13px;
+        margin: 0;
+        letter-spacing: 0.02em;
+        font-weight: 600;
+      }
+      main {
+        display: grid;
+        grid-template-columns: 300px 1fr;
+        gap: 16px;
+        padding: 16px;
+      }
+      .stage {
+        background: var(--paper);
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        display: grid;
+        place-items: center;
+        min-height: 380px;
+        padding: 20px;
+        gap: 24px;
+      }
+      .stage.row {
+        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      }
+      .panel {
+        background: #fff;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        padding: 12px;
+      }
+      .films {
+        display: grid;
+        gap: 4px;
+      }
+      .films button {
+        text-align: left;
+        border: 1px solid transparent;
+        background: #f7f5f1;
+        padding: 6px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+        font: inherit;
+      }
+      .films button[aria-pressed="true"] {
+        background: #e8f0fd;
+        border-color: #b9d3f8;
+      }
+      .tracks {
+        margin-top: 10px;
+        display: grid;
+        gap: 6px;
+      }
+      .track {
+        display: grid;
+        grid-template-columns: 78px 1fr;
+        align-items: center;
+        gap: 8px;
+      }
+      .track .name {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        color: #6b655c;
+      }
+      .lane {
+        position: relative;
+        height: 18px;
+        background: #f4f1eb;
+        border-radius: 5px;
+        overflow: hidden;
+        cursor: crosshair;
+      }
+      .lane .key {
+        position: absolute;
+        top: 3px;
+        width: 8px;
+        height: 8px;
+        background: var(--ink);
+        transform: rotate(45deg);
+        border-radius: 1px;
+      }
+      .lane .key.sel {
+        background: var(--blue);
+      }
+      .lane .playhead {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        background: var(--blue);
+      }
+      .controls {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+      .controls button,
+      .controls label {
+        font: inherit;
+      }
+      .scrub {
+        width: 100%;
+      }
+      .caption {
+        font-size: 11px;
+        color: #7a7368;
+        margin-top: 6px;
+      }
+      .badge {
+        font-size: 10px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: #eef1f5;
+        border: 1px solid #dde3ea;
+      }
+      .stack {
+        display: grid;
+        gap: 12px;
+        align-content: start;
+      }
+      canvas {
+        display: block;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>inkling mascot lab</h1>
+      <span class="badge">timeline → baked sprite / video</span>
+      <span class="caption" id="hint">Space = play/pause · ←/→ = step</span>
+    </header>
+    <main>
+      <div class="stack">
+        <div class="panel">
+          <div class="films" id="films"></div>
+        </div>
+        <div class="panel">
+          <div id="tracks" class="tracks"></div>
+          <div class="controls">
+            <input id="scrub" class="scrub" type="range" min="0" max="4" step="0.01" value="0" />
+          </div>
+          <div class="controls">
+            <button id="play">Pause</button>
+            <label><input id="slow" type="checkbox" /> 0.25×</label>
+            <label><input id="onion" type="checkbox" /> onion skin</label>
+            <label><input id="ghost" type="checkbox" checked /> baked</label>
+          </div>
+          <div class="caption" id="meta"></div>
+        </div>
+      </div>
+      <div class="stage" id="stage">
+        <div id="liveWrap"></div>
+        <div id="bakedWrap"></div>
+      </div>
+    </main>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

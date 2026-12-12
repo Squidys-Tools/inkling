@@ -1,4 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
+import { BakedMascot } from "../../../renderer/src/mascot/film/BakedMascot.tsx";
+import { BAKED_MASCOT } from "../../../renderer/src/mascot/film/seam.ts";
 import { mascotColor } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { drawFigure } from "../../../renderer/src/mascot/draw.ts";
@@ -24,7 +26,7 @@ const subscribe = (listener: () => void) => {
   return () => media.removeEventListener("change", listener);
 };
 
-export function LiveBlot({
+function CanvasBlot({
   pose: { state, expression },
   size,
   phoneSize,
@@ -73,6 +75,44 @@ export function LiveBlot({
   return (
     <span ref={box} {...stylex.props(styles.box, styles.size(size, phoneSize ?? size), style)}>
       <canvas ref={ref} aria-hidden="true" {...stylex.props(styles.canvas)} />
+    </span>
+  );
+}
+
+/** Pose to baked film. Site mood buttons and the hero share one film per mood. */
+const FILM_FOR_POSE: Record<string, string> = {
+  "inkling-drift|neutre": "hero",
+  "notify|neutre": "busy",
+  "inkling-drift|attentif": "attentive",
+  "inkling-drift|curieux": "curious",
+  "idle|triste": "sad-hd",
+  "wink|neutre": "wink",
+};
+
+export function LiveBlot(props: {
+  pose: MascotPose;
+  size: number;
+  phoneSize?: number;
+  follow?: boolean;
+  style?: stylex.StyleXStyles;
+}) {
+  if (!BAKED_MASCOT) return <CanvasBlot {...props} />;
+  const side = props.phoneSize ?? props.size;
+  const film = FILM_FOR_POSE[`${props.pose.state}|${props.pose.expression}`] ?? "hero";
+  return (
+    <span
+      {...stylex.props(
+        styles.box,
+        styles.size(props.size, props.phoneSize ?? props.size),
+        props.style,
+      )}
+    >
+      <BakedMascot
+        film={film}
+        size={side}
+        follow={props.follow}
+        style={{ width: "100%", height: "100%" }}
+      />
     </span>
   );
 }

@@ -4,7 +4,7 @@
     ".": {
       "entry": ["tools/**/*.ts", "benchmarks/fetch-macrumors.ts", "benchmarks/harness/index.ts"],
       "ignoreDependencies": ["@img/sharp-wasm32"],
-      "ignoreBinaries": ["dpkg-deb"],
+      "ignoreBinaries": ["dpkg-deb", "ffmpeg"],
       "ignore": [".claude/**", ".agents/**"]
     },
     "apps/desktop": {

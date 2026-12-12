@@ -35,7 +35,10 @@
     "knip": "knip --no-progress",
     "check": "bun tools/repo/check-bun-version.ts && bun run typecheck && bun tools/repo/command-refs.ts && bun run lint && bun run test && bun run knip && bun run build:app && bun run build:web && bun run build:site && bun run build:extension",
     "check:changed": "bun tools/repo/check-changed.ts",
-    "bench": "bun tools/bench/index.ts"
+    "bench": "bun tools/bench/index.ts",
+    "mascot:bake": "bun tools/mascot-bake/bake.ts",
+    "mascot:preview": "vite --config tools/mascot-bake/preview/vite.config.ts",
+    "mascot:renders": "bun tools/mascot-bake/renders.ts"
   },
   "dependencies": {
     "@effect/sql-sqlite-node": "4.1.6",
