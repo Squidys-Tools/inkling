@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>inkling mascot — ink field preview</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font:
+          13px/1.4 ui-sans-serif,
+          system-ui,
+          sans-serif;
+        --ink: #1a1a1a;
+      }
+      body {
+        margin: 0;
+        display: flex;
+        min-height: 100vh;
+        background: #faf9f6;
+        color: #1a1a1a;
+      }
+      aside {
+        width: 260px;
+        flex: 0 0 260px;
+        padding: 20px;
+        border-right: 1px solid #e6e2da;
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+      }
+      h1 {
+        font-size: 13px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: #8a857c;
+        margin: 0;
+      }
+      #fields {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+      .chip {
+        border: 1px solid #ddd8cf;
+        background: #fff;
+        border-radius: 999px;
+        padding: 3px 9px;
+        font: inherit;
+        cursor: pointer;
+      }
+      .chip.active {
+        background: var(--ink);
+        color: #faf9f6;
+        border-color: var(--ink);
+      }
+      label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      select,
+      input[type="range"] {
+        font: inherit;
+      }
+      #stage {
+        position: relative;
+        margin: auto;
+        background: #f3f1ec;
+        border-radius: 14px;
+        padding: 32px;
+      }
+      #ghosts {
+        position: absolute;
+        inset: 32px;
+        pointer-events: none;
+      }
+      #ghosts canvas,
+      #stage > canvas {
+        position: absolute;
+        top: 32px;
+        left: 32px;
+        border-radius: 8px;
+      }
+      #stage > canvas {
+        position: relative;
+        top: 0;
+        left: 0;
+      }
+      #reader {
+        position: absolute;
+        right: 24px;
+        bottom: 16px;
+        font-variant-numeric: tabular-nums;
+        color: #8a857c;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+      }
+      .note {
+        color: #8a857c;
+        font-size: 12px;
+      }
+      code {
+        background: #f0ece4;
+        padding: 1px 4px;
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <aside>
+      <h1>ink field</h1>
+      <div id="fields"></div>
+      <label
+        >Face
+        <select id="face"></select
+      ></label>
+      <label
+        >Size
+        <select id="size">
+          <option>40</option>
+          <option>92</option>
+          <option>158</option>
+          <option selected>240</option>
+          <option>344</option>
+          <option>620</option>
+        </select></label
+      >
+      <label
+        >Speed
+        <select id="speed">
+          <option value="1">1x</option>
+          <option value="0.25">0.25x (slow)</option>
+          <option value="0.08">0.08x (inspector)</option>
+        </select></label
+      >
+      <label>Onion skin <input id="onion" type="checkbox" /></label>
+      <label>Pointer look <input id="look" type="checkbox" /></label>
+      <div class="row"><button id="play" class="chip">Pause</button></div>
+      <label>Time <input id="scrub" type="range" min="0" max="24" step="0.01" value="0" /></label>
+      <p class="note">
+        Edit <code>apps/renderer/src/mascot/field/animations.ts</code> and the state list and the
+        stage hot-reload; no Electron restart, no rebuild.
+      </p>
+      <span id="clock" class="note"></span>
+    </aside>
+    <div id="stage">
+      <canvas></canvas>
+      <div id="ghosts"></div>
+    </div>
+    <script type="module" src="/main.ts"></script>
+  </body>
+</html>
