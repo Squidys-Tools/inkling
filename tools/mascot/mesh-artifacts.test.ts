@@ -8,7 +8,8 @@ const root = resolve(import.meta.dir, "../..");
 describe("the committed mascot artifacts", () => {
   for (const [path, expected] of artifacts()) {
     test(`${path} matches a fresh pass over the mesh geometry`, () => {
-      const committed = readFileSync(resolve(root, path), "utf8");
+      // A Windows checkout may hand back CRLF; the generator always writes LF.
+      const committed = readFileSync(resolve(root, path), "utf8").replaceAll("\r\n", "\n");
       expect(
         committed === expected,
         `${path} drifted from the generator: run \`bun tools/mascot/mesh-artifacts.ts\``,

@@ -11,3 +11,6 @@ export const MESH_ENABLED = import.meta.env.VITE_INKLING_MASCOT === "mesh";
  * is in the synthesis report; the decision is a product one.
  */
 export const ALWAYS_ALIVE = import.meta.env.VITE_INKLING_MASCOT_ALIVE === "1";
+
+/** Experiment, off by default: draw the sidebar figure in a worker on a transferred canvas. */
+export const MESH_WORKER = import.meta.env.VITE_INKLING_MASCOT_WORKER === "1";

@@ -21,7 +21,22 @@ const MAX_STEP = 0.064;
 const easeOutQuint = (t: number) => 1 - (1 - t) ** 5;
 const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-type Painter = { paint: (frame: Frame) => void; visible: boolean; live: boolean };
+type Gate = "body" | "eyes";
+
+type Painter = {
+  paint: (frame: Frame) => void;
+  visible: boolean;
+  live: boolean;
+  /** Paints per second this canvas needs; a small figure drawing only its eyes needs fewer. */
+  fps: number;
+  /** Which movement the paint gate watches. */
+  gate: Gate;
+  /** Below this much movement (viewBox units) the paint is skipped. */
+  minMove: number;
+  lastPaint: number;
+  /** The eye poses at the last paint, so a slow canvas measures what it has not drawn. */
+  mark: Float32Array;
+};
 
 const NO_FACE: Face = concreteFace(FACES.neutre);
 
@@ -38,7 +53,6 @@ export class MeshPlayer {
   private painters = new Set<Painter>();
   private handle = 0;
   private running = false;
-  private lastPaint = 0;
   private last = 0;
   private awakeMs = 0;
   private look: Look = NO_LOOK;
@@ -139,8 +153,25 @@ export class MeshPlayer {
     return this.pose.anim;
   }
 
-  attach(paint: (frame: Frame) => void, { live = false }: { live?: boolean } = {}) {
-    const painter: Painter = { paint, visible: false, live };
+  attach(
+    paint: (frame: Frame) => void,
+    {
+      live = false,
+      fps = this.fps,
+      gate = "body" as Gate,
+      minMove = 0.4,
+    }: { live?: boolean; fps?: number; gate?: Gate; minMove?: number } = {},
+  ) {
+    const painter: Painter = {
+      paint,
+      visible: false,
+      live,
+      fps,
+      gate,
+      minMove,
+      lastPaint: 0,
+      mark: new Float32Array(10).fill(Number.NaN),
+    };
     this.painters.add(painter);
     this.stopListening ??= this.env.subscribe(() => this.refresh());
     return {
@@ -239,15 +270,18 @@ export class MeshPlayer {
     this.last = ms;
     const step = Math.min(elapsed / 1000, MAX_STEP);
     this.clock += step * this.speed;
-    if (ms - this.lastPaint >= 1000 / this.fps - 4) {
-      const frame = this.sample(this.clock);
-      // Below a fifth of a viewBox unit the eye cannot see the move; skip the
-      // paint and let the compositor hold its last frame.
-      if (frame.moved > 0.4 || !this.frame) {
-        this.frame = frame;
-        this.lastPaint = ms;
-        this.paintVisible();
-      }
+    const frame = this.sample(this.clock);
+    if (this.painters.size > 0) this.frame = frame;
+    for (const painter of this.painters) {
+      if (!painter.visible) continue;
+      if (ms - painter.lastPaint < 1000 / painter.fps - 4) continue;
+      const moved = painter.gate === "eyes" ? unmarkedEyes(frame, painter.mark) : frame.moved;
+      // Below a fraction of a viewBox unit the eye cannot see the move; skip
+      // the paint and let the compositor hold its last frame.
+      if (moved <= painter.minMove && painter.lastPaint !== 0) continue;
+      painter.lastPaint = ms;
+      markEyes(frame, painter.mark);
+      painter.paint(frame);
     }
     this.awakeMs = Math.max(0, this.awakeMs - elapsed);
     if (this.awakeMs === 0) this.sync();
@@ -255,6 +289,36 @@ export class MeshPlayer {
 
   private paintVisible() {
     for (const painter of this.painters) if (painter.visible) painter.paint(this.frame);
+  }
+}
+
+/** How far the eyes have moved since this canvas last drew them, in viewBox units. */
+function unmarkedEyes(frame: Frame, mark: Float32Array) {
+  let moved = 0;
+  for (let i = 0; i < frame.holeCount; i++) {
+    const eye = frame.holes[i]!;
+    const at = i * 5;
+    if (Number.isNaN(mark[at]!)) return Number.POSITIVE_INFINITY;
+    moved +=
+      Math.abs(eye.x - mark[at]!) +
+      Math.abs(eye.y - mark[at + 1]!) +
+      Math.abs(eye.w - mark[at + 2]!) +
+      Math.abs(eye.h - mark[at + 3]!) +
+      Math.abs(eye.k - mark[at + 4]!) * 40;
+  }
+  return moved;
+}
+
+function markEyes(frame: Frame, mark: Float32Array) {
+  mark.fill(Number.NaN);
+  for (let i = 0; i < frame.holeCount; i++) {
+    const eye = frame.holes[i]!;
+    const at = i * 5;
+    mark[at] = eye.x;
+    mark[at + 1] = eye.y;
+    mark[at + 2] = eye.w;
+    mark[at + 3] = eye.h;
+    mark[at + 4] = eye.k;
   }
 }
 

@@ -7,6 +7,9 @@
 import type { Frame } from "./geometry";
 import { HALF } from "./geometry";
 
+/** The 2D context a canvas or an OffscreenCanvas gives; the painter uses no window-only call. */
+type Canvas2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 export interface Ink {
   ink: string;
   /** Filled behind the ink so the eye holes show paper; null leaves them clear. */
@@ -17,7 +20,7 @@ export interface Ink {
 type Bounds = { left: number; top: number; right: number; bottom: number };
 
 /** Catmull-Rom through ring points, as cubic Béziers. Tension matches the shipped outline. */
-function addClosed(ctx: CanvasRenderingContext2D, points: Float32Array, count: number) {
+function addClosed(ctx: Canvas2D, points: Float32Array, count: number) {
   if (count < 3) return;
   const p = (i: number) => {
     const k = ((i % count) + count) % count;
@@ -46,7 +49,7 @@ function addClosed(ctx: CanvasRenderingContext2D, points: Float32Array, count: n
 }
 
 /** A traced ink loop: quadratic curves through edge midpoints, so the grid does not show. */
-function addSmoothClosed(ctx: CanvasRenderingContext2D, points: Float32Array) {
+function addSmoothClosed(ctx: Canvas2D, points: Float32Array) {
   const n = points.length / 2;
   if (n < 3) return;
   const midX = (i: number) => {
@@ -64,7 +67,7 @@ function addSmoothClosed(ctx: CanvasRenderingContext2D, points: Float32Array) {
 }
 
 /** Appends the eye capsules and the dot's notch as holes of the path being built. */
-function addHoles(ctx: CanvasRenderingContext2D, frame: Frame) {
+function addHoles(ctx: Canvas2D, frame: Frame) {
   for (let i = 0; i < frame.holeCount; i++) {
     const eye = frame.holes[i]!;
     ctx.save();
@@ -115,12 +118,7 @@ function deviceBounds(frame: Frame, scale: number, width: number, height: number
 }
 
 /** Paints `frame`; returns the device rectangle it touched. */
-export function drawMesh(
-  ctx: CanvasRenderingContext2D,
-  frame: Frame,
-  paint: Ink,
-  previous: Bounds | null,
-): Bounds {
+export function drawMesh(ctx: Canvas2D, frame: Frame, paint: Ink, previous: Bounds | null): Bounds {
   const { width, height } = ctx.canvas;
   const scale = viewScale(width);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -206,7 +204,7 @@ export function drawMesh(
 
 /** Draws only the eyes, for the search field's crop. */
 export function drawMeshEyes(
-  ctx: CanvasRenderingContext2D,
+  ctx: Canvas2D,
   frame: Frame,
   ink: string,
   view: { x: number; y: number; width: number; height: number },
