@@ -6,6 +6,8 @@ import { type MascotMood, poseFor } from "./mood.ts";
 import { browserMotion, type MotionEnvironment, useReducedMotion } from "./motion.ts";
 import { MascotPlayer } from "./player.ts";
 import { useMascotCanvas } from "./useMascotCanvas.ts";
+import { FieldEyes, FieldMascot, FieldStill } from "./field/FieldMascot.tsx";
+import { fieldMascotUsable } from "./field/seam.ts";
 
 // One engine for the sidebar figure and the search field's eyes, so the two
 // show the same moment and the mascot keeps its clock as it moves between them.
@@ -17,7 +19,14 @@ const paint = { ink: mascotColor.body, paper: null, notification: mascotColor.no
  * elsewhere. Pass `visible={false}` while the sidebar is closed: a frame sliding
  * over it still counts as on screen to an IntersectionObserver.
  */
-export function Mascot({
+export function Mascot(props: { mood: MascotMood; size?: number; visible?: boolean }) {
+  // SEAM: the prototype's ink field behind a flag; the legacy canvas engine is
+  // the default path and stays byte-for-byte what shipped.
+  if (fieldMascotUsable()) return <FieldMascot {...props} />;
+  return <CanvasMascot {...props} />;
+}
+
+function CanvasMascot({
   mood,
   size = 44,
   visible = true,
@@ -52,6 +61,11 @@ const stillMotion: MotionEnvironment = { ...browserMotion, reducedMotion: () => 
 
 /** The mascot at rest, as a picture: its own engine, painted once, never moving. */
 export function MascotStill({ size }: { size: number }) {
+  if (fieldMascotUsable()) return <FieldStill size={size} />;
+  return <CanvasMascotStill size={size} />;
+}
+
+function CanvasMascotStill({ size }: { size: number }) {
   const [player] = useState(
     () => new MascotPlayer(stillMotion, { state: "inkling-drift", expression: "neutre" }),
   );
@@ -69,6 +83,11 @@ export function MascotStill({ size }: { size: number }) {
 
 /** The live mascot's eyes, for the search field while it has focus. `bobbing` while the user types. */
 export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobbing?: boolean }) {
+  if (fieldMascotUsable()) return <FieldEyes size={size} bobbing={bobbing} />;
+  return <CanvasMascotEyes size={size} bobbing={bobbing} />;
+}
+
+function CanvasMascotEyes({ size = 22, bobbing = false }: { size?: number; bobbing?: boolean }) {
   const height = (size * EYES_VIEW.height) / EYES_VIEW.width;
   // The eyes show only while search has focus: the user is interacting, so
   // they keep moving for as long as they are on screen.

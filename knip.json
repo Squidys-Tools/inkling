@@ -2,7 +2,12 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["tools/**/*.ts", "benchmarks/fetch-macrumors.ts", "benchmarks/harness/index.ts"],
+      "entry": [
+        "tools/**/*.ts",
+        "tools/mascot-preview/*.cjs",
+        "benchmarks/fetch-macrumors.ts",
+        "benchmarks/harness/index.ts"
+      ],
       "ignoreDependencies": ["@img/sharp-wasm32"],
       "ignoreBinaries": ["dpkg-deb"],
       "ignore": [".claude/**", ".agents/**"]
