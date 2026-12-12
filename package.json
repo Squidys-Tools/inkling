@@ -119,7 +119,7 @@
     "@types/semver": "7.8.0",
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.3.1",
-    "electron": "45.6.1",
+    "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "jose": "6.2.19",
     "jsdom": "31.0.1",
