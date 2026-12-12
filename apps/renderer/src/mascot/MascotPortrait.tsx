@@ -6,6 +6,8 @@ import { drawFigure } from "./draw.ts";
 import { browserMotion } from "./motion.ts";
 import { MascotPlayer } from "./player.ts";
 import { useMascotCanvas } from "./useMascotCanvas.ts";
+import { MeshPortrait } from "./mesh/MascotMesh.tsx";
+import { MESH_ENABLED } from "./mesh/enabled.ts";
 
 /** How much the eyes still wander while they hold a look, so they stay alive. */
 const HELD_LOOK_WANDER = 0.35;
@@ -21,7 +23,16 @@ const paint = {
  * expression on, and holds its head turned toward `look` (degrees, positive
  * yaw is right, positive pitch is up) through every expression.
  */
-export function MascotPortrait({
+export function MascotPortrait(props: {
+  size: number;
+  expression: BotExpression["id"];
+  look: { yaw: number; pitch: number };
+  speed?: number;
+}) {
+  return MESH_ENABLED ? <MeshPortrait {...props} /> : <CanvasPortrait {...props} />;
+}
+
+function CanvasPortrait({
   size,
   expression,
   look,

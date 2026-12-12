@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath, type Plugin } from "vite";
 import { imagetools } from "vite-imagetools";
 import { findSeedLeaks } from "../../tools/repo/assert-no-demo-seed.ts";
+import { mascotMeshSwap } from "../../tools/repo/mascot-mesh.ts";
 import { thirdPartyLicenses } from "./licenses/plugin.ts";
 import { stylexPlugin } from "./stylexPlugin.ts";
 
@@ -87,9 +88,12 @@ export default defineConfig(({ command, mode }) => ({
   root: fileURLToPath(new URL(".", import.meta.url)),
   // app://local/ serves the build from its own folder, so asset URLs stay relative.
   base: "./",
+
   plugins: [
     stylexPlugin(command),
     react({ compiler: true }),
+    // The prototype mascot's surface, or nothing at all (see tools/repo/mascot-mesh.ts).
+    mascotMeshSwap({ "./mesh/MascotMesh.tsx": "./mesh/absent.tsx" }),
     linkStylexCss(command),
     thirdPartyLicenses(workspace),
     mode === "site" && siteDemo(),
