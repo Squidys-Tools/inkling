@@ -1,7 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c, siteCardColor as card } from "@inkling/ui/tokens.stylex";
-import { Blot } from "./Blot.tsx";
+import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
+import type { MascotPose } from "../../../renderer/src/mascot/player.ts";
+import { LiveBlot } from "../pages/LiveBlot.tsx";
 import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
 import { column, type } from "./type.ts";
@@ -201,6 +203,34 @@ function gather(wall: HTMLElement, ids: string[]) {
   });
 }
 
+// Attentive comes up most, so the other faces read as passing moods.
+const faces: MascotPose["expression"][] = [
+  "attentif",
+  "attentif",
+  "confus",
+  "timide",
+  "blase",
+  "somnolent",
+];
+
+function SearchBlot({ found }: { found: boolean }) {
+  const reduced = useReducedMotion();
+  const [face, setFace] = useState<MascotPose["expression"]>("attentif");
+  useEffect(() => {
+    if (found || reduced) return;
+    const timer = window.setTimeout(
+      () => {
+        const next = faces.filter((other) => other !== face);
+        setFace(next[Math.floor(Math.random() * next.length)] ?? "attentif");
+      },
+      2000 + Math.random() * 2000,
+    );
+    return () => window.clearTimeout(timer);
+  }, [face, found, reduced]);
+  const expression = found ? "surpris" : reduced ? "attentif" : face;
+  return <LiveBlot pose={{ state: "inkling-drift", expression }} size={74} style={s.blot} />;
+}
+
 export function Find({
   lead,
   request,
@@ -297,7 +327,7 @@ export function Find({
       </div>
       <div {...stylex.props(column.wrap)}>
         <div data-find-bar="" {...stylex.props(s.bar)}>
-          <Blot style={s.blot} size={74} mood={hits.length ? "wide" : "idle"} />
+          <SearchBlot found={hits.length > 0} />
           <svg
             {...stylex.props(s.icon)}
             width="20"

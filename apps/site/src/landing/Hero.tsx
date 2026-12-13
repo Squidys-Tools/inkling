@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
-import release from "virtual:latest-release";
 import { Blot } from "./Blot.tsx";
 import { Window, shot } from "./Window.tsx";
 import { useScrollProgress } from "./scrollMotion.ts";
@@ -85,10 +84,6 @@ export function Hero({
       </div>
       <div {...stylex.props(s.copy)}>
         <div {...stylex.props(s.pool)} />
-        <a href="/changelog" {...stylex.props(base.link, base.focus, s.rise, s.news)}>
-          <b>{release?.published ? "New build" : "What’s new"}</b> {release?.published.slice(0, 10)}{" "}
-          <span aria-hidden="true">→</span>
-        </a>
         <h1 id="hero-heading" {...stylex.props(s.rise, s.heading)}>
           <span {...stylex.props(s.line)}>finally, you can</span>{" "}
           <span {...stylex.props(s.line)}>
@@ -123,9 +118,6 @@ export function Hero({
         <div {...stylex.props(s.rise, s.actions)}>
           <HeroActions />
         </div>
-        <small {...stylex.props(s.rise, s.note)}>
-          Free and open source · your library stays on your computer
-        </small>
         <HeadPrints print={print} open={open} />
       </div>
       <div ref={stage} {...stylex.props(s.stage)}>
@@ -264,19 +256,6 @@ const s = stylex.create({
     animationFillMode: "both",
     animationTimingFunction: site.ease,
   },
-  news: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 8,
-    boxSizing: "border-box",
-    height: 32,
-    paddingInline: 14,
-    borderRadius: 99,
-    backgroundColor: c.dusk46,
-    border: `1px solid ${c.cream46}`,
-    backdropFilter: "blur(8px)",
-    fontSize: 13,
-  },
   heading: {
     animationDelay: ".08s",
     margin: "20px 0 0",
@@ -328,19 +307,6 @@ const s = stylex.create({
     justifyContent: "center",
     gap: 22,
     marginTop: 24,
-  },
-  note: {
-    animationDelay: ".34s",
-    marginTop: 14,
-    boxSizing: "border-box",
-    padding: { default: "5px 14px", [media.phone]: "8px 16px" },
-    backgroundColor: c.dusk56,
-    borderRadius: { default: 99, [media.phone]: 16 },
-    maxWidth: { default: null, [media.phone]: 290 },
-    lineHeight: { default: "normal", [media.phone]: 1.45 },
-    fontSize: 13,
-    fontWeight: 550,
-    textWrap: "balance",
   },
   stage: {
     position: "relative",

@@ -106,7 +106,6 @@ export const paintColor = stylex.defineVars({
   cream18: "rgba(251, 246, 236, 0.18)",
   cream20: "rgba(251, 246, 236, 0.2)",
   cream30: "rgba(251, 246, 236, 0.3)",
-  cream46: "rgba(251, 246, 236, 0.46)",
   cream50: "rgba(251, 246, 236, 0.5)",
   cream55: "rgba(251, 246, 236, 0.55)",
   cream62: "rgba(251, 246, 236, 0.62)",
@@ -126,7 +125,6 @@ export const paintColor = stylex.defineVars({
   // The deep indigo that sits behind words on the painted sky.
   dusk40: "rgba(22, 18, 66, 0.4)",
   dusk46: "rgba(22, 18, 66, 0.46)",
-  dusk56: "rgba(22, 18, 66, 0.56)",
   dusk80: "rgba(22, 18, 66, 0.8)",
   dusk82: "rgba(22, 18, 66, 0.82)",
   pool34: "rgba(26, 20, 84, 0.34)",

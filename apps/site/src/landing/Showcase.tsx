@@ -103,7 +103,7 @@ function Plate({ plate, open }: { plate: PlateData; open: () => void }) {
         )}
       >
         <div {...stylex.props(styles.lift)}>
-          <Window>
+          <Window bar={false}>
             <img
               src={`/media/app/${plate.shot}.webp`}
               width={plate.w}

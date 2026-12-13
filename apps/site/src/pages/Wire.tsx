@@ -50,6 +50,7 @@ export function Wire() {
   const reduced = useReducedMotion();
   const act = acts[pick];
   const online = Boolean(act.out);
+  const soaking = auto && seen && !reduced;
   useEffect(() => {
     const section = ref.current;
     if (!section) return;
@@ -80,11 +81,13 @@ export function Wire() {
                 setAuto(false);
                 setPick(i);
               }}
-              {...stylex.props(s.tab, pick === i && s.selected)}
+              {...stylex.props(s.tab, pick === i && (soaking ? s.soaking : s.selected))}
             >
               {choice.label}
-              {auto && seen && !reduced && pick === i && (
-                <span aria-hidden="true" {...stylex.props(s.timer)} />
+              {soaking && pick === i && (
+                <span aria-hidden="true" {...stylex.props(s.soak)}>
+                  {choice.label}
+                </span>
               )}
             </button>
           ))}
@@ -144,9 +147,11 @@ export function Wire() {
   );
 }
 
-const timer = stylex.keyframes({
-  from: { transform: "scaleX(0)" },
-  to: { transform: "scaleX(1)" },
+// The ink's leading edge is lumpy, like the blot's; it squares off as it reaches the end.
+const soak = stylex.keyframes({
+  from: { clipPath: "inset(0 100% 0 0 round 0 22px 28px 0 / 0 18px 26px 0)" },
+  "88%": { clipPath: "inset(0 6% 0 0 round 0 22px 28px 0 / 0 18px 26px 0)" },
+  to: { clipPath: "inset(0 0 0 0 round 0 0 0 0 / 0 0 0 0)" },
 });
 const arrive = stylex.keyframes({
   from: { opacity: 0.2, transform: "scale(.94)" },
@@ -221,15 +226,17 @@ const s = stylex.create({
     borderColor: paintColor.ink,
     color: paintColor.cream,
   },
-  timer: {
+  soaking: { borderColor: paintColor.ink },
+  soak: {
     position: "absolute",
-    left: 0,
-    bottom: 0,
-    width: "100%",
-    height: "3px",
-    backgroundColor: paintColor.peach,
-    transformOrigin: "0 50%",
-    animation: `${timer} 4.4s linear both`,
+    inset: 0,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    whiteSpace: "nowrap",
+    backgroundColor: paintColor.ink,
+    color: paintColor.cream,
+    animation: `${soak} 4.4s linear both`,
   },
   stage: {
     display: "grid",
