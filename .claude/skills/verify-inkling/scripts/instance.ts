@@ -339,14 +339,16 @@ const launchInstaller = async (flags: string[]) => {
   }
 };
 
-// Reads the stub's INKLING_SETUP_DEV samples: the bar at each tenth of the install's real
-// duration (an even pace climbs about 10 points a row) and where it ended.
+// Reads the stub's INKLING_SETUP_DEV samples for the latest install attempt: the bar at
+// each tenth of its real duration (an even pace climbs about 10 points a row) and where it ended.
 const progressReport = () => {
   const run = currentRun();
   const path = join(dirname(run.library), "progress.log");
   if (!existsSync(path)) fail(`no ${path}; click Install first`);
   const lines = readFileSync(path, "utf8").trim().split(/\r?\n/u);
-  const samples = lines
+  const attemptStart = lines.findLastIndex((l) => l.startsWith("start"));
+  const attempt = lines.slice(Math.max(0, attemptStart));
+  const samples = attempt
     .filter((l) => l.startsWith("sample") || l.startsWith("end"))
     .map((l) => ({
       ms: Number(/ms=(\d+)/u.exec(l)?.[1]),
@@ -354,7 +356,7 @@ const progressReport = () => {
     }));
   const last = samples.at(-1);
   if (!last) fail("progress.log has no samples yet");
-  const ended = lines.some((l) => l.startsWith("end"));
+  const ended = attempt.some((l) => l.startsWith("end"));
   console.log(
     `${ended ? "finished" : "still running"} after ${(last.ms / 1000).toFixed(1)}s, bar at ${(last.bar * 100).toFixed(0)}%`,
   );
@@ -364,7 +366,7 @@ const progressReport = () => {
       `  ${String(tenth * 10).padStart(3)}% of the time: bar ${(at.bar * 100).toFixed(0)}%`,
     );
   }
-  console.log(`opened: ${lines.includes("open") ? "yes (app not started: dev mode)" : "no"}`);
+  console.log(`opened: ${attempt.includes("open") ? "yes (app not started: dev mode)" : "no"}`);
 };
 
 const launch = async (flags: string[]) => {
