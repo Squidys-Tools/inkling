@@ -29,6 +29,7 @@ export const channels = {
   updateInstall: "inkling:update:install",
   updateCancel: "inkling:update:cancel",
   updateSetChannel: "inkling:update:set-channel",
+  updateSetAutomaticUpdates: "inkling:update:set-automatic-updates",
   updateChanged: "inkling:update:changed",
   screenshotState: "inkling:screenshots:state",
   screenshotSetEnabled: "inkling:screenshots:set-enabled",

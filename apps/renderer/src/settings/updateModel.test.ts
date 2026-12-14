@@ -4,6 +4,7 @@ import { createUpdateStore, updateNavRow, updateView } from "./updateModel.ts";
 
 const idle: UpdateState = {
   channel: "latest",
+  automaticUpdates: false,
   currentVersion: "1.0.0",
   status: "idle",
   availableVersion: null,
@@ -11,6 +12,7 @@ const idle: UpdateState = {
   progress: null,
   message: null,
   errorContext: null,
+  installFailureTarget: null,
 };
 const available: UpdateState = { ...idle, status: "available", availableVersion: "1.1.0" };
 const downloaded: UpdateState = { ...available, status: "downloaded", downloadedVersion: "1.1.0" };
@@ -35,6 +37,7 @@ function fakeBridge(initial: UpdateState) {
     install: call("install"),
     cancel: call("cancel"),
     setChannel: call("channel"),
+    setAutomaticUpdates: call("automatic"),
     onState: (listener: (state: UpdateState) => void) => {
       push = listener;
       return () => {};
@@ -69,6 +72,21 @@ describe("update store", () => {
     await check;
     void store.download();
     expect(calls).toEqual(["check", "download"]);
+  });
+
+  test("saves the automatic-updates preference as one settings action", async () => {
+    const { store, calls, settle } = await started(idle);
+    const saving = store.setAutomaticUpdates(true);
+    void store.check();
+    expect(calls).toEqual(["automatic"]);
+    expect(updateView(store.get())).toMatchObject({ pending: "automatic", isBusy: true });
+
+    settle().resolve({ ...idle, automaticUpdates: true });
+    await saving;
+    expect(updateView(store.get())).toMatchObject({
+      pending: null,
+      state: { automaticUpdates: true },
+    });
   });
 
   test("installs only a downloaded update, and offers the install again after it fails", async () => {
@@ -122,6 +140,15 @@ describe("update store", () => {
     expect(updateNavRow(updateView(store.get()))).toMatchObject({
       label: "Install failed",
       action: "install",
+    });
+  });
+
+  test("a retried download starts with its freshness check", async () => {
+    const { store } = await started({ ...available, installFailureTarget: "1.1.0" });
+    void store.download();
+    expect(updateNavRow(updateView(store.get()))).toMatchObject({
+      label: "Checking retry…",
+      cancellable: true,
     });
   });
 
@@ -184,4 +211,202 @@ test.each([
   expect(
     row === null ? null : { label: row.label, detail: row.detail, progress: row.progress },
   ).toEqual(expected);
+});
+
+test("the sidebar row says a downloaded automatic update installs when inkling quits", () => {
+  const view = updateView({
+    state: { ...downloaded, automaticUpdates: true },
+    pending: null,
+    cancelling: false,
+  });
+  expect(updateNavRow(view)?.description).toContain("installs when inkling quits");
+});
+
+test("automatic recovery carries the failed install through checking, downloading and ready rows", () => {
+  const recovery = {
+    ...available,
+    automaticUpdates: true,
+    installFailureTarget: "1.1.0",
+  };
+  const rows = [
+    { state: { ...recovery, status: "checking" as const }, label: "Checking retry…" },
+    {
+      state: { ...recovery, status: "downloading" as const, progress: 42 },
+      label: "Downloading retry",
+    },
+    {
+      state: { ...recovery, status: "downloading" as const, progress: 99.7 },
+      label: "Verifying retry",
+    },
+    {
+      state: { ...recovery, status: "downloaded" as const, downloadedVersion: "1.1.0" },
+      label: "Restart to retry",
+    },
+  ];
+  for (const { state, label } of rows) {
+    const row = updateNavRow(updateView({ state, pending: null, cancelling: false }));
+    expect(row?.label).toBe(label);
+    expect(row?.description).toContain("The previous installation of inkling 1.1.0 did not apply.");
+  }
+});
+
+test("automatic recovery rows move forward without returning to the failure row", () => {
+  const recovery = {
+    ...available,
+    automaticUpdates: true,
+    installFailureTarget: "1.1.0",
+  };
+  const sequence: UpdateState[] = [
+    recovery,
+    { ...recovery, status: "checking" },
+    { ...recovery, status: "downloading", progress: 0 },
+    { ...recovery, status: "downloading", progress: 42 },
+    { ...recovery, status: "downloading", progress: 99.7 },
+    { ...recovery, status: "downloaded", downloadedVersion: "1.1.0" },
+  ];
+  const labels = sequence.map(
+    (state) => updateNavRow(updateView({ state, pending: null, cancelling: false }))?.label,
+  );
+  expect(labels).toEqual([
+    "Install failed",
+    "Checking retry…",
+    "Downloading retry",
+    "Downloading retry",
+    "Verifying retry",
+    "Restart to retry",
+  ]);
+});
+
+test("failed-install context persists through canceled and failed recovery rows", () => {
+  const recovery = {
+    ...available,
+    automaticUpdates: true,
+    installFailureTarget: "1.1.0",
+  };
+  const context = "The previous installation of inkling 1.1.0 did not apply.";
+  const rows = [
+    {
+      state: {
+        ...recovery,
+        status: "cancelled" as const,
+        message: "Download canceled. Nothing was installed.",
+      },
+      description: `${context} The retry download was canceled.`,
+    },
+    {
+      state: {
+        ...recovery,
+        status: "error" as const,
+        errorContext: "download" as const,
+        message:
+          "The update could not be downloaded or verified. Nothing was installed; try again.",
+      },
+      description: `${context} The retry could not be downloaded or verified.`,
+    },
+    {
+      state: {
+        ...recovery,
+        status: "error" as const,
+        errorContext: "check" as const,
+        message:
+          "Could not check this release channel. Check your connection or try again later; the publisher may not have released this channel yet.",
+      },
+      description: `${context} The retry check could not finish.`,
+    },
+  ];
+  for (const { state, description } of rows) {
+    const row = updateNavRow(updateView({ state, pending: null, cancelling: false }));
+    expect(row).toMatchObject({ label: "Install failed", action: "download", description });
+  }
+});
+
+test("a failed restart retry keeps the failed-install context and install retry affordance", () => {
+  const row = updateNavRow(
+    updateView({
+      state: {
+        ...downloaded,
+        automaticUpdates: true,
+        installFailureTarget: "1.1.0",
+        status: "error",
+        errorContext: "install",
+        message:
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+      },
+      pending: null,
+      cancelling: false,
+    }),
+  );
+  expect(row).toMatchObject({ label: "Install failed", action: "install" });
+  expect(row?.description).toBe(
+    "The previous installation of inkling 1.1.0 did not apply. The restart retry was canceled or failed.",
+  );
+});
+
+test("recovery copy names the changed target that reached the installer", () => {
+  const row = updateNavRow(
+    updateView({
+      state: {
+        ...downloaded,
+        availableVersion: "1.2.0",
+        downloadedVersion: "1.2.0",
+        automaticUpdates: true,
+        installFailureTarget: "1.2.0",
+        status: "error",
+        errorContext: "install",
+        message:
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+      },
+      pending: null,
+      cancelling: false,
+    }),
+  );
+  expect(row).toMatchObject({ label: "Install failed", action: "install" });
+  expect(row?.description).toBe(
+    "The previous installation of inkling 1.2.0 did not apply. The restart retry was canceled or failed.",
+  );
+  expect(row?.description).not.toContain("1.1.0");
+});
+
+test("recovery copy keeps the prior target when a new download fails before the handoff", () => {
+  const row = updateNavRow(
+    updateView({
+      state: {
+        ...downloaded,
+        availableVersion: "1.2.0",
+        downloadedVersion: "1.2.0",
+        automaticUpdates: true,
+        installFailureTarget: "1.1.0",
+        status: "error",
+        errorContext: "install",
+        message:
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+      },
+      pending: null,
+      cancelling: false,
+    }),
+  );
+  expect(row?.description).toBe(
+    "The previous installation of inkling 1.1.0 did not apply. The restart retry was canceled or failed.",
+  );
+  expect(row?.description).not.toContain("1.2.0");
+});
+
+test("a failed quit install stays visible as a download retry until a recovery download is ready", () => {
+  const failed = updateView({
+    state: { ...available, installFailureTarget: "1.1.0" },
+    pending: null,
+    cancelling: false,
+  });
+  expect(updateNavRow(failed)).toMatchObject({
+    label: "Install failed",
+    action: "download",
+  });
+  expect(updateNavRow(failed)?.description).toContain("1.1.0");
+
+  const recovered = updateView({
+    state: { ...downloaded, installFailureTarget: "1.1.0" },
+    pending: null,
+    cancelling: false,
+  });
+  expect(updateNavRow(recovered)).toMatchObject({ label: "Restart to retry", action: "install" });
 });

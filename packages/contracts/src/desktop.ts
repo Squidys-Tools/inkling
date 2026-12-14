@@ -22,6 +22,8 @@ export type UpdateChannel = "latest" | "nightly";
 export type UpdateErrorContext = "check" | "download" | "install";
 export type UpdateState = {
   channel: UpdateChannel;
+  /** When true, a found update downloads itself and installs as inkling quits. */
+  automaticUpdates: boolean;
   currentVersion: string;
   status:
     | "disabled"
@@ -41,6 +43,8 @@ export type UpdateState = {
   message: string | null;
   /** Which step an `error` status belongs to. */
   errorContext: UpdateErrorContext | null;
+  /** The target of a quit-time install that did not apply, or null once it or a newer version is running. */
+  installFailureTarget: string | null;
 };
 
 export type CaptureReceiver = { running: boolean; port: number | null };
@@ -137,6 +141,7 @@ export type DesktopBridge = {
     /** Stops a download in progress; the download call then answers `cancelled`. */
     cancel: () => Promise<UpdateState>;
     setChannel: (channel: UpdateChannel) => Promise<UpdateState>;
+    setAutomaticUpdates: (automaticUpdates: boolean) => Promise<UpdateState>;
     onState: (listener: (state: UpdateState) => void) => () => void;
   };
   screenshots: {

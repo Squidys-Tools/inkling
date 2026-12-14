@@ -66,6 +66,8 @@ const bridge: DesktopBridge = {
     install: (version) => invoke(channels.updateInstall, version),
     cancel: () => invoke(channels.updateCancel),
     setChannel: (channel) => invoke(channels.updateSetChannel, channel),
+    setAutomaticUpdates: (automaticUpdates) =>
+      invoke(channels.updateSetAutomaticUpdates, automaticUpdates),
     onState: (listener) => subscribe(channels.updateChanged, listener),
   },
   screenshots: {

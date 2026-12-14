@@ -14,7 +14,7 @@ export const channelOptions: readonly { value: UpdateChannel; label: string }[] 
 export const channelName = (channel: UpdateChannel) =>
   channelOptions.find(({ value }) => value === channel)?.label ?? channel;
 
-export type UpdateAction = "check" | "channel" | "download" | "install";
+export type UpdateAction = "check" | "channel" | "automatic" | "download" | "install";
 
 export type UpdateSnapshot = {
   /** Null until the desktop app first answers. */
@@ -28,6 +28,7 @@ type UpdateBridge = DesktopBridge["updates"];
 
 const previewUpdateState: UpdateState = {
   channel: "latest",
+  automaticUpdates: false,
   currentVersion: "",
   status: "disabled",
   availableVersion: null,
@@ -35,6 +36,7 @@ const previewUpdateState: UpdateState = {
   progress: null,
   message: "Updates are available in the installed desktop app, not the preview.",
   errorContext: null,
+  installFailureTarget: null,
 };
 
 const inFlight = (status: UpdateState["status"]) =>
@@ -43,7 +45,8 @@ const inFlight = (status: UpdateState["status"]) =>
 const startedStatus = {
   check: "checking",
   channel: null,
-  download: "downloading",
+  automatic: null,
+  download: "checking",
   install: "installing",
 } as const;
 
@@ -52,6 +55,7 @@ const startedStatus = {
 const failedStep: Record<UpdateAction | "cancel", UpdateErrorContext> = {
   check: "check",
   channel: "check",
+  automatic: "check",
   download: "download",
   cancel: "download",
   install: "install",
@@ -147,7 +151,10 @@ export function createUpdateStore(bridge: UpdateBridge | undefined) {
   };
 
   const cancel = async () => {
-    if (!bridge || snapshot.cancelling || snapshot.state?.status !== "downloading") return;
+    const cancellable =
+      snapshot.state?.status === "downloading" ||
+      (snapshot.pending === "download" && snapshot.state?.status === "checking");
+    if (!bridge || snapshot.cancelling || !cancellable) return;
     set({ cancelling: true });
     await settle("cancel", bridge.cancel());
     set({ cancelling: false });
@@ -162,6 +169,8 @@ export function createUpdateStore(bridge: UpdateBridge | undefined) {
     check: () => run("check", (updates) => updates.check()),
     setChannel: (channel: UpdateChannel) =>
       run("channel", (updates) => updates.setChannel(channel)),
+    setAutomaticUpdates: (automaticUpdates: boolean) =>
+      run("automatic", (updates) => updates.setAutomaticUpdates(automaticUpdates)),
     download: async () => {
       if (!snapshot.state?.availableVersion || isReadyToInstall(snapshot)) return;
       await run("download", (updates) => updates.download());
@@ -220,7 +229,8 @@ export type UpdateNavRow = {
   progress: number | null;
   description: string;
   busy: boolean;
-  action: Exclude<UpdateAction, "channel">;
+  cancellable: boolean;
+  action: Exclude<UpdateAction, "channel" | "automatic">;
 };
 
 /**
@@ -229,6 +239,7 @@ export type UpdateNavRow = {
  */
 export function updateNavRow({
   state,
+  pending,
   isBusy,
   isReadyToInstall: ready,
   verifying,
@@ -239,6 +250,8 @@ export function updateNavRow({
   const version = ready ? (state.downloadedVersion ?? availableVersion) : availableVersion;
   const clamped = state.progress === null ? null : Math.min(100, Math.max(0, state.progress));
   const percent = clamped === null ? null : Math.round(clamped);
+  const recoveryTarget = state.installFailureTarget;
+  const rowFailure = recoveryTarget ? "install" : failedAction;
   const phase: UpdateNavPhase =
     state.status === "installing"
       ? "installing"
@@ -252,25 +265,43 @@ export function updateNavRow({
             ? state.status === "error"
               ? "failed"
               : "ready"
-            : failedAction
+            : rowFailure
               ? "failed"
               : "available";
   const failedLabel =
-    failedAction === "install"
+    rowFailure === "install"
       ? "Install failed"
-      : failedAction === "check"
+      : rowFailure === "check"
         ? "Check failed"
         : "Download failed";
-  const label = {
-    available: "Update available",
-    checking: "Checking…",
-    downloading: "Downloading",
-    verifying: "Verifying download",
-    ready: "Restart to update",
-    installing: "Installing…",
-    failed: failedLabel,
-  }[phase];
-  const description = {
+  const retryLabels: Partial<Record<UpdateNavPhase, string>> = {
+    checking: "Checking retry…",
+    downloading: "Downloading retry",
+    verifying: "Verifying retry",
+    ready: "Restart to retry",
+  };
+  const label =
+    (recoveryTarget ? retryLabels[phase] : undefined) ??
+    {
+      available: "Update available",
+      checking: "Checking…",
+      downloading: "Downloading",
+      verifying: "Verifying download",
+      ready: "Restart to update",
+      installing: "Installing…",
+      failed: failedLabel,
+    }[phase];
+  const retryOutcome =
+    state.status === "cancelled"
+      ? "The retry download was canceled."
+      : failedAction === "download"
+        ? "The retry could not be downloaded or verified."
+        : failedAction === "check"
+          ? "The retry check could not finish."
+          : failedAction === "install"
+            ? "The restart retry was canceled or failed."
+            : state.message;
+  const descriptions = {
     available:
       state.status === "cancelled" && state.message
         ? state.message
@@ -278,20 +309,32 @@ export function updateNavRow({
     checking: "Checking this release channel for a newer version.",
     downloading: `Downloading version ${availableVersion}. You can keep using inkling.`,
     verifying: `Checking version ${availableVersion} against the release feed before it can install.`,
-    ready: `Version ${version} is downloaded. Select to restart and install. Linux may ask for system authorization.`,
+    ready: state.automaticUpdates
+      ? `Version ${version} is downloaded and installs when inkling quits. Select to restart and install now. Linux may ask for system authorization.`
+      : `Version ${version} is downloaded. Select to restart and install. Linux may ask for system authorization.`,
     installing: `Installing version ${version} and restarting inkling.`,
-    failed: state.message || "The update couldn’t finish. Try again.",
+    failed: recoveryTarget
+      ? `The previous installation of inkling ${recoveryTarget} did not apply. ${
+          retryOutcome ?? "Select to download the update again."
+        }`
+      : state.message || "The update couldn’t finish. Try again.",
   }[phase];
+  const recoveryExplained =
+    recoveryTarget !== null &&
+    (phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "ready");
+  const description = recoveryExplained
+    ? `The previous installation of inkling ${recoveryTarget} did not apply. ${descriptions}`
+    : descriptions;
   const detail =
     phase === "available" || phase === "ready"
       ? version
       : phase === "downloading" && percent !== null
         ? `${percent}%`
         : null;
-  const action: Exclude<UpdateAction, "channel"> =
-    phase === "ready" || (phase === "failed" && failedAction === "install")
+  const action: Exclude<UpdateAction, "channel" | "automatic"> =
+    phase === "ready" || (phase === "failed" && rowFailure === "install" && ready)
       ? "install"
-      : phase === "failed" && failedAction === "check"
+      : phase === "failed" && rowFailure === "check"
         ? "check"
         : "download";
   return {
@@ -301,6 +344,7 @@ export function updateNavRow({
     progress: phase === "downloading" || phase === "verifying" ? clamped : null,
     description,
     busy: isBusy,
+    cancellable: phase === "downloading" || (phase === "checking" && pending === "download"),
     action,
   };
 }

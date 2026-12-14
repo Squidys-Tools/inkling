@@ -190,22 +190,27 @@ if (!app.requestSingleInstanceLock()) {
     app.on("window-all-closed", () => {
       if (process.platform !== "darwin") app.quit();
     });
-    app.on(
-      "before-quit",
-      createQuitDrain(
-        async () => {
-          // Close admission first, then drain private exports and captures before storage.
-          await native.stop();
-          await captures.stop();
-          await library?.stop();
-        },
-        () => app.quit(),
-        () =>
-          dialog.showErrorBox(
-            "inkling could not close",
-            "Cleanup could not finish. Please try quitting again.",
-          ),
-      ),
+    const drain = createQuitDrain(
+      async () => {
+        // Close admission first, then drain private exports and captures before storage;
+        // only once storage is idle may an opted-in update replace the app.
+        await native.stop();
+        await captures.stop();
+        await library?.stop();
+        await native.installUpdatesOnQuit();
+      },
+      () => app.quit(),
+      () => {
+        native.cancelUpdatesQuit();
+        dialog.showErrorBox(
+          "inkling could not close",
+          "Cleanup could not finish. Please try quitting again.",
+        );
+      },
     );
+    app.on("before-quit", (event) => {
+      native.beginUpdatesQuit();
+      drain(event);
+    });
   });
 }
