@@ -38,10 +38,8 @@ impl CompanionServer {
 
     pub fn stop(&mut self) {
         if let Some(thread) = self.accept_thread.take() {
-            // Before shutdown is set the accept thread's listener is still open, so this wake
-            // connect cannot wait for a refused port.
-            let _ = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port));
             self.shutdown.store(true, Ordering::SeqCst);
+            thread.thread().unpark();
             let _ = thread.join();
         }
     }
@@ -65,6 +63,7 @@ struct ServerState {
 
 pub fn start(config: ServerConfig) -> io::Result<CompanionServer> {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, config.port))?;
+    listener.set_nonblocking(true)?;
     let port = listener.local_addr()?.port();
     let inbox = InboxWriter::new(&config.library_directory)?;
     let shutdown = Arc::new(AtomicBool::new(false));
@@ -107,7 +106,7 @@ fn accept_loop(listener: TcpListener, state: Arc<ServerState>, shutdown: Arc<Ato
                 }
             }
             Err(_) if shutdown.load(Ordering::SeqCst) => break,
-            Err(_) => {}
+            Err(_) => thread::park_timeout(Duration::from_millis(10)),
         }
     }
 }
@@ -797,6 +796,56 @@ mod tests {
 
     fn auth(token: &str) -> String {
         format!("Bearer {token}")
+    }
+
+    fn start_idle_server(directory: &TestDirectory) -> CompanionServer {
+        fs::write(directory.path().join("pairing_token"), "a".repeat(64)).unwrap();
+        let launcher = Arc::new(RecordingLauncher {
+            calls: Mutex::new(Vec::new()),
+        });
+        start(ServerConfig {
+            library_directory: directory.path().to_path_buf(),
+            launcher,
+            wake: false,
+            port: 0,
+            quit: Arc::new(|| {}),
+        })
+        .unwrap()
+    }
+
+    fn stop_within(server: CompanionServer, timeout: Duration) -> bool {
+        let (stopped, stopping) = std::sync::mpsc::channel();
+        thread::spawn(move || {
+            let mut server = server;
+            server.stop();
+            let _ = stopped.send(());
+        });
+        stopping.recv_timeout(timeout).is_ok()
+    }
+
+    #[test]
+    fn repeated_stops_do_not_wait_for_another_connection() {
+        for _ in 0..128 {
+            let directory = TestDirectory::new();
+            let server = start_idle_server(&directory);
+            assert!(
+                stop_within(server, Duration::from_millis(250)),
+                "stopping the server did not finish within 250ms"
+            );
+        }
+    }
+
+    #[test]
+    fn stopping_does_not_wait_for_a_worker_connection() {
+        let directory = TestDirectory::new();
+        let server = start_idle_server(&directory);
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, server.port())).unwrap();
+        stream.write_all(b"GET /v1/health HTTP/1.1\r\n").unwrap();
+
+        assert!(
+            stop_within(server, Duration::from_millis(250)),
+            "stopping the server waited for a connection still being read"
+        );
     }
 
     #[test]
