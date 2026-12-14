@@ -98,6 +98,9 @@ export function Fly() {
   );
 }
 const small = "@media (max-width: 480px) and (prefers-reduced-motion: no-preference)";
+const titleSize = "clamp(48px,8vw,122px)";
+// The clearing behind the title, sized to the title so it never washes out a picture.
+const clearing = `ellipse calc(4.2 * ${titleSize}) calc(2.1 * ${titleSize}) at 50% 50%`;
 const motion = "@media (min-width: 481px) and (prefers-reduced-motion: no-preference)";
 const s = stylex.create({
   fly: {
@@ -133,7 +136,7 @@ const s = stylex.create({
     pointerEvents: "none",
   },
   h2: {
-    fontSize: "clamp(48px,8vw,122px)",
+    fontSize: titleSize,
     fontWeight: 800,
     lineHeight: 0.96,
     letterSpacing: "-0.05em",
@@ -160,10 +163,7 @@ const s = stylex.create({
       position: "absolute",
       inset: 0,
       display: { default: "block", [media.reduced]: "none" },
-      backgroundImage: {
-        default: `radial-gradient(ellipse 48% 33% at 50% 50%,${paintColor.paper} 0 64%,${paintColor.paper86} 76%,${flyColor.paperClear} 100%)`,
-        [media.phone]: `radial-gradient(ellipse 66% 17% at 50% 50%,${paintColor.paper} 0 62%,${flyColor.paperClear} 100%)`,
-      },
+      backgroundImage: `radial-gradient(${clearing},${paintColor.paper} 0 55%,${paintColor.paper86} 76%,${flyColor.paperClear} 100%)`,
     },
   },
   panel: {

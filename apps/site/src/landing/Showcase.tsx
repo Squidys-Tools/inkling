@@ -6,6 +6,7 @@ import { reveal, useReveal, useScrollProgress } from "./scrollMotion.ts";
 import { site, media } from "./site.stylex.ts";
 import { column, type } from "./type.ts";
 import { shot, Window } from "./Window.tsx";
+import { Mark } from "./Mark.tsx";
 
 export type PlateData = {
   id: string;
@@ -133,7 +134,7 @@ function Plate({ plate, open }: { plate: PlateData; open: () => void }) {
         onPointerLeave={(event) => event.currentTarget.style.removeProperty("--follow")}
       >
         <span aria-hidden="true" {...stylex.props(styles.plus)}>
-          +
+          <Mark kind="plus" size={18} />
         </span>
       </button>
     </article>
@@ -218,7 +219,6 @@ const styles = stylex.create({
     bottom: 18,
     width: 46,
     height: 46,
-    font: "400 26px system-ui",
     borderRadius: 44,
     color: paintColor.ink,
     boxShadow: `0 14px 38px -10px ${paintColor.ink}`,

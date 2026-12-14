@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { galleryColor, paintColor } from "@inkling/ui/tokens.stylex";
 import { useLayoutEffect, useState, useRef, type PointerEvent } from "react";
 import { Arrow } from "./Arrow.tsx";
+import { Mark } from "./Mark.tsx";
 import { media, site } from "./site.stylex.ts";
 import { type } from "./type.ts";
 import type { PlateData } from "./Showcase.tsx";
@@ -78,7 +79,7 @@ export function Inspection({
         onClick={dismiss}
         {...stylex.props(s.control, s.pill, s.exit)}
       >
-        ×
+        <Mark kind="close" size={18} />
       </button>
       <header aria-live="polite" {...stylex.props(s.caption)}>
         <span {...stylex.props(type.kicker, s.count)}>
@@ -306,8 +307,6 @@ const s = stylex.create({
     right: "max(16px,3vw)",
     top: "max(20px,3vh)",
     zIndex: 1,
-    font: "30px/1 system-ui",
-    paddingBottom: 5,
     backgroundColor: { default: paintColor.cream, ":hover": paintColor.peach },
   },
   label: {

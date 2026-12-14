@@ -9,6 +9,7 @@ import { base } from "./shared.ts";
 import { column, type } from "./type.ts";
 import { reveal, useReveal } from "./scrollMotion.ts";
 import { PRINTS, type Print } from "./keepsakes.ts";
+import { Mark } from "./Mark.tsx";
 
 type Item = {
   id: string;
@@ -228,7 +229,9 @@ function SearchBlot({ found }: { found: boolean }) {
     return () => window.clearTimeout(timer);
   }, [face, found, reduced]);
   const expression = found ? "surpris" : reduced ? "attentif" : face;
-  return <LiveBlot pose={{ state: "inkling-drift", expression }} size={74} style={s.blot} />;
+  return (
+    <LiveBlot pose={{ state: "inkling-drift", expression }} size={74} tone="ink" style={s.blot} />
+  );
 }
 
 export function Find({
@@ -358,7 +361,7 @@ export function Find({
               aria-label="Clear search"
               onClick={() => take("")}
             >
-              ×
+              <Mark kind="close" size={12} />
             </button>
           )}
           <span {...stylex.props(s.count)} role="status" aria-live={auto ? "off" : "polite"}>
@@ -487,8 +490,8 @@ const s = stylex.create({
   clear: {
     flex: "none",
     backgroundColor: { default: c.paperDeep, ":hover": c.peach },
-    fontFamily: "system-ui",
-    fontSize: 22,
+    display: "grid",
+    placeItems: "center",
     width: 32,
     height: 32,
     borderRadius: "50%",
