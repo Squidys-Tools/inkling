@@ -12,6 +12,7 @@ const idle: UpdateState = {
   progress: null,
   message: null,
   errorContext: null,
+  installFailureTarget: null,
 };
 const available: UpdateState = { ...idle, status: "available", availableVersion: "1.1.0" };
 const downloaded: UpdateState = { ...available, status: "downloaded", downloadedVersion: "1.1.0" };
@@ -210,4 +211,24 @@ test("the sidebar row says a downloaded automatic update installs when inkling q
     cancelling: false,
   });
   expect(updateNavRow(view)?.description).toContain("installs when inkling quits");
+});
+
+test("a failed quit install stays visible as a download retry until a recovery download is ready", () => {
+  const failed = updateView({
+    state: { ...available, installFailureTarget: "1.1.0" },
+    pending: null,
+    cancelling: false,
+  });
+  expect(updateNavRow(failed)).toMatchObject({
+    label: "Install failed",
+    action: "download",
+  });
+  expect(updateNavRow(failed)?.description).toContain("1.1.0");
+
+  const recovered = updateView({
+    state: { ...downloaded, installFailureTarget: "1.1.0" },
+    pending: null,
+    cancelling: false,
+  });
+  expect(updateNavRow(recovered)).toMatchObject({ label: "Restart to update", action: "install" });
 });

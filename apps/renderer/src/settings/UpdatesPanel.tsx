@@ -78,6 +78,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
       ? null
       : Math.min(100, Math.max(0, state.progress));
   const newVersion = state?.downloadedVersion ?? state?.availableVersion;
+  const installFailureTarget = state?.installFailureTarget;
   const title =
     (ready || installing) && newVersion
       ? `${newVersion} is ready`
@@ -110,6 +111,12 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               </p>
               {failedAction && (
                 <p {...stylex.props(settingsText.hint)}>{retryHint(failedAction)}</p>
+              )}
+              {installFailureTarget && failedAction !== "install" && (
+                <p {...stylex.props(settingsText.hint)}>
+                  The previous installation of inkling {installFailureTarget} did not apply. Retry
+                  the update here or install it manually.
+                </p>
               )}
             </div>
             {downloading ? (

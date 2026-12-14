@@ -12,6 +12,7 @@ async function fixture() {
   const file = join(root, "update.deb");
   await writeFile(file, "verified test payload");
   let version = "0.1.1";
+  let offered = true;
   let installs = 0;
   let checks = 0;
   let downloads = 0;
@@ -25,7 +26,7 @@ async function fixture() {
     checkForUpdates: async () => {
       checks++;
       return {
-        isUpdateAvailable: true,
+        isUpdateAvailable: offered,
         updateInfo: {
           version,
           files: [
@@ -80,6 +81,9 @@ async function fixture() {
     setVersion: (v: string) => {
       version = v;
     },
+    setOffered: (next: boolean) => {
+      offered = next;
+    },
     counts: () => ({ installs, checks, downloads }),
     installModes,
   };
@@ -110,7 +114,7 @@ test("explicit verified download and install are separate, persist channels and 
     await expect(f.controller.installUpdate("0.1.1")).rejects.toThrow("already running");
     await expect(f.controller.setChannel("nightly")).rejects.toThrow("already running");
     const reopened = createUpdateController(f.options);
-    expect((await reopened.getState()).message).toContain("did not apply");
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
     await reopened.setChannel("nightly");
     expect((await createUpdateController(f.options).getState()).channel).toBe("nightly");
     expect(f.updater.allowDowngrade).toBe(false);
@@ -176,7 +180,29 @@ test("quit installation does not run without opt-in or without a verified downlo
   }
 });
 
-test("quit installation waits for a check already in flight", async () => {
+test("a successful check that withdraws a downloaded update prevents its quit installation", async () => {
+  const f = await fixture();
+  try {
+    await f.controller.setAutomaticUpdates(true);
+    await f.controller.checkForUpdates();
+    await f.waitForStatus("downloaded");
+
+    f.setOffered(false);
+    expect(await f.controller.checkForUpdates()).toBeNull();
+    expect(await f.controller.getState()).toMatchObject({
+      status: "up-to-date",
+      availableVersion: null,
+      downloadedVersion: null,
+    });
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("up-to-date");
+    expect(f.counts().installs).toBe(0);
+    await expect(f.controller.installUpdate("0.1.1")).rejects.toThrow("Download");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("quit installation skips an in-flight check instead of waiting for it", async () => {
   const f = await fixture();
   try {
     await f.controller.checkForUpdates();
@@ -199,17 +225,16 @@ test("quit installation waits for a check already in flight", async () => {
     };
     const checking = f.controller.checkForUpdates();
     await entered;
-    const quitting = f.controller.installUpdateOnQuit();
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("checking");
     expect(f.counts().installs).toBe(0);
 
     releaseCheck();
     expect(await checking).toEqual({ version: "0.1.1" });
-    expect((await quitting).status).toBe("installing");
-    expect(f.installModes).toEqual(["quit"]);
+    expect(f.counts().installs).toBe(0);
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
-});
+}, 500);
 
 test("a failed quit installation keeps its install marker for the next launch", async () => {
   const f = await fixture();
@@ -228,7 +253,10 @@ test("a failed quit installation keeps its install marker for the next launch", 
       from: "0.1.0",
       target: "0.1.1",
     });
-    expect((await createUpdateController(f.options).getState()).message).toContain("did not apply");
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
+    await reopened.checkForUpdates();
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
@@ -242,10 +270,15 @@ test("a successful update consumes its install marker before a later manual upgr
       install: { from: "0.1.0", target: "0.1.1" },
     });
     const updated = createUpdateController({ ...f.options, currentVersion: "0.1.1" });
-    expect((await updated.getState()).message).toBeNull();
+    expect((await updated.getState()).installFailureTarget).toBeNull();
     expect((await f.options.preferences.read()).install).toBeUndefined();
+    await f.options.preferences.write({
+      channel: "latest",
+      install: { from: "0.1.0", target: "0.1.1" },
+    });
     const later = createUpdateController({ ...f.options, currentVersion: "0.1.2" });
-    expect((await later.getState()).message).toBeNull();
+    expect((await later.getState()).installFailureTarget).toBeNull();
+    expect((await f.options.preferences.read()).install).toBeUndefined();
     expect(f.counts()).toEqual({ installs: 0, checks: 0, downloads: 0 });
   } finally {
     await rm(f.root, { recursive: true, force: true });

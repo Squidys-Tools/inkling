@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname } from "node:path";
-import { gt, prerelease, valid } from "semver";
+import { gt, gte, prerelease, valid } from "semver";
 
 type UpdateInfo = { version: string; files?: ReadonlyArray<{ url: string; sha512: string }> };
 type UpdaterLike = {
@@ -109,6 +109,7 @@ export function createUpdateController({
     progress: null,
     message: disabledReason,
     errorContext: null,
+    installFailureTarget: null,
   };
   const snapshot = () => ({ ...state });
   const set = (patch: Partial<UpdateState>) => {
@@ -137,6 +138,10 @@ export function createUpdateController({
     // electron-updater's channel setter implicitly enables downgrades.
     autoUpdater.allowDowngrade = false;
   };
+  const installApplied = (target: string) =>
+    valid(target) && valid(currentVersion)
+      ? gte(currentVersion, target)
+      : target === currentVersion;
   const ready = preferences
     .read()
     .then(async (saved) => {
@@ -144,18 +149,15 @@ export function createUpdateController({
       state.channel = localBuild ? "nightly" : (saved.channel ?? state.channel);
       state.automaticUpdates = saved.automaticUpdates ?? false;
       installRecord = saved.install;
-      // A completed update is not a failed install after a later manual upgrade.
-      if (installRecord?.target === currentVersion) {
+      // A completed update is not a failed install after it or a newer version starts.
+      if (installRecord && installApplied(installRecord.target)) {
         await preferences.write({
           channel: saved.channel ?? state.channel,
           ...(state.automaticUpdates ? { automaticUpdates: state.automaticUpdates } : {}),
         });
         installRecord = undefined;
       }
-      if (installRecord) {
-        state.message = "The previous update did not apply. Check for updates to try again.";
-        state.errorContext = "install";
-      }
+      if (installRecord) state.installFailureTarget = installRecord.target;
       applyChannel();
     })
     .catch(() => {
@@ -208,19 +210,19 @@ export function createUpdateController({
     try {
       const result = await autoUpdater.checkForUpdates();
       const version = result?.updateInfo.version;
-      const available = Boolean(result?.isUpdateAvailable && version && acceptable(version));
-      feedFiles = available ? (result?.updateInfo.files ?? []) : [];
+      const offered =
+        result?.isUpdateAvailable && version !== undefined && acceptable(version) ? version : null;
+      feedFiles = offered ? (result?.updateInfo.files ?? []) : [];
+      // A successful check is authoritative: a withdrawn or superseded download is no longer installable.
+      const retainedDownload = offered && download?.version === offered ? download : undefined;
+      download = retainedDownload;
       set({
-        status: available
-          ? download?.version === version
-            ? "downloaded"
-            : "available"
-          : "up-to-date",
-        availableVersion: available ? version! : null,
-        downloadedVersion: download?.version ?? null,
+        status: offered ? (retainedDownload ? "downloaded" : "available") : "up-to-date",
+        availableVersion: offered,
+        downloadedVersion: retainedDownload?.version ?? null,
         progress: null,
       });
-      return available ? { version: version! } : null;
+      return offered ? { version: offered } : null;
     } catch {
       fail(
         "check",
@@ -299,7 +301,12 @@ export function createUpdateController({
           throw new Error("Downloaded update changed");
         installRecord = { from: currentVersion, target: expectedVersion };
         await preferences.write(persisted());
-        set({ status: "installing", message: null, errorContext: null });
+        set({
+          status: "installing",
+          message: null,
+          errorContext: null,
+          installFailureTarget: null,
+        });
         await install(download.file, expectedVersion, download.hash, mode);
       } catch {
         if (mode === "restart") {
@@ -359,16 +366,12 @@ export function createUpdateController({
     installUpdate: (expectedVersion: string) => installDownloaded(expectedVersion, "restart"),
     installUpdateOnQuit: async () => {
       await ready;
-      for (;;) {
-        if (!state.automaticUpdates || !state.downloadedVersion || state.status === "installing")
-          return snapshot();
-        const operation = activeOperation;
-        if (!operation) break;
-        // Quitting must not wait for a download that may be large; an install already running is
-        // the installation this method would otherwise start.
-        if (operation.kind === "download" || operation.kind === "install") return snapshot();
-        await operation.promise.catch(() => {});
-      }
+      if (!state.automaticUpdates || !state.downloadedVersion || state.status === "installing")
+        return snapshot();
+      // Automatic installation is best-effort: a check may be waiting on the network, and a
+      // download may be large, so neither may hold quit open. An install already running is the
+      // installation this method would otherwise start.
+      if (active || activeOperation) return snapshot();
       return installDownloaded(state.downloadedVersion, "quit");
     },
   };

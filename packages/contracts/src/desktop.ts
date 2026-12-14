@@ -43,6 +43,8 @@ export type UpdateState = {
   message: string | null;
   /** Which step an `error` status belongs to. */
   errorContext: UpdateErrorContext | null;
+  /** The target of a quit-time install that did not apply, or null once it or a newer version is running. */
+  installFailureTarget: string | null;
 };
 
 export type CaptureReceiver = { running: boolean; port: number | null };

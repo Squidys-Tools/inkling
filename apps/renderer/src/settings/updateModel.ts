@@ -36,6 +36,7 @@ const previewUpdateState: UpdateState = {
   progress: null,
   message: "Updates are available in the installed desktop app, not the preview.",
   errorContext: null,
+  installFailureTarget: null,
 };
 
 const inFlight = (status: UpdateState["status"]) =>
@@ -244,6 +245,7 @@ export function updateNavRow({
   const version = ready ? (state.downloadedVersion ?? availableVersion) : availableVersion;
   const clamped = state.progress === null ? null : Math.min(100, Math.max(0, state.progress));
   const percent = clamped === null ? null : Math.round(clamped);
+  const rowFailure = failedAction ?? (state.installFailureTarget ? "install" : null);
   const phase: UpdateNavPhase =
     state.status === "installing"
       ? "installing"
@@ -257,13 +259,13 @@ export function updateNavRow({
             ? state.status === "error"
               ? "failed"
               : "ready"
-            : failedAction
+            : rowFailure
               ? "failed"
               : "available";
   const failedLabel =
-    failedAction === "install"
+    rowFailure === "install"
       ? "Install failed"
-      : failedAction === "check"
+      : rowFailure === "check"
         ? "Check failed"
         : "Download failed";
   const label = {
@@ -287,7 +289,11 @@ export function updateNavRow({
       ? `Version ${version} is downloaded and installs when inkling quits. Select to restart and install now. Linux may ask for system authorization.`
       : `Version ${version} is downloaded. Select to restart and install. Linux may ask for system authorization.`,
     installing: `Installing version ${version} and restarting inkling.`,
-    failed: state.message || "The update couldn’t finish. Try again.",
+    failed:
+      state.message ||
+      (state.installFailureTarget
+        ? `The previous installation of inkling ${state.installFailureTarget} did not apply. Select to download the update again.`
+        : "The update couldn’t finish. Try again."),
   }[phase];
   const detail =
     phase === "available" || phase === "ready"
@@ -296,9 +302,9 @@ export function updateNavRow({
         ? `${percent}%`
         : null;
   const action: Exclude<UpdateAction, "channel" | "automatic"> =
-    phase === "ready" || (phase === "failed" && failedAction === "install")
+    phase === "ready" || (phase === "failed" && rowFailure === "install" && ready)
       ? "install"
-      : phase === "failed" && failedAction === "check"
+      : phase === "failed" && rowFailure === "check"
         ? "check"
         : "download";
   return {
