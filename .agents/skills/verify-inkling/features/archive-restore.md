@@ -6,7 +6,7 @@ Archiving moves an item out of Everything into the Archive view; Restore brings 
 
 - `archive-item` archives from the item view.
 - `archive-view` lists archived items as ordinary cards with an `Archived <when>` line and `Restore`/`Delete <title>` on hover, plus a `Delete all…` header action.
-- `archive-restore` restores an item to Everything — from a card's right-click menu as driven here, from the card's `Restore` or the item view, and silently by recapturing an archived URL or image (dedupe flips `archived` back to 0; see [capture-link](./capture-link.md)).
+- `archive-restore` restores an item to Everything — from a card's right-click menu as driven here, from the card's `Restore` or the item view, and silently by recapturing an archived URL, image, note or quote (dedupe flips `archived` back to 0; see [capture-link](./capture-link.md), [capture-note](./capture-note.md) and [capture-quote](./capture-quote.md)).
 
 ## How to get to it (user POV)
 

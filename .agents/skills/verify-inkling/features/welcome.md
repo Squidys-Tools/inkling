@@ -1,6 +1,6 @@
 # Welcome tour
 
-The first launch over an unfinished library opens a five-screen welcome (`#/welcome`) that demos the app's core moves. `Continue` advances, `Back` returns, `Skip` leaves at any point, and the last screen's `Open my library` enters the library. Finishing writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library. Status: **driven** on 2026-11-19 (all five screens, `Open my library`, the persisted flag, the `Show again` replay, `Skip`). Not driven: each screen's animated demo (motion is asserted only by watching the tree settle).
+The first launch over an unfinished library opens a five-screen welcome (`#/welcome`) that demos the app's core moves. `Continue` advances, `Back` returns, `Skip` leaves at any point, and the last screen's `Open my library` enters the library. Finishing writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library. Status: **driven** on 2026-11-19 (all five screens, `Open my library`, the persisted flag, the `Show again` replay, `Skip`) and again on 2026-12-14. Not driven: each screen's animated demo (motion is asserted only by watching the tree settle).
 
 ## Sub-features
 
@@ -19,6 +19,7 @@ Preconditions: `$I launch --empty` (unseeded library). `doctor` accepts `Skip` a
 
 - **Screens.** `state.controls` lists `welcome-next` (`Continue`) and `welcome-skip`; from screen two `welcome-back` joins. `$I command click control=welcome-next` four times walks all five, reading `state` between clicks; on the last screen `welcome-next` is labeled `Open my library`, and a static `Settings › Library › Export a copy` breadcrumb shows under `nav "Where to export"`.
 - **Finish.** `click control=welcome-next` on the last screen lands on `/` with no cards and the same flag. `$I snap <name>`. Driven through the `Show again` replay on the Linux box on 2026-12-05 (four advances, `Back`, finish, the flag).
+- **Replay.** After finishing, `$I command openSettings` opens General; its control is `show-welcome` (`Show again`). `$I command click control=show-welcome` lands back on `/welcome`. `welcome-replay` is only the sub-feature name, not a control id. Driven with all five screen screenshots on the Linux box on 2026-12-14.
 - **Skip, in its own run.** It ends the tour, so prove it on a fresh `launch --empty` instead of finishing: `$I command press key=Escape` leaves the tour from any screen: route `/`, and `$I db "SELECT value FROM app_settings WHERE key='onboarding_completed'"` → `1`. Driven through the app on the Linux box on 2026-12-05. Shortcut commands and `navigate` are declined while `/welcome` shows; `click` and `select` are not.
 
 ## Gotchas
