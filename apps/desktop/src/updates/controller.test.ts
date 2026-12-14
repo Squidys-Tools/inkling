@@ -347,6 +347,39 @@ test("a failed quit installation keeps its install marker for the next launch", 
   }
 });
 
+test("a quit installation that fails before the installer starts keeps its marker", async () => {
+  const f = await fixture();
+  try {
+    let quitInstalls = 0;
+    const failing = createUpdateController({
+      ...f.options,
+      install: async () => {
+        quitInstalls++;
+      },
+    });
+    await failing.checkForUpdates();
+    await failing.downloadUpdate("0.1.1");
+    await failing.setAutomaticUpdates(true);
+    await writeFile(f.file, "tampered");
+
+    failing.beginQuit();
+    expect(await failing.installUpdateOnQuit()).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      installFailureTarget: "0.1.1",
+    });
+    expect(quitInstalls).toBe(0);
+    expect((await f.options.preferences.read()).install).toEqual({
+      from: "0.1.0",
+      target: "0.1.1",
+    });
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("an automatic recovery freshness check does not republish the offer", async () => {
   const f = await fixture();
   try {
@@ -418,6 +451,172 @@ test("canceling or failing an automatic recovery keeps the failed-install target
       errorContext: "download",
       installFailureTarget: "0.1.1",
     });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a first-time manual install failure does not create recovery state", async () => {
+  const f = await fixture();
+  try {
+    const failing = createUpdateController({
+      ...f.options,
+      install: async () => {
+        throw new Error("restart canceled");
+      },
+    });
+    await failing.checkForUpdates();
+    await failing.downloadUpdate("0.1.1");
+
+    expect(await failing.installUpdate("0.1.1")).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      installFailureTarget: null,
+    });
+    expect((await f.options.preferences.read()).install).toBeUndefined();
+    const reopened = createUpdateController(f.options);
+    expect((await reopened.getState()).installFailureTarget).toBeNull();
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a failed manual retry preserves quit-install recovery state", async () => {
+  const f = await fixture();
+  try {
+    await f.options.preferences.write({
+      channel: "latest",
+      automaticUpdates: true,
+      install: { from: "0.1.0", target: "0.1.1" },
+    });
+    let installAttempts = 0;
+    const failing = createUpdateController({
+      ...f.options,
+      install: async (
+        _file: string,
+        _version: string,
+        _sha512: string,
+        mode: "restart" | "quit",
+      ) => {
+        installAttempts++;
+        expect(mode).toBe("restart");
+        throw new Error("restart canceled");
+      },
+    });
+    expect(await failing.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
+    expect(await failing.checkForUpdates()).toEqual({ version: "0.1.1" });
+    await f.waitForStatus("downloaded", failing);
+    expect((await failing.getState()).downloadedVersion).toBe("0.1.1");
+
+    expect(await failing.installUpdate("0.1.1")).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      downloadedVersion: "0.1.1",
+      installFailureTarget: "0.1.1",
+    });
+    expect(installAttempts).toBe(1);
+    expect(await f.options.preferences.read()).toEqual({
+      channel: "latest",
+      automaticUpdates: true,
+      install: { from: "0.1.0", target: "0.1.1" },
+    });
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.getState()).toMatchObject({
+      installFailureTarget: "0.1.1",
+      downloadedVersion: null,
+    });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a first-time installer error after the installer starts keeps its marker", async () => {
+  const f = await fixture();
+  try {
+    let enteredInstall!: () => void;
+    let releaseInstall!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredInstall = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseInstall = resolve;
+    });
+    const failing = createUpdateController({
+      ...f.options,
+      install: async () => {
+        enteredInstall();
+        await gate;
+      },
+    });
+    await failing.checkForUpdates();
+    await failing.downloadUpdate("0.1.1");
+
+    const installing = failing.installUpdate("0.1.1");
+    await entered;
+    f.updater.emit("error", new Error("installer failed"));
+    releaseInstall();
+    expect(await installing).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      installFailureTarget: "0.1.1",
+    });
+    expect((await f.options.preferences.read()).install).toEqual({
+      from: "0.1.0",
+      target: "0.1.1",
+    });
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("an installer error after a manual retry starts keeps recovery state", async () => {
+  const f = await fixture();
+  try {
+    await f.options.preferences.write({
+      channel: "latest",
+      automaticUpdates: true,
+      install: { from: "0.1.0", target: "0.1.1" },
+    });
+    let enteredInstall!: () => void;
+    let releaseInstall!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredInstall = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseInstall = resolve;
+    });
+    const failing = createUpdateController({
+      ...f.options,
+      install: async () => {
+        enteredInstall();
+        await gate;
+      },
+    });
+    expect(await failing.checkForUpdates()).toEqual({ version: "0.1.1" });
+    await f.waitForStatus("downloaded", failing);
+
+    const installing = failing.installUpdate("0.1.1");
+    await entered;
+    f.updater.emit("error", new Error("installer failed"));
+    expect(await failing.getState()).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      installFailureTarget: "0.1.1",
+    });
+    releaseInstall();
+    expect(await installing).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      installFailureTarget: "0.1.1",
+    });
+    expect((await f.options.preferences.read()).install).toEqual({
+      from: "0.1.0",
+      target: "0.1.1",
+    });
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }

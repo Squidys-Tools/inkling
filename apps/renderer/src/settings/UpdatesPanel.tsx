@@ -35,6 +35,8 @@ function statusText({ state, pending, verifying }: AppUpdate) {
     case "cancelled":
       return "Download cancelled · download it again when you’re ready";
     case "error":
+      if (state.installFailureTarget && state.errorContext === "install")
+        return `The previous installation of inkling ${state.installFailureTarget} did not apply. The restart retry was canceled or failed.`;
       return state.message || "The update couldn’t finish. Try again.";
     case "idle":
       return `On ${channelName(state.channel)} · check when you’d like`;

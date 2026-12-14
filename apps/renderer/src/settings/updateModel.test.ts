@@ -320,6 +320,28 @@ test("failed-install context persists through canceled and failed recovery rows"
   }
 });
 
+test("a failed restart retry keeps the failed-install context and install retry affordance", () => {
+  const row = updateNavRow(
+    updateView({
+      state: {
+        ...downloaded,
+        automaticUpdates: true,
+        installFailureTarget: "1.1.0",
+        status: "error",
+        errorContext: "install",
+        message:
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+      },
+      pending: null,
+      cancelling: false,
+    }),
+  );
+  expect(row).toMatchObject({ label: "Install failed", action: "install" });
+  expect(row?.description).toBe(
+    "The previous installation of inkling 1.1.0 did not apply. The restart retry was canceled or failed.",
+  );
+});
+
 test("a failed quit install stays visible as a download retry until a recovery download is ready", () => {
   const failed = updateView({
     state: { ...available, installFailureTarget: "1.1.0" },

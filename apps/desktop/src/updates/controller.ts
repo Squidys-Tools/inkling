@@ -169,6 +169,14 @@ export function createUpdateController({
     });
   const fail = (context: UpdateErrorContext, message: string) =>
     set({ status: "error", message, errorContext: context, progress: null });
+  const installFailed = (message: string) =>
+    set({
+      status: "error",
+      message,
+      errorContext: "install",
+      progress: null,
+      installFailureTarget: installRecord?.target ?? null,
+    });
   autoUpdater.on("download-progress", ({ percent }) => {
     if (state.status === "downloading" && Number.isFinite(percent))
       set({ progress: Math.max(0, Math.min(100, percent)) });
@@ -176,8 +184,7 @@ export function createUpdateController({
   autoUpdater.on("error", () => {
     // Operation rejections below own errors; no provider URLs or credentials reach the renderer.
     if (state.status === "installing")
-      fail(
-        "install",
+      installFailed(
         "The installer could not finish. Your library is unchanged; try again or install the release manually.",
       );
   });
@@ -347,11 +354,16 @@ export function createUpdateController({
         !acceptable(expectedVersion)
       )
         throw new Error("Download this update before installing it.");
+      // A restart retry does not own a recovery marker it found on entry.
+      const preserveInstallRecord = mode === "restart" && installRecord !== undefined;
       try {
+        if (!preserveInstallRecord) {
+          installRecord = { from: currentVersion, target: expectedVersion };
+          // A quit attempt must be recoverable even when it fails before reaching the installer.
+          await preferences.write(persisted());
+        }
         if ((await updateFileHash(download.file)) !== download.hash)
           throw new Error("Downloaded update changed");
-        installRecord = { from: currentVersion, target: expectedVersion };
-        await preferences.write(persisted());
         set({
           status: "installing",
           message: null,
@@ -361,12 +373,11 @@ export function createUpdateController({
         await install(download.file, expectedVersion, download.hash, mode);
       } catch {
         if (mode === "restart") {
-          installRecord = undefined;
+          if (!preserveInstallRecord) installRecord = undefined;
           // Best effort: a failed cleanup write must not wedge the controller in "installing".
           await preferences.write(persisted()).catch(() => {});
         }
-        fail(
-          "install",
+        installFailed(
           "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
         );
       }

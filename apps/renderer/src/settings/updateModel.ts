@@ -298,7 +298,9 @@ export function updateNavRow({
         ? "The retry could not be downloaded or verified."
         : failedAction === "check"
           ? "The retry check could not finish."
-          : state.message;
+          : failedAction === "install"
+            ? "The restart retry was canceled or failed."
+            : state.message;
   const descriptions = {
     available:
       state.status === "cancelled" && state.message
