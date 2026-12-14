@@ -146,11 +146,8 @@ export const paintColor = stylex.defineVars({
   lavender13: "rgba(179, 173, 238, 0.13)",
   lavender24: "rgba(179, 173, 238, 0.24)",
 
-  black04: "rgba(0, 0, 0, 0.039)",
-  black20: "rgba(0, 0, 0, 0.2)",
   black35: "rgba(0, 0, 0, 0.35)",
   black50: "rgba(0, 0, 0, 0.5)",
-  black62: "rgba(0, 0, 0, 0.62)",
   black72: "rgba(0, 0, 0, 0.72)",
   black80: "rgba(0, 0, 0, 0.8)",
   black85: "rgba(0, 0, 0, 0.85)",
@@ -159,9 +156,9 @@ export const paintColor = stylex.defineVars({
   white07: "rgba(255, 255, 255, 0.07)",
   white55: "rgba(255, 255, 255, 0.55)",
 
-  // The glass bar and hover pill of the navigation, and the dimmer behind its phone menu.
-  bar: "rgba(18, 15, 14, 0.84)",
-  pill: "rgba(122, 122, 122, 0.152)",
+  // The navigation's frosted dark paper: the bar once the page scrolls, and its dropdowns.
+  bar: "rgba(27, 25, 22, 0.78)",
+  sheet: "rgba(27, 25, 22, 0.92)",
   dim: "rgba(12, 10, 9, 0.62)",
 
   // The two shades that break up the black of the page-change pixels.
