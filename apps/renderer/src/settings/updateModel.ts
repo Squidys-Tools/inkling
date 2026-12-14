@@ -46,7 +46,7 @@ const startedStatus = {
   check: "checking",
   channel: null,
   automatic: null,
-  download: "downloading",
+  download: "checking",
   install: "installing",
 } as const;
 
@@ -151,7 +151,10 @@ export function createUpdateStore(bridge: UpdateBridge | undefined) {
   };
 
   const cancel = async () => {
-    if (!bridge || snapshot.cancelling || snapshot.state?.status !== "downloading") return;
+    const cancellable =
+      snapshot.state?.status === "downloading" ||
+      (snapshot.pending === "download" && snapshot.state?.status === "checking");
+    if (!bridge || snapshot.cancelling || !cancellable) return;
     set({ cancelling: true });
     await settle("cancel", bridge.cancel());
     set({ cancelling: false });
@@ -226,6 +229,7 @@ export type UpdateNavRow = {
   progress: number | null;
   description: string;
   busy: boolean;
+  cancellable: boolean;
   action: Exclude<UpdateAction, "channel" | "automatic">;
 };
 
@@ -235,6 +239,7 @@ export type UpdateNavRow = {
  */
 export function updateNavRow({
   state,
+  pending,
   isBusy,
   isReadyToInstall: ready,
   verifying,
@@ -245,7 +250,8 @@ export function updateNavRow({
   const version = ready ? (state.downloadedVersion ?? availableVersion) : availableVersion;
   const clamped = state.progress === null ? null : Math.min(100, Math.max(0, state.progress));
   const percent = clamped === null ? null : Math.round(clamped);
-  const rowFailure = failedAction ?? (state.installFailureTarget ? "install" : null);
+  const recoveryTarget = state.installFailureTarget;
+  const rowFailure = recoveryTarget ? "install" : failedAction;
   const phase: UpdateNavPhase =
     state.status === "installing"
       ? "installing"
@@ -275,7 +281,7 @@ export function updateNavRow({
     ready: "Restart to retry",
   };
   const label =
-    (state.installFailureTarget ? retryLabels[phase] : undefined) ??
+    (recoveryTarget ? retryLabels[phase] : undefined) ??
     {
       available: "Update available",
       checking: "Checking…",
@@ -285,6 +291,14 @@ export function updateNavRow({
       installing: "Installing…",
       failed: failedLabel,
     }[phase];
+  const retryOutcome =
+    state.status === "cancelled"
+      ? "The retry download was canceled."
+      : failedAction === "download"
+        ? "The retry could not be downloaded or verified."
+        : failedAction === "check"
+          ? "The retry check could not finish."
+          : state.message;
   const descriptions = {
     available:
       state.status === "cancelled" && state.message
@@ -297,13 +311,12 @@ export function updateNavRow({
       ? `Version ${version} is downloaded and installs when inkling quits. Select to restart and install now. Linux may ask for system authorization.`
       : `Version ${version} is downloaded. Select to restart and install. Linux may ask for system authorization.`,
     installing: `Installing version ${version} and restarting inkling.`,
-    failed:
-      state.message ||
-      (state.installFailureTarget
-        ? `The previous installation of inkling ${state.installFailureTarget} did not apply. Select to download the update again.`
-        : "The update couldn’t finish. Try again."),
+    failed: recoveryTarget
+      ? `The previous installation of inkling ${recoveryTarget} did not apply. ${
+          retryOutcome ?? "Select to download the update again."
+        }`
+      : state.message || "The update couldn’t finish. Try again.",
   }[phase];
-  const recoveryTarget = state.installFailureTarget;
   const recoveryExplained =
     recoveryTarget !== null &&
     (phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "ready");
@@ -329,6 +342,7 @@ export function updateNavRow({
     progress: phase === "downloading" || phase === "verifying" ? clamped : null,
     description,
     busy: isBusy,
+    cancellable: phase === "downloading" || (phase === "checking" && pending === "download"),
     action,
   };
 }

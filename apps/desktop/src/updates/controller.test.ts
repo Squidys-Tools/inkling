@@ -67,8 +67,8 @@ async function fixture() {
     updater,
     options,
     controller,
-    waitForStatus: async (status: string) => {
-      if ((await controller.getState()).status === status) return;
+    waitForStatus: async (status: string, source = controller) => {
+      if ((await source.getState()).status === status) return;
       await new Promise<void>((resolve) => {
         const listener = (state: { status: string }) => {
           if (state.status !== status) return;
@@ -105,7 +105,6 @@ test("explicit verified download and install are separate, persist channels and 
       "checking",
       "available",
       "checking",
-      "available",
       "downloading 0",
       "downloading 42",
       "downloaded 100",
@@ -343,6 +342,82 @@ test("a failed quit installation keeps its install marker for the next launch", 
     expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
     await reopened.checkForUpdates();
     expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("an automatic recovery freshness check does not republish the offer", async () => {
+  const f = await fixture();
+  try {
+    await f.options.preferences.write({
+      channel: "latest",
+      automaticUpdates: true,
+      install: { from: "0.1.0", target: "0.1.1" },
+    });
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.getState()).toMatchObject({ installFailureTarget: "0.1.1" });
+
+    expect(await reopened.checkForUpdates()).toEqual({ version: "0.1.1" });
+    await f.waitForStatus("downloaded", reopened);
+
+    expect(f.pushed).toEqual([
+      "checking",
+      "available",
+      "checking",
+      "downloading 0",
+      "downloading 42",
+      "downloaded 100",
+    ]);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("canceling or failing an automatic recovery keeps the failed-install target", async () => {
+  const f = await fixture();
+  try {
+    await f.options.preferences.write({
+      channel: "latest",
+      automaticUpdates: true,
+      install: { from: "0.1.0", target: "0.1.1" },
+    });
+    let enteredDownload!: () => void;
+    let releaseDownload!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredDownload = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseDownload = resolve;
+    });
+    const normalDownload = f.updater.downloadUpdate;
+    f.updater.downloadUpdate = async () => {
+      enteredDownload();
+      await gate;
+      return normalDownload();
+    };
+    const reopened = createUpdateController(f.options);
+    expect(await reopened.checkForUpdates()).toEqual({ version: "0.1.1" });
+    await entered;
+
+    await reopened.cancelDownload();
+    releaseDownload();
+    await f.waitForStatus("cancelled", reopened);
+    expect(await reopened.getState()).toMatchObject({
+      status: "cancelled",
+      availableVersion: "0.1.1",
+      installFailureTarget: "0.1.1",
+    });
+
+    f.updater.downloadUpdate = async () => {
+      throw new Error("offline");
+    };
+    expect((await reopened.downloadUpdate("0.1.1")).errorContext).toBe("download");
+    expect(await reopened.getState()).toMatchObject({
+      status: "error",
+      errorContext: "download",
+      installFailureTarget: "0.1.1",
+    });
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }

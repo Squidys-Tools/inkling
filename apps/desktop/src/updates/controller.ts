@@ -228,9 +228,14 @@ export function createUpdateController({
       ? /^\d+\.\d+\.\d+-nightly\.\d{8}\.\d+$/.test(version)
       : pre === null;
   }
-  async function check() {
-    applyChannel();
-    set({ status: "checking", message: null, errorContext: null });
+  type CheckPatch = Pick<
+    UpdateState,
+    "status" | "availableVersion" | "downloadedVersion" | "progress"
+  >;
+  type CheckOutcome = { ok: true; version: string | null; patch: CheckPatch } | { ok: false };
+  const checkErrorMessage =
+    "Could not check this release channel. Check your connection or try again later; the publisher may not have released this channel yet.";
+  async function readFeed(): Promise<CheckOutcome> {
     try {
       const result = await autoUpdater.checkForUpdates();
       const version = result?.updateInfo.version;
@@ -240,20 +245,35 @@ export function createUpdateController({
       // A successful check is authoritative: a withdrawn or superseded download is no longer installable.
       const retainedDownload = offered && download?.version === offered ? download : undefined;
       download = retainedDownload;
-      set({
-        status: offered ? (retainedDownload ? "downloaded" : "available") : "up-to-date",
-        availableVersion: offered,
-        downloadedVersion: retainedDownload?.version ?? null,
-        progress: null,
-      });
-      return offered ? { version: offered } : null;
+      return {
+        ok: true,
+        version: offered,
+        patch: {
+          status: offered ? (retainedDownload ? "downloaded" : "available") : "up-to-date",
+          availableVersion: offered,
+          downloadedVersion: retainedDownload?.version ?? null,
+          progress: null,
+        },
+      };
     } catch {
-      fail(
-        "check",
-        "Could not check this release channel. Check your connection or try again later; the publisher may not have released this channel yet.",
-      );
+      return { ok: false };
+    }
+  }
+  async function startCheck() {
+    applyChannel();
+    set({ status: "checking", message: null, errorContext: null });
+    return readFeed();
+  }
+  function finishCheck(outcome: CheckOutcome) {
+    if (!outcome.ok) {
+      fail("check", checkErrorMessage);
       return null;
     }
+    set(outcome.patch);
+    return outcome.version ? { version: outcome.version } : null;
+  }
+  async function check() {
+    return finishCheck(await startCheck());
   }
   const downloadUpdate = (expectedVersion: string) =>
     run("download", async () => {
@@ -262,10 +282,15 @@ export function createUpdateController({
       cancellation = new CancellationToken();
       const token = cancellation;
       download = undefined;
+      let freshPatch: CheckPatch | undefined;
       try {
-        const fresh = await check();
+        const fresh = await startCheck();
+        if (fresh.ok) freshPatch = fresh.patch;
         if (token.cancelled) throw new Error("cancelled");
-        if (fresh?.version !== expectedVersion) return snapshot();
+        if (!fresh.ok || fresh.version !== expectedVersion) {
+          finishCheck(fresh);
+          return snapshot();
+        }
         set({
           status: "downloading",
           downloadedVersion: null,
@@ -291,6 +316,7 @@ export function createUpdateController({
       } catch {
         if (token.cancelled)
           set({
+            ...freshPatch,
             status: "cancelled",
             progress: null,
             message: "Download canceled. Nothing was installed.",

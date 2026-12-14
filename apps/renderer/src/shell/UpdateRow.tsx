@@ -106,7 +106,7 @@ export function UpdateRow({ compact }: { compact: boolean }) {
         // Keyed by width, so a collapsed sidebar gets a canvas sized for its own row.
         <GooLiquid key={compact ? "compact" : "open"} progress={row.progress ?? 0} />
       )}
-      {row.phase === "downloading" && !compact && (
+      {row.cancellable && !compact && (
         <button
           data-control="cancel-download"
           type="button"
