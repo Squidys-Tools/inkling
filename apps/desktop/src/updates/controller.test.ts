@@ -14,6 +14,8 @@ async function fixture() {
   let version = "0.1.1";
   let installs = 0;
   let checks = 0;
+  let downloads = 0;
+  const installModes: string[] = [];
   const updater = Object.assign(new EventEmitter(), {
     autoDownload: true,
     autoInstallOnAppQuit: true,
@@ -36,32 +38,50 @@ async function fixture() {
       };
     },
     downloadUpdate: async () => {
+      downloads++;
       updater.emit("download-progress", { percent: 42 });
       return [file];
     },
   });
   const pushed: string[] = [];
+  const stateListeners = new Set<(state: { status: string }) => void>();
   const options = {
     autoUpdater: updater,
     currentVersion: "0.1.0",
     preferences: createUpdatePreferences(join(root, "updates.json")),
-    install: async () => {
+    install: async (_file: string, _version: string, _sha512: string, mode: "restart" | "quit") => {
       installs++;
+      installModes.push(mode);
     },
-    onChange: (state: { status: string; progress: number | null }) =>
-      pushed.push(state.progress === null ? state.status : `${state.status} ${state.progress}`),
+    onChange: (state: { status: string; progress: number | null }) => {
+      pushed.push(state.progress === null ? state.status : `${state.status} ${state.progress}`);
+      for (const listener of stateListeners) listener(state);
+    },
   };
+  const controller = createUpdateController(options);
   return {
     pushed,
     root,
     file,
     updater,
     options,
-    controller: createUpdateController(options),
+    controller,
+    waitForStatus: async (status: string) => {
+      if ((await controller.getState()).status === status) return;
+      await new Promise<void>((resolve) => {
+        const listener = (state: { status: string }) => {
+          if (state.status !== status) return;
+          stateListeners.delete(listener);
+          resolve();
+        };
+        stateListeners.add(listener);
+      });
+    },
     setVersion: (v: string) => {
       version = v;
     },
-    counts: () => ({ installs, checks }),
+    counts: () => ({ installs, checks, downloads }),
+    installModes,
   };
 }
 
@@ -76,6 +96,7 @@ test("explicit verified download and install are separate, persist channels and 
     expect(f.counts().installs).toBe(0);
     expect((await f.controller.installUpdate("0.1.1")).status).toBe("installing");
     expect(f.counts().installs).toBe(1);
+    expect(f.installModes).toEqual(["restart"]);
     expect(f.pushed).toEqual([
       "checking",
       "available",
@@ -98,6 +119,121 @@ test("explicit verified download and install are separate, persist channels and 
   }
 });
 
+test("automatic updates stay off by default, download only after opt-in, and never install mid-session", async () => {
+  const f = await fixture();
+  try {
+    expect((await f.controller.getState()).automaticUpdates).toBe(false);
+    expect(await f.controller.checkForUpdates()).toEqual({ version: "0.1.1" });
+    expect(f.counts().downloads).toBe(0);
+
+    expect((await f.controller.setAutomaticUpdates(true)).automaticUpdates).toBe(true);
+    await f.waitForStatus("downloaded");
+    expect(f.counts()).toMatchObject({ downloads: 1, installs: 0 });
+    expect((await f.options.preferences.read()).automaticUpdates).toBe(true);
+
+    const reopened = createUpdateController(f.options);
+    expect((await reopened.getState()).automaticUpdates).toBe(true);
+    await f.controller.checkForUpdates();
+    expect(f.counts().downloads).toBe(1);
+
+    await f.controller.setAutomaticUpdates(false);
+    expect((await f.options.preferences.read()).automaticUpdates).toBeUndefined();
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("an opted-in check downloads on its own and installation waits for quit", async () => {
+  const f = await fixture();
+  try {
+    await f.controller.setAutomaticUpdates(true);
+    expect(await f.controller.checkForUpdates()).toEqual({ version: "0.1.1" });
+    await f.waitForStatus("downloaded");
+    expect(f.counts()).toMatchObject({ downloads: 1, installs: 0 });
+
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("installing");
+    expect(f.counts().installs).toBe(1);
+    expect(f.installModes).toEqual(["quit"]);
+    expect((await f.options.preferences.read()).install).toEqual({
+      from: "0.1.0",
+      target: "0.1.1",
+    });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("quit installation does not run without opt-in or without a verified download", async () => {
+  const f = await fixture();
+  try {
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("idle");
+    await f.controller.checkForUpdates();
+    await f.controller.downloadUpdate("0.1.1");
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("downloaded");
+    expect(f.counts().installs).toBe(0);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("quit installation waits for a check already in flight", async () => {
+  const f = await fixture();
+  try {
+    await f.controller.checkForUpdates();
+    await f.controller.downloadUpdate("0.1.1");
+    await f.controller.setAutomaticUpdates(true);
+
+    let enteredCheck!: () => void;
+    let releaseCheck!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredCheck = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseCheck = resolve;
+    });
+    const normalCheck = f.updater.checkForUpdates;
+    f.updater.checkForUpdates = async () => {
+      enteredCheck();
+      await gate;
+      return normalCheck();
+    };
+    const checking = f.controller.checkForUpdates();
+    await entered;
+    const quitting = f.controller.installUpdateOnQuit();
+    expect(f.counts().installs).toBe(0);
+
+    releaseCheck();
+    expect(await checking).toEqual({ version: "0.1.1" });
+    expect((await quitting).status).toBe("installing");
+    expect(f.installModes).toEqual(["quit"]);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a failed quit installation keeps its install marker for the next launch", async () => {
+  const f = await fixture();
+  try {
+    const failing = createUpdateController({
+      ...f.options,
+      install: async () => {
+        throw new Error("PolicyKit canceled");
+      },
+    });
+    await failing.checkForUpdates();
+    await failing.downloadUpdate("0.1.1");
+    await failing.setAutomaticUpdates(true);
+    expect((await failing.installUpdateOnQuit()).errorContext).toBe("install");
+    expect((await f.options.preferences.read()).install).toEqual({
+      from: "0.1.0",
+      target: "0.1.1",
+    });
+    expect((await createUpdateController(f.options).getState()).message).toContain("did not apply");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test("a successful update consumes its install marker before a later manual upgrade", async () => {
   const f = await fixture();
   try {
@@ -110,7 +246,7 @@ test("a successful update consumes its install marker before a later manual upgr
     expect((await f.options.preferences.read()).install).toBeUndefined();
     const later = createUpdateController({ ...f.options, currentVersion: "0.1.2" });
     expect((await later.getState()).message).toBeNull();
-    expect(f.counts()).toEqual({ installs: 0, checks: 0 });
+    expect(f.counts()).toEqual({ installs: 0, checks: 0, downloads: 0 });
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
@@ -134,7 +270,7 @@ test("local Nightly consumes an applied marker without overwriting the installed
     const installed = createUpdateController({ ...f.options, currentVersion: "0.1.2" });
     expect((await installed.getState()).channel).toBe("latest");
     expect((await installed.getState()).message).toBeNull();
-    expect(f.counts()).toEqual({ installs: 0, checks: 0 });
+    expect(f.counts()).toEqual({ installs: 0, checks: 0, downloads: 0 });
   } finally {
     await rm(f.root, { recursive: true, force: true });
   }
@@ -267,7 +403,12 @@ test.each([
   ["a wrong field type", '{"channel":"nightly","install":{"from":1,"target":"0.2.0"}}', {}],
   ["invalid JSON", '{"channel":', {}],
   ["an unknown channel", '{"channel":"beta"}', {}],
-  ["valid preferences", '{"channel":"nightly","extra":true}', { channel: "nightly" as const }],
+  ["a wrong automatic-updates type", '{"automaticUpdates":"yes"}', {}],
+  [
+    "valid preferences",
+    '{"channel":"nightly","automaticUpdates":true,"extra":true}',
+    { channel: "nightly" as const, automaticUpdates: true },
+  ],
 ])(
   "updates.json holding %s keeps updates on and reads only valid preferences",
   async (_, json, read) => {

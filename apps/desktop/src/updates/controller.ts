@@ -28,6 +28,7 @@ async function updateFileHash(path: string) {
 
 const UpdatePreferences = Schema.Struct({
   channel: Schema.optionalKey(Schema.Literals(["latest", "nightly"])),
+  automaticUpdates: Schema.optionalKey(Schema.Boolean),
   install: Schema.optionalKey(Schema.Struct({ from: Schema.String, target: Schema.String })),
 });
 const decodeUpdatePreferences = Schema.decodeUnknownOption(
@@ -37,11 +38,15 @@ const decodeUpdatePreferences = Schema.decodeUnknownOption(
 const isMissing = (error: unknown) =>
   error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT";
 
-/** `updates.json` in the library folder: the chosen channel and the install in progress. */
+/** `updates.json` in the library folder: update preferences and the install in progress. */
 export function createUpdatePreferences(path: string) {
   return {
     // Only an I/O failure rejects: the controller reports it as a permissions problem.
-    async read(): Promise<{ channel?: UpdateChannel; install?: { from: string; target: string } }> {
+    async read(): Promise<{
+      channel?: UpdateChannel;
+      automaticUpdates?: boolean;
+      install?: { from: string; target: string };
+    }> {
       const text = await readFile(path, "utf8").catch((error: unknown) =>
         isMissing(error) ? null : Promise.reject(error),
       );
@@ -64,9 +69,10 @@ export function createUpdatePreferences(path: string) {
 }
 
 /**
- * Checks, downloads and installs only when asked, one action at a time. A
- * download is verified against the feed's SHA-512 before it counts, and again
- * before it installs; versions only move forward on the chosen channel.
+ * Runs one update action at a time. A download is verified against the feed's
+ * SHA-512 before it counts, and again before it installs; versions only move
+ * forward on the chosen channel. Automatic updates change only who starts the
+ * download and when installation runs, never those checks.
  */
 export function createUpdateController({
   autoUpdater,
@@ -83,13 +89,19 @@ export function createUpdateController({
   /** An unpackaged build always runs Nightly. */
   localBuild?: boolean;
   preferences: ReturnType<typeof createUpdatePreferences>;
-  install: (file: string, version: string, sha512: string) => Promise<void>;
+  install: (
+    file: string,
+    version: string,
+    sha512: string,
+    mode: "restart" | "quit",
+  ) => Promise<void>;
   onChange?: (state: UpdateState) => void;
 }) {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   let state: UpdateState = {
     channel: localBuild || prerelease(currentVersion)?.[0] === "nightly" ? "nightly" : "latest",
+    automaticUpdates: false,
     currentVersion,
     status: disabledReason ? "disabled" : "idle",
     availableVersion: null,
@@ -104,10 +116,21 @@ export function createUpdateController({
     onChange(snapshot());
   };
   let active = false;
+  let activeOperation:
+    | {
+        kind: "check" | "preference" | "download" | "install";
+        promise: Promise<unknown>;
+      }
+    | undefined;
   let cancellation: CancellationToken | undefined;
   let download: { file: string; hash: string; version: string } | undefined;
   let installRecord: { from: string; target: string } | undefined;
   let feedFiles: NonNullable<UpdateInfo["files"]> = [];
+  const persisted = (channel = state.channel, automaticUpdates = state.automaticUpdates) => ({
+    channel,
+    ...(automaticUpdates ? { automaticUpdates } : {}),
+    install: installRecord,
+  });
   const applyChannel = () => {
     autoUpdater.channel = state.channel;
     autoUpdater.allowPrerelease = state.channel === "nightly";
@@ -119,10 +142,14 @@ export function createUpdateController({
     .then(async (saved) => {
       // updates.json can be shared with an installed build; local Nightly is not its saved choice.
       state.channel = localBuild ? "nightly" : (saved.channel ?? state.channel);
+      state.automaticUpdates = saved.automaticUpdates ?? false;
       installRecord = saved.install;
       // A completed update is not a failed install after a later manual upgrade.
       if (installRecord?.target === currentVersion) {
-        await preferences.write({ channel: saved.channel ?? state.channel });
+        await preferences.write({
+          channel: saved.channel ?? state.channel,
+          ...(state.automaticUpdates ? { automaticUpdates: state.automaticUpdates } : {}),
+        });
         installRecord = undefined;
       }
       if (installRecord) {
@@ -150,16 +177,22 @@ export function createUpdateController({
         "The installer could not finish. Your library is unchanged; try again or install the release manually.",
       );
   });
-  async function run<T>(operation: () => Promise<T>) {
+  async function run<T>(
+    kind: "check" | "preference" | "download" | "install",
+    operation: () => Promise<T>,
+  ) {
     await ready;
     if (active || state.status === "installing")
       throw new Error("An update action is already running.");
     if (disabledReason) throw new Error(disabledReason);
     active = true;
+    const promise = Promise.resolve().then(operation);
+    activeOperation = { kind, promise };
     try {
-      return await operation();
+      return await promise;
     } finally {
       active = false;
+      if (activeOperation?.promise === promise) activeOperation = undefined;
     }
   }
   function acceptable(version: string) {
@@ -196,15 +229,105 @@ export function createUpdateController({
       return null;
     }
   }
+  const downloadUpdate = (expectedVersion: string) =>
+    run("download", async () => {
+      if (state.availableVersion !== expectedVersion || !acceptable(expectedVersion))
+        throw new Error("Check for this update before downloading it.");
+      cancellation = new CancellationToken();
+      const token = cancellation;
+      download = undefined;
+      try {
+        const fresh = await check();
+        if (token.cancelled) throw new Error("cancelled");
+        if (fresh?.version !== expectedVersion) return snapshot();
+        set({
+          status: "downloading",
+          downloadedVersion: null,
+          progress: 0,
+          message: null,
+          errorContext: null,
+        });
+        const files = await autoUpdater.downloadUpdate(token);
+        if (token.cancelled) throw new Error("cancelled");
+        if (!files[0]) throw new Error("No update file downloaded");
+        const expectedHash = feedFiles.find(
+          (file) =>
+            basename(decodeURIComponent(new URL(file.url, "https://invalid.local/").pathname)) ===
+            basename(files[0]),
+        )?.sha512;
+        if (!expectedHash || !/^[A-Za-z0-9+/]{86}==$/.test(expectedHash))
+          throw new Error("The update feed has no matching SHA512 digest.");
+        if ((await updateFileHash(files[0])) !== expectedHash)
+          throw new Error("Downloaded bytes do not match the update feed.");
+        if (token.cancelled) throw new Error("cancelled");
+        download = { file: files[0], version: expectedVersion, hash: expectedHash };
+        set({ status: "downloaded", downloadedVersion: expectedVersion, progress: 100 });
+      } catch {
+        if (token.cancelled)
+          set({
+            status: "cancelled",
+            progress: null,
+            message: "Download canceled. Nothing was installed.",
+          });
+        else
+          fail(
+            "download",
+            "The update could not be downloaded or verified. Nothing was installed; try again.",
+          );
+      } finally {
+        cancellation = undefined;
+      }
+      return snapshot();
+    });
+
+  function downloadAutomatically(version: string | null) {
+    if (!version || !state.automaticUpdates || state.downloadedVersion === version) return;
+    void downloadUpdate(version).catch(() => {});
+  }
+
+  const installDownloaded = (expectedVersion: string, mode: "restart" | "quit") =>
+    run("install", async () => {
+      if (
+        !download ||
+        download.version !== expectedVersion ||
+        state.downloadedVersion !== expectedVersion ||
+        !acceptable(expectedVersion)
+      )
+        throw new Error("Download this update before installing it.");
+      try {
+        if ((await updateFileHash(download.file)) !== download.hash)
+          throw new Error("Downloaded update changed");
+        installRecord = { from: currentVersion, target: expectedVersion };
+        await preferences.write(persisted());
+        set({ status: "installing", message: null, errorContext: null });
+        await install(download.file, expectedVersion, download.hash, mode);
+      } catch {
+        if (mode === "restart") {
+          installRecord = undefined;
+          // Best effort: a failed cleanup write must not wedge the controller in "installing".
+          await preferences.write(persisted()).catch(() => {});
+        }
+        fail(
+          "install",
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+        );
+      }
+      return snapshot();
+    });
+
   return {
     getState: async () => {
       await ready;
       return snapshot();
     },
-    checkForUpdates: () => run(check),
+    checkForUpdates: async () => {
+      const found = await run("check", check);
+      if (found) downloadAutomatically(found.version);
+      return found;
+    },
     setChannel: (channel: UpdateChannel) =>
-      run(async () => {
-        await preferences.write({ channel, install: installRecord });
+      run("preference", async () => {
+        await preferences.write(persisted(channel));
         download = undefined;
         set({
           channel,
@@ -218,87 +341,35 @@ export function createUpdateController({
         applyChannel();
         return snapshot();
       }),
-    downloadUpdate: (expectedVersion: string) =>
-      run(async () => {
-        if (state.availableVersion !== expectedVersion || !acceptable(expectedVersion))
-          throw new Error("Check for this update before downloading it.");
-        cancellation = new CancellationToken();
-        const token = cancellation;
-        download = undefined;
-        try {
-          const fresh = await check();
-          if (token.cancelled) throw new Error("cancelled");
-          if (fresh?.version !== expectedVersion) return snapshot();
-          set({
-            status: "downloading",
-            downloadedVersion: null,
-            progress: 0,
-            message: null,
-            errorContext: null,
-          });
-          const files = await autoUpdater.downloadUpdate(token);
-          if (token.cancelled) throw new Error("cancelled");
-          if (!files[0]) throw new Error("No update file downloaded");
-          const expectedHash = feedFiles.find(
-            (file) =>
-              basename(decodeURIComponent(new URL(file.url, "https://invalid.local/").pathname)) ===
-              basename(files[0]),
-          )?.sha512;
-          if (!expectedHash || !/^[A-Za-z0-9+/]{86}==$/.test(expectedHash))
-            throw new Error("The update feed has no matching SHA512 digest.");
-          if ((await updateFileHash(files[0])) !== expectedHash)
-            throw new Error("Downloaded bytes do not match the update feed.");
-          if (token.cancelled) throw new Error("cancelled");
-          download = { file: files[0], version: expectedVersion, hash: expectedHash };
-          set({ status: "downloaded", downloadedVersion: expectedVersion, progress: 100 });
-        } catch {
-          if (token.cancelled)
-            set({
-              status: "cancelled",
-              progress: null,
-              message: "Download canceled. Nothing was installed.",
-            });
-          else
-            fail(
-              "download",
-              "The update could not be downloaded or verified. Nothing was installed; try again.",
-            );
-        } finally {
-          cancellation = undefined;
-        }
+    setAutomaticUpdates: async (automaticUpdates: boolean) => {
+      const next = await run("preference", async () => {
+        await preferences.write(persisted(state.channel, automaticUpdates));
+        set({ automaticUpdates });
         return snapshot();
-      }),
+      });
+      if (automaticUpdates) downloadAutomatically(next.availableVersion);
+      return next;
+    },
+    downloadUpdate,
     cancelDownload: async () => {
       await ready;
       cancellation?.cancel();
       return snapshot();
     },
-    installUpdate: (expectedVersion: string) =>
-      run(async () => {
-        if (
-          !download ||
-          download.version !== expectedVersion ||
-          state.downloadedVersion !== expectedVersion ||
-          !acceptable(expectedVersion)
-        )
-          throw new Error("Download this update before installing it.");
-        try {
-          if ((await updateFileHash(download.file)) !== download.hash)
-            throw new Error("Downloaded update changed");
-          installRecord = { from: currentVersion, target: expectedVersion };
-          await preferences.write({ channel: state.channel, install: installRecord });
-          set({ status: "installing", message: null, errorContext: null });
-          await install(download.file, expectedVersion, download.hash);
-        } catch {
-          installRecord = undefined;
-          // Best effort: a failed cleanup write must not wedge the controller in "installing".
-          await preferences.write({ channel: state.channel }).catch(() => {});
-          fail(
-            "install",
-            "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
-          );
-        }
-        return snapshot();
-      }),
+    installUpdate: (expectedVersion: string) => installDownloaded(expectedVersion, "restart"),
+    installUpdateOnQuit: async () => {
+      await ready;
+      for (;;) {
+        if (!state.automaticUpdates || !state.downloadedVersion || state.status === "installing")
+          return snapshot();
+        const operation = activeOperation;
+        if (!operation) break;
+        // Quitting must not wait for a download that may be large; an install already running is
+        // the installation this method would otherwise start.
+        if (operation.kind === "download" || operation.kind === "install") return snapshot();
+        await operation.promise.catch(() => {});
+      }
+      return installDownloaded(state.downloadedVersion, "quit");
+    },
   };
 }

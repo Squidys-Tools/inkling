@@ -104,6 +104,7 @@ export const namedControls = [
   "screenshots-import",
   "change-screenshot-folder",
   "update-channel",
+  "automatic-updates",
   "check-for-updates",
   "download-update",
   "install-update",

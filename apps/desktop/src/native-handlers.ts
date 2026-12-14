@@ -30,6 +30,10 @@ function updateChannel(value: unknown): UpdateChannel {
   if (value !== "latest" && value !== "nightly") throw new Error("Unknown update channel.");
   return value;
 }
+function booleanValue(value: unknown) {
+  if (typeof value !== "boolean") throw new Error("Invalid request.");
+  return value;
+}
 const windowOf = (event: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(event.sender);
 
 /** Folder picker, show in folder, updates and screenshots: the bridge calls that need the OS. */
@@ -136,6 +140,9 @@ export function registerNativeHandlers({
   ipcMain.handle(channels.updateSetChannel, (_event, channel: unknown) =>
     updates.setChannel(updateChannel(channel)),
   );
+  ipcMain.handle(channels.updateSetAutomaticUpdates, (_event, automaticUpdates: unknown) =>
+    updates.setAutomaticUpdates(booleanValue(automaticUpdates)),
+  );
 
   session.defaultSession.setDisplayMediaRequestHandler(
     createDisplayCaptureHandler({
@@ -171,5 +178,6 @@ export function registerNativeHandlers({
       await remote.stop();
       await (await transfers)?.close();
     },
+    installUpdatesOnQuit: updates.installOnQuit,
   };
 }

@@ -5,10 +5,20 @@ import { join } from "node:path";
 import { createUpdateController, createUpdatePreferences } from "./controller.ts";
 import { installDebianUpdate, updateDisabledReason } from "./install.ts";
 
+type QuitInstaller = {
+  install: (isSilent: boolean, isForceRunAfter: boolean) => boolean;
+};
+
+const hasQuitInstaller = (updater: unknown): updater is QuitInstaller =>
+  typeof updater === "object" &&
+  updater !== null &&
+  "install" in updater &&
+  typeof updater.install === "function";
+
 /**
  * The `updates.*` bridge calls. electron-updater loads on the first one, which
- * the sidebar makes once per launch with a check. Nothing downloads or installs
- * unless the user asks.
+ * the sidebar makes once per launch with a check. Downloads stay user-started
+ * unless the automatic-updates preference is on; installation then waits for quit.
  */
 export function appUpdates({
   libraryDirectory,
@@ -37,11 +47,17 @@ export function appUpdates({
       }),
       preferences: createUpdatePreferences(join(libraryDirectory, "updates.json")),
       onChange,
-      install: async (file, version, sha512) => {
+      install: async (file, version, sha512, mode) => {
         if (process.platform === "linux" && packageType === "deb") {
           await installDebianUpdate(file, version, sha512);
-          app.relaunch();
-          app.quit();
+          if (mode === "restart") {
+            app.relaunch();
+            app.quit();
+          }
+        } else if (mode === "quit") {
+          // The app is already quitting; electron-updater must not call app.quit again itself.
+          if (!hasQuitInstaller(autoUpdater) || !autoUpdater.install(true, false))
+            throw new Error("The downloaded update could not be installed.");
         } else {
           // Silent, so updates never flash the installer's progress window.
           autoUpdater.quitAndInstall(true, true);
@@ -69,5 +85,15 @@ export function appUpdates({
     install: async (version: string) => (await updates()).installUpdate(version),
     cancel: async () => (await updates()).cancelDownload(),
     setChannel: async (channel: UpdateChannel) => (await updates()).setChannel(channel),
+    setAutomaticUpdates: async (automaticUpdates: boolean) =>
+      (await updates()).setAutomaticUpdates(automaticUpdates),
+    installOnQuit: async () => {
+      if (!controller) return;
+      try {
+        await (await controller).installUpdateOnQuit();
+      } catch {
+        // Quit must still finish; a persisted install record reports a failed install next launch.
+      }
+    },
   };
 }

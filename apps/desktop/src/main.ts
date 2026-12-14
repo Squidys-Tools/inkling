@@ -194,10 +194,12 @@ if (!app.requestSingleInstanceLock()) {
       "before-quit",
       createQuitDrain(
         async () => {
-          // Close admission first, then drain private exports and captures before storage.
+          // Close admission first, then drain private exports and captures before storage;
+          // only once storage is idle may an opted-in update replace the app.
           await native.stop();
           await captures.stop();
           await library?.stop();
+          await native.installUpdatesOnQuit();
         },
         () => app.quit(),
         () =>

@@ -14,7 +14,7 @@ export const channelOptions: readonly { value: UpdateChannel; label: string }[] 
 export const channelName = (channel: UpdateChannel) =>
   channelOptions.find(({ value }) => value === channel)?.label ?? channel;
 
-export type UpdateAction = "check" | "channel" | "download" | "install";
+export type UpdateAction = "check" | "channel" | "automatic" | "download" | "install";
 
 export type UpdateSnapshot = {
   /** Null until the desktop app first answers. */
@@ -28,6 +28,7 @@ type UpdateBridge = DesktopBridge["updates"];
 
 const previewUpdateState: UpdateState = {
   channel: "latest",
+  automaticUpdates: false,
   currentVersion: "",
   status: "disabled",
   availableVersion: null,
@@ -43,6 +44,7 @@ const inFlight = (status: UpdateState["status"]) =>
 const startedStatus = {
   check: "checking",
   channel: null,
+  automatic: null,
   download: "downloading",
   install: "installing",
 } as const;
@@ -52,6 +54,7 @@ const startedStatus = {
 const failedStep: Record<UpdateAction | "cancel", UpdateErrorContext> = {
   check: "check",
   channel: "check",
+  automatic: "check",
   download: "download",
   cancel: "download",
   install: "install",
@@ -162,6 +165,8 @@ export function createUpdateStore(bridge: UpdateBridge | undefined) {
     check: () => run("check", (updates) => updates.check()),
     setChannel: (channel: UpdateChannel) =>
       run("channel", (updates) => updates.setChannel(channel)),
+    setAutomaticUpdates: (automaticUpdates: boolean) =>
+      run("automatic", (updates) => updates.setAutomaticUpdates(automaticUpdates)),
     download: async () => {
       if (!snapshot.state?.availableVersion || isReadyToInstall(snapshot)) return;
       await run("download", (updates) => updates.download());
@@ -220,7 +225,7 @@ export type UpdateNavRow = {
   progress: number | null;
   description: string;
   busy: boolean;
-  action: Exclude<UpdateAction, "channel">;
+  action: Exclude<UpdateAction, "channel" | "automatic">;
 };
 
 /**
@@ -278,7 +283,9 @@ export function updateNavRow({
     checking: "Checking this release channel for a newer version.",
     downloading: `Downloading version ${availableVersion}. You can keep using inkling.`,
     verifying: `Checking version ${availableVersion} against the release feed before it can install.`,
-    ready: `Version ${version} is downloaded. Select to restart and install. Linux may ask for system authorization.`,
+    ready: state.automaticUpdates
+      ? `Version ${version} is downloaded and installs when inkling quits. Select to restart and install now. Linux may ask for system authorization.`
+      : `Version ${version} is downloaded. Select to restart and install. Linux may ask for system authorization.`,
     installing: `Installing version ${version} and restarting inkling.`,
     failed: state.message || "The update couldn’t finish. Try again.",
   }[phase];
@@ -288,7 +295,7 @@ export function updateNavRow({
       : phase === "downloading" && percent !== null
         ? `${percent}%`
         : null;
-  const action: Exclude<UpdateAction, "channel"> =
+  const action: Exclude<UpdateAction, "channel" | "automatic"> =
     phase === "ready" || (phase === "failed" && failedAction === "install")
       ? "install"
       : phase === "failed" && failedAction === "check"

@@ -4,6 +4,7 @@ import { createUpdateStore, updateNavRow, updateView } from "./updateModel.ts";
 
 const idle: UpdateState = {
   channel: "latest",
+  automaticUpdates: false,
   currentVersion: "1.0.0",
   status: "idle",
   availableVersion: null,
@@ -35,6 +36,7 @@ function fakeBridge(initial: UpdateState) {
     install: call("install"),
     cancel: call("cancel"),
     setChannel: call("channel"),
+    setAutomaticUpdates: call("automatic"),
     onState: (listener: (state: UpdateState) => void) => {
       push = listener;
       return () => {};
@@ -69,6 +71,21 @@ describe("update store", () => {
     await check;
     void store.download();
     expect(calls).toEqual(["check", "download"]);
+  });
+
+  test("saves the automatic-updates preference as one settings action", async () => {
+    const { store, calls, settle } = await started(idle);
+    const saving = store.setAutomaticUpdates(true);
+    void store.check();
+    expect(calls).toEqual(["automatic"]);
+    expect(updateView(store.get())).toMatchObject({ pending: "automatic", isBusy: true });
+
+    settle().resolve({ ...idle, automaticUpdates: true });
+    await saving;
+    expect(updateView(store.get())).toMatchObject({
+      pending: null,
+      state: { automaticUpdates: true },
+    });
   });
 
   test("installs only a downloaded update, and offers the install again after it fails", async () => {
@@ -184,4 +201,13 @@ test.each([
   expect(
     row === null ? null : { label: row.label, detail: row.detail, progress: row.progress },
   ).toEqual(expected);
+});
+
+test("the sidebar row says a downloaded automatic update installs when inkling quits", () => {
+  const view = updateView({
+    state: { ...downloaded, automaticUpdates: true },
+    pending: null,
+    cancelling: false,
+  });
+  expect(updateNavRow(view)?.description).toContain("installs when inkling quits");
 });

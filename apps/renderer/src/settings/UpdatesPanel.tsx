@@ -11,6 +11,7 @@ import { type AppUpdate, useAppUpdate } from "./useAppUpdate.ts";
 
 function statusText({ state, pending, verifying }: AppUpdate) {
   if (pending === "channel") return "Saving your channel…";
+  if (pending === "automatic") return "Saving automatic updates…";
   if (!state) return "Loading update settings…";
   switch (state.status) {
     case "disabled":
@@ -26,7 +27,9 @@ function statusText({ state, pending, verifying }: AppUpdate) {
         ? "Checking the download against the release feed"
         : "Downloading · you can keep using inkling";
     case "downloaded":
-      return "Downloaded · restart when you’re ready";
+      return state.automaticUpdates
+        ? "Downloaded · installs when inkling quits"
+        : "Downloaded · restart when you’re ready";
     case "installing":
       return "Installing and restarting inkling…";
     case "cancelled":
@@ -87,7 +90,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel
       title="Updates"
-      note="inkling looks for a new version when you ask, and downloads it only when you say so."
+      note="inkling checks once each time it opens and when you ask. Updates download and install on their own only when automatic updates are on."
       onClose={onClose}
     >
       <PanelBody>
@@ -174,6 +177,29 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
                   options={channelOptions}
                   disabled={disabled || isBusy}
                   onChange={(channel) => void update.setChannel(channel)}
+                  style={[inset.capsule, inset.onCard, styles.segmented]}
+                />
+              }
+            />
+            <CardRow
+              title="Automatic updates"
+              description={
+                platform === "linux"
+                  ? "When on, an update downloads after a check finds it and installs as inkling quits. Linux may ask for system authorization before installing."
+                  : "When on, an update downloads after a check finds it and installs as inkling quits. It never installs in the middle of a session."
+              }
+              action={
+                <SegmentedControl
+                  name="automatic-updates"
+                  control="automatic-updates"
+                  label="Automatic updates"
+                  value={state?.automaticUpdates ? "on" : "off"}
+                  options={[
+                    { value: "off", label: "Off" },
+                    { value: "on", label: "On" },
+                  ]}
+                  disabled={disabled || isBusy}
+                  onChange={(automatic) => void update.setAutomaticUpdates(automatic === "on")}
                   style={[inset.capsule, inset.onCard, styles.segmented]}
                 />
               }
