@@ -1,5 +1,5 @@
 import { cutCapture } from "@inkling/contracts/capture";
-import { Schema } from "effect";
+import { Schema, String as EffectString } from "effect";
 import type { OutsideCapture } from "./deep-link.ts";
 import { publicWebUrl } from "./web-url.ts";
 
@@ -31,6 +31,16 @@ function checkLength(value: string | null | undefined, max: number, field: strin
   }
 }
 
+function rejectMalformedJsonUnicode(key: string, value: unknown) {
+  if (
+    !EffectString.isWellFormed(key) ||
+    (typeof value === "string" && !EffectString.isWellFormed(value))
+  ) {
+    throw new Error("JSON strings must be well-formed Unicode");
+  }
+  return value;
+}
+
 const CapturePayload = Schema.fromJsonString(
   Schema.Struct({
     version: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
@@ -47,6 +57,7 @@ const CapturePayload = Schema.fromJsonString(
     imageUrl: Schema.optionalKey(Schema.String),
     alt: Schema.optionalKey(Schema.String),
   }),
+  { reviver: rejectMalformedJsonUnicode },
 );
 const decodeCapturePayload = Schema.decodeUnknownSync(CapturePayload);
 

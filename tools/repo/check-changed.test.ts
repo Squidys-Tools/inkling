@@ -65,6 +65,7 @@ describe("planChecks", () => {
       "apps/companion/src/main.rs",
       "apps/desktop/src/capture/payload.ts",
       "packages/contracts/src/capture.ts",
+      "packages/contracts/fixtures/capture/utf16-truncation.json",
       "packages/contracts/fixtures/inbox/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
       "tools/repo/companion.ts",
       "tools/repo/dist.ts",

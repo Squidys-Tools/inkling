@@ -49,6 +49,7 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file.startsWith("apps/companion/") ||
       file.startsWith("apps/desktop/src/capture/") ||
       file === "packages/contracts/src/capture.ts" ||
+      file.startsWith("packages/contracts/fixtures/capture/") ||
       file.startsWith("packages/contracts/fixtures/inbox/") ||
       file === "tools/repo/companion.ts" ||
       file === "tools/repo/dist.ts",

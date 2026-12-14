@@ -425,10 +425,13 @@ mod tests {
         let contract = repository_file("packages/contracts/src/capture.ts");
         assert!(contract
             .contains("title: (value: string) => Array.from(value).slice(0, 500).join(\"\")"));
-        assert!(contract.contains("quote: (value: string) => value.slice(0, 1500)"));
-        assert!(contract.contains("attribution: (value: string) => value.slice(0, 240)"));
+        assert!(contract.contains("quote: (value: string) => cutUtf16Units(value, 1_500)"));
+        assert!(contract.contains("attribution: (value: string) => cutUtf16Units(value, 240)"));
+        assert!(!contract.contains("quote: (value: string) => value.slice(0, 1500)"));
+        assert!(!contract.contains("attribution: (value: string) => value.slice(0, 240)"));
 
         let receiver = repository_file("apps/desktop/src/capture/payload.ts");
+        assert!(receiver.contains("rejectMalformedJsonUnicode"));
         assert!(receiver.contains("export const MAX_JSON_BYTES = 5 * 1024 * 1024"));
         assert!(receiver.contains("const MAX_DEFUDDLED_HTML_BYTES = 2 * 1024 * 1024"));
         assert!(receiver.contains("Buffer.byteLength(trimmed, \"utf8\") > 8_192"));
@@ -596,10 +599,53 @@ mod tests {
     }
 
     #[test]
+    fn json_boundary_rejects_isolated_surrogates_and_preserves_paired_unicode() {
+        let escaped_pair = br#"{"version":1,"kind":"quote","url":"https://example.com/","selection":"valid \ud83e\udd80","attribution":"crab"}"#;
+        let validated = validate_capture_payload(escaped_pair).unwrap();
+        assert_eq!(validated["selection"], "valid 🦀");
+
+        for bytes in [
+            br#"{"version":1,"kind":"quote","url":"https://example.com/","selection":"broken \ud83e","attribution":""}"#.as_slice(),
+            br#"{"version":1,"kind":"note","text":"keep","unused":"\udc00"}"#.as_slice(),
+            br#"{"version":1,"kind":"note","text":"keep","unused\ud800":1}"#.as_slice(),
+        ] {
+            assert!(validate_capture_payload(bytes).is_err());
+        }
+    }
+
+    #[test]
+    fn utf16_caps_match_the_shared_fixture() {
+        let fixture: Value = serde_json::from_str(&repository_file(
+            "packages/contracts/fixtures/capture/utf16-truncation.json",
+        ))
+        .unwrap();
+        for vector in fixture
+            .as_object()
+            .unwrap()
+            .values()
+            .flat_map(|vectors| vectors.as_array().unwrap())
+        {
+            let input = vector["input"].as_str().unwrap();
+            let max = vector["maxUtf16Units"].as_u64().unwrap() as usize;
+            let expected = vector["expected"].as_str().unwrap();
+            assert_eq!(
+                cut_utf16_units(input, max),
+                expected,
+                "{}",
+                vector["name"].as_str().unwrap()
+            );
+        }
+    }
+
+    #[test]
     fn utf16_caps_do_not_split_a_code_point() {
         let value = format!("{}🦀", "a".repeat(1_499));
         let cut = cut_utf16_units(&value, 1_500);
+        assert_eq!(cut, "a".repeat(1_499));
         assert_eq!(cut.encode_utf16().count(), 1_499);
         assert!(!cut.ends_with('🦀'));
+
+        let fitting = format!("{}🦀", "a".repeat(1_498));
+        assert_eq!(cut_utf16_units(&fitting, 1_500), fitting);
     }
 }
