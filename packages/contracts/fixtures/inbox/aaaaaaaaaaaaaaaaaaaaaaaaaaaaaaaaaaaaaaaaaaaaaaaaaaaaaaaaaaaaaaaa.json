@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "receivedAt": "2026-01-02T03:04:05.000Z",
+  "source": "browser extension",
+  "payload": {
+    "version": 1,
+    "kind": "page",
+    "url": "https://example.com/articles/inbox-page",
+    "title": "A page saved while inkling was closed",
+    "defuddledHtml": "<article><p>Inbox page text.</p></article>",
+    "text": "Inbox page text.",
+    "author": "Fixture Writer",
+    "publishedDate": "2026-01-01",
+    "imageUrls": []
+  }
+}

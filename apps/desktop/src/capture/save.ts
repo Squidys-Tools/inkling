@@ -1,11 +1,17 @@
-import type { CaptureUrlInput, CreateQuoteInput, SaveFileInput } from "@inkling/contracts";
+import type {
+  CaptureUrlInput,
+  CreateNoteInput,
+  CreateQuoteInput,
+  SaveFileInput,
+} from "@inkling/contracts";
 import type { FailedCapture } from "@inkling/contracts/desktop";
-import { type DeepLinkCapture, parseDeepLink } from "./deep-link.ts";
+import { type OutsideCapture, parseDeepLink } from "./deep-link.ts";
 
-// `existing` marks a page or file the library already had: it saved nothing new.
+// `existing` marks a capture the library already had: it saved nothing new.
 type Saved = Promise<{ id: string; existing?: boolean }>;
 type Library = {
   captureUrl: (input: CaptureUrlInput) => Saved;
+  createNote: (input: CreateNoteInput) => Saved;
   createQuote: (input: CreateQuoteInput) => Saved;
   saveFile: (input: SaveFileInput) => Saved;
 };
@@ -13,9 +19,9 @@ type DownloadImage = (url: string) => Promise<Omit<SaveFileInput, "kind">>;
 
 const captureSource = "browser extension";
 
-/** Saves one capture from outside the app, an `inkling://` link or the extension receiver. */
+/** Saves one capture admitted outside the renderer: a deep link, the receiver, or the inbox. */
 export async function saveCapture(
-  capture: DeepLinkCapture,
+  capture: OutsideCapture,
   library: Library,
   downloadImage: DownloadImage,
 ) {
@@ -29,6 +35,9 @@ export async function saveCapture(
   }
   if (capture.kind === "url") {
     return library.captureUrl({ sourceUrl: capture.url, title: capture.title, captureSource });
+  }
+  if (capture.kind === "note") {
+    return library.createNote({ body: capture.text, metadata: { captureSource } });
   }
   try {
     return await library.saveFile({ ...(await downloadImage(capture.imageUrl)), kind: "image" });

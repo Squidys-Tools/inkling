@@ -66,8 +66,9 @@ export type RemoteAccess = {
 };
 
 /**
- * An `inkling://` capture main could not save. Main saves every capture itself;
- * saved ones reach the window as library changes, failures through `onCaptures`.
+ * An outside capture main could not save. Main saves every capture itself; saved
+ * ones reach the window as library changes, failures through `onCaptures`. `url`
+ * is the capture's address when it has one, otherwise the failed inbox file name.
  */
 export type FailedCapture = { url: string; message: string };
 

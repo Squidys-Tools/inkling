@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { FailedCapture } from "@inkling/contracts/desktop";
 import { downloadImage } from "./image-download.ts";
-import { deepLinkInbox } from "./save.ts";
+import { deepLinkInbox, saveCapture } from "./save.ts";
 
 const link = (query: Record<string, string>) =>
   `inkling://capture?${new URLSearchParams(query).toString()}`;
@@ -18,6 +18,10 @@ test("links save in arrival order, an image that will not download keeps its pag
       // The library already had this page: the window opens it instead.
       if (input.sourceUrl === "https://example.com/after") return { id: "kept", existing: true };
       return { id: "page", existing: false };
+    },
+    createNote: async (input: unknown) => {
+      calls.push(["createNote", input]);
+      return { id: "note" };
     },
     createQuote: async (input: unknown) => {
       calls.push(["createQuote", input]);
@@ -165,5 +169,31 @@ test("an image download checks every redirect hop, the content type and the size
     "redirect to http://192.168.1.1/admin.png",
     "html page",
     "redirect to https://127.0.0.1.nip.io/admin.png",
+  ]);
+});
+
+test("a note capture saves its exact text through the library", async () => {
+  const calls: unknown[] = [];
+  const library = {
+    captureUrl: async () => ({ id: "page" }),
+    createNote: async (input: unknown) => {
+      calls.push(input);
+      return { id: "note", existing: false };
+    },
+    createQuote: async () => ({ id: "quote" }),
+    saveFile: async () => ({ id: "file" }),
+  };
+
+  const saved = await saveCapture(
+    { kind: "note", text: "  keep this exactly  " },
+    library,
+    async () => {
+      throw new Error("not an image");
+    },
+  );
+
+  expect(saved).toEqual({ id: "note", existing: false });
+  expect(calls).toEqual([
+    { body: "  keep this exactly  ", metadata: { captureSource: "browser extension" } },
   ]);
 });

@@ -188,8 +188,8 @@ export async function makeLibraryServer({
           );
         },
         similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
-        createNote: (input) => written(library.createNote(input)),
-        createQuote: (input) => written(library.createQuote(input)),
+        createNote: (input) => captured(library.createNote(input)),
+        createQuote: (input) => captured(library.createQuote(input)),
         captureUrl: (input) => captured(library.captureUrl(input)),
         saveFile: (input) => captured(library.saveFile(input)),
         saveScreenshot: (input) =>

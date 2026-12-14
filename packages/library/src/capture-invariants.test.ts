@@ -190,6 +190,31 @@ test("URL capture publishes exact outcome events across the duplicate matrix", a
 });
 
 // regression: #557
+test("note capture publishes exact outcome events across the duplicate matrix", async () => {
+  await withHarness(async (harness) => {
+    await expectCaptureMatrix(harness, () =>
+      harness.client.createNote({
+        body: "capture invariant note",
+        metadata: { captureSource: "capture invariant test" },
+      }),
+    );
+  });
+});
+
+// regression: #557
+test("quote capture publishes exact outcome events across the duplicate matrix", async () => {
+  await withHarness(async (harness) => {
+    await expectCaptureMatrix(harness, () =>
+      harness.client.createQuote({
+        body: "capture invariant quote",
+        attribution: "Capture invariant test",
+        sourceUrl: "https://example.com/capture-invariant-quote",
+      }),
+    );
+  });
+});
+
+// regression: #557
 test("file capture publishes exact outcome events across the duplicate matrix", async () => {
   await withHarness(async (harness) => {
     await expectCaptureMatrix(harness, () =>

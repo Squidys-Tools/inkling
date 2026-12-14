@@ -15,6 +15,7 @@ import { createSingleFlightDirectoryPicker } from "../native-dialog.ts";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
 import { downloadImage } from "./image-download.ts";
+import { importInbox } from "./inbox.ts";
 import { deepLinkInbox, saveCapture } from "./save.ts";
 import { startCaptureServer, type WindowDriver } from "./server.ts";
 
@@ -64,16 +65,61 @@ export function outsideCaptures({
   };
   // Node's fetch, not net.fetch: it returns a redirect unfollowed, so each hop is checked first.
   const download = (url: string) => downloadImage(url, fetch);
+  const reportFailure = (failure: FailedCapture) => {
+    const live = liveWindows();
+    if (live.length === 0) pendingFailures.push(failure);
+    for (const contents of live) contents.send(channels.captures, [failure]);
+  };
   const receive = deepLinkInbox({
     library,
     downloadImage: download,
-    onFailure: (failure) => {
-      const live = liveWindows();
-      if (live.length === 0) pendingFailures.push(failure);
-      for (const contents of live) contents.send(channels.captures, [failure]);
-    },
+    onFailure: reportFailure,
     onExisting: openExisting,
   });
+  let importingInbox = false;
+  let importInboxAgain = false;
+  let inboxImport = Promise.resolve();
+  let inboxRetry: NodeJS.Timeout | undefined;
+  const queueInboxImport = () => {
+    if (inboxRetry) {
+      clearTimeout(inboxRetry);
+      inboxRetry = undefined;
+    }
+    if (importingInbox) {
+      // A file can finish its atomic rename after the current scan has listed the inbox.
+      importInboxAgain = true;
+      return inboxImport;
+    }
+    importingInbox = true;
+    inboxImport = (async () => {
+      try {
+        let retained = 0;
+        do {
+          importInboxAgain = false;
+          retained = (
+            await importInbox({
+              libraryDirectory,
+              save: (capture) => library().then((client) => saveCapture(capture, client, download)),
+              onFailure: reportFailure,
+              onExisting: openExisting,
+            })
+          ).retained;
+        } while (importInboxAgain);
+        if (retained > 0) {
+          inboxRetry = setTimeout(() => {
+            inboxRetry = undefined;
+            void queueInboxImport();
+          }, 10_000);
+          inboxRetry.unref();
+        }
+      } catch (error) {
+        console.error("inkling: the capture inbox could not be imported", error);
+      } finally {
+        importingInbox = false;
+      }
+    })();
+    return inboxImport;
+  };
   const stateReplies = new Map<
     string,
     { resolve: (state: WindowState | null) => void; timer: NodeJS.Timeout }
@@ -139,9 +185,12 @@ export function outsideCaptures({
   };
 
   return {
-    /** Takes the `inkling:` links among launch or second-instance arguments, or a macOS `open-url`. */
+    /** Takes capture links and `--import-inbox` among launch or second-instance arguments. */
     receive(argv: readonly string[]) {
-      for (const argument of argv) if (argument.startsWith("inkling:")) void receive(argument);
+      for (const argument of argv) {
+        if (argument.startsWith("inkling:")) void receive(argument);
+        else if (argument === "--import-inbox") void queueInboxImport();
+      }
     },
     windowReady(contents: WebContents) {
       if (!readyWindows.has(contents)) {
@@ -199,6 +248,7 @@ export function outsideCaptures({
         const current = await importer.getState();
         return directory ? importer.configure(current.enabled, directory) : current;
       });
+      void queueInboxImport();
       try {
         server = await startCaptureServer({
           libraryDirectory,
@@ -215,6 +265,7 @@ export function outsideCaptures({
       }
     },
     stop: async () => {
+      if (inboxRetry) clearTimeout(inboxRetry);
       await screenshots?.close();
       await server?.close();
     },

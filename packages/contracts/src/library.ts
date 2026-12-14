@@ -107,7 +107,7 @@ export const ItemRecord = Schema.Struct({
 });
 export type ItemRecord = typeof ItemRecord.Type;
 
-// What a capture resolved to. `existing` is true when the library already had this page or file,
+// What a capture resolved to. `existing` is true when the library already had this capture,
 // and nothing new was saved.
 export const CapturedItem = Schema.Struct({ ...ItemDetail.fields, existing: Schema.Boolean });
 export type CapturedItem = typeof CapturedItem.Type;
@@ -155,8 +155,8 @@ export const LibraryRpcs = RpcGroup.make(
     Schema.Array(LibraryCard),
   ),
 
-  call("createNote", CreateNoteInput.fields, ItemDetail),
-  call("createQuote", CreateQuoteInput.fields, ItemDetail),
+  call("createNote", CreateNoteInput.fields, CapturedItem),
+  call("createQuote", CreateQuoteInput.fields, CapturedItem),
   call("captureUrl", CaptureUrlInput.fields, CapturedItem),
   call("saveFile", SaveFileInput.fields, CapturedItem),
   call("saveScreenshot", SaveFileInput.fields, Schema.Boolean),

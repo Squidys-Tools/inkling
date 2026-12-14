@@ -38,6 +38,7 @@ type ImportedItem = {
   archived: number;
   favorite: number;
   content_hash: string | null;
+  content_fingerprint: string | null;
 };
 
 type Fingerprint = { item_id: string; coarse: Uint8Array; fingerprint: Uint8Array };
@@ -142,12 +143,14 @@ export function makeImport(ctx: StorageContext) {
       }
       yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
         source_label, local_asset_path, thumbnail_path, ocr_text, metadata, created_at, updated_at,
-        archived, favorite, url_key, content_hash) VALUES (${item.id}, ${item.kind}, ${item.title},
+        archived, favorite, url_key, content_hash, content_fingerprint)
+        VALUES (${item.id}, ${item.kind}, ${item.title},
         ${item.description}, ${item.body ?? ""}, ${item.body_format ?? "md"}, ${item.source_url},
         ${item.source_label}, ${item.local_asset_path}, ${item.thumbnail_path}, ${item.ocr_text},
         ${item.metadata}, ${item.created_at}, ${item.updated_at}, ${item.archived},
         ${item.favorite}, ${pageUrlKey(item.kind, item.source_url)},
-        ${/^[0-9a-f]{64}$/.test(item.content_hash ?? "") ? item.content_hash : null})`;
+        ${/^[0-9a-f]{64}$/.test(item.content_hash ?? "") ? item.content_hash : null},
+        ${/^[0-9a-f]{64}$/.test(item.content_fingerprint ?? "") ? item.content_fingerprint : null})`;
       // As on capture: a photo is findable by its pixels before its text is read.
       if (item.kind === "image") {
         yield* jobs.enqueue(item.id, "generate_embedding");
@@ -228,7 +231,7 @@ export function makeImport(ctx: StorageContext) {
       Effect.all({
         items: staged<ImportedItem>`SELECT id, kind, title, description, body, body_format,
           source_url, source_label, local_asset_path, thumbnail_path, ocr_text, metadata,
-          created_at, updated_at, archived, favorite, content_hash FROM items
+          created_at, updated_at, archived, favorite, content_hash, content_fingerprint FROM items
           ORDER BY created_at, id`,
         fingerprints: staged<Fingerprint>`SELECT item_id, coarse, fingerprint
           FROM item_image_fingerprints WHERE typeof(coarse) = 'blob' AND typeof(fingerprint) = 'blob'`,

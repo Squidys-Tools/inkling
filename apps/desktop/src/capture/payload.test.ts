@@ -99,3 +99,13 @@ test("v1 payloads normalize to the capture an inkling link makes", () => {
   }
   expect(() => validateCapturePayload(Buffer.from("not json"))).toThrow();
 });
+
+test("a text note payload validates with its whitespace intact", () => {
+  expect(
+    validateCapturePayload(
+      Buffer.from(
+        JSON.stringify({ version: 1, kind: "note", text: "  quick thought\n\nkeep this  " }),
+      ),
+    ),
+  ).toEqual({ kind: "note", text: "  quick thought\n\nkeep this  " });
+});

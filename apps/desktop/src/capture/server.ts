@@ -13,11 +13,10 @@ import {
   tokensEqual,
 } from "./gate.ts";
 import { createPairRequests } from "./pair-requests.ts";
-import type { DeepLinkCapture } from "./deep-link.ts";
-import { validateCapturePayload } from "./payload.ts";
+import type { OutsideCapture } from "./deep-link.ts";
+import { MAX_JSON_BYTES, validateCapturePayload } from "./payload.ts";
 import { openPairingToken } from "./pairing-token.ts";
 
-const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_HEAD_BYTES = 64 * 1024;
 const READ_TIMEOUT = 10_000;
 const SAVE_TIMEOUT = 45_000;
@@ -78,7 +77,7 @@ async function readBody(request: IncomingMessage) {
   return Buffer.concat(chunks, length);
 }
 
-type SaveCapture = (capture: DeepLinkCapture) => Promise<{ id: string }>;
+type SaveCapture = (capture: OutsideCapture) => Promise<{ id: string }>;
 /** Drives the first ready window for local programs. Each answers false or null when none is ready. */
 export type WindowDriver = {
   run: (action: Action) => boolean;
@@ -172,7 +171,7 @@ async function handleRequest(
   }
   const body = await readJson(request, response, cors);
   if (!body) return;
-  let capture: DeepLinkCapture;
+  let capture: OutsideCapture;
   try {
     capture = validateCapturePayload(body);
   } catch (error) {

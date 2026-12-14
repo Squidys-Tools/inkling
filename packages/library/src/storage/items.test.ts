@@ -210,7 +210,7 @@ test("deleting the archive deletes only archived items, and their Space membersh
   const { library } = await temporaryLibrary();
   const kept = await library.createNote({ title: "Kept", body: "still here" });
   const first = await library.createNote({ title: "First", body: "archived" });
-  const second = await library.createNote({ title: "Second", body: "archived" });
+  const second = await library.createNote({ title: "Second", body: "also archived" });
   const filed = await library.createSpace({ name: "Filed", kind: "regular" });
   await library.addSpaceItem(filed.id, kept.id);
   await library.addSpaceItem(filed.id, first.id);
@@ -254,4 +254,60 @@ test("a page captured again answers the item it repeats, or restores it from the
   const restored = await library.captureUrl({ sourceUrl: "https://example.com/a?id=1" });
   expect(restored).toMatchObject({ id: first.id, _tag: "restored", archived: false });
   expect(count(library, "items")).toBe(3);
+});
+
+test("identical notes and quotes captured at once make one item each, and archived ones restore", async () => {
+  const { library } = await temporaryLibrary();
+
+  const [note, alongsideNote] = await Promise.all([
+    library.createNote({ body: "exactly these words" }),
+    library.createNote({ body: "exactly these words" }),
+  ]);
+  expect([note._tag, alongsideNote._tag].sort()).toEqual(["created", "existing"]);
+  expect(alongsideNote.id).toBe(note.id);
+  expect(count(library, "items")).toBe(1);
+
+  const withTrailingSpace = await library.createNote({ body: "exactly these words " });
+  expect(withTrailingSpace._tag).toBe("created");
+  expect(withTrailingSpace.id).not.toBe(note.id);
+
+  const [quote, alongsideQuote] = await Promise.all([
+    library.createQuote({
+      body: "  repeated words  ",
+      attribution: "First spelling",
+      sourceUrl: "https://example.com/story#comments",
+    }),
+    library.createQuote({
+      body: "repeated words",
+      attribution: "Another spelling",
+      sourceUrl: "HTTPS://example.com:443/story",
+    }),
+  ]);
+  expect([quote._tag, alongsideQuote._tag].sort()).toEqual(["created", "existing"]);
+  expect(alongsideQuote.id).toBe(quote.id);
+  expect(count(library, "items")).toBe(3);
+
+  await library.archiveItem(note.id);
+  const restoredNote = await library.createNote({ body: "exactly these words" });
+  expect(restoredNote).toMatchObject({ id: note.id, _tag: "restored", archived: false });
+  await library.archiveItem(quote.id);
+  const restoredQuote = await library.createQuote({
+    body: "repeated words",
+    sourceUrl: "https://example.com/story",
+  });
+  expect(restoredQuote).toMatchObject({ id: quote.id, _tag: "restored", archived: false });
+  expect(count(library, "items")).toBe(3);
+});
+
+test("editing a note moves its fingerprint, so the old text can be saved again", async () => {
+  const { library } = await temporaryLibrary();
+  const note = await library.createNote({ body: "before the edit" });
+  expect(note._tag).toBe("created");
+  await library.updateItem({ id: note.id, body: "after the edit" });
+
+  expect(await library.createNote({ body: "after the edit" })).toMatchObject({
+    id: note.id,
+    _tag: "existing",
+  });
+  expect((await library.createNote({ body: "before the edit" }))._tag).toBe("created");
 });
