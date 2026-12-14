@@ -127,7 +127,18 @@ export function LiveBlotMesh({
     ctx.shadowColor = downloadColor.blotShadow;
     ctx.shadowBlur = 24 * ratio;
     ctx.shadowOffsetY = 12 * ratio;
-    drawShadowShape(ctx, player.current);
+    shadowPath(ctx, player.current);
+    ctx.fillStyle = mascotColor.body;
+    ctx.fill();
+    // The blur is all this canvas is for: erase the body so the figure's eye
+    // holes show the page through them, as they do on the canvas path.
+    ctx.shadowColor = "transparent";
+    ctx.shadowBlur = 0;
+    ctx.shadowOffsetY = 0;
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.restore();
     shadowed.current = true;
   }, [shadow, side, player]);
@@ -175,8 +186,8 @@ export function LiveBlotMesh({
   );
 }
 
-/** The frame's body as one flat shape, then blurred by the shadow settings. */
-function drawShadowShape(ctx: CanvasRenderingContext2D, frame: Frame) {
+/** The frame's body outline, for the shadow canvas behind the download sheet. */
+function shadowPath(ctx: CanvasRenderingContext2D, frame: Frame) {
   const points = frame.parts[0]!;
   const count = frame.partLengths[0] ?? 48;
   ctx.beginPath();
@@ -201,8 +212,6 @@ function drawShadowShape(ctx: CanvasRenderingContext2D, frame: Frame) {
     );
   }
   ctx.closePath();
-  ctx.fillStyle = mascotColor.body;
-  ctx.fill();
 }
 
 const styles = stylex.create({
@@ -212,6 +221,6 @@ const styles = stylex.create({
     height: { default: width, "@media (max-width: 599px)": phone },
   }),
   fluid: (size: string) => ({ width: size, height: size }),
-  canvas: { display: "block", width: "100%", height: "100%" },
+  canvas: { display: "block", width: "100%", height: "100%", position: "relative", zIndex: 1 },
   shadow: { position: "absolute", inset: 0, zIndex: 0 },
 });
