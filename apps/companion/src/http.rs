@@ -112,6 +112,7 @@ fn accept_loop(listener: TcpListener, state: Arc<ServerState>, shutdown: Arc<Ato
 }
 
 fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) -> io::Result<()> {
+    stream.set_nonblocking(false)?;
     stream.set_read_timeout(Some(Duration::from_millis(READ_TIMEOUT_MS)))?;
     stream.set_write_timeout(Some(Duration::from_millis(READ_TIMEOUT_MS)))?;
     stream.set_nodelay(true)?;
