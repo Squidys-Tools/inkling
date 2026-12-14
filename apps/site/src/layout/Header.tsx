@@ -5,6 +5,7 @@ import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { useMediaQuery } from "../landing/environment.ts";
+import { Flyout } from "./Flyout.tsx";
 import { repository } from "./links.ts";
 
 const groups = ["Product", "Explore", "Resources"] as const;
@@ -41,13 +42,13 @@ const links: Record<Group, Entry[]> = {
     {
       name: "Try it in your browser",
       href: "/#try",
-      image: "art/hills",
+      image: "nav/try",
       detail: "The real app, with a sample library.",
     },
     {
       name: "Find something",
       href: "/#find",
-      image: "art/ridges",
+      image: "nav/find",
       detail: "Describe a thing and watch it surface.",
     },
   ],
@@ -109,6 +110,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
   const [slim, setSlim] = useState(false);
   const root = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const delay = useRef(0);
   const close = () => {
     window.clearTimeout(delay.current);
@@ -183,6 +185,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
             <span {...stylex.props(s.stroke, visible && s.last)} />
           </button>
           <nav
+            ref={bar}
             id="navigation"
             aria-label="Main navigation"
             data-lenis-prevent=""
@@ -243,9 +246,15 @@ export function Header({ dark = false }: { dark?: boolean }) {
                     />
                   </svg>
                 </button>
-                {group === name && <Menu group={name} close={close} />}
+                {mobile && group === name && <Menu group={name} close={close} />}
               </div>
             ))}
+            <Flyout
+              group={mobile ? null : group}
+              order={groups}
+              nav={bar}
+              render={(name) => <Menu group={name} close={close} />}
+            />
             <a
               href="/download"
               onPointerEnter={() => setGroup(null)}
@@ -382,20 +391,17 @@ const s = stylex.create({
   active: { backgroundColor: c.cream07 },
   chevron: { transitionProperty: "transform", transitionDuration: ".15s" },
   up: { transform: "rotate(180deg)" },
+  // On desktop the shared flyout panel draws the sheet; on a phone each menu draws its own.
   menu: {
-    position: { default: "absolute", [media.tablet]: "relative" },
-    left: { default: "50%", [media.tablet]: 0 },
-    translate: { default: "-50% 0", [media.tablet]: "none" },
-    top: { default: "calc(100% + 10px)", [media.tablet]: "auto" },
+    position: "relative",
     padding: "8px",
     boxSizing: "border-box",
-    backgroundColor: { default: c.sheet, [media.tablet]: c.cream03 },
-    backdropFilter: "blur(18px) saturate(1.4)",
-    borderRadius: "22px",
-    boxShadow: `inset 0 0 0 1px ${c.cream10}, 0 18px 40px -18px ${c.black72}`,
+    backgroundColor: { default: null, [media.tablet]: c.cream03 },
+    borderRadius: { default: null, [media.tablet]: "22px" },
+    boxShadow: { default: null, [media.tablet]: `inset 0 0 0 1px ${c.cream10}` },
     width: { default: "228px", [media.tablet]: "100%" },
-    animationName: enter,
-    animationDuration: { default: ".36s", [media.reduced]: "0s" },
+    animationName: { default: null, [media.tablet]: enter },
+    animationDuration: { default: null, [media.tablet]: ".36s", [media.reduced]: "0s" },
     animationTimingFunction: site.ease,
   },
   product: {
