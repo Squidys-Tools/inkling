@@ -1,11 +1,11 @@
 ---
 name: verify-inkling
-description: Drive the real inkling Electron desktop app as a user would (through the app's own command, control and state API, agent-desktop only for what that cannot reach, no CDP) on a throwaway seeded library under the worktree's .dev/, and prove a feature with screenshots plus read-only database rows. Use for any change the user can see or operate, including visual-only ones (layout, styling, card treatment, controls) that no feature file names, and for flows such as capture, note editing, search, Spaces or archive. Needs launch, doctor, drive, evidence and cleanup on Windows.
+description: Drive the real inkling Electron desktop app as a user would (through the app's own command, control and state API, agent-desktop only for what that cannot reach, no CDP) on a throwaway seeded library under the worktree's .dev/, and prove a feature with screenshots plus read-only database rows. Use for any change the user can see or operate, including visual-only ones (layout, styling, card treatment, controls) that no feature file names, and for flows such as capture, note editing, search, Spaces or archive. Needs launch, doctor, drive, evidence and cleanup.
 ---
 
 # verify-inkling
 
-Launches `bun run dev:app`'s app (build + Electron) against a scratch library, drives it through the app's own API (the commands, named controls and window state of the loopback receiver), with the `agent-desktop` CLI only for what that cannot reach, and records evidence. Start at [features/README.md](features/README.md) and drive one feature per run. If no feature file covers the surface you changed, drive that surface with the same launch, drive, evidence and cleanup steps, and record its entry point in `PROOF.md` where a feature ID would go. Written and proven on Windows 11; macOS and Linux are untested (the helpers have untested POSIX branches).
+Launches `bun run dev:app`'s app (build + Electron) against a scratch library, drives it through the app's own API (the commands, named controls and window state of the loopback receiver), with the `agent-desktop` CLI only for what that cannot reach, and records evidence. Start at [features/README.md](features/README.md) and drive one feature per run. If no feature file covers the surface you changed, drive that surface with the same launch, drive, evidence and cleanup steps, and record its entry point in `PROOF.md` where a feature ID would go. Written and proven on Windows 11; Linux is proven through the inkling-instabox-verify wrapper's platform patch, and macOS remains untested.
 
 ## Rules
 
@@ -33,17 +33,19 @@ Launches `bun run dev:app`'s app (build + Electron) against a scratch library, d
 bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (99 active items, 9 Spaces, 8 archived)
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --empty    # empty library: opens on Welcome, no seed
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --screenshots   # seeded, watching the run's scratch screenshots folder
+bun .claude/skills/verify-inkling/scripts/instance.ts launch --pdf          # seeded, with a generated three-page PDF attached to item 10
+bun .claude/skills/verify-inkling/scripts/instance.ts launch --inbox "inbox startup probe"   # seeded, with one companion-inbox note before startup
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --skip-build   # reuse dist/ when you know it is current
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --link "inkling://capture?url=https://example.com/"   # the app saves the link at startup
 ```
 
 `launch --installer [--fail]` opens the Windows setup window instead of the app, on a test-identity installer that installs under `.dev` and never touches the user's install; see [features/installer.md](features/installer.md). `progress` reports its bar's pacing.
 
-`--link` passes a plain `inkling://capture?url=...` value to Electron as a launch argument, so it needs no OS registration. Other values are refused.
+`--link` passes a plain `inkling://capture?url=...` value to Electron as a launch argument, so it needs no OS registration. Other values are refused. `--pdf` attaches the harness's generated three-page PDF to seed item `10` before launch (see [features/pdf-viewer.md](features/pdf-viewer.md)); `--inbox` writes one companion-inbox note intent before launch (see [features/capture-inbox.md](features/capture-inbox.md)).
 
 (All commands below take the same `bun .claude/skills/verify-inkling/scripts/instance.ts` prefix.) Run from inside the worktree.
 
-It clears stale `.dev`, creates `.dev/verify-inkling/<run>/{library,agent-desktop}`, seeds the library with `seedLibrary` from `tools/dev/seeded-library.ts` (the same seed `dev:app` uses; it marks onboarding complete), runs `bun run build:app` (about 10 s warm), then starts `bun tools/dev/dev-app.ts --user-data-dir=<run>/library` detached (this is `dev:app` with an explicit, un-seeded data dir that we seeded ourselves). Ready means: Electron main found, its window listed by `agent-desktop list-windows`, `library.sqlite3` present, and the window snapshot shows the sidebar link "Everything" (or "Skip" with `--empty`). It prints a JSON object with `windowId`, `library`, `evidenceDir`, pids. About 15 s total. Logs: `.dev/verify-inkling/<run>/build.log`, `electron.log`. Cleanup copies both into the run's evidence folder before it deletes `.dev`, failed launches included.
+It clears stale `.dev`, creates `.dev/verify-inkling/<run>/{library,agent-desktop}`, seeds the library with `seedLibrary` from `tools/dev/seeded-library.ts` (the same seed `dev:app` uses; it marks onboarding complete), backfills the seed rows' schema-14 note/quote content fingerprints before launch, runs `bun run build:app` (about 10 s warm), then starts `bun tools/dev/dev-app.ts --user-data-dir=<run>/library` detached (this is `dev:app` with an explicit, un-seeded data dir that we seeded ourselves). Ready means: Electron main found, its window listed by `agent-desktop list-windows`, `library.sqlite3` present, and the window snapshot shows the sidebar link "Everything" (or "Skip" with `--empty`). It prints a JSON object with `windowId`, `library`, `evidenceDir`, pids. About 15 s total. Logs: `.dev/verify-inkling/<run>/build.log`, `electron.log`. Cleanup copies both into the run's evidence folder before it deletes `.dev`, failed launches included.
 
 `--empty` opens on the Welcome screen; skip it once (`$I command press key=Escape`, then read `state` until `route` is `/`) to reach an empty Everything; that marks onboarding complete in the scratch library.
 
@@ -90,7 +92,7 @@ $I capture https://example.org/          # POSTs to the extension receiver with 
 
 ### What still needs agent-desktop
 
-A few surfaces have no command or control id: the capture tile's `Add a note or a link` field, the Licenses panel's filter and rows, the Windows setup window ([features/installer.md](features/installer.md)), and native file pickers (unreachable either way). Reach those through the accessibility tree with `agent-desktop`, which the helper runs with `AGENT_DESKTOP_HOME` under `.dev`; `{window}` expands to our app's window id. Each feature file says which steps need it.
+A few surfaces have no command or control id: the capture tile's `Add a note or a link` field, the Licenses panel's filter and rows, the PDF viewer's zoom Smaller/Larger buttons, the Windows setup window ([features/installer.md](features/installer.md)), and native file pickers (unreachable either way). Reach those through the accessibility tree with `agent-desktop`, which the helper runs with `AGENT_DESKTOP_HOME` under `.dev`; `{window}` expands to our app's window id. Each feature file says which steps need it.
 
 ```sh
 $I ref textbox "Add a note or a link"    # one fresh ref for an exact role + accessible name; fails on 0 or 2+ matches
@@ -133,7 +135,7 @@ The settle action (`tools/repo/clean-worktree.ts`, see the operational requireme
 
 | Script | What |
 |---|---|
-| `scripts/instance.ts` | `launch [--empty] [--skip-build] [--screenshots] [--link <inkling:// link>]`, `launch --installer [--fail]`, `progress`, `doctor`, `window`, `windows`, `ref <role> <name> [--contains] [--in <ref>]`, `tree [snapshot args]`, `ad <agent-desktop args>`, `press <combo>` (Windows SendKeys fallback for punctuation keys), `shot <name>`, `command <name> [field=value ...]`, `state`, `snap <name>`, `db "<SELECT>"`, `capture <url>`, `screenshot-folder`, `drop-screenshot <source-path|probe> [file name]`, `cleanup` |
+| `scripts/instance.ts` | `launch [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling:// link>]`, `launch --installer [--fail]`, `progress`, `doctor`, `window`, `windows`, `ref <role> <name> [--contains] [--in <ref>]`, `tree [snapshot args]`, `ad <agent-desktop args>`, `press <combo>` (Windows SendKeys fallback for punctuation keys), `shot <name>`, `command <name> [field=value ...]`, `state`, `snap <name>`, `db "<SELECT>"`, `capture <url>`, `drop-inbox note <text> [source]`, `drop-inbox fixture <fixture file name>`, `import-inbox`, `inbox-files`, `screenshot-folder`, `drop-screenshot <source-path|probe> [file name]`, `cleanup` |
 | `scripts/web-access-probe.ts` | Probes the live run's loopback web access host without printing its pairing token: auth, Origin, page, asset and WebSocket gates |
 | `scripts/clean-dev.ts` | Library, no CLI: stop the run's recorded processes, keep their logs, delete `.dev`; shared guards and process logic for `cleanup` and the settle action |
 | `../../../tools/repo/clean-worktree.ts` | The worktree settle action (`Clean up worktree` in `t3.json`): the `.dev` cleanup, then `.dev-library/`, `dist/` and every `node_modules` |

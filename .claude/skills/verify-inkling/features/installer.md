@@ -1,6 +1,6 @@
 # Windows setup window
 
-`inkling-setup-<version>-win-<arch>.exe` (`apps/setup`, packed by `tools/installer/pack.ts`) shows a branded window over the silent NSIS installer: Install, a progress bar, "You're all set" with a 3 s countdown that opens inkling, or "Setup didn't finish" with Try again and Copy details. Status: **driven** on 2026-11-20 on Windows 11 — welcome, paced progress (phase-weighted samples to 99%), ready countdown (`open` in `progress.log`), installed `inkling.exe` + `inkling setup verify` uninstall entry, failed-install rollback (both guid keys absent), Try again back to failed, page Close, cleanup — and again on 2026-12-12 on Windows 11, including retries and latest-attempt progress reporting. Windows only.
+`inkling-setup-<version>-win-<arch>.exe` (`apps/setup`, packed by `tools/installer/pack.ts`) shows a branded window over the silent NSIS installer: Install, a progress bar, "You're all set" with a 3 s countdown that opens inkling, or "Setup didn't finish" with Try again and Copy details. Status: **driven** on 2026-11-20 on Windows 11 — welcome, paced progress (phase-weighted samples to 99%), ready countdown (`open` in `progress.log`), installed `inkling.exe` + `inkling setup verify` uninstall entry, failed-install rollback (both guid keys absent), Try again back to failed, page Close, cleanup — again on 2026-12-12 on Windows 11, including retries and latest-attempt progress reporting, and the success path again on 2026-12-14 on Windows 11. Windows only.
 
 ## Sub-features
 
@@ -34,9 +34,9 @@ The test identity has its own appId, package name, NSIS guid, uninstall name and
 
 - `tree` on this window sometimes lists another Chromium window's controls (an agent-desktop mix-up between Chromium content panes), and the WebView2 content can transiently read `about:blank` right after a screen change — `ref` is not affected and a fresh `tree` settles; trust `ref` and screenshots.
 - `tree` and doctor use `--max-depth 25`: WebView2 nests the page past agent-desktop's default of 10.
-- A launch right after repacking can wait on an antivirus scan of the 330 MB exe; `launch` allows 90 s.
+- A launch right after repacking can wait on an antivirus scan of the hundreds-of-MB exe; `launch` allows 90 s.
 - Copy details was driven 2026-11-24 on the failed screen: the clipboard carries the `Setup couldn't write …` reason text. Minimize is not driven.
-- The bar sits at 0% for the first seconds after Install while the stub copies the 330 MB NSIS to temp; that copy is not counted yet.
+- The bar sits at 0% for the first seconds after Install while the stub copies the hundreds-of-MB NSIS to temp; that copy is not counted yet.
 - A stub built with a windows-gnu toolchain and packed outside `launch` (e.g. `pack.ts` by hand, or `bun run dist win` — the plain `dist` is the `dir` target and packs nothing) has no `WebView2Loader.dll` beside it and dies at startup with a Windows system error before `main` runs. Use `launch --installer`, or build with `cargo +stable-msvc`. CI builds with MSVC, so released installers are unaffected. `buildTestNsis` is x64-only (`--x64`): an arm64 host's `win-unpacked` would mismatch.
 - The GitHub release ships two Windows exes: this packed `inkling-setup-<v>-win-<a>.exe` window and the raw `inkling-<v>-win-<a>.exe` NSIS the updater consumes via `latest.yml`; only the packed one shows the branded UI.
 - The `open` log line proves the ready screen's action fired — both the countdown and an `Open now` click write it.

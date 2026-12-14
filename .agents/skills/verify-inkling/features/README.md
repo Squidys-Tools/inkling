@@ -26,7 +26,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Redriven through the app's API on the Linux instabox: spaces, capture-note and edit-note on 2026-12-04; archive-restore, capture-quote, grid-zoom, item-reader, search, welcome, the compact rail's Space menu, the shortcuts dialog's open, Escape close and `openSettings`/`back`, and capture-extension's `state.cards` check on 2026-12-05. Named controls (`click`, `select`) driven on the Linux instabox on 2026-12-05: the Add menu, the item view's buttons and title, the Similar tab, Keep in a Space, a toast's Undo, Read, the reader's Typeface and text size, Clear search and Save as Space, the Settings rail, Grid columns, the licenses panel, Web access on, sign-out and off, Show again and the welcome's buttons. Every feature was redriven end to end on Windows 11 on 2026-12-12 for the maintenance pass that added the corrections dated that day.
+Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Windows setup window on Windows 11), again on 2026-11-24 on Windows 11, on 2026-11-29 on the Linux instabox, again on 2026-11-30 on Windows 11, again on 2026-12-02 on Windows 11, and again on 2026-12-04 on Windows 11, with agent-desktop, unless its file says otherwise. Redriven through the app's API on the Linux instabox: spaces, capture-note and edit-note on 2026-12-04; archive-restore, capture-quote, grid-zoom, item-reader, search, welcome, the compact rail's Space menu, the shortcuts dialog's open, Escape close and `openSettings`/`back`, and capture-extension's `state.cards` check on 2026-12-05. Named controls (`click`, `select`) driven on the Linux instabox on 2026-12-05: the Add menu, the item view's buttons and title, the Similar tab, Keep in a Space, a toast's Undo, Read, the reader's Typeface and text size, Clear search and Save as Space, the Settings rail, Grid columns, the licenses panel, Web access on, sign-out and off, Show again and the welcome's buttons. Every feature was redriven end to end on Windows 11 on 2026-12-12 for the maintenance pass that added the corrections dated that day. Every feature was redriven again in the 2026-12-14 maintenance pass: the desktop app on the Linux instabox and the Windows setup window on Windows 11, including the new companion-inbox and PDF-viewer coverage.
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
@@ -34,6 +34,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Capture a link](./capture-link.md): a URL in the add tile (uses the network for the URL you type).
 - [Capture by deep link](./capture-deep-link.md): `inkling://capture?url=...` as a launch argument, no GUI.
 - [Capture by the extension receiver](./capture-extension.md): POST to the loopback receiver, no GUI.
+- [Capture through the companion inbox](./capture-inbox.md): durable inbox files imported at startup or through the running app's second-instance handoff.
 - [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
 - [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
 - [Archive and restore](./archive-restore.md): item Archive, Archive view, Restore.
@@ -41,6 +42,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Rename an item's title](./item-title.md): item view > title > inline field > Enter.
 - [Grid column zoom](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's column count.
 - [Reader](./item-reader.md): card or item view > Read > Typeface > Esc.
+- [PDF viewer](./pdf-viewer.md): item view > Open PDF, page rail and keys, zoom/fit, close.
 - [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.
 - [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
 - [Screenshot auto-import](./screenshot-autoimport.md): Settings > Screenshots watched-folder import.

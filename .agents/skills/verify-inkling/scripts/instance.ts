@@ -4,6 +4,7 @@
 // `.artifacts/` and survives cleanup.
 
 import { spawn, spawnSync, type StdioOptions } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   closeSync,
   copyFileSync,
@@ -32,6 +33,7 @@ import {
 } from "./clean-dev.ts";
 import { seedLibrary } from "../../../../tools/dev/seeded-library.ts";
 import { packSetup } from "../../../../tools/installer/pack.ts";
+import { textCaptureFingerprint } from "../../../../packages/library/src/storage/shared.ts";
 
 const takeFlag = (args: string[], flag: string) => {
   const at = args.indexOf(flag);
@@ -238,8 +240,13 @@ const deployWebView2Loader = (exe: string) => {
   const arch = process.arch === "arm64" ? "arm64" : "x64";
   const hits = existsSync(buildDir)
     ? readdirSync(buildDir)
-        .filter((dir) => dir.startsWith("webview2-com-sys-"))
-        .map((dir) => join(buildDir, dir, "out", arch, "WebView2Loader.dll"))
+        .flatMap((dir) => {
+          const crate = join(buildDir, dir);
+          if (dir.startsWith("webview2-com-sys-")) return [crate];
+          if (dir !== "webview2-com-sys") return [];
+          return readdirSync(crate).map((hash) => join(crate, hash));
+        })
+        .map((dir) => join(dir, "out", arch, "WebView2Loader.dll"))
         .filter((dll) => existsSync(dll))
     : [];
   if (hits.length === 0)
@@ -315,7 +322,7 @@ const launchInstaller = async (flags: string[]) => {
     run.electronPid = pid;
     writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
 
-    // A freshly packed 330 MB exe can sit in an antivirus scan before its window appears.
+    // A freshly packed hundreds-of-MB exe can sit in an antivirus scan before its window appears.
     const deadline = Date.now() + 90_000;
     while (Date.now() < deadline) {
       await Bun.sleep(500);
@@ -369,9 +376,152 @@ const progressReport = () => {
   console.log(`opened: ${attempt.includes("open") ? "yes (app not started: dev mode)" : "no"}`);
 };
 
+const verificationPdf = () => {
+  const escapeText = (value: string) => value.replace(/[\\()]/gu, "\\$&");
+  const content = (page: number) =>
+    `BT /F1 24 Tf 72 720 Td (${escapeText(`Verification PDF page ${page}`)}) Tj ET`;
+  const stream = (page: number) => {
+    const body = content(page);
+    return `<< /Length ${body.length} >>\nstream\n${body}\nendstream`;
+  };
+  const page = (number: number) =>
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${6 + number} 0 R >>`;
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R 5 0 R 6 0 R] /Count 3 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    page(1),
+    page(2),
+    page(3),
+    stream(1),
+    stream(2),
+    stream(3),
+  ];
+  let pdf = "%PDF-1.4\n";
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets) pdf += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(pdf, "binary");
+};
+
+const backfillSeedFingerprints = (library: string) => {
+  const db = new Database(join(library, "library.sqlite3"));
+  const rows = db
+    .query<
+      {
+        id: string;
+        kind: string;
+        title: string | null;
+        body: string | null;
+        source_url: string | null;
+        metadata: string;
+      },
+      []
+    >(
+      "SELECT id, kind, title, body, source_url, metadata FROM items WHERE kind IN ('note', 'quote') AND content_fingerprint IS NULL",
+    )
+    .all();
+  const update = db.prepare("UPDATE items SET content_fingerprint = ? WHERE id = ?");
+  for (const row of rows) {
+    let metadata: Record<string, unknown> = {};
+    try {
+      metadata = JSON.parse(row.metadata);
+    } catch {}
+    const body =
+      row.kind === "quote"
+        ? typeof metadata.quoteText === "string"
+          ? metadata.quoteText
+          : (row.title ?? row.body ?? "")
+        : (row.body ?? "");
+    const fingerprint = textCaptureFingerprint(row.kind, body, row.source_url);
+    if (fingerprint) update.run(fingerprint, row.id);
+  }
+  db.close();
+};
+
+const seedPdfFixture = (library: string) => {
+  const itemDirectory = join(library, "assets", "items", "10");
+  mkdirSync(itemDirectory, { recursive: true });
+  writeFileSync(join(itemDirectory, "verification.pdf"), verificationPdf());
+  const db = new Database(join(library, "library.sqlite3"));
+  const row = db
+    .query<{ metadata: string }, []>("SELECT metadata FROM items WHERE id = '10'")
+    .get();
+  if (!row) {
+    db.close();
+    throw new Error("seeded PDF item 10 is missing");
+  }
+  const metadata = { ...JSON.parse(row.metadata), pdfPageCount: 3 };
+  db.prepare("UPDATE items SET local_asset_path = ?, metadata = ? WHERE id = '10'").run(
+    "assets/items/10/verification.pdf",
+    JSON.stringify(metadata),
+  );
+  db.close();
+};
+
+const writeInboxNote = (library: string, text: string, source: string) => {
+  const intent = {
+    version: 1,
+    receivedAt: new Date().toISOString(),
+    source,
+    payload: { version: 1, kind: "note", text },
+  };
+  const inbox = join(library, "inbox");
+  mkdirSync(inbox, { recursive: true });
+  const digest = createHash("sha256").update(JSON.stringify(intent)).digest("hex");
+  const path = join(inbox, `${digest}.json`);
+  writeFileSync(path, `${JSON.stringify(intent, null, 2)}\n`);
+  return path;
+};
+
+const requestInboxImport = async (run: RunState) => {
+  const child = spawn(
+    process.execPath,
+    ["tools/dev/dev-app.ts", `--user-data-dir=${run.library}`, "--import-inbox"],
+    {
+      cwd: root,
+      detached: process.platform !== "win32",
+      stdio: ["ignore", "pipe", "pipe"],
+    },
+  );
+  let output = "";
+  child.stdout?.on("data", (chunk) => (output += chunk));
+  child.stderr?.on("data", (chunk) => (output += chunk));
+  const exited = new Promise<number | null>((resolve) =>
+    child.once("exit", (code) => resolve(code)),
+  );
+  const code = await Promise.race([exited, Bun.sleep(20_000).then(() => "timeout" as const)]);
+  if (code === "timeout") {
+    if (process.platform === "win32")
+      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"]);
+    else
+      try {
+        process.kill(-child.pid!, "SIGKILL");
+      } catch {
+        try {
+          process.kill(child.pid!, "SIGKILL");
+        } catch {}
+      }
+    fail(`the second-instance import request did not exit within 20s: ${output.slice(-800)}`);
+  }
+  if (code !== 0) fail(`the second-instance import request exited ${code}: ${output.slice(-800)}`);
+  console.log("second instance exited 0; import requested");
+};
+
 const launch = async (flags: string[]) => {
   if (flags.includes("--installer")) return launchInstaller(flags);
   const withScreenshots = flags.includes("--screenshots");
+  const withPdf = flags.includes("--pdf");
+  const inboxAt = flags.indexOf("--inbox");
+  const inboxNote = inboxAt < 0 ? undefined : flags[inboxAt + 1];
+  if (inboxAt >= 0 && !inboxNote) fail("--inbox needs note text");
+  if (withPdf && flags.includes("--empty")) fail("--pdf needs a seeded library");
   const linkAt = flags.indexOf("--link");
   const link = linkAt < 0 ? undefined : flags[linkAt + 1];
   if (linkAt >= 0 && !SAFE_LINK.test(link ?? ""))
@@ -408,8 +558,11 @@ const launch = async (flags: string[]) => {
   try {
     if (seeded) {
       await seedLibrary(library);
+      backfillSeedFingerprints(library);
       console.log(`launch: seeded demo library into ${library}`);
+      if (withPdf) seedPdfFixture(library);
     }
+    if (inboxNote) writeInboxNote(library, inboxNote, "companion startup verify");
     if (withScreenshots) {
       run.screenshotDir = join(base, "screenshots");
       mkdirSync(run.screenshotDir, { recursive: true });
@@ -772,6 +925,49 @@ switch (command) {
     console.log(target);
     break;
   }
+  case "drop-inbox": {
+    const run = currentRun();
+    const [kind, ...parts] = rest;
+    if (kind === "note") {
+      const [text, source = "companion verify"] = parts;
+      if (!text) fail("usage: drop-inbox note <text> [source]");
+      console.log(writeInboxNote(run.library, text, source));
+      break;
+    }
+    if (kind === "fixture") {
+      const [name] = parts;
+      if (!name || name !== basename(name)) fail("usage: drop-inbox fixture <fixture file name>");
+      const source = join(root, "packages", "contracts", "fixtures", "inbox", name);
+      if (!existsSync(source)) fail(`no inbox fixture named ${name}`);
+      const inbox = join(run.library, "inbox");
+      mkdirSync(inbox, { recursive: true });
+      const target = join(inbox, name);
+      copyFileSync(source, target);
+      console.log(target);
+      break;
+    }
+    fail("usage: drop-inbox note <text> [source] | drop-inbox fixture <fixture file name>");
+    break;
+  }
+  case "import-inbox": {
+    await requestInboxImport(liveRun());
+    break;
+  }
+  case "inbox-files": {
+    const run = currentRun();
+    const names = (directory: string) =>
+      existsSync(directory)
+        ? readdirSync(directory, { withFileTypes: true })
+            .filter((entry) => entry.isFile() || entry.isSymbolicLink())
+            .map((entry) => entry.name)
+            .sort()
+        : [];
+    const inbox = join(run.library, "inbox");
+    console.log(
+      JSON.stringify({ inbox: names(inbox), rejected: names(join(inbox, "rejected")) }, null, 2),
+    );
+    break;
+  }
   case "capture": {
     // Feeds a URL to the app through its extension receiver, not the GUI.
     const run = currentRun();
@@ -920,7 +1116,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> [field=value ...] | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
+      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> [field=value ...] | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
     );
     process.exit(64);
 }
