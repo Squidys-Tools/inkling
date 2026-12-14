@@ -1,5 +1,4 @@
-import Download04Icon from "@hugeicons/core-free-icons/Download04Icon";
-import RotateCwIcon from "@hugeicons/core-free-icons/RotateCwIcon";
+import { DownloadIcon, RefreshIcon } from "../icons/lunicons/index.ts";
 import { SegmentedControl } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space } from "@inkling/ui/tokens.stylex";
@@ -134,7 +133,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
             ) : canDownload || ready || installing ? (
               <ActionButton
                 look="primary"
-                icon={ready || installing ? undefined : Download04Icon}
+                icon={ready || installing ? undefined : DownloadIcon}
                 disabled={disabled || isBusy}
                 data-control={ready || installing ? "install-update" : "download-update"}
                 onClick={() => void (ready ? update.install() : update.download())}
@@ -143,7 +142,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               </ActionButton>
             ) : (
               <ActionButton
-                icon={RotateCwIcon}
+                icon={RefreshIcon}
                 disabled={disabled || isBusy}
                 data-control="check-for-updates"
                 onClick={() => void update.check()}

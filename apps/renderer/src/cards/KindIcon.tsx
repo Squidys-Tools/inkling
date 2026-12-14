@@ -1,26 +1,28 @@
-import AtSignIcon from "@hugeicons/core-free-icons/AtSignIcon";
-import Book02Icon from "@hugeicons/core-free-icons/Book02Icon";
-import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
-import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
-import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
-import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
-import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
-import SparklesIcon from "@hugeicons/core-free-icons/SparklesIcon";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import {
+  AtSignIcon,
+  BookIcon,
+  BookmarkIcon,
+  FileTextIcon,
+  ImageIcon,
+  LinkIcon,
+  PlayIcon,
+  SparklesIcon,
+} from "../icons/lunicons/index.ts";
+import { Icon, type IconComponent } from "../icons/Icon.tsx";
 import type { ItemKind } from "../library/cardModel.ts";
 
-const icons: Record<ItemKind, IconSvgElement> = {
-  Article: Link01Icon,
-  Image: Image01Icon,
+const icons: Record<ItemKind, IconComponent> = {
+  Article: LinkIcon,
+  Image: ImageIcon,
   Note: SparklesIcon,
   PDF: FileTextIcon,
-  Quote: Bookmark01Icon,
+  Quote: BookmarkIcon,
   Video: PlayIcon,
   Post: AtSignIcon,
-  Book: Book02Icon,
+  Book: BookIcon,
   File: SparklesIcon,
 };
 
 export function KindIcon({ kind, size = 13 }: { kind: ItemKind; size?: number }) {
-  return <HugeiconsIcon icon={icons[kind]} size={size} aria-hidden="true" />;
+  return <Icon icon={icons[kind]} size={size} aria-hidden="true" />;
 }

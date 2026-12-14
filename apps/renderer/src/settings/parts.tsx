@@ -1,5 +1,5 @@
-import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { XIcon } from "../icons/lunicons/index.ts";
+import { Icon, type IconComponent } from "../icons/Icon.tsx";
 import { Button } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
@@ -41,7 +41,7 @@ export function Panel({
             onClick={onClose}
             {...stylex.props(styles.close)}
           >
-            <HugeiconsIcon icon={Cancel01Icon} size={16} strokeWidth={1.25} />
+            <Icon icon={XIcon} size={16} strokeWidth={1.25} />
           </button>
         </div>
       </header>
@@ -64,14 +64,14 @@ export function EmptyState({
   title,
   children,
 }: {
-  icon: IconSvgElement;
+  icon: IconComponent;
   title: string;
   children: ReactNode;
 }) {
   return (
     <div {...stylex.props(styles.empty)}>
       <div aria-hidden="true" {...stylex.props(styles.emptyIcon)}>
-        <HugeiconsIcon icon={icon} size={19} />
+        <Icon icon={icon} size={19} />
       </div>
       <h3 {...stylex.props(styles.emptyTitle)}>{title}</h3>
       <p {...stylex.props(styles.emptyText)}>{children}</p>
@@ -121,7 +121,7 @@ export function CardRow({
 }
 
 type ActionButtonProps = Omit<ComponentProps<typeof Button>, "variant" | "style" | "icon"> & {
-  icon?: IconSvgElement;
+  icon?: IconComponent;
   look?: "plain" | "primary" | "danger";
 };
 
@@ -141,7 +141,7 @@ export function ActionButton({ icon, look = "plain", ...props }: ActionButtonPro
               look === "primary" && styles.actionIconPrimary,
             )}
           >
-            <HugeiconsIcon icon={icon} size={14} />
+            <Icon icon={icon} size={14} />
           </span>
         )
       }
@@ -162,7 +162,7 @@ export function FlowNode({
   mono,
   strong,
 }: {
-  icon: IconSvgElement;
+  icon: IconComponent;
   title: string;
   detail: string;
   mono?: boolean;
@@ -171,7 +171,7 @@ export function FlowNode({
   return (
     <div {...stylex.props(flow.node)}>
       <span aria-hidden="true" {...stylex.props(flow.icon, strong && flow.iconStrong)}>
-        <HugeiconsIcon icon={icon} size={26} />
+        <Icon icon={icon} size={26} />
       </span>
       <span {...stylex.props(flow.title)}>{title}</span>
       <span title={detail} {...stylex.props(flow.detail, mono && flow.detailMono)}>

@@ -1,6 +1,5 @@
-import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
-import RotateLeft01Icon from "@hugeicons/core-free-icons/RotateLeft01Icon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { TrashIcon, UndoIcon } from "../icons/lunicons/index.ts";
+import { Icon } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
@@ -20,7 +19,7 @@ export function ArchivedControls({ view }: { view: CardView }) {
           onClick={() => void setArchived(view.id, false)}
           {...stylex.props(styles.restore)}
         >
-          <HugeiconsIcon icon={RotateLeft01Icon} size={12} />
+          <Icon icon={UndoIcon} size={12} />
           Restore
         </button>
         <button
@@ -31,7 +30,7 @@ export function ArchivedControls({ view }: { view: CardView }) {
           onClick={() => void deleteForever(view)}
           {...stylex.props(styles.delete)}
         >
-          <HugeiconsIcon icon={Delete02Icon} size={13} />
+          <Icon icon={TrashIcon} size={13} />
         </button>
       </div>
     </div>

@@ -1,5 +1,5 @@
-import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { XIcon } from "../icons/lunicons/index.ts";
+import { Icon } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import { Button, Glass, IconButton } from "@inkling/ui";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
@@ -300,7 +300,7 @@ export function PdfViewer({
               <IconButton
                 data-control="close-pdf"
                 label="Close PDF (Esc)"
-                icon={<HugeiconsIcon icon={Cancel01Icon} size={14} />}
+                icon={<Icon icon={XIcon} size={14} />}
                 style={styles.round}
                 onClick={onClose}
               />

@@ -1,5 +1,5 @@
-import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { ChevronLeftIcon } from "../../icons/lunicons/index.ts";
+import { Icon } from "../../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import { Button, IconButton } from "@inkling/ui";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
@@ -87,7 +87,7 @@ export function QuoteForm() {
         <IconButton
           data-control="quote-back"
           label="Back"
-          icon={<HugeiconsIcon icon={ArrowLeft01Icon} size={18} />}
+          icon={<Icon icon={ChevronLeftIcon} size={18} />}
           onClick={page.leave}
         />
       </div>

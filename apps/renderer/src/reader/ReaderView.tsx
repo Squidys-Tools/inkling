@@ -1,6 +1,5 @@
-import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
-import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { ChevronLeftIcon, ExternalLinkIcon } from "../icons/lunicons/index.ts";
+import { Icon } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import { IconButton } from "@inkling/ui";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
@@ -92,7 +91,7 @@ export function ReaderView({ id }: { id: string }) {
   const source = sourceUrl && site && (
     <a href={sourceUrl} target="_blank" rel="noopener noreferrer" {...stylex.props(styles.source)}>
       {site}
-      <HugeiconsIcon icon={LinkSquare02Icon} size={12} />
+      <Icon icon={ExternalLinkIcon} size={12} />
     </a>
   );
   const status =
@@ -122,7 +121,7 @@ export function ReaderView({ id }: { id: string }) {
         <IconButton
           label="Back (Esc)"
           data-control="close-reader"
-          icon={<HugeiconsIcon icon={ArrowLeft01Icon} size={18} />}
+          icon={<Icon icon={ChevronLeftIcon} size={18} />}
           onClick={close}
         />
         <p
@@ -186,7 +185,7 @@ export function ReaderView({ id }: { id: string }) {
                   {...stylex.props(styles.original)}
                 >
                   Open original
-                  <HugeiconsIcon icon={LinkSquare02Icon} size={13} />
+                  <Icon icon={ExternalLinkIcon} size={13} />
                 </a>
               </footer>
             )}

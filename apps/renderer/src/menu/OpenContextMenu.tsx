@@ -1,19 +1,21 @@
 import { Menu } from "@base-ui/react/menu";
-import Archive03Icon from "@hugeicons/core-free-icons/Archive03Icon";
-import ArrowDown01Icon from "@hugeicons/core-free-icons/ArrowDown01Icon";
-import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
-import ArrowUp01Icon from "@hugeicons/core-free-icons/ArrowUp01Icon";
-import ArrowUpRight01Icon from "@hugeicons/core-free-icons/ArrowUpRight01Icon";
-import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
-import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
-import Delete02Icon from "@hugeicons/core-free-icons/Delete02Icon";
-import Edit01Icon from "@hugeicons/core-free-icons/Edit01Icon";
-import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
-import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
-import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
-import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
-import PaintBoardIcon from "@hugeicons/core-free-icons/PaintBoardIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import {
+  ArchiveIcon,
+  ArrowUpRightIcon,
+  BookmarkIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CopyIcon,
+  EditIcon,
+  FileTextIcon,
+  FolderIcon,
+  ImageIcon,
+  LinkIcon,
+  PaletteIcon,
+  TrashIcon,
+} from "../icons/lunicons/index.ts";
+import { Icon } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { useEffect, useMemo, useRef } from "react";
@@ -21,31 +23,31 @@ import { closeContextMenu as close, type OpenMenu as Open } from "./contextMenu.
 import { presentMenu, type MenuAction } from "./presentation.ts";
 
 function actionIcon(id: string) {
-  if (/^(space:|allow:)|^remove-here$/.test(id)) return Bookmark01Icon;
+  if (/^(space:|allow:)|^remove-here$/.test(id)) return BookmarkIcon;
   switch (id) {
     case "archive":
     case "restore":
-      return Archive03Icon;
+      return ArchiveIcon;
     case "delete":
-      return Delete02Icon;
+      return TrashIcon;
     case "folder":
-      return Folder01Icon;
+      return FolderIcon;
     case "copy-image":
-      return Image01Icon;
+      return ImageIcon;
     case "copy":
-      return Copy01Icon;
+      return CopyIcon;
     case "original":
-      return Link01Icon;
+      return LinkIcon;
     case "open":
-      return ArrowUpRight01Icon;
+      return ArrowUpRightIcon;
     case "rename":
-      return Edit01Icon;
+      return EditIcon;
     case "color":
-      return PaintBoardIcon;
+      return PaletteIcon;
     case "up":
-      return ArrowUp01Icon;
+      return ChevronUpIcon;
     case "down":
-      return ArrowDown01Icon;
+      return ChevronDownIcon;
     default:
       return FileTextIcon;
   }
@@ -66,7 +68,7 @@ function Action({ item, menu }: { item: MenuAction; menu: Open }) {
         ).className ?? ""
       }
     >
-      <HugeiconsIcon icon={actionIcon(item.id)} size={15} />
+      <Icon icon={actionIcon(item.id)} size={15} />
       <span {...stylex.props(styles.label)}>{item.label}</span>
     </Menu.Item>
   );
@@ -166,9 +168,9 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
                       ).className ?? ""
                     }
                   >
-                    <HugeiconsIcon icon={Bookmark01Icon} size={15} />
+                    <Icon icon={BookmarkIcon} size={15} />
                     <span {...stylex.props(styles.label)}>Keep in a Space</span>
-                    <HugeiconsIcon icon={ArrowRight01Icon} size={13} />
+                    <Icon icon={ChevronRightIcon} size={13} />
                   </Menu.SubmenuTrigger>
                   <Menu.Portal>
                     <Menu.Positioner

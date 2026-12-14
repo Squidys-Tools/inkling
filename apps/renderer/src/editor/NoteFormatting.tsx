@@ -1,14 +1,16 @@
 import type { ControlId } from "@inkling/contracts/controls";
-import BoldIcon from "@hugeicons/core-free-icons/BoldIcon";
-import CodeIcon from "@hugeicons/core-free-icons/CodeIcon";
-import Heading02Icon from "@hugeicons/core-free-icons/Heading02Icon";
-import ItalicIcon from "@hugeicons/core-free-icons/ItalicIcon";
-import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
-import ListIcon from "@hugeicons/core-free-icons/ListIcon";
-import ListOrderedIcon from "@hugeicons/core-free-icons/ListOrderedIcon";
-import ListTodoIcon from "@hugeicons/core-free-icons/ListTodoIcon";
-import QuoteIcon from "@hugeicons/core-free-icons/QuoteIcon";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import {
+  BoldIcon,
+  ChecklistIcon,
+  CodeIcon,
+  Heading2Icon,
+  ItalicIcon,
+  LinkIcon,
+  ListIcon,
+  ListOrderedIcon,
+  QuoteIcon,
+} from "../icons/lunicons/index.ts";
+import { Icon, type IconComponent } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { TextSelection } from "@tiptap/pm/state";
@@ -52,7 +54,7 @@ export type FormatState = ReturnType<typeof useFormatState>;
 type Block = {
   label: string;
   words: string;
-  icon: IconSvgElement;
+  icon: IconComponent;
   apply: (chain: ChainedCommands) => ChainedCommands;
 };
 
@@ -72,13 +74,13 @@ const blocks: readonly Block[] = [
   {
     label: "To-do list",
     words: "todo task checklist",
-    icon: ListTodoIcon,
+    icon: ChecklistIcon,
     apply: (c) => c.toggleTaskList(),
   },
   {
     label: "Heading",
     words: "heading title",
-    icon: Heading02Icon,
+    icon: Heading2Icon,
     apply: (c) => c.toggleHeading({ level: 2 }),
   },
   {
@@ -179,7 +181,7 @@ export function SelectionBubble({
           pressed={state.bold}
           onClick={() => editor.chain().focus().toggleBold().run()}
         >
-          <HugeiconsIcon icon={BoldIcon} size={14} />
+          <Icon icon={BoldIcon} size={14} />
         </BubbleButton>
         <BubbleButton
           control="format-italic"
@@ -187,10 +189,10 @@ export function SelectionBubble({
           pressed={state.italic}
           onClick={() => editor.chain().focus().toggleItalic().run()}
         >
-          <HugeiconsIcon icon={ItalicIcon} size={14} />
+          <Icon icon={ItalicIcon} size={14} />
         </BubbleButton>
         <BubbleButton control="format-link" label="Link" pressed={state.link} onClick={onLink}>
-          <HugeiconsIcon icon={Link01Icon} size={14} />
+          <Icon icon={LinkIcon} size={14} />
         </BubbleButton>
         <span aria-hidden="true" {...stylex.props(styles.divider)} />
         <BubbleButton
@@ -207,7 +209,7 @@ export function SelectionBubble({
           pressed={state.quote}
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
         >
-          <HugeiconsIcon icon={QuoteIcon} size={14} />
+          <Icon icon={QuoteIcon} size={14} />
         </BubbleButton>
       </div>
       {children}
@@ -248,7 +250,7 @@ export function SlashMenu({
           {...stylex.props(styles.option, index === active && styles.optionActive)}
         >
           <span aria-hidden="true" {...stylex.props(styles.optionIcon)}>
-            <HugeiconsIcon icon={block.icon} size={15} />
+            <Icon icon={block.icon} size={15} />
           </span>
           {block.label}
         </div>

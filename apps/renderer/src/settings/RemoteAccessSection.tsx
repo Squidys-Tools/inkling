@@ -1,5 +1,4 @@
-import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
-import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
+import { CopyIcon, ExternalLinkIcon } from "../icons/lunicons/index.ts";
 import type { DesktopBridge, RemoteAccess } from "@inkling/contracts/desktop";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
@@ -99,7 +98,7 @@ export function RemoteAccessSection({
           action={
             <div {...stylex.props(styles.actions)}>
               <ActionButton
-                icon={Copy01Icon}
+                icon={CopyIcon}
                 aria-label="Copy link for your other devices"
                 data-control="copy-remote-link"
                 onClick={() => void copy()}
@@ -107,7 +106,7 @@ export function RemoteAccessSection({
                 Copy link
               </ActionButton>
               <ActionButton
-                icon={LinkSquare02Icon}
+                icon={ExternalLinkIcon}
                 aria-label="Open link for your other devices"
                 data-control="open-remote-link"
                 onClick={() => void bridge.openExternal(link)}

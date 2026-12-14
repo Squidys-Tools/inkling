@@ -1,6 +1,6 @@
 import { Toast } from "@base-ui/react/toast";
-import Cancel01Icon from "@hugeicons/core-free-icons/Cancel01Icon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { XIcon } from "../icons/lunicons/index.ts";
+import { Icon } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import type { Space } from "@inkling/contracts";
 import { cardColor, color, font, motion } from "@inkling/ui/tokens.stylex";
@@ -74,7 +74,7 @@ function ToastList() {
                 data-control={`dismiss-${toast.id}`}
                 {...stylex.props(styles.close)}
               >
-                <HugeiconsIcon icon={Cancel01Icon} size={12} />
+                <Icon icon={XIcon} size={12} />
               </Toast.Close>
               {toast.timeout !== undefined && toast.timeout > 0 && (
                 <span

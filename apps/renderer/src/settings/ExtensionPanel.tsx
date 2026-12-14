@@ -1,8 +1,10 @@
-import BrowserIcon from "@hugeicons/core-free-icons/BrowserIcon";
-import DropletIcon from "@hugeicons/core-free-icons/DropletIcon";
-import FlashIcon from "@hugeicons/core-free-icons/FlashIcon";
-import Link01Icon from "@hugeicons/core-free-icons/Link01Icon";
-import Unlink03Icon from "@hugeicons/core-free-icons/Unlink03Icon";
+import {
+  DropletIcon,
+  FlashIcon,
+  LinkIcon,
+  UnlinkIcon,
+  WebPageIcon,
+} from "../icons/lunicons/index.ts";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
 import type { DesktopBridge } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";
@@ -36,7 +38,7 @@ export function ExtensionPanel({ onClose }: { onClose: () => void }) {
         {desktop ? (
           <Pairing capture={desktop.capture} />
         ) : (
-          <EmptyState icon={Link01Icon} title="Pairing needs the desktop app.">
+          <EmptyState icon={LinkIcon} title="Pairing needs the desktop app.">
             Open Settings in the installed app to pair the browser extension.
           </EmptyState>
         )}
@@ -77,7 +79,7 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
     <>
       <Card>
         <Flow>
-          <FlowNode icon={BrowserIcon} title="Your browser" detail="Chrome, Edge, Arc or Brave" />
+          <FlowNode icon={WebPageIcon} title="Your browser" detail="Chrome, Edge, Arc or Brave" />
           <FlowLink tone={linkTone[state]} label={linkLabel[state]} />
           <FlowNode
             icon={DropletIcon}
@@ -106,7 +108,7 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
                 {test.isPending ? "Testing…" : "Test connection"}
               </ActionButton>
               <ActionButton
-                icon={Unlink03Icon}
+                icon={UnlinkIcon}
                 look="danger"
                 data-control="disconnect-browsers"
                 onClick={() => setConfirmingRenew(true)}

@@ -1,9 +1,6 @@
 import { Menu } from "@base-ui/react/menu";
-import Bookmark01Icon from "@hugeicons/core-free-icons/Bookmark01Icon";
-import Camera01Icon from "@hugeicons/core-free-icons/Camera01Icon";
-import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
-import Image01Icon from "@hugeicons/core-free-icons/Image01Icon";
-import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
+import { BookmarkIcon, CameraIcon, FileTextIcon, ImageIcon } from "../icons/lunicons/index.ts";
+import { Icon, type IconComponent } from "../icons/Icon.tsx";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps, ReactNode } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
@@ -11,14 +8,14 @@ import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 export type Choice = {
   id: "note" | "quote" | "file" | "screen";
   label: string;
-  icon: IconSvgElement;
+  icon: IconComponent;
 };
 
 const choices: Choice[] = [
   { id: "note", label: "Note", icon: FileTextIcon },
-  { id: "quote", label: "Quote", icon: Bookmark01Icon },
-  { id: "file", label: "File", icon: Image01Icon },
-  { id: "screen", label: "Screen", icon: Camera01Icon },
+  { id: "quote", label: "Quote", icon: BookmarkIcon },
+  { id: "file", label: "File", icon: ImageIcon },
+  { id: "screen", label: "Screen", icon: CameraIcon },
 ];
 
 /** The Add button with its menu. AddMenu shows the same button alone until this has loaded. */
@@ -55,7 +52,7 @@ export function AddChoices({
                       .className ?? ""
                   }
                 >
-                  <HugeiconsIcon icon={choice.icon} size={22} strokeWidth={1.5} />
+                  <Icon icon={choice.icon} size={22} strokeWidth={1.5} />
                   <span {...stylex.props(styles.tileLabel)}>{choice.label}</span>
                 </Menu.Item>
               ))}
