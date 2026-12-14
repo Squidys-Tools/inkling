@@ -268,16 +268,24 @@ export function updateNavRow({
       : rowFailure === "check"
         ? "Check failed"
         : "Download failed";
-  const label = {
-    available: "Update available",
-    checking: "Checking…",
-    downloading: "Downloading",
-    verifying: "Verifying download",
-    ready: "Restart to update",
-    installing: "Installing…",
-    failed: failedLabel,
-  }[phase];
-  const description = {
+  const retryLabels: Partial<Record<UpdateNavPhase, string>> = {
+    checking: "Checking retry…",
+    downloading: "Downloading retry",
+    verifying: "Verifying retry",
+    ready: "Restart to retry",
+  };
+  const label =
+    (state.installFailureTarget ? retryLabels[phase] : undefined) ??
+    {
+      available: "Update available",
+      checking: "Checking…",
+      downloading: "Downloading",
+      verifying: "Verifying download",
+      ready: "Restart to update",
+      installing: "Installing…",
+      failed: failedLabel,
+    }[phase];
+  const descriptions = {
     available:
       state.status === "cancelled" && state.message
         ? state.message
@@ -295,6 +303,13 @@ export function updateNavRow({
         ? `The previous installation of inkling ${state.installFailureTarget} did not apply. Select to download the update again.`
         : "The update couldn’t finish. Try again."),
   }[phase];
+  const recoveryTarget = state.installFailureTarget;
+  const recoveryExplained =
+    recoveryTarget !== null &&
+    (phase === "checking" || phase === "downloading" || phase === "verifying" || phase === "ready");
+  const description = recoveryExplained
+    ? `The previous installation of inkling ${recoveryTarget} did not apply. ${descriptions}`
+    : descriptions;
   const detail =
     phase === "available" || phase === "ready"
       ? version

@@ -178,6 +178,8 @@ export function registerNativeHandlers({
       await remote.stop();
       await (await transfers)?.close();
     },
+    beginUpdatesQuit: updates.beginQuit,
+    cancelUpdatesQuit: updates.cancelQuit,
     installUpdatesOnQuit: updates.installOnQuit,
   };
 }

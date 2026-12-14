@@ -213,6 +213,34 @@ test("the sidebar row says a downloaded automatic update installs when inkling q
   expect(updateNavRow(view)?.description).toContain("installs when inkling quits");
 });
 
+test("automatic recovery carries the failed install through checking, downloading and ready rows", () => {
+  const recovery = {
+    ...available,
+    automaticUpdates: true,
+    installFailureTarget: "1.1.0",
+  };
+  const rows = [
+    { state: { ...recovery, status: "checking" as const }, label: "Checking retry…" },
+    {
+      state: { ...recovery, status: "downloading" as const, progress: 42 },
+      label: "Downloading retry",
+    },
+    {
+      state: { ...recovery, status: "downloading" as const, progress: 99.7 },
+      label: "Verifying retry",
+    },
+    {
+      state: { ...recovery, status: "downloaded" as const, downloadedVersion: "1.1.0" },
+      label: "Restart to retry",
+    },
+  ];
+  for (const { state, label } of rows) {
+    const row = updateNavRow(updateView({ state, pending: null, cancelling: false }));
+    expect(row?.label).toBe(label);
+    expect(row?.description).toContain("The previous installation of inkling 1.1.0 did not apply.");
+  }
+});
+
 test("a failed quit install stays visible as a download retry until a recovery download is ready", () => {
   const failed = updateView({
     state: { ...available, installFailureTarget: "1.1.0" },
@@ -230,5 +258,5 @@ test("a failed quit install stays visible as a download retry until a recovery d
     pending: null,
     cancelling: false,
   });
-  expect(updateNavRow(recovered)).toMatchObject({ label: "Restart to update", action: "install" });
+  expect(updateNavRow(recovered)).toMatchObject({ label: "Restart to retry", action: "install" });
 });

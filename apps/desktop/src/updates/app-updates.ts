@@ -28,13 +28,15 @@ export function appUpdates({
   onChange: (state: UpdateState) => void;
 }) {
   let controller: Promise<ReturnType<typeof createUpdateController>> | undefined;
+  let instance: ReturnType<typeof createUpdateController> | undefined;
+  let quitting = false;
   const open = async () => {
     const { autoUpdater } = (await import("electron-updater")).default;
     const packageTypePath = join(process.resourcesPath, "package-type");
     const packageType = existsSync(packageTypePath)
       ? readFileSync(packageTypePath, "utf8").trim()
       : undefined;
-    return createUpdateController({
+    const created = createUpdateController({
       autoUpdater,
       currentVersion: app.getVersion(),
       localBuild: !app.isPackaged,
@@ -64,6 +66,9 @@ export function appUpdates({
         }
       },
     });
+    if (quitting) created.beginQuit();
+    instance = created;
+    return created;
   };
   const updates = () => (controller ??= open());
 
@@ -87,6 +92,14 @@ export function appUpdates({
     setChannel: async (channel: UpdateChannel) => (await updates()).setChannel(channel),
     setAutomaticUpdates: async (automaticUpdates: boolean) =>
       (await updates()).setAutomaticUpdates(automaticUpdates),
+    beginQuit: () => {
+      quitting = true;
+      instance?.beginQuit();
+    },
+    cancelQuit: () => {
+      quitting = false;
+      instance?.cancelQuit();
+    },
     installOnQuit: async () => {
       if (!controller) return;
       try {

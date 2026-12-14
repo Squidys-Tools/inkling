@@ -154,7 +154,9 @@ test("an opted-in check downloads on its own and installation waits for quit", a
     expect(await f.controller.checkForUpdates()).toEqual({ version: "0.1.1" });
     await f.waitForStatus("downloaded");
     expect(f.counts()).toMatchObject({ downloads: 1, installs: 0 });
+    await new Promise((resolve) => setTimeout(resolve));
 
+    f.controller.beginQuit();
     expect((await f.controller.installUpdateOnQuit()).status).toBe("installing");
     expect(f.counts().installs).toBe(1);
     expect(f.installModes).toEqual(["quit"]);
@@ -173,6 +175,7 @@ test("quit installation does not run without opt-in or without a verified downlo
     expect((await f.controller.installUpdateOnQuit()).status).toBe("idle");
     await f.controller.checkForUpdates();
     await f.controller.downloadUpdate("0.1.1");
+    f.controller.beginQuit();
     expect((await f.controller.installUpdateOnQuit()).status).toBe("downloaded");
     expect(f.counts().installs).toBe(0);
   } finally {
@@ -194,6 +197,7 @@ test("a successful check that withdraws a downloaded update prevents its quit in
       availableVersion: null,
       downloadedVersion: null,
     });
+    f.controller.beginQuit();
     expect((await f.controller.installUpdateOnQuit()).status).toBe("up-to-date");
     expect(f.counts().installs).toBe(0);
     await expect(f.controller.installUpdate("0.1.1")).rejects.toThrow("Download");
@@ -225,6 +229,7 @@ test("quit installation skips an in-flight check instead of waiting for it", asy
     };
     const checking = f.controller.checkForUpdates();
     await entered;
+    f.controller.beginQuit();
     expect((await f.controller.installUpdateOnQuit()).status).toBe("checking");
     expect(f.counts().installs).toBe(0);
 
@@ -235,6 +240,86 @@ test("quit installation skips an in-flight check instead of waiting for it", asy
     await rm(f.root, { recursive: true, force: true });
   }
 }, 500);
+
+test("a quit that begins during an opted-in check suppresses its automatic download and never installs it", async () => {
+  const f = await fixture();
+  try {
+    await f.controller.setAutomaticUpdates(true);
+    let enteredCheck!: () => void;
+    let releaseCheck!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredCheck = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseCheck = resolve;
+    });
+    const normalCheck = f.updater.checkForUpdates;
+    f.updater.checkForUpdates = async () => {
+      enteredCheck();
+      await gate;
+      return normalCheck();
+    };
+    const checking = f.controller.checkForUpdates();
+    await entered;
+
+    f.controller.beginQuit();
+    releaseCheck();
+    expect(await checking).toEqual({ version: "0.1.1" });
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("available");
+    expect(f.counts()).toMatchObject({ downloads: 0, installs: 0 });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+}, 500);
+
+test("a quit that begins during an automatic download does not install it when shutdown finishes", async () => {
+  const f = await fixture();
+  try {
+    let enteredDownload!: () => void;
+    let releaseDownload!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredDownload = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseDownload = resolve;
+    });
+    const normalDownload = f.updater.downloadUpdate;
+    f.updater.downloadUpdate = async () => {
+      enteredDownload();
+      await gate;
+      return normalDownload();
+    };
+    await f.controller.setAutomaticUpdates(true);
+    void f.controller.checkForUpdates();
+    await entered;
+
+    f.controller.beginQuit();
+    releaseDownload();
+    await f.waitForStatus("downloaded");
+
+    expect((await f.controller.installUpdateOnQuit()).status).toBe("downloaded");
+    expect(f.counts()).toMatchObject({ downloads: 1, installs: 0 });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+}, 500);
+
+test("an abandoned quit releases the automatic-update latch", async () => {
+  const f = await fixture();
+  try {
+    await f.controller.setAutomaticUpdates(true);
+    f.controller.beginQuit();
+    f.controller.cancelQuit();
+
+    await f.controller.checkForUpdates();
+    await f.waitForStatus("downloaded");
+    expect(f.counts()).toMatchObject({ downloads: 1, installs: 0 });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
 
 test("a failed quit installation keeps its install marker for the next launch", async () => {
   const f = await fixture();
@@ -248,6 +333,7 @@ test("a failed quit installation keeps its install marker for the next launch", 
     await failing.checkForUpdates();
     await failing.downloadUpdate("0.1.1");
     await failing.setAutomaticUpdates(true);
+    failing.beginQuit();
     expect((await failing.installUpdateOnQuit()).errorContext).toBe("install");
     expect((await f.options.preferences.read()).install).toEqual({
       from: "0.1.0",

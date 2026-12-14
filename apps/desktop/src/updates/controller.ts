@@ -117,12 +117,14 @@ export function createUpdateController({
     onChange(snapshot());
   };
   let active = false;
+  let operations = 0;
   let activeOperation:
     | {
         kind: "check" | "preference" | "download" | "install";
         promise: Promise<unknown>;
       }
     | undefined;
+  let quitDecision: { installVersion: string | null } | undefined;
   let cancellation: CancellationToken | undefined;
   let download: { file: string; hash: string; version: string } | undefined;
   let installRecord: { from: string; target: string } | undefined;
@@ -183,20 +185,42 @@ export function createUpdateController({
     kind: "check" | "preference" | "download" | "install",
     operation: () => Promise<T>,
   ) {
-    await ready;
-    if (active || state.status === "installing")
-      throw new Error("An update action is already running.");
-    if (disabledReason) throw new Error(disabledReason);
-    active = true;
-    const promise = Promise.resolve().then(operation);
-    activeOperation = { kind, promise };
+    operations++;
     try {
-      return await promise;
+      await ready;
+      if (active || state.status === "installing")
+        throw new Error("An update action is already running.");
+      if (disabledReason) throw new Error(disabledReason);
+      active = true;
+      const promise = Promise.resolve().then(operation);
+      activeOperation = { kind, promise };
+      try {
+        return await promise;
+      } finally {
+        active = false;
+        if (activeOperation?.promise === promise) activeOperation = undefined;
+      }
     } finally {
-      active = false;
-      if (activeOperation?.promise === promise) activeOperation = undefined;
+      operations--;
     }
   }
+  const updateWorkActive = () =>
+    operations !== 0 ||
+    active ||
+    activeOperation !== undefined ||
+    state.status === "checking" ||
+    state.status === "downloading" ||
+    state.status === "installing";
+  const latchQuit = () => {
+    // Shutdown work must not make an update installable after quit has begun.
+    quitDecision ??= {
+      installVersion:
+        state.automaticUpdates && state.downloadedVersion && !updateWorkActive()
+          ? state.downloadedVersion
+          : null,
+    };
+    return quitDecision;
+  };
   function acceptable(version: string) {
     if (!valid(version) || !gt(version, currentVersion)) return false;
     const pre = prerelease(version);
@@ -283,7 +307,8 @@ export function createUpdateController({
     });
 
   function downloadAutomatically(version: string | null) {
-    if (!version || !state.automaticUpdates || state.downloadedVersion === version) return;
+    if (!version || quitDecision || !state.automaticUpdates || state.downloadedVersion === version)
+      return;
     void downloadUpdate(version).catch(() => {});
   }
 
@@ -364,15 +389,17 @@ export function createUpdateController({
       return snapshot();
     },
     installUpdate: (expectedVersion: string) => installDownloaded(expectedVersion, "restart"),
+    beginQuit: () => {
+      latchQuit();
+    },
+    cancelQuit: () => {
+      quitDecision = undefined;
+    },
     installUpdateOnQuit: async () => {
       await ready;
-      if (!state.automaticUpdates || !state.downloadedVersion || state.status === "installing")
-        return snapshot();
-      // Automatic installation is best-effort: a check may be waiting on the network, and a
-      // download may be large, so neither may hold quit open. An install already running is the
-      // installation this method would otherwise start.
-      if (active || activeOperation) return snapshot();
-      return installDownloaded(state.downloadedVersion, "quit");
+      const installVersion = quitDecision?.installVersion;
+      if (!installVersion) return snapshot();
+      return installDownloaded(installVersion, "quit");
     },
   };
 }
