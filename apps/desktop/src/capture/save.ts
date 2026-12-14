@@ -1,8 +1,10 @@
-import type {
-  CaptureUrlInput,
-  CreateNoteInput,
-  CreateQuoteInput,
-  SaveFileInput,
+import {
+  type CaptureUrlInput,
+  type CreateNoteInput,
+  type CreateQuoteInput,
+  LibraryError,
+  type SaveFileInput,
+  UNSUPPORTED_IMAGE_ERROR,
 } from "@inkling/contracts";
 import type { FailedCapture } from "@inkling/contracts/desktop";
 import { type OutsideCapture, parseDeepLink } from "./deep-link.ts";
@@ -17,13 +19,14 @@ type Library = {
 };
 type DownloadImage = (url: string) => Promise<Omit<SaveFileInput, "kind">>;
 
-const captureSource = "browser extension";
+const defaultCaptureSource = "browser extension";
 
 /** Saves one capture admitted outside the renderer: a deep link, the receiver, or the inbox. */
 export async function saveCapture(
   capture: OutsideCapture,
   library: Library,
   downloadImage: DownloadImage,
+  captureSource = defaultCaptureSource,
 ) {
   if (capture.kind === "quote") {
     return library.createQuote({
@@ -39,11 +42,21 @@ export async function saveCapture(
   if (capture.kind === "note") {
     return library.createNote({ body: capture.text, metadata: { captureSource } });
   }
+  let image: Omit<SaveFileInput, "kind">;
   try {
-    return await library.saveFile({ ...(await downloadImage(capture.imageUrl)), kind: "image" });
+    image = await downloadImage(capture.imageUrl);
   } catch {
     // Hotlink protection or a non-image answer: the page itself is still worth keeping.
     return library.captureUrl({ sourceUrl: capture.pageUrl, captureSource });
+  }
+  try {
+    return await library.saveFile({ ...image, kind: "image" });
+  } catch (error) {
+    // Inspection proves these bytes are not an image before anything is stored.
+    if (error instanceof LibraryError && error.code === UNSUPPORTED_IMAGE_ERROR) {
+      return library.captureUrl({ sourceUrl: capture.pageUrl, captureSource });
+    }
+    throw error;
   }
 }
 

@@ -136,15 +136,30 @@ export function makeItems(ctx: StorageContext) {
   });
 
   const updateItem = Effect.fnUntraced(function* (input: UpdateItemInput) {
-    const body = input.body == null ? null : input.body.trim();
-    if (body != null && !body) return yield* invalidInput("body cannot be empty");
+    if (input.body != null && !input.body.trim())
+      return yield* invalidInput("body cannot be empty");
     let metadata: Metadata | undefined = input.metadata;
-    let noteFingerprint: string | null = null;
-    if (input.metadataPatch != null || body != null) {
-      const current = yield* getItem(input.id);
-      if (!current) return yield* itemNotFound(input.id);
-      if (input.metadataPatch != null) metadata = { ...current.metadata, ...input.metadataPatch };
-      if (current.kind === "note" && body != null) noteFingerprint = noteContentFingerprint(body);
+    let body: string | null = null;
+    let textFingerprint: string | null = null;
+    const needsCurrent =
+      input.metadataPatch != null || input.body != null || input.sourceUrl != null;
+    const current = needsCurrent ? yield* getItem(input.id) : null;
+    if (needsCurrent && !current) return yield* itemNotFound(input.id);
+    if (input.metadataPatch != null && current)
+      metadata = { ...current.metadata, ...input.metadataPatch };
+    if (input.body != null) {
+      // A note's identity is its exact markdown. Other editable bodies keep their legacy trim.
+      body = current?.kind === "note" ? input.body : input.body.trim();
+      if (current?.kind === "note") textFingerprint = noteContentFingerprint(body);
+    }
+    const sourceUrl = input.sourceUrl == null ? null : yield* normalizeHttpUrl(input.sourceUrl);
+    if (current?.kind === "quote" && sourceUrl != null) {
+      const metadataForIdentity = metadata ?? current.metadata;
+      const quoteText =
+        typeof metadataForIdentity.quoteText === "string"
+          ? metadataForIdentity.quoteText
+          : (current.title ?? current.body);
+      textFingerprint = quoteContentFingerprint(quoteText.trim(), sourceUrl);
     }
     let bodyFormat = body == null ? null : "md";
     if (input.bodyFormat != null) {
@@ -158,7 +173,6 @@ export function makeItems(ctx: StorageContext) {
           ? null
           : markdownToPlainText(body)
         : input.description.trim();
-    const sourceUrl = input.sourceUrl == null ? null : yield* normalizeHttpUrl(input.sourceUrl);
     const updated = yield* sql`UPDATE items SET
       title = COALESCE(${input.title == null ? null : input.title.trim()}, title),
       description = COALESCE(${description}, description), body = COALESCE(${body}, body),
@@ -168,7 +182,7 @@ export function makeItems(ctx: StorageContext) {
       local_asset_path = COALESCE(${input.localAssetPath ?? null}, local_asset_path),
       thumbnail_path = COALESCE(${input.thumbnailPath ?? null}, thumbnail_path),
       metadata = COALESCE(${metadata == null ? null : JSON.stringify(metadata)}, metadata),
-      content_fingerprint = COALESCE(${noteFingerprint}, content_fingerprint),
+      content_fingerprint = COALESCE(${textFingerprint}, content_fingerprint),
       updated_at = ${Date.now()} WHERE id = ${input.id}`.raw;
     if (!changes(updated)) return yield* itemNotFound(input.id);
     const shouldReembed = (

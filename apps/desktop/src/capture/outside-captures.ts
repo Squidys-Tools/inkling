@@ -99,7 +99,8 @@ export function outsideCaptures({
           retained = (
             await importInbox({
               libraryDirectory,
-              save: (capture) => library().then((client) => saveCapture(capture, client, download)),
+              save: (capture, source) =>
+                library().then((client) => saveCapture(capture, client, download, source)),
               onFailure: reportFailure,
               onExisting: openExisting,
             })

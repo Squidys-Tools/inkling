@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import {
+  appendFileSync,
   copyFileSync,
   existsSync,
   lstatSync,
@@ -11,12 +12,15 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
+import { open } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FailedCapture } from "@inkling/contracts/desktop";
 import type { OutsideCapture } from "./deep-link.ts";
-import { importInbox } from "./inbox.ts";
+import { importInbox, readInboxCaptureFile } from "./inbox.ts";
+import { MAX_JSON_BYTES } from "./payload.ts";
+import { saveCapture } from "./save.ts";
 
 const fixtures = fileURLToPath(
   new URL("../../../../packages/contracts/fixtures/inbox", import.meta.url),
@@ -43,25 +47,30 @@ const copyFixture = (inbox: string, name: string) =>
 
 function harness(libraryDirectory: string) {
   const saves: OutsideCapture[] = [];
+  const sources: string[] = [];
   const failures: FailedCapture[] = [];
   const existing: string[] = [];
   const run = (
-    save: (capture: OutsideCapture) => Promise<{ id: string; existing: boolean }> = async () => ({
+    save: (
+      capture: OutsideCapture,
+      source: string,
+    ) => Promise<{ id: string; existing?: boolean }> = async () => ({
       id: `item-${saves.length}`,
       existing: false,
     }),
   ) =>
     importInbox({
       libraryDirectory,
-      save: async (capture) => {
+      save: async (capture, source) => {
         saves.push(capture);
-        return save(capture);
+        sources.push(source);
+        return save(capture, source);
       },
       onFailure: (failure) => failures.push(failure),
       onExisting: (id) => existing.push(id),
       sleep: async () => {},
     });
-  return { saves, failures, existing, run };
+  return { saves, sources, failures, existing, run };
 }
 
 test("valid page, quote, image, and note fixtures import in order; wrong names and temp files stay untouched", async () => {
@@ -109,6 +118,26 @@ test("valid page, quote, image, and note fixtures import in order; wrong names a
   for (const name of validNames) expect(existsSync(join(inbox, name))).toBe(false);
   expect(readdirSync(inbox).sort()).toEqual(["not-a-capture.json", temporaryName].sort());
   expect(lstatSync(join(inbox, temporaryName)).size).toBe(12);
+});
+
+test("the validated intent source reaches the save callback", async () => {
+  const { libraryDirectory, inbox } = scratch();
+  const name = fixtureName("6");
+  writeFileSync(
+    join(inbox, name),
+    JSON.stringify({
+      version: 1,
+      receivedAt: "2026-01-02T03:04:05.000Z",
+      source: "companion quick save",
+      payload: { version: 1, kind: "note", text: "keep the provenance" },
+    }),
+  );
+  const { saves, sources, run } = harness(libraryDirectory);
+
+  await run();
+
+  expect(saves).toEqual([{ kind: "note", text: "keep the provenance" }]);
+  expect(sources).toEqual(["companion quick save"]);
 });
 
 test("malformed and oversized fixtures move to rejected once and old rejected files purge", async () => {
@@ -159,6 +188,113 @@ test("a symlink with a capture name is refused without following it", async () =
   expect(lstatSync(outside).mtimeMs).toBe(outsideWritten.getTime());
 });
 
+test("a capture file replaced by a link before open is not read", async () => {
+  const { root, inbox } = scratch();
+  const candidate = join(inbox, fixtureName("5"));
+  writeFileSync(
+    candidate,
+    JSON.stringify({
+      version: 1,
+      receivedAt: "2026-01-02T03:04:05.000Z",
+      source: "companion quick save",
+      payload: { version: 1, kind: "note", text: "original" },
+    }),
+  );
+  const victim = join(root, "victim.json");
+  writeFileSync(
+    victim,
+    JSON.stringify({
+      version: 1,
+      receivedAt: "2026-01-02T03:04:05.000Z",
+      source: "outside victim",
+      payload: { version: 1, kind: "note", text: "victim" },
+    }),
+  );
+
+  const result = await readInboxCaptureFile(candidate, async (path, flags) => {
+    rmSync(candidate);
+    symlinkSync(victim, candidate, "file");
+    return open(path, flags);
+  });
+
+  expect(result).toEqual({ kind: "retry" });
+  expect(lstatSync(candidate).isSymbolicLink()).toBe(true);
+});
+
+test("a capture file growing during read is rejected after at most the cap plus one byte", async () => {
+  const { inbox } = scratch();
+  const candidate = join(inbox, fixtureName("4"));
+  writeFileSync(candidate, Buffer.alloc(MAX_JSON_BYTES, 120));
+  let bytesRead = 0;
+
+  const result = await readInboxCaptureFile(candidate, async (path, flags) => {
+    const file = await open(path, flags);
+    const stat = file.stat.bind(file);
+    const read = file.read.bind(file);
+    let measured = false;
+    return {
+      stat: async () => {
+        const info = await stat();
+        if (!measured) {
+          measured = true;
+          appendFileSync(candidate, "x".repeat(1024 * 1024));
+        }
+        return info;
+      },
+      read: async (buffer: Buffer, offset: number, length: number, position: number) => {
+        const outcome = await read(buffer, offset, length, position);
+        bytesRead += outcome.bytesRead;
+        return outcome;
+      },
+      close: () => file.close(),
+    };
+  });
+
+  expect(result).toEqual({
+    kind: "invalid",
+    message: "The inbox capture exceeds the capture size limit.",
+  });
+  expect(bytesRead).toBe(MAX_JSON_BYTES + 1);
+});
+
+test("a rejected directory link is never purged through, and valid captures still import", async () => {
+  const { root, libraryDirectory, inbox } = scratch();
+  const outside = join(root, "outside-rejected");
+  mkdirSync(outside);
+  const victimName = fixtureName("7");
+  const victim = join(outside, victimName);
+  writeFileSync(victim, "{}");
+  const old = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+  utimesSync(victim, old, old);
+  symlinkSync(outside, join(inbox, "rejected"), process.platform === "win32" ? "junction" : "dir");
+  copyFixture(inbox, fixtureName("d"));
+  const { saves, failures, run } = harness(libraryDirectory);
+
+  const summary = await run();
+
+  expect(summary).toMatchObject({ imported: 1, rejected: 0, retained: 0, purgedRejected: 0 });
+  expect(saves).toHaveLength(1);
+  expect(failures).toEqual([]);
+  expect(existsSync(victim)).toBe(true);
+  expect(lstatSync(join(inbox, "rejected")).isSymbolicLink()).toBe(true);
+});
+
+test("a plain file named rejected does not stop valid captures; invalid captures stay for retry", async () => {
+  const { libraryDirectory, inbox } = scratch();
+  writeFileSync(join(inbox, "rejected"), "not a directory");
+  copyFixture(inbox, fixtureName("d"));
+  copyFixture(inbox, fixtureName("e"));
+  const { saves, failures, run } = harness(libraryDirectory);
+
+  const summary = await run();
+
+  expect(summary).toMatchObject({ imported: 1, rejected: 0, retained: 1, purgedRejected: 0 });
+  expect(saves).toHaveLength(1);
+  expect(failures).toEqual([]);
+  expect(existsSync(join(inbox, fixtureName("d")))).toBe(false);
+  expect(existsSync(join(inbox, fixtureName("e")))).toBe(true);
+});
+
 test("a transient library failure keeps the file for the next import; other save failures retry then reject", async () => {
   const transientScratch = scratch();
   copyFixture(transientScratch.inbox, fixtureName("d"));
@@ -194,6 +330,47 @@ test("a transient library failure keeps the file for the next import; other save
   expect(rejectAttempts).toBe(3);
   expect(readdirSync(rejectingScratch.rejected)).toEqual([fixtureName("a")]);
   expect(rejecting.failures).toHaveLength(1);
+});
+
+test("an image save failure is retained and retried instead of downgraded to a page", async () => {
+  const { libraryDirectory, inbox } = scratch();
+  copyFixture(inbox, fixtureName("c"));
+  let saveFileAttempts = 0;
+  let captureUrlCalls = 0;
+  const library = {
+    captureUrl: async () => {
+      captureUrlCalls += 1;
+      return { id: "page", existing: false };
+    },
+    createNote: async () => ({ id: "note", existing: false }),
+    createQuote: async () => ({ id: "quote", existing: false }),
+    saveFile: async () => {
+      saveFileAttempts += 1;
+      if (saveFileAttempts === 1) throw new Error("database is locked");
+      return { id: "image", existing: false };
+    },
+  };
+  const saveImageCapture = (capture: OutsideCapture) =>
+    saveCapture(capture, library, async () => ({
+      fileName: "inbox.png",
+      mimeType: "image/png",
+      bytes: Buffer.from([1]),
+    }));
+  const { run } = harness(libraryDirectory);
+
+  const first = await run(saveImageCapture);
+
+  expect(first).toMatchObject({ imported: 0, retained: 1, rejected: 0 });
+  expect(saveFileAttempts).toBe(1);
+  expect(captureUrlCalls).toBe(0);
+  expect(existsSync(join(inbox, fixtureName("c")))).toBe(true);
+
+  const second = await run(saveImageCapture);
+
+  expect(second).toMatchObject({ imported: 1, retained: 0, rejected: 0 });
+  expect(saveFileAttempts).toBe(2);
+  expect(captureUrlCalls).toBe(0);
+  expect(existsSync(join(inbox, fixtureName("c")))).toBe(false);
 });
 
 test("when a crash already saved a file, its re-import surfaces the existing item and removes the file", async () => {

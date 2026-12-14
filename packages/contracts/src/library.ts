@@ -18,9 +18,12 @@ import {
   SpaceQuery,
 } from "./models.ts";
 
+export const UNSUPPORTED_IMAGE_ERROR = "unsupported-image";
+
 // The renderer shows `message` verbatim, so its wording is part of the contract.
 export class LibraryError extends Schema.TaggedError<LibraryError>()("LibraryError", {
   message: Schema.String,
+  code: Schema.optional(Schema.Literal(UNSUPPORTED_IMAGE_ERROR)),
 }) {}
 
 const Text = Schema.String;

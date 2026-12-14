@@ -23,7 +23,7 @@ import {
 import { makeSubjectVectors } from "./jobs/subject-vectors.ts";
 import { layerPorts } from "./jobs/worker-client.ts";
 import { createLibrarySizeCache } from "./library-size.ts";
-import { errorMessage } from "./storage/errors.ts";
+import { errorMessage, storageErrorCode } from "./storage/errors.ts";
 import { JobQueue } from "./storage/jobs.ts";
 import { Library, libraryLayer } from "./storage/library.ts";
 import { cardItem } from "./storage/rows.ts";
@@ -65,8 +65,12 @@ export async function makeLibraryServer({
 
   const { loadSubjectVectors, loadPhotoSearchVectors } = makeSubjectVectors();
 
-  // Every failure reaches the renderer as one message it can show.
-  const failure = (cause: unknown) => new LibraryError({ message: errorMessage(cause) });
+  // Every failure reaches the renderer as one message it can show; a code is only for programs.
+  const failure = (cause: unknown) => {
+    const message = errorMessage(cause);
+    const code = storageErrorCode(cause);
+    return new LibraryError(code ? { message, code } : { message });
+  };
   const answer = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.mapError(effect, failure);
   const itemChanged = (id: string) => publish({ _tag: "ItemsChanged", ids: [id] });
 

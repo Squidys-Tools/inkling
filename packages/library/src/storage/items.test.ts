@@ -311,3 +311,39 @@ test("editing a note moves its fingerprint, so the old text can be saved again",
   });
   expect((await library.createNote({ body: "before the edit" }))._tag).toBe("created");
 });
+
+test("editing a note preserves exact whitespace in storage and identity", async () => {
+  const { library } = await temporaryLibrary();
+  const note = await library.createNote({ body: "before the edit" });
+  const exact = "  after the edit  \n";
+  await library.updateItem({ id: note.id, body: exact });
+
+  expect((await library.getItem(note.id))?.body).toBe(exact);
+  expect(await library.createNote({ body: exact })).toMatchObject({
+    id: note.id,
+    _tag: "existing",
+  });
+  expect((await library.createNote({ body: exact.trim() }))._tag).toBe("created");
+});
+
+test("updating a quote source moves its fingerprint and archived duplicates still restore", async () => {
+  const { library } = await temporaryLibrary();
+  const quote = await library.createQuote({
+    body: "quoted words",
+    sourceUrl: "https://example.com/first",
+  });
+  expect(quote._tag).toBe("created");
+
+  await library.updateItem({ id: quote.id, sourceUrl: "https://example.com/second" });
+
+  expect(
+    await library.createQuote({ body: "quoted words", sourceUrl: "https://example.com/second" }),
+  ).toMatchObject({ id: quote.id, _tag: "existing" });
+  expect(count(library, "items")).toBe(1);
+
+  await library.archiveItem(quote.id);
+  expect(
+    await library.createQuote({ body: "quoted words", sourceUrl: "https://example.com/second" }),
+  ).toMatchObject({ id: quote.id, _tag: "restored", archived: false });
+  expect(count(library, "items")).toBe(1);
+});

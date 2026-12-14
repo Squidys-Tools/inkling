@@ -1,6 +1,8 @@
-import { lstat, lutimes, mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, lutimes, mkdir, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { FailedCapture } from "@inkling/contracts/desktop";
+import { isInside } from "@inkling/library/paths";
 import { Predicate, Schema } from "effect";
 import type { OutsideCapture } from "./deep-link.ts";
 import { MAX_JSON_BYTES, validateCapturePayload } from "./payload.ts";
@@ -28,7 +30,7 @@ const missing = (error: unknown) => Predicate.hasProperty(error, "code") && erro
 const utf8 = new TextDecoder("utf-8", { fatal: true });
 
 /** Reads the companion's envelope, then validates its payload as strictly as a receiver request. */
-function captureFromInbox(bytes: Uint8Array): OutsideCapture {
+function captureFromInbox(bytes: Uint8Array): { capture: OutsideCapture; source: string } {
   let text: string;
   try {
     text = utf8.decode(bytes);
@@ -44,8 +46,9 @@ function captureFromInbox(bytes: Uint8Array): OutsideCapture {
   if (intent.version !== 1) throw new Error("unsupported inbox capture version");
   if (Number.isNaN(Date.parse(intent.receivedAt)))
     throw new Error("the inbox capture has an invalid receivedAt time");
-  if (!intent.source.trim()) throw new Error("the inbox capture does not name its source");
-  return validateCapturePayload(JSON.stringify(intent.payload));
+  const source = intent.source.trim();
+  if (!source) throw new Error("the inbox capture does not name its source");
+  return { capture: validateCapturePayload(JSON.stringify(intent.payload)), source };
 }
 
 function saveFailureIsTransient(error: unknown) {
@@ -53,6 +56,121 @@ function saveFailureIsTransient(error: unknown) {
     error instanceof Error &&
     /busy|locked|unavailable|timed? ?out|closed|disconnected/iu.test(error.message)
   );
+}
+
+type CaptureFileHandle = {
+  stat: () => Promise<{ dev: number; ino: number; size: number; isFile: () => boolean }>;
+  read: (
+    buffer: Buffer,
+    offset: number,
+    length: number,
+    position: number,
+  ) => Promise<{ bytesRead: number }>;
+  close: () => Promise<void>;
+};
+type OpenCaptureFile = (path: string, flags: number) => Promise<CaptureFileHandle>;
+const openCaptureFile: OpenCaptureFile = (path, flags) => open(path, flags);
+
+type InboxFileRead =
+  | { kind: "missing" }
+  | { kind: "retry" }
+  | { kind: "invalid"; message: string }
+  | { kind: "file"; bytes: Buffer };
+
+const noFollowFlag = constants.O_NOFOLLOW ?? 0;
+
+/**
+ * Reads one candidate through its opened description, never by an unchecked path alone.
+ * libuv exposes no O_NOFOLLOW on Windows; there the descriptor's identity is compared
+ * with the candidate before any byte is read, so replacement is detected without the
+ * atomic no-follow guarantee platforms with O_NOFOLLOW have.
+ */
+export async function readInboxCaptureFile(
+  path: string,
+  openFile: OpenCaptureFile = openCaptureFile,
+): Promise<InboxFileRead> {
+  let before;
+  try {
+    before = await lstat(path);
+  } catch (error) {
+    return missing(error) ? { kind: "missing" } : { kind: "retry" };
+  }
+  if (before.isSymbolicLink()) {
+    return { kind: "invalid", message: "The inbox capture is a link, not a file." };
+  }
+  if (!before.isFile()) {
+    return { kind: "invalid", message: "The inbox capture is not a regular file." };
+  }
+  if (before.size > MAX_JSON_BYTES) {
+    return { kind: "invalid", message: "The inbox capture exceeds the capture size limit." };
+  }
+
+  let file: CaptureFileHandle;
+  try {
+    file = await openFile(path, constants.O_RDONLY | noFollowFlag);
+  } catch (error) {
+    return missing(error) ? { kind: "missing" } : { kind: "retry" };
+  }
+  try {
+    let opened;
+    try {
+      opened = await file.stat();
+    } catch {
+      return { kind: "retry" };
+    }
+    if (!opened.isFile()) {
+      return { kind: "invalid", message: "The inbox capture is not a regular file." };
+    }
+    if (!noFollowFlag && (before.dev !== opened.dev || before.ino !== opened.ino)) {
+      return { kind: "retry" };
+    }
+    if (opened.size > MAX_JSON_BYTES) {
+      return { kind: "invalid", message: "The inbox capture exceeds the capture size limit." };
+    }
+
+    const buffer = Buffer.alloc(Math.min(opened.size + 1, MAX_JSON_BYTES + 1));
+    let length = 0;
+    while (length < buffer.length) {
+      let read;
+      try {
+        read = await file.read(buffer, length, buffer.length - length, length);
+      } catch {
+        return { kind: "retry" };
+      }
+      if (read.bytesRead === 0) break;
+      length += read.bytesRead;
+    }
+    if (length > MAX_JSON_BYTES) {
+      return { kind: "invalid", message: "The inbox capture exceeds the capture size limit." };
+    }
+    if (length !== opened.size) return { kind: "retry" };
+    return { kind: "file", bytes: buffer.subarray(0, length) };
+  } finally {
+    await file.close().catch(() => {});
+  }
+}
+
+type DirectoryState = "missing" | "available" | "unavailable";
+
+const comparisonPath = (path: string) => (process.platform === "win32" ? path.toLowerCase() : path);
+
+/** A directory is usable only as a real directory contained in its library parent. */
+async function directoryState(path: string, parent: string): Promise<DirectoryState> {
+  let info;
+  try {
+    info = await lstat(path);
+  } catch (error) {
+    return missing(error) ? "missing" : "unavailable";
+  }
+  if (info.isSymbolicLink() || !info.isDirectory()) return "unavailable";
+  try {
+    const [realDirectory, realParent] = await Promise.all([realpath(path), realpath(parent)]);
+    return isInside(comparisonPath(realDirectory), comparisonPath(realParent))
+      ? "available"
+      : "unavailable";
+  } catch {
+    return "unavailable";
+  }
 }
 
 export type InboxImportSummary = {
@@ -71,7 +189,7 @@ export async function importInbox({
   sleep = pause,
 }: {
   libraryDirectory: string;
-  save: (capture: OutsideCapture) => Promise<{ id: string; existing?: boolean }>;
+  save: (capture: OutsideCapture, source: string) => Promise<{ id: string; existing?: boolean }>;
   onFailure: (failure: FailedCapture) => void;
   onExisting?: (itemId: string) => void;
   sleep?: (ms: number) => Promise<void>;
@@ -86,9 +204,19 @@ export async function importInbox({
     purgedRejected: 0,
   };
 
+  const inboxUsable = async () =>
+    (await directoryState(inboxDirectory, libraryDirectory)) === "available";
+  const rejectedUsable = async (create: boolean) => {
+    const existing = await directoryState(rejectedDirectory, inboxDirectory);
+    if (existing !== "missing" || !create) return existing === "available";
+    // Create only a missing directory: a link or plain file is never opened as a way out.
+    await mkdir(rejectedDirectory, { recursive: true }).catch(() => undefined);
+    return (await directoryState(rejectedDirectory, inboxDirectory)) === "available";
+  };
+
   const reject = async (fileName: string, message: string, url = fileName) => {
     try {
-      await mkdir(rejectedDirectory, { recursive: true });
+      if (!(await inboxUsable()) || !(await rejectedUsable(true))) return false;
       const rejectedPath = join(rejectedDirectory, fileName);
       await rename(join(inboxDirectory, fileName), rejectedPath);
       const rejectedAt = new Date();
@@ -103,12 +231,12 @@ export async function importInbox({
   };
 
   const purgeRejected = async () => {
+    if (!(await rejectedUsable(false))) return 0;
     let names: string[];
     try {
       names = await readdir(rejectedDirectory);
-    } catch (error) {
-      if (missing(error)) return 0;
-      throw error;
+    } catch {
+      return 0;
     }
     let purged = 0;
     const now = Date.now();
@@ -121,6 +249,8 @@ export async function importInbox({
         (info.isFile() || info.isSymbolicLink()) &&
         now - info.mtimeMs >= REJECTED_RETENTION_MS
       ) {
+        // Node has no directory-handle unlink API, so containment is repeated at the mutation.
+        if (!(await rejectedUsable(false))) break;
         const removed = await rm(path, { force: true }).then(
           () => true,
           () => false,
@@ -131,11 +261,11 @@ export async function importInbox({
     return purged;
   };
 
-  const saveWithRetries = async (capture: OutsideCapture) => {
+  const saveWithRetries = async (capture: OutsideCapture, source: string) => {
     let lastError: unknown;
     for (let attempt = 0; attempt < SAVE_ATTEMPTS; attempt += 1) {
       try {
-        return await save(capture);
+        return await save(capture, source);
       } catch (error) {
         if (saveFailureIsTransient(error)) return null;
         lastError = error;
@@ -149,42 +279,39 @@ export async function importInbox({
     const path = join(inboxDirectory, fileName);
     const rejectFile = async (message: string, url?: string) =>
       (await reject(fileName, message, url)) ? "rejected" : "retained";
-    const info = await lstat(path).catch((error: unknown) => {
-      if (missing(error)) return null;
-      throw error;
-    });
-    if (!info) return "skipped";
-    if (info.isSymbolicLink()) return rejectFile("The inbox capture is a link, not a file.");
-    if (!info.isFile()) return rejectFile("The inbox capture is not a regular file.");
-    if (info.size > MAX_JSON_BYTES)
-      return rejectFile("The inbox capture exceeds the capture size limit.");
+    if (!(await inboxUsable())) return "retained";
+    const read = await readInboxCaptureFile(path);
+    if (read.kind === "missing") return "skipped";
+    if (read.kind === "retry") return "retained";
+    if (read.kind === "invalid") return rejectFile(read.message);
 
-    let capture: OutsideCapture;
+    let parsed: { capture: OutsideCapture; source: string };
     try {
-      capture = captureFromInbox(await readFile(path));
+      parsed = captureFromInbox(read.bytes);
     } catch (error) {
       return rejectFile(`The inbox capture is invalid: ${errorMessage(error)}`);
     }
 
     let saved: { id: string; existing?: boolean };
     try {
-      const result = await saveWithRetries(capture);
+      const result = await saveWithRetries(parsed.capture, parsed.source);
       // The library is busy or unavailable: leave the file for the importer's next pass.
       if (!result) return "retained";
       saved = result;
     } catch (error) {
       const url =
-        capture.kind === "note"
+        parsed.capture.kind === "note"
           ? undefined
-          : capture.kind === "image"
-            ? capture.pageUrl
-            : capture.url;
+          : parsed.capture.kind === "image"
+            ? parsed.capture.pageUrl
+            : parsed.capture.url;
       return rejectFile(`The inbox capture could not be saved: ${errorMessage(error)}`, url);
     }
 
     // If the process stops here, the next import saves the same content as "existing"
     // and converges on the same delete. Only after the delete is the import done.
     try {
+      if (!(await inboxUsable())) return "retained";
       await rm(path, { force: true });
     } catch {
       return "retained";
@@ -193,13 +320,25 @@ export async function importInbox({
     return saved.existing ? "existing" : "imported";
   };
 
+  const inboxState = await directoryState(inboxDirectory, libraryDirectory);
+  if (inboxState === "missing") return summary;
+  if (inboxState !== "available") {
+    // The shape is wrong or escaping now, but a directory being swapped in is transient.
+    summary.retained = 1;
+    return summary;
+  }
   summary.purgedRejected = await purgeRejected();
+  if (!(await inboxUsable())) {
+    summary.retained = 1;
+    return summary;
+  }
   let names: string[];
   try {
     names = await readdir(inboxDirectory);
   } catch (error) {
     if (missing(error)) return summary;
-    throw error;
+    summary.retained = 1;
+    return summary;
   }
   for (const fileName of names.sort()) {
     if (!INBOX_FILE.test(fileName)) continue;
