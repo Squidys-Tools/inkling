@@ -160,11 +160,23 @@ export function createPreviewClient(): LibraryClient {
     return entry;
   };
   const created = (card: LibraryCard, body = "") => detail(write(card, body));
-  // As in the full app, a page or file saved again answers the active item it repeats. The
-  // preview cannot decode images to compare, so only identical bytes match a file.
+  // A page or file saved again answers the active item it repeats; text captures also
+  // restore an archived repeat. The preview cannot decode images, so only identical bytes match a file.
   const fileHashes = new Map<string, string>();
   const repeated = (found: Entry | undefined) =>
     found && !found.card.archived ? { ...detail(found), existing: true } : null;
+  const repeatedText = (found: Entry | undefined) => {
+    if (!found) return null;
+    if (found.card.archived) write({ ...found.card, archived: false }, found.body);
+    return { ...detail(items.get(found.card.id) ?? found), existing: true };
+  };
+  const normalizedSource = (value: string | null | undefined) => {
+    if (!value?.trim()) return null;
+    const url = new URL(value.trim());
+    if (url.protocol !== "http:" && url.protocol !== "https:") throw new Error("not a web URL");
+    url.hash = "";
+    return url.toString();
+  };
 
   const fresh = (
     kind: string,
@@ -275,29 +287,56 @@ export function createPreviewClient(): LibraryClient {
     similar: async () => [],
 
     createNote: async ({ title, body, metadata }) => {
-      const firstLine = body.split("\n").find((line) => line.trim()) ?? "";
-      return created(
-        fresh(
-          "note",
-          {
-            title: title?.trim() || firstLine.replace(/^#+\s*/u, "").slice(0, 80) || null,
-            description: markdownToPlainText(body),
-            sourceLabel: "Quick note",
-          },
-          { ...metadata },
-        ),
-        body,
+      if (!body.trim()) throw new Error("note body cannot be empty");
+      const same = repeatedText(
+        [...items.values()].find((found) => found.card.kind === "note" && found.body === body),
       );
-    },
-    createQuote: async ({ body, attribution, sourceUrl, metadata }) =>
-      created(
-        fresh(
-          "quote",
-          { title: body, description: attribution ?? null, sourceUrl: sourceUrl ?? null },
-          { ...metadata },
+      if (same) return same;
+      const firstLine = body.split("\n").find((line) => line.trim()) ?? "";
+      return {
+        ...created(
+          fresh(
+            "note",
+            {
+              title: title?.trim() || firstLine.replace(/^#+\s*/u, "").slice(0, 80) || null,
+              description: markdownToPlainText(body),
+              sourceLabel: "Quick note",
+            },
+            { ...metadata },
+          ),
+          body,
         ),
-        body,
-      ),
+        existing: false,
+      };
+    },
+    createQuote: async ({ body, attribution, sourceUrl, metadata }) => {
+      const text = body.trim();
+      if (!text) throw new Error("quote text cannot be empty");
+      const normalized = normalizedSource(sourceUrl);
+      const same = repeatedText(
+        [...items.values()].find((found) => {
+          const existingText = found.body.trim() || found.card.title?.trim() || "";
+          if (found.card.kind !== "quote" || existingText !== text) return false;
+          try {
+            return normalizedSource(found.card.sourceUrl) === normalized;
+          } catch {
+            return false;
+          }
+        }),
+      );
+      if (same) return same;
+      return {
+        ...created(
+          fresh(
+            "quote",
+            { title: text, description: attribution ?? null, sourceUrl: normalized },
+            { ...metadata },
+          ),
+          text,
+        ),
+        existing: false,
+      };
+    },
     captureUrl: async ({ sourceUrl, title }) => {
       const url = new URL(sourceUrl);
       const key = urlKey(sourceUrl);

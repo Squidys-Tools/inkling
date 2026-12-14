@@ -25,6 +25,15 @@ export class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError"
   permanent: Schema.optional(Schema.Boolean),
 }) {}
 
+/** Image bytes inspection has proved not to be a readable image; import or runtime failures are plain errors. */
+export class UnsupportedImageError extends Error {
+  readonly permanent = true;
+  constructor(cause: unknown) {
+    super(cause instanceof Error ? cause.message : String(cause));
+    this.name = "UnsupportedImageError";
+  }
+}
+
 const Text = Schema.String;
 const Path = { path: Text };
 

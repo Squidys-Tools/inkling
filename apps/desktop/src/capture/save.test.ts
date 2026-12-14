@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
+import { LibraryError, UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
 import type { FailedCapture } from "@inkling/contracts/desktop";
 import { downloadImage } from "./image-download.ts";
-import { deepLinkInbox } from "./save.ts";
+import { deepLinkInbox, saveCapture } from "./save.ts";
 
 const link = (query: Record<string, string>) =>
   `inkling://capture?${new URLSearchParams(query).toString()}`;
@@ -18,6 +19,10 @@ test("links save in arrival order, an image that will not download keeps its pag
       // The library already had this page: the window opens it instead.
       if (input.sourceUrl === "https://example.com/after") return { id: "kept", existing: true };
       return { id: "page", existing: false };
+    },
+    createNote: async (input: unknown) => {
+      calls.push(["createNote", input]);
+      return { id: "note" };
     },
     createQuote: async (input: unknown) => {
       calls.push(["createQuote", input]);
@@ -75,6 +80,80 @@ test("links save in arrival order, an image that will not download keeps its pag
     { url: "https://read-only.example/", message: "The library is read-only." },
   ]);
   expect(opened).toEqual(["kept"]);
+});
+
+test("an image save failure propagates instead of falling back to its page", async () => {
+  const calls: string[] = [];
+  const library = {
+    captureUrl: async () => {
+      calls.push("captureUrl");
+      return { id: "page", existing: false };
+    },
+    createNote: async () => ({ id: "note", existing: false }),
+    createQuote: async () => ({ id: "quote", existing: false }),
+    saveFile: async () => {
+      calls.push("saveFile");
+      throw new Error("database is locked");
+    },
+  };
+
+  await expect(
+    saveCapture(
+      {
+        kind: "image",
+        pageUrl: "https://example.com/post",
+        imageUrl: "https://cdn.example.com/image.png",
+        alt: "",
+      },
+      library,
+      async () => ({
+        fileName: "image.png",
+        mimeType: "image/png",
+        bytes: Buffer.from([1]),
+      }),
+    ),
+  ).rejects.toThrow("database is locked");
+  expect(calls).toEqual(["saveFile"]);
+});
+
+test("a save failure that proves bytes are not an image falls back to its page", async () => {
+  const calls: unknown[] = [];
+  const library = {
+    captureUrl: async (input: unknown) => {
+      calls.push(["captureUrl", input]);
+      return { id: "page", existing: false };
+    },
+    createNote: async () => ({ id: "note", existing: false }),
+    createQuote: async () => ({ id: "quote", existing: false }),
+    saveFile: async () => {
+      calls.push(["saveFile"]);
+      throw new LibraryError({
+        message: "Input buffer contains unsupported image format",
+        code: UNSUPPORTED_IMAGE_ERROR,
+      });
+    },
+  };
+
+  const saved = await saveCapture(
+    {
+      kind: "image",
+      pageUrl: "https://example.com/post",
+      imageUrl: "https://cdn.example.com/image.png",
+      alt: "",
+    },
+    library,
+    async () => ({
+      fileName: "image.png",
+      mimeType: "image/png",
+      bytes: new TextEncoder().encode("not really an image"),
+    }),
+  );
+
+  expect(saved).toMatchObject({ id: "page" });
+  expect(calls).toEqual([
+    ["saveFile"],
+    ["captureUrl", { sourceUrl: "https://example.com/post", captureSource: "browser extension" }],
+  ]);
 });
 
 test("an image download checks every redirect hop, the content type and the size before saving", async () => {
@@ -165,5 +244,97 @@ test("an image download checks every redirect hop, the content type and the size
     "redirect to http://192.168.1.1/admin.png",
     "html page",
     "redirect to https://127.0.0.1.nip.io/admin.png",
+  ]);
+});
+
+test("a supplied capture source labels url, quote, note, and image fallback captures", async () => {
+  const calls: unknown[] = [];
+  const library = {
+    captureUrl: async (input: unknown) => {
+      calls.push(["captureUrl", input]);
+      return { id: "page", existing: false };
+    },
+    createNote: async (input: unknown) => {
+      calls.push(["createNote", input]);
+      return { id: "note", existing: false };
+    },
+    createQuote: async (input: unknown) => {
+      calls.push(["createQuote", input]);
+      return { id: "quote", existing: false };
+    },
+    saveFile: async () => ({ id: "image", existing: false }),
+  };
+  const source = "companion quick save";
+  const download = async () => {
+    throw new Error("HTTP 403");
+  };
+
+  await saveCapture({ kind: "url", url: "https://example.com/page" }, library, download, source);
+  await saveCapture(
+    {
+      kind: "quote",
+      url: "https://example.com/page",
+      selection: "selected words",
+      attribution: "Example",
+    },
+    library,
+    download,
+    source,
+  );
+  await saveCapture({ kind: "note", text: "note text" }, library, download, source);
+  await saveCapture(
+    {
+      kind: "image",
+      pageUrl: "https://example.com/page",
+      imageUrl: "https://cdn.example.com/image.png",
+      alt: "",
+    },
+    library,
+    download,
+    source,
+  );
+
+  expect(calls).toEqual([
+    [
+      "captureUrl",
+      { sourceUrl: "https://example.com/page", title: undefined, captureSource: source },
+    ],
+    [
+      "createQuote",
+      {
+        body: "selected words",
+        attribution: "Example",
+        sourceUrl: "https://example.com/page",
+        metadata: { captureSource: source },
+      },
+    ],
+    ["createNote", { body: "note text", metadata: { captureSource: source } }],
+    ["captureUrl", { sourceUrl: "https://example.com/page", captureSource: source }],
+  ]);
+});
+
+test("a note capture saves its exact text through the library", async () => {
+  const calls: unknown[] = [];
+  const library = {
+    captureUrl: async () => ({ id: "page" }),
+    createNote: async (input: unknown) => {
+      calls.push(input);
+      return { id: "note", existing: false };
+    },
+    createQuote: async () => ({ id: "quote" }),
+    saveFile: async () => ({ id: "file" }),
+  };
+
+  const saved = await saveCapture(
+    { kind: "note", text: "  keep this exactly  " },
+    library,
+    async () => {
+      throw new Error("not an image");
+    },
+  );
+
+  expect(saved).toEqual({ id: "note", existing: false });
+  expect(calls).toEqual([
+    { body: "  keep this exactly  ", metadata: { captureSource: "browser extension" } },
   ]);
 });

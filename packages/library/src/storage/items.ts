@@ -20,7 +20,9 @@ import {
   type Metadata,
   nonEmpty,
   normalizeHttpUrl,
+  noteContentFingerprint,
   pageUrlKey,
+  quoteContentFingerprint,
 } from "./shared.ts";
 import { attempt, invalidInput, itemNotFound } from "./errors.ts";
 import { URL_ENRICHMENT_JOB } from "./jobs.ts";
@@ -29,21 +31,35 @@ export function makeItems(ctx: StorageContext) {
   const { sql, jobs } = ctx;
   const getItem = (id: string) => readItem(ctx, id);
 
+  const repeatedTextCapture = Effect.fnUntraced(function* (fingerprint: string, now: number) {
+    const [found] = yield* sql<{ id: string }>`SELECT id FROM items
+      WHERE content_fingerprint = ${fingerprint} ORDER BY archived, created_at LIMIT 1`;
+    if (!found) return null;
+    const restored = yield* sql`UPDATE items SET archived = 0, updated_at = ${now}
+      WHERE id = ${found.id} AND archived = 1`.raw;
+    const item = yield* writtenItem(ctx, found.id);
+    return changes(restored) > 0 ? restoredCapture(item) : existingCapture(item);
+  });
+
+  // A note's exact body is its identity: leading and trailing whitespace belongs to it.
   const createNote = Effect.fnUntraced(function* (input: CreateNoteInput) {
-    const body = input.body.trim();
-    if (!body) return yield* invalidInput("note body cannot be empty");
+    const body = input.body;
+    if (!body.trim()) return yield* invalidInput("note body cannot be empty");
+    const fingerprint = noteContentFingerprint(body);
     const id = randomUUID();
     const now = Date.now();
-    yield* sql.withTransaction(
+    return yield* sql.withTransaction(
       Effect.gen(function* () {
+        const repeated = yield* repeatedTextCapture(fingerprint, now);
+        if (repeated) return repeated;
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, metadata,
-          ocr_text, created_at, updated_at)
+          ocr_text, content_fingerprint, created_at, updated_at)
           VALUES (${id}, 'note', ${nonEmpty(input.title)}, ${markdownToPlainText(body)}, ${body}, 'md',
-          ${JSON.stringify(input.metadata ?? {})}, '', ${now}, ${now})`;
+          ${JSON.stringify(input.metadata ?? {})}, '', ${fingerprint}, ${now}, ${now})`;
         yield* jobs.enqueue(id, "generate_embedding");
+        return createdCapture(yield* writtenItem(ctx, id));
       }),
     );
-    return yield* writtenItem(ctx, id);
   });
 
   const createQuote = Effect.fnUntraced(function* (input: CreateQuoteInput) {
@@ -63,18 +79,21 @@ export function makeItems(ctx: StorageContext) {
     if (attribution) metadata.attribution = attribution;
     if (sourceUrl) metadata.sourceUrl = sourceUrl;
     metadata.text = attribution ? `${body}\n\n${attribution}` : body;
+    const fingerprint = quoteContentFingerprint(body, sourceUrl);
     const id = randomUUID();
     const now = Date.now();
-    yield* sql.withTransaction(
+    return yield* sql.withTransaction(
       Effect.gen(function* () {
+        const repeated = yield* repeatedTextCapture(fingerprint, now);
+        if (repeated) return repeated;
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
-          source_label, metadata, ocr_text, created_at, updated_at)
+          source_label, metadata, ocr_text, content_fingerprint, created_at, updated_at)
           VALUES (${id}, 'quote', ${body}, ${attribution}, '', '', ${sourceUrl}, ${sourceLabel},
-          ${JSON.stringify(metadata)}, '', ${now}, ${now})`;
+          ${JSON.stringify(metadata)}, '', ${fingerprint}, ${now}, ${now})`;
         yield* jobs.enqueue(id, "generate_embedding");
+        return createdCapture(yield* writtenItem(ctx, id));
       }),
     );
-    return yield* writtenItem(ctx, id);
   });
 
   // The lookup and the insert share a transaction, and the client runs one at a time,
@@ -117,14 +136,31 @@ export function makeItems(ctx: StorageContext) {
   });
 
   const updateItem = Effect.fnUntraced(function* (input: UpdateItemInput) {
+    if (input.body != null && !input.body.trim())
+      return yield* invalidInput("body cannot be empty");
     let metadata: Metadata | undefined = input.metadata;
-    if (input.metadataPatch != null) {
-      const current = yield* getItem(input.id);
-      if (!current) return yield* itemNotFound(input.id);
+    let body: string | null = null;
+    let textFingerprint: string | null = null;
+    const needsCurrent =
+      input.metadataPatch != null || input.body != null || input.sourceUrl != null;
+    const current = needsCurrent ? yield* getItem(input.id) : null;
+    if (needsCurrent && !current) return yield* itemNotFound(input.id);
+    if (input.metadataPatch != null && current)
       metadata = { ...current.metadata, ...input.metadataPatch };
+    if (input.body != null) {
+      // A note's identity is its exact markdown. Other editable bodies keep their legacy trim.
+      body = current?.kind === "note" ? input.body : input.body.trim();
+      if (current?.kind === "note") textFingerprint = noteContentFingerprint(body);
     }
-    const body = input.body == null ? null : input.body.trim();
-    if (body != null && !body) return yield* invalidInput("body cannot be empty");
+    const sourceUrl = input.sourceUrl == null ? null : yield* normalizeHttpUrl(input.sourceUrl);
+    if (current?.kind === "quote" && sourceUrl != null) {
+      const metadataForIdentity = metadata ?? current.metadata;
+      const quoteText =
+        typeof metadataForIdentity.quoteText === "string"
+          ? metadataForIdentity.quoteText
+          : (current.title ?? current.body);
+      textFingerprint = quoteContentFingerprint(quoteText.trim(), sourceUrl);
+    }
     let bodyFormat = body == null ? null : "md";
     if (input.bodyFormat != null) {
       const requested = input.bodyFormat.trim().toLowerCase();
@@ -137,7 +173,6 @@ export function makeItems(ctx: StorageContext) {
           ? null
           : markdownToPlainText(body)
         : input.description.trim();
-    const sourceUrl = input.sourceUrl == null ? null : yield* normalizeHttpUrl(input.sourceUrl);
     const updated = yield* sql`UPDATE items SET
       title = COALESCE(${input.title == null ? null : input.title.trim()}, title),
       description = COALESCE(${description}, description), body = COALESCE(${body}, body),
@@ -147,6 +182,7 @@ export function makeItems(ctx: StorageContext) {
       local_asset_path = COALESCE(${input.localAssetPath ?? null}, local_asset_path),
       thumbnail_path = COALESCE(${input.thumbnailPath ?? null}, thumbnail_path),
       metadata = COALESCE(${metadata == null ? null : JSON.stringify(metadata)}, metadata),
+      content_fingerprint = COALESCE(${textFingerprint}, content_fingerprint),
       updated_at = ${Date.now()} WHERE id = ${input.id}`.raw;
     if (!changes(updated)) return yield* itemNotFound(input.id);
     const shouldReembed = (

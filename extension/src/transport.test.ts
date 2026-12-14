@@ -26,9 +26,9 @@ describe("capture delivery", () => {
     );
     // The receiver validates a posted payload into this same capture, so both paths save alike.
     for (const payload of [page, quote, image]) {
-      expect(parseDeepLink(buildCaptureDeepLink(payload))).toEqual(
-        validateCapturePayload(Buffer.from(JSON.stringify(payload))),
-      );
+      const linked = parseDeepLink(buildCaptureDeepLink(payload));
+      if (!linked) throw new Error("the capture link did not parse");
+      expect(validateCapturePayload(Buffer.from(JSON.stringify(payload)))).toEqual(linked);
     }
     expect(parseDeepLink(buildCaptureDeepLink(quote))).toEqual({
       kind: "quote",

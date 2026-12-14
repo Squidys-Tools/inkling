@@ -33,9 +33,35 @@ export interface ImageCapturePayloadV1 {
 
 export type CapturePayloadV1 = PageCapturePayloadV1 | QuoteCapturePayloadV1 | ImageCapturePayloadV1;
 
+/** Plain text saved without a page, for quick saves admitted through the companion inbox. */
+export interface TextNoteCapturePayloadV1 {
+  version: 1;
+  kind: "note";
+  text: string;
+}
+
+export type CaptureIntentPayloadV1 = CapturePayloadV1 | TextNoteCapturePayloadV1;
+
+/**
+ * One capture handed to inkling through `<library>/inbox/`. The companion writes this
+ * envelope atomically and does not interpret the payload; inkling validates both again
+ * on import. Readers accept every version they know and reject newer ones.
+ */
+export interface CaptureIntentV1 {
+  version: 1;
+  receivedAt: string;
+  source: string;
+  payload: CaptureIntentPayloadV1;
+}
+
+export type CaptureIntent = CaptureIntentV1;
+
 // The app's receiver listens on the first of these that is free, and the extension
 // tries each in turn, so neither side is ever told an address.
 export const captureReceiverPorts = [17872, 27872, 37872];
+
+// The companion has its own fixed port so it can accept captures while inkling is closed.
+export const captureCompanionPort = 47872;
 
 // Both receivers cut a capture with these, and the extension shows the same cut before it
 // sends. The library rejects a quote or attribution longer than its limit in UTF-16 units.
