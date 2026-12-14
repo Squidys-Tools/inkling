@@ -8,6 +8,8 @@ import { column, type } from "./type.ts";
 import { Window } from "./Window.tsx";
 import { demo } from "../layout/links.ts";
 
+const IDLE_MS = 5000;
+
 export function Try() {
   const stage = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLIFrameElement>(null);
@@ -32,7 +34,9 @@ export function Try() {
       ([entry]) => {
         if (!entry) return;
         setSeen(entry.intersectionRatio >= 0.45);
-        if (!entry.isIntersecting) setHeld(false);
+        if (entry.isIntersecting) return;
+        setHeld(false);
+        setTaken(false);
       },
       { threshold: [0, 0.45] },
     );
@@ -43,6 +47,28 @@ export function Try() {
       inView.disconnect();
     };
   }, []);
+
+  // Someone who takes over and then leaves it alone for a few seconds hands it back.
+  useEffect(() => {
+    const doc = frame.current?.contentDocument;
+    if (!held || !doc) return;
+    let idle = 0;
+    const wait = () => {
+      window.clearTimeout(idle);
+      idle = window.setTimeout(() => {
+        setHeld(false);
+        setTaken(false);
+      }, IDLE_MS);
+    };
+    const events = new AbortController();
+    for (const name of ["pointermove", "pointerdown", "keydown", "wheel", "input"])
+      doc.addEventListener(name, wait, { capture: true, passive: true, signal: events.signal });
+    wait();
+    return () => {
+      window.clearTimeout(idle);
+      events.abort();
+    };
+  }, [held]);
 
   useEffect(() => {
     if (!ready || !seen || taken || !frame.current) return;
