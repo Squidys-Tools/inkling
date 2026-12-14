@@ -12,7 +12,7 @@ const avif = Uint8Array.from([0, 0, 0, 0x1c, ...new TextEncoder().encode("ftypav
 const publicHost = async () => [{ address: "93.184.215.14" }];
 const pageUrl = "https://example.com/notes/tides";
 
-test("a page's pictures are its lead image, then each inline image once, in reading order", () => {
+test("a page's pictures are its lead image, then each inline image once, in reading order", async () => {
   const html = cleanCapturedHtml(
     '<p>Tides</p><img src="/a.jpg?w=1&amp;h=2"><img alt="a > b" src="https://cdn.example.com/b.png">' +
       '<img src="data:image/png;base64,AA"><img src="javascript:alert(1)"><img data-src="/lazy.jpg">' +
@@ -24,24 +24,24 @@ test("a page's pictures are its lead image, then each inline image once, in read
     html,
     imageUrls: ["not a url", "https://lead.example.com/hero.jpg"],
   };
-  expect(missingArticleImages(metadata)).toEqual([
+  expect(await missingArticleImages(metadata)).toEqual([
     "https://lead.example.com/hero.jpg",
     "https://example.com/a.jpg?w=1&h=2",
     "https://cdn.example.com/b.png",
   ]);
   // A stored copy is not asked for again, so a retry downloads only the rest.
   const local = { "https://example.com/a.jpg?w=1&h=2": "assets/items/i/img-1.jpg" };
-  expect(missingArticleImages({ ...metadata, localImages: local })).toEqual([
+  expect(await missingArticleImages({ ...metadata, localImages: local })).toEqual([
     "https://lead.example.com/hero.jpg",
     "https://cdn.example.com/b.png",
   ]);
 });
 
-test("an article asks for at most its cap of pictures, and none without html or images", () => {
+test("an article asks for at most its cap of pictures, and none without html or images", async () => {
   const html = Array.from({ length: 40 }, (_, index) => `<img src="/p${index}.jpg">`).join("");
-  expect(missingArticleImages({ sourceUrl: pageUrl, html })).toHaveLength(MAX_ARTICLE_IMAGES);
-  expect(missingArticleImages({ sourceUrl: pageUrl, html: "", imageUrls: [] })).toEqual([]);
-  expect(missingArticleImages({})).toEqual([]);
+  expect(await missingArticleImages({ sourceUrl: pageUrl, html })).toHaveLength(MAX_ARTICLE_IMAGES);
+  expect(await missingArticleImages({ sourceUrl: pageUrl, html: "", imageUrls: [] })).toEqual([]);
+  expect(await missingArticleImages({})).toEqual([]);
 });
 
 test("page pictures come only from public hosts, only as images, and only up to the size cap", async () => {

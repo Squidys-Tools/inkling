@@ -86,7 +86,7 @@ export const articleImages = Effect.fnUntraced(function* (job: Job) {
   const library = yield* Library;
   const item = yield* requireItem(job.itemId, "url");
   if (xPostOf(item.metadata)) return;
-  const pending = missingArticleImages(item.metadata);
+  const pending = yield* Effect.promise(() => missingArticleImages(item.metadata));
   if (pending.length === 0) return;
   const worker = yield* workerClient;
   let missed = 0;

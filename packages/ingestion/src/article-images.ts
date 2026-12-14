@@ -1,5 +1,4 @@
 import { Predicate } from "effect";
-import { parseHTML } from "linkedom";
 import { downloadImage, runHttp } from "./http.ts";
 import type { LookupHost } from "./public-host.ts";
 import { normalizeHttpUrl, uniqueStrings } from "./url.ts";
@@ -32,11 +31,13 @@ export const articleLeadImage = (metadata: Record<string, unknown>) =>
  * The pictures a saved page shows, lead image first, with no library copy yet. Keys are
  * normalized the way the reader's embed policy normalizes an `<img src>`, so its lookup matches.
  */
-export function missingArticleImages(metadata: Record<string, unknown>) {
+export async function missingArticleImages(metadata: Record<string, unknown>) {
   const pageUrl = Predicate.isString(metadata.sourceUrl) ? metadata.sourceUrl : undefined;
   const lead = articleLeadImage(metadata);
   const inline: string[] = [];
   if (Predicate.isString(metadata.html) && metadata.html.trim()) {
+    // Imported on use: a static import puts linkedom on the library process's startup path.
+    const { parseHTML } = await import("linkedom");
     const { document } = parseHTML(`<html><head></head><body>${metadata.html}</body></html>`);
     for (const image of document.querySelectorAll("img[src]")) {
       const url = normalizeHttpUrl(image.getAttribute("src"), pageUrl);

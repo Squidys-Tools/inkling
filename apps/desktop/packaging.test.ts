@@ -38,6 +38,16 @@ test("every installer name is safe to upload and to name in an update feed", () 
     );
 });
 
+// Effect is bundled into each process, so a runtime dependency on it would ship a second, unused
+// copy in node_modules, and an external `@effect/*` would load a second Effect.
+test("Effect is bundled, not shipped as a runtime dependency", () => {
+  expect(
+    Object.keys(pkg.dependencies).filter(
+      (name) => name === "effect" || name.startsWith("@effect/"),
+    ),
+  ).toEqual([]);
+});
+
 test("desktop identity and capture scheme agree", () => {
   expect(pkg.desktopName).toBe("inkling.desktop");
   expect(pkg.build.linux.syncDesktopName).toBe(true);
