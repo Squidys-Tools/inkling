@@ -3,7 +3,7 @@ import { paintColor as c } from "@inkling/ui/tokens.stylex";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { media, site } from "../landing/site.stylex.ts";
 
-const MORPH_MS = 260;
+const MORPH_MS = 420;
 
 type Layer<G> = { group: G; leaving: boolean; side: number };
 
