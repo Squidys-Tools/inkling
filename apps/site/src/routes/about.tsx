@@ -46,7 +46,7 @@ function About() {
     >
       <div {...stylex.props(column.wrap, pageStyles.center)}>
         <h1 data-reveal-03="" {...stylex.props(type.display, pageStyles.display)}>
-          Meet <em {...stylex.props(type.accent, pageStyles.accent)}>the blot.</em>
+          Meet <em {...stylex.props(type.accent, pageStyles.accent)}>the blob.</em>
         </h1>
         <p
           data-reveal-03=""
