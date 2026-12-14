@@ -1,17 +1,12 @@
 import { rm } from "node:fs/promises";
 
-// Runtime dependencies ship from node_modules; native ones cannot be bundled.
-// Effect is bundled: loading its thousand-plus files took seconds before each
-// process could start. `@effect/*` is bundled with it, since an external one
-// would load a second Effect.
-const isEffect = (name: string) => name === "effect" || name.startsWith("@effect/");
+// `dependencies` stay external and ship in node_modules; native ones cannot be bundled. Everything
+// else is bundled, Effect and `@effect/*` included: loading Effect's thousand-plus files took
+// seconds before each process could start, and an external `@effect/*` would load a second Effect.
 const { dependencies } = (await Bun.file("package.json").json()) as {
   dependencies: Record<string, string>;
 };
-const external = [
-  "electron",
-  ...Object.keys(dependencies).flatMap((name) => (isEffect(name) ? [] : [name, `${name}/*`])),
-];
+const external = ["electron", ...Object.keys(dependencies).flatMap((name) => [name, `${name}/*`])];
 const outdir = "dist/desktop";
 await rm(outdir, { recursive: true, force: true });
 

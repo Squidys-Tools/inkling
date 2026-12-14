@@ -38,7 +38,6 @@
     "bench": "bun tools/bench/index.ts"
   },
   "dependencies": {
-    "@effect/sql-sqlite-node": "4.2.1",
     "@huggingface/tokenizers": "0.2.0",
     "@img/sharp-wasm32": "0.35.6",
     "@napi-rs/canvas": "1.2.1",
@@ -46,7 +45,6 @@
     "builder-util-runtime": "9.7.0",
     "defuddle": "0.19.13",
     "dompurify": "3.5.1",
-    "effect": "4.2.1",
     "electron-updater": "6.8.11",
     "entities": "9.0.0",
     "ipaddr.js": "2.5.0",
@@ -62,6 +60,7 @@
     "@base-ui/react": "1.9.0",
     "@clerk/react": "6.22.1",
     "@effect/platform-browser": "4.2.1",
+    "@effect/sql-sqlite-node": "4.2.1",
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource/arimo": "5.3.1",
     "@fontsource/bitter": "5.3.1",
@@ -119,6 +118,7 @@
     "@types/semver": "7.8.0",
     "@types/ws": "8.18.2",
     "@vitejs/plugin-react": "6.3.1",
+    "effect": "4.2.1",
     "electron": "45.7.0",
     "electron-builder": "26.18.0",
     "jose": "6.3.1",

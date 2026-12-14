@@ -56,6 +56,11 @@ if (!process.versions.electron) {
       "the archive holds only the build, its runtime dependencies and package.json",
     );
     assert.deepEqual((await readdir(join(archive, "dist"))).sort(), ["desktop", "renderer"]);
+    const modules = await readdir(join(archive, "node_modules"));
+    assert(
+      !modules.includes("effect") && !modules.includes("@effect"),
+      "Effect is bundled, not shipped in node_modules",
+    );
     const chunks = join(archive, "dist/desktop");
     const pdfChunk = (await readdir(chunks)).find((name) => /^worker-pdf-.*\.mjs$/.test(name));
     assert(pdfChunk, "the worker's packaged PDF chunk is present");
