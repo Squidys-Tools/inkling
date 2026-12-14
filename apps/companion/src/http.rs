@@ -127,11 +127,7 @@ fn handle_connection(mut stream: TcpStream, state: Arc<ServerState>) -> io::Resu
     let Some(outcome) = outcome else {
         return Ok(());
     };
-    write_response(&mut stream, &outcome.response)?;
-    if outcome.quit {
-        (state.quit)();
-    }
-    Ok(())
+    write_outcome(&mut stream, &outcome, state.quit.as_ref())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -618,7 +614,19 @@ fn handle_request(
     )))
 }
 
-fn write_response(stream: &mut TcpStream, response: &Response) -> io::Result<()> {
+fn write_outcome(
+    writer: &mut impl Write,
+    outcome: &RequestOutcome,
+    quit: &(dyn Fn() + Send + Sync),
+) -> io::Result<()> {
+    let written = write_response(writer, &outcome.response);
+    if outcome.quit {
+        quit();
+    }
+    written
+}
+
+fn write_response(writer: &mut impl Write, response: &Response) -> io::Result<()> {
     let reason = match response.status {
         200 => "OK",
         201 => "Created",
@@ -637,18 +645,18 @@ fn write_response(stream: &mut TcpStream, response: &Response) -> io::Result<()>
         503 => "Service Unavailable",
         _ => "Status",
     };
-    write!(stream, "HTTP/1.1 {} {}\r\n", response.status, reason)?;
+    write!(writer, "HTTP/1.1 {} {}\r\n", response.status, reason)?;
     if let Some(content_type) = response.content_type {
-        write!(stream, "Content-Type: {content_type}\r\n")?;
+        write!(writer, "Content-Type: {content_type}\r\n")?;
     }
-    write!(stream, "Content-Length: {}\r\n", response.body.len())?;
-    write!(stream, "Connection: close\r\n")?;
+    write!(writer, "Content-Length: {}\r\n", response.body.len())?;
+    write!(writer, "Connection: close\r\n")?;
     for (name, value) in &response.headers {
-        write!(stream, "{name}: {value}\r\n")?;
+        write!(writer, "{name}: {value}\r\n")?;
     }
-    write!(stream, "\r\n")?;
-    stream.write_all(&response.body)?;
-    stream.flush()
+    write!(writer, "\r\n")?;
+    writer.write_all(&response.body)?;
+    writer.flush()
 }
 
 #[cfg(test)]
@@ -687,6 +695,24 @@ mod tests {
     impl Drop for TestDirectory {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct BrokenWriter;
+
+    impl Write for BrokenWriter {
+        fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+            Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "client disconnected",
+            ))
+        }
+
+        fn flush(&mut self) -> io::Result<()> {
+            Err(io::Error::new(
+                io::ErrorKind::BrokenPipe,
+                "client disconnected",
+            ))
         }
     }
 
@@ -1193,6 +1219,24 @@ mod tests {
         assert_eq!(status, 202);
         assert_eq!(body, br#"{"status":"quitting"}"#);
         assert_eq!(test.quits.load(AtomicOrdering::SeqCst), 1);
+    }
+
+    #[test]
+    fn an_accepted_quit_is_not_suppressed_when_the_response_write_fails() {
+        let outcome = RequestOutcome::quit(Response::json(
+            202,
+            json!({ "status": "quitting" }),
+            Vec::new(),
+        ));
+        let quits = Arc::new(AtomicUsize::new(0));
+        let quit_recording = Arc::clone(&quits);
+        let quit = move || {
+            quit_recording.fetch_add(1, AtomicOrdering::SeqCst);
+        };
+        let mut writer = BrokenWriter;
+
+        assert!(write_outcome(&mut writer, &outcome, &quit).is_err());
+        assert_eq!(quits.load(AtomicOrdering::SeqCst), 1);
     }
 
     #[test]
