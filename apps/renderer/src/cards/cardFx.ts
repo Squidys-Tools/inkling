@@ -1,4 +1,5 @@
 import { loadingColor } from "@inkling/ui/tokens.stylex";
+import { onFrame } from "../shell/frameClock.ts";
 import { drawCoverGpu } from "./coverGpu.ts";
 
 const mosaicColumns = 9;
@@ -314,7 +315,7 @@ export const ringGrowAt = (elapsed: number) => smooth(0, 0.9, elapsed);
 
 type Frame = (seconds: number) => boolean | void;
 const live = new Set<Frame>();
-let handle = 0;
+let leaveClock: (() => void) | null = null;
 
 /** A cap on how many cards move at once, so a batch of new items cannot repaint the whole grid. */
 function budget(max: number) {
@@ -337,7 +338,12 @@ const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").match
 
 function tick(now: number) {
   for (const frame of live) if (frame(now / 1000) === true) live.delete(frame);
-  handle = live.size > 0 ? requestAnimationFrame(tick) : 0;
+  if (live.size === 0) leave();
+}
+
+function leave() {
+  leaveClock?.();
+  leaveClock = null;
 }
 
 function startFrame(frame: Frame, release: (() => void) | null) {
@@ -346,12 +352,13 @@ function startFrame(frame: Frame, release: (() => void) | null) {
     return { animated: false, stop: () => {} };
   }
   live.add(frame);
-  if (handle === 0) handle = requestAnimationFrame(tick);
+  leaveClock ??= onFrame(tick);
   return {
     animated: true,
     stop: () => {
       live.delete(frame);
       release();
+      if (live.size === 0) leave();
     },
   };
 }

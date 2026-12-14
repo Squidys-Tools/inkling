@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "@inkling/ui/tokens.stylex";
 import { gsap } from "gsap";
-import { BODY, EYES } from "./blot-paths.ts";
+import paths from "./blot-paths.json";
 
 // Seed each tile once so the reveal retraces the same wave as the cover.
 const jitter = (index: number) => {
@@ -14,12 +14,12 @@ let busy = false;
 
 function blotPicture() {
   const svg = document.createElementNS(svgNs, "svg");
-  svg.setAttribute("viewBox", "-112 -118 224 224");
+  svg.setAttribute("viewBox", paths.viewBox);
   const body = document.createElementNS(svgNs, "path");
-  body.setAttribute("d", BODY);
+  body.setAttribute("d", paths.body);
   body.setAttribute("class", classOf(styles.body));
   svg.append(body);
-  for (const eye of EYES) {
+  for (const eye of paths.eyes) {
     const path = document.createElementNS(svgNs, "path");
     path.setAttribute("d", eye.d);
     path.setAttribute("transform", eye.transform);

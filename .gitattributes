@@ -8,6 +8,7 @@ packages/jobs/src/fixtures/*.pdf binary
 *.html text eol=lf
 *.js text eol=lf
 *.json text eol=lf
+*.svg text eol=lf
 *.jsonc text eol=lf
 *.jsx text eol=lf
 *.mjs text eol=lf

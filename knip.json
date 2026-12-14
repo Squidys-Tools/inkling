@@ -2,7 +2,12 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["tools/**/*.ts", "benchmarks/fetch-macrumors.ts", "benchmarks/harness/index.ts"],
+      "entry": [
+        "tools/**/*.ts",
+        "tools/**/*.cjs",
+        "benchmarks/fetch-macrumors.ts",
+        "benchmarks/harness/index.ts"
+      ],
       "ignoreDependencies": ["@img/sharp-wasm32"],
       "ignoreBinaries": ["dpkg-deb"],
       "ignore": [".claude/**", ".agents/**"]
@@ -12,10 +17,10 @@
       "ignoreBinaries": ["mkfifo"]
     },
     "apps/renderer": {
-      "entry": ["index.html"]
+      "entry": ["index.html", "src/mascot/mesh/absent.tsx"]
     },
     "apps/site": {
-      "entry": ["src/routes/**/*.tsx"]
+      "entry": ["src/routes/**/*.tsx", "src/pages/LiveBlotAbsent.tsx"]
     },
     "packages/library": {
       "entry": ["src/storage/sqlite-snapshot-worker.ts"]

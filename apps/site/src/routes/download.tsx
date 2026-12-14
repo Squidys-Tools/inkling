@@ -9,6 +9,8 @@ import { type } from "../landing/type.ts";
 import { repository } from "../layout/links.ts";
 import { seo } from "../layout/seo.ts";
 import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
+
+const MESH_MASCOT = import.meta.env.VITE_INKLING_MASCOT === "mesh";
 import { dissolve, pageStyles } from "../pages/PageTop.tsx";
 import { useTextReveal } from "../pages/motion.ts";
 import { usePlatform } from "../parts/platform.ts";
@@ -100,7 +102,13 @@ function Download() {
           ))}
         </div>
         <div {...stylex.props(s.intro)}>
-          <LiveBlot pose={selected?.pose ?? pose.calm} size={158} follow style={[s.rise, s.blot]} />
+          <LiveBlot
+            pose={selected?.pose ?? pose.calm}
+            size={158}
+            follow
+            shadow={MESH_MASCOT}
+            style={[s.rise, MESH_MASCOT ? s.blotMesh : s.blot]}
+          />
           <h1 data-reveal-03="" {...stylex.props(s.title)}>
             Get <em {...stylex.props(type.accent, s.accent)}>inkling.</em>
           </h1>
@@ -246,6 +254,9 @@ const s = stylex.create({
     animationDuration: ".8s",
     animationTimingFunction: site.ease,
     animationFillMode: "both",
+  },
+  blotMesh: {
+    marginBottom: "clamp(8px, 1.5svh, 21px)",
   },
   blot: {
     marginBottom: "clamp(8px, 1.5svh, 21px)",

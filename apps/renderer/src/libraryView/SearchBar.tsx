@@ -91,64 +91,83 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
   );
 
   const captionPill = chrome.controls === "custom-right";
+  const expandedBox = [
+    styles.expanded,
+    captionPill && styles.captionCorridor,
+    captionPill && styles.captionExpanded,
+  ] as const;
   return (
-    <div
-      {...stylex.props(
-        styles.field,
-        focused ? styles.expanded : styles.resting,
-        captionPill && styles.captionCorridor,
-        captionPill && focused && styles.captionExpanded,
-        captionPill && !focused && styles.captionResting,
-      )}
-    >
-      <Glass ref={surface} aria-hidden="true" data-bench="search-surface" style={styles.surface} />
-      <label
+    <>
+      <div
         {...stylex.props(
-          styles.label,
-          focused && styles.labelExpanded,
-          captionPill && styles.captionLabel,
+          styles.field,
+          focused ? expandedBox : [styles.resting, captionPill && styles.captionResting],
         )}
       >
-        {!focused && (
-          <span {...stylex.props(styles.rest)} aria-hidden="true">
-            <span {...stylex.props(styles.restIcon)}>
-              <HugeiconsIcon icon={Search01Icon} size={14} />
+        <Glass
+          ref={surface}
+          aria-hidden="true"
+          data-bench="search-surface"
+          style={styles.surface}
+        />
+        <label
+          {...stylex.props(
+            styles.label,
+            focused && styles.labelExpanded,
+            captionPill && styles.captionLabel,
+          )}
+        >
+          {!focused && (
+            <span {...stylex.props(styles.rest)} aria-hidden="true">
+              <span {...stylex.props(styles.restIcon)}>
+                <HugeiconsIcon icon={Search01Icon} size={14} />
+              </span>
+              {viewName}
             </span>
-            {viewName}
-          </span>
-        )}
-        {focused && (
-          <span {...stylex.props(styles.eyes)}>
+          )}
+          {/* Holds the eyes' place; the eyes paint above the glass, outside its stacking context. */}
+          {focused && <span {...stylex.props(styles.eyesSlot)} />}
+          <input
+            ref={input}
+            type="search"
+            value={query}
+            placeholder={captionPill ? "Search" : "Search your mind"}
+            aria-label="Search your mind"
+            spellCheck={false}
+            autoComplete="off"
+            onFocus={() => focusChanged(true)}
+            onBlur={() => focusChanged(false)}
+            onChange={(event) => {
+              const value = event.target.value;
+              search.setQuery(value);
+              if (value.trim() && !inLibrary) void navigate({ to: "/" });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void search.submit();
+              if (event.key !== "Escape") return;
+              event.preventDefault();
+              search.clear();
+              event.currentTarget.blur();
+            }}
+            {...stylex.props(styles.input, focused ? styles.inputEnter : styles.hidden)}
+          />
+          {focused && <kbd {...stylex.props(styles.hint)}>esc to close</kbd>}
+        </label>
+      </div>
+      {/*
+        The eyes animate at 30 fps. Inside the pill they would sit in the stacking
+        context of the backdrop-filtered glass, so every frame re-ran the 32px
+        blur over the page behind it. Their own layer above the pill repaints
+        without touching the backdrop.
+      */}
+      {focused && (
+        <div {...stylex.props(styles.eyesLayer, expandedBox)} aria-hidden="true">
+          <span {...stylex.props(styles.eyesSlot)}>
             <MascotEyes size={22} bobbing={query !== ""} />
           </span>
-        )}
-        <input
-          ref={input}
-          type="search"
-          value={query}
-          placeholder={captionPill ? "Search" : "Search your mind"}
-          aria-label="Search your mind"
-          spellCheck={false}
-          autoComplete="off"
-          onFocus={() => focusChanged(true)}
-          onBlur={() => focusChanged(false)}
-          onChange={(event) => {
-            const value = event.target.value;
-            search.setQuery(value);
-            if (value.trim() && !inLibrary) void navigate({ to: "/" });
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void search.submit();
-            if (event.key !== "Escape") return;
-            event.preventDefault();
-            search.clear();
-            event.currentTarget.blur();
-          }}
-          {...stylex.props(styles.input, focused ? styles.inputEnter : styles.hidden)}
-        />
-        {focused && <kbd {...stylex.props(styles.hint)}>esc to close</kbd>}
-      </label>
-    </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -240,11 +259,23 @@ const styles = stylex.create({
     animationFillMode: "backwards",
   },
   restIcon: { display: "grid", opacity: 0.55 },
-  eyes: {
+  // The eyes' slot in the label, and the layer over the pill that paints them.
+  eyesSlot: {
     display: "flex",
     alignItems: "center",
+    justifyContent: "center",
     width: "24px",
     flexShrink: 0,
+  },
+  eyesLayer: {
+    position: "absolute",
+    left: "50%",
+    zIndex: 4,
+    display: "flex",
+    alignItems: "center",
+    paddingLeft: "16px",
+    transform: "translateX(-50%)",
+    pointerEvents: "none",
     animationName: fromCentre,
     animationDuration: motion.layout,
     animationTimingFunction: motion.enter,

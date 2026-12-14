@@ -9,6 +9,15 @@ import {
 } from "../../../renderer/src/mascot/motion.ts";
 import { MascotPlayer, type MascotPose } from "../../../renderer/src/mascot/player.ts";
 import { useMascotCanvas } from "../../../renderer/src/mascot/useMascotCanvas.ts";
+import { LiveBlotMesh } from "./LiveBlotMesh.tsx";
+import { MESH_ENABLED } from "../../../renderer/src/mascot/mesh/enabled.ts";
+
+/** The mesh anim behind a shipped state and face, for the prototype renderer. */
+function meshPose({ state, expression }: MascotPose) {
+  if (state === "notify" || state === "idle" || state === "wink")
+    return { anim: state, face: expression };
+  return { anim: expression === "neutre" ? "drift" : "welcome", face: expression };
+}
 
 export const pose = {
   calm: { state: "inkling-drift", expression: "neutre" },
@@ -99,7 +108,21 @@ const subscribe = (listener: () => void) => {
  * The app's mascot on a canvas. It keeps drifting as the app's idle mascot does, without
  * resting, while it is on screen, and turns excited and hops while the pointer is over it.
  */
-export function LiveBlot({
+export function LiveBlot(props: {
+  pose: MascotPose;
+  size: number;
+  fluid?: string;
+  phoneSize?: number;
+  follow?: boolean;
+  tone?: keyof typeof tones;
+  shadow?: boolean;
+  style?: stylex.StyleXStyles;
+}) {
+  if (MESH_ENABLED) return <LiveBlotMesh {...props} pose={meshPose(props.pose)} />;
+  return <CanvasBlot {...props} />;
+}
+
+function CanvasBlot({
   pose: { state, expression },
   size,
   fluid,
