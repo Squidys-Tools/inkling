@@ -106,7 +106,6 @@ export const paintColor = stylex.defineVars({
   cream18: "rgba(251, 246, 236, 0.18)",
   cream20: "rgba(251, 246, 236, 0.2)",
   cream30: "rgba(251, 246, 236, 0.3)",
-  cream46: "rgba(251, 246, 236, 0.46)",
   cream50: "rgba(251, 246, 236, 0.5)",
   cream55: "rgba(251, 246, 236, 0.55)",
   cream62: "rgba(251, 246, 236, 0.62)",
@@ -126,7 +125,6 @@ export const paintColor = stylex.defineVars({
   // The deep indigo that sits behind words on the painted sky.
   dusk40: "rgba(22, 18, 66, 0.4)",
   dusk46: "rgba(22, 18, 66, 0.46)",
-  dusk56: "rgba(22, 18, 66, 0.56)",
   dusk80: "rgba(22, 18, 66, 0.8)",
   dusk82: "rgba(22, 18, 66, 0.82)",
   pool34: "rgba(26, 20, 84, 0.34)",
@@ -148,11 +146,8 @@ export const paintColor = stylex.defineVars({
   lavender13: "rgba(179, 173, 238, 0.13)",
   lavender24: "rgba(179, 173, 238, 0.24)",
 
-  black04: "rgba(0, 0, 0, 0.039)",
-  black20: "rgba(0, 0, 0, 0.2)",
   black35: "rgba(0, 0, 0, 0.35)",
   black50: "rgba(0, 0, 0, 0.5)",
-  black62: "rgba(0, 0, 0, 0.62)",
   black72: "rgba(0, 0, 0, 0.72)",
   black80: "rgba(0, 0, 0, 0.8)",
   black85: "rgba(0, 0, 0, 0.85)",
@@ -161,9 +156,9 @@ export const paintColor = stylex.defineVars({
   white07: "rgba(255, 255, 255, 0.07)",
   white55: "rgba(255, 255, 255, 0.55)",
 
-  // The glass bar and hover pill of the navigation, and the dimmer behind its phone menu.
-  bar: "rgba(18, 15, 14, 0.84)",
-  pill: "rgba(122, 122, 122, 0.152)",
+  // The navigation's frosted dark paper: the bar once the page scrolls, and its dropdowns.
+  bar: "rgba(27, 25, 22, 0.78)",
+  sheet: "rgba(27, 25, 22, 0.92)",
   dim: "rgba(12, 10, 9, 0.62)",
 
   // The two shades that break up the black of the page-change pixels.

@@ -6,21 +6,25 @@ import { site } from "./site.stylex.ts";
 // A frame for real app screenshots.
 export function Window({
   title = "inkling",
+  bar = true,
   children,
   style,
 }: {
   title?: string;
+  bar?: boolean;
   children: ReactNode;
   style?: stylex.StyleXStyles;
 }) {
   return (
     <div {...stylex.props(styles.window, style)}>
-      <div aria-hidden="true" {...stylex.props(styles.bar)}>
-        <i {...stylex.props(styles.dot)} />
-        <i {...stylex.props(styles.dot)} />
-        <i {...stylex.props(styles.dot)} />
-        <span {...stylex.props(styles.title)}>{title}</span>
-      </div>
+      {bar && (
+        <div aria-hidden="true" {...stylex.props(styles.bar)}>
+          <i {...stylex.props(styles.dot)} />
+          <i {...stylex.props(styles.dot)} />
+          <i {...stylex.props(styles.dot)} />
+          <span {...stylex.props(styles.title)}>{title}</span>
+        </div>
+      )}
       {children}
     </div>
   );
