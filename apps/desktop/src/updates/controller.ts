@@ -8,6 +8,15 @@ import { basename, dirname } from "node:path";
 import { gt, gte, prerelease, valid } from "semver";
 
 type UpdateInfo = { version: string; files?: ReadonlyArray<{ url: string; sha512: string }> };
+type InstallRecord = { from: string; target: string };
+type InstallMode = "restart" | "quit";
+type InstallAttempt =
+  | {
+      phase: "before-handoff";
+      prior: InstallRecord | undefined;
+      target: InstallRecord;
+    }
+  | { phase: "handoff-invoked"; target: InstallRecord };
 type UpdaterLike = {
   autoDownload: boolean;
   autoInstallOnAppQuit: boolean;
@@ -37,6 +46,16 @@ const decodeUpdatePreferences = Schema.decodeUnknownOption(
 
 const isMissing = (error: unknown) =>
   error instanceof Error && (error as NodeJS.ErrnoException).code === "ENOENT";
+
+const sameInstallRecord = (left: InstallRecord | undefined, right: InstallRecord) =>
+  left?.from === right.from && left.target === right.target;
+
+const failedInstallRecord = (attempt: InstallAttempt, mode: InstallMode) => {
+  if (attempt.phase === "handoff-invoked") return attempt.target;
+  if (attempt.prior) return attempt.prior;
+  // Quitting hides the failure, so a first-time quit attempt still reports it next launch.
+  return mode === "quit" ? attempt.target : undefined;
+};
 
 /** `updates.json` in the library folder: update preferences and the install in progress. */
 export function createUpdatePreferences(path: string) {
@@ -345,7 +364,7 @@ export function createUpdateController({
     void downloadUpdate(version).catch(() => {});
   }
 
-  const installDownloaded = (expectedVersion: string, mode: "restart" | "quit") =>
+  const installDownloaded = (expectedVersion: string, mode: InstallMode) =>
     run("install", async () => {
       if (
         !download ||
@@ -354,14 +373,13 @@ export function createUpdateController({
         !acceptable(expectedVersion)
       )
         throw new Error("Download this update before installing it.");
-      // A restart retry does not own a recovery marker it found on entry.
-      const preserveInstallRecord = mode === "restart" && installRecord !== undefined;
+      const target = { from: currentVersion, target: expectedVersion };
+      let attempt: InstallAttempt = {
+        phase: "before-handoff",
+        prior: installRecord,
+        target,
+      };
       try {
-        if (!preserveInstallRecord) {
-          installRecord = { from: currentVersion, target: expectedVersion };
-          // A quit attempt must be recoverable even when it fails before reaching the installer.
-          await preferences.write(persisted());
-        }
         if ((await updateFileHash(download.file)) !== download.hash)
           throw new Error("Downloaded update changed");
         set({
@@ -370,11 +388,18 @@ export function createUpdateController({
           errorContext: null,
           installFailureTarget: null,
         });
+        if (!sameInstallRecord(installRecord, target)) {
+          installRecord = target;
+          // The marker must be durable before the installer can detach or quit inkling.
+          await preferences.write(persisted());
+        }
+        attempt = { phase: "handoff-invoked", target };
         await install(download.file, expectedVersion, download.hash, mode);
       } catch {
-        if (mode === "restart") {
-          if (!preserveInstallRecord) installRecord = undefined;
-          // Best effort: a failed cleanup write must not wedge the controller in "installing".
+        const recovery = failedInstallRecord(attempt, mode);
+        installRecord = recovery;
+        if (attempt.phase === "before-handoff" && recovery !== attempt.prior) {
+          // Best effort: a failed recovery write must not wedge the controller in "installing".
           await preferences.write(persisted()).catch(() => {});
         }
         installFailed(

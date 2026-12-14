@@ -342,6 +342,55 @@ test("a failed restart retry keeps the failed-install context and install retry 
   );
 });
 
+test("recovery copy names the changed target that reached the installer", () => {
+  const row = updateNavRow(
+    updateView({
+      state: {
+        ...downloaded,
+        availableVersion: "1.2.0",
+        downloadedVersion: "1.2.0",
+        automaticUpdates: true,
+        installFailureTarget: "1.2.0",
+        status: "error",
+        errorContext: "install",
+        message:
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+      },
+      pending: null,
+      cancelling: false,
+    }),
+  );
+  expect(row).toMatchObject({ label: "Install failed", action: "install" });
+  expect(row?.description).toBe(
+    "The previous installation of inkling 1.2.0 did not apply. The restart retry was canceled or failed.",
+  );
+  expect(row?.description).not.toContain("1.1.0");
+});
+
+test("recovery copy keeps the prior target when a new download fails before the handoff", () => {
+  const row = updateNavRow(
+    updateView({
+      state: {
+        ...downloaded,
+        availableVersion: "1.2.0",
+        downloadedVersion: "1.2.0",
+        automaticUpdates: true,
+        installFailureTarget: "1.1.0",
+        status: "error",
+        errorContext: "install",
+        message:
+          "Installation was canceled or failed. Nothing is reported as installed; retry or use the release installer.",
+      },
+      pending: null,
+      cancelling: false,
+    }),
+  );
+  expect(row?.description).toBe(
+    "The previous installation of inkling 1.1.0 did not apply. The restart retry was canceled or failed.",
+  );
+  expect(row?.description).not.toContain("1.2.0");
+});
+
 test("a failed quit install stays visible as a download retry until a recovery download is ready", () => {
   const failed = updateView({
     state: { ...available, installFailureTarget: "1.1.0" },
