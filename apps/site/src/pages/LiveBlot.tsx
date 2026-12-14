@@ -12,14 +12,28 @@ import { useMascotCanvas } from "../../../renderer/src/mascot/useMascotCanvas.ts
 
 export const pose = {
   calm: { state: "inkling-drift", expression: "neutre" },
-  busy: { state: "notify", expression: "neutre" },
-  attentive: { state: "inkling-drift", expression: "attentif" },
-  curious: { state: "inkling-drift", expression: "curieux" },
-  sad: { state: "idle", expression: "triste" },
-  wink: { state: "wink", expression: "neutre" },
+  busy: { state: "notify", expression: "attentif" },
+  attentive: { state: "inkling-drift-faced", expression: "attentif" },
+  curious: { state: "inkling-drift-faced", expression: "curieux" },
+  sad: { state: "inkling-drift-faced", expression: "triste" },
+  wink: { state: "inkling-drift-faced", expression: "heureux" },
 } satisfies Record<string, MascotPose>;
 
 type Face = MascotPose["expression"];
+
+// Only the drift states move on their own; the app's other states hold a pose, and
+// plain `inkling-drift` ignores the expression. So a blot always drifts, and wears
+// its face through `inkling-drift-faced`, whose neutral face sits rounder than the
+// sidebar's.
+const drifting = (expression: Face): MascotPose =>
+  expression === "neutre"
+    ? { state: "inkling-drift", expression }
+    : { state: "inkling-drift-faced", expression };
+
+// `notify` holds still too, so a busy blot drifts and borrows the blue dot, and the
+// notch around it, from one frame of it.
+const notify = new MascotPlayer(browserMotion, { state: "notify", expression: "neutre" }).current;
+const withDot = (frame: typeof notify) => ({ ...frame, notif: notify.notif, notch: notify.notch });
 
 const tones = {
   bone: { ink: mascotColor.body, paper: null, notification: mascotColor.notification },
@@ -106,7 +120,7 @@ export function LiveBlot({
   const box = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
-  const [player] = useState(() => new MascotPlayer(everyOtherFrame, { state, expression }));
+  const [player] = useState(() => new MascotPlayer(everyOtherFrame, drifting(expression)));
   const phone = useSyncExternalStore(
     subscribe,
     () => window.matchMedia(phoneQuery).matches,
@@ -115,9 +129,9 @@ export function LiveBlot({
   const side = phone ? (phoneSize ?? size) : size;
   const excited = hovered && !reduced;
   useEffect(() => {
-    player.setPose({ state, expression: excited ? (play[expression] ?? "excite") : expression });
+    player.setPose(drifting(excited ? (play[expression] ?? "excite") : expression));
     player.setSpeed(excited ? HOVER_SPEED : 1);
-  }, [player, state, expression, excited]);
+  }, [player, expression, excited]);
   useEffect(() => {
     if (!follow) return;
     const move = (e: PointerEvent) => {
@@ -135,12 +149,13 @@ export function LiveBlot({
     return () => window.removeEventListener("pointermove", move);
   }, [follow, player]);
   const paint = tones[tone];
+  const busy = state === "notify";
   const ref = useMascotCanvas(
     player,
     side,
     side,
     true,
-    (ctx, layer, frame) => drawFigure(ctx, layer, frame, paint),
+    (ctx, layer, frame) => drawFigure(ctx, layer, busy ? withDot(frame) : frame, paint),
     { live: true },
   );
   return (
