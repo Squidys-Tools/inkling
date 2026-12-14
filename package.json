@@ -184,6 +184,13 @@
         "to": "update-helper.py"
       },
       {
+        "from": ".artifacts/electron-resources/companion",
+        "to": "companion",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
         "from": ".artifacts/electron-resources/models",
         "to": "models",
         "filter": [
@@ -233,7 +240,9 @@
         "--depends",
         "python3",
         "--depends",
-        "ffmpeg (>= 4.4)"
+        "ffmpeg (>= 4.4)",
+        "--depends",
+        "libayatana-appindicator3-1 | libappindicator3-1"
       ]
     },
     "protocols": [

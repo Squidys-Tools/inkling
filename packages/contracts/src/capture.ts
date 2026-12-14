@@ -63,10 +63,20 @@ export const captureReceiverPorts = [17872, 27872, 37872];
 // The companion has its own fixed port so it can accept captures while inkling is closed.
 export const captureCompanionPort = 47872;
 
+function cutUtf16Units(value: string, max: number) {
+  if (value.length <= max) return value;
+  const splitsPair =
+    value.charCodeAt(max - 1) >= 0xd800 &&
+    value.charCodeAt(max - 1) <= 0xdbff &&
+    value.charCodeAt(max) >= 0xdc00 &&
+    value.charCodeAt(max) <= 0xdfff;
+  return value.slice(0, splitsPair ? max - 1 : max);
+}
+
 // Both receivers cut a capture with these, and the extension shows the same cut before it
 // sends. The library rejects a quote or attribution longer than its limit in UTF-16 units.
 export const cutCapture = {
   title: (value: string) => Array.from(value).slice(0, 500).join(""),
-  quote: (value: string) => value.slice(0, 1500),
-  attribution: (value: string) => value.slice(0, 240),
+  quote: (value: string) => cutUtf16Units(value, 1_500),
+  attribution: (value: string) => cutUtf16Units(value, 240),
 };

@@ -100,6 +100,65 @@ test("v1 payloads normalize to the capture an inkling link makes", () => {
   expect(() => validateCapturePayload(Buffer.from("not json"))).toThrow();
 });
 
+test("capture text cuts never split a surrogate pair", () => {
+  const capture = (fields: Record<string, unknown>) =>
+    validateCapturePayload(
+      Buffer.from(JSON.stringify({ version: 1, url: "https://www.example.com/essay", ...fields })),
+    );
+
+  const quote = capture({
+    kind: "quote",
+    selection: `${"a".repeat(1_499)}🦀`,
+    attribution: `${"a".repeat(239)}🦀`,
+  });
+  expect(quote).toMatchObject({
+    selection: "a".repeat(1_499),
+    attribution: "a".repeat(239),
+  });
+
+  const image = capture({
+    kind: "image",
+    imageUrl: "https://cdn.example.com/a.jpg",
+    alt: `${"a".repeat(239)}🦀`,
+  });
+  expect(image).toMatchObject({ alt: "a".repeat(239) });
+
+  const fittingQuote = capture({
+    kind: "quote",
+    selection: `${"a".repeat(1_498)}🦀`,
+    attribution: `${"a".repeat(238)}🦀`,
+  });
+  expect(fittingQuote).toMatchObject({
+    selection: `${"a".repeat(1_498)}🦀`,
+    attribution: `${"a".repeat(238)}🦀`,
+  });
+});
+
+test("the JSON boundary rejects isolated surrogates and keeps paired Unicode", () => {
+  const escapedLoneHigh = `{"version":1,"kind":"quote","url":"https://example.com/","selection":"broken \\ud83e","attribution":""}`;
+  expect(() => validateCapturePayload(Buffer.from(escapedLoneHigh))).toThrow();
+
+  const escapedLoneLowInUnusedField = `{"version":1,"kind":"note","text":"keep","unused":"\\udc00"}`;
+  expect(() => validateCapturePayload(Buffer.from(escapedLoneLowInUnusedField))).toThrow();
+
+  const loneHighInKey = `{"version":1,"kind":"note","text":"keep","unused\\ud800":1}`;
+  expect(() => validateCapturePayload(Buffer.from(loneHighInKey))).toThrow();
+
+  const escapedPair = `{"version":1,"kind":"quote","url":"https://example.com/","selection":"valid \\ud83e\\udd80","attribution":"crab"}`;
+  expect(validateCapturePayload(Buffer.from(escapedPair))).toMatchObject({ selection: "valid 🦀" });
+
+  const unescapedPair = JSON.stringify({
+    version: 1,
+    kind: "quote",
+    url: "https://example.com/",
+    selection: "valid 🦀",
+    attribution: "crab",
+  });
+  expect(validateCapturePayload(Buffer.from(unescapedPair))).toMatchObject({
+    selection: "valid 🦀",
+  });
+});
+
 test("a text note payload validates with its whitespace intact", () => {
   expect(
     validateCapturePayload(
