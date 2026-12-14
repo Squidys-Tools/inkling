@@ -12,7 +12,9 @@ export function draggableCardStack(
   let grab:
     | { id: number; x: number; y: number; time: number; last: number; speed: number }
     | undefined;
-  function arrange(duration: number, step = 0) {
+  // `away` is the side the old front card leaves by: the way it was thrown, which a
+  // swipe picks freely, since a swipe either way moves on to the next picture.
+  function arrange(duration: number, step = 0, away = -step) {
     const width = deck.clientWidth;
     photos.forEach((photo, i) => {
       const slot = wrap(i - index + Math.floor(photos.length / 2)) - Math.floor(photos.length / 2);
@@ -39,11 +41,11 @@ export function draggableCardStack(
         gsap
           .timeline()
           .to(photo, {
-            x: step * width * (front ? -0.765 : 0.065),
+            x: width * (front ? away * 0.765 : step * 0.065),
             y: 0,
             z: -width * 0.2325,
-            rotationY: -step * (front ? 44 : 19),
-            rotation: (front ? -1 : 1) * step * 1.75,
+            rotationY: front ? away * 44 : -step * 19,
+            rotation: (front ? away : step) * 1.75,
             scale: front ? 0.952 : 1,
             autoAlpha: 1,
             duration: duration * 0.45,
@@ -54,11 +56,11 @@ export function draggableCardStack(
       } else gsap.to(photo, { ...end, duration, ease: "power3.out" });
     });
   }
-  function advance(step: number, duration = 0.64) {
+  function advance(step: number, duration = 0.64, away = -step) {
     if (grab) return;
     index = wrap(index + step);
     choose(index);
-    arrange(duration, step);
+    arrange(duration, step, away);
   }
   const events = new AbortController();
   const options = { signal: events.signal };
@@ -102,17 +104,16 @@ export function draggableCardStack(
       }
       const fraction = gsap.utils.clamp(-1, 1, dx / deck.clientWidth);
       gsap.set(photos[index], { x: dx, y: e.clientY - grab.y, rotation: fraction * 5 });
-      if (!reduced.matches)
-        for (const side of [-1, 1]) {
-          const reveal = Math.max(0, -side * fraction);
-          gsap.to(photos[wrap(index + side)], {
-            x: side * deck.clientWidth * (0.16 - 0.12 * reveal),
-            z: deck.clientWidth * (-0.465 + 0.29 * reveal),
-            rotationY: -side * 19 * reveal,
-            duration: 0.1,
-            overwrite: true,
-          });
-        }
+      if (!reduced.matches) {
+        const reveal = Math.abs(fraction);
+        gsap.to(photos[wrap(index + 1)], {
+          x: deck.clientWidth * (0.16 - 0.12 * reveal),
+          z: deck.clientWidth * (-0.465 + 0.29 * reveal),
+          rotationY: -19 * reveal,
+          duration: 0.1,
+          overwrite: true,
+        });
+      }
     },
     options,
   );
@@ -128,12 +129,13 @@ export function draggableCardStack(
       return;
     }
     advance(
-      -Math.sign(flick ? speed : dx),
+      1,
       gsap.utils.clamp(
         0.6,
         1.1,
         1.1 - (Math.abs(dx) / deck.clientWidth) * 0.7 - Math.abs(speed) * 0.05,
       ),
+      Math.sign(flick ? speed : dx),
     );
   }
   for (const name of ["pointerup", "lostpointercapture", "pointercancel"] as const)
