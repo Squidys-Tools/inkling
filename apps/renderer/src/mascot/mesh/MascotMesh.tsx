@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { mascotColor } from "@inkling/ui/tokens.stylex";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { browserMotion, type MotionEnvironment, useReducedMotion } from "../motion.ts";
 import type { MascotMood } from "../mood.ts";
 import { eyesCrop, MeshPlayer, type MeshPose } from "./player.ts";
@@ -110,8 +110,9 @@ function WorkerMascot({
 }) {
   const reducedMotion = useReducedMotion();
   const worker = useRef<Worker | null>(null);
-  const [canvas, setCanvas] = useState<HTMLCanvasElement | null>(null);
+  const node = useRef<HTMLCanvasElement | null>(null);
   useEffect(() => {
+    const canvas = node.current;
     if (!canvas) return;
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(size * ratio);
@@ -122,7 +123,7 @@ function WorkerMascot({
       {
         type: "init",
         canvas: offscreen,
-        pose: meshPoseFor(mood, reducedMotion),
+        pose: { anim: "drift", face: "neutre" },
         reducedMotion,
         ink: figurePaint,
       },
@@ -141,15 +142,15 @@ function WorkerMascot({
       instance.terminate();
       worker.current = null;
     };
-    // The canvas element is fixed for the life of the component.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvas]);
+    // The canvas node arrives through a ref, so `size` is the effect's only input.
+  }, [size, reducedMotion]);
   useEffect(() => {
     worker.current?.postMessage({ type: "mood", mood, reducedMotion });
   }, [mood, reducedMotion]);
   // The worker has no IntersectionObserver of its own: it stops when the canvas
   // leaves the viewport or the page is hidden, exactly as the main path does.
   useEffect(() => {
+    const canvas = node.current;
     if (!canvas) return;
     const post = () => {
       const onScreen = !document.hidden && canvas.getBoundingClientRect().bottom > 0;
@@ -167,10 +168,10 @@ function WorkerMascot({
       observer.disconnect();
       document.removeEventListener("visibilitychange", post);
     };
-  }, [canvas, visible]);
+  }, [visible]);
   return (
     <canvas
-      ref={setCanvas}
+      ref={node}
       aria-hidden="true"
       onPointerEnter={() => worker.current?.postMessage({ type: "wake" })}
       onPointerMove={() => worker.current?.postMessage({ type: "wake" })}
