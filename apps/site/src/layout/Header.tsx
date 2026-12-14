@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
-import { Blot } from "../landing/Blot.tsx";
+import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { useMediaQuery } from "../landing/environment.ts";
@@ -164,7 +164,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
             onClick={close}
             {...stylex.props(base.link, base.focus, s.logo)}
           >
-            <Blot size={30} tone="cream" follow={false} blink={false} />
+            <LiveBlot pose={pose.calm} size={30} tone="cream" playful />
             inkling
           </a>
           <button

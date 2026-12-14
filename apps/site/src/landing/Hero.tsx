@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
-import { Blot } from "./Blot.tsx";
+import { LiveBlot } from "../pages/LiveBlot.tsx";
 import { Window, shot } from "./Window.tsx";
 import { useScrollProgress } from "./scrollMotion.ts";
 import { type } from "./type.ts";
@@ -130,7 +130,14 @@ export function Hero({
           onClick={shuffle}
           {...stylex.props(base.button, base.focus, s.peek)}
         >
-          <Blot size="clamp(90px,11vw,168px)" mood={open ? "wide" : "idle"} />
+          <LiveBlot
+            pose={{ state: "inkling-drift", expression: open ? "surpris" : "neutre" }}
+            size={168}
+            fluid="clamp(90px,11vw,168px)"
+            tone="ink"
+            follow
+            playful
+          />
         </button>
         <div
           ref={fan}
