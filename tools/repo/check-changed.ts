@@ -2,6 +2,7 @@
 // Usage: bun run check:changed [base-ref]  (default: merge-base with origin/main)
 
 import { existsSync } from "node:fs";
+import { companionCheckCommand } from "./companion.ts";
 
 const CODE = /\.[cm]?[jt]sx?$/;
 const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|css|html)$/;
@@ -43,6 +44,15 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   );
   if (touched.some((file) => file.startsWith("tools/oxlint-plugin/")))
     tests.add("tools/oxlint-plugin/rules.test");
+  const companion = touched.some(
+    (file) =>
+      file.startsWith("apps/companion/") ||
+      file.startsWith("apps/desktop/src/capture/") ||
+      file === "packages/contracts/src/capture.ts" ||
+      file.startsWith("packages/contracts/fixtures/inbox/") ||
+      file === "tools/repo/companion.ts" ||
+      file === "tools/repo/dist.ts",
+  );
 
   const touches = (...names: string[]) =>
     touched.some((file) => names.includes(file) || TSCONFIG.test(file));
@@ -74,6 +84,11 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       name: "test",
       cmd: ["bun", "test", "--pass-with-no-tests", ...[...tests].sort()],
     });
+  if (companion) {
+    steps.push({ name: "cargo fmt", cmd: companionCheckCommand("fmt") });
+    steps.push({ name: "cargo clippy", cmd: companionCheckCommand("clippy") });
+    steps.push({ name: "cargo test", cmd: companionCheckCommand("test") });
+  }
   if (touched.some((file) => /\.md$/.test(file) || file === "t3.json" || file === "package.json"))
     steps.push({ name: "command-refs", cmd: ["bun", "tools/repo/command-refs.ts"] });
   if (codeTouched || touches("package.json", "knip.json")) {
