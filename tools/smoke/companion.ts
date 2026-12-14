@@ -44,6 +44,17 @@ const companionExecutable = join(
 assert(existsSync(inkling), `packaged inkling is missing at ${inkling}`);
 assert(existsSync(companionExecutable), `packaged companion is missing at ${companionExecutable}`);
 
+// The Linux packaging container cannot run Chromium's sandbox. The first launch carries
+// --no-sandbox itself; the companion's wake needs the same CI-only flag without making it a
+// production launcher behavior.
+const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
+const wakeExecutable = process.platform === "linux" ? join(scratch, "inkling-no-sandbox") : inkling;
+if (process.platform === "linux") {
+  await writeFile(wakeExecutable, `#!/bin/sh\nexec ${shellQuote(inkling)} --no-sandbox "$@"\n`, {
+    mode: 0o755,
+  });
+}
+
 const token = randomBytes(32).toString("hex");
 await writeFile(join(libraryDirectory, "pairing_token"), token, { mode: 0o600 });
 const port = captureCompanionPort;
@@ -147,7 +158,13 @@ try {
   decodeCaptureMetadata(readNoteRow(startupNote).metadata);
 
   companion = Bun.spawn(
-    [companionExecutable, "--library-directory", libraryDirectory, "--inkling-executable", inkling],
+    [
+      companionExecutable,
+      "--library-directory",
+      libraryDirectory,
+      "--inkling-executable",
+      wakeExecutable,
+    ],
     { stdout: "inherit", stderr: "inherit", env: withoutHarnessElectronMode },
   );
 
