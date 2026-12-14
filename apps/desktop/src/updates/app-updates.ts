@@ -4,6 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { createUpdateController, createUpdatePreferences } from "./controller.ts";
 import { installDebianUpdate, updateDisabledReason } from "./install.ts";
+import { installWithCompanionStopped } from "./install-with-companion.ts";
 
 type QuitInstaller = {
   install: (isSilent: boolean, isForceRunAfter: boolean) => boolean;
@@ -23,9 +24,14 @@ const hasQuitInstaller = (updater: unknown): updater is QuitInstaller =>
 export function appUpdates({
   libraryDirectory,
   onChange,
+  companion,
 }: {
   libraryDirectory: string;
   onChange: (state: UpdateState) => void;
+  companion: {
+    stopBeforeInstall: () => Promise<void>;
+    restore: () => Promise<void>;
+  };
 }) {
   let controller: Promise<ReturnType<typeof createUpdateController>> | undefined;
   let instance: ReturnType<typeof createUpdateController> | undefined;
@@ -49,22 +55,31 @@ export function appUpdates({
       }),
       preferences: createUpdatePreferences(join(libraryDirectory, "updates.json")),
       onChange,
-      install: async (file, version, sha512, mode) => {
-        if (process.platform === "linux" && packageType === "deb") {
-          await installDebianUpdate(file, version, sha512);
-          if (mode === "restart") {
-            app.relaunch();
-            app.quit();
-          }
-        } else if (mode === "quit") {
-          // The app is already quitting; electron-updater must not call app.quit again itself.
-          if (!hasQuitInstaller(autoUpdater) || !autoUpdater.install(true, false))
-            throw new Error("The downloaded update could not be installed.");
-        } else {
-          // Silent, so updates never flash the installer's progress window.
-          autoUpdater.quitAndInstall(true, true);
-        }
-      },
+      install: async (file, version, sha512, mode) =>
+        installWithCompanionStopped({
+          stopCompanion: companion.stopBeforeInstall,
+          restoreCompanion: companion.restore,
+          install: async () => {
+            if (process.platform === "linux" && packageType === "deb") {
+              await installDebianUpdate(file, version, sha512);
+              if (mode === "restart") {
+                app.relaunch();
+                app.quit();
+              } else {
+                await companion.restore();
+              }
+            } else if (mode === "quit") {
+              // The app is already quitting; electron-updater must not call app.quit again itself.
+              if (!hasQuitInstaller(autoUpdater) || !autoUpdater.install(true, false))
+                throw new Error("The downloaded update could not be installed.");
+              // Linux has no installer script to restart the companion after a quit install.
+              if (process.platform === "linux") await companion.restore();
+            } else {
+              // Silent, so updates never flash the installer's progress window.
+              autoUpdater.quitAndInstall(true, true);
+            }
+          },
+        }),
     });
     if (quitting) created.beginQuit();
     instance = created;
