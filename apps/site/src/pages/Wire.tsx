@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { paintColor, pageColor } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
-import { Blot } from "../landing/Blot.tsx";
+import { LiveBlot } from "./LiveBlot.tsx";
 import { media, site } from "../landing/site.stylex.ts";
 import { column, type } from "../landing/type.ts";
 
@@ -117,7 +117,12 @@ export function Wire() {
               <span {...stylex.props(s.file)}>library.sqlite</span>
               <span {...stylex.props(s.file)}>files/</span>
             </div>
-            <Blot style={s.blot} size={76} tone="bone" mood={online ? "wide" : "sleepy"} />
+            <LiveBlot
+              pose={{ state: "inkling-drift", expression: online ? "surpris" : "somnolent" }}
+              size={76}
+              follow
+              style={s.blot}
+            />
           </div>
           <div aria-hidden="true" key={act.id} {...stylex.props(s.line)}>
             <i {...stylex.props(s.cable, online && s.cableOn, !seen && s.paused)} />

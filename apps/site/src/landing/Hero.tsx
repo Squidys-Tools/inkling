@@ -136,7 +136,6 @@ export function Hero({
             fluid="clamp(90px,11vw,168px)"
             tone="ink"
             follow
-            playful
           />
         </button>
         <div

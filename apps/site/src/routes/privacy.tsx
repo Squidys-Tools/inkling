@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { color, font, paintColor, radius } from "@inkling/ui/tokens.stylex";
 import { useRef } from "react";
-import { Blot } from "../landing/Blot.tsx";
+import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { column, type as display } from "../landing/type.ts";
 import { repository } from "../layout/links.ts";
 import { pageStyles } from "../pages/PageTop.tsx";
@@ -82,7 +82,7 @@ function Privacy() {
         {...stylex.props(pageStyles.dark, styles.open)}
       >
         <div {...stylex.props(column.wrap)}>
-          <Blot size={118} tone="bone" style={styles.heroBlot} />
+          <LiveBlot pose={pose.calm} size={118} follow style={styles.heroBlot} />
           <h1
             data-reveal-03=""
             {...stylex.props(display.display, pageStyles.display, styles.heroTitle)}

@@ -62,7 +62,7 @@ export function Private() {
     >
       <div {...stylex.props(column.wrap)}>
         <div ref={head} {...stylex.props(styles.head, reveal.hidden, shown && reveal.shown)}>
-          <LiveBlot pose={pose.calm} size={132} follow playful />
+          <LiveBlot pose={pose.calm} size={132} follow />
           <h2 {...stylex.props(type.display)}>
             Yours. <em {...stylex.props(type.accent, styles.accent)}>On your disk.</em>
           </h2>

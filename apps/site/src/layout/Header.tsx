@@ -164,7 +164,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
             onClick={close}
             {...stylex.props(base.link, base.focus, s.logo)}
           >
-            <LiveBlot pose={pose.calm} size={30} tone="cream" playful />
+            <LiveBlot pose={pose.calm} size={30} tone="cream" />
             inkling
           </a>
           <button

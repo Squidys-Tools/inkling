@@ -228,9 +228,7 @@ function SearchBlot({ found }: { found: boolean }) {
     return () => window.clearTimeout(timer);
   }, [face, found, reduced]);
   const expression = found ? "surpris" : reduced ? "attentif" : face;
-  return (
-    <LiveBlot pose={{ state: "inkling-drift", expression }} size={74} playful style={s.blot} />
-  );
+  return <LiveBlot pose={{ state: "inkling-drift", expression }} size={74} style={s.blot} />;
 }
 
 export function Find({

@@ -35,7 +35,7 @@ const tones = {
   },
 };
 
-// The face a playful blot pulls while the pointer is over it; any other face turns excited.
+// The face a blot pulls while the pointer is over it; any other face turns excited.
 const play: Partial<Record<Face, Face>> = {
   attentif: "surpris",
   mefiant: "surpris",
@@ -46,7 +46,7 @@ const play: Partial<Record<Face, Face>> = {
 };
 const HOVER_SPEED = 1.6;
 
-// Idle drift is slow, so a playful blot paints every other display frame: it looks the
+// Idle drift is slow, so a blot paints every other display frame: it looks the
 // same and halves the work of a canvas that never rests while it is on screen.
 const frames = new Map<number, number>();
 let issued = 0;
@@ -82,9 +82,8 @@ const subscribe = (listener: () => void) => {
 };
 
 /**
- * The app's mascot on a canvas. `playful` keeps it drifting as the app's idle mascot
- * does, without resting, while it is on screen, and makes it excited and hop while
- * the pointer is over it, as the site's mascots did before.
+ * The app's mascot on a canvas. It keeps drifting as the app's idle mascot does, without
+ * resting, while it is on screen, and turns excited and hops while the pointer is over it.
  */
 export function LiveBlot({
   pose: { state, expression },
@@ -92,7 +91,6 @@ export function LiveBlot({
   fluid,
   phoneSize,
   follow = false,
-  playful = false,
   tone = "bone",
   style,
 }: {
@@ -102,7 +100,6 @@ export function LiveBlot({
   fluid?: string;
   phoneSize?: number;
   follow?: boolean;
-  playful?: boolean;
   tone?: keyof typeof tones;
   style?: stylex.StyleXStyles;
 }) {
@@ -110,7 +107,7 @@ export function LiveBlot({
   const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
   const [player] = useState(
-    () => new MascotPlayer(playful ? everyOtherFrame : browserMotion, { state, expression }),
+    () => new MascotPlayer(everyOtherFrame, { state, expression }),
   );
   const phone = useSyncExternalStore(
     subscribe,
@@ -118,7 +115,7 @@ export function LiveBlot({
     () => false,
   );
   const side = phone ? (phoneSize ?? size) : size;
-  const excited = playful && hovered && !reduced;
+  const excited = hovered && !reduced;
   useEffect(() => {
     player.setPose({ state, expression: excited ? (play[expression] ?? "excite") : expression });
     player.setSpeed(excited ? HOVER_SPEED : 1);
@@ -146,13 +143,13 @@ export function LiveBlot({
     side,
     true,
     (ctx, layer, frame) => drawFigure(ctx, layer, frame, paint),
-    { live: follow || playful },
+    { live: true },
   );
   return (
     <span
       ref={box}
-      onPointerEnter={(e) => playful && e.pointerType !== "touch" && setHovered(true)}
-      onPointerLeave={() => playful && setHovered(false)}
+      onPointerEnter={(e) => e.pointerType !== "touch" && setHovered(true)}
+      onPointerLeave={() => setHovered(false)}
       {...stylex.props(
         styles.box,
         fluid ? styles.fluid(fluid) : styles.size(size, phoneSize ?? size),
