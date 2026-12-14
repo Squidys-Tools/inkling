@@ -20,20 +20,35 @@ export type Command =
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
 
+// Letters are capitals, as the renderer's hotkeys library types them; it matches either case.
+type ShortcutKey =
+  | "K"
+  | "/"
+  | "N"
+  | "O"
+  | "\\"
+  | "?"
+  | ","
+  | "["
+  | "]"
+  | "ArrowLeft"
+  | "ArrowRight";
+type ShortcutBinding = Binding & { key: ShortcutKey };
+
 type Shortcut = {
   label: string;
   /** The first binding is the one menus and hints show. */
-  mac: readonly Binding[];
-  other: readonly Binding[];
+  mac: readonly ShortcutBinding[];
+  other: readonly ShortcutBinding[];
 };
 
-const same = (...bindings: Binding[]) => ({ mac: bindings, other: bindings });
+const same = (...bindings: ShortcutBinding[]) => ({ mac: bindings, other: bindings });
 
 export const shortcuts: Record<Command, Shortcut> = {
-  search: { label: "Search", ...same({ key: "k", mod: true }, { key: "/" }) },
-  addNote: { label: "New note", ...same({ key: "n", mod: true }, { key: "n" }) },
-  addQuote: { label: "New quote", ...same({ key: "n", mod: true, shift: true }) },
-  addFile: { label: "Add files", ...same({ key: "o", mod: true }) },
+  search: { label: "Search", ...same({ key: "K", mod: true }, { key: "/" }) },
+  addNote: { label: "New note", ...same({ key: "N", mod: true }, { key: "N" }) },
+  addQuote: { label: "New quote", ...same({ key: "N", mod: true, shift: true }) },
+  addFile: { label: "Add files", ...same({ key: "O", mod: true }) },
   toggleSidebar: { label: "Show or hide the sidebar", ...same({ key: "\\", mod: true }) },
   showShortcuts: { label: "Keyboard shortcuts", ...same({ key: "/", mod: true }, { key: "?" }) },
   openSettings: { label: "Settings", ...same({ key: ",", mod: true }) },
