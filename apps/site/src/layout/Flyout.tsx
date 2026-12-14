@@ -86,7 +86,7 @@ export function Flyout<G extends string>({
           {...stylex.props(
             s.layer,
             layer.side !== 0 && (layer.leaving ? s.leave : s.arrive),
-            layer.side !== 0 && ((layer.side > 0) === layer.leaving ? s.left : s.right),
+            layer.side !== 0 && (layer.side > 0 === layer.leaving ? s.left : s.right),
           )}
         >
           {render(layer.group)}
