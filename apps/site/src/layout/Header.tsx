@@ -5,7 +5,7 @@ import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { useMediaQuery } from "../landing/environment.ts";
-import { Flyout } from "./Flyout.tsx";
+import { Flyout, Highlight } from "./Flyout.tsx";
 import { repository } from "./links.ts";
 
 const groups = ["Product", "Explore", "Resources"] as const;
@@ -63,11 +63,21 @@ const links: Record<Group, Entry[]> = {
 
 function Menu({ group, close }: { group: Group; close: () => void }) {
   const [preview, setPreview] = useState(0);
+  const [hot, setHot] = useState<number | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const product = group === "Product";
   const explore = group === "Explore";
   return (
     <div id={`menu-${group}`} {...stylex.props(s.menu, product && s.product, explore && s.explore)}>
-      <div {...stylex.props(s.entries, explore && s.cards)}>
+      <div
+        ref={list}
+        onPointerLeave={() => setHot(null)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setHot(null);
+        }}
+        {...stylex.props(s.entries, explore && s.cards)}
+      >
+        <Highlight target={hot ?? (product ? preview : null)} list={list} />
         {links[group].map((entry, i) => (
           <a
             key={entry.href}
@@ -75,9 +85,15 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
             target={entry.href.startsWith("https:") ? "_blank" : undefined}
             rel="noreferrer"
             onClick={close}
-            onPointerEnter={() => setPreview(i)}
-            onFocus={() => setPreview(i)}
-            {...stylex.props(base.link, base.focus, s.entry, product && preview === i && s.active)}
+            onPointerEnter={() => {
+              setPreview(i);
+              setHot(i);
+            }}
+            onFocus={() => {
+              setPreview(i);
+              setHot(i);
+            }}
+            {...stylex.props(base.link, base.focus, s.entry)}
           >
             {explore && (
               <img src={`/media/${entry.image}.webp`} alt="" {...stylex.props(s.photo)} />
@@ -412,15 +428,15 @@ const s = stylex.create({
     gap: "10px",
   },
   explore: { width: { default: "470px", [media.tablet]: "100%" } },
-  entries: { display: "grid", gap: "2px" },
+  entries: { position: "relative", display: "grid", gap: "2px" },
   cards: { gridTemplateColumns: { default: "1fr 1fr", [media.tablet]: "1fr" }, gap: "10px" },
   entry: {
     display: "flex",
     flexDirection: "column",
     gap: "6px",
+    position: "relative",
     padding: "12px",
     borderRadius: "14px",
-    backgroundColor: { default: "transparent", ":hover": c.cream07 },
   },
   name: { fontSize: "15px", fontWeight: 600 },
   detail: { color: c.cream72, fontSize: "12px", lineHeight: 1.4 },

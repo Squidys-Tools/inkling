@@ -96,6 +96,47 @@ export function Flyout<G extends string>({
   );
 }
 
+/** The hover highlight in a menu: one shape that glides from entry to entry. */
+export function Highlight({
+  target,
+  list,
+}: {
+  target: number | null;
+  list: RefObject<HTMLElement | null>;
+}) {
+  const [spot, setSpot] = useState<{ x: number; y: number; width: number; height: number }>();
+  const [glide, setGlide] = useState(false);
+  const last = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const from = last.current;
+    last.current = target;
+    if (target === null) return;
+    const entry = list.current?.querySelectorAll<HTMLElement>(":scope > a")[target];
+    if (!entry) return;
+    // Arriving from nothing it appears in place; only a move between entries glides.
+    setGlide(from !== null);
+    setSpot({
+      x: entry.offsetLeft,
+      y: entry.offsetTop,
+      width: entry.offsetWidth,
+      height: entry.offsetHeight,
+    });
+  }, [target, list]);
+
+  return (
+    <div
+      aria-hidden="true"
+      {...stylex.props(
+        s.spot,
+        glide && s.glide,
+        spot && s.at(spot.x, spot.y, spot.width, spot.height),
+        spot && target !== null && s.lit,
+      )}
+    />
+  );
+}
+
 const enter = stylex.keyframes({ from: { opacity: 0, transform: "translateY(-8px) scale(.98)" } });
 const arrive = stylex.keyframes({
   from: { opacity: 0, transform: "translateX(var(--shift))" },
@@ -132,6 +173,31 @@ const s = stylex.create({
     height: `${height}px`,
   }),
   layer: { position: "absolute", top: 0, left: 0 },
+  spot: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    borderRadius: "14px",
+    backgroundColor: c.cream07,
+    pointerEvents: "none",
+    opacity: 0,
+    transitionProperty: "opacity",
+    transitionDuration: { default: "200ms", [media.reduced]: "0s" },
+    transitionTimingFunction: site.ease,
+  },
+  glide: {
+    transitionProperty: "opacity, translate, width, height",
+    transitionDuration: {
+      default: `200ms, ${MORPH_MS}ms, ${MORPH_MS}ms, ${MORPH_MS}ms`,
+      [media.reduced]: "0s",
+    },
+  },
+  at: (x: number, y: number, width: number, height: number) => ({
+    translate: `${x}px ${y}px`,
+    width: `${width}px`,
+    height: `${height}px`,
+  }),
+  lit: { opacity: 1 },
   left: { "--shift": "-28px" },
   right: { "--shift": "28px" },
   arrive: {
