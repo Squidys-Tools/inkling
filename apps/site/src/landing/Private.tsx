@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef } from "react";
-import { Blot } from "./Blot.tsx";
+import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { pixelBlock } from "./pixelSection.ts";
 import { reveal, useReveal } from "./scrollMotion.ts";
 import { media } from "./site.stylex.ts";
@@ -62,7 +62,7 @@ export function Private() {
     >
       <div {...stylex.props(column.wrap)}>
         <div ref={head} {...stylex.props(styles.head, reveal.hidden, shown && reveal.shown)}>
-          <Blot size={132} tone="bone" />
+          <LiveBlot pose={pose.calm} size={132} follow />
           <h2 {...stylex.props(type.display)}>
             Yours. <em {...stylex.props(type.accent, styles.accent)}>On your disk.</em>
           </h2>

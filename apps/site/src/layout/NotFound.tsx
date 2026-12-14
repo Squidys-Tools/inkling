@@ -1,13 +1,13 @@
 import * as stylex from "@stylexjs/stylex";
 import { Link } from "@tanstack/react-router";
-import { Blot } from "../landing/Blot.tsx";
 import { type } from "../landing/type.ts";
+import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { pageStyles } from "../pages/PageTop.tsx";
 
 export function NotFound() {
   return (
     <main id="main" tabIndex={-1} {...stylex.props(pageStyles.main, styles.main)}>
-      <Blot size={150} />
+      <LiveBlot pose={pose.calm} size={150} tone="ink" follow />
       <h1 {...stylex.props(type.display)}>
         Nothing <em {...stylex.props(type.accent)}>here.</em>
       </h1>

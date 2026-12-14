@@ -289,6 +289,10 @@ export const mascotColor = stylex.defineConsts({
   notification: "#3b93f0",
   portraitInk: "#2b2623",
   portraitPaper: "#e5ddd2",
+  // The marketing site's blot tones: an ink body with paper eyes, and a cream one with ink eyes.
+  siteInk: "#14110f",
+  siteEye: "#fffaf0",
+  siteCream: "#fbf6ec",
 });
 
 // The library's card treatments and the controls around the grid. Each card kind
