@@ -106,9 +106,7 @@ export function LiveBlot({
   const box = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
-  const [player] = useState(
-    () => new MascotPlayer(everyOtherFrame, { state, expression }),
-  );
+  const [player] = useState(() => new MascotPlayer(everyOtherFrame, { state, expression }));
   const phone = useSyncExternalStore(
     subscribe,
     () => window.matchMedia(phoneQuery).matches,
