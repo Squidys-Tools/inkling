@@ -146,26 +146,36 @@ export function PdfViewer({
   }, [scroller]);
 
   // A new scale moves every page, so put the reader back where they were.
-  useLayoutEffect(() => {
+  const restore = useEffectEvent((view: HTMLDivElement) => {
     const at = anchor.current;
-    if (!scroller || !at || tops[at.index] === undefined) return;
-    scroller.scrollTop = tops[at.index]! + at.within * heights[at.index]!;
-    scroller.scrollLeft = (scroller.scrollWidth - scroller.clientWidth) / 2;
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs only when the scale changes; tops and heights follow it.
+    if (!at || tops[at.index] === undefined) return;
+    view.scrollTo({
+      top: tops[at.index]! + at.within * heights[at.index]!,
+      left: (view.scrollWidth - view.clientWidth) / 2,
+    });
+  });
+  useLayoutEffect(() => {
+    if (scroller) restore(scroller);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- runs only when the scale changes; tops and heights follow it.
   }, [scale, scroller]);
 
-  useEffect(() => {
-    const thumb = rail?.querySelector<HTMLElement>(`[data-page="${current}"]`);
-    if (!rail || !thumb) return;
+  // The rail's thumbnails exist only once the page count is known, so the ring waits for them.
+  const placeRing = useEffectEvent((nav: HTMLElement, page: number) => {
+    const thumb = nav.querySelector<HTMLElement>(`[data-page="${page}"]`);
+    if (!thumb) return;
     setRing({ top: thumb.offsetTop - RING_INSET, height: thumb.offsetHeight + RING_INSET * 2 });
     const hidden =
-      thumb.offsetTop - GAP < rail.scrollTop ||
-      thumb.offsetTop + thumb.offsetHeight + GAP > rail.scrollTop + rail.clientHeight;
+      thumb.offsetTop - GAP < nav.scrollTop ||
+      thumb.offsetTop + thumb.offsetHeight + GAP > nav.scrollTop + nav.clientHeight;
     if (hidden)
-      rail.scrollTo({
-        top: thumb.offsetTop + thumb.offsetHeight / 2 - rail.clientHeight / 2,
+      nav.scrollTo({
+        top: thumb.offsetTop + thumb.offsetHeight / 2 - nav.clientHeight / 2,
         behavior: glide(),
       });
+  });
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the ring is placed from the thumbnail's measured layout.
+    if (rail && pageCount > 0) placeRing(rail, current);
   }, [current, rail, pageCount]);
 
   const goTo = (page: number) => {
