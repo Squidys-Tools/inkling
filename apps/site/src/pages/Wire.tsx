@@ -50,21 +50,18 @@ export function Wire() {
   const reduced = useReducedMotion();
   const act = acts[pick];
   const online = Boolean(act.out);
-  const soaking = auto && seen && !reduced;
+  const soaking = auto && !reduced;
   useEffect(() => {
     const section = ref.current;
     if (!section) return;
+    // A band across the middle of the viewport, not a share of the section: the section can be
+    // taller than a short window, and its height shifts as the verdict changes.
     const watch = new IntersectionObserver(([entry]) => setSeen(Boolean(entry?.isIntersecting)), {
-      threshold: 0.3,
+      rootMargin: "-35% 0px -35% 0px",
     });
     watch.observe(section);
     return () => watch.disconnect();
   }, []);
-  useEffect(() => {
-    if (!auto || !seen || reduced) return;
-    const timer = window.setTimeout(() => setPick((pick + 1) % acts.length), 4400);
-    return () => window.clearTimeout(timer);
-  }, [auto, seen, pick, reduced]);
   return (
     <section ref={ref} {...stylex.props(s.section)}>
       <div {...stylex.props(column.wrap)}>
@@ -85,7 +82,11 @@ export function Wire() {
             >
               {choice.label}
               {soaking && pick === i && (
-                <span aria-hidden="true" {...stylex.props(s.soak)}>
+                <span
+                  aria-hidden="true"
+                  onAnimationEnd={() => setPick((pick + 1) % acts.length)}
+                  {...stylex.props(s.soak, !seen && s.paused)}
+                >
                   {choice.label}
                 </span>
               )}
@@ -236,7 +237,10 @@ const s = stylex.create({
     whiteSpace: "nowrap",
     backgroundColor: paintColor.ink,
     color: paintColor.cream,
-    animation: `${soak} 4.4s linear both`,
+    animationName: soak,
+    animationDuration: "4.4s",
+    animationTimingFunction: "linear",
+    animationFillMode: "both",
   },
   stage: {
     display: "grid",
