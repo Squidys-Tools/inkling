@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { electronMock } from "../electron-test-mock.ts";
 
 let checkResult: {
   isUpdateAvailable?: boolean;
@@ -26,14 +27,7 @@ const autoUpdater = Object.assign(new EventEmitter(), {
   quitAndInstall: () => quitAndInstallImplementation(),
 });
 
-mock.module("electron", () => ({
-  app: {
-    getVersion: () => "0.1.0",
-    isPackaged: true,
-    relaunch: () => {},
-    quit: () => {},
-  },
-}));
+mock.module("electron", () => electronMock);
 mock.module("electron-updater", () => ({
   default: { autoUpdater },
 }));
