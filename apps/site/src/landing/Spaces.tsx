@@ -6,10 +6,11 @@ import { reveal, useReveal, useScrollProgress } from "./scrollMotion.ts";
 import { media, site } from "./site.stylex.ts";
 import { column, type } from "./type.ts";
 import { shot, Window } from "./Window.tsx";
-import { original, picture, pictureAt } from "../media.ts";
+import { original, picture } from "../media.ts";
 
 // The rows draw each thumbnail 44px square.
-const thumb = (name: string) => pictureAt(`things/${name}`, 120);
+// All three are prints the deck at the top already loads, so the thumbnails reuse those copies.
+const thumb = (name: string) => original(`things/${name}`);
 
 type Kind = "image" | "pdf" | "screenshot";
 

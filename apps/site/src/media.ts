@@ -32,12 +32,6 @@ export function cover(name: string, width: number, height: number) {
   return `${Math.ceil(Math.max(width, (height * entry.width) / entry.height))}px`;
 }
 
-/** The narrowest copy of `name` at least `width` px wide, for code that swaps `src` itself. */
-export function pictureAt(name: string, width: number) {
-  const { sources } = find(name);
-  return (sources.find((source) => source.width >= width) ?? sources.at(-1)!).src;
-}
-
 /** The `srcSet` and `sizes` of a `<source>` in a `<picture>`. */
 export function pictureSource(name: string, sizes: string) {
   const { srcSet } = picture(name, sizes);

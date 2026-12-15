@@ -4,10 +4,11 @@ import { useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { PRINTS, type Print } from "./keepsakes.ts";
-import { pictureAt } from "../media.ts";
+import { original } from "../media.ts";
 
-// One fixed copy, since the flip swaps `src`: the prints are drawn under 250px wide.
-const printSrc = (file: string) => pictureAt(`things/${file}`, 480);
+// One fixed copy, since the flip swaps `src`. The print deck above already loads each original,
+// so these reuse its copies rather than fetching smaller ones of the same prints.
+const printSrc = (file: string) => original(`things/${file}`);
 
 export function HeadPrints({ print, open }: { print: Print; open: boolean }) {
   const host = useRef<HTMLDivElement>(null);
