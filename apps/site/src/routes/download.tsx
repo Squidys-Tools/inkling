@@ -98,8 +98,8 @@ function Download() {
               {...stylex.props(s.fill, s.image, build.key === (selected?.key ?? "deb") && s.active)}
               src={original(`art/${build.art}`)}
               alt=""
-              // The page opens on the Linux art; the rest wait until it has arrived.
-              fetchPriority={build.key === "deb" ? "high" : "low"}
+              // The page opens on the Linux art; the rest wait behind it and the page's text.
+              fetchPriority={build.key === "deb" ? undefined : "low"}
             />
           ))}
         </div>

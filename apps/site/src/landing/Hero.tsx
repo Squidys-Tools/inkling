@@ -11,7 +11,7 @@ import { PRINTS, type Print } from "./keepsakes.ts";
 import { PrintDeck } from "./PrintDeck.tsx";
 import { HeadPrints } from "./HeadPrints.tsx";
 import { HeroActions } from "./HeroActions.tsx";
-import { cover, picture, pictureSource } from "../media.ts";
+import { original, picture, pictureSource } from "../media.ts";
 
 // The meadow covers a box as wide as the page and max(100vh, 900px) tall, scaled by 1.06. On a
 // screen no wider than 8:9 it is always fitted by height, so the portrait crop draws the same.
@@ -185,10 +185,11 @@ export function Hero({
               )}
             >
               <img
-                {...picture(`things/${item.file}`, cover(`things/${item.file}`, 120, 107))}
+                src={original(`things/${item.file}`)}
                 alt=""
                 draggable={false}
-                // The fan stays folded away until it is opened, so these wait for the meadow.
+                // The full print, as the cards further down load it anyway. The fan stays folded
+                // away until it is opened, so these wait for the meadow.
                 fetchPriority="low"
                 {...stylex.props(s.printImage)}
               />
@@ -215,7 +216,7 @@ export function Hero({
         </figure>
         <figure {...stylex.props(s.float, s.moon)}>
           <img
-            {...picture("things/earthrise", "176px")}
+            src={original("things/earthrise")}
             alt=""
             // Hidden on narrow screens, where lazy keeps it from loading at all.
             loading="lazy"

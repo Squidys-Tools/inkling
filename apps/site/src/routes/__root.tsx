@@ -54,7 +54,11 @@ export const Route = createRootRoute({
       },
     ],
     links: [
-      { rel: "stylesheet", href: stylesheet },
+      // A built page carries the stylesheet inline (inlineStyles.ts swaps this link for it after
+      // prerendering), so the browser leaves it out rather than fetch the same rules again.
+      ...(import.meta.env.DEV || import.meta.env.SSR
+        ? [{ rel: "stylesheet", href: stylesheet }]
+        : []),
       { rel: "icon", href: "/media/inkling-mark.png" },
       { rel: "apple-touch-icon", href: "/icon.png" },
       {
