@@ -10,12 +10,12 @@ import {
   EditIcon,
   FileTextIcon,
   FolderIcon,
+  Icon,
   ImageIcon,
   LinkIcon,
   PaletteIcon,
   TrashIcon,
-} from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+} from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { useEffect, useMemo, useRef } from "react";

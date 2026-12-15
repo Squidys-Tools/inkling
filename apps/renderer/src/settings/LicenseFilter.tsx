@@ -1,6 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import { CheckIcon, PlusCircleIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { CheckIcon, Icon, PlusCircleIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { ScrollArea } from "../reader/ScrollArea.tsx";

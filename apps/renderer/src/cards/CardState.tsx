@@ -1,5 +1,4 @@
-import { RefreshIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, RefreshIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cardColor, color, font, loadingColor, motion, radius } from "@inkling/ui/tokens.stylex";

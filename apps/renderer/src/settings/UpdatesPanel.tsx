@@ -1,4 +1,4 @@
-import { DownloadIcon, RefreshIcon } from "../icons/lunicons/index.ts";
+import { DownloadIcon, RefreshIcon } from "@inkling/ui/icons";
 import { SegmentedControl } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space } from "@inkling/ui/tokens.stylex";

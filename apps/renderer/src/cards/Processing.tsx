@@ -1,5 +1,4 @@
-import { AlertCircleIcon, RefreshIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { AlertCircleIcon, Icon, RefreshIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
 import type { Processing } from "../library/jobs.ts";

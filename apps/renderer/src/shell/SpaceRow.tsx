@@ -1,5 +1,4 @@
-import { MoreHorizontalIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, MoreHorizontalIcon } from "@inkling/ui/icons";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";

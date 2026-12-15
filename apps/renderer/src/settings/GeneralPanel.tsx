@@ -1,5 +1,4 @@
-import { ChevronRightIcon, PlayIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { ChevronRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, space } from "@inkling/ui/tokens.stylex";
 import { ActionButton, CardRow, Panel, PanelBody, Section } from "./parts.tsx";

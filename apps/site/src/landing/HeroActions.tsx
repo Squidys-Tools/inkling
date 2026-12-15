@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "@inkling/ui/tokens.stylex";
+import { ArrowUpRightIcon, DownloadIcon, Icon } from "@inkling/ui/icons";
 import { useState } from "react";
 import { usePlatform } from "../parts/platform.ts";
 import { site, media } from "./site.stylex.ts";
@@ -28,16 +29,7 @@ export function HeroActions() {
         {...stylex.props(base.link, base.focus, s.link, s.primary, hover && s.lift)}
       >
         <span aria-hidden="true" {...stylex.props(s.fill, hover && s.filled)} />
-        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
-          <path
-            d="M8 1.5v9m0 0L4.2 6.8M8 10.5l3.8-3.7M2.5 14h11"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+        <Icon icon={DownloadIcon} size={16} strokeWidth={2.7} aria-hidden="true" />
         <span {...stylex.props(s.clip)}>
           <span {...stylex.props(s.label, hover && s.roll)}>
             Download {label ? `for ${label}` : "inkling"}
@@ -55,17 +47,7 @@ export function HeroActions() {
         <span {...stylex.props(s.paper)}>Try it in your browser</span>
         <span aria-hidden="true" {...stylex.props(s.neck, pull && s.break)} />
         <span {...stylex.props(s.arrow, pull && s.pull)}>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            aria-hidden="true"
-          >
-            <path d="M3 13 13 3M3 3h10v10" />
-          </svg>
+          <Icon icon={ArrowUpRightIcon} size={16} strokeWidth={2.7} aria-hidden="true" />
         </span>
       </a>
     </>

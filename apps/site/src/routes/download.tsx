@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { downloadColor as d, paintColor as c } from "@inkling/ui/tokens.stylex";
+import { DownloadIcon, Icon } from "@inkling/ui/icons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, useSyncExternalStore } from "react";
 import release from "virtual:latest-release";
@@ -156,22 +157,13 @@ function Download() {
                     s.button,
                   )}
                 >
-                  <svg
-                    width="16"
-                    height="16"
-                    viewBox="0 0 16 16"
+                  <Icon
+                    icon={DownloadIcon}
+                    size={16}
+                    strokeWidth={2.7}
                     aria-hidden="true"
                     {...stylex.props(s.arrow)}
-                  >
-                    <path
-                      d="M8 1.5v9m0 0L4.2 6.8M8 10.5l3.8-3.7M2.5 14h11"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  />
                   <span key={selected.key} {...stylex.props(s.change, s.clip)}>
                     <span {...stylex.props(s.roll)}>
                       {asset

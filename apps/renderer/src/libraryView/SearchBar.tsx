@@ -1,5 +1,4 @@
-import { SearchIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, SearchIcon } from "@inkling/ui/icons";
 import { Glass } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";

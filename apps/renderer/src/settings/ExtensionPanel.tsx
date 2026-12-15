@@ -1,10 +1,4 @@
-import {
-  DropletIcon,
-  FlashIcon,
-  LinkIcon,
-  UnlinkIcon,
-  WebPageIcon,
-} from "../icons/lunicons/index.ts";
+import { DropletIcon, FlashIcon, LinkIcon, UnlinkIcon, WebPageIcon } from "@inkling/ui/icons";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
 import type { DesktopBridge } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";

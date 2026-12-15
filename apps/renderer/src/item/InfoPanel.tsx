@@ -1,5 +1,4 @@
-import { BookOpenIcon, FileTextIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { BookOpenIcon, FileTextIcon, Icon } from "@inkling/ui/icons";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";

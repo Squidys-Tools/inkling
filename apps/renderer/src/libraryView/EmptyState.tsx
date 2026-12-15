@@ -1,5 +1,4 @@
-import { SearchIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, SearchIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius } from "@inkling/ui/tokens.stylex";
 

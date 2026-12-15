@@ -1,6 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { XIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, XIcon } from "@inkling/ui/icons";
 import { type Command, bindingLabel, bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
 import { Kbd } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";

@@ -1,5 +1,4 @@
-import { CameraIcon, DropletIcon, FolderIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { CameraIcon, DropletIcon, FolderIcon, Icon } from "@inkling/ui/icons";
 import type { ScreenshotImportState } from "@inkling/contracts/desktop";
 import { SegmentedControl } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";

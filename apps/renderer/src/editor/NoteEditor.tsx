@@ -1,5 +1,4 @@
-import { ChevronLeftIcon, InfoIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { ChevronLeftIcon, Icon, InfoIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { isWebUrl } from "@inkling/ingestion/url";
 import { Button, IconButton } from "@inkling/ui";

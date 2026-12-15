@@ -1,5 +1,4 @@
-import { ArchiveIcon, SettingsIcon, SidebarIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { ArchiveIcon, Icon, SettingsIcon, SidebarIcon } from "@inkling/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";

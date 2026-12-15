@@ -1,5 +1,5 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";

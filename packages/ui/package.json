@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
-    "./tokens.stylex": "./src/tokens.stylex.ts"
+    "./tokens.stylex": "./src/tokens.stylex.ts",
+    "./icons": "./src/icons/index.ts"
   }
 }

@@ -2,8 +2,18 @@ import type { ControlId } from "@inkling/contracts/controls";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
+import {
+  ArchiveIcon,
+  BookmarkIcon,
+  ExternalLinkIcon,
+  FolderIcon,
+  Icon,
+  TrashIcon,
+  UndoIcon,
+  type IconComponent,
+} from "@inkling/ui/icons";
 import { color, space, text } from "@inkling/ui/tokens.stylex";
-import type { MouseEvent, ReactNode } from "react";
+import type { MouseEvent } from "react";
 import { desktop } from "../desktop.ts";
 import { reportActionError } from "../cards/actionError.ts";
 import { errorMessage } from "../library/errors.ts";
@@ -11,43 +21,13 @@ import { hostname } from "../library/assets.ts";
 import { menuPoint, showContextMenu } from "../menu/contextMenu.tsx";
 import type { DescribedItem } from "./model.ts";
 
-function Glyph({ children }: { children: ReactNode }) {
-  return (
-    <svg
-      width="15"
-      height="15"
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {children}
-    </svg>
-  );
-}
-
 const glyphs = {
-  space: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
-  open: <path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />,
-  folder: (
-    <>
-      <path d="M3 18V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1" />
-      <path d="M3 18l2.6-6.4A2 2 0 0 1 7.5 10H21l-2.8 7.4A2 2 0 0 1 16.3 19H4a1 1 0 0 1-1-1z" />
-    </>
-  ),
-  archive: (
-    <>
-      <rect x="3" y="4" width="18" height="4" rx="1" />
-      <path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4" />
-    </>
-  ),
-  restore: <path d="M4 12a8 8 0 1 0 2.3-5.6M4 4v4h4" />,
-  delete: (
-    <path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
-  ),
+  space: BookmarkIcon,
+  open: ExternalLinkIcon,
+  folder: FolderIcon,
+  archive: ArchiveIcon,
+  restore: UndoIcon,
+  delete: TrashIcon,
 };
 
 /** A short word on the bar; the full action stays its accessible name and tooltip. */
@@ -62,7 +42,7 @@ function Action({
   control: ControlId;
   label: string;
   word: string;
-  glyph: ReactNode;
+  glyph: IconComponent;
   style?: stylex.StyleXStyles;
   onClick: (event: MouseEvent<HTMLButtonElement>) => void;
 }) {
@@ -71,7 +51,7 @@ function Action({
       aria-label={label}
       title={label}
       data-control={control}
-      icon={<Glyph>{glyph}</Glyph>}
+      icon={<Icon icon={glyph} size={15} strokeWidth={1.8} />}
       style={[styles.button, style]}
       onClick={onClick}
     >

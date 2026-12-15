@@ -1,5 +1,4 @@
-import { PlusIcon, XIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, PlusIcon, XIcon } from "@inkling/ui/icons";
 import { Button, srOnly } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";

@@ -3,12 +3,13 @@ import {
   BookIcon,
   BookmarkIcon,
   FileTextIcon,
+  Icon,
   ImageIcon,
   LinkIcon,
   PlayIcon,
   SparklesIcon,
-} from "../icons/lunicons/index.ts";
-import { Icon, type IconComponent } from "../icons/Icon.tsx";
+  type IconComponent,
+} from "@inkling/ui/icons";
 import type { ItemKind } from "../library/cardModel.ts";
 
 const icons: Record<ItemKind, IconComponent> = {

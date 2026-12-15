@@ -1,6 +1,12 @@
 import { Menu } from "@base-ui/react/menu";
-import { BookmarkIcon, CameraIcon, FileTextIcon, ImageIcon } from "../icons/lunicons/index.ts";
-import { Icon, type IconComponent } from "../icons/Icon.tsx";
+import {
+  BookmarkIcon,
+  CameraIcon,
+  FileTextIcon,
+  Icon,
+  ImageIcon,
+  type IconComponent,
+} from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps, ReactNode } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";

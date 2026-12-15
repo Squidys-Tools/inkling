@@ -1,6 +1,5 @@
 import { Toast } from "@base-ui/react/toast";
-import { XIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, XIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import type { Space } from "@inkling/contracts";
 import { cardColor, color, font, motion } from "@inkling/ui/tokens.stylex";

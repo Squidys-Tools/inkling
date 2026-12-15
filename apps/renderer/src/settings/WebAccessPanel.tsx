@@ -1,4 +1,4 @@
-import { CopyIcon, ExternalLinkIcon, GlobeIcon, LogOutIcon } from "../icons/lunicons/index.ts";
+import { CopyIcon, ExternalLinkIcon, GlobeIcon, LogOutIcon } from "@inkling/ui/icons";
 import type { WebAccess } from "@inkling/contracts";
 import type { RemoteAccess } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";

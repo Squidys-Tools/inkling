@@ -1,4 +1,4 @@
-import { DownloadIcon, FolderIcon, UploadIcon } from "../icons/lunicons/index.ts";
+import { DownloadIcon, FolderIcon, UploadIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import type { ReactNode } from "react";

@@ -1,6 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { ChevronRightIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { ChevronRightIcon, Icon } from "@inkling/ui/icons";
 import { bindingsFor } from "@inkling/contracts/shortcuts";
 import { color, font } from "@inkling/ui/tokens.stylex";
 import { useEffect, useState, type ReactNode } from "react";

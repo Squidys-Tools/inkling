@@ -2,11 +2,12 @@ import {
   AlertTriangleIcon,
   CheckCircleIcon,
   DownloadIcon,
+  Icon,
   RefreshIcon,
   ShieldCheckIcon,
   XIcon,
-} from "../icons/lunicons/index.ts";
-import { Icon, type IconComponent } from "../icons/Icon.tsx";
+  type IconComponent,
+} from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef } from "react";
 import { cardColor, color, font, loadingColor, motion, radius } from "@inkling/ui/tokens.stylex";

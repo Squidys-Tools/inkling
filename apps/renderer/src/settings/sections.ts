@@ -6,7 +6,7 @@ import {
   PaletteIcon,
   RefreshIcon,
   SettingsIcon,
-} from "../icons/lunicons/index.ts";
+} from "@inkling/ui/icons";
 
 /** The rail, in order. Licenses opens from General and keeps General selected. */
 export const railSections = [

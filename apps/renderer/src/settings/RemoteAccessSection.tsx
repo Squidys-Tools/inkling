@@ -1,4 +1,4 @@
-import { CopyIcon, ExternalLinkIcon } from "../icons/lunicons/index.ts";
+import { CopyIcon, ExternalLinkIcon } from "@inkling/ui/icons";
 import type { DesktopBridge, RemoteAccess } from "@inkling/contracts/desktop";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";

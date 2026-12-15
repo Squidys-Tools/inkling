@@ -1,5 +1,4 @@
-import { XIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { Icon, XIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { Button, Glass, IconButton } from "@inkling/ui";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";

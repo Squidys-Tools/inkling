@@ -2,9 +2,9 @@ import {
   ArrowUpRightIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
+  Icon,
   SearchIcon,
-} from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+} from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { useQuery } from "@tanstack/react-query";

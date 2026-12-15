@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "@inkling/ui/tokens.stylex";
+import { ChevronDownIcon, Icon } from "@inkling/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";
@@ -226,22 +227,13 @@ export function Header({ dark = false }: { dark?: boolean }) {
                   {...stylex.props(base.button, base.focus, s.item, group === name && s.active)}
                 >
                   {name}
-                  <svg
-                    width="9"
-                    height="9"
-                    viewBox="0 0 12 12"
+                  <Icon
+                    icon={ChevronDownIcon}
+                    size={9}
+                    strokeWidth={4}
                     aria-hidden="true"
                     {...stylex.props(s.chevron, group === name && s.up)}
-                  >
-                    <path
-                      d="M2.5 4.5 6 8l3.5-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  />
                 </button>
                 {group === name && <Menu group={name} close={close} />}
               </div>

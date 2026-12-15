@@ -1,5 +1,4 @@
-import { BookmarkIcon, XIcon } from "../icons/lunicons/index.ts";
-import { Icon } from "../icons/Icon.tsx";
+import { BookmarkIcon, Icon, XIcon } from "@inkling/ui/icons";
 import { Glass } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
