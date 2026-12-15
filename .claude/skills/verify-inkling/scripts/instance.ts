@@ -191,11 +191,22 @@ const buildTestNsis = (logPath: string) => {
   const nsisPath = join(setupVerifyDir, "inkling-setup-verify-nsis.exe");
   const asar = join(unpackedApp, "resources", "app.asar");
   if (!existsSync(asar)) throw new Error(`no packaged app at ${unpackedApp}; run \`bun run dist\``);
-  const inputs = [asar, join(root, "build", "installer.nsh"), import.meta.path].map(
-    (p) => statSync(p).mtimeMs,
-  );
+  const installerSourcePath = join(root, "build", "installer.nsh");
+  const inputs = [asar, installerSourcePath, import.meta.path].map((p) => statSync(p).mtimeMs);
   if (existsSync(nsisPath) && statSync(nsisPath).mtimeMs > Math.max(...inputs)) return nsisPath;
   mkdirSync(setupVerifyDir, { recursive: true });
+  const companionRunValueDefine = '!define INKLING_COMPANION_RUN_VALUE "inkling companion"';
+  const installerSource = readFileSync(installerSourcePath, "utf8");
+  if (!installerSource.includes(companionRunValueDefine))
+    throw new Error("build/installer.nsh no longer has the companion login value to isolate");
+  const installerInclude = join(setupVerifyDir, "installer-verify.nsh");
+  writeFileSync(
+    installerInclude,
+    installerSource.replace(
+      companionRunValueDefine,
+      '!define INKLING_COMPANION_RUN_VALUE "inkling companion setup verify"',
+    ),
+  );
   const build = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).build;
   const config = {
     ...build,
@@ -206,6 +217,7 @@ const buildTestNsis = (logPath: string) => {
     win: { ...build.win, artifactName: "inkling-setup-verify-nsis.${ext}" },
     nsis: {
       ...build.nsis,
+      include: installerInclude,
       guid: SETUP_VERIFY_GUID,
       uninstallDisplayName: "inkling setup verify",
       shortcutName: "inkling setup verify",
