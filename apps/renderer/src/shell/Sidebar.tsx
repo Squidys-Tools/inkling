@@ -1,7 +1,4 @@
-import Archive01Icon from "@hugeicons/core-free-icons/Archive01Icon";
-import Settings01Icon from "@hugeicons/core-free-icons/Settings01Icon";
-import SidebarLeftIcon from "@hugeicons/core-free-icons/SidebarLeftIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { ArchiveIcon, Icon, SettingsIcon, SidebarIcon } from "@inkling/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
@@ -236,7 +233,7 @@ export function Sidebar({
                 onClick={toggle}
                 {...stylex.props(styles.close)}
               >
-                <HugeiconsIcon icon={SidebarLeftIcon} size={16} />
+                <Icon icon={SidebarIcon} size={16} />
               </button>
             </>
           )}
@@ -288,7 +285,7 @@ export function Sidebar({
             compact={compact}
             rail={rail}
             active={shown === "Archived"}
-            icon={<HugeiconsIcon icon={Archive01Icon} size={compact ? 18 : 16} />}
+            icon={<Icon icon={ArchiveIcon} size={compact ? 18 : 16} />}
             label="Archive"
             onClick={() => search.clear()}
           />
@@ -300,7 +297,7 @@ export function Sidebar({
               expanded={settingsOpen}
               controls="settings-sheet"
               compact={compact}
-              icon={<HugeiconsIcon icon={Settings01Icon} size={compact ? 18 : 16} />}
+              icon={<Icon icon={SettingsIcon} size={compact ? 18 : 16} />}
               label="Settings"
               onClick={openSettings}
             />

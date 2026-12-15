@@ -5,6 +5,7 @@
     "docs/assets",
     "packages/contracts/fixtures/inbox",
     "extension/icons",
+    "packages/ui/src/icons/lunicons",
     "apps/site/src/routeTree.gen.ts",
     "bun.lock",
     "**/*.md",

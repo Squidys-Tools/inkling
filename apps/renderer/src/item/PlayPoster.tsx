@@ -1,5 +1,4 @@
-import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { posterMarker } from "../markers.stylex.ts";
@@ -50,7 +49,7 @@ export function PlayPoster({
           {title && <span {...stylex.props(styles.title)}>{title}</span>}
         </span>
         <span {...stylex.props(styles.play)}>
-          <HugeiconsIcon icon={PlayIcon} size={15} />
+          <Icon icon={PlayIcon} size={15} />
           Play on {provider}
         </span>
       </span>

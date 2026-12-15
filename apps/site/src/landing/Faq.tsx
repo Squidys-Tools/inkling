@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "@inkling/ui/tokens.stylex";
+import { Icon, PlusIcon } from "@inkling/ui/icons";
 import { useState, useId } from "react";
 import { site } from "./site.stylex.ts";
 import { type } from "./type.ts";
@@ -45,9 +46,7 @@ function Question({ question, answer }: { question: string; answer: string }) {
       >
         {question}
         <span aria-hidden="true" {...stylex.props(styles.sign, expanded && styles.cross)}>
-          <svg viewBox="0 0 16 16" width="16" height="16" {...stylex.props(styles.spin)}>
-            <path d="M1 8h14M8 1v14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+          <Icon icon={PlusIcon} size={16} strokeWidth={3} {...stylex.props(styles.spin)} />
         </span>
       </button>
       <div id={id} aria-hidden={!expanded} {...stylex.props(styles.panel, expanded && styles.open)}>

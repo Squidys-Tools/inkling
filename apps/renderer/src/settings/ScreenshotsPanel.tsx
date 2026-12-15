@@ -1,7 +1,4 @@
-import Camera01Icon from "@hugeicons/core-free-icons/Camera01Icon";
-import DropletIcon from "@hugeicons/core-free-icons/DropletIcon";
-import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { CameraIcon, DropletIcon, FolderIcon, Icon } from "@inkling/ui/icons";
 import type { ScreenshotImportState } from "@inkling/contracts/desktop";
 import { SegmentedControl } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
@@ -62,7 +59,7 @@ export function ScreenshotsPanel({ onClose }: { onClose: () => void }) {
     >
       <PanelBody>
         {!bridge ? (
-          <EmptyState icon={Camera01Icon} title="Screenshot import needs the desktop app.">
+          <EmptyState icon={CameraIcon} title="Screenshot import needs the desktop app.">
             Open Settings in the installed app to watch a screenshots folder.
           </EmptyState>
         ) : (
@@ -70,7 +67,7 @@ export function ScreenshotsPanel({ onClose }: { onClose: () => void }) {
             <Card>
               <Flow>
                 <FlowNode
-                  icon={Folder01Icon}
+                  icon={FolderIcon}
                   title={state ? folderName(state.directory) : "Your folder"}
                   detail={state?.directory ?? "…"}
                   mono
@@ -111,7 +108,7 @@ export function ScreenshotsPanel({ onClose }: { onClose: () => void }) {
             <Section label="Folder">
               <div {...stylex.props(styles.folderRow)}>
                 <span title={state?.directory} {...stylex.props(styles.field)}>
-                  <HugeiconsIcon icon={Folder01Icon} size={15} />
+                  <Icon icon={FolderIcon} size={15} />
                   <span {...stylex.props(styles.path)}>{state?.directory ?? "…"}</span>
                 </span>
                 <ActionButton
