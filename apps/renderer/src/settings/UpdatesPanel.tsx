@@ -1,5 +1,4 @@
-import Download04Icon from "@hugeicons/core-free-icons/Download04Icon";
-import RotateCwIcon from "@hugeicons/core-free-icons/RotateCwIcon";
+import { DownloadIcon, RefreshIcon } from "@inkling/ui/icons";
 import { SegmentedControl } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space } from "@inkling/ui/tokens.stylex";
@@ -11,6 +10,7 @@ import { type AppUpdate, useAppUpdate } from "./useAppUpdate.ts";
 
 function statusText({ state, pending, verifying }: AppUpdate) {
   if (pending === "channel") return "Saving your channel…";
+  if (pending === "automatic") return "Saving automatic updates…";
   if (!state) return "Loading update settings…";
   switch (state.status) {
     case "disabled":
@@ -26,12 +26,16 @@ function statusText({ state, pending, verifying }: AppUpdate) {
         ? "Checking the download against the release feed"
         : "Downloading · you can keep using inkling";
     case "downloaded":
-      return "Downloaded · restart when you’re ready";
+      return state.automaticUpdates
+        ? "Downloaded · installs when inkling quits"
+        : "Downloaded · restart when you’re ready";
     case "installing":
       return "Installing and restarting inkling…";
     case "cancelled":
       return "Download cancelled · download it again when you’re ready";
     case "error":
+      if (state.installFailureTarget && state.errorContext === "install")
+        return `The previous installation of inkling ${state.installFailureTarget} did not apply. The restart retry was canceled or failed.`;
       return state.message || "The update couldn’t finish. Try again.";
     case "idle":
       return `On ${channelName(state.channel)} · check when you’d like`;
@@ -75,6 +79,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
       ? null
       : Math.min(100, Math.max(0, state.progress));
   const newVersion = state?.downloadedVersion ?? state?.availableVersion;
+  const installFailureTarget = state?.installFailureTarget;
   const title =
     (ready || installing) && newVersion
       ? `${newVersion} is ready`
@@ -87,7 +92,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel
       title="Updates"
-      note="inkling looks for a new version when you ask, and downloads it only when you say so."
+      note="inkling checks once each time it opens and when you ask. Updates download and install on their own only when automatic updates are on."
       onClose={onClose}
     >
       <PanelBody>
@@ -108,6 +113,12 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               {failedAction && (
                 <p {...stylex.props(settingsText.hint)}>{retryHint(failedAction)}</p>
               )}
+              {installFailureTarget && failedAction !== "install" && (
+                <p {...stylex.props(settingsText.hint)}>
+                  The previous installation of inkling {installFailureTarget} did not apply. Retry
+                  the update here or install it manually.
+                </p>
+              )}
             </div>
             {downloading ? (
               <ActionButton
@@ -122,7 +133,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
             ) : canDownload || ready || installing ? (
               <ActionButton
                 look="primary"
-                icon={ready || installing ? undefined : Download04Icon}
+                icon={ready || installing ? undefined : DownloadIcon}
                 disabled={disabled || isBusy}
                 data-control={ready || installing ? "install-update" : "download-update"}
                 onClick={() => void (ready ? update.install() : update.download())}
@@ -131,7 +142,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
               </ActionButton>
             ) : (
               <ActionButton
-                icon={RotateCwIcon}
+                icon={RefreshIcon}
                 disabled={disabled || isBusy}
                 data-control="check-for-updates"
                 onClick={() => void update.check()}
@@ -174,6 +185,29 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
                   options={channelOptions}
                   disabled={disabled || isBusy}
                   onChange={(channel) => void update.setChannel(channel)}
+                  style={[inset.capsule, inset.onCard, styles.segmented]}
+                />
+              }
+            />
+            <CardRow
+              title="Automatic updates"
+              description={
+                platform === "linux"
+                  ? "When on, an update downloads after a check finds it and installs as inkling quits. Linux may ask for system authorization before installing."
+                  : "When on, an update downloads after a check finds it and installs as inkling quits. It never installs in the middle of a session."
+              }
+              action={
+                <SegmentedControl
+                  name="automatic-updates"
+                  control="automatic-updates"
+                  label="Automatic updates"
+                  value={state?.automaticUpdates ? "on" : "off"}
+                  options={[
+                    { value: "off", label: "Off" },
+                    { value: "on", label: "On" },
+                  ]}
+                  disabled={disabled || isBusy}
+                  onChange={(automatic) => void update.setAutomaticUpdates(automatic === "on")}
                   style={[inset.capsule, inset.onCard, styles.segmented]}
                 />
               }

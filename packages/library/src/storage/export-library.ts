@@ -159,7 +159,7 @@ export function makeExport(ctx: StorageContext) {
       skippedAssets: copied.skippedAssets,
       regenerable: {
         tables: ["item_embeddings", "item_colors", "items_fts"],
-        columns: ["items.ocr_text"],
+        columns: ["items.ocr_text", "items.content_fingerprint"],
       },
     };
     yield* attempt(() =>

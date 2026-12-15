@@ -1,10 +1,12 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "@inkling/ui/tokens.stylex";
+import { ChevronDownIcon, Icon } from "@inkling/ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { useMediaQuery } from "../landing/environment.ts";
+import { Flyout, Highlight } from "./Flyout.tsx";
 import { repository } from "./links.ts";
 
 const groups = ["Product", "Explore", "Resources"] as const;
@@ -41,13 +43,13 @@ const links: Record<Group, Entry[]> = {
     {
       name: "Try it in your browser",
       href: "/#try",
-      image: "art/hills",
+      image: "nav/try",
       detail: "The real app, with a sample library.",
     },
     {
       name: "Find something",
       href: "/#find",
-      image: "art/ridges",
+      image: "nav/find",
       detail: "Describe a thing and watch it surface.",
     },
   ],
@@ -62,11 +64,21 @@ const links: Record<Group, Entry[]> = {
 
 function Menu({ group, close }: { group: Group; close: () => void }) {
   const [preview, setPreview] = useState(0);
+  const [hot, setHot] = useState<number | null>(null);
+  const list = useRef<HTMLDivElement>(null);
   const product = group === "Product";
   const explore = group === "Explore";
   return (
     <div id={`menu-${group}`} {...stylex.props(s.menu, product && s.product, explore && s.explore)}>
-      <div {...stylex.props(s.entries, explore && s.cards)}>
+      <div
+        ref={list}
+        onPointerLeave={() => setHot(null)}
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget)) setHot(null);
+        }}
+        {...stylex.props(s.entries, explore && s.cards)}
+      >
+        <Highlight target={hot ?? (product ? preview : null)} list={list} />
         {links[group].map((entry, i) => (
           <a
             key={entry.href}
@@ -74,9 +86,15 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
             target={entry.href.startsWith("https:") ? "_blank" : undefined}
             rel="noreferrer"
             onClick={close}
-            onPointerEnter={() => setPreview(i)}
-            onFocus={() => setPreview(i)}
-            {...stylex.props(base.link, base.focus, s.entry, product && preview === i && s.active)}
+            onPointerEnter={() => {
+              setPreview(i);
+              setHot(i);
+            }}
+            onFocus={() => {
+              setPreview(i);
+              setHot(i);
+            }}
+            {...stylex.props(base.link, base.focus, s.entry)}
           >
             {explore && (
               <img src={`/media/${entry.image}.webp`} alt="" {...stylex.props(s.photo)} />
@@ -109,6 +127,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
   const [slim, setSlim] = useState(false);
   const root = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
+  const bar = useRef<HTMLElement>(null);
   const delay = useRef(0);
   const close = () => {
     window.clearTimeout(delay.current);
@@ -183,6 +202,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
             <span {...stylex.props(s.stroke, visible && s.last)} />
           </button>
           <nav
+            ref={bar}
             id="navigation"
             aria-label="Main navigation"
             data-lenis-prevent=""
@@ -226,26 +246,23 @@ export function Header({ dark = false }: { dark?: boolean }) {
                   {...stylex.props(base.button, base.focus, s.item, group === name && s.active)}
                 >
                   {name}
-                  <svg
-                    width="9"
-                    height="9"
-                    viewBox="0 0 12 12"
+                  <Icon
+                    icon={ChevronDownIcon}
+                    size={9}
+                    strokeWidth={4}
                     aria-hidden="true"
                     {...stylex.props(s.chevron, group === name && s.up)}
-                  >
-                    <path
-                      d="M2.5 4.5 6 8l3.5-3.5"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                  </svg>
+                  />
                 </button>
-                {group === name && <Menu group={name} close={close} />}
+                {mobile && group === name && <Menu group={name} close={close} />}
               </div>
             ))}
+            <Flyout
+              group={mobile ? null : group}
+              order={groups}
+              nav={bar}
+              render={(name) => <Menu group={name} close={close} />}
+            />
             <a
               href="/download"
               onPointerEnter={() => setGroup(null)}
@@ -382,20 +399,17 @@ const s = stylex.create({
   active: { backgroundColor: c.cream07 },
   chevron: { transitionProperty: "transform", transitionDuration: ".15s" },
   up: { transform: "rotate(180deg)" },
+  // On desktop the shared flyout panel draws the sheet; on a phone each menu draws its own.
   menu: {
-    position: { default: "absolute", [media.tablet]: "relative" },
-    left: { default: "50%", [media.tablet]: 0 },
-    translate: { default: "-50% 0", [media.tablet]: "none" },
-    top: { default: "calc(100% + 10px)", [media.tablet]: "auto" },
+    position: "relative",
     padding: "8px",
     boxSizing: "border-box",
-    backgroundColor: { default: c.sheet, [media.tablet]: c.cream03 },
-    backdropFilter: "blur(18px) saturate(1.4)",
-    borderRadius: "22px",
-    boxShadow: `inset 0 0 0 1px ${c.cream10}, 0 18px 40px -18px ${c.black72}`,
+    backgroundColor: { default: null, [media.tablet]: c.cream03 },
+    borderRadius: { default: null, [media.tablet]: "22px" },
+    boxShadow: { default: null, [media.tablet]: `inset 0 0 0 1px ${c.cream10}` },
     width: { default: "228px", [media.tablet]: "100%" },
-    animationName: enter,
-    animationDuration: { default: ".36s", [media.reduced]: "0s" },
+    animationName: { default: null, [media.tablet]: enter },
+    animationDuration: { default: null, [media.tablet]: ".36s", [media.reduced]: "0s" },
     animationTimingFunction: site.ease,
   },
   product: {
@@ -406,15 +420,15 @@ const s = stylex.create({
     gap: "10px",
   },
   explore: { width: { default: "470px", [media.tablet]: "100%" } },
-  entries: { display: "grid", gap: "2px" },
+  entries: { position: "relative", display: "grid", gap: "2px" },
   cards: { gridTemplateColumns: { default: "1fr 1fr", [media.tablet]: "1fr" }, gap: "10px" },
   entry: {
     display: "flex",
     flexDirection: "column",
     gap: "6px",
+    position: "relative",
     padding: "12px",
     borderRadius: "14px",
-    backgroundColor: { default: "transparent", ":hover": c.cream07 },
   },
   name: { fontSize: "15px", fontWeight: 600 },
   detail: { color: c.cream72, fontSize: "12px", lineHeight: 1.4 },

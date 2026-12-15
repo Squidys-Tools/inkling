@@ -1,6 +1,4 @@
-import ArrowLeft01Icon from "@hugeicons/core-free-icons/ArrowLeft01Icon";
-import InformationCircleIcon from "@hugeicons/core-free-icons/InformationCircleIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { ChevronLeftIcon, Icon, InfoIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { isWebUrl } from "@inkling/ingestion/url";
 import { Button, IconButton } from "@inkling/ui";
@@ -205,7 +203,7 @@ export function NoteEditor({
         <IconButton
           data-control="note-back"
           label="Back"
-          icon={<HugeiconsIcon icon={ArrowLeft01Icon} size={18} />}
+          icon={<Icon icon={ChevronLeftIcon} size={18} />}
           onClick={onCancel}
         />
         <span {...stylex.props(styles.grow)} />
@@ -213,7 +211,7 @@ export function NoteEditor({
           <IconButton
             data-control="note-details"
             label="Details"
-            icon={<HugeiconsIcon icon={InformationCircleIcon} size={18} />}
+            icon={<Icon icon={InfoIcon} size={18} />}
             onClick={onDetails}
           />
         )}

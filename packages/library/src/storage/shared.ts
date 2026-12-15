@@ -29,19 +29,39 @@ export function isWebUrl(value: string): boolean {
   }
 }
 
-export const normalizeHttpUrl = Effect.fnUntraced(function* (value: unknown) {
+function normalizedHttpUrl(value: unknown) {
   let url: URL;
   try {
     url = new URL(String(value ?? "").trim());
   } catch {
-    return yield* invalidInput("sourceUrl must be a valid HTTP or HTTPS URL");
+    return null;
   }
-  if (!(url.protocol === "http:" || url.protocol === "https:") || !url.hostname) {
-    return yield* invalidInput("sourceUrl must use HTTP or HTTPS and include a host");
-  }
+  if (!(url.protocol === "http:" || url.protocol === "https:") || !url.hostname) return null;
   url.hash = "";
   return url.toString();
+}
+
+export const normalizeHttpUrl = Effect.fnUntraced(function* (value: unknown) {
+  const normalized = normalizedHttpUrl(value);
+  if (!normalized) {
+    return yield* invalidInput("sourceUrl must use HTTP or HTTPS and include a host");
+  }
+  return normalized;
 });
+
+const sha256Text = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
+
+export const noteContentFingerprint = (body: string) => sha256Text(JSON.stringify(["note", body]));
+
+export const quoteContentFingerprint = (body: string, sourceUrl: string | null) =>
+  sha256Text(JSON.stringify(["quote", body, sourceUrl]));
+
+export const textCaptureFingerprint = (kind: string, body: string, sourceUrl: string | null) => {
+  if (kind === "note") return noteContentFingerprint(body);
+  if (kind !== "quote") return null;
+  const normalized = sourceUrl ? normalizedHttpUrl(sourceUrl) : null;
+  return sourceUrl && !normalized ? null : quoteContentFingerprint(body.trim(), normalized);
+};
 
 /** The key a page capture is found by again; notes and quotes only cite their URL. */
 export const pageUrlKey = (kind: string, sourceUrl: string | null) =>

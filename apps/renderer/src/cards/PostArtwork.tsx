@@ -1,6 +1,4 @@
-import NewTwitterIcon from "@hugeicons/core-free-icons/NewTwitterIcon";
-import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { BrandXIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
 import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
@@ -46,7 +44,7 @@ export function PostArtwork({
           </div>
         </div>
         <span {...stylex.props(styles.logo)}>
-          <HugeiconsIcon icon={NewTwitterIcon} size={stage ? 18 : 15} strokeWidth={2} />
+          <Icon icon={BrandXIcon} size={stage ? 18 : 15} strokeWidth={2} />
         </span>
       </div>
       {post.replyTo && (
@@ -254,7 +252,7 @@ function MediaGrid({ media, stage }: { media: PostMedia[]; stage: boolean }) {
                 "GIF"
               ) : (
                 <>
-                  <HugeiconsIcon icon={PlayIcon} size={9} />
+                  <Icon icon={PlayIcon} size={9} />
                   {item.durationSeconds !== undefined && formatDuration(item.durationSeconds)}
                 </>
               )}

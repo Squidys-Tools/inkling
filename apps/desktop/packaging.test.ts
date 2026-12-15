@@ -18,6 +18,20 @@ test("Desktop packaging preserves platform identity and distribution targets", a
   expect(dist).toContain('"--linux", "deb", "AppImage"');
 });
 
+test("the capture companion ships in packaged resources with its Linux tray runtime", async () => {
+  expect(pkg.build.extraResources).toContainEqual({
+    from: ".artifacts/electron-resources/companion",
+    to: "companion",
+    filter: ["**/*"],
+  });
+  const depends = pkg.build.deb.fpm.filter(
+    (value: string, index: number) => index > 0 && pkg.build.deb.fpm[index - 1] === "--depends",
+  );
+  expect(depends).toContain("libayatana-appindicator3-1 | libappindicator3-1");
+  const dist = await readFile(new URL("../../tools/repo/dist.ts", import.meta.url), "utf8");
+  expect(dist).toContain("await buildCompanion()");
+});
+
 // regression (38f86e7): electron-builder 26 prepends **/* to a files list holding only exclusions,
 // so a platform block's own list packed the whole repository into app.asar.
 test("only the top-level files list decides what is packed", () => {

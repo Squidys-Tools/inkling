@@ -33,14 +33,50 @@ export interface ImageCapturePayloadV1 {
 
 export type CapturePayloadV1 = PageCapturePayloadV1 | QuoteCapturePayloadV1 | ImageCapturePayloadV1;
 
+/** Plain text saved without a page, for quick saves admitted through the companion inbox. */
+export interface TextNoteCapturePayloadV1 {
+  version: 1;
+  kind: "note";
+  text: string;
+}
+
+export type CaptureIntentPayloadV1 = CapturePayloadV1 | TextNoteCapturePayloadV1;
+
+/**
+ * One capture handed to inkling through `<library>/inbox/`. The companion writes this
+ * envelope atomically and does not interpret the payload; inkling validates both again
+ * on import. Readers accept every version they know and reject newer ones.
+ */
+export interface CaptureIntentV1 {
+  version: 1;
+  receivedAt: string;
+  source: string;
+  payload: CaptureIntentPayloadV1;
+}
+
+export type CaptureIntent = CaptureIntentV1;
+
 // The app's receiver listens on the first of these that is free, and the extension
 // tries each in turn, so neither side is ever told an address.
 export const captureReceiverPorts = [17872, 27872, 37872];
+
+// The companion has its own fixed port so it can accept captures while inkling is closed.
+export const captureCompanionPort = 47872;
+
+function cutUtf16Units(value: string, max: number) {
+  if (value.length <= max) return value;
+  const splitsPair =
+    value.charCodeAt(max - 1) >= 0xd800 &&
+    value.charCodeAt(max - 1) <= 0xdbff &&
+    value.charCodeAt(max) >= 0xdc00 &&
+    value.charCodeAt(max) <= 0xdfff;
+  return value.slice(0, splitsPair ? max - 1 : max);
+}
 
 // Both receivers cut a capture with these, and the extension shows the same cut before it
 // sends. The library rejects a quote or attribution longer than its limit in UTF-16 units.
 export const cutCapture = {
   title: (value: string) => Array.from(value).slice(0, 500).join(""),
-  quote: (value: string) => value.slice(0, 1500),
-  attribution: (value: string) => value.slice(0, 240),
+  quote: (value: string) => cutUtf16Units(value, 1_500),
+  attribution: (value: string) => cutUtf16Units(value, 240),
 };

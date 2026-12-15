@@ -225,3 +225,30 @@ test("restore removes staged assets when the active library rejects its transact
   expect(await restored.listActiveItems()).toEqual([]);
   expect(existsSync(join(root, "restored", "assets", "items", item.id))).toBe(false);
 });
+
+test("restore carries note and quote capture fingerprints", async () => {
+  const { root, library } = await temporaryLibrary();
+  const note = await library.createNote({ body: "exactly this imported note" });
+  const quote = await library.createQuote({
+    body: "imported quote words",
+    sourceUrl: "https://example.com/story#fragment",
+  });
+  const destination = join(root, "exports");
+  mkdirSync(destination);
+  const report = await library.exportLibrary(destination, 0);
+
+  const restored = await trackedLibrary(join(root, "restored", "library.sqlite3"));
+  await restored.importLibrary(report.directory);
+
+  expect(await restored.createNote({ body: "exactly this imported note" })).toMatchObject({
+    id: note.id,
+    _tag: "existing",
+  });
+  expect(
+    await restored.createQuote({
+      body: " imported quote words ",
+      sourceUrl: "HTTPS://example.com:443/story",
+    }),
+  ).toMatchObject({ id: quote.id, _tag: "existing" });
+  expect(await restored.listActiveItems()).toHaveLength(2);
+});

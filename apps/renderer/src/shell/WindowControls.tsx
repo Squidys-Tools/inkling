@@ -1,6 +1,7 @@
 import type { DesktopBridge } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
+import { CopyIcon, Icon, MinusIcon, SquareIcon, XIcon } from "@inkling/ui/icons";
 import { color, motion } from "@inkling/ui/tokens.stylex";
 import { observeMaximized } from "./windowState.ts";
 
@@ -18,15 +19,13 @@ export function WindowControls({ actions }: { actions: DesktopBridge["window"] }
         onClick={() => void actions.minimize()}
         {...stylex.props(styles.control)}
       >
-        <svg
+        <Icon
+          icon={MinusIcon}
+          size={12}
+          strokeWidth={2}
           aria-hidden="true"
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
           {...stylex.props(styles.glyph)}
-        >
-          <path d="M1.5 6.5h9" />
-        </svg>
+        />
       </button>
       <button
         data-control="maximize-window"
@@ -36,19 +35,13 @@ export function WindowControls({ actions }: { actions: DesktopBridge["window"] }
         onClick={() => void actions.toggleMaximize()}
         {...stylex.props(styles.control)}
       >
-        <svg
+        <Icon
+          icon={maximized ? CopyIcon : SquareIcon}
+          size={12}
+          strokeWidth={2}
           aria-hidden="true"
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
           {...stylex.props(styles.glyph)}
-        >
-          {maximized ? (
-            <path d="M4 3V1.5h6.5V8H9M1.5 4H8v6.5H1.5z" />
-          ) : (
-            <rect x="1.5" y="1.5" width="8" height="8" rx="1.25" />
-          )}
-        </svg>
+        />
       </button>
       <button
         data-control="close-window"
@@ -58,15 +51,13 @@ export function WindowControls({ actions }: { actions: DesktopBridge["window"] }
         onClick={() => void actions.close()}
         {...stylex.props(styles.control, styles.close)}
       >
-        <svg
+        <Icon
+          icon={XIcon}
+          size={12}
+          strokeWidth={2}
           aria-hidden="true"
-          width="12"
-          height="12"
-          viewBox="0 0 12 12"
           {...stylex.props(styles.glyph)}
-        >
-          <path d="m2 2 8 8m0-8-8 8" />
-        </svg>
+        />
       </button>
     </div>
   );
@@ -120,9 +111,6 @@ const styles = stylex.create({
   },
   glyph: {
     display: "block",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1,
     pointerEvents: "none",
   },
 });

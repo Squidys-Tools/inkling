@@ -1,6 +1,4 @@
-import ArrowRight01Icon from "@hugeicons/core-free-icons/ArrowRight01Icon";
-import PlayIcon from "@hugeicons/core-free-icons/PlayIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { ChevronRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, space } from "@inkling/ui/tokens.stylex";
 import { ActionButton, CardRow, Panel, PanelBody, Section } from "./parts.tsx";
@@ -51,7 +49,7 @@ export function GeneralPanel({
               </span>
             </span>
             <span aria-hidden="true" {...stylex.props(styles.chevron)}>
-              <HugeiconsIcon icon={ArrowRight01Icon} size={16} />
+              <Icon icon={ChevronRightIcon} size={16} />
             </span>
           </button>
         </Section>

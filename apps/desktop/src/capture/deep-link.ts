@@ -6,6 +6,8 @@ export type DeepLinkCapture =
   | { kind: "quote"; url: string; selection: string; attribution: string }
   | { kind: "image"; pageUrl: string; imageUrl: string; alt: string };
 
+export type OutsideCapture = DeepLinkCapture | { kind: "note"; text: string };
+
 /**
  * Parses `inkling://capture?url=&title=`, the quote form (`&selection=`) and the
  * image form (`&image=&alt=`). Every URL must be public http(s). The selection

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "receivedAt": "2026-01-02T03:04:05.000Z",
+  "source": "browser extension",
+  "payload": {
+    "version": 1,
+    "kind": "quote",
+    "url": "https://example.com/articles/inbox-quote",
+    "selection": "The capture outlives the browser tab.",
+    "attribution": "Inbox Fixture"
+  }
+}

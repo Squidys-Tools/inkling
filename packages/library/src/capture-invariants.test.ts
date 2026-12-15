@@ -3,7 +3,7 @@ import { EventEmitter } from "node:events";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LibraryRpcs } from "@inkling/contracts";
+import { LibraryError, LibraryRpcs, UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { layerProtocol, queuedPorts, type Port } from "@inkling/rpc-electron/server";
@@ -190,6 +190,31 @@ test("URL capture publishes exact outcome events across the duplicate matrix", a
 });
 
 // regression: #557
+test("note capture publishes exact outcome events across the duplicate matrix", async () => {
+  await withHarness(async (harness) => {
+    await expectCaptureMatrix(harness, () =>
+      harness.client.createNote({
+        body: "capture invariant note",
+        metadata: { captureSource: "capture invariant test" },
+      }),
+    );
+  });
+});
+
+// regression: #557
+test("quote capture publishes exact outcome events across the duplicate matrix", async () => {
+  await withHarness(async (harness) => {
+    await expectCaptureMatrix(harness, () =>
+      harness.client.createQuote({
+        body: "capture invariant quote",
+        attribution: "Capture invariant test",
+        sourceUrl: "https://example.com/capture-invariant-quote",
+      }),
+    );
+  });
+});
+
+// regression: #557
 test("file capture publishes exact outcome events across the duplicate matrix", async () => {
   await withHarness(async (harness) => {
     await expectCaptureMatrix(harness, () =>
@@ -267,5 +292,24 @@ test("screenshot capture publishes exact outcome events across the duplicate mat
     expect(await itemSpaceEvents()).toEqual(restoreChanged(dropped.id));
     expect((await client.item({ id: dropped.id }))?.archived).toBe(false);
     expect(await activeTotal()).toBe(archivedDroppedTotal + 1);
+  });
+});
+
+test("an unsupported image save failure keeps its machine-readable code across RPC", async () => {
+  await withHarness(async ({ client }) => {
+    const error = await client
+      .saveFile({
+        fileName: "fake.png",
+        mimeType: "image/png",
+        kind: "image",
+        bytes: new TextEncoder().encode("not really an image"),
+      })
+      .then(
+        () => null,
+        (cause: unknown) => cause,
+      );
+
+    expect(error).toBeInstanceOf(LibraryError);
+    expect(error).toMatchObject({ code: UNSUPPORTED_IMAGE_ERROR });
   });
 });

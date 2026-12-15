@@ -41,6 +41,15 @@ updates:
       react-compiler:
         patterns: ["@vitejs/plugin-react", oxc-transform-react]
 
+  - package-ecosystem: cargo
+    directory: /apps/companion
+    schedule:
+      interval: cron
+      cronjob: "0 6 * * *"
+    cooldown:
+      default-days: 1
+    open-pull-requests-limit: 100
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -1,5 +1,4 @@
-import MoreHorizontalIcon from "@hugeicons/core-free-icons/MoreHorizontalIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Icon, MoreHorizontalIcon } from "@inkling/ui/icons";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -258,7 +257,7 @@ export function SpaceRow({
           onClick={(event) => void openSpaceMenu(event, space.name, can, actions)}
           {...stylex.props(styles.more, strip && styles.stripMore)}
         >
-          <HugeiconsIcon icon={MoreHorizontalIcon} size={16} />
+          <Icon icon={MoreHorizontalIcon} size={16} />
         </button>
       )}
     </div>

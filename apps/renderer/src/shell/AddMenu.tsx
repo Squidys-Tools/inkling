@@ -1,5 +1,4 @@
-import PlusSignIcon from "@hugeicons/core-free-icons/PlusSignIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Icon, PlusIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, lazy, Suspense, useEffect, useRef } from "react";
@@ -39,7 +38,7 @@ export function AddMenu({ compact }: { compact: boolean }) {
   } satisfies ComponentProps<"button">;
   const label = (
     <>
-      <HugeiconsIcon icon={PlusSignIcon} size={compact ? 18 : 14} />
+      <Icon icon={PlusIcon} size={compact ? 18 : 14} />
       {!compact && <span data-sidebar-label>{saving ? "Saving…" : "Add"}</span>}
     </>
   );

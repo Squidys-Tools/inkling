@@ -7,6 +7,7 @@ import { SqlClient } from "effect/sql";
 import {
   closeAll,
   closeDatabase,
+  count,
   ids,
   removeTemporaryRoots,
   temporaryRoot,
@@ -219,7 +220,7 @@ test("an upgraded library opens with a partial index that builds behind writes a
   const seed = await trackedLibrary(databasePath);
   const made = [];
   for (let index = 0; index < 45; index += 1) {
-    made.push(await seed.createNote({ title: `Waiting ${index}`, body: "backlogword" }));
+    made.push(await seed.createNote({ title: `Waiting ${index}`, body: `backlogword ${index}` }));
   }
   const [first, second] = made;
   if (!first || !second) throw new Error("notes were not saved");
@@ -313,4 +314,52 @@ test("the search index follows indexed columns only and each write touches only 
   if (!next) throw new Error("note was not saved");
   expect(ids(await library.searchItems("arrival"))).toEqual([next.id]);
   expect(ids(await library.searchItems("bodyword"))).toEqual([note.id]);
+});
+
+test("a v13 library fingerprints notes and quotes without merging existing duplicates", async () => {
+  const databasePath = join(temporaryRoot(), "v13.sqlite3");
+  await closeLibrary(await trackedLibrary(databasePath));
+  const old = trackDatabase(new DatabaseSync(databasePath));
+  if (
+    old.prepare("SELECT 1 FROM pragma_table_info('items') WHERE name = 'content_fingerprint'").get()
+  ) {
+    old.exec(
+      "DROP INDEX IF EXISTS idx_items_content_fingerprint; ALTER TABLE items DROP COLUMN content_fingerprint",
+    );
+  }
+  old.exec(`
+    INSERT INTO items (id, kind, title, description, body, body_format, source_url, metadata,
+      created_at, updated_at) VALUES
+      ('note-first', 'note', 'First copy', NULL, 'same exact body', 'md', NULL, '{}', 1, 1),
+      ('note-copy', 'note', 'Second copy', NULL, 'same exact body', 'md', NULL, '{}', 2, 2),
+      ('quote', 'quote', 'Repeated words', NULL, '', 'md', 'HTTPS://Example.com:443/story#comments',
+        '{"quoteText":"Repeated words"}', 3, 3),
+      ('other-note', 'note', 'Other', NULL, 'different body', 'md', NULL, '{}', 4, 4);
+    PRAGMA user_version = 13;
+  `);
+  closeDatabase(old);
+
+  const migrated = await trackedLibrary(databasePath);
+  expect(migrated.status().schemaVersion).toBe(SCHEMA_VERSION);
+  const rows = migrated.db
+    .prepare("SELECT id, content_fingerprint FROM items ORDER BY id")
+    .all() as { id: string; content_fingerprint: string | null }[];
+  expect(rows).toHaveLength(4);
+  for (const row of rows) expect(row.content_fingerprint).toMatch(/^[0-9a-f]{64}$/u);
+  const fingerprintOf = (id: string) => rows.find((row) => row.id === id)?.content_fingerprint;
+  expect(fingerprintOf("note-first")).toBe(fingerprintOf("note-copy"));
+  expect(fingerprintOf("note-first")).not.toBe(fingerprintOf("other-note"));
+  expect(count(migrated, "items")).toBe(4);
+
+  expect(await migrated.createNote({ body: "same exact body" })).toMatchObject({
+    id: "note-first",
+    _tag: "existing",
+  });
+  expect(
+    await migrated.createQuote({
+      body: " Repeated words ",
+      sourceUrl: "https://example.com/story",
+    }),
+  ).toMatchObject({ id: "quote", _tag: "existing" });
+  expect(count(migrated, "items")).toBe(4);
 });

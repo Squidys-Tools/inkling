@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
+import { Icon, SearchIcon } from "@inkling/ui/icons";
 import { paintColor as c, siteCardColor as card } from "@inkling/ui/tokens.stylex";
 import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
 import type { MascotPose } from "../../../renderer/src/mascot/player.ts";
@@ -331,16 +332,13 @@ export function Find({
       <div {...stylex.props(column.wrap)}>
         <div data-find-bar="" {...stylex.props(s.bar)}>
           <SearchBlot found={hits.length > 0} />
-          <svg
-            {...stylex.props(s.icon)}
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
+          <Icon
+            icon={SearchIcon}
+            size={20}
+            strokeWidth={2.4}
             aria-hidden="true"
-          >
-            <circle cx="8.5" cy="8.5" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="m13 13 5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
+            {...stylex.props(s.icon)}
+          />
           <input
             {...stylex.props(s.input)}
             value={query}

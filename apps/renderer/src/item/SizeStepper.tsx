@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { srOnly } from "@inkling/ui";
+import { Icon, MinusIcon, PlusIcon } from "@inkling/ui/icons";
 import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { useLayoutEffect, useRef, useState } from "react";
 
@@ -68,9 +69,7 @@ export function SizeStepper({
         }}
         {...stylex.props(styles.button, !canShrink && styles.gone)}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M5 12h14" {...glyph} />
-        </svg>
+        <Icon icon={MinusIcon} size={13} strokeWidth={2.2} aria-hidden="true" />
       </button>
       <span {...stylex.props(styles.value)}>
         <span aria-hidden="true" {...stylex.props(styles.digits)}>
@@ -121,20 +120,11 @@ export function SizeStepper({
         }}
         {...stylex.props(styles.button, !canGrow && styles.gone)}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M12 5v14M5 12h14" {...glyph} />
-        </svg>
+        <Icon icon={PlusIcon} size={13} strokeWidth={2.2} aria-hidden="true" />
       </button>
     </div>
   );
 }
-
-const glyph = {
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 2.2,
-  strokeLinecap: "round",
-} as const;
 
 const enterUp = stylex.keyframes({ from: { transform: "translateY(100%)", opacity: 0 } });
 const enterDown = stylex.keyframes({ from: { transform: "translateY(-100%)", opacity: 0 } });

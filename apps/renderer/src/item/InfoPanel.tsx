@@ -1,6 +1,4 @@
-import BookOpen01Icon from "@hugeicons/core-free-icons/BookOpen01Icon";
-import FileTextIcon from "@hugeicons/core-free-icons/FileTextIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { BookOpenIcon, FileTextIcon, Icon } from "@inkling/ui/icons";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
@@ -146,7 +144,7 @@ export function InfoPanel({
           {canOpenPdf && (
             <Button
               variant="outline"
-              icon={<HugeiconsIcon icon={FileTextIcon} size={14} />}
+              icon={<Icon icon={FileTextIcon} size={14} />}
               data-control="open-pdf"
               onClick={onOpenPdf}
             >
@@ -156,7 +154,7 @@ export function InfoPanel({
           {canRead && (
             <Button
               variant="outline"
-              icon={<HugeiconsIcon icon={BookOpen01Icon} size={14} />}
+              icon={<Icon icon={BookOpenIcon} size={14} />}
               data-control="read"
               onClick={onRead}
             >

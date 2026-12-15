@@ -1,8 +1,9 @@
 import { cutCapture } from "@inkling/contracts/capture";
-import { Schema } from "effect";
-import type { DeepLinkCapture } from "./deep-link.ts";
+import { Schema, String as EffectString } from "effect";
+import type { OutsideCapture } from "./deep-link.ts";
 import { publicWebUrl } from "./web-url.ts";
 
+export const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_DEFUDDLED_HTML_BYTES = 2 * 1024 * 1024;
 
 function validateCaptureUrl(input: string) {
@@ -30,11 +31,21 @@ function checkLength(value: string | null | undefined, max: number, field: strin
   }
 }
 
+function rejectMalformedJsonUnicode(key: string, value: unknown) {
+  if (
+    !EffectString.isWellFormed(key) ||
+    (typeof value === "string" && !EffectString.isWellFormed(value))
+  ) {
+    throw new Error("JSON strings must be well-formed Unicode");
+  }
+  return value;
+}
+
 const CapturePayload = Schema.fromJsonString(
   Schema.Struct({
     version: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 255 })),
     kind: Schema.String,
-    url: Schema.String,
+    url: Schema.optionalKey(Schema.String),
     title: Schema.optionalKey(Schema.String),
     defuddledHtml: Schema.optionalKey(Schema.String),
     text: Schema.optionalKey(Schema.String),
@@ -46,19 +57,27 @@ const CapturePayload = Schema.fromJsonString(
     imageUrl: Schema.optionalKey(Schema.String),
     alt: Schema.optionalKey(Schema.String),
   }),
+  { reviver: rejectMalformedJsonUnicode },
 );
 const decodeCapturePayload = Schema.decodeUnknownSync(CapturePayload);
 
 /** Reads a receiver request into the same capture an `inkling://` link makes. */
-export function validateCapturePayload(body: Uint8Array): DeepLinkCapture {
+export function validateCapturePayload(body: string | Uint8Array): OutsideCapture {
   let request: typeof CapturePayload.Type;
   try {
-    request = decodeCapturePayload(new TextDecoder("utf-8", { fatal: true }).decode(body));
+    request = decodeCapturePayload(
+      typeof body === "string" ? body : new TextDecoder("utf-8", { fatal: true }).decode(body),
+    );
   } catch {
     throw new Error("request body must be a JSON capture object");
   }
   if (request.version !== 1) throw new Error("unsupported payload version");
 
+  if (request.kind === "note") {
+    if (!request.text?.trim()) throw new Error("a note needs text");
+    return { kind: "note", text: request.text };
+  }
+  if (!request.url) throw new Error("url is required");
   const url = validateCaptureUrl(request.url);
   const hostname = new URL(url).hostname;
   if (request.kind === "quote") {

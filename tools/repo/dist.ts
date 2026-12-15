@@ -3,6 +3,7 @@
 // A Windows build is followed by the custom setup front end (tools/installer/pack.ts).
 
 import { packSetup } from "../installer/pack.ts";
+import { buildCompanion } from "./companion.ts";
 
 export const targets: Record<string, string[]> = {
   dir: ["--dir"],
@@ -20,6 +21,7 @@ async function main() {
     );
     process.exit(1);
   }
+  await buildCompanion();
   const proc = Bun.spawn(["bun", "x", "electron-builder", "--publish", "never", ...args], {
     stdio: ["inherit", "inherit", "inherit"],
   });

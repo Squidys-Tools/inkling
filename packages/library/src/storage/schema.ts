@@ -1,9 +1,9 @@
 import { DatabaseSync } from "node:sqlite";
 import { storageFailure } from "./errors.ts";
 import { tidyImportedScreenshots } from "./screenshot-title.ts";
-import { pageUrlKey } from "./shared.ts";
+import { type Metadata, pageUrlKey, parseJson, textCaptureFingerprint } from "./shared.ts";
 
-export const SCHEMA_VERSION = 13;
+export const SCHEMA_VERSION = 14;
 
 const itemsSchema = `
 CREATE TABLE IF NOT EXISTS items (
@@ -296,6 +296,46 @@ function keyCaptures(db: DatabaseSync) {
   }
 }
 
+// Version 14 keys notes and quotes by the content they hold. Rows already duplicated stay
+// duplicated; the key only lets the next identical save find the first one again.
+function fingerprintTextCaptures(db: DatabaseSync) {
+  ensureColumns(db, "items", [["content_fingerprint", "TEXT"]]);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_items_content_fingerprint ON items (content_fingerprint)
+    WHERE content_fingerprint IS NOT NULL;`);
+  const rows = db
+    .prepare(
+      `SELECT id, kind, title, body, source_url, metadata FROM items
+       WHERE kind IN ('note', 'quote') AND content_fingerprint IS NULL`,
+    )
+    .all() as {
+    id: string;
+    kind: string;
+    title: string | null;
+    body: string | null;
+    source_url: string | null;
+    metadata: string;
+  }[];
+  const update = db.prepare("UPDATE items SET content_fingerprint = ? WHERE id = ?");
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const row of rows) {
+      const metadata = parseJson<Metadata>(row.metadata, {});
+      const body =
+        row.kind === "quote"
+          ? typeof metadata.quoteText === "string"
+            ? metadata.quoteText
+            : (row.title ?? row.body ?? "")
+          : (row.body ?? "");
+      const fingerprint = textCaptureFingerprint(row.kind, body, row.source_url);
+      if (fingerprint) update.run(fingerprint, row.id);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
 // Version 12 removed tags. The current trigger no longer sees a tag as searchable, so stripping
 // one does not reindex its item: those index rows are rebuilt here, or the tags stay searchable.
 function removeTags(db: DatabaseSync, ftsEnabled: boolean) {
@@ -356,6 +396,7 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   ]);
   migrateItemColumns(db, version < SCHEMA_VERSION);
   if (version < 13) keyCaptures(db);
+  if (version < 14) fingerprintTextCaptures(db);
   // Optional lookup index, including existing version-9 libraries. Invalid legacy
   // metadata is ignored here rather than preventing the library from opening.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_items_screenshot_hash ON items

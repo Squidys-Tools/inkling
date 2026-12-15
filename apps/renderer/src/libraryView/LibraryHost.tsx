@@ -1,5 +1,4 @@
-import ViewSidebarLeftIcon from "@hugeicons/core-free-icons/ViewSidebarLeftIcon";
-import { HugeiconsIcon } from "@hugeicons/react";
+import { Icon, SidebarIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
@@ -142,7 +141,7 @@ export function LibraryHost({
             onClick={() => setSidebarOpen(true)}
             {...stylex.props(styles.openSidebar)}
           >
-            <HugeiconsIcon icon={ViewSidebarLeftIcon} size={17} />
+            <Icon icon={SidebarIcon} size={17} />
           </button>
         )}
         <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />

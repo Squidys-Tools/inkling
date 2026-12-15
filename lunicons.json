@@ -1,0 +1,6 @@
+{
+  "format": "react",
+  "dir": "packages/ui/src/icons/lunicons",
+  "style": "outline",
+  "typescript": true
+}

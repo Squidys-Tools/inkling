@@ -71,8 +71,10 @@ jobs:
               - 'patches/**'
               - 'build/**'
               - 'apps/desktop/**'
+              - 'apps/companion/**'
               - 'packages/jobs/**'
               - 'tools/models/**'
+              - 'tools/repo/companion.ts'
               - 'tools/repo/dist.ts'
               - 'tools/smoke/**'
               - '.github/workflows/package.yml'
@@ -116,8 +118,9 @@ jobs:
     steps:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          # glib reaches apps/setup/Cargo.lock only through tao/wry's Linux GTK backend; the
-          # setup window builds for Windows alone, so that code is never compiled.
+          # The affected glib 0.18.5 is still only in apps/setup/Cargo.lock through tao/wry's
+          # Linux GTK backend, and the setup window builds for Windows alone. The capture
+          # companion compiles GTK on Linux but resolves glib 0.22, which contains the fix.
           allow-ghsas: GHSA-wrw7-89jp-8q8g
 
   # The one check to require: it fails when any job above failed or was cancelled, and passes

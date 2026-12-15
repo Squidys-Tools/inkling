@@ -26,7 +26,7 @@ async function install() {
 export function useAppUpdate() {
   const view = updateView(useSyncExternalStore(updates.subscribe, updates.get));
   const navRow = updateNavRow(view);
-  const run = (action: Exclude<UpdateAction, "channel">) =>
+  const run = (action: Exclude<UpdateAction, "channel" | "automatic">) =>
     action === "check" ? updates.check() : action === "install" ? install() : updates.download();
   return {
     ...view,
@@ -34,6 +34,7 @@ export function useAppUpdate() {
     runNavRow: () => (navRow ? run(navRow.action) : Promise.resolve()),
     check: updates.check,
     setChannel: updates.setChannel,
+    setAutomaticUpdates: updates.setAutomaticUpdates,
     download: updates.download,
     install,
     cancel: updates.cancel,

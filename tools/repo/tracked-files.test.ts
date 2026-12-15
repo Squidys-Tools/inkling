@@ -58,6 +58,56 @@ describe("findTrackedFileViolations", () => {
     expect(findTrackedFileViolations(files, read)).toEqual([]);
   });
 
+  test.each(["#[cfg(test)]", '#[cfg(all(test, target_os = "linux"))]'])(
+    "ignores loopback fixtures inside Rust test-gated modules (%s)",
+    (attribute) => {
+      const file = "apps/companion/src/capture.rs";
+      const source = [
+        'const PRODUCTION: &str = "http://localhost:4310";',
+        "",
+        attribute,
+        "mod tests {",
+        "    #[test]",
+        "    fn nested_braces_do_not_end_the_module() {",
+        '        let fixture = r#"{',
+        '            "url": "http://127.0.0.1:3000"',
+        '        }"#;',
+        "        // } does not close the module",
+        "        let brace = '}';",
+        "        if fixture.contains('{') {",
+        '            assert_eq!("localhost:47872", "localhost:47872");',
+        "        }",
+        "    }",
+        "}",
+        'const AFTER_TESTS: &str = "http://127.0.0.1:47872";',
+      ].join("\n");
+      expect(findTrackedFileViolations([file], reading({ [file]: source }))).toEqual([
+        { file, rule: "localhost-port", line: 1, match: "localhost:4310" },
+        { file, rule: "localhost-port", line: 17, match: "127.0.0.1:47872" },
+      ]);
+    },
+  );
+
+  test("still flags production Rust loopback outside test modules", () => {
+    const file = "apps/companion/src/gate.rs";
+    const source = [
+      'const ROOT: &str = "http://127.0.0.1:3000";',
+      "#[cfg(not(test))]",
+      "mod production {",
+      '    pub const URL: &str = "http://localhost:1420";',
+      "}",
+      '#[cfg(feature = "test-support")]',
+      "mod test_support {",
+      '    const URL: &str = "http://127.0.0.1:47872";',
+      "}",
+    ].join("\n");
+    expect(findTrackedFileViolations([file], reading({ [file]: source }))).toEqual([
+      { file, rule: "localhost-port", line: 1, match: "127.0.0.1:3000" },
+      { file, rule: "localhost-port", line: 4, match: "localhost:1420" },
+      { file, rule: "localhost-port", line: 8, match: "127.0.0.1:47872" },
+    ]);
+  });
+
   // Windows antivirus can serialize the hundreds of file opens past the 5s default.
   test("passes the real tree", async () => {
     const files = execFileSync("git", ["ls-files"], { encoding: "utf8" })

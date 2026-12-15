@@ -1,9 +1,11 @@
+import { UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
 import { Effect, Schema } from "effect";
 import { SqlError } from "effect/sql/SqlError";
 
 // The renderer shows these messages verbatim, so their wording is part of the contract.
 class StorageError extends Schema.TaggedError<StorageError>()("StorageError", {
   message: Schema.String,
+  code: Schema.optional(Schema.Literal(UNSUPPORTED_IMAGE_ERROR)),
 }) {}
 
 export const invalidInput = (detail: string) =>
@@ -15,6 +17,13 @@ export const spaceNotFound = (id: string) =>
   new StorageError({ message: `space not found: ${id}` });
 
 export const storageFailure = (message: string) => new StorageError({ message });
+
+/** Inspection rejects the bytes themselves, so capture may choose a non-image fallback. */
+export const unsupportedImageInput = (cause: unknown) =>
+  new StorageError({ message: errorMessage(cause), code: UNSUPPORTED_IMAGE_ERROR });
+
+export const storageErrorCode = (cause: unknown) =>
+  cause instanceof StorageError ? cause.code : undefined;
 
 // Wraps a promise from node:fs, sharp, or a model so its rejection stays a typed failure.
 export const attempt = <A>(evaluate: (signal: AbortSignal) => PromiseLike<A>) =>

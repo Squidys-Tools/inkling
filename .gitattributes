@@ -13,6 +13,8 @@ packages/jobs/src/fixtures/*.pdf binary
 *.jsx text eol=lf
 *.mjs text eol=lf
 *.mts text eol=lf
+*.rs text eol=lf
+apps/companion/Cargo.lock text eol=lf
 *.toml text eol=lf
 *.ts text eol=lf
 *.tsx text eol=lf

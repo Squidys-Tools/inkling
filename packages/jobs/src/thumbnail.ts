@@ -1,3 +1,4 @@
+import { UnsupportedImageError } from "@inkling/contracts/jobs";
 import { COLOR_FAMILIES, colorFamily } from "@inkling/ingestion/colors";
 import { fingerprintPixels } from "@inkling/ingestion/image-fingerprint";
 import sharp, { type Metadata } from "sharp";
@@ -106,14 +107,18 @@ export async function inspectImage(bytes: Buffer) {
   try {
     metadata = await sharp(bytes, { limitInputPixels: false }).metadata();
   } catch (error) {
+    let invalid: unknown = null;
     try {
-      if (!validateLegacyImageHeader(bytes)) throw error;
+      if (!validateLegacyImageHeader(bytes)) invalid = error;
     } catch (legacyError) {
-      if (!(legacyError instanceof ImageTooLarge)) throw legacyError;
+      invalid = legacyError;
     }
+    if (invalid instanceof ImageTooLarge) return null;
+    if (invalid) throw new UnsupportedImageError(invalid);
     return null;
   }
-  if (!metadata.width || !metadata.height) throw new Error("unable to decode image");
+  if (!metadata.width || !metadata.height)
+    throw new UnsupportedImageError(new Error("unable to decode image"));
   return orientedSize(metadata);
 }
 

@@ -47,7 +47,7 @@ export function useAddPage({ onEscape }: { onEscape?: () => void } = {}) {
     }
     // Back or a sidebar click may already have taken the user elsewhere.
     if (!mounted.current) return true;
-    // A link the library already had opens that item in this page's place.
+    // A capture the library already had opens that item in this page's place.
     if (existing) void navigate({ to: "/item/$id", params: { id: existing }, replace: true });
     else leave();
     return true;

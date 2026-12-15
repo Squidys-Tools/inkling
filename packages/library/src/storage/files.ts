@@ -3,6 +3,7 @@ import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import { Effect } from "effect";
 import type { SaveFileInput } from "@inkling/contracts";
+import { UnsupportedImageError } from "@inkling/contracts/jobs";
 import {
   coarselyAlike,
   type ImageFingerprint,
@@ -13,7 +14,7 @@ import { createdCapture, existingCapture, restoredCapture } from "./capture-outc
 import { writtenItem } from "./rows.ts";
 import { isInside } from "../paths.ts";
 import { changes, nonEmpty } from "./shared.ts";
-import { attempt, invalidInput } from "./errors.ts";
+import { attempt, invalidInput, unsupportedImageInput } from "./errors.ts";
 import { BOOK_COVER_JOB, IMAGE_THUMBNAIL_JOB, VIDEO_POSTER_JOB } from "./jobs.ts";
 import { SCREENSHOT_SOURCE_LABEL, screenshotTitle } from "./screenshot-title.ts";
 
@@ -96,7 +97,11 @@ export function makeFiles(ctx: StorageContext) {
       {
         size:
           kind === "image" && inspectImage
-            ? attempt(() => inspectImage(bytes))
+            ? attempt(() => inspectImage(bytes)).pipe(
+                Effect.mapError((cause) =>
+                  cause instanceof UnsupportedImageError ? unsupportedImageInput(cause) : cause,
+                ),
+              )
             : Effect.succeed(null),
         fingerprint:
           kind === "image" && fingerprintImage

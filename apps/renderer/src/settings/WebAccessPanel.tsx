@@ -1,7 +1,4 @@
-import Copy01Icon from "@hugeicons/core-free-icons/Copy01Icon";
-import GlobalIcon from "@hugeicons/core-free-icons/GlobalIcon";
-import LinkSquare02Icon from "@hugeicons/core-free-icons/LinkSquare02Icon";
-import Logout01Icon from "@hugeicons/core-free-icons/Logout01Icon";
+import { CopyIcon, ExternalLinkIcon, GlobeIcon, LogOutIcon } from "@inkling/ui/icons";
 import type { WebAccess } from "@inkling/contracts";
 import type { RemoteAccess } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";
@@ -35,7 +32,7 @@ export function WebAccessPanel({ onClose }: { onClose: () => void }) {
         {desktop ? (
           <WebAccessControls />
         ) : (
-          <EmptyState icon={GlobalIcon} title="Web access is set up on your computer.">
+          <EmptyState icon={GlobeIcon} title="Web access is set up on your computer.">
             Open Settings in the inkling app on the computer that keeps this library.
           </EmptyState>
         )}
@@ -128,21 +125,21 @@ function WebAccessControls() {
             action={
               <div {...stylex.props(styles.actions)}>
                 <ActionButton
-                  icon={Copy01Icon}
+                  icon={CopyIcon}
                   data-control="copy-pairing-link"
                   onClick={() => void copy()}
                 >
                   Copy link
                 </ActionButton>
                 <ActionButton
-                  icon={LinkSquare02Icon}
+                  icon={ExternalLinkIcon}
                   data-control="open-pairing-link"
                   onClick={() => void desktop?.openExternal(url)}
                 >
                   Open
                 </ActionButton>
                 <ActionButton
-                  icon={Logout01Icon}
+                  icon={LogOutIcon}
                   look="danger"
                   data-control="sign-out-browsers"
                   onClick={() => setConfirmingReset(true)}

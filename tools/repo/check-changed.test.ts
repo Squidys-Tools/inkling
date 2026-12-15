@@ -59,4 +59,33 @@ describe("planChecks", () => {
     expect(step(steps, "oxlint")?.cmd).toContain(file);
     expect(step(steps, "oxfmt")?.cmd).toContain(file);
   });
+
+  test("companion crate, capture contract, receiver and packaging tool changes run the Rust checks", () => {
+    for (const file of [
+      "apps/companion/src/main.rs",
+      "apps/desktop/src/capture/payload.ts",
+      "packages/contracts/src/capture.ts",
+      "packages/contracts/fixtures/capture/utf16-truncation.json",
+      "packages/contracts/fixtures/inbox/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
+      "tools/repo/companion.ts",
+      "tools/repo/dist.ts",
+    ]) {
+      const steps = planChecks([file], [file]);
+      for (const name of ["cargo fmt", "cargo clippy", "cargo test"]) {
+        const command = step(steps, name)?.cmd;
+        expect(command?.[0]).toBe("cargo");
+        expect(command?.[1]).toMatch(/^\+stable-/);
+      }
+      expect(step(steps, "cargo clippy")?.cmd).toContain("--locked");
+      expect(step(steps, "cargo test")?.cmd).toContain("--locked");
+    }
+  });
+
+  test("unrelated changes do not run the Rust checks", () => {
+    const file = "tools/repo/check-changed.ts";
+    const steps = planChecks([file], [file]);
+    expect(step(steps, "cargo fmt")).toBeUndefined();
+    expect(step(steps, "cargo clippy")).toBeUndefined();
+    expect(step(steps, "cargo test")).toBeUndefined();
+  });
 });

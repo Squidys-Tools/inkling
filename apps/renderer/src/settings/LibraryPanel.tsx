@@ -1,6 +1,4 @@
-import Download04Icon from "@hugeicons/core-free-icons/Download04Icon";
-import Folder01Icon from "@hugeicons/core-free-icons/Folder01Icon";
-import Upload04Icon from "@hugeicons/core-free-icons/Upload04Icon";
+import { DownloadIcon, FolderIcon, UploadIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import type { ReactNode } from "react";
@@ -50,7 +48,7 @@ export function LibraryPanel({
             </div>
             {desktop && (
               <ActionButton
-                icon={Folder01Icon}
+                icon={FolderIcon}
                 data-control="show-library-folder"
                 onClick={showFolder}
               >
@@ -67,7 +65,7 @@ export function LibraryPanel({
             description="A dated folder with the database, every file, and a manifest. Keep it on another drive."
             action={
               <ActionButton
-                icon={Download04Icon}
+                icon={DownloadIcon}
                 disabled={!desktop || busy !== null}
                 data-control="export-copy"
                 onClick={exportCopy}
@@ -93,7 +91,7 @@ export function LibraryPanel({
             description="Adds its items, files and Spaces here. Nothing already in your library gets replaced."
             action={
               <ActionButton
-                icon={Upload04Icon}
+                icon={UploadIcon}
                 disabled={!desktop || busy !== null}
                 data-control="restore-copy"
                 onClick={restoreCopy}
