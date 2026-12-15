@@ -57,5 +57,7 @@ export function startWorkerProcess({
       child.postMessage({ type: "connect" }, [port]);
     },
     stop: () => child.stop(),
+    /** Force-kills the process when a bounded cleanup failure must not leave it invisible. */
+    kill: () => child.kill(),
   };
 }

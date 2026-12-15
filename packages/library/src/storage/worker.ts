@@ -41,15 +41,29 @@ export const makeWorker = Effect.fnUntraced(function* <R>({
 }: WorkerOptions<R>) {
   const jobs = yield* JobQueue;
   const kinds = Object.keys(processors);
+  if (onIdle) yield* jobs.expectIdleScan(workerId);
 
   const claim = Effect.gen(function* () {
     yield* ready;
     const claimed = yield* jobs.claimNext(workerId, kinds, itemKinds);
-    if (claimed || !onIdle) return claimed;
-    yield* onIdle().pipe(
-      Effect.catchCause((cause) => Effect.logWarning("job backfill failed", cause)),
-    );
-    return yield* jobs.claimNext(workerId, kinds, itemKinds);
+    if (claimed) return { job: claimed, idleScanRevision: undefined };
+    let scanSucceeded = false;
+    let scanRevision: number | undefined;
+    if (onIdle) {
+      scanRevision = yield* jobs.beginIdleScan();
+      yield* onIdle().pipe(
+        Effect.tap(() =>
+          Effect.sync(() => {
+            scanSucceeded = true;
+          }),
+        ),
+        Effect.catchCause((cause) => Effect.logWarning("job backfill failed", cause)),
+      );
+    }
+    return {
+      job: yield* jobs.claimNext(workerId, kinds, itemKinds),
+      idleScanRevision: scanSucceeded ? scanRevision : undefined,
+    };
   });
 
   const heartbeat = (job: Job) =>
@@ -94,7 +108,16 @@ export const makeWorker = Effect.fnUntraced(function* <R>({
     ).pipe(Effect.onInterrupt(() => jobs.release(job.id, workerId).pipe(Effect.ignore)));
 
   const drain = Effect.gen(function* () {
-    for (let job = yield* claim; job; job = yield* claim) yield* runJob(job);
+    for (;;) {
+      const { job, idleScanRevision } = yield* claim;
+      if (!job) {
+        if (onIdle && idleScanRevision !== undefined) {
+          yield* jobs.finishIdleScan(workerId, idleScanRevision);
+        }
+        return;
+      }
+      yield* runJob(job);
+    }
   });
 
   const run = Effect.gen(function* () {

@@ -48,9 +48,11 @@ function sendInput(contents: WebContents, action: InputAction) {
 export function outsideCaptures({
   libraryDirectory,
   library,
+  onUserVisibleIntent = () => {},
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
+  onUserVisibleIntent?: () => void;
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -80,6 +82,12 @@ export function outsideCaptures({
   let importInboxAgain = false;
   let inboxImport = Promise.resolve();
   let inboxRetry: NodeJS.Timeout | undefined;
+  const inboxIdleWaiters: (() => void)[] = [];
+  const inboxIdle = () => !importingInbox && inboxRetry === undefined;
+  const reportInboxIdle = () => {
+    if (!inboxIdle()) return;
+    for (const resolve of inboxIdleWaiters.splice(0)) resolve();
+  };
   const queueInboxImport = () => {
     if (inboxRetry) {
       clearTimeout(inboxRetry);
@@ -117,6 +125,7 @@ export function outsideCaptures({
         console.error("inkling: the capture inbox could not be imported", error);
       } finally {
         importingInbox = false;
+        reportInboxIdle();
       }
     })();
     return inboxImport;
@@ -153,6 +162,8 @@ export function outsideCaptures({
     },
   };
   let server: Awaited<ReturnType<typeof startCaptureServer>> | undefined;
+  let serverStarting: Promise<void> | undefined;
+  let stopping = false;
   let screenshots: ReturnType<typeof createScreenshotImporter> | undefined;
   const trustedScreenshot = (event: IpcMainInvokeEvent) => {
     if (!readyWindows.has(event.sender) || event.senderFrame !== event.sender.mainFrame)
@@ -163,6 +174,7 @@ export function outsideCaptures({
   };
   // The request arrives while the user is in the browser, so the app comes forward to ask.
   const approvePairing = async (signal: AbortSignal) => {
+    onUserVisibleIntent();
     app.focus({ steal: true });
     const options = {
       type: "question" as const,
@@ -186,6 +198,13 @@ export function outsideCaptures({
   };
 
   return {
+    /** Resolves when no inbox scan or retained-file retry is still active. */
+    whenInboxIdle: () =>
+      inboxIdle()
+        ? Promise.resolve()
+        : new Promise<void>((resolve) => {
+            inboxIdleWaiters.push(resolve);
+          }),
     /** Takes capture links and `--import-inbox` among launch or second-instance arguments. */
     receive(argv: readonly string[]) {
       for (const argument of argv) {
@@ -250,23 +269,34 @@ export function outsideCaptures({
         return directory ? importer.configure(current.enabled, directory) : current;
       });
       void queueInboxImport();
-      try {
-        server = await startCaptureServer({
-          libraryDirectory,
-          save: async (capture) => {
-            const saved = await saveCapture(capture, await library(), download);
-            if (saved.existing) openExisting(saved.id);
-            return saved;
-          },
-          driver,
-          approvePairing,
-        });
-      } catch (error) {
-        console.error("inkling: the browser extension receiver did not start", error);
-      }
+      serverStarting = (async () => {
+        try {
+          const started = await startCaptureServer({
+            libraryDirectory,
+            save: async (capture) => {
+              const saved = await saveCapture(capture, await library(), download);
+              if (saved.existing) openExisting(saved.id);
+              return saved;
+            },
+            driver,
+            approvePairing,
+          });
+          if (stopping) await started.close();
+          else server = started;
+        } catch (error) {
+          console.error("inkling: the browser extension receiver did not start", error);
+        }
+      })();
+      await serverStarting;
     },
     stop: async () => {
-      if (inboxRetry) clearTimeout(inboxRetry);
+      stopping = true;
+      if (inboxRetry) {
+        clearTimeout(inboxRetry);
+        inboxRetry = undefined;
+        reportInboxIdle();
+      }
+      await serverStarting;
       await screenshots?.close();
       await server?.close();
     },

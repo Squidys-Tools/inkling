@@ -183,6 +183,8 @@ export const LibraryRpcs = RpcGroup.make(
 
   call("jobsFor", { itemIds: Schema.Array(Text) }, Schema.Array(Job)),
   call("activeJobs", {}, Schema.Number),
+  // Resolves only when pending/processing rows of every kind are gone and startup backfill scans are current.
+  call("waitForIdleJobs", {}, Schema.Void),
   call("retryJob", { jobId: Text }, Schema.Boolean),
   call("runOcr", { itemId: Text }, Text),
 
@@ -203,11 +205,13 @@ export const LibraryRpcs = RpcGroup.make(
 
 /**
  * What a paired browser may call. It leaves out every call that names a path on the
- * host's disk and the web access controls, so a browser cannot export to, import from,
- * or re-pair the computer it reaches.
+ * host's disk, the web access controls, and desktop process lifecycle, so a browser
+ * cannot export to, import from, re-pair, or hold lifecycle calls open on the computer
+ * it reaches.
  */
 export const desktopOnlyRpcs = [
   "saveScreenshot",
+  "waitForIdleJobs",
   "exportLibrary",
   "importLibrary",
   "webAccess",

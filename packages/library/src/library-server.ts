@@ -249,6 +249,7 @@ export async function makeLibraryServer({
         itemSpaceExclusions: ({ itemId }) => answer(library.listSpaceExclusions(itemId)),
         jobsFor: ({ itemIds }) => answer(jobs.getForItems(itemIds)),
         activeJobs: () => answer(jobs.countActive()),
+        waitForIdleJobs: () => answer(jobs.waitForIdle()),
         retryJob: ({ jobId }) => answer(jobs.retry(jobId)),
         runOcr: ({ itemId }) => answer(jobs.enqueueOcr(itemId)),
         exportLibrary: ({ destination, timezoneOffsetMinutes }) =>
@@ -276,6 +277,7 @@ export async function makeLibraryServer({
     databasePath,
     appVersion,
     jobQueue: {
+      requiredIdleScans: 1,
       onUpdated: (itemId) =>
         PubSub.publishUnsafe(changes, { _tag: "JobsChanged", itemIds: [itemId] }),
     },

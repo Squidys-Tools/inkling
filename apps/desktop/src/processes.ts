@@ -56,5 +56,10 @@ export function startProcesses({
       await library.stop();
       await worker.stop();
     },
+    /** Force-kills both processes when a bounded cleanup failure must not leave them invisible. */
+    kill() {
+      library.kill();
+      worker.kill();
+    },
   };
 }

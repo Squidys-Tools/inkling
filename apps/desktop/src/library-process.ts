@@ -75,5 +75,7 @@ export function startLibraryProcess({
     },
     /** Asks the process to hand running jobs back and close the database, then waits for it. */
     stop: () => child.stop(),
+    /** Force-kills the process when a bounded cleanup failure must not leave it invisible. */
+    kill: () => child.kill(),
   };
 }
