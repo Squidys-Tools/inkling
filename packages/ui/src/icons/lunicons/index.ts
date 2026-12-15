@@ -53,3 +53,6 @@ export { BookOpenIcon } from "./BookOpenIcon";
 export { AlertCircleIcon } from "./AlertCircleIcon";
 export { ArrowUpRightIcon } from "./ArrowUpRightIcon";
 export { BrandXIcon } from "./BrandXIcon";
+export { ArrowRightIcon } from "./ArrowRightIcon";
+export { MinusIcon } from "./MinusIcon";
+export { SquareIcon } from "./SquareIcon";
