@@ -65,6 +65,11 @@ export function supervise<Transfer>({
     postMessage(message: unknown, transfer?: Transfer[]) {
       if (running) child.postMessage(message, transfer);
     },
+    /** Force-kills the current child and never restarts it, for a deliberate hard exit. */
+    kill() {
+      stopping ??= Promise.resolve();
+      if (running) child.kill();
+    },
     /** Asks the process to finish cleanly, then waits for it, killing it after ten seconds. */
     stop() {
       stopping ??= running

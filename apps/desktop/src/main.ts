@@ -16,6 +16,7 @@ import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
 import { startProcesses } from "./processes.ts";
 import { createQuitDrain } from "./quit-drain.ts";
+import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +54,16 @@ captures = outsideCaptures({
   library: libraryClient.client,
   onUserVisibleIntent: () => lifecycle.userWindowRequested(),
 });
+const quittingHandoffs = createQuittingHandoffRelay({
+  baseArgv: process.argv.slice(1),
+  relaunch: (args) =>
+    app.relaunch(process.env.APPIMAGE ? { args, execPath: process.env.APPIMAGE } : { args }),
+  onError: (error) => console.error("inkling: the quitting handoff could not be relaunched", error),
+});
+const backgroundQuitting = () => {
+  const state = lifecycle.state();
+  return state.mode === "background" && state.phase === "quitting";
+};
 
 let mainWindow: BrowserWindow | undefined;
 let library: ReturnType<typeof startProcesses> | undefined;
@@ -167,6 +178,10 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
+    if (backgroundQuitting()) {
+      quittingHandoffs.recordArgv(argv);
+      return;
+    }
     const invocation = classifyLaunchInvocation(argv);
     if (invocation.importInbox) lifecycle.inboxImportRequested();
     if (invocation.opensWindow) {
@@ -178,6 +193,10 @@ if (!app.requestSingleInstanceLock()) {
   // macOS sends links here, also at launch before `ready`, and keeps running with no window.
   app.on("open-url", (event, url) => {
     event.preventDefault();
+    if (backgroundQuitting()) {
+      quittingHandoffs.recordOpenUrl(url);
+      return;
+    }
     lifecycle.userWindowRequested();
     captures.receive([url]);
     if (app.isReady()) showMainWindow();
@@ -220,6 +239,10 @@ if (!app.requestSingleInstanceLock()) {
 
     // macOS keeps the app running with no window; the Dock icon brings one back.
     app.on("activate", () => {
+      if (backgroundQuitting()) {
+        quittingHandoffs.recordActivate();
+        return;
+      }
       lifecycle.userWindowRequested();
       showMainWindow();
     });
@@ -235,10 +258,13 @@ if (!app.requestSingleInstanceLock()) {
         await library?.stop();
         await native.installUpdatesOnQuit();
       },
-      () => app.quit(),
+      () => {
+        quittingHandoffs.schedule();
+        app.quit();
+      },
       (error) => {
-        native.cancelUpdatesQuit();
         if (lifecycle.state().mode === "foreground") {
+          native.cancelUpdatesQuit();
           dialog.showErrorBox(
             "inkling could not close",
             "Cleanup could not finish. Please try quitting again.",
@@ -247,6 +273,24 @@ if (!app.requestSingleInstanceLock()) {
           console.error("inkling could not close cleanly", error);
         }
       },
+      () =>
+        lifecycle.state().mode === "background"
+          ? {
+              retries: 1,
+              retryDelayMillis: 1_000,
+              attemptTimeoutMillis: 30_000,
+              exhausted: (exhaustion) => {
+                console.error(
+                  "inkling is exiting after background cleanup could not finish",
+                  exhaustion,
+                );
+                // Cleanup may never have reached the storage processes; a hard exit must
+                // not leave them invisible and still holding the library.
+                library?.kill();
+                app.exit(1);
+              },
+            }
+          : undefined,
     );
     app.on("before-quit", (event) => {
       native.beginUpdatesQuit();
