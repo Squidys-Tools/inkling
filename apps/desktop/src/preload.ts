@@ -84,6 +84,11 @@ const bridge: DesktopBridge = {
     receiver: () => invoke(channels.captureReceiver),
     regeneratePairingToken: () => invoke(channels.captureRegenerateToken),
     testReceiver: () => invoke(channels.captureTestReceiver),
+    companion: {
+      state: () => invoke(channels.companionState),
+      set: (change) => invoke(channels.companionSet, change),
+      onState: (listener) => subscribe(channels.companionChanged, listener),
+    },
   },
 };
 

@@ -48,6 +48,20 @@ export type UpdateState = {
 };
 
 export type CaptureReceiver = { running: boolean; port: number | null };
+
+/** Whether the companion opens inkling when a capture arrives, or leaves it in the inbox. */
+export type CaptureCompanionWake = "wake" | "defer";
+export type CaptureCompanionState = {
+  enabled: boolean;
+  wake: CaptureCompanionWake;
+  status: "unsupported" | "off" | "starting" | "running" | "stopping" | "error";
+  /** The concise user-facing reason a state is unavailable, degraded or failed. */
+  message: string | null;
+};
+export type CaptureCompanionChange = {
+  enabled?: boolean;
+  wake?: CaptureCompanionWake;
+};
 export type ScreenshotImportState = {
   enabled: boolean;
   directory: string;
@@ -161,6 +175,11 @@ export type DesktopBridge = {
     regeneratePairingToken: () => Promise<void>;
     /** Main asks the receiver's health URL itself: the page's CSP blocks loopback requests. */
     testReceiver: () => Promise<boolean>;
+    companion: {
+      state: () => Promise<CaptureCompanionState>;
+      set: (change: CaptureCompanionChange) => Promise<CaptureCompanionState>;
+      onState: (listener: (state: CaptureCompanionState) => void) => () => void;
+    };
   };
 };
 

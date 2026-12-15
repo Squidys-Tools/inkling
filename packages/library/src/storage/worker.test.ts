@@ -1,6 +1,8 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
+import { WorkerError } from "@inkling/contracts/jobs";
 import { Duration, Effect } from "effect";
 import { storageFailure } from "./errors.ts";
+import { PDF_THUMBNAIL_JOB } from "./jobs.ts";
 import { closeAll, removeTemporaryRoots, temporaryLibrary } from "./test-helpers.ts";
 import { JobPostponed } from "./worker.ts";
 
@@ -192,4 +194,146 @@ test("the worker admits idle work only when nothing processable is pending and d
   expect(order).toEqual(["queued:a", "idle:a", "idle:a"]);
   expect(idleCalls).toBe(3);
   expect((await library.jobs.getForItem("b"))[0]?.status).toBe("pending");
+});
+
+async function settled(promise: Promise<unknown>) {
+  let done = false;
+  void promise.then(
+    () => {
+      done = true;
+    },
+    () => {
+      done = true;
+    },
+  );
+  await new Promise<void>((resolve) => setTimeout(resolve, 0));
+  return done;
+}
+
+test("queue idle counts silent media jobs even when the UI-facing count does not", async () => {
+  const { library } = await temporaryLibrary();
+  library.db
+    .prepare(
+      "INSERT INTO items (id, kind, created_at, updated_at) VALUES ('silent-item', 'pdf', 1, 1)",
+    )
+    .run();
+  await library.jobs.enqueue("silent-item", PDF_THUMBNAIL_JOB);
+  const worker = await library.worker({
+    processors: { [PDF_THUMBNAIL_JOB]: () => Effect.void },
+  });
+
+  const idle = library.jobs.waitForIdle();
+  expect(await settled(idle)).toBe(false);
+  await worker.drain();
+  await idle;
+  expect(await library.jobs.countUnfinished()).toBe(0);
+});
+
+test("queue idle waits for startup idle work and follow-up jobs an earlier job enqueues", async () => {
+  const { library } = await temporaryLibrary({ jobQueue: { requiredIdleScans: 1 } });
+  library.db
+    .prepare(
+      "INSERT INTO items (id, kind, created_at, updated_at) VALUES ('backfilled-item', 'note', 1, 1)",
+    )
+    .run();
+  const idle = library.jobs.waitForIdle();
+  expect(await settled(idle)).toBe(false);
+  let scans = 0;
+  const worker = await library.worker({
+    processors: {
+      backfilled: (job) => Effect.promise(() => library.jobs.enqueue(job.itemId, "follow-up")),
+      "follow-up": () => Effect.void,
+    },
+    onIdle: () => {
+      scans += 1;
+      return scans === 1
+        ? Effect.promise(() => library.jobs.enqueue("backfilled-item", "backfilled"))
+        : Effect.void;
+    },
+  });
+
+  expect(await settled(idle)).toBe(false);
+  await worker.drain();
+  await idle;
+
+  expect(scans).toBe(2);
+  expect(library.db.prepare("SELECT kind, status FROM jobs ORDER BY rowid").all()).toEqual([
+    { kind: "backfilled", status: "completed" },
+    { kind: "follow-up", status: "completed" },
+  ]);
+});
+
+test("queue idle waits across a retry delay but not for a terminal failure", async () => {
+  let now = 1_000;
+  const { library } = await temporaryLibrary({
+    jobQueue: { now: () => now, retryDelaysMillis: [1_000] },
+  });
+  library.db
+    .prepare(
+      "INSERT INTO items (id, kind, created_at, updated_at) VALUES ('retrying-item', 'note', 1, 1), ('terminal-item', 'note', 2, 2)",
+    )
+    .run();
+  await library.jobs.enqueue("retrying-item", "flaky");
+  await library.jobs.enqueue("terminal-item", "broken");
+  let flakyAttempts = 0;
+  const worker = await library.worker({
+    processors: {
+      flaky: () =>
+        Effect.suspend(() => {
+          flakyAttempts += 1;
+          return flakyAttempts === 1 ? Effect.fail(new Error("temporary")) : Effect.void;
+        }),
+      broken: () => Effect.fail(new WorkerError({ message: "broken", permanent: true })),
+    },
+  });
+
+  await worker.drain();
+  expect(library.db.prepare("SELECT kind, status FROM jobs ORDER BY rowid").all()).toEqual([
+    { kind: "flaky", status: "pending" },
+    { kind: "broken", status: "failed" },
+  ]);
+  const idle = library.jobs.waitForIdle();
+  expect(await settled(idle)).toBe(false);
+
+  now += 1_000;
+  await worker.drain();
+  await idle;
+  expect(flakyAttempts).toBe(2);
+  expect(await library.jobs.countUnfinished()).toBe(0);
+});
+
+test("a queue mutation during a backfill scan makes that scan stale", async () => {
+  const { library } = await temporaryLibrary({ jobQueue: { requiredIdleScans: 1 } });
+  library.db
+    .prepare(
+      "INSERT INTO items (id, kind, created_at, updated_at) VALUES ('scan-item', 'note', 1, 1)",
+    )
+    .run();
+  const scanStarted = Promise.withResolvers<void>();
+  const finishScan = Promise.withResolvers<void>();
+  let scans = 0;
+  const worker = await library.worker({
+    processors: { mutation: () => Effect.void },
+    onIdle: () => {
+      scans += 1;
+      if (scans !== 1) return Effect.void;
+      scanStarted.resolve();
+      return Effect.promise(() => finishScan.promise);
+    },
+  });
+
+  const idle = library.jobs.waitForIdle();
+  const firstDrain = worker.drain();
+  await scanStarted.promise;
+  const jobId = await library.jobs.enqueue("scan-item", "mutation");
+  const claimed = await library.jobs.claimNext("outside-worker", ["mutation"]);
+  expect(claimed?.id).toBe(jobId);
+  expect(await library.jobs.complete(jobId, "outside-worker")).toBe(true);
+  finishScan.resolve();
+  await firstDrain;
+
+  expect(await settled(idle)).toBe(false);
+  await worker.drain();
+  await idle;
+  expect(scans).toBe(2);
 });

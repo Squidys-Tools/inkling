@@ -123,4 +123,32 @@ describe("delivery", () => {
       stored = {};
     }
   });
+
+  test("delivery posts to the companion first, then falls back to the app receiver", async () => {
+    const { captureCompanionPort, captureReceiverPorts } =
+      await import("@inkling/contracts/capture");
+    const { buildUrlCapturePayload } = await import("./capture");
+    const { deliver } = await import("./deliver");
+    stored = { "inkling.token": "a".repeat(64) };
+    const requested: string[] = [];
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: string) => {
+      requested.push(url);
+      const port = Number(new URL(url).port);
+      if (url.endsWith("/v1/health")) return new Response(null, { status: 200 });
+      return new Response(null, { status: port === captureCompanionPort ? 503 : 201 });
+    }) as typeof fetch;
+    try {
+      expect(await deliver(buildUrlCapturePayload("https://example.com/a", "A"))).toBe("saved");
+      const capturePosts = requested.filter((url) => url.endsWith("/v1/captures"));
+      expect(capturePosts.map((url) => Number(new URL(url).port))).toEqual([
+        captureCompanionPort,
+        captureReceiverPorts[0],
+      ]);
+      expect(Number(new URL(requested[0]).port)).toBe(captureCompanionPort);
+    } finally {
+      globalThis.fetch = originalFetch;
+      stored = {};
+    }
+  });
 });

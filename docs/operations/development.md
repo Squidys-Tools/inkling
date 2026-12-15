@@ -10,7 +10,10 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 ## Layout
 
 - `apps/desktop`: Electron main process and preload. Windows, menus, dialogs,
-  the `app://` protocol, capture intake, updates, and the two processes below.
+  the `app://` protocol, capture intake, updates, companion lifecycle, and the
+  two processes below.
+- `apps/companion`: the optional Rust capture companion. It owns only the tray,
+  its fixed loopback receiver and atomic inbox writes, never the SQLite library.
 - `apps/renderer`: the React app. Routes, pages and stores.
 - `apps/site`: the marketing site, a TanStack Start app prerendered to static
   HTML. It imports the renderer's cards, mascot, welcome-screen demos and demo

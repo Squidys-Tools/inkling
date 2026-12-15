@@ -85,6 +85,8 @@ export const namedControls = [
   "export-copy",
   "restore-copy",
   "test-extension",
+  "companion-background",
+  "companion-wake",
   "disconnect-browsers",
   "cancel-disconnect",
   "confirm-disconnect",
