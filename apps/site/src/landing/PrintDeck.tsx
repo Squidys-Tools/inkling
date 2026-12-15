@@ -5,6 +5,7 @@ import { Arrow } from "./Arrow.tsx";
 import { draggableCardStack } from "./draggableCardStack.ts";
 import { PRINTS, type Print } from "./keepsakes.ts";
 import { media, site } from "./site.stylex.ts";
+import { cover, picture } from "../media.ts";
 
 type Action = (item: Print) => void;
 export function PrintDeck({ remember, find }: { remember: Action; find: Action }) {
@@ -62,9 +63,11 @@ export function PrintDeck({ remember, find }: { remember: Action; find: Action }
               {...stylex.props(s.card, i !== 0 && s.hidden)}
             >
               <img
-                src={`/media/things/${item.file}.webp`}
+                {...picture(`things/${item.file}`, cover(`things/${item.file}`, 250, 175))}
                 alt={item.title}
                 draggable={false}
+                // Only the top card shows until the deck is dealt.
+                fetchPriority={i === 0 ? undefined : "low"}
                 {...stylex.props(s.photo)}
               />
             </figure>

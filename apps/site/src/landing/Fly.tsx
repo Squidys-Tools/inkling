@@ -5,6 +5,7 @@ import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
 import { flyScroll } from "./flyScroll.ts";
 import { useMediaQuery } from "./environment.ts";
+import { original } from "../media.ts";
 
 const items = [
   { image: "great-wave" },
@@ -28,8 +29,9 @@ function Card({ item }: { item: (typeof items)[number] }) {
   if (item.image)
     return (
       <img
-        src={`/media/things/${item.image}.webp`}
+        src={original(`things/${item.image}`)}
         alt=""
+        loading="lazy"
         {...stylex.props(base.picture, s.image)}
       />
     );

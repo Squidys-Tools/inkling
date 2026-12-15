@@ -7,6 +7,7 @@ import { stylexPlugin } from "../renderer/stylexPlugin.ts";
 import { demoIndex } from "./demoIndex.ts";
 import { latestRelease } from "./latestRelease.ts";
 import { recentHistory } from "./recentHistory.ts";
+import { siteMedia } from "./siteMedia.ts";
 import { tunnel } from "./tunnel.ts";
 
 const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
@@ -24,6 +25,7 @@ export default defineConfig(({ command }) => ({
       include: /\/(?:seed-demo|preview\/site)\/[^?]+\.jpg(\?.*)?$/u,
       defaultDirectives: () => new URLSearchParams({ w: "480", format: "webp", quality: "70" }),
     }),
+    siteMedia(),
     demoIndex(),
     latestRelease(),
     recentHistory(),

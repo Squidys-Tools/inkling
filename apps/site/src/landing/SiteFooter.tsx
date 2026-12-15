@@ -6,6 +6,16 @@ import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
 import { footerMotion } from "./footerMotion.ts";
 import { usePlatform } from "../parts/platform.ts";
+import { aspect, picture } from "../media.ts";
+// The marquee pictures are one cap of the marquee's type tall (11vw, 15vw from 991px and 20vw from
+// 767px) in a 16:10 box, so about 1.18 times the type size wide, and wider again when the
+// painting is wider than the box.
+function marqueeSizes(name: string) {
+  const over = Math.max(1, aspect(name) / 1.6);
+  const width = (vw: number) => `${Math.ceil(vw * 1.18 * over)}vw`;
+  return `(max-width: 767px) ${width(20)}, (max-width: 991px) ${width(15)}, ${width(11)}`;
+}
+
 const repo = "https://github.com/Squidys-Tools/inkling";
 const main = [
   ["Product", "/#library"],
@@ -137,10 +147,13 @@ export function SiteFooter() {
                     <span data-marquee-word="" {...stylex.props(s.word)}>
                       {word === "picture" ? (
                         <img
-                          src={`/media/art/${name}.webp`}
+                          {...picture(`art/${name}`, marqueeSizes(`art/${name}`))}
                           alt=""
                           width="800"
                           height="500"
+                          // These sit below the fold on every page, so the page's own pictures
+                          // go first. Not lazy: the marquee slides them in from the side.
+                          fetchPriority="low"
                           draggable={false}
                           {...stylex.props(s.image)}
                         />

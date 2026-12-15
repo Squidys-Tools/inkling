@@ -8,6 +8,7 @@ import { media, site } from "../landing/site.stylex.ts";
 import { useMediaQuery } from "../landing/environment.ts";
 import { Flyout, Highlight } from "./Flyout.tsx";
 import { repository } from "./links.ts";
+import { original, picture } from "../media.ts";
 
 const groups = ["Product", "Explore", "Resources"] as const;
 type Group = (typeof groups)[number];
@@ -96,9 +97,7 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
             }}
             {...stylex.props(base.link, base.focus, s.entry)}
           >
-            {explore && (
-              <img src={`/media/${entry.image}.webp`} alt="" {...stylex.props(s.photo)} />
-            )}
+            {explore && <img src={original(entry.image!)} alt="" {...stylex.props(s.photo)} />}
             <span {...stylex.props(s.name)}>{entry.name}</span>
             {entry.detail && <span {...stylex.props(s.detail)}>{entry.detail}</span>}
           </a>
@@ -110,7 +109,8 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
             <img
               alt=""
               key={entry.href}
-              src={`/media/${entry.image}.webp`}
+              // The preview panel is the 660px flyout less its 220px column of links.
+              {...picture(entry.image!, "420px")}
               {...stylex.props(s.picture, i === preview && s.show)}
             />
           ))}

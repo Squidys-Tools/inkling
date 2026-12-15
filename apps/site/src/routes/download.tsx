@@ -13,6 +13,7 @@ import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { dissolve, pageStyles } from "../pages/PageTop.tsx";
 import { useTextReveal } from "../pages/motion.ts";
 import { usePlatform } from "../parts/platform.ts";
+import { original } from "../media.ts";
 export const Route = createFileRoute("/download")({
   head: () =>
     seo({
@@ -95,8 +96,10 @@ function Download() {
             <img
               key={build.key}
               {...stylex.props(s.fill, s.image, build.key === (selected?.key ?? "deb") && s.active)}
-              src={`/media/art/${build.art}.webp`}
+              src={original(`art/${build.art}`)}
               alt=""
+              // The page opens on the Linux art; the rest wait until it has arrived.
+              fetchPriority={build.key === "deb" ? "high" : "low"}
             />
           ))}
         </div>

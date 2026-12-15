@@ -6,6 +6,7 @@ import { Mark } from "./Mark.tsx";
 import { media, site } from "./site.stylex.ts";
 import { type } from "./type.ts";
 import type { PlateData } from "./Showcase.tsx";
+import { original } from "../media.ts";
 
 export function Inspection({
   plates,
@@ -68,7 +69,7 @@ export function Inspection({
           <img
             key={p.id}
             alt=""
-            src={`/media/art/${p.art}.webp`}
+            src={original(`art/${p.art}`)}
             {...stylex.props(s.photo, s.art, p === current && s.visible)}
           />
         ))}
@@ -124,7 +125,7 @@ export function Inspection({
               height={p.h}
               draggable={false}
               aria-hidden={!active}
-              src={`/media/app/${p.shot}.webp`}
+              src={original(`app/${p.shot}`)}
               {...stylex.props(
                 s.photo,
                 s.slide,

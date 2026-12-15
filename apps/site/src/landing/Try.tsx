@@ -7,6 +7,7 @@ import { media, site } from "./site.stylex.ts";
 import { column, type } from "./type.ts";
 import { Window } from "./Window.tsx";
 import { demo } from "../layout/links.ts";
+import { original } from "../media.ts";
 
 const IDLE_MS = 5000;
 
@@ -91,7 +92,7 @@ export function Try() {
         </p>
       </div>
       <div ref={stage} {...stylex.props(column.wrap, styles.stage)}>
-        <img src="/media/art/flowers.webp" alt="" loading="lazy" {...stylex.props(styles.art)} />
+        <img src={original("art/flowers")} alt="" loading="lazy" {...stylex.props(styles.art)} />
         <Window title="inkling · sample library">
           <div {...stylex.props(styles.live)}>
             {near && (

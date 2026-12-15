@@ -6,18 +6,22 @@ import { reveal, useReveal, useScrollProgress } from "./scrollMotion.ts";
 import { media, site } from "./site.stylex.ts";
 import { column, type } from "./type.ts";
 import { shot, Window } from "./Window.tsx";
+import { original, picture, pictureAt } from "../media.ts";
+
+// The rows draw each thumbnail 44px square.
+const thumb = (name: string) => pictureAt(`things/${name}`, 120);
 
 type Kind = "image" | "pdf" | "screenshot";
 
 const ARRIVALS: { title: string; kind: Kind; thumb: string }[] = [
-  { title: "Arashiyama in full bloom", kind: "image", thumb: "/media/things/arashiyama.webp" },
+  { title: "Arashiyama in full bloom", kind: "image", thumb: thumb("arashiyama") },
   { title: "Kansai rail pass: how to use", kind: "pdf", thumb: "" },
-  { title: "Kiyomizu-dera, around 1890", kind: "image", thumb: "/media/things/kiyomizu.webp" },
+  { title: "Kiyomizu-dera, around 1890", kind: "image", thumb: thumb("kiyomizu") },
   { title: "Booking confirmed, 3 nights", kind: "screenshot", thumb: "" },
   {
     title: "Sudden shower over the bridge",
     kind: "image",
-    thumb: "/media/things/sudden-shower.webp",
+    thumb: thumb("sudden-shower"),
   },
 ];
 
@@ -100,6 +104,7 @@ export function Spaces({ intoDark = false }: { intoDark?: boolean }) {
               {item.thumb ? (
                 <img
                   src={item.thumb}
+                  loading="lazy"
                   width={44}
                   height={44}
                   alt=""
@@ -122,11 +127,11 @@ export function Spaces({ intoDark = false }: { intoDark?: boolean }) {
         </ol>
       </div>
       <div ref={stage} {...stylex.props(styles.stage)}>
-        <img src="/media/art/kyoto.webp" alt="" loading="lazy" {...stylex.props(styles.art)} />
+        <img src={original("art/kyoto")} alt="" loading="lazy" {...stylex.props(styles.art)} />
         <div {...stylex.props(styles.shot)}>
           <Window>
             <img
-              src="/media/app/kyotospace.webp"
+              {...picture("app/kyotospace", "(max-width: 900px) calc(100vw + 110px), 830px")}
               width={2176}
               height={1360}
               alt="A Smart Space called Kyoto, gathering everything about the trip"

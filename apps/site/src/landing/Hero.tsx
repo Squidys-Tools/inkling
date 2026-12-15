@@ -11,6 +11,15 @@ import { PRINTS, type Print } from "./keepsakes.ts";
 import { PrintDeck } from "./PrintDeck.tsx";
 import { HeadPrints } from "./HeadPrints.tsx";
 import { HeroActions } from "./HeroActions.tsx";
+import { cover, picture, pictureSource } from "../media.ts";
+
+// The meadow covers a box as wide as the page and max(100vh, 900px) tall, scaled by 1.06. On a
+// screen no wider than 8:9 it is always fitted by height, so the portrait crop draws the same.
+export const portrait = "(max-aspect-ratio: 8/9)";
+export const meadowSizes = {
+  portrait: "max(95vh, 848px)",
+  landscape: "max(106vw, 189vh, 1696px)",
+};
 
 export function Hero({
   print,
@@ -79,7 +88,18 @@ export function Hero({
   return (
     <section aria-labelledby="hero-heading" ref={root} {...stylex.props(s.hero)}>
       <div {...stylex.props(s.scene)}>
-        <img alt="" fetchPriority="high" src="/media/art/meadow.webp" {...stylex.props(s.meadow)} />
+        <picture>
+          <source
+            media={portrait}
+            {...pictureSource("art/meadow-portrait", meadowSizes.portrait)}
+          />
+          <img
+            alt=""
+            fetchPriority="high"
+            {...picture("art/meadow", meadowSizes.landscape)}
+            {...stylex.props(s.meadow)}
+          />
+        </picture>
         <div {...stylex.props(s.fade)} />
       </div>
       <div {...stylex.props(s.copy)}>
@@ -165,9 +185,11 @@ export function Hero({
               )}
             >
               <img
-                src={`/media/things/${item.file}.webp`}
+                {...picture(`things/${item.file}`, cover(`things/${item.file}`, 120, 107))}
                 alt=""
                 draggable={false}
+                // The fan stays folded away until it is opened, so these wait for the meadow.
+                fetchPriority="low"
                 {...stylex.props(s.printImage)}
               />
             </button>
@@ -176,7 +198,7 @@ export function Hero({
         <div {...stylex.props(s.app)}>
           <Window>
             <img
-              src="/media/app/library.webp"
+              {...picture("app/library", "min(100vw - 40px, 1200px)")}
               width="2176"
               height="1360"
               alt="The inkling library: saved posts, notes, a book, photos and a quote in one grid"
@@ -192,7 +214,13 @@ export function Hero({
           <figcaption {...stylex.props(s.caption)}>quote · Seneca</figcaption>
         </figure>
         <figure {...stylex.props(s.float, s.moon)}>
-          <img src="/media/things/earthrise.webp" alt="" {...stylex.props(s.photo)} />
+          <img
+            {...picture("things/earthrise", "176px")}
+            alt=""
+            // Hidden on narrow screens, where lazy keeps it from loading at all.
+            loading="lazy"
+            {...stylex.props(s.photo)}
+          />
           <figcaption {...stylex.props(s.caption)}>found by “moon from orbit”</figcaption>
         </figure>
       </div>

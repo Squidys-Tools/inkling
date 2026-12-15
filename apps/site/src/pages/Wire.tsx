@@ -5,6 +5,7 @@ import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
 import { LiveBlot } from "./LiveBlot.tsx";
 import { media, site } from "../landing/site.stylex.ts";
 import { column, type } from "../landing/type.ts";
+import { cover, picture } from "../media.ts";
 
 const acts = [
   {
@@ -100,7 +101,7 @@ export function Wire() {
               {photos.map((name, i) => (
                 <img
                   key={name}
-                  src={`/media/things/${name}.webp`}
+                  {...picture(`things/${name}`, cover(`things/${name}`, 120, 90))}
                   loading="lazy"
                   alt=""
                   {...stylex.props(s.photo, s.delay(i * 0.04))}
