@@ -150,11 +150,21 @@ function readNoteRow(text: string) {
 }
 
 try {
+  const captureRowAppeared = (text: string) => {
+    try {
+      decodeCaptureMetadata(readNoteRow(text).metadata);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   await pageTarget(debugPort);
   await waitFor("the launch-time inbox scan", async () => {
     const names = await captureNames();
     return !names.includes(startupName);
   });
+  await waitFor("the launch-time inbox capture row", async () => captureRowAppeared(startupNote));
   decodeCaptureMetadata(readNoteRow(startupNote).metadata);
 
   companion = Bun.spawn(
@@ -208,6 +218,7 @@ try {
     const names = await captureNames();
     return !names.includes(captureName);
   });
+  await waitFor("inkling saving the inbox capture", async () => captureRowAppeared(note));
 
   const row = readNoteRow(note);
   assert.equal(row.body, note);

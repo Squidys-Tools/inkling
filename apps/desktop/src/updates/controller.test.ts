@@ -997,6 +997,103 @@ test("single-flight excludes channel changes and duplicate clicks; cancellation 
   }
 });
 
+test("a failed refresh keeps a verified download installable", async () => {
+  const f = await fixture();
+  try {
+    const normalCheck = f.updater.checkForUpdates;
+    let failChecks = false;
+    f.updater.checkForUpdates = async () => {
+      if (failChecks) throw new Error("offline");
+      return normalCheck();
+    };
+    await f.controller.checkForUpdates();
+    expect((await f.controller.downloadUpdate("0.1.1")).status).toBe("downloaded");
+
+    failChecks = true;
+    expect((await f.controller.downloadUpdate("0.1.1")).downloadedVersion).toBe("0.1.1");
+    expect((await f.controller.installUpdate("0.1.1")).status).toBe("installing");
+    expect(f.counts().installs).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("canceling a refresh before replacement keeps its verified download installable", async () => {
+  const f = await fixture();
+  try {
+    const normalCheck = f.updater.checkForUpdates;
+    let checks = 0;
+    let enteredRefresh!: () => void;
+    let releaseRefresh!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredRefresh = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseRefresh = resolve;
+    });
+    f.updater.checkForUpdates = async () => {
+      checks++;
+      if (checks === 3) {
+        enteredRefresh();
+        await gate;
+      }
+      return normalCheck();
+    };
+    await f.controller.checkForUpdates();
+    expect((await f.controller.downloadUpdate("0.1.1")).status).toBe("downloaded");
+
+    const refreshing = f.controller.downloadUpdate("0.1.1");
+    await entered;
+    await f.controller.cancelDownload();
+    releaseRefresh();
+    expect(await refreshing).toMatchObject({ status: "cancelled", downloadedVersion: "0.1.1" });
+    expect((await f.controller.installUpdate("0.1.1")).status).toBe("installing");
+    expect(f.counts().installs).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("canceling a refresh after replacement starts does not resurrect the old download", async () => {
+  const f = await fixture();
+  try {
+    const normalDownload = f.updater.downloadUpdate;
+    let downloads = 0;
+    let enteredReplacement!: () => void;
+    let releaseReplacement!: () => void;
+    const entered = new Promise<void>((resolve) => {
+      enteredReplacement = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      releaseReplacement = resolve;
+    });
+    f.updater.downloadUpdate = async () => {
+      downloads++;
+      if (downloads === 2) {
+        enteredReplacement();
+        await gate;
+      }
+      return normalDownload();
+    };
+    await f.controller.checkForUpdates();
+    expect((await f.controller.downloadUpdate("0.1.1")).status).toBe("downloaded");
+
+    const refreshing = f.controller.downloadUpdate("0.1.1");
+    await entered;
+    await f.controller.cancelDownload();
+    releaseReplacement();
+    expect(await refreshing).toMatchObject({ status: "cancelled", downloadedVersion: null });
+    await expect(f.controller.installUpdate("0.1.1")).rejects.toThrow("Download");
+    expect(await f.controller.checkForUpdates()).toEqual({ version: "0.1.1" });
+    expect(await f.controller.getState()).toMatchObject({
+      status: "available",
+      downloadedVersion: null,
+    });
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test.each([
   ["null", "null", {}],
   ["an array", '["nightly"]', {}],

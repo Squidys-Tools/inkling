@@ -52,6 +52,47 @@ describe("planChecks", () => {
     expect(command).toContain("--pass-with-no-tests");
   });
 
+  test("tear model changes run tear against the changed models", () => {
+    const file = "packages/library/src/storage/jobs.tear.ts";
+    const steps = planChecks([file], [file]);
+    expect(step(steps, "tear")?.cmd).toEqual(["bun", "x", "tear", "test", file, "--runs", "50"]);
+  });
+
+  test("production changes run the tear models covering their directory", () => {
+    const storage = planChecks(
+      ["packages/library/src/storage/jobs.ts"],
+      ["packages/library/src/storage/jobs.ts"],
+    );
+    expect(step(storage, "tear")?.cmd).toEqual([
+      "bun",
+      "x",
+      "tear",
+      "test",
+      "packages/library/src/storage/items-spaces.tear.ts",
+      "packages/library/src/storage/jobs.tear.ts",
+      "--runs",
+      "50",
+    ]);
+    const capture = planChecks(
+      ["apps/desktop/src/capture/inbox.ts"],
+      ["apps/desktop/src/capture/inbox.ts"],
+    );
+    expect(step(capture, "tear")?.cmd).toEqual([
+      "bun",
+      "x",
+      "tear",
+      "test",
+      "apps/desktop/src/capture/inbox.tear.ts",
+      "--runs",
+      "50",
+    ]);
+  });
+
+  test("production changes outside covered directories run no tear models", () => {
+    const file = "apps/renderer/src/main.tsx";
+    expect(step(planChecks([file], [file]), "tear")).toBeUndefined();
+  });
+
   test("ordinary code changes keep the targeted lint steps", () => {
     const file = "tools/repo/check-changed.ts";
     const steps = planChecks([file], [file]);

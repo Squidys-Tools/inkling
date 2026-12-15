@@ -7,6 +7,8 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   utimesSync,
@@ -26,6 +28,8 @@ const fixtures = fileURLToPath(
   new URL("../../../../packages/contracts/fixtures/inbox", import.meta.url),
 );
 const fixtureName = (char: string) => `${char.repeat(64)}.json`;
+const captureNames = (directory: string) =>
+  readdirSync(directory).filter((name) => /^[0-9a-f]{64}\.json$/u.test(name));
 const validNames = ["a", "b", "c", "d"].map(fixtureName);
 
 const roots: string[] = [];
@@ -292,7 +296,9 @@ test("a plain file named rejected does not stop valid captures; invalid captures
   expect(saves).toHaveLength(1);
   expect(failures).toEqual([]);
   expect(existsSync(join(inbox, fixtureName("d")))).toBe(false);
-  expect(existsSync(join(inbox, fixtureName("e")))).toBe(true);
+  expect(captureNames(inbox).map((name) => readFileSync(join(inbox, name), "utf8"))).toEqual([
+    readFileSync(join(fixtures, fixtureName("e")), "utf8"),
+  ]);
 });
 
 test("a transient library failure keeps the file for the next import; other save failures retry then reject", async () => {
@@ -308,7 +314,7 @@ test("a transient library failure keeps the file for the next import; other save
   });
   expect(retained).toMatchObject({ retained: 1, imported: 0 });
   expect(attempts).toBe(1);
-  expect(existsSync(join(transientScratch.inbox, fixtureName("d")))).toBe(true);
+  expect(captureNames(transientScratch.inbox)).toHaveLength(1);
   expect(transient.failures).toEqual([]);
 
   await transient.run(async () => {
@@ -316,7 +322,7 @@ test("a transient library failure keeps the file for the next import; other save
     return { id: "note-id", existing: false };
   });
   expect(attempts).toBe(2);
-  expect(existsSync(join(transientScratch.inbox, fixtureName("d")))).toBe(false);
+  expect(captureNames(transientScratch.inbox)).toEqual([]);
 
   const rejectingScratch = scratch();
   copyFixture(rejectingScratch.inbox, fixtureName("a"));
@@ -363,14 +369,14 @@ test("an image save failure is retained and retried instead of downgraded to a p
   expect(first).toMatchObject({ imported: 0, retained: 1, rejected: 0 });
   expect(saveFileAttempts).toBe(1);
   expect(captureUrlCalls).toBe(0);
-  expect(existsSync(join(inbox, fixtureName("c")))).toBe(true);
+  expect(captureNames(inbox)).toHaveLength(1);
 
   const second = await run(saveImageCapture);
 
   expect(second).toMatchObject({ imported: 1, retained: 0, rejected: 0 });
   expect(saveFileAttempts).toBe(2);
   expect(captureUrlCalls).toBe(0);
-  expect(existsSync(join(inbox, fixtureName("c")))).toBe(false);
+  expect(captureNames(inbox)).toEqual([]);
 });
 
 test("when a crash already saved a file, its re-import surfaces the existing item and removes the file", async () => {
@@ -384,6 +390,33 @@ test("when a crash already saved a file, its re-import surfaces the existing ite
   expect(existing).toEqual(["already-saved"]);
   expect(failures).toEqual([]);
   expect(existsSync(join(inbox, fixtureName("b")))).toBe(false);
+});
+
+test("a capture atomically replaced during save survives the import of the file it replaced", async () => {
+  const { libraryDirectory, inbox } = scratch();
+  const name = fixtureName("6");
+  const envelope = (text: string) =>
+    JSON.stringify({
+      version: 1,
+      receivedAt: "2026-01-02T03:04:05.000Z",
+      source: "companion quick save",
+      payload: { version: 1, kind: "note", text },
+    });
+  writeFileSync(join(inbox, name), envelope("original capture"));
+  const { saves, run } = harness(libraryDirectory);
+
+  const summary = await run(async () => {
+    const temporary = join(inbox, "replacement.tmp");
+    writeFileSync(temporary, envelope("replacement capture"));
+    renameSync(temporary, join(inbox, name));
+    return { id: "original-id", existing: false };
+  });
+
+  expect(summary).toMatchObject({ imported: 1, retained: 0 });
+  expect(saves).toEqual([{ kind: "note", text: "original capture" }]);
+  expect(JSON.parse(readFileSync(join(inbox, name), "utf8")).payload.text).toBe(
+    "replacement capture",
+  );
 });
 
 test("an unknown intent version is rejected without reaching the library", async () => {

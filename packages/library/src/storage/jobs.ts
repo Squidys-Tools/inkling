@@ -107,14 +107,14 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     itemIds.length === 0
       ? Effect.succeed([] as Job[])
       : sql<JobRow>`SELECT * FROM (
-          SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id, kind ORDER BY created_at DESC) AS rank
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id, kind ORDER BY created_at DESC, rowid DESC) AS rank
           FROM jobs WHERE item_id IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))
           AND kind NOT IN (${sql.literal(silentKindsSql)})
         ) WHERE rank = 1 ORDER BY created_at DESC`.pipe(Effect.map((rows) => rows.map(jobFromRow)));
 
   const getForItem = (itemId: string) =>
     sql<JobRow>`SELECT * FROM jobs WHERE item_id = ${itemId}
-      AND kind NOT IN (${sql.literal(silentKindsSql)}) ORDER BY created_at DESC`.pipe(
+      AND kind NOT IN (${sql.literal(silentKindsSql)}) ORDER BY created_at DESC, rowid DESC`.pipe(
       Effect.map((rows) => rows.map(jobFromRow)),
     );
 
@@ -266,14 +266,25 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
   });
 
   const retry = Effect.fnUntraced(function* (jobId: string) {
-    const [job] = yield* sql<JobOwner>`SELECT item_id, kind FROM jobs
-      WHERE id = ${jobId} AND status = 'failed'`;
-    if (!job) return false;
-    const updated = yield* sql`UPDATE jobs SET status = 'pending', error_message = NULL,
-      started_at = NULL, completed_at = NULL, worker_id = NULL, lease_until = NULL,
-      retry_count = 0, progress_current = 0, progress_message = NULL
-      WHERE id = ${jobId} AND status = 'failed'`.raw;
-    if (!changes(updated)) return false;
+    const retried = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const [job] = yield* sql<JobOwner & { created_at: number; job_rowid: number }>`SELECT
+          item_id, kind, created_at, rowid AS job_rowid FROM jobs
+          WHERE id = ${jobId} AND status = 'failed'`;
+        if (!job) return { job: undefined, retried: false };
+        const [newer] = yield* sql<{ id: string }>`SELECT id FROM jobs
+          WHERE item_id = ${job.item_id} AND kind = ${job.kind}
+          AND (created_at, rowid) > (${job.created_at}, ${job.job_rowid}) LIMIT 1`;
+        if (newer) return { job, retried: false };
+        const updated = yield* sql`UPDATE jobs SET status = 'pending', error_message = NULL,
+          started_at = NULL, completed_at = NULL, worker_id = NULL, lease_until = NULL,
+          retry_count = 0, progress_current = 0, progress_message = NULL
+          WHERE id = ${jobId} AND status = 'failed'`.raw;
+        return { job, retried: changes(updated) };
+      }),
+    );
+    const job = retried.job;
+    if (!retried.retried || !job) return false;
     yield* announce(job);
     yield* PubSub.publish(enqueued, job.kind);
     return true;

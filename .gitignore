@@ -17,6 +17,9 @@ apps/site/public/demo/
 # Verification-only app data and agent-desktop state (verify-inkling skill); deleted whole by its cleanup
 .dev/
 
+# Tear failure artifacts
+.tear-failures/
+
 # Benchmark run artifacts (only results-latest.json and summary.md are tracked)
 benchmarks/results/results-*.json
 !benchmarks/results/results-latest.json

@@ -8,7 +8,7 @@
       "ignore": [".claude/**", ".agents/**"]
     },
     "apps/desktop": {
-      "entry": ["src/main.ts", "src/preload.ts", "build.ts", "after-pack.ts"],
+      "entry": ["src/main.ts", "src/preload.ts", "build.ts", "after-pack.ts", "src/**/*.tear.ts"],
       "ignoreBinaries": ["mkfifo"]
     },
     "apps/renderer": {
@@ -18,7 +18,7 @@
       "entry": ["src/routes/**/*.tsx"]
     },
     "packages/library": {
-      "entry": ["src/storage/sqlite-snapshot-worker.ts"]
+      "entry": ["src/storage/sqlite-snapshot-worker.ts", "src/**/*.tear.ts"]
     },
     "packages/rpc-electron": {
       "entry": ["src/fixtures/ipc-echo.ts"]

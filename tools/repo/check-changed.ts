@@ -8,6 +8,7 @@ const CODE = /\.[cm]?[jt]sx?$/;
 const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|css|html)$/;
 const TSCONFIG = /(?:^|\/)tsconfig[^/]*\.json$/;
 const TEST_FILE = /\.test\.[jt]sx?$/;
+const TEAR_FILE = /\.tear\.[jt]sx?$/;
 const LINT_CONFIG = [".oxlintrc.json", ".oxfmtrc.json"];
 
 export type CheckStep = { name: string; cmd: string[] };
@@ -28,10 +29,28 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   // The root typecheck covers every workspace, the extension and the benchmarks.
   const codeTouched = touched.some((file) => CODE.test(file));
   const tests = new Set<string>();
+  // A model covers the production code next to it, so a change in its directory reruns it.
+  const tearModelsByDirectory = new Map<string, string[]>();
+  for (const pattern of ["apps/*/src/**/*.tear.ts", "packages/*/src/**/*.tear.ts"]) {
+    for (const match of new Bun.Glob(pattern).scanSync()) {
+      const model = match.replaceAll("\\", "/");
+      const directory = model.split("/").slice(0, -1).join("/");
+      tearModelsByDirectory.set(directory, [
+        ...(tearModelsByDirectory.get(directory) ?? []),
+        model,
+      ]);
+    }
+  }
+  const tearTests = new Set(changed.filter((file) => TEAR_FILE.test(file)));
   // Existing paths run exactly; stems are Bun filters that find a sibling .test.ts or .test.tsx.
   for (const file of code) {
+    if (TEAR_FILE.test(file)) continue;
     if (TEST_FILE.test(file)) tests.add(`./${file}`);
-    else tests.add(`${file.replace(CODE, "")}.test`);
+    else {
+      tests.add(`${file.replace(CODE, "")}.test`);
+      const directory = file.split("/").slice(0, -1).join("/");
+      for (const model of tearModelsByDirectory.get(directory) ?? []) tearTests.add(model);
+    }
   }
   if (touched.some((file) => file.startsWith("apps/") || file.startsWith("packages/")))
     tests.add("./tools/repo/boundaries.test.ts");
@@ -84,6 +103,11 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
     steps.push({
       name: "test",
       cmd: ["bun", "test", "--pass-with-no-tests", ...[...tests].sort()],
+    });
+  if (tearTests.size)
+    steps.push({
+      name: "tear",
+      cmd: ["bun", "x", "tear", "test", ...[...tearTests].sort(), "--runs", "50"],
     });
   if (companion) {
     steps.push({ name: "cargo fmt", cmd: companionCheckCommand("fmt") });

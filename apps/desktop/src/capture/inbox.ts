@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { constants } from "node:fs";
 import { lstat, lutimes, mkdir, open, readdir, realpath, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -11,6 +12,7 @@ const INBOX_FILE = /^[0-9a-f]{64}\.json$/u;
 const REJECTED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const SAVE_ATTEMPTS = 3;
 const SAVE_RETRY_DELAYS = [100, 300];
+const activeClaims = new Set<string>();
 
 const CaptureIntent = Schema.fromJsonString(
   Schema.Struct({
@@ -214,11 +216,11 @@ export async function importInbox({
     return (await directoryState(rejectedDirectory, inboxDirectory)) === "available";
   };
 
-  const reject = async (fileName: string, message: string, url = fileName) => {
+  const reject = async (fileName: string, sourcePath: string, message: string, url = fileName) => {
     try {
       if (!(await inboxUsable()) || !(await rejectedUsable(true))) return false;
       const rejectedPath = join(rejectedDirectory, fileName);
-      await rename(join(inboxDirectory, fileName), rejectedPath);
+      await rename(sourcePath, rejectedPath);
       const rejectedAt = new Date();
       // The purge ages a rejection, not the companion's original write; lutimes never follows a link.
       await lutimes(rejectedPath, rejectedAt, rejectedAt).catch(() => undefined);
@@ -276,48 +278,59 @@ export async function importInbox({
   };
 
   const importFile = async (fileName: string) => {
-    const path = join(inboxDirectory, fileName);
-    const rejectFile = async (message: string, url?: string) =>
-      (await reject(fileName, message, url)) ? "rejected" : "retained";
     if (!(await inboxUsable())) return "retained";
-    const read = await readInboxCaptureFile(path);
-    if (read.kind === "missing") return "skipped";
-    if (read.kind === "retry") return "retained";
-    if (read.kind === "invalid") return rejectFile(read.message);
-
-    let parsed: { capture: OutsideCapture; source: string };
+    const claimedName = `${randomBytes(32).toString("hex")}.json`;
+    const path = join(inboxDirectory, claimedName);
     try {
-      parsed = captureFromInbox(read.bytes);
+      await rename(join(inboxDirectory, fileName), path);
     } catch (error) {
-      return rejectFile(`The inbox capture is invalid: ${errorMessage(error)}`);
+      return missing(error) ? "skipped" : "retained";
     }
-
-    let saved: { id: string; existing?: boolean };
+    activeClaims.add(claimedName);
     try {
-      const result = await saveWithRetries(parsed.capture, parsed.source);
-      // The library is busy or unavailable: leave the file for the importer's next pass.
-      if (!result) return "retained";
-      saved = result;
-    } catch (error) {
-      const url =
-        parsed.capture.kind === "note"
-          ? undefined
-          : parsed.capture.kind === "image"
-            ? parsed.capture.pageUrl
-            : parsed.capture.url;
-      return rejectFile(`The inbox capture could not be saved: ${errorMessage(error)}`, url);
-    }
+      const rejectFile = async (message: string, url?: string) =>
+        (await reject(fileName, path, message, url)) ? "rejected" : "retained";
+      const read = await readInboxCaptureFile(path);
+      if (read.kind === "missing") return "skipped";
+      if (read.kind === "retry") return "retained";
+      if (read.kind === "invalid") return rejectFile(read.message);
 
-    // If the process stops here, the next import saves the same content as "existing"
-    // and converges on the same delete. Only after the delete is the import done.
-    try {
-      if (!(await inboxUsable())) return "retained";
-      await rm(path, { force: true });
-    } catch {
-      return "retained";
+      let parsed: { capture: OutsideCapture; source: string };
+      try {
+        parsed = captureFromInbox(read.bytes);
+      } catch (error) {
+        return rejectFile(`The inbox capture is invalid: ${errorMessage(error)}`);
+      }
+
+      let saved: { id: string; existing?: boolean };
+      try {
+        const result = await saveWithRetries(parsed.capture, parsed.source);
+        // The library is busy or unavailable: leave the file for the importer's next pass.
+        if (!result) return "retained";
+        saved = result;
+      } catch (error) {
+        const url =
+          parsed.capture.kind === "note"
+            ? undefined
+            : parsed.capture.kind === "image"
+              ? parsed.capture.pageUrl
+              : parsed.capture.url;
+        return rejectFile(`The inbox capture could not be saved: ${errorMessage(error)}`, url);
+      }
+
+      // If the process stops here, the next import saves the same content as "existing"
+      // and converges on the same delete. Only after the delete is the import done.
+      try {
+        if (!(await inboxUsable())) return "retained";
+        await rm(path, { force: true });
+      } catch {
+        return "retained";
+      }
+      if (saved.existing) onExisting?.(saved.id);
+      return saved.existing ? "existing" : "imported";
+    } finally {
+      activeClaims.delete(claimedName);
     }
-    if (saved.existing) onExisting?.(saved.id);
-    return saved.existing ? "existing" : "imported";
   };
 
   const inboxState = await directoryState(inboxDirectory, libraryDirectory);
@@ -341,7 +354,7 @@ export async function importInbox({
     return summary;
   }
   for (const fileName of names.sort()) {
-    if (!INBOX_FILE.test(fileName)) continue;
+    if (!INBOX_FILE.test(fileName) || activeClaims.has(fileName)) continue;
     const result = await importFile(fileName);
     if (result === "imported") summary.imported += 1;
     else if (result === "existing") summary.existing += 1;
