@@ -178,6 +178,8 @@ test("silent thumbnail jobs never appear in summaries, counts, or lifecycle even
   const queue = library.jobs;
 
   const jobId = await queue.enqueue("quiet-item", PDF_THUMBNAIL_JOB);
+  expect(await queue.countActive()).toBe(0);
+  expect(await queue.countUnfinished()).toBe(1);
   await queue.claimNext("worker-a");
   await queue.renew(jobId, "worker-a");
   await queue.updateProgress(jobId, "worker-a", 1, 2, "halfway");
@@ -201,6 +203,7 @@ test("silent thumbnail jobs never appear in summaries, counts, or lifecycle even
   expect(await queue.getForItem("quiet-item")).toEqual([]);
   expect(await queue.getForItems(["quiet-item"])).toEqual([]);
   expect(await queue.countActive()).toBe(0);
+  expect(await queue.countUnfinished()).toBe(0);
   expect(library.db.prepare("SELECT status FROM jobs WHERE id = ?").get(jobId)).toEqual({
     status: "completed",
   });

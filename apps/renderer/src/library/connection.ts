@@ -34,6 +34,7 @@ const onlyOnComputer = () =>
   Promise.reject(new Error("This works only in the inkling app on your computer."));
 const desktopOnly = {
   saveScreenshot: onlyOnComputer,
+  waitForIdleJobs: onlyOnComputer,
   exportLibrary: onlyOnComputer,
   importLibrary: onlyOnComputer,
   webAccess: onlyOnComputer,

@@ -5,7 +5,8 @@ The companion capture process can hand inkling a durable capture intent through 
 ## Sub-features
 
 - `inbox-startup` a capture already in `<library>/inbox/` imports when the app starts.
-- `inbox-running` a second instance handed `--import-inbox` makes the running single instance import new files.
+- `inbox-running` a second instance handed `--import-inbox` makes the running single instance import new files without opening, raising or focusing a window.
+- `inbox-background` a first instance whose only intent is `--import-inbox` opens no main window, finishes the inbox and queued work, then exits; a normal launch, capture deep link or macOS activation makes the run foreground permanently.
 - `inbox-provenance` the envelope's `source` becomes the saved row's `metadata.captureSource` instead of the receiver's default `browser extension`.
 - `inbox-repeat` a repeated note or quote resolves to the existing row, restores it when archived, deletes the inbox file anyway, and opens the existing item.
 - `inbox-reject` malformed or unsaveable files move to `inbox/rejected/` and report one failure; files that cannot be moved safely stay in the inbox for a later pass.
@@ -13,7 +14,7 @@ The companion capture process can hand inkling a durable capture intent through 
 ## How to get to it (user POV)
 
 - A companion writes `<library>/inbox/<64 lowercase hex>.json` atomically. The envelope is `CaptureIntentV1`: `version: 1`, an ISO `receivedAt`, a non-empty provenance `source`, and a capture payload. Page, quote, image and note payloads use the same strict validation as the extension receiver; only notes have no URL.
-- When inkling is closed, its next startup scans the inbox. When inkling is running, the companion starts another copy with `--import-inbox`; Electron's single-instance handoff forwards that argument to the running copy, which scans asynchronously.
+- When inkling is closed, its next startup scans the inbox. A startup whose only intent is `--import-inbox` is windowless: it imports, waits for the persisted job queue (including silent media work) to become inactive, and quits. When inkling is running, the companion starts another copy with `--import-inbox`; Electron's single-instance handoff forwards that argument to the running copy, which scans asynchronously without opening or disturbing a window. A normal launch, a capture deep link or macOS activation is user-visible intent: it shows the main window and cancels the background run's automatic quit permanently.
 - Names that are not exactly lowercase 64-hex `.json` are ignored, not rejected. Symlinks and non-regular files are never trusted. Rejected files purge after 30 days.
 
 ## Driving it through the app

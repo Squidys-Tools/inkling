@@ -6,8 +6,10 @@ import { fileURLToPath } from "node:url";
 import { channels } from "./channels.ts";
 import { bindMaximizedState } from "./window-state.ts";
 import { windowBackground, windowChrome } from "./chrome.ts";
+import { createAppLifecycle } from "./app-lifecycle.ts";
 import { outsideCaptures } from "./capture/outside-captures.ts";
 import { libraryDirectory as resolveLibraryDirectory } from "./data-directory.ts";
+import { classifyLaunchInvocation } from "./launch-intent.ts";
 import { registerFrameReferer } from "./frame-referer.ts";
 import { mainLibraryClient } from "./library-client.ts";
 import { installMenu } from "./menu.ts";
@@ -37,7 +39,20 @@ app.setPath("userData", libraryDirectory);
 registerAppScheme();
 if (platform === "linux") app.commandLine.appendSwitch("enable-features", "WebRTCPipeWireCapturer");
 const libraryClient = mainLibraryClient();
-const captures = outsideCaptures({ libraryDirectory, library: libraryClient.client });
+let captures: ReturnType<typeof outsideCaptures>;
+const initialInvocation = classifyLaunchInvocation(process.argv);
+const lifecycle = createAppLifecycle({
+  background: !initialInvocation.opensWindow,
+  waitForInboxIdle: () => captures.whenInboxIdle(),
+  waitForJobsIdle: async () => (await libraryClient.client()).waitForIdleJobs({}),
+  quit: () => app.quit(),
+  onError: (error) => console.error("inkling: the background idle check failed", error),
+});
+captures = outsideCaptures({
+  libraryDirectory,
+  library: libraryClient.client,
+  onUserVisibleIntent: () => lifecycle.userWindowRequested(),
+});
 
 let mainWindow: BrowserWindow | undefined;
 let library: ReturnType<typeof startProcesses> | undefined;
@@ -152,12 +167,18 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", (_event, argv) => {
+    const invocation = classifyLaunchInvocation(argv);
+    if (invocation.importInbox) lifecycle.inboxImportRequested();
+    if (invocation.opensWindow) {
+      lifecycle.userWindowRequested();
+      showMainWindow();
+    }
     captures.receive(argv);
-    showMainWindow();
   });
   // macOS sends links here, also at launch before `ready`, and keeps running with no window.
   app.on("open-url", (event, url) => {
     event.preventDefault();
+    lifecycle.userWindowRequested();
     captures.receive([url]);
     if (app.isReady()) showMainWindow();
   });
@@ -172,7 +193,14 @@ if (!app.requestSingleInstanceLock()) {
       bundleDirectory,
       libraryDirectory,
       rendererDirectory,
-      onCannotOpen: (reason) => dialog.showErrorBox("inkling can't open your library", reason),
+      onCannotOpen: (reason) => {
+        if (lifecycle.state().mode === "foreground") {
+          dialog.showErrorBox("inkling can't open your library", reason);
+        } else {
+          console.error("inkling can't open your library", reason);
+          app.quit();
+        }
+      },
     });
     library.attachMain(libraryClient.onPort);
     registerIpc();
@@ -187,12 +215,16 @@ if (!app.requestSingleInstanceLock()) {
       .then(() => native.startCompanion())
       .catch((error) => console.error("inkling: capture startup did not finish", error));
     captures.receive(process.argv);
-    createWindow();
+    if (lifecycle.state().mode !== "background") createWindow();
+    void lifecycle.start();
 
     // macOS keeps the app running with no window; the Dock icon brings one back.
-    app.on("activate", showMainWindow);
+    app.on("activate", () => {
+      lifecycle.userWindowRequested();
+      showMainWindow();
+    });
     app.on("window-all-closed", () => {
-      if (process.platform !== "darwin") app.quit();
+      if (process.platform !== "darwin" && lifecycle.state().mode !== "background") app.quit();
     });
     const drain = createQuitDrain(
       async () => {
@@ -204,12 +236,16 @@ if (!app.requestSingleInstanceLock()) {
         await native.installUpdatesOnQuit();
       },
       () => app.quit(),
-      () => {
+      (error) => {
         native.cancelUpdatesQuit();
-        dialog.showErrorBox(
-          "inkling could not close",
-          "Cleanup could not finish. Please try quitting again.",
-        );
+        if (lifecycle.state().mode === "foreground") {
+          dialog.showErrorBox(
+            "inkling could not close",
+            "Cleanup could not finish. Please try quitting again.",
+          );
+        } else {
+          console.error("inkling could not close cleanly", error);
+        }
       },
     );
     app.on("before-quit", (event) => {

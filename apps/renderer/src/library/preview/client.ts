@@ -523,6 +523,7 @@ export function createPreviewClient(): LibraryClient {
     activeJobs: async () =>
       [...jobs.values()].filter((job) => job.status === "pending" || job.status === "processing")
         .length,
+    waitForIdleJobs: () => unavailable("Waiting for background jobs"),
     retryJob: async ({ jobId }) => {
       const found = [...jobs.values()].find((candidate) => candidate.id === jobId);
       if (!found) return false;

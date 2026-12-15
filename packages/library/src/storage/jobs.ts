@@ -66,16 +66,37 @@ export type JobQueueOptions = {
   now?: () => number;
   onUpdated?: (itemId: string) => void;
   retryDelaysMillis?: ReadonlyArray<number>;
+  // Servers whose startup always runs backfill lanes name how many, so an early
+  // idle caller cannot finish before those lanes have even registered.
+  requiredIdleScans?: number;
 };
 
 export const makeJobQueue = Effect.fnUntraced(function* ({
   now = Date.now,
   onUpdated = () => {},
   retryDelaysMillis = [10_000, 30_000, 90_000],
+  requiredIdleScans = 0,
 }: JobQueueOptions = {}) {
   const sql = yield* SqlClient.SqlClient;
   // Workers listen here for newly queued kinds, so capture never waits for a poll.
   const enqueued = yield* PubSub.unbounded<string>();
+  // Idle waiting uses a revision committed in the same transaction as each queue
+  // mutation; an idle backfill scan is current only after that persisted revision.
+  const activity = yield* PubSub.unbounded<true>();
+  const expectedIdleScans = new Set<string>();
+  const finishedIdleScans = new Map<string, number>();
+  const publishActivity = PubSub.publish(activity, true);
+  const touchQueueRevision = sql`INSERT INTO app_settings (key, value) VALUES ('job_queue_revision', '1')
+    ON CONFLICT(key) DO UPDATE SET value = CAST(app_settings.value AS INTEGER) + 1`;
+  const idleSnapshot = () =>
+    sql<{
+      unfinished: number;
+      revision: number;
+    }>`SELECT
+      (SELECT COUNT(*) FROM jobs WHERE status IN ('pending', 'processing')) AS unfinished,
+      COALESCE((
+        SELECT CAST(value AS INTEGER) FROM app_settings WHERE key = 'job_queue_revision'
+      ), 0) AS revision`.pipe(Effect.map((rows) => rows[0]));
 
   const notify = (itemId: string) => Effect.sync(() => onUpdated(itemId));
   const announce = (job: JobOwner | undefined) =>
@@ -88,17 +109,29 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
 
   // Inside a transaction the announcement waits for its commit, and a rollback drops it.
   const enqueue = Effect.fnUntraced(function* (itemId: string, kind: string) {
-    const [existing] = yield* sql<{ id: string }>`SELECT id FROM jobs
-      WHERE item_id = ${itemId} AND kind = ${kind} AND status IN ('pending', 'processing')
-      ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 1`;
-    if (existing) return existing.id;
-    const id = randomUUID();
-    yield* sql`INSERT INTO jobs (id, item_id, kind, status, created_at)
-      VALUES (${id}, ${itemId}, ${kind}, 'pending', ${now()})`;
-    yield* sql.afterCommit(
-      Effect.andThen(announce({ item_id: itemId, kind }), PubSub.publish(enqueued, kind)),
+    const enqueuedJob = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const [existing] = yield* sql<{ id: string }>`SELECT id FROM jobs
+          WHERE item_id = ${itemId} AND kind = ${kind} AND status IN ('pending', 'processing')
+          ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, created_at DESC LIMIT 1`;
+        if (existing) return { id: existing.id, created: false };
+        const id = randomUUID();
+        yield* sql`INSERT INTO jobs (id, item_id, kind, status, created_at)
+          VALUES (${id}, ${itemId}, ${kind}, 'pending', ${now()})`;
+        yield* touchQueueRevision;
+        return { id, created: true };
+      }),
     );
-    return id;
+    if (enqueuedJob.created) {
+      yield* sql.afterCommit(
+        Effect.gen(function* () {
+          yield* announce({ item_id: itemId, kind });
+          yield* PubSub.publish(enqueued, kind);
+          yield* publishActivity;
+        }),
+      );
+    }
+    return enqueuedJob.id;
   });
 
   // Only each item's latest job per kind counts toward its status. The ids go in
@@ -123,6 +156,11 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     WHERE status IN ('pending', 'processing') AND kind NOT IN (${sql.literal(silentKindsSql)})`.pipe(
       Effect.map((rows) => rows[0].count),
     );
+
+  // Delayed retries are pending work too; terminal completed and failed rows are not.
+  const countUnfinished = () =>
+    sql<{ count: number }>`SELECT COUNT(*) AS count FROM jobs
+    WHERE status IN ('pending', 'processing')`.pipe(Effect.map((rows) => rows[0].count));
 
   const enqueueOcr = Effect.fnUntraced(function* (itemId: string) {
     const [item] = yield* sql<{ kind: string }>`SELECT kind FROM items WHERE id = ${itemId}`;
@@ -186,15 +224,27 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     const job = yield* owned(jobId, workerId);
     if (!job) return false;
     const completedAt = now();
-    const updated = yield* sql`UPDATE jobs SET status = 'completed', completed_at = ${completedAt},
-      error_message = NULL, started_at = COALESCE(started_at, ${completedAt}), worker_id = NULL,
-      lease_until = NULL, progress_current = COALESCE(progress_total, progress_current),
-      progress_message = NULL
-      WHERE id = ${jobId} AND status = 'processing' AND worker_id = ${workerId}`.raw;
+    const updated = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const updated =
+          yield* sql`UPDATE jobs SET status = 'completed', completed_at = ${completedAt},
+          error_message = NULL, started_at = COALESCE(started_at, ${completedAt}), worker_id = NULL,
+          lease_until = NULL, progress_current = COALESCE(progress_total, progress_current),
+          progress_message = NULL
+          WHERE id = ${jobId} AND status = 'processing' AND worker_id = ${workerId}`.raw;
+        if (changes(updated)) yield* touchQueueRevision;
+        return updated;
+      }),
+    );
     if (!changes(updated)) return false;
-    yield* announce(job);
-    // Wakes idle lanes: the item's next job may have been waiting on this one.
-    yield* PubSub.publish(enqueued, job.kind);
+    yield* sql.afterCommit(
+      Effect.gen(function* () {
+        yield* announce(job);
+        // Wakes idle lanes: the item's next job may have been waiting on this one.
+        yield* PubSub.publish(enqueued, job.kind);
+        yield* publishActivity;
+      }),
+    );
     return true;
   });
 
@@ -227,10 +277,16 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
             lease_until = NULL
             WHERE id = ${jobId} AND status = 'processing' AND worker_id = ${workerId}`;
         }
+        yield* touchQueueRevision;
       }),
     );
     // A waiting retry needs no wake: the lanes' poll picks it up when its delay ends.
-    yield* announce(job);
+    yield* sql.afterCommit(
+      Effect.gen(function* () {
+        yield* announce(job);
+        yield* publishActivity;
+      }),
+    );
     return true;
   });
 
@@ -238,11 +294,21 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
   const release = Effect.fnUntraced(function* (jobId: string, workerId: string) {
     const job = yield* owned(jobId, workerId);
     if (!job) return false;
-    yield* sql`UPDATE jobs SET status = 'pending', started_at = NULL, worker_id = NULL,
-      lease_until = NULL, progress_current = 0, progress_message = NULL
-      WHERE id = ${jobId} AND status = 'processing' AND worker_id = ${workerId}`;
-    yield* announce(job);
-    yield* PubSub.publish(enqueued, job.kind);
+    yield* sql.withTransaction(
+      Effect.gen(function* () {
+        yield* sql`UPDATE jobs SET status = 'pending', started_at = NULL, worker_id = NULL,
+          lease_until = NULL, progress_current = 0, progress_message = NULL
+          WHERE id = ${jobId} AND status = 'processing' AND worker_id = ${workerId}`;
+        yield* touchQueueRevision;
+      }),
+    );
+    yield* sql.afterCommit(
+      Effect.gen(function* () {
+        yield* announce(job);
+        yield* PubSub.publish(enqueued, job.kind);
+        yield* publishActivity;
+      }),
+    );
     return true;
   });
 
@@ -269,13 +335,24 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     const [job] = yield* sql<JobOwner>`SELECT item_id, kind FROM jobs
       WHERE id = ${jobId} AND status = 'failed'`;
     if (!job) return false;
-    const updated = yield* sql`UPDATE jobs SET status = 'pending', error_message = NULL,
-      started_at = NULL, completed_at = NULL, worker_id = NULL, lease_until = NULL,
-      retry_count = 0, progress_current = 0, progress_message = NULL
-      WHERE id = ${jobId} AND status = 'failed'`.raw;
+    const updated = yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const updated = yield* sql`UPDATE jobs SET status = 'pending', error_message = NULL,
+          started_at = NULL, completed_at = NULL, worker_id = NULL, lease_until = NULL,
+          retry_count = 0, progress_current = 0, progress_message = NULL
+          WHERE id = ${jobId} AND status = 'failed'`.raw;
+        if (changes(updated)) yield* touchQueueRevision;
+        return updated;
+      }),
+    );
     if (!changes(updated)) return false;
-    yield* announce(job);
-    yield* PubSub.publish(enqueued, job.kind);
+    yield* sql.afterCommit(
+      Effect.gen(function* () {
+        yield* announce(job);
+        yield* PubSub.publish(enqueued, job.kind);
+        yield* publishActivity;
+      }),
+    );
     return true;
   });
 
@@ -288,10 +365,16 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
         yield* sql`UPDATE jobs SET status = 'pending', started_at = NULL, error_message = NULL,
           worker_id = NULL, lease_until = NULL, progress_current = 0, progress_message = NULL
           WHERE status = 'processing' AND ${condition}`;
+        yield* touchQueueRevision;
         return rows;
       }),
     );
-    yield* Effect.forEach(rows, announce, { discard: true });
+    yield* sql.afterCommit(
+      Effect.gen(function* () {
+        yield* Effect.forEach(rows, announce, { discard: true });
+        if (rows.length > 0) yield* publishActivity;
+      }),
+    );
     return rows.length;
   });
 
@@ -302,6 +385,40 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
   const recoverExpired = () =>
     Effect.suspend(() => requeue(sql`(lease_until IS NULL OR lease_until <= ${now()})`));
 
+  const expectIdleScan = Effect.fnUntraced(function* (workerId: string) {
+    expectedIdleScans.add(workerId);
+    yield* publishActivity;
+  });
+
+  const beginIdleScan = Effect.fnUntraced(function* () {
+    const snapshot = yield* idleSnapshot();
+    return snapshot.revision;
+  });
+
+  const finishIdleScan = Effect.fnUntraced(function* (workerId: string, revision: number) {
+    finishedIdleScans.set(workerId, revision);
+    yield* publishActivity;
+  });
+
+  // Idle is a snapshot, not a timer: no persisted pending/processing row of any
+  // kind, and every registered backfill scan has finished after the last mutation.
+  const waitForIdle = () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const wake = yield* PubSub.subscribe(activity);
+        for (;;) {
+          const snapshot = yield* idleSnapshot();
+          const scansFinished =
+            expectedIdleScans.size >= requiredIdleScans &&
+            [...expectedIdleScans].every(
+              (workerId) => (finishedIdleScans.get(workerId) ?? -1) >= snapshot.revision,
+            );
+          if (snapshot.unfinished === 0 && scansFinished) return undefined;
+          yield* PubSub.take(wake);
+        }
+      }),
+    );
+
   return {
     notify,
     enqueued,
@@ -309,6 +426,11 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     getForItems,
     getForItem,
     countActive,
+    countUnfinished,
+    expectIdleScan,
+    beginIdleScan,
+    finishIdleScan,
+    waitForIdle,
     enqueueOcr,
     claimNext,
     renew,
