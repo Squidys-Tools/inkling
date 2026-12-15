@@ -10,9 +10,15 @@ test("an AppImage companion is copied intact to a stable executable path", async
     const mounted = join(root, "mounted", "inkling-companion");
     await mkdir(join(root, "mounted"), { recursive: true });
     await writeFile(mounted, "companion-binary");
+    await writeFile(join(root, "inkling.AppImage"), "appimage");
     const command = {
       executable: mounted,
-      arguments: ["--library-directory", join(root, "library")],
+      arguments: [
+        "--library-directory",
+        join(root, "library"),
+        "--inkling-executable",
+        join(root, "inkling.AppImage"),
+      ],
     };
 
     const prepared = await prepareAppImageCompanionCommand({
@@ -29,6 +35,27 @@ test("an AppImage companion is copied intact to a stable executable path", async
       cacheDirectory: join(root, "cache"),
     });
     await expect(readFile(repaired.executable, "utf8")).resolves.toBe("companion-binary");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("an AppImage companion fails closed when its inkling executable path does not exist", async () => {
+  const root = await mkdtemp(join(tmpdir(), "inkling-appimage-missing-target-"));
+  try {
+    const mounted = join(root, "mounted", "inkling-companion");
+    await mkdir(join(root, "mounted"), { recursive: true });
+    await writeFile(mounted, "companion-binary");
+
+    await expect(
+      prepareAppImageCompanionCommand({
+        command: {
+          executable: mounted,
+          arguments: ["--inkling-executable", join(root, "deleted", "inkling.AppImage")],
+        },
+        cacheDirectory: join(root, "cache"),
+      }),
+    ).rejects.toThrow("updated inkling executable path is not available");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

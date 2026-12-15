@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { chmod, copyFile, mkdir, rename, rm } from "node:fs/promises";
+import { access, chmod, copyFile, mkdir, rename, rm } from "node:fs/promises";
 import { join } from "node:path";
 import type { CompanionCommand } from "./companion.ts";
 
@@ -22,6 +22,15 @@ export async function prepareAppImageCompanionCommand({
   command: CompanionCommand;
   cacheDirectory: string;
 }): Promise<CompanionCommand> {
+  const executableIndex = command.arguments.indexOf("--inkling-executable");
+  const inklingExecutable =
+    executableIndex >= 0 ? command.arguments[executableIndex + 1] : undefined;
+  if (!inklingExecutable) throw new Error("The AppImage companion has no inkling executable path.");
+  try {
+    await access(inklingExecutable);
+  } catch {
+    throw new Error("The updated inkling executable path is not available.");
+  }
   const target = join(cacheDirectory, "companion", "inkling-companion");
   const [sourceHash, targetHash] = await Promise.all([
     fileHash(command.executable),

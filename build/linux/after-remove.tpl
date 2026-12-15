@@ -12,8 +12,9 @@ companion_pids() {
   done
 }
 
+# Linux replaces a running executable by unlinking it, so an ordinary upgrade is not removal.
 case "${1:-}" in
-  remove|purge|upgrade|disappear)
+  remove|purge|disappear)
     pids=$(companion_pids)
     if [ -n "$pids" ]; then
       kill $pids 2>/dev/null || true

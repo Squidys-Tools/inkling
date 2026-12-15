@@ -112,10 +112,13 @@ type CompanionProcess = {
 };
 
 type CompanionResponse = { ok: boolean; status: number };
-type CompanionFetch = (
-  url: string,
-  init: { method?: string; headers?: Record<string, string>; signal?: AbortSignal },
-) => Promise<CompanionResponse>;
+type CompanionFetchInit = {
+  method?: string;
+  headers?: Record<string, string>;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+};
+type CompanionFetch = (url: string, init: CompanionFetchInit) => Promise<CompanionResponse>;
 type SpawnCompanion = (command: CompanionCommand) => CompanionProcess;
 type Sleep = (ms: number) => Promise<void>;
 
@@ -151,6 +154,8 @@ const errorDetail = (error: unknown) => {
   return `: ${first.slice(0, 160)}`;
 };
 
+const fetchLoopback: CompanionFetch = (url, { timeoutMs: _timeoutMs, ...init }) => fetch(url, init);
+
 type Health = "ok" | "occupied" | "silent";
 
 type OwnedCompanion = {
@@ -185,7 +190,7 @@ export function createCaptureCompanion({
   login,
   preferences = createCompanionPreferences(join(libraryDirectory, "companion.json")),
   spawnCompanion = spawnDetached,
-  fetchImpl = fetch,
+  fetchImpl = fetchLoopback,
   readToken = () => readPairingToken(join(libraryDirectory, "pairing_token")),
   executableExists = fileExists,
   sleep = pause,
@@ -263,48 +268,77 @@ export function createCaptureCompanion({
   const authorization = (token: string | null) =>
     token ? { Authorization: `Bearer ${token}` } : undefined;
 
-  async function healthStatus(): Promise<Health> {
+  const deadlineExpired = (deadlineAt?: number) => deadlineAt !== undefined && now() >= deadlineAt;
+  const deadlineError = () => new Error("the update shutdown deadline was reached");
+  const operationTimeout = (timeoutMs: number, deadlineAt?: number) => {
+    if (deadlineAt === undefined) return timeoutMs;
+    const remaining = deadlineAt - now();
+    if (remaining <= 0) throw deadlineError();
+    return Math.min(timeoutMs, remaining);
+  };
+  const throwIfPastDeadline = (deadlineAt?: number) => {
+    if (deadlineExpired(deadlineAt)) throw deadlineError();
+  };
+
+  async function healthStatus(deadlineAt?: number): Promise<Health> {
     try {
+      if (deadlineExpired(deadlineAt)) throw deadlineError();
+      const token = await readToken();
+      throwIfPastDeadline(deadlineAt);
+      const timeoutMs = operationTimeout(800, deadlineAt);
       const response = await fetchImpl(url("/v1/health"), {
-        headers: authorization(await readToken()),
-        signal: AbortSignal.timeout(800),
+        headers: authorization(token),
+        signal: AbortSignal.timeout(timeoutMs),
+        timeoutMs,
       });
+      throwIfPastDeadline(deadlineAt);
       return response.ok ? "ok" : "occupied";
-    } catch {
+    } catch (error) {
+      if (deadlineExpired(deadlineAt)) throw error;
       return "silent";
     }
   }
 
-  async function endpointReachable() {
-    return (await healthStatus()) !== "silent";
+  async function endpointReachable(deadlineAt?: number) {
+    return (await healthStatus(deadlineAt)) !== "silent";
   }
 
-  async function companionAnswering() {
-    return (await healthStatus()) === "ok";
-  }
-
-  async function postQuit() {
+  async function postQuit(deadlineAt?: number) {
+    if (deadlineExpired(deadlineAt)) throw deadlineError();
     const token = await readToken();
+    throwIfPastDeadline(deadlineAt);
     if (!token) return false;
     try {
+      const timeoutMs = operationTimeout(1_000, deadlineAt);
       const response = await fetchImpl(url("/v1/quit"), {
         method: "POST",
         headers: authorization(token),
-        signal: AbortSignal.timeout(1_000),
+        signal: AbortSignal.timeout(timeoutMs),
+        timeoutMs,
       });
+      throwIfPastDeadline(deadlineAt);
       return response.status === 202;
-    } catch {
+    } catch (error) {
+      if (deadlineExpired(deadlineAt)) throw error;
       return false;
     }
   }
 
-  async function waitForSilence(timeoutMs: number, answering = endpointReachable) {
-    const deadline = now() + timeoutMs;
-    do {
-      if (!(await answering())) return true;
-      await sleep(healthPollMs);
-    } while (now() < deadline);
-    return !(await answering());
+  async function waitForSilence(
+    timeoutMs: number,
+    answering = endpointReachable,
+    deadlineAt?: number,
+  ) {
+    const localDeadline = now() + timeoutMs;
+    const effectiveDeadline =
+      deadlineAt === undefined ? localDeadline : Math.min(localDeadline, deadlineAt);
+    for (;;) {
+      if (now() >= effectiveDeadline) return false;
+      if (!(await answering(effectiveDeadline))) return true;
+      const remaining = effectiveDeadline - now();
+      if (remaining <= 0) return false;
+      await sleep(Math.min(healthPollMs, remaining));
+    }
   }
 
   function unexpectedExit() {
@@ -358,38 +392,46 @@ export function createCaptureCompanion({
     return owned;
   }
 
-  async function waitForExit(owned: OwnedCompanion, timeoutMs: number) {
+  async function waitForExit(owned: OwnedCompanion, timeoutMs: number, deadlineAt?: number) {
     if (owned.exited) return true;
-    return Promise.race([owned.exit.then(() => true), sleep(timeoutMs).then(() => false)]);
+    const boundedMs = operationTimeout(timeoutMs, deadlineAt);
+    const exited = await Promise.race([
+      owned.exit.then(() => true),
+      sleep(boundedMs).then(() => false),
+    ]);
+    if (deadlineExpired(deadlineAt)) throw deadlineError();
+    return exited;
   }
 
   async function stopProcess({
     gracefulMs,
     externalMs,
+    deadlineAt,
   }: {
     gracefulMs: number;
     externalMs: number;
+    deadlineAt?: number;
   }) {
     cancelRestart();
     const owned = child;
     if (owned) {
       owned.intentional = true;
-      await postQuit();
-      if (!owned.exited && !(await waitForExit(owned, gracefulMs))) {
+      await postQuit(deadlineAt);
+      if (!owned.exited && !(await waitForExit(owned, gracefulMs, deadlineAt))) {
         owned.process.kill();
-        if (!(await waitForExit(owned, 1_000)))
+        if (!(await waitForExit(owned, 1_000, deadlineAt)))
           throw new Error("The capture companion did not stop.");
       }
       if (child === owned) child = undefined;
       restartAttempts = 0;
       return;
     }
-    if (!(await companionAnswering())) {
+    if (!(await endpointReachable(deadlineAt))) {
       restartAttempts = 0;
       return;
     }
-    await postQuit();
-    if (!(await waitForSilence(externalMs, companionAnswering)))
+    await postQuit(deadlineAt);
+    if (!(await waitForSilence(externalMs, endpointReachable, deadlineAt)))
       throw new Error("The capture companion did not stop.");
     restartAttempts = 0;
   }
@@ -577,10 +619,10 @@ export function createCaptureCompanion({
         let delay = 100;
         let lastError: unknown;
         for (;;) {
+          if (now() >= deadline) break;
           try {
-            await stopProcess({ gracefulMs: 1_000, externalMs: 1_000 });
-            if (!(await companionAnswering())) return;
-            lastError = new Error(`port ${port} is still answering`);
+            await stopProcess({ gracefulMs: 1_000, externalMs: 1_000, deadlineAt: deadline });
+            return;
           } catch (error) {
             lastError = error;
           }

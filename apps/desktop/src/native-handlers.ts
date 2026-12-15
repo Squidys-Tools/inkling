@@ -166,6 +166,7 @@ export function registerNativeHandlers({
           enabled,
           command,
           homeDirectory: app.getPath("home"),
+          xdgConfigHome: process.env.XDG_CONFIG_HOME,
           setWindowsLoginItem: (settings) => app.setLoginItemSettings(settings),
         }),
     },

@@ -40,11 +40,13 @@ async function fixture({
   token = "a".repeat(64),
   restartDelays = [1],
   preferencesText,
+  updateStopTimeoutMs,
 }: {
   existingExecutable?: boolean;
   token?: string;
   restartDelays?: readonly number[];
   preferencesText?: string;
+  updateStopTimeoutMs?: number;
 } = {}) {
   const root = await mkdtemp(join(tmpdir(), "inkling-companion-test-"));
   if (preferencesText !== undefined) await writeFile(join(root, "companion.json"), preferencesText);
@@ -97,6 +99,7 @@ async function fixture({
     now: () => time,
     startupTimeoutMs: 20,
     healthPollMs: 1,
+    updateStopTimeoutMs,
     restartDelays,
     onChange: (state) => stateEvents.emit("state", state),
   });
@@ -309,15 +312,105 @@ test("update preparation quits the companion and a failed install handoff restor
   }
 });
 
-test("an occupied port that does not authenticate as the companion does not block an update", async () => {
-  const f = await fixture();
+test("an occupied port stays alive for update shutdown even when it does not authenticate", async () => {
+  const f = await fixture({ updateStopTimeoutMs: 50 });
   try {
     f.port.foreign = true;
     await f.companion.start();
-    await expect(f.companion.suspendForUpdate()).resolves.toBeUndefined();
-    expect(f.fetchCalls.some((call) => call.url.endsWith("/v1/quit"))).toBe(false);
+    await expect(f.companion.suspendForUpdate()).rejects.toThrow("did not stop");
+    expect(f.fetchCalls.some((call) => call.url.endsWith("/v1/quit"))).toBe(true);
   } finally {
     await f.cleanup();
+  }
+});
+
+test("rate-limited health still means the companion is alive during update shutdown", async () => {
+  const root = await mkdtemp(join(tmpdir(), "inkling-companion-rate-limit-test-"));
+  const token = "c".repeat(64);
+  await writeFile(join(root, "pairing_token"), token);
+  const fetchCalls: FetchCall[] = [];
+  let time = 0;
+  let health = 0;
+  try {
+    const companion = createCaptureCompanion({
+      libraryDirectory: root,
+      command: (wake) =>
+        companionCommand({
+          companionExecutable: join(root, "companion"),
+          libraryDirectory: root,
+          inklingExecutable: join(root, "inkling"),
+          wake,
+        }),
+      login: { set: async () => {} },
+      spawnCompanion: () => {
+        throw new Error("this test models an externally started companion");
+      },
+      fetchImpl: async (url, init) => {
+        fetchCalls.push({
+          url,
+          method: init.method ?? "GET",
+          authorization: init.headers?.Authorization,
+        });
+        if (url.endsWith("/v1/quit")) return { ok: true, status: 202 };
+        health += 1;
+        return health <= 60 ? { ok: true, status: 200 } : { ok: false, status: 429 };
+      },
+      executableExists: async () => true,
+      sleep: async (ms) => {
+        time += ms;
+      },
+      now: () => time,
+      healthPollMs: 25,
+      updateStopTimeoutMs: 5_000,
+    });
+
+    await companion.start();
+    await expect(companion.suspendForUpdate()).rejects.toThrow("did not stop");
+    const quits = fetchCalls.filter((call) => call.url.endsWith("/v1/quit"));
+    expect(quits.length).toBeGreaterThan(0);
+    expect(quits.every((call) => call.authorization === `Bearer ${token}`)).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("the update shutdown deadline includes slow quit, health and process waits", async () => {
+  const root = await mkdtemp(join(tmpdir(), "inkling-companion-deadline-test-"));
+  await writeFile(join(root, "pairing_token"), "d".repeat(64));
+  let time = 0;
+  try {
+    const companion = createCaptureCompanion({
+      libraryDirectory: root,
+      command: (wake) =>
+        companionCommand({
+          companionExecutable: join(root, "companion"),
+          libraryDirectory: root,
+          inklingExecutable: join(root, "inkling"),
+          wake,
+        }),
+      login: { set: async () => {} },
+      spawnCompanion: () => {
+        throw new Error("this test models an externally started companion");
+      },
+      fetchImpl: async (url, init) => {
+        time += Math.min(10, init.timeoutMs ?? 10);
+        return { ok: true, status: url.endsWith("/v1/quit") ? 202 : 200 };
+      },
+      executableExists: async () => true,
+      sleep: async (ms) => {
+        time += ms;
+      },
+      now: () => time,
+      healthPollMs: 100,
+      updateStopTimeoutMs: 9_000,
+    });
+
+    await companion.start();
+    const started = time;
+    await expect(companion.suspendForUpdate()).rejects.toThrow("did not stop");
+    expect(time - started).toBeLessThanOrEqual(9_000);
+  } finally {
+    await rm(root, { recursive: true, force: true });
   }
 });
 

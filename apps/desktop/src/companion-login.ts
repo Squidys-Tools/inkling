@@ -1,6 +1,6 @@
 import type { Platform } from "@inkling/contracts/desktop";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import type { CompanionCommand } from "./companion.ts";
 
 const windowsCompanionRunValue = "inkling companion";
@@ -90,11 +90,18 @@ ${linuxCompanionMarker}
 `;
 }
 
-export function companionLoginFile(platform: Platform, homeDirectory: string) {
+export function companionLoginFile(
+  platform: Platform,
+  homeDirectory: string,
+  xdgConfigHome?: string,
+) {
   if (platform === "darwin")
     return join(homeDirectory, "Library", "LaunchAgents", `${macCompanionLaunchAgentLabel}.plist`);
-  if (platform === "linux")
-    return join(homeDirectory, ".config", "autostart", linuxCompanionAutostartFile);
+  if (platform === "linux") {
+    const configHome =
+      xdgConfigHome && isAbsolute(xdgConfigHome) ? xdgConfigHome : join(homeDirectory, ".config");
+    return join(configHome, "autostart", linuxCompanionAutostartFile);
+  }
   return null;
 }
 
@@ -115,12 +122,14 @@ export async function setCompanionLoginEntry({
   enabled,
   command,
   homeDirectory,
+  xdgConfigHome,
   setWindowsLoginItem,
 }: {
   platform: Platform;
   enabled: boolean;
   command: CompanionCommand;
   homeDirectory: string;
+  xdgConfigHome?: string;
   setWindowsLoginItem: (settings: WindowsLoginItemSettings) => void;
 }) {
   if (platform === "win32") {
@@ -128,7 +137,7 @@ export async function setCompanionLoginEntry({
     setWindowsLoginItem(enabled ? item : { ...item, openAtLogin: false });
     return;
   }
-  const file = companionLoginFile(platform, homeDirectory);
+  const file = companionLoginFile(platform, homeDirectory, xdgConfigHome);
   if (!file) throw new Error("This platform has no capture companion login entry.");
   if (!enabled) {
     await rm(file, { force: true });

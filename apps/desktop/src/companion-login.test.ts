@@ -138,6 +138,54 @@ test("the Linux autostart entry quotes its command line and carries the cleanup 
   expect(parseExecArguments(exec!)).toEqual([difficult.executable, ...difficult.arguments]);
 });
 
+test("Linux login cleanup honors only an absolute XDG_CONFIG_HOME", () => {
+  expect(companionLoginFile("linux", "/home/reader", "/xdg/config")).toBe(
+    join("/xdg/config", "autostart", "inkling-companion.desktop"),
+  );
+  expect(companionLoginFile("linux", "/home/reader", "relative/config")).toBe(
+    join("/home/reader", ".config", "autostart", "inkling-companion.desktop"),
+  );
+  expect(companionLoginFile("linux", "/home/reader", "")).toBe(
+    join("/home/reader", ".config", "autostart", "inkling-companion.desktop"),
+  );
+});
+
+test("Linux login entry writes and removals use the same absolute XDG config home", async () => {
+  const root = await mkdtemp(join(tmpdir(), "inkling-companion-xdg-login-"));
+  try {
+    const xdgConfigHome = join(root, "custom-config");
+    await setCompanionLoginEntry({
+      platform: "linux",
+      enabled: true,
+      command,
+      homeDirectory: root,
+      xdgConfigHome,
+      setWindowsLoginItem: () => {
+        throw new Error("Windows login must not be used");
+      },
+    });
+    const file = join(xdgConfigHome, "autostart", "inkling-companion.desktop");
+    await expect(readFile(file, "utf8")).resolves.toContain("X-Inkling-Companion=true");
+    await expect(
+      stat(join(root, ".config", "autostart", "inkling-companion.desktop")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+
+    await setCompanionLoginEntry({
+      platform: "linux",
+      enabled: false,
+      command,
+      homeDirectory: root,
+      xdgConfigHome,
+      setWindowsLoginItem: () => {
+        throw new Error("Windows login must not be used");
+      },
+    });
+    await expect(stat(file)).rejects.toMatchObject({ code: "ENOENT" });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("macOS and Linux login entries are written atomically and removed by platform path", async () => {
   const root = await mkdtemp(join(tmpdir(), "inkling-companion-login-"));
   try {
