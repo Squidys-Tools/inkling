@@ -6,6 +6,7 @@ import {
   lazyRouteComponent,
 } from "@tanstack/react-router";
 import { preloadContextMenu } from "./menu/contextMenu.tsx";
+import { LibraryRoute } from "./pages/LibraryRoute.tsx";
 import { isSettingsSection, type SettingsSection } from "./settings/sections.ts";
 import { AppShell } from "./shell/AppShell.tsx";
 
@@ -21,13 +22,17 @@ const page = <const Path extends string>(
   name: string,
 ) => createRoute({ getParentRoute: () => root, path, component: lazyRouteComponent(load, name) });
 
+const library = <const Path extends string>(path: Path) =>
+  createRoute({ getParentRoute: () => root, path, component: LibraryRoute });
+
 // The library grid stays mounted under every page in the stage (see AppShell),
 // so "/", "/space/$id" and "/archive" only choose what it shows, and closing
-// an item returns to the same scroll position.
+// an item returns to the same scroll position. They draw nothing, so they load
+// with the app: a lazy chunk would hold the first render back a round trip.
 const routes = [
-  page("/", () => import("./pages/LibraryRoute.tsx"), "LibraryRoute"),
-  page("/space/$id", () => import("./pages/LibraryRoute.tsx"), "LibraryRoute"),
-  page("/archive", () => import("./pages/LibraryRoute.tsx"), "LibraryRoute"),
+  library("/"),
+  library("/space/$id"),
+  library("/archive"),
   page("/item/$id", () => import("./pages/ItemPage.tsx"), "ItemPage"),
   page("/item/$id/read", () => import("./pages/ReaderPage.tsx"), "ReaderPage"),
   page("/item/$id/write", () => import("./pages/FocusPage.tsx"), "FocusPage"),

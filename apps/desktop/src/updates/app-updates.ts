@@ -2,7 +2,7 @@ import type { UpdateChannel, UpdateState } from "@inkling/contracts/desktop";
 import { app } from "electron";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { createUpdateController, createUpdatePreferences } from "./controller.ts";
+import type { createUpdateController } from "./controller.ts";
 import { installDebianUpdate, updateDisabledReason } from "./install.ts";
 import { installWithCompanionStopped } from "./install-with-companion.ts";
 
@@ -17,7 +17,8 @@ const hasQuitInstaller = (updater: unknown): updater is QuitInstaller =>
   typeof updater.install === "function";
 
 /**
- * The `updates.*` bridge calls. electron-updater loads on the first one, which
+ * The `updates.*` bridge calls. electron-updater and the update controller (with
+ * builder-util-runtime and semver) load on the first one, off the launch path, which
  * the sidebar makes once per launch with a check. Downloads stay user-started
  * unless the automatic-updates preference is on; installation then waits for quit.
  */
@@ -41,7 +42,11 @@ export function appUpdates({
   let instance: ReturnType<typeof createUpdateController> | undefined;
   let quitting = false;
   const open = async () => {
-    const { autoUpdater } = (await import("electron-updater")).default;
+    const [{ autoUpdater }, { createUpdateController, createUpdatePreferences }] =
+      await Promise.all([
+        import("electron-updater").then((module) => module.default),
+        import("./controller.ts"),
+      ]);
     autoUpdater.on("appimage-filename-updated", (path) => {
       // The old versioned filename has been unlinked; later companion launches need this one.
       process.env.APPIMAGE = path;
