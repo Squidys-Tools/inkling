@@ -71,4 +71,4 @@ The stack is Electron, React, TypeScript, StyleX and Vite. A library process own
 
 Start with [docs/README.md](docs/README.md), the index of project docs. [docs/operations/development.md](docs/operations/development.md) lists every command and check, and [CONTRIBUTING.md](CONTRIBUTING.md) says what contributions we take.
 
-License: MIT. The icons in `packages/ui/src/icons/lunicons/` are from [Lunicons](https://lunicons.app) and are not covered by this project's license. You may use them as part of this project and its forks; to use them anywhere else, get a license at https://lunicons.app/license.
+License: MIT. The icons in `packages/ui/src/icons/lunicons/`, and the two window-button icons in `apps/setup/ui/index.html`, are from [Lunicons](https://lunicons.app) and are not covered by this project's license. You may use them as part of this project and its forks; to use them anywhere else, get a license at https://lunicons.app/license.

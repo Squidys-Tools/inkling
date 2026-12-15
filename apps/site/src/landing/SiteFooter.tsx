@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { ArrowRightIcon, Icon } from "@inkling/ui/icons";
 import { paintColor } from "@inkling/ui/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import { site, media } from "./site.stylex.ts";
@@ -18,18 +19,7 @@ const other = [
   ["Docs", `${repo}/tree/main/docs`],
   ["Roadmap", `${repo}/issues`],
 ];
-const arrow = (
-  <svg
-    viewBox="0 0 14 14"
-    width="14"
-    height="14"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.6"
-  >
-    <path d="M1 7h11.5M7.5 2l5 5-5 5" />
-  </svg>
-);
+const arrow = <Icon icon={ArrowRightIcon} size={14} strokeWidth={2.7} />;
 function Links({ secondary = false }) {
   const [hover, setHover] = useState("");
   const [focus, setFocus] = useState("");
