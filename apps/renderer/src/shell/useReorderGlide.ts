@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 const reorder = "reorder";
 const relayout = "relayout";
@@ -22,24 +22,26 @@ export function useReorderGlide(order: string) {
   const tops = useRef(new Map<string, number>());
   const lastOrder = useRef(order);
 
-  // Every render re-measures, so a resize or a style switch never leaves stale slots behind.
+  // A moved row glides from the slot measured after the render before; reading slots on every
+  // render, before it paints, would force a layout each time the sidebar renders.
   useLayoutEffect(() => {
-    const rows = list.current?.querySelectorAll<HTMLElement>(":scope > [data-space-id]") ?? [];
-    const moved = lastOrder.current !== order;
+    if (lastOrder.current === order) return;
     lastOrder.current = order;
-    const next = new Map<string, number>();
+    const rows = list.current?.querySelectorAll<HTMLElement>(":scope > [data-space-id]") ?? [];
     for (const row of rows) {
-      const id = row.dataset.spaceId ?? "";
-      const before = tops.current.get(id);
-      next.set(id, row.offsetTop);
-      if (!moved || before === undefined || before === row.offsetTop) continue;
+      const before = tops.current.get(row.dataset.spaceId ?? "");
+      if (before === undefined || before === row.offsetTop) continue;
       if (row.dataset.lifted !== undefined) continue;
       // A row still gliding from an earlier swap starts from where it is painted now.
       const painted = new DOMMatrixReadOnly(getComputedStyle(row).transform).m42;
       for (const animation of row.getAnimations()) if (animation.id === reorder) animation.cancel();
       glide(row, before + painted - row.offsetTop);
     }
-    tops.current = next;
+  });
+  // Every render re-measures, so a resize or a style switch never leaves stale slots behind.
+  useEffect(() => {
+    const rows = list.current?.querySelectorAll<HTMLElement>(":scope > [data-space-id]") ?? [];
+    tops.current = new Map([...rows].map((row) => [row.dataset.spaceId ?? "", row.offsetTop]));
   });
 
   return list;

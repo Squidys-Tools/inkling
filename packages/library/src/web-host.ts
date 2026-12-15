@@ -5,7 +5,7 @@ import { Socket } from "effect/socket";
 import type { SocketServer } from "effect/socket/SocketServer";
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { dirname } from "node:path";
 import { type Duplex, Readable } from "node:stream";
 import type { ReadableStream as NodeReadableStream } from "node:stream/web";
@@ -13,6 +13,10 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { appContentTypes } from "./app-content-types.ts";
 import { serveAssetFile } from "./asset-response.ts";
 import { contentSecurityPolicy } from "./content-security-policy.ts";
+
+// Not an ESM import of node:http: its namespace object reads every lazy export,
+// which loads undici (fetch, WebSocket) at startup for nothing.
+const { createServer } = process.getBuiltinModule("node:http");
 
 // Loopback by default: reaching it from elsewhere goes through something the user
 // runs (Tailscale Serve, a TLS reverse proxy), which also brings the TLS.

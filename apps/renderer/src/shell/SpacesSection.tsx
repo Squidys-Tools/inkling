@@ -2,7 +2,7 @@ import { Icon, PlusIcon, XIcon } from "@inkling/ui/icons";
 import { Button, srOnly } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useLayoutEffect } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import { shownScope, useScope, useScopeThumbs } from "../library/cards.ts";
 import { search } from "../library/search.ts";
@@ -29,8 +29,14 @@ function fadeEdges(node: HTMLElement) {
   const last = rows[rows.length - 1];
   const content = first && last ? last.offsetTop + last.offsetHeight - first.offsetTop : 0;
   const below = content - node.clientHeight - node.scrollTop;
-  node.style.setProperty("--fade-top", `${Math.min(Math.max(node.scrollTop, 0), 24)}px`);
-  node.style.setProperty("--fade-bottom", `${Math.min(Math.max(below, 0), 24)}px`);
+  setFade(node, "--fade-top", Math.min(Math.max(node.scrollTop, 0), 24));
+  setFade(node, "--fade-bottom", Math.min(Math.max(below, 0), 24));
+}
+
+// An unchanged value is not written again: each write restyles the list.
+function setFade(node: HTMLElement, name: string, depth: number) {
+  const value = `${depth}px`;
+  if (node.style.getPropertyValue(name) !== value) node.style.setProperty(name, value);
 }
 
 export function SpacesSection({
@@ -59,17 +65,34 @@ export function SpacesSection({
   const shownThumbs = useScopeThumbs(shown, 4);
   const shownReady = shownState?.status === "ready";
   const list = useReorderGlide(spaces.map((space) => space.id).join(" "));
-  // Rows added, removed or restyled change what is hidden without a scroll or a resize.
+  // Rows added, removed or restyled change what is hidden without a scroll or a resize of the
+  // list, so each row is watched too. Measured once layout is done, not during the render:
+  // reading it there forces a layout every time the sidebar renders.
+  const fades = useRef<{ observer: ResizeObserver; watched: WeakSet<Element> } | null>(null);
   useLayoutEffect(() => {
-    if (list.current) fadeEdges(list.current);
-  });
-  useEffect(() => {
     const node = list.current;
     if (!node) return;
-    const observer = new ResizeObserver(() => fadeEdges(node));
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) if (!target.isConnected) observer.unobserve(target);
+      fadeEdges(node);
+    });
     observer.observe(node);
-    return () => observer.disconnect();
+    fades.current = { observer, watched: new WeakSet() };
+    return () => {
+      observer.disconnect();
+      fades.current = null;
+    };
   }, [list]);
+  useLayoutEffect(() => {
+    const node = list.current;
+    if (!node || !fades.current) return;
+    const { observer, watched } = fades.current;
+    for (const row of node.children) {
+      if (watched.has(row)) continue;
+      watched.add(row);
+      observer.observe(row);
+    }
+  });
   useEffect(() => {
     if (shownSpace !== null && shownReady)
       rememberSpaceThumbs(shownSpace, shownThumbs ? shownThumbs.split("\n") : []);

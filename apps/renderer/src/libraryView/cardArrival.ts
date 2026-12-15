@@ -11,10 +11,12 @@ export const inViewport = (
 export function animateArrival(element: HTMLElement) {
   if (reduced()) return [];
   const view = (element.parentElement ?? element).getBoundingClientRect();
+  // Every rect is read before the first animation starts: each start restyles the page, and a
+  // read after it would lay the page out again, once per card.
   return [...element.querySelectorAll<HTMLElement>('[data-bench="card"]')]
-    .filter((card) => inViewport(card.getBoundingClientRect(), view))
-    .map((card) => {
-      const rect = card.getBoundingClientRect();
+    .map((card) => ({ card, rect: card.getBoundingClientRect() }))
+    .filter(({ rect }) => inViewport(rect, view))
+    .map(({ card, rect }) => {
       const animation = card.animate(
         [
           { opacity: 0, transform: "translateY(8px)" },

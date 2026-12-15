@@ -2,7 +2,7 @@
 
 type Target = { type: string; url: string; webSocketDebuggerUrl: string };
 
-export async function pageTarget(port: number, timeoutMillis = 30_000) {
+export async function pageTarget(port: number, timeoutMillis = 30_000, pollMillis = 100) {
   const deadline = Date.now() + timeoutMillis;
   while (Date.now() < deadline) {
     const targets = await fetch(`http://127.0.0.1:${port}/json/list`)
@@ -12,7 +12,7 @@ export async function pageTarget(port: number, timeoutMillis = 30_000) {
       (target) => target.type === "page" && target.url.startsWith("app://"),
     );
     if (page) return page;
-    await Bun.sleep(100);
+    await Bun.sleep(pollMillis);
   }
   throw new Error(`no app:// page on the debugging port ${port}`);
 }

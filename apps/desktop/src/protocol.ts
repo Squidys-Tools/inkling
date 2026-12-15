@@ -10,7 +10,14 @@ export function registerAppScheme() {
     {
       scheme: "app",
       // stream lets <video> and <audio> issue Range requests against the asset handler.
-      privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+      // codeCache keeps V8's compiled renderer bundle between launches, as http(s) pages get.
+      privileges: {
+        standard: true,
+        secure: true,
+        supportFetchAPI: true,
+        stream: true,
+        codeCache: true,
+      },
     },
   ]);
 }
