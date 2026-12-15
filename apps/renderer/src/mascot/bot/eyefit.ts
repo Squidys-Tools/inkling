@@ -4,7 +4,7 @@
  * centre to the body's radius in its direction, but not its size, so a narrow
  * body pushes the capsule into the edge until the mask cuts it open.
  *
- * The fix is a table of offsets solved once at import, never per frame. Every
+ * The fix is a table of offsets solved once per entry, never per frame. Every
  * per-frame solver tried reacted to gaze drift, the pointer and morphs at once
  * and visibly shook; interpolating between two table entries cannot. Solving
  * offline also lets the solver cover the whole gaze drift envelope.
@@ -303,25 +303,16 @@ const clef = (state: StateId, expr: string | null) => `${state}|${expr ?? ""}`;
 
 /**
  * One entry per (shape, `baseBody` state, expression when the state takes one),
- * keyed by the radii array's identity, like the engine's own setters.
+ * keyed by the radii array's identity, like the engine's own setters. Each entry
+ * is solved the first time it is asked for, so startup pays only for the face it shows.
  */
-function batir(): Map<number[], Map<string, { x: number; y: number }>> {
-  return new Map(
-    SHAPES.map((forme) => {
-      const par = new Map<string, { x: number; y: number }>();
-      for (const def of STATES) {
-        if (!def.baseBody) continue;
-        const expressions = def.baseFace ? [null, ...EXPRESSIONS] : [null];
-        for (const expr of expressions) {
-          par.set(clef(def.id, expr?.id ?? null), decalagePour(def, forme.radii, expr));
-        }
-      }
-      return [forme.radii, par];
-    }),
-  );
-}
-
-const DECALAGES = batir();
+const DECALAGES = new Map<number[], Map<string, { x: number; y: number }>>(
+  SHAPES.map((forme) => [forme.radii, new Map()]),
+);
+const ETATS = new Map(STATES.map((def) => [def.id, def]));
+const EXPRESSION_PAR_ID = new Map<string, (typeof EXPRESSIONS)[number]>(
+  EXPRESSIONS.map((expr) => [expr.id, expr]),
+);
 
 /**
  * The offset for both eyes, in ball radii. Zero for an unknown profile or
@@ -334,6 +325,14 @@ export function eyeOffset(
 ): { x: number; y: number } {
   if (!radii) return NUL;
   const par = DECALAGES.get(radii);
-  if (!par) return NUL;
-  return par.get(clef(state, expr)) ?? par.get(clef(state, null)) ?? NUL;
+  const def = ETATS.get(state);
+  if (!par || !def?.baseBody) return NUL;
+  const expression = (def.baseFace && expr !== null && EXPRESSION_PAR_ID.get(expr)) || null;
+  const key = clef(state, expression?.id ?? null);
+  let decalage = par.get(key);
+  if (!decalage) {
+    decalage = decalagePour(def, radii, expression);
+    par.set(key, decalage);
+  }
+  return decalage;
 }

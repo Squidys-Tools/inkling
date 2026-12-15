@@ -1,5 +1,5 @@
 import type { CaptureReceiver, WindowState } from "@inkling/contracts/desktop";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
 import { type Action, parseAction } from "@inkling/contracts/shortcuts";
@@ -16,6 +16,10 @@ import { createPairRequests } from "./pair-requests.ts";
 import type { OutsideCapture } from "./deep-link.ts";
 import { MAX_JSON_BYTES, validateCapturePayload } from "./payload.ts";
 import { openPairingToken } from "./pairing-token.ts";
+
+// Not an ESM import of node:http: its namespace object reads every lazy export,
+// which loads undici (fetch, WebSocket) at startup for nothing.
+const { createServer } = process.getBuiltinModule("node:http");
 
 const MAX_HEAD_BYTES = 64 * 1024;
 const READ_TIMEOUT = 10_000;

@@ -1,10 +1,11 @@
-// Runs one benchmark: `bun run bench [frames|library|first-page|quality]`.
+// Runs one benchmark: `bun run bench [frames|library|first-page|speed|quality]`.
 // `frames` is the default; any further arguments pass through to the benchmark.
 
 const benches: Record<string, string> = {
   frames: "tools/bench/frames.ts",
   library: "tools/bench/generate.ts",
   "first-page": "tools/bench/first-page.ts",
+  speed: "tools/bench/speed.ts",
   quality: "benchmarks/harness/index.ts",
 };
 

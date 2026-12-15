@@ -8,6 +8,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { desktop } from "./desktop.ts";
 import { setSidebarOpen } from "./libraryView/viewState.ts";
+import { startLibrarySync } from "./library/sync.ts";
 import { followLibraryChanges, queryClient } from "./queryClient.ts";
 import { preloadPagesWhenIdle, router } from "./router.tsx";
 import { firstScreen } from "./shell/firstScreen.ts";
@@ -18,6 +19,8 @@ applyRootStyles(root);
 // The site's demo comes over the network, so each face loads when its text first shows.
 registerFonts({ preload: import.meta.env.MODE !== "site" });
 followLibraryChanges();
+// The desktop app asks for the first cards while React renders the shell, not after.
+if (desktop) startLibrarySync();
 // An open sidebar covers a phone-width library, so a narrow window starts on the compact rail.
 if (matchMedia("(max-width: 780px)").matches) setSidebarOpen(false);
 
@@ -46,9 +49,8 @@ createRoot(root).render(
   </StrictMode>,
 );
 
-// The window stays hidden until the screen it opens on has painted, so a first
-// launch shows the welcome without flashing the library before it.
-void firstScreen.then(() =>
-  requestAnimationFrame(() => requestAnimationFrame(() => void desktop?.window.ready())),
-);
+// The window stays hidden until the screen it opens on has rendered, so a first
+// launch shows the welcome without flashing the library before it. Not behind
+// requestAnimationFrame: a hidden window gets about one frame a second.
+void firstScreen.then(() => void desktop?.window.ready());
 if (import.meta.env.MODE !== "site") preloadPagesWhenIdle();

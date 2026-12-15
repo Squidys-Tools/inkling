@@ -2,6 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { flushSync } from "react-dom";
 import {
+  type CSSProperties,
   type ReactNode,
   useCallback,
   useEffect,
@@ -9,6 +10,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
 } from "react";
 import { color } from "@inkling/ui/tokens.stylex";
 import { GridCell } from "../cards/Card.tsx";
@@ -39,6 +41,14 @@ const warmAhead = 12;
 const addTileKey = "add-tile:";
 const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
+// Each card's last measured height, kept across grids: a view opened again places its cards
+// where they land, so it lays out once instead of once by estimate and again once measured.
+// Only an estimate; a card that changed size since is measured again as usual.
+const rememberedSizes = new Map<string, number>();
+let rememberedColumns = 0;
+// The last card zoom, so a new grid starts at it instead of restyling every card once observed.
+let rememberedZoom = "1";
+
 /** Virtualized masonry fills the moving frame. The column count is the user's Appearance
  * choice and never follows the width: CSS scales the cells as the frame resizes. Ctrl or
  * Cmd with +, - or the wheel steps through that choice, as zoom would.
@@ -61,16 +71,22 @@ export function Grid({
   const ids = useMemo(() => (addTile ? [addTileKey, ...cardIds] : cardIds), [addTile, cardIds]);
   const scroller = useRef<HTMLDivElement>(null);
   const cells = useRef<HTMLDivElement>(null);
+  // Only the first render sets it; the observer below keeps it current without a render.
+  const [startZoom] = useState(() => ({ "--card-zoom": rememberedZoom }) as CSSProperties);
   const { gridColumns } = useAppearance();
   const columns = Number(gridColumns);
   const [, render] = useReducer((count: number) => count + 1, 0);
   const itemKey = useCallback((index: number) => ids[index], [ids]);
+  if (rememberedColumns !== columns) {
+    rememberedSizes.clear();
+    rememberedColumns = columns;
+  }
   // Sizes are cached by item id, so a list that changes anywhere keeps every measured card.
   // oxlint-disable-next-line react/incompatible-library -- The React Compiler skips Grid, which must read the mutable virtualizer on every render.
   const virtualizer = useVirtualizer({
     count: ids.length,
     getScrollElement: () => scroller.current,
-    estimateSize: () => estimatedHeight,
+    estimateSize: (index) => rememberedSizes.get(ids[index] ?? "") ?? estimatedHeight,
     getItemKey: itemKey,
     lanes: columns,
     // A card takes the shortest column once its real height is known, not by its estimate.
@@ -96,15 +112,25 @@ export function Grid({
   const last = items.at(-1)?.index ?? 0;
   const backward = virtualizer.scrollDirection === "backward";
 
-  // The first cards are placed by estimate until their heights are read, so they fade in once measured.
-  const measured =
-    items.length > 0 && items.every((item) => virtualizer.itemSizeCache.has(item.key));
+  // The first cards are placed by estimate until their heights are read, so they fade in once
+  // measured. Read after the cells' refs have measured them: a remembered height that still
+  // holds is taken without another render.
   const arrived = useRef(false);
   useLayoutEffect(() => {
-    if (!measured || arrived.current) return;
+    if (arrived.current) return;
+    const shown = virtualizer.getVirtualItems();
+    if (shown.length === 0 || !shown.every((item) => virtualizer.itemSizeCache.has(item.key)))
+      return;
     arrived.current = true;
     if (scroller.current) animateArrival(scroller.current);
-  }, [measured]);
+  });
+  useEffect(
+    () => () => {
+      for (const [key, size] of virtualizer.itemSizeCache)
+        if (typeof key === "string") rememberedSizes.set(key, size);
+    },
+    [virtualizer],
+  );
 
   // Written straight to the element: the width changes on every frame of the sidebar's
   // journey, and React must not render once per pixel.
@@ -114,7 +140,9 @@ export function Grid({
     const observer = new ResizeObserver(([entry]) => {
       const width = (entry.contentRect.width + gap) / columns - gap;
       const zoom = Math.min(1, width / designWidth);
-      element.style.setProperty("--card-zoom", String(zoom > 0 ? zoom : 1));
+      rememberedZoom = String(zoom > 0 ? zoom : 1);
+      if (element.style.getPropertyValue("--card-zoom") !== rememberedZoom)
+        element.style.setProperty("--card-zoom", rememberedZoom);
     });
     observer.observe(element);
     return () => observer.disconnect();
@@ -168,10 +196,11 @@ export function Grid({
       if (element.scrollHeight - element.scrollTop - element.clientHeight < loadAhead) onNearEnd();
   }, [ids, last, onNearEnd]);
 
+  const cellsProps = stylex.props(styles.cells(virtualizer.getTotalSize()));
   return (
     <div {...stylex.props(styles.frame)}>
       <div ref={scroller} data-bench="grid" {...stylex.props(styles.scroller)}>
-        <div ref={cells} {...stylex.props(styles.cells(virtualizer.getTotalSize()))}>
+        <div ref={cells} {...cellsProps} style={{ ...cellsProps.style, ...startZoom }}>
           {header && <div {...stylex.props(styles.header)}>{header}</div>}
           {items.map((item) => (
             <div
