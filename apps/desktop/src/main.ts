@@ -181,7 +181,11 @@ if (!app.requestSingleInstanceLock()) {
       library: libraryClient.client,
       mainWindow: () => mainWindow,
     });
-    void captures.start();
+    void captures
+      .start()
+      // The capture server creates the pairing token the companion authenticates with.
+      .then(() => native.startCompanion())
+      .catch((error) => console.error("inkling: capture startup did not finish", error));
     captures.receive(process.argv);
     createWindow();
 

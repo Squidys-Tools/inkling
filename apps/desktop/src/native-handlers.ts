@@ -1,4 +1,4 @@
-import type { UpdateChannel } from "@inkling/contracts/desktop";
+import type { CaptureCompanionChange, Platform, UpdateChannel } from "@inkling/contracts/desktop";
 import {
   app,
   BrowserWindow,
@@ -11,8 +11,11 @@ import {
   session,
   shell,
 } from "electron";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { channels } from "./channels.ts";
+import { companionCommand, companionDisabledReason, createCaptureCompanion } from "./companion.ts";
+import { setCompanionLoginEntry } from "./companion-login.ts";
+import { prepareAppImageCompanionCommand } from "./companion-linux.ts";
 import { createDisplayCaptureHandler } from "./display-capture.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
@@ -34,7 +37,27 @@ function booleanValue(value: unknown) {
   if (typeof value !== "boolean") throw new Error("Invalid request.");
   return value;
 }
+function companionChange(value: unknown): CaptureCompanionChange {
+  if (typeof value !== "object" || value === null) throw new Error("Invalid request.");
+  const change: CaptureCompanionChange = {};
+  if ("enabled" in value) {
+    if (typeof value.enabled !== "boolean") throw new Error("Invalid request.");
+    change.enabled = value.enabled;
+  }
+  if ("wake" in value) {
+    if (value.wake !== "wake" && value.wake !== "defer") throw new Error("Invalid request.");
+    change.wake = value.wake;
+  }
+  if (change.enabled === undefined && change.wake === undefined)
+    throw new Error("Invalid request.");
+  return change;
+}
 const windowOf = (event: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(event.sender);
+const desktopPlatform = (): Platform => {
+  if (process.platform === "darwin" || process.platform === "linux" || process.platform === "win32")
+    return process.platform;
+  throw new Error("This platform has no capture companion login entry.");
+};
 
 /** Folder picker, show in folder, updates and screenshots: the bridge calls that need the OS. */
 export function registerNativeHandlers({
@@ -105,14 +128,75 @@ export function registerNativeHandlers({
     trustedTransfer(event).webContents.startDrag({ file, icon });
   });
 
+  const companionExecutable = join(
+    process.resourcesPath,
+    "companion",
+    process.platform === "win32" ? "inkling-companion.exe" : "inkling-companion",
+  );
+  const companion = createCaptureCompanion({
+    libraryDirectory,
+    disabledReason: companionDisabledReason({
+      isPackaged: app.isPackaged,
+      portable: app.isPackaged && process.env.INKLING_PORTABLE === "1",
+      platform: process.platform,
+    }),
+    command: (wake) =>
+      companionCommand({
+        companionExecutable,
+        libraryDirectory,
+        inklingExecutable: process.env.APPIMAGE ?? app.getPath("exe"),
+        wake,
+      }),
+    prepareCommand: (command) =>
+      process.platform === "linux" && process.env.APPIMAGE
+        ? prepareAppImageCompanionCommand({
+            command,
+            cacheDirectory: join(
+              process.env.XDG_CACHE_HOME && isAbsolute(process.env.XDG_CACHE_HOME)
+                ? process.env.XDG_CACHE_HOME
+                : join(app.getPath("home"), ".cache"),
+              "inkling",
+            ),
+          })
+        : Promise.resolve(command),
+    login: {
+      set: (enabled, command) =>
+        setCompanionLoginEntry({
+          platform: desktopPlatform(),
+          enabled,
+          command,
+          homeDirectory: app.getPath("home"),
+          xdgConfigHome: process.env.XDG_CONFIG_HOME,
+          setWindowsLoginItem: (settings) => app.setLoginItemSettings(settings),
+        }),
+    },
+    onChange: (state) => {
+      for (const window of BrowserWindow.getAllWindows())
+        if (!window.isDestroyed()) window.webContents.send(channels.companionChanged, state);
+    },
+  });
   const updates = appUpdates({
     libraryDirectory,
+    companion: {
+      stopBeforeInstall: companion.suspendForUpdate,
+      restore: async () => {
+        try {
+          await companion.resumeAfterUpdate();
+        } catch (error) {
+          console.error("inkling: the capture companion could not be restored", error);
+        }
+      },
+    },
     onChange: (state) => {
       remote.channelChanged(state.channel);
       for (const window of BrowserWindow.getAllWindows())
         window.webContents.send(channels.updateChanged, state);
     },
   });
+  ipcMain.handle(channels.companionState, () => companion.state());
+  ipcMain.handle(channels.companionSet, (_event, change: unknown) =>
+    companion.set(companionChange(change)),
+  );
   const remote = createRemoteAccess({
     preferencesPath: join(libraryDirectory, "remote-access.json"),
     library,
@@ -173,8 +257,10 @@ export function registerNativeHandlers({
     { useSystemPicker: process.platform === "darwin" },
   );
   return {
+    startCompanion: companion.start,
     stop: async () => {
       sharingClosed = true;
+      await companion.close();
       await remote.stop();
       await (await transfers)?.close();
     },

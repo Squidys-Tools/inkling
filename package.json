@@ -241,7 +241,8 @@
         "ffmpeg (>= 4.4)",
         "--depends",
         "libayatana-appindicator3-1 | libappindicator3-1"
-      ]
+      ],
+      "afterRemove": "build/linux/after-remove.tpl"
     },
     "protocols": [
       {

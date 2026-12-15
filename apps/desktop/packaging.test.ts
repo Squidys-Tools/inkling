@@ -11,7 +11,7 @@ test("Desktop packaging preserves platform identity and distribution targets", a
   expect(pkg.build.linux.target).toEqual(["deb", "AppImage"]);
   expect(pkg.build.linux.icon).toBe("build/icon.png");
   expect(pkg.build.deb.afterInstall).toBeUndefined();
-  expect(pkg.build.deb.afterRemove).toBeUndefined();
+  expect(pkg.build.deb.afterRemove).toBe("build/linux/after-remove.tpl");
   expect(pkg.build.deb.appArmorProfile).toBeUndefined();
   expect(pkg.build.linux.executableArgs).toBeUndefined();
   const dist = await readFile(new URL("../../tools/repo/dist.ts", import.meta.url), "utf8");
@@ -30,6 +30,85 @@ test("the capture companion ships in packaged resources with its Linux tray runt
   expect(depends).toContain("libayatana-appindicator3-1 | libappindicator3-1");
   const dist = await readFile(new URL("../../tools/repo/dist.ts", import.meta.url), "utf8");
   expect(dist).toContain("await buildCompanion()");
+});
+
+test("Windows installer owns companion close and recovery across an update", async () => {
+  const nsis = await readFile(new URL("../../build/installer.nsh", import.meta.url), "utf8");
+  expect(nsis).toContain("!macro customCheckAppRunning");
+  expect(nsis).toContain('taskkill /F /IM "inkling-companion.exe"');
+  expect(nsis).toContain("$$_.Name -eq 'inkling-companion.exe'");
+  expect(nsis).toContain("${If} $R4 == `'`");
+  expect(nsis).toContain("StrCpy $R7 \"$R7''\"");
+  expect(nsis).toContain("$$companion = Join-Path '$R7'");
+  expect(nsis).toContain("$$_.Path.Equals($$companion, 'CurrentCultureIgnoreCase')");
+  const checkStart = nsis.indexOf("!macro customCheckAppRunning");
+  const check = nsis.slice(checkStart, nsis.indexOf("!macroend", checkStart));
+  expect(check.indexOf("!insertmacro IS_POWERSHELL_AVAILABLE")).toBeLessThan(
+    check.indexOf("!insertmacro _CHECK_APP_RUNNING"),
+  );
+  expect(check.indexOf("!insertmacro _CHECK_APP_RUNNING")).toBeLessThan(
+    check.indexOf("!insertmacro inklingBackupCompanion"),
+  );
+  expect(check.indexOf("!insertmacro inklingBackupCompanion")).toBeLessThan(
+    check.indexOf("!insertmacro inklingCloseCompanion"),
+  );
+  expect(nsis).toContain("!macro inklingBackupCompanion");
+  expect(nsis).toContain("!macro inklingRestoreCompanion");
+  expect(nsis).toContain("ReadRegStr $R9 HKEY_CURRENT_USER");
+  expect(nsis).toContain("Exec `$R9`");
+
+  const uninstallCheckStart = nsis.indexOf("!macro customUnInstallCheck");
+  const uninstallCheck = nsis.slice(
+    uninstallCheckStart,
+    nsis.indexOf("!macroend", uninstallCheckStart),
+  );
+  expect(uninstallCheck.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
+    uninstallCheck.indexOf("SetErrorLevel 2"),
+  );
+
+  const installStart = nsis.indexOf("!macro customInstall");
+  const install = nsis.slice(installStart, nsis.indexOf("!macroend", installStart));
+  expect(install.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
+    install.indexOf("SetErrorLevel 3"),
+  );
+  expect(install.indexOf("SetErrorLevel 3")).toBeLessThan(
+    install.lastIndexOf("!insertmacro inklingRestoreCompanion"),
+  );
+  expect(nsis).toContain("!define MUI_CUSTOMFUNCTION_ABORT inklingInstallerUserAbort");
+  expect(nsis).toContain("Function inklingInstallerUserAbort");
+  expect(nsis).toContain("Function .onInstFailed");
+
+  const removeFilesStart = nsis.indexOf("!macro customRemoveFiles");
+  const removeFiles = nsis.slice(removeFilesStart, nsis.indexOf("!macroend", removeFilesStart));
+  expect(removeFiles.indexOf("Call un.restoreFiles")).toBeLessThan(
+    removeFiles.indexOf("SetErrorLevel 4"),
+  );
+  expect(removeFiles.indexOf("SetErrorLevel 4")).toBeLessThan(removeFiles.indexOf("Quit"));
+  expect(removeFiles).toContain("RMDir /r $INSTDIR");
+  expect(removeFiles).toContain("SetErrorLevel 5");
+
+  const uninstall = nsis.slice(nsis.indexOf("!macro customUnInstall"));
+  expect(uninstall).toContain("!insertmacro inklingCloseCompanion");
+  expect(uninstall).toContain("${IfNot} ${isUpdated}");
+  expect(uninstall).toContain("DeleteRegValue HKEY_CURRENT_USER");
+});
+
+test("Debian removal stops the packaged companion only when the package is removed", async () => {
+  const script = await readFile(
+    new URL("../../build/linux/after-remove.tpl", import.meta.url),
+    "utf8",
+  );
+  expect(script).toContain("/opt/${sanitizedProductName}/resources/companion/inkling-companion");
+  expect(script).toContain('"$COMPANION (deleted)"');
+  const firstCaseEnd = script.indexOf("esac", script.indexOf('case "${1:-}" in'));
+  const stopCase = script.slice(script.indexOf('case "${1:-}" in'), firstCaseEnd);
+  expect(stopCase).toContain("remove|purge|disappear");
+  expect(stopCase).not.toContain("upgrade");
+  expect(script).toContain("remove|purge");
+  expect(script).toContain(".config/autostart/inkling-companion.desktop");
+  expect(script).toContain("X-Inkling-Companion=true");
+  expect(script).toContain("update-alternatives --remove");
+  expect(script).toContain("apparmor_parser --remove");
 });
 
 // regression (38f86e7): electron-builder 26 prepends **/* to a files list holding only exclusions,

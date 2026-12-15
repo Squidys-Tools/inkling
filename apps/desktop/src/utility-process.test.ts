@@ -1,24 +1,9 @@
 import { expect, mock, test } from "bun:test";
-import { EventEmitter } from "node:events";
+import { electronMock, forkedElectronProcesses } from "./electron-test-mock.ts";
 
-class FakeProcess extends EventEmitter {
-  sent: unknown[] = [];
-  postMessage(message: unknown) {
-    this.sent.push(message);
-  }
-  kill() {}
-}
-const forked: FakeProcess[] = [];
+const forked = forkedElectronProcesses;
 // The real module needs an Electron runtime; the supervisor only forks and listens.
-mock.module("electron", () => ({
-  utilityProcess: {
-    fork: () => {
-      const child = new FakeProcess();
-      forked.push(child);
-      return child;
-    },
-  },
-}));
+mock.module("electron", () => electronMock);
 const { superviseUtilityProcess } = await import("./utility-process.ts");
 
 // regression: a video poster answered for a crashed worker reached its replacement.
