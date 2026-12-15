@@ -14,6 +14,7 @@ import { NotFound } from "../layout/NotFound.tsx";
 import { shareImage, shareImageAlt } from "../layout/seo.ts";
 import { site, media } from "../landing/site.stylex.ts";
 import { registerFonts } from "@inkling/ui";
+import { stylesFor } from "../allStyles.ts";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
 import lora from "@fontsource/lora/files/lora-latin-500-italic.woff2?url";
 import mono from "@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url";
@@ -28,6 +29,7 @@ const epilogueExtendedRange =
   "U+018F,U+019D,U+01A0-01A1,U+01AF-01B0,U+01B7,U+01C4-01DC,U+01DE-01DF,U+01E4-01EB,U+01EE-01EF,U+01FA-0217,U+0228-022D,U+0230-0233,U+0237,U+0259,U+0272,U+0292,U+02C7,U+02C9,U+02D8-02D9,U+02DB,U+02DD,U+0306-0307,U+0309-030B,U+030F,U+0311-0312,U+031B,U+0323-0324,U+0326,U+0328,U+032E,U+0331,U+0335-0338,U+1E08-1E09,U+1E0C-1E0F,U+1E14-1E17,U+1E1C-1E1D,U+1E20-1E21,U+1E24-1E25,U+1E2A-1E2B,U+1E2E-1E2F,U+1E36-1E37,U+1E3A-1E3B,U+1E42-1E49,U+1E4C-1E53,U+1E5A-1E5B,U+1E5E-1E69,U+1E6C-1E6F,U+1E78-1E7B,U+1E80-1E85,U+1E8F,U+1E92-1E93,U+1E97,U+1E9E,U+1EA0-1EF9,U+2070,U+2074-2079,U+2080-2089,U+20A1,U+20A3-20A4,U+20A6-20A7,U+20A9,U+20AB,U+20AD,U+20B1-20B2,U+20B5,U+20B9-20BA,U+20BC-20BD,U+2116,U+215B-215E,U+2219,U+2248,U+2260,U+2264-2265,U+25CA,U+FB01-FB02";
 const stylesheet = import.meta.env.DEV ? "/virtual:stylex.css" : "/assets/stylex.css";
 export const Route = createRootRoute({
+  beforeLoad: ({ location }) => stylesFor(location.pathname),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
