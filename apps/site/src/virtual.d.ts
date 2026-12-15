@@ -15,3 +15,11 @@ declare module "virtual:latest-release" {
   } | null;
   export default release;
 }
+
+declare module "virtual:site-media" {
+  const media: Record<
+    string,
+    { width: number; height: number; sources: { width: number; src: string }[] }
+  >;
+  export default media;
+}

@@ -1,6 +1,25 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LandingPage } from "../landing/LandingPage.tsx";
 import { seo } from "../layout/seo.ts";
+import { meadowSizes } from "../landing/Hero.tsx";
+import { picture, portrait } from "../media.ts";
+
+// The meadow is the first thing painted, so fetch it with the page, the same copy the hero's
+// <picture> picks: the tall crop on a tall screen, the whole painting otherwise.
+const meadowPreloads = [
+  ["art/meadow-portrait", meadowSizes.portrait, portrait],
+  ["art/meadow", meadowSizes.landscape, `not all and ${portrait}`],
+].map(([name, sizes, media]) => {
+  const { srcSet, sizes: imageSizes } = picture(name!, sizes!);
+  return {
+    rel: "preload",
+    as: "image",
+    imageSrcSet: srcSet,
+    imageSizes,
+    media,
+    fetchPriority: "high" as const,
+  };
+});
 export const Route = createFileRoute("/")({
   head: () => {
     const tags = seo({
@@ -11,7 +30,7 @@ export const Route = createFileRoute("/")({
     });
     return {
       ...tags,
-      links: [...tags.links, { rel: "preload", href: "/media/art/meadow.webp", as: "image" }],
+      links: [...tags.links, ...meadowPreloads],
     };
   },
   component: LandingPage,

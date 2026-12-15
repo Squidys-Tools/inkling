@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { pixelPage } from "./pixelPage.ts";
+import { loadAllStyles } from "../allStyles.ts";
 
 // Following a link to another page is covered by the pixel change. It listens before the router's
 // own links, then lets the router swap the page while the screen is hidden.
@@ -37,6 +38,8 @@ export function PageChange() {
       }
       event.preventDefault();
       event.stopPropagation();
+      // The next page may need rules this one left out; fetch them while the change covers it.
+      void loadAllStyles();
       pixelPage(() => {
         const root = document.documentElement;
         root.style.scrollBehavior = "auto";

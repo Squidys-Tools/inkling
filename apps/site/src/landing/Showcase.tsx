@@ -7,6 +7,7 @@ import { site, media } from "./site.stylex.ts";
 import { column, type } from "./type.ts";
 import { shot, Window } from "./Window.tsx";
 import { Mark } from "./Mark.tsx";
+import { original, picture } from "../media.ts";
 
 export type PlateData = {
   id: string;
@@ -78,6 +79,13 @@ const PLATES: PlateData[] = [
   },
 ];
 
+// How wide each screenshot is drawn, at most, from the plate's own layout below: on a phone a
+// shot runs off the plate's right edge, and a wide plate's shot is most of the column.
+const shotSizes =
+  "(max-width: 600px) calc(100vw + 190px), (max-width: 900px) calc(100vw + 100px), 720px";
+const wideShotSizes =
+  "(max-width: 600px) calc(175vw - 70px), (max-width: 900px) calc(100vw + 100px), 1040px";
+
 function Plate({ plate, open }: { plate: PlateData; open: () => void }) {
   const ref = useScrollProgress<HTMLElement>(1);
   return (
@@ -86,12 +94,7 @@ function Plate({ plate, open }: { plate: PlateData; open: () => void }) {
       id={plate.id}
       {...stylex.props(stylex.defaultMarker(), styles.plate, plate.wide && styles.plateWide)}
     >
-      <img
-        src={`/media/art/${plate.art}.webp`}
-        alt=""
-        loading="lazy"
-        {...stylex.props(styles.art)}
-      />
+      <img src={original(`art/${plate.art}`)} alt="" loading="lazy" {...stylex.props(styles.art)} />
       <div {...stylex.props(styles.copy, plate.wide && styles.copyWide)}>
         <h3 {...stylex.props(type.title)}>{plate.title}</h3>
         <p {...stylex.props(type.body, styles.text)}>{plate.text}</p>
@@ -106,7 +109,7 @@ function Plate({ plate, open }: { plate: PlateData; open: () => void }) {
         <div {...stylex.props(styles.lift)}>
           <Window bar={false}>
             <img
-              src={`/media/app/${plate.shot}.webp`}
+              {...picture(`app/${plate.shot}`, plate.wide ? wideShotSizes : shotSizes)}
               width={plate.w}
               height={plate.h}
               alt={plate.alt}

@@ -11,12 +11,14 @@ import { column, type } from "./type.ts";
 import { reveal, useReveal } from "./scrollMotion.ts";
 import { PRINTS, type Print } from "./keepsakes.ts";
 import { Mark } from "./Mark.tsx";
+import { cover, picture } from "../media.ts";
 
 type Item = {
   id: string;
   kind: "image" | "note" | "quote" | "pdf" | "shot";
   title: string;
   body?: string;
+  /** A picture under src/media, without `.webp`. */
   src?: string;
   words: string;
 };
@@ -26,7 +28,7 @@ const ITEMS: Item[] = [
     id: "saturn",
     kind: "image",
     title: "Saturn at equinox",
-    src: "/media/things/saturn-equinox.webp",
+    src: "things/saturn-equinox",
     words: "saturn rings planet space",
   },
   {
@@ -40,7 +42,7 @@ const ITEMS: Item[] = [
     id: "shower",
     kind: "image",
     title: "Sudden Shower over Shin-Ōhashi Bridge",
-    src: "/media/things/sudden-shower.webp",
+    src: "things/sudden-shower",
     words: "rain bridge storm japanese woodblock print hiroshige umbrella river",
   },
   {
@@ -54,14 +56,14 @@ const ITEMS: Item[] = [
     id: "wheat",
     kind: "image",
     title: "Wheat Field with Cypresses",
-    src: "/media/things/wheat-field.webp",
+    src: "things/wheat-field",
     words: "painting gogh yellow wheat field clouds trees summer",
   },
   {
     id: "earth",
     kind: "image",
     title: "Earthrise",
-    src: "/media/things/earthrise.webp",
+    src: "things/earthrise",
     words: "earth moon orbit planet apollo photo marble",
   },
   {
@@ -75,7 +77,7 @@ const ITEMS: Item[] = [
     id: "wave",
     kind: "image",
     title: "The Great Wave off Kanagawa",
-    src: "/media/things/great-wave.webp",
+    src: "things/great-wave",
     words: "blue wave sea ocean water japanese woodblock print hokusai boats",
   },
   {
@@ -89,14 +91,14 @@ const ITEMS: Item[] = [
     id: "apollo",
     kind: "image",
     title: "Apollo 11 lifts off",
-    src: "/media/things/apollo-11-launch.webp",
+    src: "things/apollo-11-launch",
     words: "rocket launch apollo space fire nasa",
   },
   {
     id: "kiyo",
     kind: "image",
     title: "Kiyomizu-dera, around 1890",
-    src: "/media/things/kiyomizu.webp",
+    src: "things/kiyomizu",
     words: "kyoto temple japan old photo spring",
   },
   {
@@ -110,7 +112,7 @@ const ITEMS: Item[] = [
     id: "aurora",
     kind: "image",
     title: "Aurora from the space station",
-    src: "/media/things/aurora-iss.webp",
+    src: "things/aurora-iss",
     words: "aurora green lights night sky station",
   },
   {
@@ -124,7 +126,7 @@ const ITEMS: Item[] = [
     id: "arashi",
     kind: "image",
     title: "Arashiyama in full bloom",
-    src: "/media/things/arashiyama.webp",
+    src: "things/arashiyama",
     words: "kyoto spring cherry blossom sakura river japan woodblock",
   },
 ];
@@ -410,7 +412,12 @@ export function Find({
               aria-label={item.title}
             >
               {item.src ? (
-                <img {...stylex.props(s.image)} src={item.src} alt="" loading="lazy" />
+                <img
+                  {...stylex.props(s.image)}
+                  {...picture(item.src, cover(item.src, 230, 150))}
+                  alt=""
+                  loading="lazy"
+                />
               ) : (
                 <>
                   <b {...stylex.props(s.bold, item.kind === "quote" && s.italic)}>

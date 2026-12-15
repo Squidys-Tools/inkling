@@ -4,6 +4,11 @@ import { useLayoutEffect, useRef } from "react";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { PRINTS, type Print } from "./keepsakes.ts";
+import { original } from "../media.ts";
+
+// One fixed copy, since the flip swaps `src`. The print deck above already loads each original,
+// so these reuse its copies rather than fetching smaller ones of the same prints.
+const printSrc = (file: string) => original(`things/${file}`);
 
 export function HeadPrints({ print, open }: { print: Print; open: boolean }) {
   const host = useRef<HTMLDivElement>(null);
@@ -76,7 +81,7 @@ export function HeadPrints({ print, open }: { print: Print; open: boolean }) {
         ][phase];
         images.forEach((image, i) => {
           const item = PRINTS[next[i]] ?? latest.current;
-          const path = `/media/things/${item.file}.webp`;
+          const path = printSrc(item.file);
           const angle = i ? 90 : -90;
           flips[i]
             .clear()
@@ -114,7 +119,13 @@ export function HeadPrints({ print, open }: { print: Print; open: boolean }) {
           {...stylex.props(styles.print, i ? styles.right : styles.left)}
         >
           <span {...stylex.props(styles.bob, i === 1 && open && styles.hide)}>
-            <img {...stylex.props(styles.image)} src={`/media/things/${item.file}.webp`} alt="" />
+            <img
+              {...stylex.props(styles.image)}
+              src={printSrc(item.file)}
+              alt=""
+              // Wide screens only: a lazy picture inside a hidden box never loads on a phone.
+              loading="lazy"
+            />
           </span>
         </div>
       ))}

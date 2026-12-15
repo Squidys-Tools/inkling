@@ -6,6 +6,7 @@ import { page } from "../layout/page.ts";
 import { seo } from "../layout/seo.ts";
 import { action, type } from "../parts/type.ts";
 import { imageCredits } from "../pages/imageCredits.ts";
+import { cover, picture } from "../media.ts";
 
 export const Route = createFileRoute("/credits")({
   head: () =>
@@ -88,7 +89,7 @@ function Credits() {
           {imageCredits.map(({ name, title, source, author, license }) => (
             <li key={name} {...stylex.props(styles.photo)}>
               <img
-                src={`/media/things/${name}.webp`}
+                {...picture(`things/${name}`, cover(`things/${name}`, 84, 112))}
                 alt=""
                 loading="lazy"
                 {...stylex.props(styles.thumbnail)}

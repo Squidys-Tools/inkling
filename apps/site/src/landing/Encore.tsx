@@ -6,6 +6,7 @@ import { gsap } from "gsap";
 import { PRINTS, type Print } from "./keepsakes.ts";
 import { site, media } from "./site.stylex.ts";
 import { type } from "./type.ts";
+import { original } from "../media.ts";
 
 const order = ["arashi", "aurora", "shower", "apollo", "earth", "wheat", "wave"];
 export function Encore({ print, replay }: { print: Print; replay: () => void }) {
@@ -54,7 +55,7 @@ export function Encore({ print, replay }: { print: Print; replay: () => void }) 
       <div key={item.id} {...stylex.props(s.tile, item === print && s.main)}>
         <img
           loading="lazy"
-          src={`/media/things/${item.file}.webp`}
+          src={original(`things/${item.file}`)}
           alt={item === print ? print.title : ""}
           {...stylex.props(s.image, side && s.side)}
         />
