@@ -26,6 +26,13 @@ const widths: Record<string, number[]> = {
 // draws it exactly as it draws the whole painting.
 const crops: Record<string, { from: string; left: number; width: number; widths: number[] }> = {
   "art/meadow-portrait": { from: "art/meadow", left: 720, width: 1440, widths: [720, 1080, 1440] },
+  // The download page's art fills a box at least 100svh tall. Within (max-aspect-ratio: 3/4) that
+  // box is narrower than it is tall even where the browser's bars take a quarter of the screen,
+  // so a square from the middle of each painting is all a phone sees.
+  "art/hills-portrait": { from: "art/hills", left: 421, width: 957, widths: [957] },
+  "art/oaks-portrait": { from: "art/oaks", left: 374, width: 1052, widths: [1052] },
+  "art/ridges-portrait": { from: "art/ridges", left: 529, width: 742, widths: [742] },
+  "art/sky-portrait": { from: "art/sky", left: 524, width: 752, widths: [752] },
 };
 
 const QUALITY = 82;

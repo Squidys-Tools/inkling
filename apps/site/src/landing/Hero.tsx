@@ -11,11 +11,10 @@ import { PRINTS, type Print } from "./keepsakes.ts";
 import { PrintDeck } from "./PrintDeck.tsx";
 import { HeadPrints } from "./HeadPrints.tsx";
 import { HeroActions } from "./HeroActions.tsx";
-import { original, picture, pictureSource } from "../media.ts";
+import { original, picture, pictureSource, portrait } from "../media.ts";
 
 // The meadow covers a box as wide as the page and max(100vh, 900px) tall, scaled by 1.06. On a
 // screen no wider than 8:9 it is always fitted by height, so the portrait crop draws the same.
-export const portrait = "(max-aspect-ratio: 8/9)";
 export const meadowSizes = {
   portrait: "max(95vh, 848px)",
   landscape: "max(106vw, 189vh, 1696px)",

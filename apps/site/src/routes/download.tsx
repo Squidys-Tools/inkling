@@ -13,7 +13,7 @@ import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { dissolve, pageStyles } from "../pages/PageTop.tsx";
 import { useTextReveal } from "../pages/motion.ts";
 import { usePlatform } from "../parts/platform.ts";
-import { original } from "../media.ts";
+import { original, pictureSource } from "../media.ts";
 export const Route = createFileRoute("/download")({
   head: () =>
     seo({
@@ -93,14 +93,23 @@ function Download() {
       >
         <div aria-hidden="true" {...stylex.props(s.fill, s.art)}>
           {builds.map((build) => (
-            <img
-              key={build.key}
-              {...stylex.props(s.fill, s.image, build.key === (selected?.key ?? "deb") && s.active)}
-              src={original(`art/${build.art}`)}
-              alt=""
-              // The page opens on the Linux art; the rest wait behind it and the page's text.
-              fetchPriority={build.key === "deb" ? undefined : "low"}
-            />
+            <picture key={build.key}>
+              <source
+                media="(max-aspect-ratio: 3/4)"
+                {...pictureSource(`art/${build.art}-portrait`, "100vh")}
+              />
+              <img
+                {...stylex.props(
+                  s.fill,
+                  s.image,
+                  build.key === (selected?.key ?? "deb") && s.active,
+                )}
+                src={original(`art/${build.art}`)}
+                alt=""
+                // The page opens on the Linux art; the rest wait behind it and the page's text.
+                fetchPriority={build.key === "deb" ? undefined : "low"}
+              />
+            </picture>
           ))}
         </div>
         <div {...stylex.props(s.intro)}>

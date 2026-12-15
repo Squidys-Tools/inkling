@@ -1,5 +1,11 @@
 import media from "virtual:site-media";
 
+/**
+ * A screen no wider than 8:9. A picture that covers a box at least as tall as such a screen is
+ * fitted by its height, so its middle `height * 8 / 9` or more is all that shows.
+ */
+export const portrait = "(max-aspect-ratio: 8/9)";
+
 function find(name: string) {
   const entry = media[name];
   if (!entry) throw new Error(`No picture named ${name} in src/media`);

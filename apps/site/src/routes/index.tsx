@@ -1,8 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { LandingPage } from "../landing/LandingPage.tsx";
 import { seo } from "../layout/seo.ts";
-import { meadowSizes, portrait } from "../landing/Hero.tsx";
-import { picture } from "../media.ts";
+import { meadowSizes } from "../landing/Hero.tsx";
+import { picture, portrait } from "../media.ts";
 
 // The meadow is the first thing painted, so fetch it with the page, the same copy the hero's
 // <picture> picks: the tall crop on a tall screen, the whole painting otherwise.
