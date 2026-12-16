@@ -128,6 +128,43 @@ export function closedPath(pts: Point[], tension = 1 / 6): string {
 }
 
 /**
+ * INKLING EXTENSION. The control points of `closedPath` for a ring stored as x, y
+ * pairs, rounded as the path text rounds them, so a canvas that draws from them
+ * fills the same curve the text describes. `emit` gets each cubic in turn.
+ */
+export function eachClosedCubic(
+  xy: Float64Array,
+  emit: (c1x: number, c1y: number, c2x: number, c2y: number, x: number, y: number) => void,
+  tension = 1 / 6,
+) {
+  const n = xy.length / 2;
+  for (let i = 0; i < n; i++) {
+    const a = 2 * ((i - 1 + n) % n);
+    const b = 2 * i;
+    const c = 2 * ((i + 1) % n);
+    const d = 2 * ((i + 2) % n);
+    emit(
+      r2(xy[b]! + (xy[c]! - xy[a]!) * tension),
+      r2(xy[b + 1]! + (xy[c + 1]! - xy[a + 1]!) * tension),
+      r2(xy[c]! - (xy[d]! - xy[b]!) * tension),
+      r2(xy[c + 1]! - (xy[d + 1]! - xy[b + 1]!) * tension),
+      r2(xy[c]!),
+      r2(xy[c + 1]!),
+    );
+  }
+}
+
+/** INKLING EXTENSION. `closedPath` for a ring stored as x, y pairs. */
+export function closedPathXY(xy: Float64Array): string {
+  if (xy.length < 6) return "";
+  let d = `M${r2(xy[0]!)} ${r2(xy[1]!)}`;
+  eachClosedCubic(xy, (c1x, c1y, c2x, c2y, x, y) => {
+    d += `C${c1x} ${c1y} ${c2x} ${c2y} ${x} ${y}`;
+  });
+  return `${d}Z`;
+}
+
+/**
  * Polygone quelconque -> profil radial, par lancer de rayon depuis `center`.
  *
  * Sert a fabriquer les formes qui ne s'expriment pas naturellement en r(theta)

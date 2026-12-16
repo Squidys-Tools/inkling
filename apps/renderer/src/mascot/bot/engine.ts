@@ -5,12 +5,15 @@ import { renderEyes, type RenderedEye } from "./eyes";
 import { liveliness } from "./face";
 import { LOOK_MORPH, NO_LOOK, lerpLook, type Look } from "./look";
 import { clamp, easings, lerp } from "./math";
-import { closedPath, radiusAtAngle, toPoints, type Point, type Silhouette } from "./shape";
+import { closedPathXY, radiusAtAngle, toPoints, type Point, type Silhouette } from "./shape";
 import { blendPose, type Pose } from "./pose";
 import { STATE_BY_ID, type StateDef, type StateId } from "./states";
 
 export interface BotFrame {
-  bodyPath: string;
+  /** The outline's ring of points, x then y, in viewBox units; `bodyPath` is its curve. */
+  bodyPoints: Float64Array;
+  /** The outline as SVG path text, built on first read: painters draw from `bodyPoints`. */
+  readonly bodyPath: string;
   bodyAlpha: number;
   eyes: RenderedEye[];
   dots: DotRender[];
@@ -257,7 +260,13 @@ export class BotEngine {
       cy: pose.sil.cy + offY,
       sy: pose.sil.sy * life.breath,
     };
-    const bodyPath = closedPath(toPoints(sil, R, this.pts));
+    const points = toPoints(sil, R, this.pts);
+    const bodyPoints = new Float64Array(points.length * 2);
+    for (const [i, p] of points.entries()) {
+      bodyPoints[2 * i] = p.x;
+      bodyPoints[2 * i + 1] = p.y;
+    }
+    let bodyPath: string | null = null;
 
     // Eyes and the notification dot sit on a unit sphere, scaled to the body's
     // radius in their direction. INKLING EXTENSION: `steadyFace` skips that, or
@@ -287,7 +296,10 @@ export class BotEngine {
     const notch = pose.notif ? { x: nx, y: ny, r: pose.notif.notch * R } : null;
 
     return {
-      bodyPath,
+      bodyPoints,
+      get bodyPath() {
+        return (bodyPath ??= closedPathXY(bodyPoints));
+      },
       bodyAlpha: pose.bodyAlpha,
       eyes,
       dots,

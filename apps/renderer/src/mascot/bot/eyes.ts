@@ -7,6 +7,10 @@ import { capsulePath, radiusAtAngle, type Point, type Silhouette } from "./shape
 export interface RenderedEye {
   d: string;
   matrix: string;
+  /** INKLING EXTENSION. `matrix` as numbers, and the capsule `d` draws, so a canvas need not parse either. */
+  transform: [number, number, number, number, number, number];
+  w: number;
+  h: number;
   alpha: number;
   /** INKLING EXTENSION. The eye's box before the blink squash, in viewBox units. */
   bounds: { left: number; top: number; right: number; bottom: number };
@@ -141,9 +145,20 @@ export function renderEyes({
       Math.abs(p.ax) * (p.w / 2 - r) + Math.abs(p.cx) * (p.h / 2 - r) + r * Math.hypot(p.ax, p.cx);
     const ry =
       Math.abs(p.ay) * (p.w / 2 - r) + Math.abs(p.cy) * (p.h / 2 - r) + r * Math.hypot(p.ay, p.cy);
+    const transform: RenderedEye["transform"] = [
+      r2(p.ax),
+      r2(p.ay * p.k),
+      r2(p.cx),
+      r2(p.cy * p.k),
+      r2(p.x),
+      r2(p.y),
+    ];
     return {
       d: capsulePath(p.w, p.h),
-      matrix: `matrix(${r2(p.ax)},${r2(p.ay * p.k)},${r2(p.cx)},${r2(p.cy * p.k)},${r2(p.x)},${r2(p.y)})`,
+      matrix: `matrix(${transform.join(",")})`,
+      transform,
+      w: p.w,
+      h: p.h,
       alpha: p.alpha,
       bounds: { left: p.x - rx, top: p.y - ry, right: p.x + rx, bottom: p.y + ry },
     };

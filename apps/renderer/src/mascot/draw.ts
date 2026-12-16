@@ -1,6 +1,7 @@
 /* oxlint-disable unicorn/no-array-fill-with-reference-type -- every fill here is CanvasRenderingContext2D.fill, not Array.fill. */
 import type { BotFrame } from "./bot/engine";
 import { DEMI_VIEWBOX, RAYON } from "./bot/repere";
+import { eachClosedCubic } from "./bot/shape";
 import { mixHex } from "./bot/skins";
 
 /** The part of the engine's coordinate space a canvas shows. */
@@ -45,42 +46,129 @@ function viewTransform(ctx: Context, view: View) {
   ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
 }
 
+/** Adds an eye's capsule, under its transform, to the path being built. */
+function addEye(ctx: Context, eye: BotFrame["eyes"][number]) {
+  const hw = Math.max(eye.w, 0.01) / 2;
+  const hh = Math.max(eye.h, 0.01) / 2;
+  const r = Math.min(hw, hh);
+  ctx.save();
+  ctx.transform(...eye.transform);
+  ctx.moveTo(-hw, -hh + r);
+  ctx.arc(-hw + r, -hh + r, r, Math.PI, Math.PI * 1.5);
+  ctx.arc(hw - r, -hh + r, r, Math.PI * 1.5, Math.PI * 2);
+  ctx.arc(hw - r, hh - r, r, 0, Math.PI / 2);
+  ctx.arc(-hw + r, hh - r, r, Math.PI / 2, Math.PI);
+  ctx.closePath();
+  ctx.restore();
+}
+
 function fillEyes(ctx: Context, frame: BotFrame) {
   for (const eye of frame.eyes) {
-    // The engine writes `matrix(a,b,c,d,e,f)`, the SVG transform it was built for.
-    const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = eye.matrix
-      .slice(7, -1)
-      .split(",")
-      .map(Number);
-    ctx.save();
     ctx.globalAlpha = eye.alpha;
-    ctx.transform(a, b, c, d, e, f);
-    ctx.fill(new Path2D(eye.d));
-    ctx.restore();
+    ctx.beginPath();
+    addEye(ctx, eye);
+    ctx.fill();
   }
+  ctx.globalAlpha = 1;
+}
+
+function addBody(ctx: Context, frame: BotFrame) {
+  const xy = frame.bodyPoints;
+  if (xy.length < 6) return;
+  ctx.moveTo(Math.round(xy[0]! * 100) / 100, Math.round(xy[1]! * 100) / 100);
+  eachClosedCubic(xy, (c1x, c1y, c2x, c2y, x, y) => ctx.bezierCurveTo(c1x, c1y, c2x, c2y, x, y));
+  ctx.closePath();
+}
+
+/** Whether (x, y) is inside the outline's polygon of points. */
+function insideRing(xy: Float64Array, x: number, y: number) {
+  let inside = false;
+  const n = xy.length / 2;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = xy[2 * i]!;
+    const yi = xy[2 * i + 1]!;
+    const xj = xy[2 * j]!;
+    const yj = xy[2 * j + 1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
 }
 
 /**
- * The bloub recipe on a canvas: the eyes and the notification notch are holes
- * cut through the body on `layer`, with the paper filled in behind them, so
- * decor drawn behind the body never shows through the eyes.
+ * Whether one fill can stand in for the layer: the even-odd rule cuts opaque eyes
+ * that lie wholly inside the body exactly as `destination-out` does. A fading
+ * eye or body, or an eye past the edge (orbit, sleep), still takes the layer.
  */
+function oneFill(frame: BotFrame, paint: MascotPaint) {
+  if (paint.paper && frame.bodyAlpha < 0.999) return false;
+  for (const eye of frame.eyes) {
+    if (eye.alpha < 0.999) return false;
+    const { left, top, right, bottom } = eye.bounds;
+    for (const [x, y] of [
+      [left, top],
+      [right, top],
+      [left, bottom],
+      [right, bottom],
+    ] as const) {
+      if (!insideRing(frame.bodyPoints, x, y)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The body without the layer: paper under the whole outline, then the ink with
+ * the eyes as even-odd holes. The notch is cut from the ink by a clip instead,
+ * because it reaches past the edge, where even-odd would paint it in ink.
+ */
+function fillBody(ctx: CanvasRenderingContext2D, frame: BotFrame, paint: MascotPaint) {
+  ctx.save();
+  ctx.globalAlpha = frame.bodyAlpha;
+  if (paint.paper) {
+    ctx.fillStyle = paint.paper;
+    ctx.beginPath();
+    addBody(ctx, frame);
+    ctx.fill();
+  }
+  if (frame.notch) {
+    const { x, y, r } = frame.notch;
+    ctx.beginPath();
+    // Far wider than any view, so the clip only ever takes the notch away.
+    ctx.rect(-DEMI_VIEWBOX * 8, -DEMI_VIEWBOX * 8, DEMI_VIEWBOX * 16, DEMI_VIEWBOX * 16);
+    ctx.moveTo(x + r, y);
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.clip("evenodd");
+  }
+  ctx.beginPath();
+  addBody(ctx, frame);
+  for (const eye of frame.eyes) addEye(ctx, eye);
+  ctx.fillStyle = paint.ink;
+  ctx.fill("evenodd");
+  ctx.restore();
+}
+
 function drawBody(
   ctx: CanvasRenderingContext2D,
-  layer: OffscreenCanvas,
+  layer: () => OffscreenCanvas,
   frame: BotFrame,
   paint: MascotPaint,
 ) {
-  const body = new Path2D(frame.bodyPath);
-  const lctx = layer.getContext("2d");
+  if (oneFill(frame, paint)) {
+    fillBody(ctx, frame, paint);
+    return;
+  }
+  const canvas = layer();
+  const lctx = canvas.getContext("2d");
   if (!lctx) return;
   lctx.setTransform(1, 0, 0, 1, 0, 0);
-  lctx.clearRect(0, 0, layer.width, layer.height);
+  lctx.clearRect(0, 0, canvas.width, canvas.height);
   lctx.setTransform(ctx.getTransform());
   lctx.globalCompositeOperation = "source-over";
   lctx.globalAlpha = 1;
   lctx.fillStyle = paint.ink;
-  lctx.fill(body);
+  lctx.beginPath();
+  addBody(lctx, frame);
+  lctx.fill();
   lctx.globalCompositeOperation = "destination-out";
   fillEyes(lctx, frame);
   if (frame.notch) {
@@ -91,12 +179,14 @@ function drawBody(
   if (paint.paper) {
     lctx.globalCompositeOperation = "destination-over";
     lctx.fillStyle = paint.paper;
-    lctx.fill(body);
+    lctx.beginPath();
+    addBody(lctx, frame);
+    lctx.fill();
   }
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalAlpha = frame.bodyAlpha;
-  ctx.drawImage(layer, 0, 0);
+  ctx.drawImage(canvas, 0, 0);
   ctx.restore();
 }
 
@@ -139,10 +229,10 @@ function strokeArcs(ctx: CanvasRenderingContext2D, frame: BotFrame, side: "back"
   ctx.globalAlpha = 1;
 }
 
-/** Draws a whole frame. `layer` must match the canvas's size. */
+/** Draws a whole frame. `layer` gives a canvas of the same size, for the frames that need one. */
 export function drawFigure(
   ctx: CanvasRenderingContext2D,
-  layer: OffscreenCanvas,
+  layer: () => OffscreenCanvas,
   frame: BotFrame,
   paint: MascotPaint,
 ) {
