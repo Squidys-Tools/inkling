@@ -170,6 +170,46 @@ export function drawFigure(ctx: CanvasRenderingContext2D, frame: Frame, paint: M
   }
 }
 
+/** Every point that places what `drawFigure` paints, in figure units. */
+function figureMarks(frame: Frame) {
+  const marks = Array.from(frame.body);
+  for (const { m, w, h } of frame.eyes) {
+    const [a, b, c, d, x, y] = m;
+    for (const [u, v] of [
+      [w / 2, 0],
+      [-w / 2, 0],
+      [0, h / 2],
+      [0, -h / 2],
+    ] as const) {
+      marks.push(a * u + c * v + x, b * u + d * v + y);
+    }
+  }
+  for (const disc of [frame.notif, frame.notch]) if (disc) marks.push(disc.x, disc.y, disc.r);
+  return marks;
+}
+
+const shapeOf = (frame: Frame) => `${frame.eyes.length}${+!!frame.notif}${+!!frame.notch}`;
+
+/**
+ * Wraps `draw`, for a figure canvas `width` device pixels wide on a display of
+ * pixel ratio `ratio`, to skip frames that move no point half a CSS pixel (one
+ * device pixel at most). Slow drift moves less than that most frames.
+ */
+export function skipStillFrames(draw: (frame: Frame) => void, width: number, ratio: number) {
+  const limit = (Math.min(1, ratio / 2) * FIGURE_VIEW.width) / width;
+  let shown: { shape: string; marks: number[] } | null = null;
+  return (frame: Frame) => {
+    const shape = shapeOf(frame);
+    const marks = figureMarks(frame);
+    const still =
+      shown?.shape === shape &&
+      marks.every((value, i) => Math.abs(value - (shown?.marks[i] ?? value)) < limit);
+    if (still) return;
+    shown = { shape, marks };
+    draw(frame);
+  };
+}
+
 /** Draws the eyes alone, filled with `ink`, for the search field. */
 export function drawEyes(ctx: CanvasRenderingContext2D, frame: Frame, ink: string) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);

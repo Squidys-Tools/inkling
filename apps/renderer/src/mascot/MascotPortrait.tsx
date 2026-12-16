@@ -50,8 +50,13 @@ export function MascotPortrait({
     () => player.setLook({ yaw, pitch, mix: 1, wander: HELD_LOOK_WANDER }),
     [player, yaw, pitch],
   );
-  const ref = useMascotCanvas(player, size, size, true, (ctx, frame) =>
-    drawFigure(ctx, frame, paint),
+  const ref = useMascotCanvas(
+    player,
+    size,
+    size,
+    true,
+    (ctx, frame) => drawFigure(ctx, frame, paint),
+    { skipStill: true },
   );
   return <canvas ref={ref} aria-hidden="true" {...stylex.props(styles.canvas(size))} />;
 }

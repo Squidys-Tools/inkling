@@ -32,8 +32,13 @@ export function Mascot({
     () => live.setPose(poseFor({ busy, face }, reducedMotion)),
     [busy, face, reducedMotion],
   );
-  const ref = useMascotCanvas(live, size, size, visible, (ctx, frame) =>
-    drawFigure(ctx, frame, paint),
+  const ref = useMascotCanvas(
+    live,
+    size,
+    size,
+    visible,
+    (ctx, frame) => drawFigure(ctx, frame, paint),
+    { skipStill: true },
   );
   return (
     <canvas

@@ -156,7 +156,7 @@ export function LiveBlot({
     side,
     true,
     (ctx, frame) => drawFigure(ctx, busy ? withDot(frame) : frame, paint),
-    { live: true },
+    { live: true, skipStill: true },
   );
   return (
     <span

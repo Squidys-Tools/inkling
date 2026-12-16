@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Frame } from "./figure/engine";
+import { skipStillFrames } from "./draw.ts";
 import type { MascotPlayer } from "./player.ts";
 
 // A resolution query matches one ratio only, so each change re-arms it for the new one.
@@ -22,7 +23,8 @@ function subscribePixelRatio(listener: () => void) {
  * A ref for a canvas that `player` paints while it is on screen and `visible`.
  * Sizes are CSS pixels; the backing store follows the display's pixel ratio.
  * An IntersectionObserver reports when it is on screen, so the frame loop never
- * reads layout.
+ * reads layout. `skipStill`, for a canvas showing the whole figure, skips frames
+ * too small a step to see.
  */
 export function useMascotCanvas(
   player: MascotPlayer,
@@ -30,7 +32,7 @@ export function useMascotCanvas(
   height: number,
   visible: boolean,
   paint: (ctx: CanvasRenderingContext2D, frame: Frame) => void,
-  { live = false }: { live?: boolean } = {},
+  { live = false, skipStill = false }: { live?: boolean; skipStill?: boolean } = {},
 ) {
   const ratio = useSyncExternalStore(
     subscribePixelRatio,
@@ -46,7 +48,10 @@ export function useMascotCanvas(
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const attachment = player.attach((frame) => paint(ctx, frame), { live });
+    const draw = (frame: Frame) => paint(ctx, frame);
+    const attachment = player.attach(skipStill ? skipStillFrames(draw, pixelWidth, ratio) : draw, {
+      live,
+    });
     const observer = new IntersectionObserver(([entry]) => {
       if (entry) attachment.setVisible(entry.isIntersecting);
     });
