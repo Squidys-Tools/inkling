@@ -107,30 +107,10 @@ export function toPoints(s: Silhouette, scale: number, out: Point[] = []): Point
  *
  * Avec 64 points les tangentes centrees suffisent largement : le contour est
  * lisse au pixel pres meme affiche en 600 px, et la chaine reste courte.
- */
-export function closedPath(pts: Point[], tension = 1 / 6): string {
-  const n = pts.length;
-  if (n < 3) return "";
-  const first = pts[0]!;
-  let d = `M${r2(first.x)} ${r2(first.y)}`;
-  for (let i = 0; i < n; i++) {
-    const p0 = pts[(i - 1 + n) % n]!;
-    const p1 = pts[i]!;
-    const p2 = pts[(i + 1) % n]!;
-    const p3 = pts[(i + 2) % n]!;
-    const c1x = p1.x + (p2.x - p0.x) * tension;
-    const c1y = p1.y + (p2.y - p0.y) * tension;
-    const c2x = p2.x - (p3.x - p1.x) * tension;
-    const c2y = p2.y - (p3.y - p1.y) * tension;
-    d += `C${r2(c1x)} ${r2(c1y)} ${r2(c2x)} ${r2(c2y)} ${r2(p2.x)} ${r2(p2.y)}`;
-  }
-  return `${d}Z`;
-}
-
-/**
- * INKLING EXTENSION. The control points of `closedPath` for a ring stored as x, y
- * pairs, rounded as the path text rounds them, so a canvas that draws from them
- * fills the same curve the text describes. `emit` gets each cubic in turn.
+ *
+ * INKLING EXTENSION. Upstream's `closedPath(pts)` wrote the path text directly;
+ * here the ring is x, y pairs and the cubics come out one by one, rounded as the
+ * text rounds them, so a canvas drawing from them fills the curve the text says.
  */
 export function eachClosedCubic(
   xy: Float64Array,
@@ -154,7 +134,7 @@ export function eachClosedCubic(
   }
 }
 
-/** INKLING EXTENSION. `closedPath` for a ring stored as x, y pairs. */
+/** INKLING EXTENSION. The ring's curve as SVG path text, as upstream's `closedPath` wrote it. */
 export function closedPathXY(xy: Float64Array): string {
   if (xy.length < 6) return "";
   let d = `M${r2(xy[0]!)} ${r2(xy[1]!)}`;
@@ -242,7 +222,7 @@ export function radiusAtAngle(radii: number[], angle: number): number {
   return lerp(radii[i % n] ?? 1, radii[(i + 1) % n] ?? 1, t - i);
 }
 
-/** Polyligne fermee exacte : garde les segments droits (contrairement a closedPath). */
+/** Polyligne fermee exacte : garde les segments droits (contrairement a eachClosedCubic). */
 export function polyPath(pts: Point[], scale = 1): string {
   if (pts.length < 3) return "";
   let d = "";
