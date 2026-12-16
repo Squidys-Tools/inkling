@@ -1,29 +1,23 @@
 import { describe, expect, test } from "bun:test";
-import { BotEngine, type BotFrame } from "./bot/engine";
-import type { RenderedEye } from "./bot/eyes";
-import { EXPRESSION_BY_ID } from "./bot/expressions";
-import { RAYON } from "./bot/repere";
-import { SHAPE_BY_ID } from "./bot/skins";
-import type { StateId } from "./bot/states";
 import { eyesView } from "./draw";
+import { FigureEngine, type Frame, type FrameEye } from "./figure/engine";
+import { EXPRESSION_BY_ID, R, SAMPLES } from "./figure/model";
+import type { StateId } from "./figure/states";
 
-const nums = (text: string) => (text.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
-
-/** The rendered body outline, sampled along its Bezier segments. */
-function outline(frame: BotFrame) {
-  const n = nums(frame.bodyPath);
+/** The painted body outline, sampled along the Catmull-Rom curve through its ring. */
+function outline(frame: Frame) {
+  const xy = frame.body;
   const pts: [number, number][] = [];
-  let x0 = n[0]!;
-  let y0 = n[1]!;
-  for (let i = 2; i + 5 < n.length; i += 6) {
-    const [c1x, c1y, c2x, c2y, x3, y3] = n.slice(i, i + 6) as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
+  for (let i = 0; i < SAMPLES; i++) {
+    const a = 2 * ((i + SAMPLES - 1) % SAMPLES);
+    const b = 2 * i;
+    const c = 2 * ((i + 1) % SAMPLES);
+    const d = 2 * ((i + 2) % SAMPLES);
+    const [x0, y0, x3, y3] = [xy[b]!, xy[b + 1]!, xy[c]!, xy[c + 1]!];
+    const c1x = x0 + (x3 - xy[a]!) / 6;
+    const c1y = y0 + (y3 - xy[a + 1]!) / 6;
+    const c2x = x3 - (xy[d]! - x0) / 6;
+    const c2y = y3 - (xy[d + 1]! - y0) / 6;
     for (let s = 0; s < 8; s++) {
       const t = s / 8;
       const u = 1 - t;
@@ -32,8 +26,6 @@ function outline(frame: BotFrame) {
         u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y3,
       ]);
     }
-    x0 = x3;
-    y0 = y3;
   }
   return pts;
 }
@@ -58,12 +50,11 @@ function edgeAt(pts: [number, number][], angle: number) {
 }
 
 /** Points along an eye's painted outline, blink included. */
-function eyeOutline(eye: RenderedEye) {
-  const [a, b, c, d, e, f] = nums(eye.matrix) as [number, number, number, number, number, number];
-  const path = nums(eye.d);
-  const hw = Math.abs(path[0]!);
-  const r = path[2]!;
-  const hh = r - path[1]!;
+function eyeOutline(eye: FrameEye) {
+  const [a, b, c, d, e, f] = eye.m;
+  const hw = eye.w / 2;
+  const hh = eye.h / 2;
+  const r = Math.min(hw, hh);
   const pts: [number, number][] = [];
   for (let k = 0; k < 32; k++) {
     const angle = (k / 32) * Math.PI * 2;
@@ -75,21 +66,16 @@ function eyeOutline(eye: RenderedEye) {
 }
 
 /** Smallest gap, in ball radii, between any eye's outline and the body's edge. */
-function eyeGap(frame: BotFrame) {
+function eyeGap(frame: Frame) {
   const body = outline(frame);
   let gap = Number.POSITIVE_INFINITY;
   for (const [x, y] of frame.eyes.flatMap(eyeOutline))
-    gap = Math.min(gap, (edgeAt(body, Math.atan2(y, x)) - Math.hypot(x, y)) / RAYON);
+    gap = Math.min(gap, (edgeAt(body, Math.atan2(y, x)) - Math.hypot(x, y)) / R);
   return gap;
 }
 
 function smallestGap(state: StateId, faces: string[], look: { yaw: number; pitch: number } | null) {
-  const engine = new BotEngine(
-    RAYON,
-    state,
-    SHAPE_BY_ID.get("inkling-splash")?.radii ?? null,
-    null,
-  );
+  const engine = new FigureEngine(state, null);
   if (look) engine.setLook({ ...look, mix: 1, wander: 0.35 }, -10);
   let face = -1;
   let gap = Number.POSITIVE_INFINITY;
@@ -131,12 +117,7 @@ describe("drift face margin", () => {
 // face. Busy, a failed capture and reduced motion each move it out of drift's spot.
 describe("search field eyes", () => {
   test("every pose shown while search has focus keeps both eyes inside the crop", () => {
-    const engine = new BotEngine(
-      RAYON,
-      "inkling-drift",
-      SHAPE_BY_ID.get("inkling-splash")?.radii ?? null,
-      EXPRESSION_BY_ID.get("attentif") ?? null,
-    );
+    const engine = new FigureEngine("inkling-drift", EXPRESSION_BY_ID.get("attentif") ?? null);
     const poses: Array<[StateId, string]> = [
       ["notify", "attentif"],
       ["idle", "triste"],

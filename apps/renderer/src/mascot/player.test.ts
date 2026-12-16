@@ -1,9 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { BotEngine, type BotFrame } from "./bot/engine";
-import { EXPRESSION_BY_ID } from "./bot/expressions";
-import { liveliness } from "./bot/face";
-import { RAYON } from "./bot/repere";
-import { SHAPE_BY_ID } from "./bot/skins";
+import { FigureEngine, type Frame } from "./figure/engine";
+import { EXPRESSION_BY_ID, lidAt } from "./figure/model";
 import type { MotionEnvironment } from "./motion.ts";
 import { MascotPlayer } from "./player.ts";
 
@@ -42,7 +39,7 @@ describe("MascotPlayer", () => {
     const motion = fakeMotion();
     motion.change({ reduced: true });
     const player = new MascotPlayer(motion.env, rest);
-    const painted: BotFrame[] = [];
+    const painted: Frame[] = [];
     player.attach((frame) => painted.push(frame)).setVisible(true);
 
     for (let change = 0; change < 13; change++) {
@@ -50,13 +47,8 @@ describe("MascotPlayer", () => {
       player.setPose({ state: "idle", expression: "triste" });
     }
 
-    const sad = new BotEngine(
-      RAYON,
-      "idle",
-      SHAPE_BY_ID.get("inkling-splash")!.radii,
-      EXPRESSION_BY_ID.get("triste")!,
-    ).sample(0);
-    expect(painted.at(-1)?.bodyPath).toBe(sad.bodyPath);
+    const sad = new FigureEngine("idle", EXPRESSION_BY_ID.get("triste")!).sample(0);
+    expect(painted.at(-1)?.body).toEqual(sad.body);
     expect(painted.at(-1)?.eyes).toEqual(sad.eyes);
     expect(motion.frames.size).toBe(0);
   });
@@ -130,14 +122,14 @@ describe("MascotPlayer", () => {
     let atBlink = false;
     for (let i = 0; i < 400 && !atBlink; i++) {
       step();
-      atBlink = liveliness((now - 1016) / 1000).lid < 0.8;
+      atBlink = lidAt((now - 1016) / 1000) < 0.8;
     }
     expect(atBlink).toBe(true);
     eyes.setVisible(false);
     expect(motion.frames.size).toBe(1);
     for (let i = 0; i < 20 && motion.frames.size; i++) step();
     expect(motion.frames.size).toBe(0);
-    expect(liveliness((now - 1016) / 1000).lid).toBe(1);
+    expect(lidAt((now - 1016) / 1000)).toBe(1);
   });
 
   test("a live canvas keeps the figure moving while it is shown", () => {

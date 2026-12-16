@@ -22,8 +22,8 @@ const vendoredNotices = [
     name: "bloub",
     license: "MIT",
     sourceUrl: "https://github.com/jeremy-prt/bloub",
-    description: "The mascot's animation engine, vendored in apps/renderer/src/mascot/bot.",
-    noticeFile: "apps/renderer/src/mascot/bot/LICENSE.md",
+    description: "The mascot's eye model, faces and blink timing, kept in apps/renderer/src/mascot/figure.",
+    noticeFile: "apps/renderer/src/mascot/figure/LICENSE.md",
   },
   {
     name: "Rare UI Grid Reveal",

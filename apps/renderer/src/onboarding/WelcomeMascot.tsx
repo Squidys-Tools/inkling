@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
-import type { BotExpression } from "../mascot/bot/expressions";
+import type { ExpressionId } from "../mascot/figure/model";
 import { MascotPortrait } from "../mascot/MascotPortrait.tsx";
 
 const FACE_HOLD_MS = 3400;
@@ -21,7 +21,7 @@ export function WelcomeMascot({
   reducedMotion,
 }: {
   size: number;
-  faces: readonly BotExpression["id"][];
+  faces: readonly ExpressionId[];
   /** Where the eyes stay pointed (toward the screen's text) through every face. */
   look: { yaw: number; pitch: number };
   /** Which bottom corner it hangs off; it rises in from, and sinks back toward, that corner. */

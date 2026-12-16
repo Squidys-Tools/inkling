@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { BotFrame } from "./bot/engine";
+import type { Frame } from "./figure/engine";
 import type { MascotPlayer } from "./player.ts";
 
 // A resolution query matches one ratio only, so each change re-arms it for the new one.
@@ -29,7 +29,7 @@ export function useMascotCanvas(
   width: number,
   height: number,
   visible: boolean,
-  paint: (ctx: CanvasRenderingContext2D, layer: () => OffscreenCanvas, frame: BotFrame) => void,
+  paint: (ctx: CanvasRenderingContext2D, frame: Frame) => void,
   { live = false }: { live?: boolean } = {},
 ) {
   const ratio = useSyncExternalStore(
@@ -46,10 +46,7 @@ export function useMascotCanvas(
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    // Only a frame with a fading or out-of-body eye needs the layer, so it is made then.
-    let offscreen: OffscreenCanvas | null = null;
-    const layer = () => (offscreen ??= new OffscreenCanvas(canvas.width, canvas.height));
-    const attachment = player.attach((frame) => paint(ctx, layer, frame), { live });
+    const attachment = player.attach((frame) => paint(ctx, frame), { live });
     const observer = new IntersectionObserver(([entry]) => {
       if (entry) attachment.setVisible(entry.isIntersecting);
     });
