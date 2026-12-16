@@ -140,14 +140,14 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     itemIds.length === 0
       ? Effect.succeed([] as Job[])
       : sql<JobRow>`SELECT * FROM (
-          SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id, kind ORDER BY created_at DESC) AS rank
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY item_id, kind ORDER BY created_at DESC, rowid DESC) AS rank
           FROM jobs WHERE item_id IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))
           AND kind NOT IN (${sql.literal(silentKindsSql)})
         ) WHERE rank = 1 ORDER BY created_at DESC`.pipe(Effect.map((rows) => rows.map(jobFromRow)));
 
   const getForItem = (itemId: string) =>
     sql<JobRow>`SELECT * FROM jobs WHERE item_id = ${itemId}
-      AND kind NOT IN (${sql.literal(silentKindsSql)}) ORDER BY created_at DESC`.pipe(
+      AND kind NOT IN (${sql.literal(silentKindsSql)}) ORDER BY created_at DESC, rowid DESC`.pipe(
       Effect.map((rows) => rows.map(jobFromRow)),
     );
 
@@ -337,10 +337,15 @@ export const makeJobQueue = Effect.fnUntraced(function* ({
     if (!job) return false;
     const updated = yield* sql.withTransaction(
       Effect.gen(function* () {
+        // A failure that a newer job of its kind replaced stays failed: reviving it
+        // would run the item's work twice, and the older run could land last.
         const updated = yield* sql`UPDATE jobs SET status = 'pending', error_message = NULL,
           started_at = NULL, completed_at = NULL, worker_id = NULL, lease_until = NULL,
           retry_count = 0, progress_current = 0, progress_message = NULL
-          WHERE id = ${jobId} AND status = 'failed'`.raw;
+          WHERE id = ${jobId} AND status = 'failed'
+          AND NOT EXISTS (SELECT 1 FROM jobs newer WHERE newer.item_id = jobs.item_id
+            AND newer.kind = jobs.kind
+            AND (newer.created_at, newer.rowid) > (jobs.created_at, jobs.rowid))`.raw;
         if (changes(updated)) yield* touchQueueRevision;
         return updated;
       }),

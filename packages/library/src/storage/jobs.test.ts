@@ -124,6 +124,26 @@ test("manual retry restores the full retry budget", async () => {
   });
 });
 
+test("manual retry leaves a failure that a newer job replaced", async () => {
+  const { library } = await temporaryLibrary();
+  library.db
+    .prepare(
+      "INSERT INTO items (id, kind, created_at, updated_at) VALUES ('retry-item', 'image', 1, 1)",
+    )
+    .run();
+  const queue = library.jobs;
+  const first = await queue.enqueue("retry-item", "ocr_image");
+  await queue.claimNext("worker");
+  await queue.fail(first, "worker", "too large", { permanent: true });
+  const second = await queue.enqueue("retry-item", "ocr_image");
+
+  expect(await queue.retry(first)).toBe(false);
+  expect((await queue.getForItem("retry-item")).map((job) => [job.id, job.status])).toEqual([
+    [second, "pending"],
+    [first, "failed"],
+  ]);
+});
+
 // regression: a failed job used to retry at once, so a dropped connection spent every attempt.
 test("a retry waits out its delay, and a failure marked permanent does not retry", async () => {
   let now = 1000;
@@ -223,10 +243,15 @@ test("item job lookups return the latest job of each kind, for any number of ite
   await queue.complete(first, "worker");
   now += 1;
   const second = await queue.enqueue("ocr-item", "ocr_image");
+  await queue.claimNext("worker");
+  await queue.complete(second, "worker");
+  // Queued in the same millisecond as second, so only insertion order says it is newer.
+  const third = await queue.enqueue("ocr-item", "ocr_image");
 
   // More ids than SQLite allows as bound parameters.
   const itemIds = ["ocr-item", ...Array.from({ length: 40_000 }, (_, index) => `missing-${index}`)];
-  expect((await queue.getForItems(itemIds)).map((job) => job.id)).toEqual([second]);
+  expect((await queue.getForItems(itemIds)).map((job) => job.id)).toEqual([third]);
+  expect((await queue.getForItem("ocr-item")).map((job) => job.id)).toEqual([third, second, first]);
 });
 
 test("parallel lanes run each item's own jobs one at a time, in the order queued", async () => {

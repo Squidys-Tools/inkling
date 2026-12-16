@@ -997,6 +997,61 @@ test("single-flight excludes channel changes and duplicate clicks; cancellation 
   }
 });
 
+test("a failed refresh keeps a verified download installable", async () => {
+  const f = await fixture();
+  try {
+    const normalCheck = f.updater.checkForUpdates;
+    let offline = false;
+    f.updater.checkForUpdates = async () => {
+      if (offline) throw new Error("offline");
+      return normalCheck();
+    };
+    await f.controller.checkForUpdates();
+    expect((await f.controller.downloadUpdate("0.1.1")).status).toBe("downloaded");
+
+    offline = true;
+    expect((await f.controller.downloadUpdate("0.1.1")).downloadedVersion).toBe("0.1.1");
+    expect((await f.controller.installUpdate("0.1.1")).status).toBe("installing");
+    expect(f.counts().installs).toBe(1);
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("canceling a replacement download does not still offer the old one", async () => {
+  const f = await fixture();
+  try {
+    const normalDownload = f.updater.downloadUpdate;
+    let downloads = 0;
+    let started!: () => void;
+    let release!: () => void;
+    const replacementStarted = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    f.updater.downloadUpdate = async () => {
+      if (++downloads === 2) {
+        started();
+        await gate;
+      }
+      return normalDownload();
+    };
+    await f.controller.checkForUpdates();
+    expect((await f.controller.downloadUpdate("0.1.1")).status).toBe("downloaded");
+
+    const replacing = f.controller.downloadUpdate("0.1.1");
+    await replacementStarted;
+    await f.controller.cancelDownload();
+    release();
+    expect(await replacing).toMatchObject({ status: "cancelled", downloadedVersion: null });
+    await expect(f.controller.installUpdate("0.1.1")).rejects.toThrow("Download");
+  } finally {
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
 test.each([
   ["null", "null", {}],
   ["an array", '["nightly"]', {}],
