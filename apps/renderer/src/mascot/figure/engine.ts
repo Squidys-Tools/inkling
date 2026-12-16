@@ -301,9 +301,13 @@ export class FigureEngine {
       // A capsule is a rectangle grown by its end radius, so its box is the rectangle's plus the disc's.
       const r = Math.min(p.w, p.h) / 2;
       const rx =
-        Math.abs(p.ax) * (p.w / 2 - r) + Math.abs(p.cx) * (p.h / 2 - r) + r * Math.hypot(p.ax, p.cx);
+        Math.abs(p.ax) * (p.w / 2 - r) +
+        Math.abs(p.cx) * (p.h / 2 - r) +
+        r * Math.hypot(p.ax, p.cx);
       const ry =
-        Math.abs(p.ay) * (p.w / 2 - r) + Math.abs(p.cy) * (p.h / 2 - r) + r * Math.hypot(p.ay, p.cy);
+        Math.abs(p.ay) * (p.w / 2 - r) +
+        Math.abs(p.cy) * (p.h / 2 - r) +
+        r * Math.hypot(p.ay, p.cy);
       return {
         m: [p.ax, p.ay * p.k, p.cx, p.cy * p.k, p.x, p.y],
         w: p.w,

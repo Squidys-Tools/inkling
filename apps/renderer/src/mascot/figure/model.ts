@@ -106,7 +106,12 @@ export interface Expression {
 }
 
 export const EXPRESSIONS: readonly Expression[] = [
-  { id: "neutre", gaze: { ...REST_GAZE }, split: EYE_SPLIT, eyes: [eye(EYE_W, EYE_H), eye(EYE_W, EYE_H)] },
+  {
+    id: "neutre",
+    gaze: { ...REST_GAZE },
+    split: EYE_SPLIT,
+    eyes: [eye(EYE_W, EYE_H), eye(EYE_W, EYE_H)],
+  },
   { id: "attentif", gaze: { yaw: 4, pitch: 5, roll: -4 }, split: 16, eyes: pair(0.21, 0.44) },
   { id: "surpris", gaze: { yaw: 3, pitch: -3, roll: 0 }, split: 19, eyes: pair(0.45, 0.47) },
   { id: "excite", gaze: { yaw: 6, pitch: -14, roll: 0 }, split: 19.5, eyes: pair(0.4, 0.56, -10) },

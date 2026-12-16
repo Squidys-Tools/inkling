@@ -109,7 +109,8 @@ function oneFillCuts(frame: Frame) {
       return false;
     }
     for (const { bounds: o } of eyes.slice(i + 1)) {
-      if (b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom) return false;
+      if (b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom)
+        return false;
     }
   }
   return true;

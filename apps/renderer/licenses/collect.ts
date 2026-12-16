@@ -22,7 +22,8 @@ const vendoredNotices = [
     name: "bloub",
     license: "MIT",
     sourceUrl: "https://github.com/jeremy-prt/bloub",
-    description: "The mascot's eye model, faces and blink timing, kept in apps/renderer/src/mascot/figure.",
+    description:
+      "The mascot's eye model, faces and blink timing, kept in apps/renderer/src/mascot/figure.",
     noticeFile: "apps/renderer/src/mascot/figure/LICENSE.md",
   },
   {

@@ -2,11 +2,7 @@
 // Run `bun tools/mascot/readme-loop.ts`. Safari ignores CSS `path()` in `d`, so outlines are SMIL.
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import {
-  FACE_MORPH,
-  FigureEngine,
-  type Frame,
-} from "../../apps/renderer/src/mascot/figure/engine";
+import { FACE_MORPH, FigureEngine, type Frame } from "../../apps/renderer/src/mascot/figure/engine";
 import {
   blendExpression,
   blinkScale,

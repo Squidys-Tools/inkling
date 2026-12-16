@@ -15,7 +15,12 @@ import {
   radiusAt,
   type Expression,
 } from "../../apps/renderer/src/mascot/figure/model";
-import { STATE_BY_ID, type Body, type Pose, type StateDef } from "../../apps/renderer/src/mascot/figure/states";
+import {
+  STATE_BY_ID,
+  type Body,
+  type Pose,
+  type StateDef,
+} from "../../apps/renderer/src/mascot/figure/states";
 
 type Point = { x: number; y: number };
 
@@ -149,7 +154,8 @@ function solve(trials: Trial[]): { x: number; y: number } {
     return m;
   };
   let needed = Infinity;
-  for (const t of trials) needed = Math.min(needed, tightest(t.referenceOutline, t.reference, 0, 0));
+  for (const t of trials)
+    needed = Math.min(needed, tightest(t.referenceOutline, t.reference, 0, 0));
   needed += SPLASH_BONUS;
   let mx = 0;
   let my = 0;
@@ -206,7 +212,16 @@ function solve(trials: Trial[]): { x: number; y: number } {
 /** Sampled once if nothing the solver reads moves, else at three times across 24 s. */
 function times(def: StateDef): number[] {
   const signature = (p: Pose) =>
-    JSON.stringify([p.gaze, p.split, p.eyes, p.body.rot, p.body.cx, p.body.cy, p.body.sx, p.body.sy]);
+    JSON.stringify([
+      p.gaze,
+      p.split,
+      p.eyes,
+      p.body.rot,
+      p.body.cx,
+      p.body.cy,
+      p.body.sx,
+      p.body.sy,
+    ]);
   if (signature(def.pose(0)) === signature(def.pose(DURATION[def.id]!))) return [0];
   return [0, 0.5, 1].map((k) => k * DURATION[def.id]!);
 }
