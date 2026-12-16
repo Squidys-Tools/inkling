@@ -1,14 +1,14 @@
 import { expect, test } from "bun:test";
 import { isSettingsSection, railSections } from "./sections.ts";
 
-test("the Settings sheet keeps Appearance and screenshot import reachable", () => {
+test("the Settings sheet keeps Appearance and auto-import reachable", () => {
   expect(railSections.map(({ id }) => id)).toEqual([
     "general",
     "appearance",
     "library",
     "extension",
     "web",
-    "screenshots",
+    "auto-import",
     "updates",
   ]);
 });

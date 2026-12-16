@@ -580,7 +580,8 @@ const launch = async (flags: string[]) => {
       mkdirSync(run.screenshotDir, { recursive: true });
       writeFileSync(
         join(library, "screenshot-import.json"),
-        JSON.stringify({ enabled: true, directory: run.screenshotDir, seen: {} }) + "\n",
+        JSON.stringify({ enabled: true, folders: [{ directory: run.screenshotDir, seen: {} }] }) +
+          "\n",
       );
     }
     if (!flags.includes("--skip-build")) {

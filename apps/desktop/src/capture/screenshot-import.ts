@@ -10,17 +10,60 @@ import {
   rm,
   writeFile,
 } from "node:fs/promises";
-import { dirname, extname, join, resolve } from "node:path";
-import type { ScreenshotImportState } from "@inkling/contracts/desktop";
+import { basename, dirname, extname, join, resolve } from "node:path";
+import type { ScreenshotFolder, ScreenshotImportState } from "@inkling/contracts/desktop";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_FILES = 4096;
+const MAX_FOLDERS = 16;
 const extensions = new Set([".png", ".jpg", ".jpeg", ".webp"]);
 const pause = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const signature = (info: { size: number; mtimeMs: number; ino: number }) =>
   `${info.ino}:${info.size}:${info.mtimeMs}`;
 
-type Preferences = { enabled: boolean; directory: string; seen: Record<string, string> };
+type Seen = Record<string, string>;
+type Folder = { directory: string; seen: Seen };
+type Preferences = { enabled: boolean; folders: Folder[] };
+/** What one watched folder is doing in this process; never persisted. */
+type Watch = {
+  watcher?: FSWatcher;
+  acceptedRoot?: string;
+  status: ScreenshotFolder["status"];
+  message: string | null;
+};
+/** One change at a time: turn import on or off, add a folder, or remove one. */
+export type ScreenshotChange = { enabled?: boolean; add?: string; remove?: string };
+
+const isSeen = (value: unknown): value is Seen =>
+  !!value &&
+  typeof value === "object" &&
+  !Array.isArray(value) &&
+  Object.keys(value).length <= MAX_FILES &&
+  Object.values(value).every((stamp) => typeof stamp === "string");
+
+/** Reads the current file and the single-folder one that earlier versions wrote. */
+function parsePreferences(saved: unknown): Preferences {
+  if (!saved || typeof saved !== "object") throw new Error("Invalid screenshot preferences");
+  const { enabled, folders, directory, seen } = saved as Record<string, unknown>;
+  if (typeof enabled !== "boolean") throw new Error("Invalid screenshot preferences");
+  if (folders === undefined) {
+    if (typeof directory !== "string" || !isSeen(seen))
+      throw new Error("Invalid screenshot preferences");
+    return { enabled, folders: [{ directory: resolve(directory), seen }] };
+  }
+  if (!Array.isArray(folders) || folders.length === 0 || folders.length > MAX_FOLDERS)
+    throw new Error("Invalid screenshot preferences");
+  const parsed: Folder[] = [];
+  for (const folder of folders as unknown[]) {
+    const { directory: path, seen: stamps } = (folder ?? {}) as Record<string, unknown>;
+    if (typeof path !== "string" || !isSeen(stamps))
+      throw new Error("Invalid screenshot checkpoint");
+    if (!parsed.some((other) => other.directory === resolve(path)))
+      parsed.push({ directory: resolve(path), seen: stamps });
+  }
+  return { enabled, folders: parsed };
+}
+
 export function createScreenshotImporter({
   preferencesPath,
   defaultDirectory,
@@ -34,23 +77,38 @@ export function createScreenshotImporter({
   pollMillis?: number;
   stabilize?: () => Promise<void>;
 }) {
-  let preferences: Preferences = { enabled: false, directory: resolve(defaultDirectory), seen: {} };
-  let state: ScreenshotImportState = {
+  let preferences: Preferences = {
     enabled: false,
-    directory: preferences.directory,
-    status: "off",
-    imported: 0,
-    message: null,
+    folders: [{ directory: resolve(defaultDirectory), seen: {} }],
   };
-  let watcher: FSWatcher | undefined;
+  // A problem that belongs to no one folder: unreadable preferences or a failed change.
+  let problem: string | null = null;
+  let imported = 0;
+  let watches = new Map<string, Watch>();
   let timer: ReturnType<typeof setInterval> | undefined;
   let serial = Promise.resolve();
   let generation = 0;
   let queued = false;
   let closed = false;
   let changing = false;
-  let acceptedRoot: string | undefined;
-  const snapshot = () => ({ ...state });
+  const snapshot = (): ScreenshotImportState => {
+    const folders = preferences.folders.map(({ directory }): ScreenshotFolder => {
+      const current = preferences.enabled ? watches.get(directory) : undefined;
+      return current
+        ? { directory, status: current.status, message: current.message }
+        : { directory, status: "off", message: null };
+    });
+    const worst = (["error", "missing-folder", "watching"] as const).find((status) =>
+      folders.some((folder) => folder.status === status),
+    );
+    return {
+      enabled: preferences.enabled,
+      folders,
+      status: problem ? "error" : (worst ?? "off"),
+      imported,
+      message: problem,
+    };
+  };
   const persist = async (next: Preferences) => {
     if (!next.enabled) {
       // Off must not depend on creating/renaming a sibling file: the parent may
@@ -83,7 +141,7 @@ export function createScreenshotImporter({
         }
         return;
       }
-      // A fresh Off configuration must still retain its chosen folder.
+      // A fresh Off configuration must still retain its chosen folders.
       // With no stale On record left, use the normal atomic creation below.
     }
     await mkdir(dirname(preferencesPath), { recursive: true });
@@ -95,8 +153,8 @@ export function createScreenshotImporter({
       await rm(temporary, { force: true });
     }
   };
-  const files = async () => {
-    const entries = await readdir(preferences.directory, { withFileTypes: true });
+  const files = async (directory: string) => {
+    const entries = await readdir(directory, { withFileTypes: true });
     if (entries.length > MAX_FILES)
       throw new Error("This folder has too many files. Choose a smaller screenshots folder.");
     const rows: { name: string; stamp: string; size: number }[] = [];
@@ -108,7 +166,7 @@ export function createScreenshotImporter({
       )
         continue;
       try {
-        const info = await lstat(join(preferences.directory, entry.name));
+        const info = await lstat(join(directory, entry.name));
         if (info.isFile() && !info.isSymbolicLink())
           rows.push({ name: entry.name, stamp: signature(info), size: info.size });
       } catch (error) {
@@ -117,42 +175,55 @@ export function createScreenshotImporter({
     }
     return rows;
   };
+  /** Files already in a folder when it starts being watched are never imported. */
+  const checkpoint = async (directory: string) => {
+    const acceptedRoot = await realpath(directory);
+    const seen: Seen = Object.fromEntries(
+      (await files(directory)).map((row) => [row.name, row.stamp]),
+    );
+    return { acceptedRoot, seen };
+  };
   const stop = () => {
     generation++;
-    watcher?.close();
-    watcher = undefined;
+    for (const current of watches.values()) {
+      current.watcher?.close();
+      current.watcher = undefined;
+    }
     if (timer) clearInterval(timer);
     timer = undefined;
   };
-  const failure = (error: unknown) => {
-    state.status = (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing-folder" : "error";
-    state.message =
-      state.status === "missing-folder"
-        ? "Screenshots folder not found. Choose a folder to watch."
+  const failure = (current: Watch, error: unknown) => {
+    current.status =
+      (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing-folder" : "error";
+    current.message =
+      current.status === "missing-folder"
+        ? "Folder not found. Put it back or remove it here."
         : error instanceof Error && error.message.startsWith("This folder")
           ? error.message
-          : "Screenshot import could not read or save a file. Check the folder and try again.";
+          : "Couldn’t read or save a file from this folder. Check it and try again.";
   };
-  const scan = async (epoch: number) => {
-    if (closed || !preferences.enabled || epoch !== generation) return;
+  const live = (epoch: number) => !closed && preferences.enabled && epoch === generation;
+  const scanFolder = async (directory: string, current: Watch, epoch: number) => {
+    const folder = () => preferences.folders.find((entry) => entry.directory === directory);
     try {
-      const currentRoot = await realpath(preferences.directory);
-      if (acceptedRoot && acceptedRoot !== currentRoot)
+      const currentRoot = await realpath(directory);
+      if (current.acceptedRoot && current.acceptedRoot !== currentRoot)
         throw new Error("Screenshots folder changed its target.");
-      acceptedRoot = currentRoot;
-      const rows = await files();
+      current.acceptedRoot = currentRoot;
+      const rows = await files(directory);
       const names = new Set(rows.map((row) => row.name));
-      for (const name of Object.keys(preferences.seen))
-        if (!names.has(name)) delete preferences.seen[name];
+      const known = folder();
+      if (!known) return;
+      for (const name of Object.keys(known.seen)) if (!names.has(name)) delete known.seen[name];
       let rejected = false;
       for (const row of rows) {
-        if (closed || epoch !== generation || !preferences.enabled) return;
-        if (preferences.seen[row.name] === row.stamp) continue;
+        if (!live(epoch)) return;
+        if (folder()?.seen[row.name] === row.stamp) continue;
         if (row.size <= 0 || row.size > MAX_BYTES) continue;
         try {
-          const path = join(preferences.directory, row.name);
+          const path = join(directory, row.name);
           await stabilize();
-          if (closed || epoch !== generation || !preferences.enabled) return;
+          if (!live(epoch)) return;
           // A regular file can become a FIFO during stabilization. Never wait
           // for a device/pipe writer before the descriptor's regular-file check.
           const handle = await open(
@@ -171,39 +242,53 @@ export function createScreenshotImporter({
             }
             if (offset !== bytes.length) continue;
             const after = await handle.stat();
-            const current = await lstat(path);
+            const latest = await lstat(path);
             if (
               signature(after) !== row.stamp ||
-              signature(current) !== row.stamp ||
-              current.isSymbolicLink() ||
+              signature(latest) !== row.stamp ||
+              latest.isSymbolicLink() ||
               bytes.length !== row.size
             )
               continue;
-            if (closed || epoch !== generation || !preferences.enabled) return;
-            if ((await realpath(preferences.directory)) !== acceptedRoot) continue;
+            if (!live(epoch)) return;
+            if ((await realpath(directory)) !== current.acceptedRoot) continue;
             const added = await save({ fileName: row.name, kind: "image", bytes });
             // Storage atomically remembers the content hash with its random-ID item,
             // so losing this watcher checkpoint cannot duplicate a committed capture.
-            const next = { ...preferences, seen: { ...preferences.seen, [row.name]: row.stamp } };
+            const next = {
+              ...preferences,
+              folders: preferences.folders.map((entry) =>
+                entry.directory === directory
+                  ? { ...entry, seen: { ...entry.seen, [row.name]: row.stamp } }
+                  : entry,
+              ),
+            };
             await persist(next);
             preferences = next;
-            if (added) state.imported++;
+            if (added) imported++;
           } finally {
             await handle.close();
           }
         } catch (error) {
           if (epoch === generation && preferences.enabled) {
             rejected = true;
-            failure(error);
+            failure(current, error);
           }
         }
       }
       if (epoch === generation && preferences.enabled && !rejected) {
-        state.status = "watching";
-        state.message = null;
+        current.status = "watching";
+        current.message = null;
       }
     } catch (error) {
-      if (epoch === generation && preferences.enabled) failure(error);
+      if (epoch === generation && preferences.enabled) failure(current, error);
+    }
+  };
+  // One folder that can't be read never stops the others.
+  const scan = async (epoch: number) => {
+    for (const [directory, current] of watches) {
+      if (!live(epoch)) return;
+      await scanFolder(directory, current, epoch);
     }
   };
   const schedule = () => {
@@ -218,110 +303,122 @@ export function createScreenshotImporter({
   };
   const start = () => {
     if (closed || !preferences.enabled) return;
-    try {
-      watcher = watch(preferences.directory, schedule);
-      watcher.on("error", (error) => {
-        failure(error);
-        watcher?.close();
-        watcher = undefined;
-      });
-    } catch (error) {
-      failure(error);
+    for (const current of watches.values()) {
+      current.watcher?.close();
+      current.watcher = undefined;
+    }
+    for (const [directory, current] of watches) {
+      try {
+        const watcher = watch(directory, schedule);
+        current.watcher = watcher;
+        watcher.on("error", (error) => {
+          failure(current, error);
+          watcher.close();
+          if (current.watcher === watcher) current.watcher = undefined;
+        });
+      } catch (error) {
+        failure(current, error);
+      }
     }
     timer = setInterval(schedule, pollMillis);
     timer.unref();
     schedule();
   };
+  const watchesFor = (folders: Folder[], keep?: Map<string, Watch>) =>
+    new Map(
+      folders.map(({ directory }): [string, Watch] => {
+        const kept = keep?.get(directory);
+        return [
+          directory,
+          {
+            acceptedRoot: kept?.acceptedRoot,
+            status: kept?.status ?? "watching",
+            message: kept?.message ?? null,
+          },
+        ];
+      }),
+    );
   const ready = (async () => {
     try {
-      const saved = JSON.parse(await readFile(preferencesPath, "utf8"));
-      if (
-        typeof saved.enabled !== "boolean" ||
-        typeof saved.directory !== "string" ||
-        !saved.seen ||
-        typeof saved.seen !== "object" ||
-        Array.isArray(saved.seen)
-      )
-        throw new Error("Invalid screenshot preferences");
-      if (
-        Object.keys(saved.seen).length > MAX_FILES ||
-        Object.values(saved.seen).some((value) => typeof value !== "string")
-      )
-        throw new Error("Invalid screenshot checkpoint");
-      preferences = {
-        enabled: saved.enabled,
-        directory: resolve(saved.directory),
-        seen: saved.seen,
-      };
-      state = {
-        ...state,
-        enabled: preferences.enabled,
-        directory: preferences.directory,
-        status: preferences.enabled ? "watching" : "off",
-      };
+      preferences = parsePreferences(JSON.parse(await readFile(preferencesPath, "utf8")));
+      watches = watchesFor(preferences.folders);
       start();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
-        state.status = "error";
-        state.message = "Screenshot preferences could not be read. Import remains off.";
-      }
+      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
+        problem = "Screenshot preferences could not be read. Import remains off.";
     }
   })();
   const configurations = new Set<Promise<ScreenshotImportState>>();
-  const configure = async (enabled: boolean, directory?: string) => {
+  const configure = async (change: ScreenshotChange) => {
     await ready;
     if (changing) throw new Error("Screenshot settings are already changing.");
     changing = true;
-    stop();
-    await serial;
-    const before = preferences;
-    const next: Preferences = {
-      enabled,
-      directory: directory ? resolve(directory) : before.directory,
-      seen: {},
-    };
-    preferences = next;
-    acceptedRoot = undefined;
     try {
-      // Switching on never ingests an existing folder or files created while off.
-      if (enabled) {
-        acceptedRoot = await realpath(next.directory);
-        next.seen = Object.fromEntries((await files()).map((row) => [row.name, row.stamp]));
+      const enabled = change.enabled ?? preferences.enabled;
+      const listed = (directory: string) =>
+        preferences.folders.some((folder) => folder.directory === directory);
+      const add = change.add === undefined ? undefined : resolve(change.add);
+      const adding = add !== undefined && !listed(add) ? add : undefined;
+      const remove = change.remove === undefined ? undefined : resolve(change.remove);
+      if (adding && preferences.folders.length >= MAX_FOLDERS)
+        throw new Error(`Screenshot import watches at most ${MAX_FOLDERS} folders.`);
+      if (remove && listed(remove) && preferences.folders.length === 1)
+        throw new Error("Keep at least one screenshots folder.");
+      const staysOn = enabled && preferences.enabled;
+      // A folder added while On is read before anything stops, so one that can't
+      // be read leaves the others watching as they were.
+      const fresh = adding && staysOn ? await checkpoint(adding) : undefined;
+      stop();
+      await serial;
+      const before = preferences;
+      const folders: Folder[] = before.folders
+        .filter((folder) => folder.directory !== remove)
+        .map(({ directory, seen }) => ({ directory, seen: staysOn ? seen : {} }));
+      if (adding) folders.push({ directory: adding, seen: fresh?.seen ?? {} });
+      const next: Preferences = { enabled, folders };
+      const nextWatches = watchesFor(folders, staysOn ? watches : undefined);
+      if (adding && fresh) nextWatches.get(adding)!.acceptedRoot = fresh.acceptedRoot;
+      preferences = next;
+      let unreadable: string | undefined;
+      try {
+        // Switching on never ingests an existing folder or files created while off.
+        if (enabled && !staysOn)
+          for (const folder of folders) {
+            unreadable = folder.directory;
+            const taken = await checkpoint(folder.directory);
+            folder.seen = taken.seen;
+            nextWatches.get(folder.directory)!.acceptedRoot = taken.acceptedRoot;
+          }
+        unreadable = undefined;
+        await persist(next);
+      } catch (error) {
+        // Fail closed in this process even if the previous preference was enabled.
+        preferences = { ...before, enabled: false };
+        problem = unreadable
+          ? `Couldn’t read “${basename(unreadable) || unreadable}”. Check it or remove it, then turn import on again.`
+          : enabled
+            ? "Couldn’t change screenshot import. Check the folders and try again."
+            : "Screenshot import is off for this session, but Off could not be saved. It may resume after restart; check the preferences file permissions.";
+        throw error;
       }
-      await persist(next);
-    } catch (error) {
-      preferences = before;
-      state.enabled = false;
-      state.status = "error";
-      state.message = enabled
-        ? "Could not change screenshot import. Check the folder and try again."
-        : "Screenshot import is off for this session, but Off could not be saved. It may resume after restart; check the preferences file permissions.";
-      // Fail closed in this process even if the previous preference was enabled.
-      preferences.enabled = false;
+      watches = nextWatches;
+      problem = null;
+      start();
+      return snapshot();
+    } finally {
       changing = false;
-      throw error;
     }
-    state = {
-      ...state,
-      enabled,
-      directory: next.directory,
-      status: enabled ? "watching" : "off",
-      message: null,
-    };
-    start();
-    changing = false;
-    return snapshot();
   };
   return {
     getState: async () => {
       await ready;
       return snapshot();
     },
-    configure: (enabled: boolean, directory?: string) => {
+    configure: (change: ScreenshotChange) => {
       // Register admission before the first await, including startup. An accepted
       // Off must still persist if close fences further settings in the same turn.
       if (closed) return Promise.reject(new Error("Screenshot importer is closed."));
-      const pending = configure(enabled, directory);
+      const pending = configure(change);
       configurations.add(pending);
       void pending.then(
         () => configurations.delete(pending),

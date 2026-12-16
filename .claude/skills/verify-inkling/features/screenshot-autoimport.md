@@ -1,10 +1,10 @@
-# Screenshot auto-import
+# Auto-import
 
-Settings > Screenshots can watch one folder and automatically import new PNG/JPEG/WebP screenshots. Status: **driven** on 2026-12-03 on Windows with `launch --screenshots`: the scratch folder was preconfigured because the native folder picker is outside the accessibility driver, `drop-screenshot probe` wrote a PNG while the app ran, and the row appeared with source label `Screenshots`, title `Screenshot - 2026-12-03 09.45.00.png`, `screenshotHash`, and Everything count 100. The native picker itself is not driven.
+Settings > Auto-import (called Screenshots before 2026-12-16) watches one or more folders and automatically imports new PNG/JPEG/WebP images. The multi-folder list and the rename are not driven yet; the single-folder flow below was. Status: **driven** on 2026-12-03 on Windows with `launch --screenshots`: the scratch folder was preconfigured because the native folder picker is outside the accessibility driver, `drop-screenshot probe` wrote a PNG while the app ran, and the row appeared with source label `Screenshots`, title `Screenshot - 2026-12-03 09.45.00.png`, `screenshotHash`, and Everything count 100. The native picker itself is not driven.
 
 ## User flow
 
-Open **Settings > Screenshots**. The section has an Off/On segmented control, the watched-folder path/status, a count of files saved this session, and a folder chooser. When On, copying a new supported image into the watched folder imports it without further UI.
+Open **Settings > Auto-import**. The section has an Off/On segmented control (`auto-import`), a count of files saved this session, and a Folders list: each folder's path, its status message when it is missing or failing, and a Remove button (`remove-auto-import-folder-<index>`, disabled for the last folder), then `add-auto-import-folder`, which opens the native folder picker. When On, copying a new supported image into any listed folder imports it without further UI. Files already in a folder are checkpointed, not imported, when import turns on or the folder is added. An earlier single-folder `screenshot-import.json` (`directory` and `seen`) is read as a one-folder list and rewritten in the `folders` shape on the next save.
 
 ## Verification
 
@@ -13,7 +13,7 @@ Preconditions: launch with `--screenshots`, not a plain seeded launch. This writ
 - `$I screenshot-folder` prints the scratch watched folder.
 - `$I drop-screenshot probe` writes a tiny PNG named `Screenshot 2026-12-03 094500.png` there. Alternatively pass an existing image path and optional plain file name.
 - Poll read-only: `SELECT kind,title,source_label,archived,json_extract(metadata,'$.screenshotHash') hash FROM items WHERE source_label='Screenshots' AND title LIKE 'Screenshot - 2026-12-03%' LIMIT 1` -> kind `image`, title `Screenshot - 2026-12-03 09.45.00.png`, source label `Screenshots`, archived `0`, non-null hash. Everything count rises by one; `$I shot <name>`.
-- Open Settings > Screenshots and check the On radio is checked and the session count/status is visible. Do not click the folder chooser.
+- Open Settings > Auto-import and check the On radio is checked and the session count/status is visible. Do not click `add-auto-import-folder`: it opens the native picker.
 
 ## Sharp edges
 
