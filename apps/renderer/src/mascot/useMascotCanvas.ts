@@ -20,11 +20,10 @@ function subscribePixelRatio(listener: () => void) {
 }
 
 /**
- * A ref for a canvas that `player` paints while it is on screen and `visible`.
- * Sizes are CSS pixels; the backing store follows the display's pixel ratio.
- * An IntersectionObserver reports when it is on screen, so the frame loop never
- * reads layout. `skipStill`, for a canvas showing the whole figure, skips frames
- * too small a step to see.
+ * A ref for a canvas that `player` paints while it is on screen and `visible`,
+ * in CSS pixels at the display's pixel ratio. An IntersectionObserver spares the
+ * frame loop from reading layout. `skipStill`, for a canvas showing the whole
+ * figure, skips frames whose step is too small to see.
  */
 export function useMascotCanvas(
   player: MascotPlayer,
