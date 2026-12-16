@@ -122,7 +122,7 @@
     "jose": "6.3.1",
     "jsdom": "31.0.1",
     "knip": "6.56.0",
-    "oxc-transform-react": "0.158.0",
+    "oxc-transform-react": "0.162.0",
     "oxfmt": "0.82.0",
     "oxlint": "1.97.0",
     "react": "19.3.1",
