@@ -1,11 +1,7 @@
 /**
- * The mascot's fixed measurements: its body, its eyes, its faces and how it
- * stays alive at rest. Everything here is data or a pure function of time.
- *
- * The eye model, the rest gaze, the blink calendar and the faces come from
- * bloub by Jérémy Perret (MIT, see LICENSE.md), which fitted them to a
- * reference video. inkling keeps those numbers and drops the rest of bloub:
- * its other animations, shapes and decor were never shown in the app.
+ * The mascot's fixed measurements: body, eyes, faces and rest motion. The eye
+ * model, gaze, blink calendar and faces come from bloub by Jérémy Perret (MIT,
+ * see LICENSE.md); inkling keeps those numbers and none of its other parts.
  */
 
 export const TAU = Math.PI * 2;

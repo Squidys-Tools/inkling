@@ -1,11 +1,7 @@
-// Solves where the mascot's face sits on the splash body, and writes the table the app reads.
+// Writes where each face sits on the splash body, in figure/faceOffsets.ts.
 // Run `bun tools/mascot/face-offsets.ts` after changing a face, a state or the splash.
-//
-// The engine scales each eye's centre to the body's radius in its direction, but
-// not its size, so on the lobed splash a capsule can reach the edge. Moving both
-// eyes together by one offset per face keeps their spacing, size and tilt. The
-// search below is bloub's eyefit (MIT, Jérémy Perret); it ran in the app, once
-// per face on first use, until these few answers were written down instead.
+// The search is bloub's eyefit (MIT, Jérémy Perret): it moves both eyes by one
+// offset per face, so a capsule never reaches the lobed edge.
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {

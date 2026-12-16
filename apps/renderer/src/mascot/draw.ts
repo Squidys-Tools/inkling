@@ -1,4 +1,3 @@
-/* oxlint-disable unicorn/no-array-fill-with-reference-type -- every fill here is CanvasRenderingContext2D.fill, not Array.fill. */
 import type { Frame, FrameEye } from "./figure/engine";
 import { SAMPLES, VIEW_HALF } from "./figure/model";
 
