@@ -307,7 +307,6 @@ export function createUpdateController({
         throw new Error("Check for this update before downloading it.");
       cancellation = new CancellationToken();
       const token = cancellation;
-      download = undefined;
       let freshPatch: CheckPatch | undefined;
       try {
         const fresh = await startCheck();
@@ -317,6 +316,9 @@ export function createUpdateController({
           finishCheck(fresh);
           return snapshot();
         }
+        // Drop a verified download only once its replacement starts, so a failed or
+        // canceled refresh leaves it installable.
+        download = undefined;
         set({
           status: "downloading",
           downloadedVersion: null,
@@ -344,6 +346,7 @@ export function createUpdateController({
           set({
             ...freshPatch,
             status: "cancelled",
+            downloadedVersion: download?.version ?? null,
             progress: null,
             message: "Download canceled. Nothing was installed.",
           });
