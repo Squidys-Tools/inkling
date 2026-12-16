@@ -73,7 +73,8 @@ const bridge: DesktopBridge = {
   screenshots: {
     state: () => invoke(channels.screenshotState),
     setEnabled: (enabled) => invoke(channels.screenshotSetEnabled, enabled),
-    chooseDirectory: () => invoke(channels.screenshotChooseDirectory),
+    addDirectory: () => invoke(channels.screenshotAddDirectory),
+    removeDirectory: (directory) => invoke(channels.screenshotRemoveDirectory, directory),
   },
   remoteAccess: {
     state: () => invoke(channels.remoteState),

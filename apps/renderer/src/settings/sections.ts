@@ -1,6 +1,6 @@
 import {
-  CameraIcon,
   DatabaseIcon,
+  DownloadIcon,
   GlobeIcon,
   LinkIcon,
   PaletteIcon,
@@ -15,7 +15,7 @@ export const railSections = [
   { id: "library", label: "Library", icon: DatabaseIcon },
   { id: "extension", label: "Browser extension", icon: LinkIcon },
   { id: "web", label: "Web access", icon: GlobeIcon },
-  { id: "screenshots", label: "Screenshots", icon: CameraIcon },
+  { id: "auto-import", label: "Auto-import", icon: DownloadIcon },
   { id: "updates", label: "Updates", icon: RefreshIcon },
 ] as const;
 

@@ -72,7 +72,7 @@ export const namedControls = [
   "settings-library",
   "settings-extension",
   "settings-web",
-  "settings-screenshots",
+  "settings-auto-import",
   "settings-updates",
   "show-welcome",
   "show-licenses",
@@ -103,8 +103,8 @@ export const namedControls = [
   "signaling-server",
   "save-signaling-server",
   "default-signaling-server",
-  "screenshots-import",
-  "change-screenshot-folder",
+  "auto-import",
+  "add-auto-import-folder",
   "update-channel",
   "automatic-updates",
   "check-for-updates",
@@ -126,6 +126,7 @@ const families = [
   "toast",
   "dismiss",
   "pdf-page",
+  "remove-auto-import-folder",
 ] as const;
 
 export type ControlId = (typeof namedControls)[number] | `${(typeof families)[number]}-${string}`;

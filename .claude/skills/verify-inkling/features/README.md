@@ -47,7 +47,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.
 - [Updates](./updates.md): Settings > Updates, channel and automatic updates.
 - [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
-- [Screenshot auto-import](./screenshot-autoimport.md): Settings > Screenshots watched-folder import.
+- [Auto-import](./screenshot-autoimport.md): Settings > Auto-import watched-folder import.
 - [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.
 - [Welcome tour](./welcome.md): first launch on an unfinished library, `launch --empty`.
 - [Windows setup window](./installer.md): `launch --installer`, Install, progress pacing, ready, failed.

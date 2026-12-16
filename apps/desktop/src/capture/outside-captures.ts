@@ -167,7 +167,7 @@ export function outsideCaptures({
   let screenshots: ReturnType<typeof createScreenshotImporter> | undefined;
   const trustedScreenshot = (event: IpcMainInvokeEvent) => {
     if (!readyWindows.has(event.sender) || event.senderFrame !== event.sender.mainFrame)
-      throw new Error("Only the library window can configure screenshot import.");
+      throw new Error("Only the library window can configure auto-import.");
     const window = BrowserWindow.fromWebContents(event.sender);
     if (!window || window.isDestroyed()) throw new Error("No library window.");
     return window;
@@ -259,14 +259,23 @@ export function outsideCaptures({
       ipcMain.handle(channels.screenshotSetEnabled, (event, enabled: unknown) => {
         trustedScreenshot(event);
         if (typeof enabled !== "boolean") throw new Error("Enabled must be true or false.");
-        return importer.configure(enabled);
+        return importer.configure({ enabled });
       });
-      ipcMain.handle(channels.screenshotChooseDirectory, async (event) => {
+      ipcMain.handle(channels.screenshotAddDirectory, async (event) => {
         const window = trustedScreenshot(event);
-        const directory = await choose(window, "Choose a screenshots folder");
+        const directory = await choose(window, "Add a folder to auto-import from");
         trustedScreenshot(event);
-        const current = await importer.getState();
-        return directory ? importer.configure(current.enabled, directory) : current;
+        return directory ? importer.configure({ add: directory }) : importer.getState();
+      });
+      ipcMain.handle(channels.screenshotRemoveDirectory, async (event, directory: unknown) => {
+        trustedScreenshot(event);
+        // Only a folder already on the list can be named; the renderer never adds by path.
+        const listed = (await importer.getState()).folders.some(
+          (folder) => folder.directory === directory,
+        );
+        if (typeof directory !== "string" || !listed)
+          throw new Error("That folder is not on the auto-import list.");
+        return importer.configure({ remove: directory });
       });
       void queueInboxImport();
       serverStarting = (async () => {

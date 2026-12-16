@@ -62,11 +62,20 @@ export type CaptureCompanionChange = {
   enabled?: boolean;
   wake?: CaptureCompanionWake;
 };
-export type ScreenshotImportState = {
-  enabled: boolean;
+export type ScreenshotFolder = {
   directory: string;
   status: "off" | "watching" | "missing-folder" | "error";
+  /** Why this folder is not being watched, when it is not. */
+  message: string | null;
+};
+export type ScreenshotImportState = {
+  enabled: boolean;
+  /** The folders watched while import is on, in the order they were added. */
+  folders: ScreenshotFolder[];
+  /** The most serious of the folders' statuses, or `error` when `message` is set. */
+  status: ScreenshotFolder["status"];
   imported: number;
+  /** A problem that belongs to no one folder, such as unreadable preferences. */
   message: string | null;
 };
 
@@ -161,7 +170,9 @@ export type DesktopBridge = {
   screenshots: {
     state: () => Promise<ScreenshotImportState>;
     setEnabled: (enabled: boolean) => Promise<ScreenshotImportState>;
-    chooseDirectory: () => Promise<ScreenshotImportState>;
+    /** Asks for a folder with the system picker and adds it; cancelling changes nothing. */
+    addDirectory: () => Promise<ScreenshotImportState>;
+    removeDirectory: (directory: string) => Promise<ScreenshotImportState>;
   };
   remoteAccess: {
     state: () => Promise<RemoteAccess>;

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import { constants, openSync, closeSync } from "node:fs";
 import {
   chmod,
+  lstat,
   mkdtemp,
   mkdir,
   readFile,
@@ -76,7 +77,7 @@ test.skipIf(process.platform === "win32")(
       let scan: Promise<unknown> | undefined;
       let cleanupError: unknown;
       try {
-        await importer.configure(true);
+        await importer.configure({ enabled: true });
         await importer.scanNow();
         await writeFile(path, "regular candidate before stabilization");
         scan = importer.scanNow();
@@ -88,7 +89,7 @@ test.skipIf(process.platform === "win32")(
         expect(await Promise.race([scan.then(() => true), pause(500).then(() => false)])).toBe(
           true,
         );
-        operation = action === "off" ? importer.configure(false) : importer.close();
+        operation = action === "off" ? importer.configure({ enabled: false }) : importer.close();
         expect(await Promise.race([operation.then(() => true), pause(500).then(() => false)])).toBe(
           true,
         );
@@ -122,7 +123,7 @@ test("off by default, enable skips old files, new screenshots save once and Off 
     await writeFile(join(f.directory, "existing.png"), "old pixels");
     await importer.scanNow();
     expect((await f.library.listActiveItems()).length).toBe(0);
-    await importer.configure(true);
+    await importer.configure({ enabled: true });
     await writeFile(join(f.directory, "new.png"), "new screenshot pixels");
     await until(async () => (await f.library.listActiveItems()).length === 1);
     await writeFile(join(f.directory, "same-pixels.png"), "new screenshot pixels");
@@ -134,10 +135,10 @@ test("off by default, enable skips old files, new screenshots save once and Off 
     await importer.scanNow();
     expect((await f.library.getItem(item.id))?.archived).toBe(true);
     expect((await f.library.listActiveItems()).length).toBe(0);
-    await importer.configure(false);
+    await importer.configure({ enabled: false });
     await writeFile(join(f.directory, "while-off.png"), "private off period pixels");
     await importer.scanNow();
-    await importer.configure(true);
+    await importer.configure({ enabled: true });
     await importer.scanNow();
     expect((await f.library.listActiveItems()).length).toBe(0);
     await writeFile(join(f.directory, "after-on.png"), "post reenable pixels");
@@ -154,7 +155,7 @@ test("enabled restart imports offline arrivals without reimporting committed fil
   const f = await fixture();
   let importer = createScreenshotImporter(f.options);
   try {
-    await importer.configure(true);
+    await importer.configure({ enabled: true });
     await writeFile(join(f.directory, "one.png"), "one");
     await until(async () => (await f.library.listActiveItems()).length === 1);
     await importer.close();
@@ -163,7 +164,7 @@ test("enabled restart imports offline arrivals without reimporting committed fil
     expect((await importer.getState()).enabled).toBe(true);
     await until(async () => (await f.library.listActiveItems()).length === 2);
     expect((await f.importedNames()).sort()).toEqual(["one.png", "two.png"]);
-    await importer.configure(false);
+    await importer.configure({ enabled: false });
     await importer.close();
     await writeFile(join(f.directory, "three.png"), "three");
     importer = createScreenshotImporter(f.options);
@@ -187,7 +188,7 @@ test("links, oversize, hidden and non-image files are ignored; a rejected image 
     },
   });
   try {
-    await importer.configure(true);
+    await importer.configure({ enabled: true });
     const external = join(f.root, "private.png");
     await writeFile(external, "outside screenshot folder");
     await symlink(external, join(f.directory, "link.png"));
@@ -235,12 +236,12 @@ test("disable drains a held save, fences a concurrent setting change, and stops 
     },
   });
   try {
-    await importer.configure(true);
+    await importer.configure({ enabled: true });
     await writeFile(join(f.directory, "held.png"), "held screenshot");
     await started;
-    const off = importer.configure(false);
+    const off = importer.configure({ enabled: false });
     await importer.getState();
-    await expect(importer.configure(true)).rejects.toThrow("already changing");
+    await expect(importer.configure({ enabled: true })).rejects.toThrow("already changing");
     release();
     expect((await off).enabled).toBe(false);
     await writeFile(join(f.directory, "after-off.png"), "not permitted");
@@ -269,16 +270,16 @@ test("close drains an admitted Off through a held save and restart stays off", a
     },
   });
   try {
-    await importer.configure(true);
+    await importer.configure({ enabled: true });
     await writeFile(join(f.directory, "held.png"), "held screenshot");
     await entered.promise;
     let offSettled = false;
-    const off = importer.configure(false).then((state) => {
+    const off = importer.configure({ enabled: false }).then((state) => {
       offSettled = true;
       return state;
     });
     const closing = importer.close();
-    await expect(importer.configure(true)).rejects.toThrow("closed");
+    await expect(importer.configure({ enabled: true })).rejects.toThrow("closed");
     release.resolve();
     await closing;
     expect(offSettled).toBe(true);
@@ -305,7 +306,7 @@ test("an Off admitted before startup resolves is persisted before close returns"
   );
   const importer = createScreenshotImporter(f.options);
   try {
-    const off = importer.configure(false);
+    const off = importer.configure({ enabled: false });
     await importer.close();
     expect((await off).enabled).toBe(false);
     expect(JSON.parse(await readFile(f.options.preferencesPath, "utf8")).enabled).toBe(false);
@@ -325,11 +326,11 @@ test.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     const options = { ...f.options, preferencesPath: join(parent, "screenshots.json") };
     let importer = createScreenshotImporter(options);
     try {
-      await importer.configure(true);
+      await importer.configure({ enabled: true });
       expect(JSON.parse(await readFile(options.preferencesPath, "utf8")).enabled).toBe(true);
       await chmod(parent, 0o500);
       await expect(writeFile(join(parent, "cannot-create"), "probe")).rejects.toThrow();
-      expect((await importer.configure(false)).enabled).toBe(false);
+      expect((await importer.configure({ enabled: false })).enabled).toBe(false);
       expect(JSON.parse(await readFile(options.preferencesPath, "utf8")).enabled).toBe(false);
       await importer.close();
       importer = createScreenshotImporter(options);
@@ -352,13 +353,17 @@ test("a folder chosen while Off on a fresh install survives restart", async () =
   await mkdir(chosen);
   let importer = createScreenshotImporter(f.options);
   try {
-    expect((await importer.configure(false, chosen)).directory).toBe(chosen);
+    const directories = (state: { folders: { directory: string }[] }) =>
+      state.folders.map((folder) => folder.directory);
+    expect(directories(await importer.configure({ add: chosen }))).toEqual([f.directory, chosen]);
     await importer.close();
     importer = createScreenshotImporter(f.options);
-    expect(await importer.getState()).toMatchObject({ enabled: false, directory: chosen });
+    const state = await importer.getState();
+    expect(state.enabled).toBe(false);
+    expect(directories(state)).toEqual([f.directory, chosen]);
     expect(JSON.parse(await readFile(f.options.preferencesPath, "utf8"))).toMatchObject({
       enabled: false,
-      directory: chosen,
+      folders: [{ directory: f.directory }, { directory: chosen }],
     });
   } finally {
     await importer.close();
@@ -371,7 +376,10 @@ test("missing folder and corrupted preferences fail closed", async () => {
   const f = await fixture();
   let importer = createScreenshotImporter(f.options);
   try {
-    await expect(importer.configure(true, join(f.root, "missing"))).rejects.toThrow();
+    await expect(
+      importer.configure({ enabled: true, add: join(f.root, "missing") }),
+    ).rejects.toThrow();
+    expect((await importer.getState()).message).toContain("“missing”");
     expect((await importer.getState()).enabled).toBe(false);
     await importer.close();
     await writeFile(f.options.preferencesPath, "not-json");
@@ -382,6 +390,98 @@ test("missing folder and corrupted preferences fail closed", async () => {
     await writeFile(join(f.directory, "secret.png"), "not allowed while off");
     await importer.scanNow();
     expect((await f.library.listActiveItems()).length).toBe(0);
+  } finally {
+    await importer.close();
+    await f.library.close();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a single-folder preferences file from an earlier version keeps importing after upgrade", async () => {
+  const f = await fixture();
+  await writeFile(join(f.directory, "before-upgrade.png"), "already seen");
+  const info = await lstat(join(f.directory, "before-upgrade.png"));
+  const stamp = `${info.ino}:${info.size}:${info.mtimeMs}`;
+  await writeFile(
+    f.options.preferencesPath,
+    JSON.stringify({
+      enabled: true,
+      directory: f.directory,
+      seen: { "before-upgrade.png": stamp },
+    }),
+  );
+  const importer = createScreenshotImporter(f.options);
+  try {
+    const state = await importer.getState();
+    expect(state.enabled).toBe(true);
+    expect(state.folders.map((folder) => folder.directory)).toEqual([f.directory]);
+    await writeFile(join(f.directory, "after-upgrade.png"), "new after upgrade");
+    await until(async () => (await f.library.listActiveItems()).length === 1);
+    expect(await f.importedNames()).toEqual(["after-upgrade.png"]);
+    const saved = JSON.parse(await readFile(f.options.preferencesPath, "utf8"));
+    expect(saved.folders[0].directory).toBe(f.directory);
+    expect(Object.keys(saved.folders[0].seen).sort()).toEqual([
+      "after-upgrade.png",
+      "before-upgrade.png",
+    ]);
+  } finally {
+    await importer.close();
+    await f.library.close();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("several folders import independently; adding skips existing files and removing stops a folder", async () => {
+  const f = await fixture();
+  const second = join(f.root, "Phone");
+  await mkdir(second);
+  await writeFile(join(second, "old.png"), "already in the second folder");
+  const importer = createScreenshotImporter(f.options);
+  try {
+    await importer.configure({ enabled: true });
+    await importer.configure({ add: second });
+    // Adding the same folder twice keeps one entry.
+    const state = await importer.configure({ add: second });
+    expect(state.folders.map((folder) => folder.directory)).toEqual([f.directory, second]);
+    await writeFile(join(f.directory, "first.png"), "first folder pixels");
+    await writeFile(join(second, "second.png"), "second folder pixels");
+    await until(async () => (await f.library.listActiveItems()).length === 2);
+    expect((await f.importedNames()).sort()).toEqual(["first.png", "second.png"]);
+
+    // A folder that disappears is reported on its own and the other keeps working.
+    await rm(second, { recursive: true });
+    await writeFile(join(f.directory, "still.png"), "first folder still watched");
+    await until(async () => (await f.library.listActiveItems()).length === 3);
+    await importer.scanNow();
+    const missing = await importer.getState();
+    expect(missing.folders.map((folder) => folder.status)).toEqual(["watching", "missing-folder"]);
+    expect(missing.status).toBe("missing-folder");
+
+    await mkdir(second);
+    await importer.configure({ remove: second });
+    await writeFile(join(second, "after-remove.png"), "not watched any more");
+    await importer.scanNow();
+    expect((await f.library.listActiveItems()).length).toBe(3);
+    await expect(importer.configure({ remove: f.directory })).rejects.toThrow("at least one");
+    expect(JSON.parse(await readFile(f.options.preferencesPath, "utf8")).folders).toHaveLength(1);
+  } finally {
+    await importer.close();
+    await f.library.close();
+    await rm(f.root, { recursive: true, force: true });
+  }
+});
+
+test("a folder that can't be read is not added and the others keep importing", async () => {
+  const f = await fixture();
+  const importer = createScreenshotImporter(f.options);
+  try {
+    await importer.configure({ enabled: true });
+    await expect(importer.configure({ add: join(f.root, "nowhere") })).rejects.toThrow();
+    const state = await importer.getState();
+    expect(state.enabled).toBe(true);
+    expect(state.folders.map((folder) => folder.directory)).toEqual([f.directory]);
+    await writeFile(join(f.directory, "after.png"), "still imported");
+    await until(async () => (await f.library.listActiveItems()).length === 1);
   } finally {
     await importer.close();
     await f.library.close();

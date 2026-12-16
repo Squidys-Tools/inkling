@@ -6,12 +6,12 @@ import { useNavigate, useRouter, useSearch } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { desktop } from "../desktop.ts";
 import { AppearancePanel } from "./AppearancePanel.tsx";
+import { AutoImportPanel } from "./AutoImportPanel.tsx";
 import { ExtensionPanel } from "./ExtensionPanel.tsx";
 import { GeneralPanel } from "./GeneralPanel.tsx";
 import { LibraryPanel } from "./LibraryPanel.tsx";
 import { LicensesPanel } from "./LicensesPanel.tsx";
 import { railSections, type SettingsSection } from "./sections.ts";
-import { ScreenshotsPanel } from "./ScreenshotsPanel.tsx";
 import { useLibraryTransfer } from "./useLibraryTransfer.ts";
 import { UpdatesPanel } from "./UpdatesPanel.tsx";
 import { WebAccessPanel } from "./WebAccessPanel.tsx";
@@ -114,7 +114,7 @@ export function SettingsSheet() {
           {section === "library" && <LibraryPanel transfer={transfer} onClose={close} />}
           {section === "extension" && <ExtensionPanel onClose={close} />}
           {section === "web" && <WebAccessPanel onClose={close} />}
-          {section === "screenshots" && <ScreenshotsPanel onClose={close} />}
+          {section === "auto-import" && <AutoImportPanel onClose={close} />}
           {section === "updates" && <UpdatesPanel onClose={close} />}
         </Dialog.Popup>
       </Dialog.Portal>
