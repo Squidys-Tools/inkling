@@ -9,7 +9,11 @@ import { useMascotCanvas } from "./useMascotCanvas.ts";
 
 // One engine for the sidebar figure and the search field's eyes, so the two
 // show the same moment and the mascot keeps its clock as it moves between them.
-const live = new MascotPlayer(browserMotion, { state: "inkling-drift", expression: "neutre" });
+const live = new MascotPlayer(
+  browserMotion,
+  { state: "inkling-drift", expression: "neutre" },
+  { alive: import.meta.env.VITE_INKLING_MASCOT_ALIVE === "1" },
+);
 const paint = { ink: mascotColor.body, paper: null, notification: mascotColor.notification };
 
 /**
