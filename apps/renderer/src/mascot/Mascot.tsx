@@ -76,14 +76,15 @@ export function MascotStill({ size }: { size: number }) {
 export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobbing?: boolean }) {
   const height = (size * EYES_VIEW.height) / EYES_VIEW.width;
   // The eyes show only while search has focus: the user is interacting, so
-  // they keep moving for as long as they are on screen.
+  // they keep moving for as long as they are on screen — at their own budget,
+  // because a commit here re-rasterises the grid behind the top bar.
   const ref = useMascotCanvas(
     live,
     size,
     height,
     true,
     (ctx, frame) => drawEyes(ctx, frame, mascotColor.body),
-    { live: true },
+    { live: true, eyes: true },
   );
   return (
     <canvas

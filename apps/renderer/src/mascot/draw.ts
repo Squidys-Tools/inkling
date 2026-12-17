@@ -210,6 +210,55 @@ export function skipStillFrames(draw: (frame: Frame) => void, width: number, rat
   };
 }
 
+/**
+ * The search field's eyes move slowly — under half a CSS pixel every 100 ms on
+ * a 22 px canvas — and sit in the top bar, where a commit re-rasterises the grid
+ * behind them on a software compositor: ~57 points of one core at 60 fps. They
+ * paint at this rate at most, and skip a paint the gaze has not moved a quarter
+ * of a CSS pixel since the last one, which a held gaze never does.
+ */
+const EYES_FPS = 10;
+const EYES_MIN_MOVE = 0.25;
+
+/** Every number that places an eye, in figure units. */
+function eyeMarks(frame: Frame) {
+  const marks: number[] = [];
+  for (const eye of frame.eyes) {
+    marks.push(...eye.m, eye.w, eye.h, eye.alpha);
+  }
+  return marks;
+}
+
+/**
+ * Wraps `draw` for an eyes canvas `width` device pixels wide on a display of
+ * pixel ratio `ratio`, to paint at most `EYES_FPS` times a second and to skip
+ * paints that move no eye `EYES_MIN_MOVE` CSS pixels since the last one.
+ */
+export function skipEyesFrames(
+  draw: (frame: Frame) => void,
+  width: number,
+  ratio: number,
+  clock: () => number = () => performance.now(),
+) {
+  const period = 1000 / EYES_FPS;
+  const perPixel = (EYES_VIEW.width * ratio) / width;
+  let last = -Infinity;
+  let shown: number[] | null = null;
+  return (frame: Frame) => {
+    const now = clock();
+    if (now - last < period) return;
+    const marks = eyeMarks(frame);
+    const still =
+      shown !== null &&
+      marks.length === shown.length &&
+      marks.every((value, i) => Math.abs(value - shown![i]!) < EYES_MIN_MOVE * perPixel);
+    if (still) return;
+    last = now;
+    shown = marks;
+    draw(frame);
+  };
+}
+
 /** Draws the eyes alone, filled with `ink`, for the search field. */
 export function drawEyes(ctx: CanvasRenderingContext2D, frame: Frame, ink: string) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
