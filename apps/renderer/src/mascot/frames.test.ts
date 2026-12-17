@@ -28,14 +28,14 @@ const AT_1_3: Array<[StateId, number[]]> = [
   ["idle", [97.32, 0.27, 14.06, -30.91, 49.66, -36.61]],
   ["notify", [97.32, 0.27, -24.2, -4.48, 26.21, -16.5, 66.77, -59.81]],
   ["inkling-sway", [96.85, 9.85, 14.78, -32.39, 49.55, -36.51]],
-  ["inkling-drift", [95.63, 34.22, 7.92, -45.52, 40.69, -52.8]],
-  ["inkling-drift-faced", [95.63, 34.22, 18.12, -40.47, 59.9, -51.12]],
+  ["inkling-drift", [101.43, 0.27, 7.92, -45.52, 40.69, -52.8]],
+  ["inkling-drift-faced", [101.43, 0.27, 16.02, -38.67, 57.81, -49.32]],
 ];
 
 const STATES: StateId[] = AT_1_3.map(([state]) => state);
 
-/** Pinned from the vendored engine this one replaced: idle, to drift, to notify while frowning. */
-const MID_MORPH = [97.71, 0.46, -18.26, -10.67, 32.41, -22.65, 67.53, -60.42];
+/** Idle, to drift, to notify while frowning; the drift body no longer turns, as in PR 670. */
+const MID_MORPH = [97.71, 0.25, -18.27, -10.67, 32.41, -22.64, 67.54, -60.43];
 
 describe("mascot frames", () => {
   test.each(AT_1_3)("%s on the splash body", (state, expected) => {

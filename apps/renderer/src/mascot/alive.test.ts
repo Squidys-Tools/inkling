@@ -9,7 +9,7 @@ function eyeSpread(frame: Frame): number {
 }
 
 describe("inkling alive states", () => {
-  test("drift rotates a full turn without NaN and holds eye spacing", () => {
+  test("drift ripples for 12 s without NaN and holds eye spacing", () => {
     const engine = new FigureEngine("inkling-drift", EXPRESSION_BY_ID.get("neutre") ?? null);
     const frames = [0, 2, 4, 6, 8, 10, 12].map((t) => engine.sample(t));
     for (const frame of frames) {
@@ -19,7 +19,10 @@ describe("inkling alive states", () => {
       for (const n of frame.body) expect(Math.abs(n)).toBeLessThan(120);
     }
     expect(new Set(frames.map((f) => f.body.join())).size).toBeGreaterThan(1);
-    // steadyFace: lobes turning underneath must not pump the gaze apart.
+    // The body ripples in place, as in PR 670, rather than turning as a whole:
+    // the outline's first point stays on the +x axis, give or take the float.
+    for (const frame of frames) expect(Math.abs(frame.body[1]!)).toBeLessThan(1);
+    // steadyFace: lobes moving underneath must not pump the gaze apart.
     // Natural drift wobble accounts for a few units; the old fit swung ~10+.
     const spreads = frames.map(eyeSpread);
     expect(Math.min(...spreads)).toBeGreaterThan(10);

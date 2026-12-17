@@ -72,10 +72,10 @@ const NOTIF_POP = 1.14;
 const NOTIF_MARGIN = 0.054;
 
 /**
- * Ink stirring: four lobes that fade, return and travel at their own rates, one
- * turn every 24 s. The peak stays at 1.06, so the body changes shape, never size.
- * Its face sits tighter and more central than the rest face, which a turning
- * body would otherwise walk into a lobe.
+ * Ink stirring: four lobes that fade, return and travel at their own rates, some
+ * one way and some the other. The body never turns as a whole, so it ripples like
+ * ink rather than spinning like a wheel. The peak stays at 1.06, so it changes
+ * shape, never size. Its face sits tighter and more central than the rest face.
  */
 function drift(t: number): Pose {
   const wave = (base: number, depth: number, period: number, phase: number) =>
@@ -86,7 +86,7 @@ function drift(t: number): Pose {
   const a7 = wave(0.0072, 0.0036, 6, 1.3);
   const p5 = 0.8 + (t * TAU) / 26;
   const p3 = 2.0 - (t * TAU) / 17;
-  const p2 = 2.0 + 0.3 * Math.sin((t * TAU) / 15);
+  const p2 = 2.0;
   const p7 = (t * TAU) / 8;
   const raw = Array.from({ length: SAMPLES }, (_, i) => {
     const a = (i / SAMPLES) * TAU;
@@ -100,7 +100,7 @@ function drift(t: number): Pose {
   });
   const peak = Math.max(...raw);
   return pose({
-    body: { radii: raw.map((r) => (r * 1.06) / peak), rot: (t * TAU) / 24 },
+    body: { radii: raw.map((r) => (r * 1.06) / peak) },
     gaze: { ...REST_GAZE, yaw: 15 },
     split: 10.5,
   });
