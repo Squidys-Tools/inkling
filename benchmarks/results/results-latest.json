@@ -790,5 +790,353 @@
       },
       "messages": []
     }
-  ]
+  ],
+  "embeddings": {
+    "generatedAt": "2026-12-17T01:48:26.133Z",
+    "machine": {
+      "platform": "linux",
+      "arch": "arm64",
+      "cpu": "Neoverse-V2",
+      "cores": 2,
+      "memoryGb": 8,
+      "bun": "1.4.5"
+    },
+    "appSemanticFloor": 0.55,
+    "corpus": {
+      "textItems": 40,
+      "imageItems": 14,
+      "queries": {
+        "term": 167,
+        "item": 48,
+        "text-to-image": 8,
+        "must-not": 67
+      }
+    },
+    "results": [
+      {
+        "config": "nomic-v1.5-int8",
+        "downloadBytes": 234753294,
+        "downloads": [
+          {
+            "file": "nomic-embed-text-v1.5/onnx/model_int8.onnx",
+            "bytes": 137296292
+          },
+          {
+            "file": "nomic-embed-text-v1.5/tokenizer.json",
+            "bytes": 711396
+          },
+          {
+            "file": "nomic-embed-vision-v1.5/onnx/model_int8.onnx",
+            "bytes": 96745606
+          }
+        ],
+        "coldTextMs": 1105.008475,
+        "coldImageMs": 472.207362000001,
+        "coldQueryMs": 498.5854639999998,
+        "documentMedianMs": 253.82233200000064,
+        "imageMedianMs": 122.10089499999958,
+        "queryMedianMs": 32.93972500000018,
+        "corpusMs": 24819.748084000003,
+        "peakRssBytes": 1013637120,
+        "scores": {
+          "term": {
+            "queries": 167,
+            "recallAt1": 0.562874251497006,
+            "recallAt5": 0.7263473053892215,
+            "mrr": 0.6410613593751853,
+            "ndcgAt10": 0.6671842665811512,
+            "relevantAboveFloor": 0.6470588235294118,
+            "irrelevantAboveFloor": 0.0901775450249074
+          },
+          "item": {
+            "queries": 48,
+            "recallAt1": 0.8125,
+            "recallAt5": 0.8333333333333334,
+            "mrr": 0.8234858511375811,
+            "ndcgAt10": 0.8229166666666666,
+            "relevantAboveFloor": 0.7692307692307693,
+            "irrelevantAboveFloor": 0.07504440497335702
+          },
+          "textToImage": {
+            "queries": 8,
+            "recallAt1": 0.875,
+            "recallAt5": 1,
+            "mrr": 0.90625,
+            "ndcgAt10": 0.908764767046221,
+            "relevantAboveFloor": 0,
+            "irrelevantAboveFloor": 0
+          },
+          "imageToImage": {
+            "queries": 4,
+            "recallAt1": 0.5,
+            "recallAt5": 1,
+            "mrr": 0.75,
+            "ndcgAt10": 0.8154648767857289,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 1
+          },
+          "mustNotTop3": 0.014925373134328358,
+          "mustNotQueries": 67
+        }
+      },
+      {
+        "config": "embeddinggemma-2-q8",
+        "downloadBytes": 541790188,
+        "downloads": [
+          {
+            "file": "config.json",
+            "bytes": 5031
+          },
+          {
+            "file": "processor_config.json",
+            "bytes": 1788
+          },
+          {
+            "file": "tokenizer.json",
+            "bytes": 32170510
+          },
+          {
+            "file": "tokenizer_config.json",
+            "bytes": 1599
+          },
+          {
+            "file": "onnx/model_quantized.onnx",
+            "bytes": 495165
+          },
+          {
+            "file": "onnx/model_quantized.onnx_data",
+            "bytes": 313724928
+          },
+          {
+            "file": "onnx/vision_encoder_quantized.onnx",
+            "bytes": 162495
+          },
+          {
+            "file": "onnx/vision_encoder_quantized.onnx_data",
+            "bytes": 195228672
+          }
+        ],
+        "coldTextMs": 2000.922837,
+        "coldImageMs": 10585.605242999998,
+        "coldQueryMs": 125.71016300001065,
+        "documentMedianMs": 405.27982800000063,
+        "imageMedianMs": 10279.767915999997,
+        "queryMedianMs": 122.80865799999447,
+        "corpusMs": 184991.875005,
+        "peakRssBytes": 2382712832,
+        "scores": {
+          "term": {
+            "queries": 167,
+            "recallAt1": 0.6167664670658682,
+            "recallAt5": 0.844311377245509,
+            "mrr": 0.717976706333913,
+            "ndcgAt10": 0.7636470520359422,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.9254055434921445
+          },
+          "item": {
+            "queries": 48,
+            "recallAt1": 0.8958333333333334,
+            "recallAt5": 1,
+            "mrr": 0.9392361111111112,
+            "ndcgAt10": 0.9553655665490931,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.6358792184724689
+          },
+          "textToImage": {
+            "queries": 8,
+            "recallAt1": 1,
+            "recallAt5": 1,
+            "mrr": 1,
+            "ndcgAt10": 0.9899650986435234,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.47
+          },
+          "imageToImage": {
+            "queries": 4,
+            "recallAt1": 1,
+            "recallAt5": 1,
+            "mrr": 1,
+            "ndcgAt10": 1,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 1
+          },
+          "mustNotTop3": 0.05970149253731343,
+          "mustNotQueries": 67
+        }
+      },
+      {
+        "config": "embeddinggemma-2-q4",
+        "downloadBytes": 315815566,
+        "downloads": [
+          {
+            "file": "config.json",
+            "bytes": 5031
+          },
+          {
+            "file": "processor_config.json",
+            "bytes": 1788
+          },
+          {
+            "file": "tokenizer.json",
+            "bytes": 32170510
+          },
+          {
+            "file": "tokenizer_config.json",
+            "bytes": 1599
+          },
+          {
+            "file": "onnx/model_q4.onnx",
+            "bytes": 490742
+          },
+          {
+            "file": "onnx/model_q4.onnx_data",
+            "bytes": 174028800
+          },
+          {
+            "file": "onnx/vision_encoder_q4.onnx",
+            "bytes": 159400
+          },
+          {
+            "file": "onnx/vision_encoder_q4.onnx_data",
+            "bytes": 108957696
+          }
+        ],
+        "coldTextMs": 2066.998489,
+        "coldImageMs": 10044.619912999995,
+        "coldQueryMs": 47.92767099998309,
+        "documentMedianMs": 323.7840500000002,
+        "imageMedianMs": 9818.187723999989,
+        "queryMedianMs": 47.0065820000018,
+        "corpusMs": 175066.60796199998,
+        "peakRssBytes": 2036482048,
+        "scores": {
+          "term": {
+            "queries": 167,
+            "recallAt1": 0.6107784431137725,
+            "recallAt5": 0.8083832335329342,
+            "mrr": 0.7058642832520272,
+            "ndcgAt10": 0.7479373740294056,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.9123770596500191
+          },
+          "item": {
+            "queries": 48,
+            "recallAt1": 0.875,
+            "recallAt5": 1,
+            "mrr": 0.9270833333333334,
+            "ndcgAt10": 0.9486265145546878,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.6323268206039077
+          },
+          "textToImage": {
+            "queries": 8,
+            "recallAt1": 1,
+            "recallAt5": 1,
+            "mrr": 1,
+            "ndcgAt10": 1,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.46
+          },
+          "imageToImage": {
+            "queries": 4,
+            "recallAt1": 1,
+            "recallAt5": 1,
+            "mrr": 1,
+            "ndcgAt10": 1,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.9791666666666666
+          },
+          "mustNotTop3": 0.05970149253731343,
+          "mustNotQueries": 67
+        }
+      },
+      {
+        "config": "embeddinggemma-2-q4-vision70",
+        "downloadBytes": 315815566,
+        "downloads": [
+          {
+            "file": "config.json",
+            "bytes": 5031
+          },
+          {
+            "file": "processor_config.json",
+            "bytes": 1788
+          },
+          {
+            "file": "tokenizer.json",
+            "bytes": 32170510
+          },
+          {
+            "file": "tokenizer_config.json",
+            "bytes": 1599
+          },
+          {
+            "file": "onnx/model_q4.onnx",
+            "bytes": 490742
+          },
+          {
+            "file": "onnx/model_q4.onnx_data",
+            "bytes": 174028800
+          },
+          {
+            "file": "onnx/vision_encoder_q4.onnx",
+            "bytes": 159400
+          },
+          {
+            "file": "onnx/vision_encoder_q4.onnx_data",
+            "bytes": 108957696
+          }
+        ],
+        "coldTextMs": 2274.821612,
+        "coldImageMs": 1938.9418000000005,
+        "coldQueryMs": 47.38176200000453,
+        "documentMedianMs": 330.66363400000046,
+        "imageMedianMs": 1875.7688869999984,
+        "queryMedianMs": 47.347007999997004,
+        "corpusMs": 64962.811496,
+        "peakRssBytes": 1618395136,
+        "scores": {
+          "term": {
+            "queries": 167,
+            "recallAt1": 0.6526946107784432,
+            "recallAt5": 0.844311377245509,
+            "mrr": 0.7369546063689665,
+            "ndcgAt10": 0.770372895658395,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.939200408736748
+          },
+          "item": {
+            "queries": 48,
+            "recallAt1": 0.8958333333333334,
+            "recallAt5": 1,
+            "mrr": 0.9479166666666666,
+            "ndcgAt10": 0.9611847126469019,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.6873889875666075
+          },
+          "textToImage": {
+            "queries": 8,
+            "recallAt1": 0.875,
+            "recallAt5": 1,
+            "mrr": 0.9375,
+            "ndcgAt10": 0.9538662191964322,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 0.7
+          },
+          "imageToImage": {
+            "queries": 4,
+            "recallAt1": 0.5,
+            "recallAt5": 1,
+            "mrr": 0.75,
+            "ndcgAt10": 0.8154648767857289,
+            "relevantAboveFloor": 1,
+            "irrelevantAboveFloor": 1
+          },
+          "mustNotTop3": 0.05970149253731343,
+          "mustNotQueries": 67
+        }
+      }
+    ]
+  }
 }

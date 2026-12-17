@@ -114,3 +114,55 @@ PDF OCR total per document: median 2096 ms, p90 3807 ms (2 PDFs).
 - OCR recall 0.81 (36 expected tokens)
 - missing tokens (sample): field, report, appendix, b, rotation, tolerance, check
 - OCR precision 0.97
+
+<!-- embeddings:start -->
+## Embeddings
+Generated: 2026-12-17T01:48:26.133Z
+Machine: linux arm64, Neoverse-V2, 2 cores, 8 GB RAM, Bun 1.4.5, CPU only
+
+Semantic-only retrieval over 40 text and 14 image items from the manifest: no FTS, no lexical boost. Text is what the embedding job embeds (title and body; expected OCR text for images and scanned PDFs). An item with text and image vectors scores its better one, as search does. The floor columns give the share of query-item scores at or above search's semantic floor.
+
+### Term queries (167): each search term; relevant = every item listing it
+| Model | Recall@1 | Recall@5 | MRR | nDCG@10 | Relevant ≥ 0.55 | Irrelevant ≥ 0.55 |
+| --- | --- | --- | --- | --- | --- | --- |
+| nomic-v1.5-int8 | 0.563 | 0.726 | 0.641 | 0.667 | 65% | 9% |
+| embeddinggemma-2-q8 | 0.617 | 0.844 | 0.718 | 0.764 | 100% | 93% |
+| embeddinggemma-2-q4 | 0.611 | 0.808 | 0.706 | 0.748 | 100% | 91% |
+| embeddinggemma-2-q4-vision70 | 0.653 | 0.844 | 0.737 | 0.770 | 100% | 94% |
+
+### Item queries (48): an item's search terms together; relevant = it and its similarity group
+| Model | Recall@1 | Recall@5 | MRR | nDCG@10 | Relevant ≥ 0.55 | Irrelevant ≥ 0.55 |
+| --- | --- | --- | --- | --- | --- | --- |
+| nomic-v1.5-int8 | 0.813 | 0.833 | 0.823 | 0.823 | 77% | 8% |
+| embeddinggemma-2-q8 | 0.896 | 1.000 | 0.939 | 0.955 | 100% | 64% |
+| embeddinggemma-2-q4 | 0.875 | 1.000 | 0.927 | 0.949 | 100% | 63% |
+| embeddinggemma-2-q4-vision70 | 0.896 | 1.000 | 0.948 | 0.961 | 100% | 69% |
+
+### Text to image (8): photo search terms against image vectors only
+| Model | Recall@1 | Recall@5 | MRR | nDCG@10 | Relevant ≥ 0.55 | Irrelevant ≥ 0.55 |
+| --- | --- | --- | --- | --- | --- | --- |
+| nomic-v1.5-int8 | 0.875 | 1.000 | 0.906 | 0.909 | 0% | 0% |
+| embeddinggemma-2-q8 | 1.000 | 1.000 | 1.000 | 0.990 | 100% | 47% |
+| embeddinggemma-2-q4 | 1.000 | 1.000 | 1.000 | 1.000 | 100% | 46% |
+| embeddinggemma-2-q4-vision70 | 0.875 | 1.000 | 0.938 | 0.954 | 100% | 70% |
+
+### Image to image: each similarity-group photo against the other image vectors (similar-item search has no floor)
+| Model | Recall@1 | Recall@5 | MRR | nDCG@10 |
+| --- | --- | --- | --- | --- |
+| nomic-v1.5-int8 | 0.500 | 1.000 | 0.750 | 0.815 |
+| embeddinggemma-2-q8 | 1.000 | 1.000 | 1.000 | 1.000 |
+| embeddinggemma-2-q4 | 1.000 | 1.000 | 1.000 | 1.000 |
+| embeddinggemma-2-q4-vision70 | 0.500 | 1.000 | 0.750 | 0.815 |
+
+Must-not terms (67 pairs) where the item still ranks top 3 (lower is better): nomic-v1.5-int8 1%, embeddinggemma-2-q8 6%, embeddinggemma-2-q4 6%, embeddinggemma-2-q4-vision70 6%.
+
+### Cost
+| Model | Download | Cold start to first text vector | First image | Text per item (median) | Image per item (median) | Query (median) | Whole corpus | Peak RSS |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| nomic-v1.5-int8 | 235 MB | 1,105 ms | 472 ms | 254 ms | 122 ms | 33 ms | 24,820 ms | 1014 MB |
+| embeddinggemma-2-q8 | 542 MB | 2,001 ms | 10,586 ms | 405 ms | 10,280 ms | 123 ms | 184,992 ms | 2383 MB |
+| embeddinggemma-2-q4 | 316 MB | 2,067 ms | 10,045 ms | 324 ms | 9,818 ms | 47 ms | 175,067 ms | 2036 MB |
+| embeddinggemma-2-q4-vision70 | 316 MB | 2,275 ms | 1,939 ms | 331 ms | 1,876 ms | 47 ms | 64,963 ms | 1618 MB |
+
+Cold start runs in a fresh process after a prepare run has cached the files, so it times loading, not downloading, with the files likely in the OS page cache.
+<!-- embeddings:end -->

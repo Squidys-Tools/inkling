@@ -1,4 +1,4 @@
-// Runs one benchmark: `bun run bench [frames|library|first-page|speed|quality]`.
+// Runs one benchmark: `bun run bench [frames|library|first-page|speed|quality|embeddings]`.
 // `frames` is the default; any further arguments pass through to the benchmark.
 
 const benches: Record<string, string> = {
@@ -7,6 +7,7 @@ const benches: Record<string, string> = {
   "first-page": "tools/bench/first-page.ts",
   speed: "tools/bench/speed.ts",
   quality: "benchmarks/harness/index.ts",
+  embeddings: "benchmarks/harness/embeddings/index.ts",
 };
 
 async function main() {
