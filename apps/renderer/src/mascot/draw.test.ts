@@ -82,10 +82,8 @@ describe("skipEyesFrames", () => {
     eyes.at(200, frame);
     expect(eyes.count()).toBe(1);
     const [eye] = frame.eyes;
-    const moved = {
-      ...frame,
-      eyes: [{ ...eye!, m: [1, 0, 0, 1, eye!.m[4]! + 1, eye!.m[5]!] }, eye!],
-    };
+    const m: Frame["eyes"][number]["m"] = [1, 0, 0, 1, eye!.m[4]! + 1, eye!.m[5]!];
+    const moved: Frame = { ...frame, eyes: [{ ...eye!, m }, eye!] };
     eyes.at(400, moved);
     expect(eyes.count()).toBe(2);
   });

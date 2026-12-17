@@ -32,16 +32,19 @@ export function eyesView(frame: Frame): View {
   return { x: (left + right - width) / 2, y: (top + bottom - height) / 2, width, height };
 }
 
+/** A 2D surface, on the window or on a canvas transferred to a worker. */
+export type Ctx2D = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
+
 /** `paper: null` leaves the eyes and the notch see-through. */
 type MascotPaint = { ink: string; paper: string | null; notification: string };
 
-function viewTransform(ctx: CanvasRenderingContext2D, view: View) {
+function viewTransform(ctx: Ctx2D, view: View) {
   const scale = ctx.canvas.width / view.width;
   ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
 }
 
 /** Adds an eye's capsule, under its transform, to the path being built. */
-function addEye(ctx: CanvasRenderingContext2D, eye: FrameEye) {
+function addEye(ctx: Ctx2D, eye: FrameEye) {
   const hw = Math.max(eye.w, 0.01) / 2;
   const hh = Math.max(eye.h, 0.01) / 2;
   const r = Math.min(hw, hh);
@@ -60,7 +63,7 @@ function addEye(ctx: CanvasRenderingContext2D, eye: FrameEye) {
  * Adds the outline: a closed Catmull-Rom curve through the ring of points,
  * each cubic's handles a sixth of the way toward the neighbours.
  */
-function addBody(ctx: CanvasRenderingContext2D, ring: Float64Array) {
+function addBody(ctx: Ctx2D, ring: Float64Array) {
   const n = SAMPLES;
   ctx.moveTo(ring[0]!, ring[1]!);
   for (let i = 0; i < n; i++) {
@@ -117,7 +120,7 @@ function oneFillCuts(frame: Frame) {
 }
 
 /** Clips away a hole: the area outside `addHole`, inside a rectangle far wider than any view. */
-function clipOut(ctx: CanvasRenderingContext2D, addHole: () => void) {
+function clipOut(ctx: Ctx2D, addHole: () => void) {
   const far = VIEW_HALF * 8;
   ctx.beginPath();
   ctx.rect(-far, -far, far * 2, far * 2);
@@ -131,8 +134,41 @@ function clipOut(ctx: CanvasRenderingContext2D, addHole: () => void) {
  * paint it, is clipped away instead: always the notch, and the eyes when a
  * look carries one out of the body.
  */
-function drawBody(ctx: CanvasRenderingContext2D, frame: Frame, paint: MascotPaint) {
+function drawBody(ctx: Ctx2D, frame: Frame, paint: MascotPaint) {
   ctx.save();
+  if (frame.ink?.length) {
+    // A traced loop has a vertex per grid step, so it is smoothed through its
+    // edges' midpoints rather than fitted as a curve through the vertices.
+    const traced = () => {
+      for (const loop of frame.ink!) {
+        const n = loop.length / 2;
+        ctx.moveTo((loop[0]! + loop[2 * (n - 1)]!) / 2, (loop[1]! + loop[2 * (n - 1) + 1]!) / 2);
+        for (let i = 0; i < n; i++) {
+          const x = loop[2 * i]!;
+          const y = loop[2 * i + 1]!;
+          const nx = loop[2 * ((i + 1) % n)]!;
+          const ny = loop[2 * ((i + 1) % n) + 1]!;
+          ctx.quadraticCurveTo(x, y, (x + nx) / 2, (y + ny) / 2);
+        }
+        ctx.closePath();
+      }
+    };
+    if (paint.paper) {
+      ctx.fillStyle = paint.paper;
+      ctx.beginPath();
+      traced();
+      ctx.fill();
+    }
+    const oneFill = oneFillCuts(frame);
+    if (!oneFill) for (const eye of frame.eyes) clipOut(ctx, () => addEye(ctx, eye));
+    ctx.beginPath();
+    traced();
+    if (oneFill) for (const eye of frame.eyes) addEye(ctx, eye);
+    ctx.fillStyle = paint.ink;
+    ctx.fill("evenodd");
+    ctx.restore();
+    return;
+  }
   if (paint.paper) {
     ctx.fillStyle = paint.paper;
     ctx.beginPath();
@@ -157,7 +193,7 @@ function drawBody(ctx: CanvasRenderingContext2D, frame: Frame, paint: MascotPain
 }
 
 /** Draws a whole frame. */
-export function drawFigure(ctx: CanvasRenderingContext2D, frame: Frame, paint: MascotPaint) {
+export function drawFigure(ctx: Ctx2D, frame: Frame, paint: MascotPaint) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   viewTransform(ctx, FIGURE_VIEW);
@@ -211,11 +247,8 @@ export function skipStillFrames(draw: (frame: Frame) => void, width: number, rat
 }
 
 /**
- * The search field's eyes move slowly — under half a CSS pixel every 100 ms on
- * a 22 px canvas — and sit in the top bar, where a commit re-rasterises the grid
- * behind them on a software compositor: ~57 points of one core at 60 fps. They
- * paint at this rate at most, and skip a paint the gaze has not moved a quarter
- * of a CSS pixel since the last one, which a held gaze never does.
+ * The eyes sit in the top bar, where each commit re-rasterises the grid behind
+ * them: ~57 points of one core at 60 fps, for motion under half a CSS pixel.
  */
 const EYES_FPS = 10;
 const EYES_MIN_MOVE = 0.25;
@@ -260,7 +293,7 @@ export function skipEyesFrames(
 }
 
 /** Draws the eyes alone, filled with `ink`, for the search field. */
-export function drawEyes(ctx: CanvasRenderingContext2D, frame: Frame, ink: string) {
+export function drawEyes(ctx: Ctx2D, frame: Frame, ink: string) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   viewTransform(ctx, eyesView(frame));
