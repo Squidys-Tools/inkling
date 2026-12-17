@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
-import type { BotFrame } from "./bot/engine";
+import type { Frame } from "./figure/engine";
+import { skipStillFrames } from "./draw.ts";
 import type { MascotPlayer } from "./player.ts";
 
 // A resolution query matches one ratio only, so each change re-arms it for the new one.
@@ -19,18 +20,18 @@ function subscribePixelRatio(listener: () => void) {
 }
 
 /**
- * A ref for a canvas that `player` paints while it is on screen and `visible`.
- * Sizes are CSS pixels; the backing store follows the display's pixel ratio.
- * An IntersectionObserver reports when it is on screen, so the frame loop never
- * reads layout.
+ * A ref for a canvas that `player` paints while it is on screen and `visible`,
+ * in CSS pixels at the display's pixel ratio. An IntersectionObserver spares the
+ * frame loop from reading layout. `skipStill`, for a canvas showing the whole
+ * figure, skips frames whose step is too small to see.
  */
 export function useMascotCanvas(
   player: MascotPlayer,
   width: number,
   height: number,
   visible: boolean,
-  paint: (ctx: CanvasRenderingContext2D, layer: OffscreenCanvas, frame: BotFrame) => void,
-  { live = false }: { live?: boolean } = {},
+  paint: (ctx: CanvasRenderingContext2D, frame: Frame) => void,
+  { live = false, skipStill = false }: { live?: boolean; skipStill?: boolean } = {},
 ) {
   const ratio = useSyncExternalStore(
     subscribePixelRatio,
@@ -46,8 +47,10 @@ export function useMascotCanvas(
     if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
-    const layer = new OffscreenCanvas(canvas.width, canvas.height);
-    const attachment = player.attach((frame) => paint(ctx, layer, frame), { live });
+    const draw = (frame: Frame) => paint(ctx, frame);
+    const attachment = player.attach(skipStill ? skipStillFrames(draw, pixelWidth, ratio) : draw, {
+      live,
+    });
     const observer = new IntersectionObserver(([entry]) => {
       if (entry) attachment.setVisible(entry.isIntersecting);
     });

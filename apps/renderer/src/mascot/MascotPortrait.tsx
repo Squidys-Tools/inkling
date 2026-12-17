@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { mascotColor } from "@inkling/ui/tokens.stylex";
 import { useEffect, useState } from "react";
-import type { BotExpression } from "./bot/expressions";
+import type { ExpressionId } from "./figure/model";
 import { drawFigure } from "./draw.ts";
 import { browserMotion } from "./motion.ts";
 import { MascotPlayer } from "./player.ts";
@@ -28,7 +28,7 @@ export function MascotPortrait({
   speed = 1,
 }: {
   size: number;
-  expression: BotExpression["id"];
+  expression: ExpressionId;
   look: { yaw: number; pitch: number };
   speed?: number;
 }) {
@@ -50,8 +50,13 @@ export function MascotPortrait({
     () => player.setLook({ yaw, pitch, mix: 1, wander: HELD_LOOK_WANDER }),
     [player, yaw, pitch],
   );
-  const ref = useMascotCanvas(player, size, size, true, (ctx, layer, frame) =>
-    drawFigure(ctx, layer, frame, paint),
+  const ref = useMascotCanvas(
+    player,
+    size,
+    size,
+    true,
+    (ctx, frame) => drawFigure(ctx, frame, paint),
+    { skipStill: true },
   );
   return <canvas ref={ref} aria-hidden="true" {...stylex.props(styles.canvas(size))} />;
 }

@@ -32,8 +32,13 @@ export function Mascot({
     () => live.setPose(poseFor({ busy, face }, reducedMotion)),
     [busy, face, reducedMotion],
   );
-  const ref = useMascotCanvas(live, size, size, visible, (ctx, layer, frame) =>
-    drawFigure(ctx, layer, frame, paint),
+  const ref = useMascotCanvas(
+    live,
+    size,
+    size,
+    visible,
+    (ctx, frame) => drawFigure(ctx, frame, paint),
+    { skipStill: true },
   );
   return (
     <canvas
@@ -55,8 +60,8 @@ export function MascotStill({ size }: { size: number }) {
   const [player] = useState(
     () => new MascotPlayer(stillMotion, { state: "inkling-drift", expression: "neutre" }),
   );
-  const ref = useMascotCanvas(player, size, size, true, (ctx, layer, frame) =>
-    drawFigure(ctx, layer, frame, paint),
+  const ref = useMascotCanvas(player, size, size, true, (ctx, frame) =>
+    drawFigure(ctx, frame, paint),
   );
   return (
     <canvas
@@ -77,7 +82,7 @@ export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobb
     size,
     height,
     true,
-    (ctx, _layer, frame) => drawEyes(ctx, frame, mascotColor.body),
+    (ctx, frame) => drawEyes(ctx, frame, mascotColor.body),
     { live: true },
   );
   return (

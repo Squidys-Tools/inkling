@@ -1,39 +1,24 @@
 import { describe, expect, test } from "bun:test";
-import { BotEngine, type BotFrame } from "./bot/engine";
-import { EXPRESSION_BY_ID } from "./bot/expressions";
-import { SHAPE_BY_ID } from "./bot/skins";
-import type { StateId } from "./bot/states";
-import { toPoints } from "./bot/shape";
-import { RAYON } from "./bot/repere";
+import { FigureEngine, type Frame } from "./figure/engine";
+import { COS, EXPRESSION_BY_ID, R, SAMPLES, SIN, SPLASH } from "./figure/model";
+import type { StateId } from "./figure/states";
 
-function eyeSpread(frame: BotFrame): number {
-  const [a, b] = frame.eyes.map((e) => {
-    const m = e.matrix
-      .match(/matrix\(([^)]+)\)/)![1]!
-      .split(",")
-      .map(Number);
-    return { x: m[4]!, y: m[5]! };
-  });
+function eyeSpread(frame: Frame): number {
+  const [a, b] = frame.eyes.map((e) => ({ x: e.m[4], y: e.m[5] }));
   return Math.hypot(a!.x - b!.x, a!.y - b!.y);
 }
 
 describe("inkling alive states", () => {
   test("drift rotates a full turn without NaN and holds eye spacing", () => {
-    const engine = new BotEngine(
-      RAYON,
-      "inkling-drift",
-      SHAPE_BY_ID.get("inkling-splash")?.radii ?? null,
-      EXPRESSION_BY_ID.get("neutre") ?? null,
-    );
+    const engine = new FigureEngine("inkling-drift", EXPRESSION_BY_ID.get("neutre") ?? null);
     const frames = [0, 2, 4, 6, 8, 10, 12].map((t) => engine.sample(t));
     for (const frame of frames) {
-      expect(frame.bodyPath).not.toContain("NaN");
+      expect(frame.body.every(Number.isFinite)).toBe(true);
       expect(frame.eyes.length).toBe(2);
       // Peak-normalized silhouette: constant visual weight at any instant.
-      const nums = frame.bodyPath.match(/-?\d+(\.\d+)?/g)!.map(Number);
-      for (const n of nums) expect(Math.abs(n)).toBeLessThan(120);
+      for (const n of frame.body) expect(Math.abs(n)).toBeLessThan(120);
     }
-    expect(new Set(frames.map((f) => f.bodyPath)).size).toBeGreaterThan(1);
+    expect(new Set(frames.map((f) => f.body.join())).size).toBeGreaterThan(1);
     // steadyFace: lobes turning underneath must not pump the gaze apart.
     // Natural drift wobble accounts for a few units; the old fit swung ~10+.
     const spreads = frames.map(eyeSpread);
@@ -42,28 +27,20 @@ describe("inkling alive states", () => {
   });
 
   test("splash faces keep breathing room around the eyes", () => {
-    // Conservative blanket eye radius (tracks EYE_H x RAYON / 2): real margins
+    // Conservative blanket eye radius (tracks EYE_H x R / 2): real margins
     // read higher. Catches a removed splash bonus or a reverted drift face.
-    const radii = SHAPE_BY_ID.get("inkling-splash")?.radii ?? null;
-    const contour = toPoints({ radii: radii!, rot: 0, cx: 0, cy: 0, sx: 1, sy: 1 }, RAYON);
+    const contour = Array.from({ length: SAMPLES }, (_, i) => ({
+      x: SPLASH[i]! * R * COS[i]!,
+      y: SPLASH[i]! * R * SIN[i]!,
+    }));
     const margin = (state: StateId, t: number): number => {
-      const frame = new BotEngine(
-        RAYON,
-        state,
-        radii,
-        EXPRESSION_BY_ID.get("neutre") ?? null,
-      ).sample(t);
+      const frame = new FigureEngine(state, EXPRESSION_BY_ID.get("neutre") ?? null).sample(t);
       let m = Infinity;
-      for (const eye of frame.eyes) {
-        const p = eye.matrix
-          .match(/matrix\(([^)]+)\)/)![1]!
-          .split(",")
-          .map(Number);
+      for (const eye of frame.eyes)
         for (const q of contour) {
-          const d = Math.hypot(q.x - p[4]!, q.y - p[5]!) - 25;
+          const d = Math.hypot(q.x - eye.m[4], q.y - eye.m[5]) - 25;
           if (d < m) m = d;
         }
-      }
       return m;
     };
     expect(margin("idle", 1.0)).toBeGreaterThan(2);

@@ -1,15 +1,11 @@
-import { BotEngine, type BotFrame } from "./bot/engine";
-import { EXPRESSION_BY_ID, type BotExpression } from "./bot/expressions";
-import { liveliness } from "./bot/face";
-import type { Look } from "./bot/look";
-import { RAYON } from "./bot/repere";
-import { SHAPE_BY_ID } from "./bot/skins";
-import type { StateId } from "./bot/states";
+import { FigureEngine, type Frame, type Look } from "./figure/engine";
+import { EXPRESSION_BY_ID, lidAt, type ExpressionId } from "./figure/model";
+import type { StateId } from "./figure/states";
 import type { MotionEnvironment } from "./motion.ts";
 
-export type MascotPose = { state: StateId; expression: BotExpression["id"] };
+export type MascotPose = { state: StateId; expression: ExpressionId };
 
-type Painter = { paint: (frame: BotFrame) => void; visible: boolean; live: boolean };
+type Painter = { paint: (frame: Frame) => void; visible: boolean; live: boolean };
 
 /**
  * How long the figure keeps moving after something happens to it (shown, a
@@ -34,13 +30,13 @@ const SETTLE = 1;
  * clock stops and changes paint once.
  */
 export class MascotPlayer {
-  private readonly engine: BotEngine;
+  private readonly engine: FigureEngine;
   private readonly env: MotionEnvironment;
   private readonly painters = new Set<Painter>();
   private pose: MascotPose;
   private speed: number;
   private clock = 0;
-  private frame: BotFrame;
+  private frame: Frame;
   private handle = 0;
   private last = 0;
   private running = false;
@@ -55,12 +51,7 @@ export class MascotPlayer {
     this.env = env;
     this.pose = pose;
     this.speed = speed;
-    this.engine = new BotEngine(
-      RAYON,
-      pose.state,
-      SHAPE_BY_ID.get("inkling-splash")?.radii ?? null,
-      EXPRESSION_BY_ID.get(pose.expression) ?? null,
-    );
+    this.engine = new FigureEngine(pose.state, EXPRESSION_BY_ID.get(pose.expression) ?? null);
     // Dated before the clock starts, so the first frame already looks there.
     if (look) this.engine.setLook(look, -10);
     this.frame = this.engine.sample(0);
@@ -70,7 +61,7 @@ export class MascotPlayer {
    * Paints `paint` with every frame while it is visible; call `setVisible` once it is on screen.
    * A `live` canvas keeps the figure moving for as long as it is visible.
    */
-  attach(paint: (frame: BotFrame) => void, { live = false }: { live?: boolean } = {}) {
+  attach(paint: (frame: Frame) => void, { live = false }: { live?: boolean } = {}) {
     const painter: Painter = { paint, visible: false, live };
     this.painters.add(painter);
     this.stopListening ??= this.env.subscribe(() => this.refresh());
@@ -148,7 +139,7 @@ export class MascotPlayer {
       !this.env.hidden() &&
       shown.length > 0 &&
       // Finish a blink before resting, rather than freezing half-closed eyes.
-      (this.awakeMs > 0 || shown.some((painter) => painter.live) || liveliness(this.clock).lid < 1);
+      (this.awakeMs > 0 || shown.some((painter) => painter.live) || lidAt(this.clock) < 1);
     if (wanted === this.running) return;
     this.running = wanted;
     if (wanted) {

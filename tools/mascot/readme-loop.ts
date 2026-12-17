@@ -2,20 +2,25 @@
 // Run `bun tools/mascot/readme-loop.ts`. Safari ignores CSS `path()` in `d`, so outlines are SMIL.
 import { writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { BotEngine, type BotFrame } from "../../apps/renderer/src/mascot/bot/engine";
+import { FACE_MORPH, FigureEngine, type Frame } from "../../apps/renderer/src/mascot/figure/engine";
 import {
   blendExpression,
+  blinkScale,
+  clamp,
+  easeOut,
   EXPRESSION_BY_ID,
-  type BotExpression,
-} from "../../apps/renderer/src/mascot/bot/expressions";
-import { blinkScale, liveliness, REST_GAZE } from "../../apps/renderer/src/mascot/bot/face";
-import { clamp, easings } from "../../apps/renderer/src/mascot/bot/math";
-import { DEMI_VIEWBOX, RAYON } from "../../apps/renderer/src/mascot/bot/repere";
+  lidAt,
+  restLife,
+  REST_GAZE,
+  VIEW_HALF,
+  type Expression,
+} from "../../apps/renderer/src/mascot/figure/model";
+import { bodyPath, eyeMatrix, eyePath } from "./svg.ts";
 
 export const LOOP_SECONDS = 24;
 
 const STATE = "inkling-drift-faced";
-const MORPH = BotEngine.SHAPE_MORPH;
+const MORPH = FACE_MORPH;
 // Fixed, not app tokens: the README shows on light and dark pages alike.
 const INK = "#1a1a1a";
 const PAPER = "#faf9f6";
@@ -36,7 +41,7 @@ const PERFORMANCE: ReadonlyArray<readonly [number, string]> = [
 
 const KEY_GAP = 1e-3;
 
-function expression(id: string): BotExpression {
+function expression(id: string): Expression {
   const found = EXPRESSION_BY_ID.get(id);
   if (!found) throw new Error(`readme loop: no expression named ${id}`);
   return found;
@@ -45,19 +50,19 @@ function expression(id: string): BotExpression {
 const NEUTRE = expression("neutre");
 
 /** The face at t: the beat in force, morphed off the previous one the way the engine morphs. */
-function expressionAt(t: number): BotExpression {
+function expressionAt(t: number): Expression {
   let i = 0;
   while (i + 1 < PERFORMANCE.length && t >= PERFORMANCE[i + 1]![0]) i++;
   const to = expression(PERFORMANCE[i]![1]);
   if (i === 0) return to;
   const from = expression(PERFORMANCE[i - 1]![1]);
-  return blendExpression(from, to, easings.easeOutQuint(clamp((t - PERFORMANCE[i]![0]) / MORPH)));
+  return blendExpression(from, to, easeOut(clamp((t - PERFORMANCE[i]![0]) / MORPH)));
 }
 
 /** Head aim in degrees: the beat's offset from neutre, placed by PLACEMENT, plus the sidebar's drift. */
 function aimAt(t: number): { yaw: number; pitch: number } {
   const e = expressionAt(t);
-  const drift = liveliness(t);
+  const drift = restLife(t, 1);
   return {
     yaw: PLACEMENT.yaw + (e.gaze.yaw - NEUTRE.gaze.yaw) + drift.dYaw,
     pitch: PLACEMENT.pitch + (e.gaze.pitch - NEUTRE.gaze.pitch) + drift.dPitch,
@@ -68,8 +73,8 @@ function aimAt(t: number): { yaw: number; pitch: number } {
  * The engine at t. Every beat up to t is replayed into one instance, so a held
  * beat morphs as it does in the app; a fresh instance would snap to the beat.
  */
-function frameAt(t: number): BotFrame {
-  const engine = new BotEngine(RAYON, STATE, null, null);
+function frameAt(t: number): Frame {
+  const engine = new FigureEngine(STATE, null);
   for (const [at, id] of PERFORMANCE) {
     if (at > t) break;
     engine.setExpression({ ...expression(id), split: PLACEMENT.split }, at);
@@ -77,9 +82,7 @@ function frameAt(t: number): BotFrame {
   const aim = aimAt(t);
   engine.setLook({ yaw: aim.yaw, pitch: aim.pitch, mix: 1, wander: 0 }, -10);
   const frame = engine.sample(t);
-  if (frame.dots.length > 0 || frame.arcs.length > 0 || frame.notif) {
-    throw new Error("readme loop: the drift state now draws dots, arcs or a notification");
-  }
+  if (frame.notif) throw new Error("readme loop: the drift state now draws a notification");
   return frame;
 }
 
@@ -102,7 +105,7 @@ function trough(lid: (t: number) => number, from: number, to: number): number {
  * three instants reproduces the blink exactly.
  */
 function blinkInstants(): number[] {
-  const lid = (t: number) => blinkScale(liveliness(t, { wander: 0 }).lid);
+  const lid = (t: number) => blinkScale(lidAt(t));
   const out: number[] = [];
   const step = 0.001;
   for (let t = 0; t < LOOP_SECONDS; t += step) {
@@ -151,15 +154,14 @@ function animateD(times: number[], value: (t: number) => string): string {
 function lookKeyframes(eye: number): string {
   return EYE_TIMES.map((t, i) => {
     const at = i === EYE_TIMES.length - 1 ? 0 : t;
-    return `${r4((100 * t) / LOOP_SECONDS)}%{transform:${frameAt(at).eyes[eye]!.matrix}}`;
+    return `${r4((100 * t) / LOOP_SECONDS)}%{transform:${eyeMatrix(frameAt(at).eyes[eye]!)}}`;
   }).join("");
 }
 
-function assertStaticAlpha(first: BotFrame) {
+function assertStaticAlpha(first: Frame) {
   for (const t of EYE_TIMES) {
     const frame = frameAt(t);
-    const eyesMatch = frame.eyes.every((eye, i) => eye.alpha === first.eyes[i]!.alpha);
-    if (!eyesMatch || frame.bodyAlpha !== first.bodyAlpha) {
+    if (!frame.eyes.every((eye, i) => eye.alpha === first.eyes[i]!.alpha)) {
       throw new Error(`readme loop: opacity changes at ${t}s, but the file writes it once`);
     }
   }
@@ -168,7 +170,7 @@ function assertStaticAlpha(first: BotFrame) {
 function buildSvg(animated: boolean): string {
   const first = frameAt(0);
   if (animated) assertStaticAlpha(first);
-  const vb = DEMI_VIEWBOX;
+  const vb = VIEW_HALF;
   const style = animated
     ? `<style>${[0, 1]
         .map(
@@ -180,14 +182,14 @@ function buildSvg(animated: boolean): string {
     : "";
   // One body path, drawn twice: the mask cuts the eyes from it and the paper fill sits behind them.
   const body =
-    `<path id="inkling-body" d="${path1(first.bodyPath)}">` +
-    (animated ? animateD(BODY_TIMES, (t) => path1(frameAt(t).bodyPath)) : "") +
+    `<path id="inkling-body" d="${path1(bodyPath(first))}">` +
+    (animated ? animateD(BODY_TIMES, (t) => path1(bodyPath(frameAt(t)))) : "") +
     `</path>`;
   const eyes = first.eyes
     .map(
       (eye, i) =>
-        `<path${animated ? ` class="inkling-eye-${i}"` : ""} d="${eye.d}" transform="${eye.matrix}" opacity="${r2(eye.alpha)}" fill="#000">` +
-        (animated ? animateD(EYE_TIMES, (t) => frameAt(t).eyes[i]!.d) : "") +
+        `<path${animated ? ` class="inkling-eye-${i}"` : ""} d="${eyePath(eye)}" transform="${eyeMatrix(eye)}" opacity="${r2(eye.alpha)}" fill="#000">` +
+        (animated ? animateD(EYE_TIMES, (t) => eyePath(frameAt(t).eyes[i]!)) : "") +
         `</path>`,
     )
     .join("");
@@ -196,7 +198,7 @@ function buildSvg(animated: boolean): string {
     style +
     `<defs>${body}<mask id="inkling" maskUnits="userSpaceOnUse" x="${-vb}" y="${-vb}" width="${vb * 2}" height="${vb * 2}">` +
     `<use href="#inkling-body" fill="#fff"/>${eyes}</mask></defs>` +
-    `<g opacity="${r2(first.bodyAlpha)}">` +
+    `<g opacity="1">` +
     `<use href="#inkling-body" fill="${PAPER}"/>` +
     `<g mask="url(#inkling)"><rect x="${-vb}" y="${-vb}" width="${vb * 2}" height="${vb * 2}" fill="${INK}"/></g>` +
     `</g></svg>`

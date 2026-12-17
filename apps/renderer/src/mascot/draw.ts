@@ -1,17 +1,14 @@
-/* oxlint-disable unicorn/no-array-fill-with-reference-type -- every fill here is CanvasRenderingContext2D.fill, not Array.fill. */
-import type { BotFrame } from "./bot/engine";
-import { DEMI_VIEWBOX, RAYON } from "./bot/repere";
-import { mixHex } from "./bot/skins";
+import type { Frame, FrameEye } from "./figure/engine";
+import { SAMPLES, VIEW_HALF } from "./figure/model";
 
-/** The part of the engine's coordinate space a canvas shows. */
+/** The part of the figure's space a canvas shows. */
 type View = { x: number; y: number; width: number; height: number };
 
-/** Room for every state's motion, the orbit rings included. */
 const FIGURE_VIEW: View = {
-  x: -DEMI_VIEWBOX,
-  y: -DEMI_VIEWBOX,
-  width: DEMI_VIEWBOX * 2,
-  height: DEMI_VIEWBOX * 2,
+  x: -VIEW_HALF,
+  y: -VIEW_HALF,
+  width: VIEW_HALF * 2,
+  height: VIEW_HALF * 2,
 };
 
 /** The search field's smallest crop of the eyes; it also sets that canvas's proportions. */
@@ -22,7 +19,7 @@ export const EYES_VIEW: View = { x: -14, y: -88, width: 78, height: 80 };
  * drift keeps the face near `EYES_VIEW`; notify, idle and sway move it far
  * outside, so a fixed crop would lose the eyes while jobs run.
  */
-export function eyesView(frame: BotFrame): View {
+export function eyesView(frame: Frame): View {
   if (frame.eyes.length === 0) return EYES_VIEW;
   const pad = 4;
   const left = Math.min(...frame.eyes.map((eye) => eye.bounds.left)) - pad;
@@ -35,138 +32,195 @@ export function eyesView(frame: BotFrame): View {
   return { x: (left + right - width) / 2, y: (top + bottom - height) / 2, width, height };
 }
 
-/** Hex colors: dots fade toward the paper by mixing channels. `paper: null` leaves the eyes see-through. */
+/** `paper: null` leaves the eyes and the notch see-through. */
 type MascotPaint = { ink: string; paper: string | null; notification: string };
 
-type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
-
-function viewTransform(ctx: Context, view: View) {
+function viewTransform(ctx: CanvasRenderingContext2D, view: View) {
   const scale = ctx.canvas.width / view.width;
   ctx.setTransform(scale, 0, 0, scale, -view.x * scale, -view.y * scale);
 }
 
-function fillEyes(ctx: Context, frame: BotFrame) {
-  for (const eye of frame.eyes) {
-    // The engine writes `matrix(a,b,c,d,e,f)`, the SVG transform it was built for.
-    const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = eye.matrix
-      .slice(7, -1)
-      .split(",")
-      .map(Number);
-    ctx.save();
-    ctx.globalAlpha = eye.alpha;
-    ctx.transform(a, b, c, d, e, f);
-    ctx.fill(new Path2D(eye.d));
-    ctx.restore();
-  }
-}
-
-/**
- * The bloub recipe on a canvas: the eyes and the notification notch are holes
- * cut through the body on `layer`, with the paper filled in behind them, so
- * decor drawn behind the body never shows through the eyes.
- */
-function drawBody(
-  ctx: CanvasRenderingContext2D,
-  layer: OffscreenCanvas,
-  frame: BotFrame,
-  paint: MascotPaint,
-) {
-  const body = new Path2D(frame.bodyPath);
-  const lctx = layer.getContext("2d");
-  if (!lctx) return;
-  lctx.setTransform(1, 0, 0, 1, 0, 0);
-  lctx.clearRect(0, 0, layer.width, layer.height);
-  lctx.setTransform(ctx.getTransform());
-  lctx.globalCompositeOperation = "source-over";
-  lctx.globalAlpha = 1;
-  lctx.fillStyle = paint.ink;
-  lctx.fill(body);
-  lctx.globalCompositeOperation = "destination-out";
-  fillEyes(lctx, frame);
-  if (frame.notch) {
-    lctx.beginPath();
-    lctx.arc(frame.notch.x, frame.notch.y, frame.notch.r, 0, Math.PI * 2);
-    lctx.fill();
-  }
-  if (paint.paper) {
-    lctx.globalCompositeOperation = "destination-over";
-    lctx.fillStyle = paint.paper;
-    lctx.fill(body);
-  }
+/** Adds an eye's capsule, under its transform, to the path being built. */
+function addEye(ctx: CanvasRenderingContext2D, eye: FrameEye) {
+  const hw = Math.max(eye.w, 0.01) / 2;
+  const hh = Math.max(eye.h, 0.01) / 2;
+  const r = Math.min(hw, hh);
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.globalAlpha = frame.bodyAlpha;
-  ctx.drawImage(layer, 0, 0);
+  ctx.transform(...eye.m);
+  ctx.moveTo(-hw, -hh + r);
+  ctx.arc(-hw + r, -hh + r, r, Math.PI, Math.PI * 1.5);
+  ctx.arc(hw - r, -hh + r, r, Math.PI * 1.5, Math.PI * 2);
+  ctx.arc(hw - r, hh - r, r, 0, Math.PI / 2);
+  ctx.arc(-hw + r, hh - r, r, Math.PI / 2, Math.PI);
+  ctx.closePath();
   ctx.restore();
 }
 
-function drawDots(ctx: CanvasRenderingContext2D, frame: BotFrame, paint: MascotPaint) {
-  for (const dot of frame.dots) {
-    ctx.globalAlpha = dot.opacity;
-    ctx.fillStyle =
-      dot.color ??
-      (dot.depth === undefined
-        ? paint.ink
-        : mixHex(paint.paper ?? paint.ink, paint.ink, dot.depth));
-    if (dot.d) {
-      ctx.save();
-      ctx.translate(dot.x, dot.y);
-      ctx.rotate(((dot.rot ?? 0) * Math.PI) / 180);
-      ctx.scale(RAYON, RAYON);
-      ctx.fill(new Path2D(dot.d));
-      ctx.restore();
-    } else {
-      ctx.beginPath();
-      ctx.arc(dot.x, dot.y, dot.r, 0, Math.PI * 2);
-      ctx.fill();
+/**
+ * Adds the outline: a closed Catmull-Rom curve through the ring of points,
+ * each cubic's handles a sixth of the way toward the neighbours.
+ */
+function addBody(ctx: CanvasRenderingContext2D, ring: Float64Array) {
+  const n = SAMPLES;
+  ctx.moveTo(ring[0]!, ring[1]!);
+  for (let i = 0; i < n; i++) {
+    const a = 2 * ((i + n - 1) % n);
+    const b = 2 * i;
+    const c = 2 * ((i + 1) % n);
+    const d = 2 * ((i + 2) % n);
+    ctx.bezierCurveTo(
+      ring[b]! + (ring[c]! - ring[a]!) / 6,
+      ring[b + 1]! + (ring[c + 1]! - ring[a + 1]!) / 6,
+      ring[c]! - (ring[d]! - ring[b]!) / 6,
+      ring[c + 1]! - (ring[d + 1]! - ring[b + 1]!) / 6,
+      ring[c]!,
+      ring[c + 1]!,
+    );
+  }
+  ctx.closePath();
+}
+
+/** Whether (x, y) is inside the ring's polygon. */
+function insideRing(ring: Float64Array, x: number, y: number) {
+  let inside = false;
+  for (let i = 0, j = SAMPLES - 1; i < SAMPLES; j = i++) {
+    const xi = ring[2 * i]!;
+    const yi = ring[2 * i + 1]!;
+    const xj = ring[2 * j]!;
+    const yj = ring[2 * j + 1]!;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Whether one even-odd fill cuts the eyes cleanly: every eye's box inside the
+ * body, and no two boxes overlapping, since even-odd would refill the overlap.
+ */
+function oneFillCuts(frame: Frame) {
+  const { eyes, body } = frame;
+  for (const [i, { bounds: b }] of eyes.entries()) {
+    if (
+      !insideRing(body, b.left, b.top) ||
+      !insideRing(body, b.right, b.top) ||
+      !insideRing(body, b.left, b.bottom) ||
+      !insideRing(body, b.right, b.bottom)
+    ) {
+      return false;
+    }
+    for (const { bounds: o } of eyes.slice(i + 1)) {
+      if (b.left < o.right && o.left < b.right && b.top < o.bottom && o.top < b.bottom)
+        return false;
     }
   }
-  ctx.globalAlpha = 1;
+  return true;
 }
 
-function strokeArcs(ctx: CanvasRenderingContext2D, frame: BotFrame, side: "back" | "front") {
-  ctx.lineCap = "round";
-  for (const arc of frame.arcs) {
-    const { x1, y1, x2, y2, stops } = arc.grad;
-    const gradient = ctx.createLinearGradient(x1, y1, x2, y2);
-    for (const [i, stop] of stops.entries())
-      gradient.addColorStop(i / Math.max(1, stops.length - 1), stop);
-    ctx.globalAlpha = arc.opacity;
-    ctx.strokeStyle = gradient;
-    ctx.lineWidth = arc.width;
-    ctx.stroke(new Path2D(arc[side]));
+/** Clips away a hole: the area outside `addHole`, inside a rectangle far wider than any view. */
+function clipOut(ctx: CanvasRenderingContext2D, addHole: () => void) {
+  const far = VIEW_HALF * 8;
+  ctx.beginPath();
+  ctx.rect(-far, -far, far * 2, far * 2);
+  addHole();
+  ctx.clip("evenodd");
+}
+
+/**
+ * The body in one fill: paper under the outline, then the ink with the eyes as
+ * even-odd holes. A hole that may reach past the edge, where even-odd would
+ * paint it, is clipped away instead: always the notch, and the eyes when a
+ * look carries one out of the body.
+ */
+function drawBody(ctx: CanvasRenderingContext2D, frame: Frame, paint: MascotPaint) {
+  ctx.save();
+  if (paint.paper) {
+    ctx.fillStyle = paint.paper;
+    ctx.beginPath();
+    addBody(ctx, frame.body);
+    ctx.fill();
   }
-  ctx.globalAlpha = 1;
+  const notch = frame.notch;
+  if (notch) {
+    clipOut(ctx, () => {
+      ctx.moveTo(notch.x + notch.r, notch.y);
+      ctx.arc(notch.x, notch.y, notch.r, 0, Math.PI * 2);
+    });
+  }
+  const oneFill = oneFillCuts(frame);
+  if (!oneFill) for (const eye of frame.eyes) clipOut(ctx, () => addEye(ctx, eye));
+  ctx.beginPath();
+  addBody(ctx, frame.body);
+  if (oneFill) for (const eye of frame.eyes) addEye(ctx, eye);
+  ctx.fillStyle = paint.ink;
+  ctx.fill("evenodd");
+  ctx.restore();
 }
 
-/** Draws a whole frame. `layer` must match the canvas's size. */
-export function drawFigure(
-  ctx: CanvasRenderingContext2D,
-  layer: OffscreenCanvas,
-  frame: BotFrame,
-  paint: MascotPaint,
-) {
+/** Draws a whole frame. */
+export function drawFigure(ctx: CanvasRenderingContext2D, frame: Frame, paint: MascotPaint) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   viewTransform(ctx, FIGURE_VIEW);
-  strokeArcs(ctx, frame, "back");
-  if (frame.dotsBehind) drawDots(ctx, frame, paint);
-  drawBody(ctx, layer, frame, paint);
-  if (!frame.dotsBehind) drawDots(ctx, frame, paint);
+  drawBody(ctx, frame, paint);
   if (frame.notif) {
     ctx.fillStyle = paint.notification;
     ctx.beginPath();
     ctx.arc(frame.notif.x, frame.notif.y, frame.notif.r, 0, Math.PI * 2);
     ctx.fill();
   }
-  strokeArcs(ctx, frame, "front");
+}
+
+/** Every point that places what `drawFigure` paints, in figure units. */
+function figureMarks(frame: Frame) {
+  const marks = Array.from(frame.body);
+  for (const { m, w, h } of frame.eyes) {
+    const [a, b, c, d, x, y] = m;
+    for (const [u, v] of [
+      [w / 2, 0],
+      [-w / 2, 0],
+      [0, h / 2],
+      [0, -h / 2],
+    ] as const) {
+      marks.push(a * u + c * v + x, b * u + d * v + y);
+    }
+  }
+  for (const disc of [frame.notif, frame.notch]) if (disc) marks.push(disc.x, disc.y, disc.r);
+  return marks;
+}
+
+const shapeOf = (frame: Frame) => `${frame.eyes.length}${+!!frame.notif}${+!!frame.notch}`;
+
+/**
+ * Wraps `draw`, for a figure canvas `width` device pixels wide on a display of
+ * pixel ratio `ratio`, to skip frames that move no point half a CSS pixel (one
+ * device pixel at most). Slow drift moves less than that most frames.
+ */
+export function skipStillFrames(draw: (frame: Frame) => void, width: number, ratio: number) {
+  const limit = (Math.min(1, ratio / 2) * FIGURE_VIEW.width) / width;
+  let shown: { shape: string; marks: number[] } | null = null;
+  return (frame: Frame) => {
+    const shape = shapeOf(frame);
+    const marks = figureMarks(frame);
+    const still =
+      shown?.shape === shape &&
+      marks.every((value, i) => Math.abs(value - (shown?.marks[i] ?? value)) < limit);
+    if (still) return;
+    shown = { shape, marks };
+    draw(frame);
+  };
 }
 
 /** Draws the eyes alone, filled with `ink`, for the search field. */
-export function drawEyes(ctx: CanvasRenderingContext2D, frame: BotFrame, ink: string) {
+export function drawEyes(ctx: CanvasRenderingContext2D, frame: Frame, ink: string) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
   viewTransform(ctx, eyesView(frame));
   ctx.fillStyle = ink;
-  fillEyes(ctx, frame);
+  for (const eye of frame.eyes) {
+    ctx.globalAlpha = eye.alpha;
+    ctx.beginPath();
+    addEye(ctx, eye);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
 }
