@@ -1,6 +1,6 @@
 # Windows setup window
 
-`inkling-setup-<version>-win-<arch>.exe` (`apps/setup`, packed by `tools/installer/pack.ts`) shows a branded window over the silent NSIS installer: Install, a progress bar, "You're all set" with a 3 s countdown that opens inkling, or "Setup didn't finish" with Try again and Copy details. Status: **driven** on 2026-11-20 on Windows 11 — welcome, paced progress (phase-weighted samples to 99%), ready countdown (`open` in `progress.log`), installed `inkling.exe` + `inkling setup verify` uninstall entry, failed-install rollback (both guid keys absent), Try again back to failed, page Close, cleanup — again on 2026-12-12 on Windows 11, including retries and latest-attempt progress reporting, and the success path again on 2026-12-14 on Windows 11. On 2026-12-15 on Windows 11 the success path and failed path (rollback and retry) were redriven, including after the companion-login isolation harness correction. Windows only.
+`inkling-setup-<version>-win-<arch>.exe` (`apps/setup`, packed by `tools/installer/pack.ts`) shows a branded window over the silent NSIS installer: Install, a progress bar, "You're all set" with a 3 s countdown that opens inkling, or "Setup didn't finish" with Try again and Copy details. Status: **driven** on 2026-11-20 on Windows 11 — welcome, paced progress (phase-weighted samples to 99%), ready countdown (`open` in `progress.log`), installed `inkling.exe` + `inkling setup verify` uninstall entry, failed-install rollback (both guid keys absent), Try again back to failed, page Close, cleanup — again on 2026-12-12 on Windows 11, including retries and latest-attempt progress reporting, and the success path again on 2026-12-14 on Windows 11. On 2026-12-15 on Windows 11 the success path and failed path (rollback and retry) were redriven, including after the companion-login isolation harness correction. The success and failure/retry legs were redriven again on 2026-12-18 on Windows 11. Windows only.
 
 ## Sub-features
 
@@ -32,6 +32,7 @@ The test identity has its own appId, package name, NSIS guid, uninstall name and
 
 ## Gotchas
 
+- `$I snap` cannot record this window: it reads the app driver's pairing token, which an installer run never has, and fails ENOENT. Record every setup screen with `$I shot` (the OS screenshot) instead — proven 2026-12-18.
 - `tree` on this window sometimes lists another Chromium window's controls (an agent-desktop mix-up between Chromium content panes), and the WebView2 content can transiently read `about:blank` right after a screen change — `ref` is not affected and a fresh `tree` settles; trust `ref` and screenshots.
 - `tree` and doctor use `--max-depth 25`: WebView2 nests the page past agent-desktop's default of 10.
 - A launch right after repacking can wait on an antivirus scan of the hundreds-of-MB exe; `launch` allows 90 s.
