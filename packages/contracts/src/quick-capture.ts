@@ -51,3 +51,15 @@ export function clipLine(text: string, max = 200) {
     ? `${characters.slice(0, max - 1).join("")}…`
     : characters.join("");
 }
+
+/** A link for the panel, cut in the middle so its host and its last path segment both show. */
+export function linkLine(url: string, max = 64) {
+  const line = clipLine(url, Number.MAX_SAFE_INTEGER).replace(/^https?:\/\/(?:www\.)?/iu, "");
+  const characters = Array.from(line);
+  if (characters.length <= max) return line;
+  const host = Array.from(line.split("/")[0] ?? "");
+  const tail = max - host.length - 2;
+  // A host too long to leave room for an end keeps its start, like any long line.
+  if (tail < 8) return `${characters.slice(0, max - 1).join("")}…`;
+  return `${host.join("")}/…${characters.slice(-tail).join("")}`;
+}

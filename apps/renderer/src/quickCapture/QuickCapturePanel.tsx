@@ -58,6 +58,7 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
   const [note, setNote] = useState("");
   const [phase, setPhase] = useState<Phase>({ step: "editing" });
   const panel = useRef<HTMLDivElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const saveButton = useRef<HTMLButtonElement>(null);
 
@@ -84,9 +85,14 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
 
   // Drawn while hidden: main sizes the window to this and shows it, with the field focused.
   useLayoutEffect(() => {
-    if (opened === 0 || !panel.current) return;
+    if (opened === 0 || !panel.current || !form.current) return;
     (field.current ?? saveButton.current)?.focus();
-    bridge.shown(panel.current.getBoundingClientRect().height);
+    // The rows' own heights and the border, not the frame, which fills whatever window it is in.
+    const rows = [...form.current.children].reduce(
+      (sum, row) => sum + row.getBoundingClientRect().height,
+      0,
+    );
+    bridge.shown(rows + panel.current.offsetHeight - panel.current.clientHeight);
   }, [bridge, opened]);
 
   useEffect(() => {
@@ -131,8 +137,14 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
   };
 
   return (
-    <div ref={panel} role="dialog" aria-modal="true" aria-label="Quick capture">
-      <form onSubmit={onSubmit} {...stylex.props(styles.panel)}>
+    <div
+      ref={panel}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Quick capture"
+      {...stylex.props(styles.panel)}
+    >
+      <form ref={form} onSubmit={onSubmit} {...stylex.props(styles.form)}>
         {clip.kind !== "empty" && kind && (
           <div {...stylex.props(styles.clip)}>
             {clip.kind === "image" ? (
@@ -145,10 +157,7 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
             <span {...stylex.props(styles.clipText)}>
               <span {...stylex.props(styles.clipLabel)}>{kind.label} from your clipboard</span>
               {clip.kind !== "image" && (
-                <span
-                  {...stylex.props(styles.clipLine, clip.kind === "link" && styles.clipLink)}
-                  title={clip.kind === "link" ? clip.url : clip.text}
-                >
+                <span {...stylex.props(clip.kind === "link" ? styles.clipLink : styles.clipText2)}>
                   {clip.kind === "link" ? clip.url : `“${clip.text}”`}
                 </span>
               )}
@@ -180,31 +189,33 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
               </span>
             ) : phase.step === "failed" ? (
               `Couldn’t save this yet. ${phase.message}`
-            ) : (
-              "Saves to your inkling library"
-            )}
+            ) : null}
           </p>
-          <Button
-            aria-label="Close"
-            data-control="quick-capture-dismiss"
-            onClick={() => bridge.dismiss()}
-          >
-            Close
-            <Kbd>Esc</Kbd>
-          </Button>
-          <Button
-            ref={saveButton}
-            type="submit"
-            variant="primary"
-            aria-label="Save"
-            data-control="quick-capture-save"
-            disabled={!canSave || busy}
-          >
-            Save
-            <span aria-hidden="true" {...stylex.props(styles.enter)}>
-              ↵
-            </span>
-          </Button>
+          {phase.step !== "saved" && (
+            <>
+              <Button
+                aria-label="Close"
+                data-control="quick-capture-dismiss"
+                onClick={() => bridge.dismiss()}
+              >
+                Close
+                <Kbd>Esc</Kbd>
+              </Button>
+              <Button
+                ref={saveButton}
+                type="submit"
+                variant="primary"
+                aria-label="Save"
+                data-control="quick-capture-save"
+                disabled={!canSave || busy}
+              >
+                Save
+                <span aria-hidden="true" {...stylex.props(styles.enter)}>
+                  ↵
+                </span>
+              </Button>
+            </>
+          )}
         </div>
       </form>
     </div>
@@ -212,10 +223,12 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
 }
 
 const styles = stylex.create({
+  // Fills the window, so a window a frame taller than the panel never shows bare black.
   panel: {
     boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
+    minHeight: "100vh",
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: color.borderStrong,
@@ -223,6 +236,7 @@ const styles = stylex.create({
     fontFamily: font.body,
     color: color.ink,
   },
+  form: { display: "flex", flex: "1 1 auto", flexDirection: "column" },
   clip: {
     display: "flex",
     alignItems: "center",
@@ -251,15 +265,25 @@ const styles = stylex.create({
   },
   clipText: { display: "flex", flexDirection: "column", gap: "2px", minWidth: 0 },
   clipLabel: { fontSize: text.xs, color: color.muted },
-  clipLine: {
+  clipText2: {
+    display: "-webkit-box",
     overflow: "hidden",
     fontSize: text.md,
     lineHeight: "18px",
     color: color.inkSoft,
-    textOverflow: "ellipsis",
+    overflowWrap: "anywhere",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+  },
+  // Main already cut a long link in the middle, so its host and its end both show.
+  clipLink: {
+    overflow: "hidden",
+    fontFamily: font.mono,
+    fontSize: text.sm,
+    lineHeight: "18px",
+    color: color.inkSoft,
     whiteSpace: "nowrap",
   },
-  clipLink: { fontFamily: font.mono, fontSize: text.sm },
   field: {
     boxSizing: "border-box",
     width: "100%",
@@ -280,8 +304,11 @@ const styles = stylex.create({
     borderTopColor: color.border,
   },
   footer: {
+    boxSizing: "border-box",
     display: "flex",
     alignItems: "center",
+    minHeight: "49px",
+    marginTop: "auto",
     gap: space.s3,
     paddingInline: space.s4,
     paddingBlock: space.s2,
