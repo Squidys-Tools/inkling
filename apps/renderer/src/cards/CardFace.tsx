@@ -198,8 +198,15 @@ const styles = stylex.create({
     },
     transitionProperty: "transform, opacity, filter",
   },
-  // A ring at the card's edge, inside the focus ring, so a focused picked card shows both.
-  selected: { boxShadow: `0 0 0 2px ${color.accent}` },
+  // A ring at the card's edge. Focused too, the focus ring moves out past a dark band, so a
+  // focused picked card shows two rings apart.
+  selected: {
+    boxShadow: {
+      default: `0 0 0 2px ${color.accent}`,
+      ":focus-visible": `0 0 0 2px ${color.accent}, 0 0 0 4px ${color.app}`,
+    },
+    outlineOffset: "4px",
+  },
   // Centered on the card's corner point, so it straddles the rounded corner and stays clear
   // of the cards' padding, where titles and faces start. Lifted with the card on hover.
   pick: {
