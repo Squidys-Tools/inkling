@@ -15,7 +15,8 @@ export type Command =
   | "showShortcuts"
   | "openSettings"
   | "back"
-  | "forward";
+  | "forward"
+  | "moveToTrash";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
@@ -32,7 +33,9 @@ type ShortcutKey =
   | "["
   | "]"
   | "ArrowLeft"
-  | "ArrowRight";
+  | "ArrowRight"
+  | "Backspace"
+  | "Delete";
 type ShortcutBinding = Binding & { key: ShortcutKey };
 
 type Shortcut = {
@@ -40,6 +43,12 @@ type Shortcut = {
   /** The first binding is the one menus and hints show. */
   mac: readonly ShortcutBinding[];
   other: readonly ShortcutBinding[];
+  /**
+   * Its keys also edit text, so it runs only outside a text field, even with Cmd or Ctrl,
+   * and the macOS menu leaves it to the renderer: a menu accelerator would take the key
+   * from fields too.
+   */
+  editsText?: true;
 };
 
 const same = (...bindings: ShortcutBinding[]) => ({ mac: bindings, other: bindings });
@@ -61,6 +70,13 @@ export const shortcuts: Record<Command, Shortcut> = {
     label: "Forward",
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
+  },
+  // Undo in the toast brings the item back, so the key needs no confirm.
+  moveToTrash: {
+    label: "Move to Trash",
+    mac: [{ key: "Backspace", mod: true }, { key: "Backspace" }],
+    other: [{ key: "Delete" }, { key: "Backspace" }],
+    editsText: true,
   },
 };
 
@@ -193,12 +209,18 @@ export function accelerator({ key, mod, shift, alt }: Binding) {
   return [...parts, acceleratorKeys[key] ?? key.toUpperCase()].join("+");
 }
 
-const macSymbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+const macSymbols: Record<string, string> = {
+  ArrowLeft: "←",
+  ArrowRight: "→",
+  Backspace: "⌫",
+  Delete: "⌦",
+};
 
 /** How a binding reads in a hint: ⌘⇧N on macOS, Ctrl+Shift+N elsewhere. */
 export function bindingLabel({ key, mod, shift, alt }: Binding, platform: Platform) {
-  const name = key.length === 1 ? key.toUpperCase() : (macSymbols[key] ?? key);
-  if (platform === "darwin") return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${name}`;
+  const name = key.length === 1 ? key.toUpperCase() : key;
+  if (platform === "darwin")
+    return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${macSymbols[key] ?? name}`;
   const words = { ArrowLeft: "Left", ArrowRight: "Right" } as Record<string, string>;
   return [mod && "Ctrl", alt && "Alt", shift && "Shift", words[key] ?? name]
     .filter(Boolean)

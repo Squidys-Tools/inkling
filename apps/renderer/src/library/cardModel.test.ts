@@ -229,6 +229,7 @@ describe("asset urls", () => {
 describe("library routes", () => {
   it.each([
     ["/", { _tag: "Active" }],
+    ["/trash", { _tag: "Archived" }],
     ["/archive", { _tag: "Archived" }],
     ["/space/a%20b", { _tag: "Space", spaceId: "a b" }],
     ["/item/x", null],

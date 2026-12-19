@@ -1,14 +1,14 @@
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
 import { color, font, space } from "@inkling/ui/tokens.stylex";
-import { deleteArchive } from "../cards/cardActions.ts";
+import { emptyTrash } from "../cards/cardActions.ts";
 
-/** The archive's title, its count, and the one way to empty it. */
-export function ArchiveHeader({ count }: { count: number }) {
+/** The Trash's title, its count, and the one way to empty it. Nothing leaves it on its own. */
+export function TrashHeader({ count }: { count: number }) {
   return (
     <header {...stylex.props(styles.header)}>
       <div {...stylex.props(styles.heading)}>
-        <h1 {...stylex.props(styles.title)}>Archive</h1>
+        <h1 {...stylex.props(styles.title)}>Trash</h1>
         <p {...stylex.props(styles.note)}>
           {count.toLocaleString()} {count === 1 ? "item" : "items"}, kept until you restore or
           delete them
@@ -17,10 +17,10 @@ export function ArchiveHeader({ count }: { count: number }) {
       <Button
         data-control="delete-archive"
         variant="danger"
-        onClick={() => void deleteArchive(count)}
+        onClick={() => void emptyTrash(count)}
         style={styles.deleteAll}
       >
-        Delete all…
+        Empty Trash…
       </Button>
     </header>
   );

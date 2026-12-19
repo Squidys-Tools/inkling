@@ -5,7 +5,7 @@ import type { CardView } from "../library/cardModel.ts";
 import { cardMarker } from "../markers.stylex.ts";
 import { deleteForever, setArchived } from "./cardActions.ts";
 
-/** When an archived card was put away, with Restore and Delete, shown on hover or focus. */
+/** When a card in the Trash was put there, with Restore and Delete, shown on hover or focus. */
 export function ArchivedControls({ view }: { view: CardView }) {
   return (
     <div {...stylex.props(styles.layer)}>
