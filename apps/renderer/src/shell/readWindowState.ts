@@ -78,7 +78,7 @@ export function readWindowState(route: string): WindowState {
         }
       : commands && {
           label: "Commands",
-          items: commands.rows.map(({ id, label }) => ({ id, label, enabled: true })),
+          items: commands.rows.map(({ id, phrase }) => ({ id, label: phrase, enabled: true })),
         },
     confirm: confirm && {
       message: confirm.message,
