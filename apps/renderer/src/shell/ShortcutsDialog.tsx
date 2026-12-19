@@ -24,7 +24,8 @@ export function ShortcutsDialog() {
             <div>
               <Dialog.Title {...stylex.props(styles.title)}>Keyboard shortcuts</Dialog.Title>
               <Dialog.Description {...stylex.props(styles.description)}>
-                Single keys work when you’re not typing in a field.
+                Single keys work when you’re not typing in a field. Type &gt; in search to run any
+                of these by name.
               </Dialog.Description>
             </div>
             <Dialog.Close aria-label="Close keyboard shortcuts" {...stylex.props(styles.close)}>
