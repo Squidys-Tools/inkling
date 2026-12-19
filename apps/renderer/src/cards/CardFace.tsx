@@ -79,6 +79,7 @@ export function CardFace({
         )}
         {article && <CardText view={view} onRead={onRead} onOpen={onOpen} />}
         <CardState view={view} processing={processing} onRetry={onRetry} />
+        <span aria-hidden="true" {...stylex.props(styles.edge)} />
       </article>
       {children}
     </div>
@@ -155,6 +156,15 @@ const styles = stylex.create({
     transitionProperty: "transform, opacity, filter",
   },
   ratio: (ratio: number) => ({ aspectRatio: ratio }),
+  // Above the card's own layers, so a pale card keeps its line on a pale ground.
+  edge: {
+    position: "absolute",
+    inset: 0,
+    zIndex: 3,
+    borderRadius: "inherit",
+    boxShadow: `inset 0 0 0 1px ${cardColor.edge}`,
+    pointerEvents: "none",
+  },
   surface: { backgroundColor: color.surface },
   paper: { backgroundColor: cardColor.articlePaper },
   strip: {

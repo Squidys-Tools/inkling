@@ -5,16 +5,17 @@ import {
   color,
   itemColor,
   kindColor,
+  loadingTone,
   onboardingColor,
   spaceColor,
 } from "./tokens.stylex.ts";
 
-// Dark is the defaults in tokens.stylex.ts; light and high contrast override them here.
-// Light keeps dark's warm hue and order of surfaces, from the deepest window up to paper
-// white. themes.test.ts checks every text and focus color's contrast, so tune against it.
-// createTheme must be bound to a plain variable, so each override gets one.
+// Dark is the defaults in tokens.stylex.ts; light and high contrast override them here, each
+// createTheme bound to a plain variable. themes.test.ts checks every text and edge contrast.
+// A theme sets every variable in its group, unset ones back to dark's, so light's high
+// contrast spreads light's values first.
 
-const lightColor = stylex.createTheme(color, {
+const lightColorValues = {
   // Also apps/desktop/src/chrome.ts, which paints it before the first frame.
   window: "#e9e4dc",
   app: "#efebe5",
@@ -22,7 +23,7 @@ const lightColor = stylex.createTheme(color, {
   sunken: "#eeeae3",
   surface: "#fbfaf7",
   raised: "#ffffff",
-  hover: "#e7e2da",
+  hover: "#dfd9cf",
   border: "#e0dad1",
   borderStrong: "#c9c0b3",
 
@@ -30,7 +31,7 @@ const lightColor = stylex.createTheme(color, {
   inkStrong: "#14110e",
   inkSoft: "#3d3832",
   muted: "#665f56",
-  faint: "#9a9288",
+  faint: "#6b645b",
 
   accent: "#985130",
   accentStrong: "#843f20",
@@ -59,7 +60,13 @@ const lightColor = stylex.createTheme(color, {
   scrim: "rgba(38, 30, 22, 0.3)",
   modalScrim: "rgba(46, 38, 30, 0.42)",
   shadow: "rgba(60, 44, 28, 0.2)",
-});
+  glassLift: "0 4px 16px rgba(45, 35, 25, 0.1)",
+  mediaLift: "0 4px 16px rgba(45, 35, 25, 0.1), 0 0 0 1px rgba(48, 36, 24, 0.1)",
+  selectedFill: "#ffffff",
+  selectedSheen: "rgba(255, 255, 255, 0.9)",
+  selectedEdge: "#c9c0b3",
+};
+const lightColor = stylex.createTheme(color, lightColorValues);
 
 // Space colors and kind hues deepen so a dashed cover outline or a kind's paper still reads
 // on the light ground; each keeps its dark counterpart's hue.
@@ -84,10 +91,10 @@ const lightKindColor = stylex.createTheme(kindColor, {
   file: "#7a7369",
 });
 
-// A card with no picture is a light sheet instead of a dark one, and a quote's yellow becomes
-// a deep ochre. Posts stay in X's dark theme and articles stay on their own paper: a card's
-// paper belongs to the card, not to the app.
-const lightCardColor = stylex.createTheme(cardColor, {
+// A card with no picture is a light sheet instead of a dark one, a quote's yellow becomes a
+// deep ochre, and a post takes X's own light theme. Articles stay on their own paper. Every
+// card gets a fine edge, since the ground is as pale as the cards.
+const lightCardValues = {
   articlePaper: "#fffdf9",
   articleInk: "#1a1714",
   articleMuted: "#6f675d",
@@ -107,7 +114,16 @@ const lightCardColor = stylex.createTheme(cardColor, {
   paperBackFar: "#e4ddd2",
   paperFold: "#e6dfd4",
   paperShadow: "rgba(60, 42, 24, 0.16)",
+  postPaper: "#ffffff",
+  postInk: "#0f1419",
+  postMuted: "#536471",
+  postAvatar: "#cfd9de",
+  postRule: "rgba(15, 20, 25, 0.12)",
+  postLink: "#00659b",
+  postBar: "rgba(15, 20, 25, 0.06)",
+  postBarWin: "rgba(29, 155, 240, 0.22)",
   hoverShadow: "rgba(60, 42, 24, 0.18)",
+  edge: "rgba(60, 42, 24, 0.18)",
   controlEdge: "#c9c0b3",
   tileButton: "rgba(255, 253, 250, 0.86)",
   deleteHover: "#f6ded3",
@@ -118,11 +134,12 @@ const lightCardColor = stylex.createTheme(cardColor, {
   dangerWash: "rgba(173, 67, 41, 0.06)",
   sidebarScrim: "rgba(60, 48, 36, 0.22)",
   dropWash: "rgba(152, 81, 48, 0.1)",
-});
+};
+const lightCardColor = stylex.createTheme(cardColor, lightCardValues);
 
-const lightItemColor = stylex.createTheme(itemColor, {
+const lightItemValues = {
   stage: "#ede8e0",
-  stageDot: "#d4ccc0",
+  stageDot: "#e0dad0",
   accentGlow: "rgba(152, 81, 48, 0.12)",
   accentTint: "rgba(152, 81, 48, 0.06)",
   mutedTint: "rgba(102, 95, 86, 0.08)",
@@ -133,7 +150,8 @@ const lightItemColor = stylex.createTheme(itemColor, {
   quoteRule: "#b97a56",
   quoteInk: "#5c5348",
   swatchEdge: "rgba(35, 32, 28, 0.16)",
-});
+};
+const lightItemColor = stylex.createTheme(itemColor, lightItemValues);
 
 // A drawn book keeps its cloth and pages; only the shadows it casts lighten.
 const lightBookColor = stylex.createTheme(bookColor, {
@@ -141,16 +159,24 @@ const lightBookColor = stylex.createTheme(bookColor, {
   floor: "rgba(60, 42, 24, 0.32)",
 });
 
+// A new card's cover grows over the theme's surface, with the ring in its ink, and a card
+// still waiting is veiled pale rather than dark.
+const lightLoadingTone = stylex.createTheme(loadingTone, {
+  mosaicBase: "#efebe4",
+  ringInk: "#3d3832",
+  waitingVeil: "rgba(251, 249, 245, 0.4)",
+});
+
 const lightOnboardingColor = stylex.createTheme(onboardingColor, {
   deepShadow: "rgba(60, 42, 24, 0.3)",
   softShadow: "rgba(60, 42, 24, 0.2)",
 });
 
-// High contrast keeps each palette's surfaces and pushes text, edges and copper apart from them:
-// body text and muted text pass AAA, and edges and focus rings pass 3:1.
+// High contrast keeps each palette's surfaces, cards' papers included, and pushes text, edges
+// and copper apart from them: small text passes AAA, and edges and focus rings pass 3:1.
 const darkContrastColor = stylex.createTheme(color, {
-  border: "#5a534c",
-  borderStrong: "#857b70",
+  border: "#736a61",
+  borderStrong: "#8a8075",
   ink: "#fbf7f0",
   inkStrong: "#ffffff",
   inkSoft: "#ece5da",
@@ -172,23 +198,47 @@ const darkContrastColor = stylex.createTheme(color, {
   overlayActive: "rgba(255, 255, 255, 0.18)",
   scrollThumb: "rgba(251, 247, 240, 0.55)",
   scrollThumbHot: "rgba(251, 247, 240, 0.75)",
+  selectedFill: "rgba(255, 255, 255, 0.18)",
+  selectedSheen: "rgba(255, 255, 255, 0.34)",
+  selectedEdge: "#8a8075",
+});
+
+const darkContrastCardColor = stylex.createTheme(cardColor, {
+  articleInk: "#100e0c",
+  articleMuted: "#4a443d",
+  articleRule: "rgba(26, 23, 20, 0.5)",
+  quoteKicker: "#d6d0ae",
+  quoteText: "#e6dca4",
+  postInk: "#ffffff",
+  postMuted: "#a5abb0",
+  postLink: "#5cb8f7",
+  postRule: "rgba(231, 233, 234, 0.35)",
+  edge: color.border,
+});
+
+const darkContrastSpaceColor = stylex.createTheme(spaceColor, {
+  orange: "#d29470",
+  green: "#a3c0b1",
+  blue: "#aeb9d9",
+  pink: "#e0a8a8",
+  purple: "#c6a9d3",
+  yellow: "#e0cb96",
 });
 
 const lightContrastColor = stylex.createTheme(color, {
-  window: "#e9e4dc",
+  ...lightColorValues,
   app: "#f4f1ec",
   frame: "#fffefc",
   sunken: "#f2efe9",
   surface: "#ffffff",
-  raised: "#ffffff",
-  hover: "#e9e4dc",
-  border: "#8f877b",
+  hover: "#d6cec1",
+  border: "#756d62",
   borderStrong: "#5e574e",
   ink: "#0f0d0b",
   inkStrong: "#000000",
   inkSoft: "#26221e",
   muted: "#48423b",
-  faint: "#6b645b",
+  faint: "#5e574e",
   accent: "#82401d",
   accentStrong: "#6b3214",
   accentSoft: "#f3e3d6",
@@ -197,9 +247,6 @@ const lightContrastColor = stylex.createTheme(color, {
   onAccent: "#ffffff",
   danger: "#9a3018",
   dangerSoft: "rgba(154, 48, 24, 0.12)",
-  captionClose: "#d63b37",
-  captionClosePressed: "#b82f2b",
-  onCaptionClose: "#ffffff",
   success: "#2b5a43",
   successStrong: "#1d4532",
   successSoft: "rgba(43, 90, 67, 0.14)",
@@ -215,6 +262,40 @@ const lightContrastColor = stylex.createTheme(color, {
   scrim: "rgba(20, 16, 12, 0.45)",
   modalScrim: "rgba(20, 16, 12, 0.55)",
   shadow: "rgba(40, 30, 20, 0.3)",
+  selectedSheen: "#ffffff",
+  selectedEdge: "#5e574e",
+});
+
+const lightContrastCardColor = stylex.createTheme(cardColor, {
+  ...lightCardValues,
+  articleInk: "#0f0d0b",
+  articleMuted: "#4a443d",
+  articleRule: "rgba(26, 23, 20, 0.5)",
+  quoteKicker: "#4d4530",
+  quoteMark: "#7d6a2e",
+  quoteText: "#54461a",
+  postInk: "#000000",
+  postMuted: "#3d4a55",
+  postLink: "#00527f",
+  postRule: "rgba(15, 20, 25, 0.4)",
+  edge: color.border,
+});
+
+const lightContrastSpaceColor = stylex.createTheme(spaceColor, {
+  orange: "#8a4527",
+  green: "#3b6250",
+  blue: "#435391",
+  pink: "#8f4545",
+  purple: "#6e4a80",
+  yellow: "#6f571d",
+});
+
+const lightContrastItemColor = stylex.createTheme(itemColor, {
+  ...lightItemValues,
+  writingInk: "#14110e",
+  codeInk: "#2a4426",
+  linkInk: "#6e3517",
+  quoteInk: "#3f382f",
 });
 
 export type Scheme = "dark" | "light";
@@ -229,12 +310,18 @@ export const schemeThemes = {
     lightCardColor,
     lightItemColor,
     lightBookColor,
+    lightLoadingTone,
     lightOnboardingColor,
   ],
 } as const;
 
 /** High contrast's overrides for each scheme, applied to <body> so they win over the scheme's. */
 export const contrastThemes = {
-  dark: [darkContrastColor],
-  light: [lightContrastColor],
+  dark: [darkContrastColor, darkContrastCardColor, darkContrastSpaceColor],
+  light: [
+    lightContrastColor,
+    lightContrastCardColor,
+    lightContrastSpaceColor,
+    lightContrastItemColor,
+  ],
 } as const;
