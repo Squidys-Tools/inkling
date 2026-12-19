@@ -111,7 +111,10 @@ export type WindowState = {
   focus: { role: string; name: string } | null;
   /** Ids of the cards a person can reach, in order: the virtualized grid renders only those near view. */
   cards: string[];
-  /** The open context menu: `choose` takes one of its item ids. */
+  /**
+   * The open context menu, or else the search field's command list (typed after `>`):
+   * `choose` takes one of its item ids.
+   */
   menu: { label: string; items: { id: string; label: string; enabled: boolean }[] } | null;
   /** The open confirm dialog, which `answer` settles. */
   confirm: { message: string; detail: string | null; confirmLabel: string } | null;

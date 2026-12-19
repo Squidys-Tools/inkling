@@ -1,4 +1,5 @@
 import type { WindowState } from "@inkling/contracts/desktop";
+import { commandList } from "../libraryView/commandMode.ts";
 import { currentMenu } from "../menu/contextMenu.tsx";
 import { modal } from "./commands.ts";
 import { enabled, radiosOf, reachableControls } from "./controls.ts";
@@ -51,6 +52,7 @@ function nameOf(element: HTMLElement) {
 export function readWindowState(route: string): WindowState {
   const focused = document.activeElement;
   const menu = currentMenu();
+  const commands = commandList.get();
   const confirm = confirmRequests.get();
   return {
     route,
@@ -65,14 +67,19 @@ export function readWindowState(route: string): WindowState {
         ? [card.dataset.itemId]
         : [],
     ),
-    menu: menu && {
-      label: menu.label,
-      items: menu.items.flatMap((item) =>
-        item.type === "item"
-          ? [{ id: item.id, label: item.label, enabled: item.enabled !== false }]
-          : [],
-      ),
-    },
+    menu: menu
+      ? {
+          label: menu.label,
+          items: menu.items.flatMap((item) =>
+            item.type === "item"
+              ? [{ id: item.id, label: item.label, enabled: item.enabled !== false }]
+              : [],
+          ),
+        }
+      : commands && {
+          label: "Commands",
+          items: commands.rows.map(({ id, label }) => ({ id, label, enabled: true })),
+        },
     confirm: confirm && {
       message: confirm.message,
       detail: confirm.detail ?? null,

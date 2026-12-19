@@ -1,13 +1,22 @@
 import { Icon, SearchIcon } from "@inkling/ui/icons";
 import { Glass } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import { chrome } from "../desktop.ts";
 import { search, useSearch } from "../library/search.ts";
 import { MascotEyes } from "../mascot/Mascot.tsx";
 import { handleCommand } from "../shell/commands.ts";
+import { runAction } from "../shell/useCommands.ts";
+import { CommandList, useCommandRows } from "./CommandList.tsx";
+import {
+  type CommandMode,
+  type CommandRow,
+  fieldInput,
+  fieldValue,
+  moveActive,
+} from "./commandMode.ts";
 import { setSearchFocused, useViewState } from "./viewState.ts";
 import { searchSurfaceFrames } from "./searchSurface.ts";
 
@@ -38,7 +47,12 @@ const reduced = "@media (prefers-reduced-motion: reduce)";
  */
 export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary: boolean }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const query = useSearch((state) => state.query);
+  // Typed `>` first: the field lists commands instead of searching.
+  const [mode, setMode] = useState<CommandMode>(null);
+  const rows = useCommandRows(mode);
+  const active = mode && rows.length > 0 ? Math.min(mode.active, rows.length - 1) : -1;
   const focused = useViewState((state) => state.searchFocused);
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -89,6 +103,13 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
     [navigate],
   );
 
+  const runRow = (row: CommandRow) => {
+    setMode(null);
+    if (row.clearsSearch) search.clear();
+    input.current?.blur();
+    void runAction(router, row.action);
+  };
+
   const captionPill = chrome.controls === "custom-right";
   return (
     <div
@@ -124,19 +145,36 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
         <input
           ref={input}
           type="search"
-          value={query}
+          value={fieldValue(mode, query)}
           placeholder={captionPill ? "Search" : "Search your mind"}
           aria-label="Search your mind"
+          aria-controls={mode ? "search-commands" : undefined}
+          aria-activedescendant={active >= 0 ? `search-command-${active}` : undefined}
           spellCheck={false}
           autoComplete="off"
           onFocus={() => focusChanged(true)}
-          onBlur={() => focusChanged(false)}
+          onBlur={() => {
+            setMode(null);
+            focusChanged(false);
+          }}
           onChange={(event) => {
-            const value = event.target.value;
-            search.setQuery(value);
-            if (value.trim() && !inLibrary) void navigate({ to: "/" });
+            const next = fieldInput(mode, event.target.value);
+            setMode(next.mode);
+            if (next.query === null) return;
+            search.setQuery(next.query);
+            if (next.query.trim() && !inLibrary) void navigate({ to: "/" });
           }}
           onKeyDown={(event) => {
+            if (mode) {
+              const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+              if (step) setMode(moveActive(mode, step, rows.length));
+              else if (event.key === "Enter" && rows[active]) runRow(rows[active]);
+              // Escape leaves the commands for the search typed before them.
+              else if (event.key === "Escape") setMode(null);
+              else return;
+              event.preventDefault();
+              return;
+            }
             if (event.key === "Enter") void search.submit();
             if (event.key !== "Escape") return;
             event.preventDefault();
@@ -145,8 +183,24 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           }}
           {...stylex.props(styles.input, focused ? styles.inputEnter : styles.hidden)}
         />
-        {focused && <kbd {...stylex.props(styles.hint)}>esc to close</kbd>}
+        {focused && (
+          <kbd {...stylex.props(styles.hint)}>
+            {mode
+              ? "esc to search"
+              : query === ""
+                ? "> for commands · esc to close"
+                : "esc to close"}
+          </kbd>
+        )}
       </label>
+      {mode && (
+        <CommandList
+          rows={rows}
+          active={active}
+          onActive={(index) => setMode({ ...mode, active: index })}
+          onRun={runRow}
+        />
+      )}
     </div>
   );
 }

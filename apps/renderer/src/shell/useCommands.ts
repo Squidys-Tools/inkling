@@ -2,13 +2,15 @@ import {
   type Command,
   type PageAction,
   bindingsFor,
+  isShortcutAction,
   shortcuts,
 } from "@inkling/contracts/shortcuts";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { desktop, platform } from "../desktop.ts";
-import { chooseMenuItem } from "../menu/contextMenu.tsx";
+import { commandList } from "../libraryView/commandMode.ts";
+import { chooseMenuItem, currentMenu } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
 import { answerConfirm } from "./confirm.ts";
 import { clickControl, selectControl } from "./controls.ts";
@@ -39,7 +41,8 @@ const reachable = (selector: string) =>
 /** Runs what a program asked for the way a person's click would, so it passes the same checks. */
 function act(router: Router, action: PageAction) {
   // The open menu or confirm is what these answer, so a dialog does not decline them.
-  if (action.command === "choose") return chooseMenuItem(action.id);
+  if (action.command === "choose")
+    return currentMenu() ? chooseMenuItem(action.id) : commandList.get()?.choose(action.id);
   if (action.command === "answer") return answerConfirm(action.confirm);
   // Only controls a person can reach are listed, so a dialog or the welcome already scopes these.
   if (action.command === "click") return clickControl(action.control);
@@ -77,6 +80,10 @@ function run(router: Router, command: Command) {
       return runHandledCommand(command);
   }
 }
+
+/** Runs a shortcut command or a page action the way its shortcut or a program would. */
+export const runAction = (router: Router, action: { command: Command } | PageAction) =>
+  isShortcutAction(action) ? run(router, action.command) : act(router, action);
 
 /** Runs shortcut commands, whether they come from the keyboard, the macOS menu or a mouse button. */
 export function useCommands() {
