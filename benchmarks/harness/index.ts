@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { loadManifest, corpusPath, benchmarksRoot } from "./manifest";
 import { startCorpusServer } from "./server";
@@ -16,6 +16,7 @@ import {
 } from "./score";
 import type { ManifestItem } from "./manifest";
 import { buildReport, summaryMarkdown } from "./report";
+import { existingSection, withSection } from "./embeddings/report";
 
 const EXTRACTION_TYPES = new Set(["article", "recipe", "video"]);
 
@@ -147,9 +148,19 @@ async function main() {
   const resultsDir = join(benchmarksRoot, "results");
   mkdirSync(resultsDir, { recursive: true });
   const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-  writeFileSync(join(resultsDir, "results-latest.json"), JSON.stringify(report, null, 2));
+  const latestPath = join(resultsDir, "results-latest.json");
+  const summaryPath = join(resultsDir, "summary.md");
+  // `bench embeddings` keeps its results in the same two files.
+  const embeddings = existsSync(latestPath)
+    ? JSON.parse(readFileSync(latestPath, "utf8")).embeddings
+    : undefined;
+  const embeddingsSection = existsSync(summaryPath)
+    ? existingSection(readFileSync(summaryPath, "utf8"))
+    : null;
+  writeFileSync(latestPath, JSON.stringify({ ...report, embeddings }, null, 2));
   writeFileSync(join(resultsDir, `results-${stamp}.json`), JSON.stringify(report, null, 2));
-  writeFileSync(join(resultsDir, "summary.md"), summaryMarkdown(report));
+  const summary = summaryMarkdown(report);
+  writeFileSync(summaryPath, embeddingsSection ? withSection(summary, embeddingsSection) : summary);
 
   console.log("");
   console.log(
