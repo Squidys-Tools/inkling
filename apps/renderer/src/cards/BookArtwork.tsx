@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent, useRef, useState } from "react";
-import { bookColor, color, font } from "@inkling/ui/tokens.stylex";
+import { bookColor, color, font, text } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import { CardImage } from "./CardMedia.tsx";
 
@@ -248,7 +248,7 @@ const styles = stylex.create({
   },
   drawnTitle: {
     fontFamily: font.quote,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: 1.25,
     color: bookColor.foil,
     overflowWrap: "anywhere",
@@ -276,7 +276,7 @@ const styles = stylex.create({
     WebkitLineClamp: 2,
     overflow: "hidden",
   },
-  drawnAuthorStage: { fontSize: "13px" },
+  drawnAuthorStage: { fontSize: text.md },
   stage: {
     position: "relative",
     width: "min(100%, 720px)",

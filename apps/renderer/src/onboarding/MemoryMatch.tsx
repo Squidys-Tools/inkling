@@ -175,7 +175,7 @@ const styles = stylex.create({
     marginRight: -3.5,
     verticalAlign: "-0.15em",
     backgroundColor: color.ink,
-    animationName: blink,
+    animationName: { default: blink, [reduced]: "none" },
     animationDuration: "1s",
     animationTimingFunction: "steps(1)",
     animationIterationCount: "infinite",

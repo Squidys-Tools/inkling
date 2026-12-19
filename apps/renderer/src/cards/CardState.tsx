@@ -1,7 +1,15 @@
 import { Icon, RefreshIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cardColor, color, font, loadingColor, motion, radius } from "@inkling/ui/tokens.stylex";
+import {
+  cardColor,
+  color,
+  font,
+  loadingColor,
+  motion,
+  radius,
+  text,
+} from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 import { beam } from "./beam.stylex.ts";
@@ -367,7 +375,7 @@ const styles = stylex.create({
     backgroundColor: { default: cardColor.tileButton, ":hover": color.surface },
     color: color.ink,
     fontFamily: font.body,
-    fontSize: 12,
+    fontSize: text.sm,
     cursor: "pointer",
     pointerEvents: "auto",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },

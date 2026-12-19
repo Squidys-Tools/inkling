@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
-import { color, font, space } from "@inkling/ui/tokens.stylex";
+import { color, font, space, text } from "@inkling/ui/tokens.stylex";
 import { deleteArchive } from "../cards/cardActions.ts";
 
 /** The archive's title, its count, and the one way to empty it. */
@@ -53,7 +53,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "18px",
     color: color.muted,
   },

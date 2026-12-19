@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, itemColor } from "@inkling/ui/tokens.stylex";
+import { color, font, itemColor, text } from "@inkling/ui/tokens.stylex";
 import { createElement, type ReactNode } from "react";
 import { ArticleEmbed } from "./ArticleEmbed.tsx";
 import type { ArticleElement, ArticleNode, ArticleTag } from "./articleTree.ts";
@@ -164,7 +164,7 @@ const styles = stylex.create({
   figcaption: {
     marginTop: "0.6em",
     fontFamily: reader.meta,
-    fontSize: "12px",
+    fontSize: text.sm,
     textAlign: "center",
     color: color.muted,
   },
@@ -217,7 +217,7 @@ const styles = stylex.create({
     borderBottomColor: color.border,
     textAlign: "left",
   },
-  caption: { fontFamily: reader.meta, fontSize: "12px", color: color.muted },
+  caption: { fontFamily: reader.meta, fontSize: text.sm, color: color.muted },
   dt: { fontWeight: 600 },
   dd: { marginLeft: "1.5em" },
 });

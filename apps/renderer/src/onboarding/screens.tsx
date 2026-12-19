@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { ChevronRightIcon, Icon } from "@inkling/ui/icons";
 import { bindingsFor } from "@inkling/contracts/shortcuts";
-import { color, font } from "@inkling/ui/tokens.stylex";
+import { color, font, text } from "@inkling/ui/tokens.stylex";
 import { useEffect, useState, type ReactNode } from "react";
 import { platform } from "../desktop.ts";
 import { KeptFloating } from "./KeptFloating.tsx";
@@ -338,7 +338,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 8,
     fontFamily: font.body,
-    fontSize: 15,
+    fontSize: text.lg,
     color: color.muted,
   },
   keysHint: { marginLeft: 8 },
@@ -355,7 +355,7 @@ const styles = stylex.create({
     backgroundColor: color.surface,
     color: color.ink,
     fontFamily: "inherit",
-    fontSize: 15,
+    fontSize: text.lg,
     textAlign: "center",
     animationName: { default: keyPress, [reduced]: "none" },
     animationDuration: "260ms",
@@ -390,7 +390,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: { default: color.muted, ":hover": color.ink, ":focus-visible": color.ink },
     fontFamily: "inherit",
-    fontSize: 18,
+    fontSize: text.xl,
     cursor: "pointer",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
   },
@@ -404,7 +404,7 @@ const styles = stylex.create({
     gap: 8,
     listStyle: "none",
     fontFamily: font.body,
-    fontSize: 15,
+    fontSize: text.lg,
     lineHeight: 1.4,
     color: color.muted,
   },

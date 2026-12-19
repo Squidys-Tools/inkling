@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, text } from "@inkling/ui/tokens.stylex";
 
 /** A small copy of the library's quote card face. */
 export function QuoteArtwork({ text, attribution }: { text: string; attribution: string }) {
@@ -39,7 +39,7 @@ const styles = stylex.create({
     overflow: "hidden",
     overflowWrap: "break-word",
     fontFamily: font.display,
-    fontSize: 18,
+    fontSize: text.xl,
     lineHeight: "128%",
     letterSpacing: "-0.02em",
     color: cardColor.quoteText,
