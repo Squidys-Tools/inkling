@@ -42,6 +42,13 @@ export const namedControls = [
   "load-post",
   "pdf-fit",
   "close-pdf",
+  // Shuffle
+  "shuffle-keep",
+  "shuffle-space",
+  "shuffle-archive",
+  "shuffle-open",
+  "shuffle-done",
+  "shuffle-again",
   // Reader
   "typeface",
   "text-size-smaller",
