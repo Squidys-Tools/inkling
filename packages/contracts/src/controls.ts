@@ -28,6 +28,7 @@ export const namedControls = [
   "section-similar",
   "close-item",
   "rename",
+  "item-note",
   "edit-note",
   "read",
   "open-pdf",

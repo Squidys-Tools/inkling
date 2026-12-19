@@ -29,6 +29,7 @@ export function describeItem(detail: ItemRecord) {
     size: width && height ? { width, height } : undefined,
     palette: detail.palette ?? [],
     ocrText: detail.ocrText.trim(),
+    note: detail.note,
     xPostId: card.isXPost ? xPostId(detail.metadata.social) : undefined,
     // Rebuilt from the video id alone, so no other part of the saved URL reaches the frame.
     video: card.isVideoLink ? (videoLinkFromSourceUrl(detail.sourceUrl) ?? undefined) : undefined,
