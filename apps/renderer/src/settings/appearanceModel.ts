@@ -1,8 +1,9 @@
 export const appearanceOptions = {
-  // The compact rail is the same in both: Cover and Strip are looks of the expanded sidebar.
+  // The compact rail is the same in both: one picture (cover) or a strip of four are looks
+  // of the expanded sidebar. The values stay as stored; only the labels are the user's words.
   sidebar: [
-    { value: "cover", label: "Cover" },
-    { value: "strip", label: "Strip" },
+    { value: "cover", label: "One" },
+    { value: "strip", label: "Four" },
   ],
   gridColumns: [
     { value: "3", label: "3" },
