@@ -106,6 +106,10 @@ The first-run welcome, which Settings → General can show again, explains that:
 - inkling goes online to fetch the links the user saves.
 - The user can export a full copy of the library.
 
+## Appearance
+
+inkling comes in light and dark, and follows the computer's setting by default, changing as it changes. Settings → Appearance → Theme can hold it to Light or Dark instead. Contrast follows the computer's request for more contrast, or can be held to Standard or High. High darkens text, edges and focus rings on light and brightens them on dark, without changing the surfaces. In the desktop app the title bar and the system's own dialogs and menus follow the theme, and the window opens in the last theme without a flash. Each card keeps its own paper: an article stays on light paper and a post in X's dark look in either theme.
+
 ## Explicit non-goals
 
 The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing. An optional hosted service with accounts is planned; the desktop app and a self-hosted library never need one.

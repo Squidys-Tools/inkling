@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 
-// The only file allowed to hold color values. Components pick a role, never a hex.
-// Roles are named for what they mark, so a surface never borrows an ink color.
+// With themes.ts, the only app files allowed to hold color values; the defaults here are the
+// dark palette and themes.ts overrides them for light and high contrast. Components pick a
+// role, never a hex. Roles are named for what they mark, so a surface never borrows an ink color.
 export const color = stylex.defineVars({
   // Also apps/desktop/src/chrome.ts, which paints it before the first frame.
   window: "#000000",
@@ -284,8 +285,10 @@ export const layout = stylex.defineVars({
 
 // The mascot draws on a canvas, which takes concrete colors, not CSS variables,
 // so these are constants. `body` is color.ink: the sidebar mascot is ink on the dark window.
+// On the light window it takes the dark body of its portrait, so it stays an ink blot.
 export const mascotColor = stylex.defineConsts({
   body: "#e5ddd2",
+  bodyLight: "#2b2623",
   notification: "#3b93f0",
   portraitInk: "#2b2623",
   portraitPaper: "#e5ddd2",
