@@ -6,7 +6,7 @@ import type {
   LibraryChange,
   Space,
 } from "@inkling/contracts";
-import { instantSearchLimit } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
