@@ -20,6 +20,7 @@ export const namedControls = [
   "close-window",
   // Library view
   "clear-search",
+  "retry-search",
   "save-as-space",
   "delete-archive",
   "empty-state-action",

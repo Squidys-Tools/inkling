@@ -64,6 +64,8 @@ const styles = stylex.create({
     fontWeight: 400,
     letterSpacing: "-0.04em",
     color: color.ink,
+    // A long search shows whole in the no-results title.
+    overflowWrap: "anywhere",
   },
   detail: {
     marginTop: "9px",

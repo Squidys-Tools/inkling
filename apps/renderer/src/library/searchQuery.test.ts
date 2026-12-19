@@ -100,19 +100,24 @@ describe("search", () => {
     expect(stored.map((card) => card.id)).toEqual(["b"]);
   });
 
-  it("shows text matches at once, then the semantic answer", async () => {
-    const { search, firePause, answer } = harness({ text: async () => [card("lexical")] });
+  it("shows text matches at once, then adds semantic matches after them without moving any", async () => {
+    const { search, firePause, answer } = harness({
+      text: async () => [card("title"), card("ocr")],
+    });
     search.setQuery("corgi");
     firePause();
     await Promise.resolve();
     await Promise.resolve();
     expect(search.store.get()).toMatchObject({
-      results: ["lexical"],
+      results: ["title", "ocr"],
       ran: "corgi",
       status: "searching",
     });
-    await answer("corgi", ["semantic", "lexical"]);
-    expect(search.store.get()).toMatchObject({ results: ["semantic", "lexical"], status: "ready" });
+    await answer("corgi", ["meaning", "ocr", "title", "nearby"]);
+    expect(search.store.get()).toMatchObject({
+      results: ["title", "ocr", "meaning", "nearby"],
+      status: "ready",
+    });
   });
 
   it("shows no empty answer while only the semantic pass can find matches", async () => {
@@ -136,8 +141,19 @@ describe("search", () => {
     expect(search.store.get()).toMatchObject({
       results: ["lexical"],
       status: "ready",
-      error: null,
+      failed: false,
     });
+  });
+
+  it("reports a failed search without its raw message", async () => {
+    const { search, firePause, pending } = harness();
+    search.setQuery("corgi");
+    firePause();
+    pending.splice(0, 1)[0].resolve(Promise.reject(new Error("SQLITE_BUSY: locked")) as never);
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    const state = search.store.get();
+    expect(state).toMatchObject({ status: "error", failed: true });
+    expect(JSON.stringify(state)).not.toContain("SQLITE_BUSY");
   });
 
   it("drops an older query's text matches once a newer query runs", async () => {
