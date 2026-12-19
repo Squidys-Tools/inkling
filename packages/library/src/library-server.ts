@@ -266,9 +266,10 @@ export async function makeLibraryServer({
           ),
         undoLinkImport: ({ batch }) =>
           answer(library.undoLinkImport(batch)).pipe(
-            Effect.tap((ids) => publish({ _tag: "ItemsRemoved", ids })),
+            Effect.tap(({ removed }) => publish({ _tag: "ItemsRemoved", ids: removed })),
             Effect.tap(() => publish({ _tag: "SpacesChanged" })),
           ),
+        lastLinkImport: () => answer(library.lastLinkImport()),
         lastExport: () => answer(library.getLastExport()),
         librarySize: ({ refresh }) =>
           answer(Effect.tryPromise(() => librarySize.get({ refresh }))).pipe(

@@ -12,16 +12,19 @@ function xPostId(value: unknown) {
   return typeof value.postId === "string" ? value.postId : undefined;
 }
 
-/** Where an imported link came from, and the tags, folders and note it had there. */
+const strings = (value: unknown) =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+
+/** Where an imported link came from, and the tags, folder and note it had there. */
 function importedOf(value: unknown) {
   if (!value || typeof value !== "object" || !("from" in value) || typeof value.from !== "string")
     return undefined;
-  const labels =
-    "labels" in value && Array.isArray(value.labels)
-      ? value.labels.filter((label): label is string => typeof label === "string")
-      : [];
-  const note = "note" in value && typeof value.note === "string" ? value.note.trim() : "";
-  return { from: value.from, labels, note };
+  return {
+    from: value.from,
+    tags: strings("tags" in value ? value.tags : undefined),
+    folder: strings("folder" in value ? value.folder : undefined),
+    note: "note" in value && typeof value.note === "string" ? value.note.trim() : "",
+  };
 }
 
 /** The card's view of an item, plus what only the item view shows. */

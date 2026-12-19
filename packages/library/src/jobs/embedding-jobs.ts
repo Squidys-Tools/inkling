@@ -30,13 +30,19 @@ export function embeddingText(
     }
   }
 
-  // An imported link's tags, folders and note from the other app.
+  // An imported link's tags, folder and note from the other app.
   const imported = item.metadata.imported;
   if (Predicate.isObject(imported)) {
-    const labels = Array.isArray(imported.labels)
-      ? imported.labels.filter((label) => typeof label === "string").join(", ")
-      : "";
-    if (labels) parts.push(labels);
+    for (const [key, separator] of [
+      ["tags", ", "],
+      ["folder", " / "],
+    ] as const) {
+      const values = imported[key];
+      const text = Array.isArray(values)
+        ? values.filter((value) => typeof value === "string").join(separator)
+        : "";
+      if (text) parts.push(text);
+    }
     if (typeof imported.note === "string" && imported.note.trim()) parts.push(imported.note.trim());
   }
 

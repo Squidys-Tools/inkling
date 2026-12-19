@@ -85,6 +85,7 @@ export const namedControls = [
   "export-copy",
   "restore-copy",
   "import-links",
+  "undo-link-import",
   "test-extension",
   "companion-background",
   "companion-wake",

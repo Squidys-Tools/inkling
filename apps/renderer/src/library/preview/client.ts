@@ -131,6 +131,20 @@ export function createPreviewClient(): LibraryClient {
 
   // What an imported link's item carries beyond its card: where it came from, its tags and note.
   const importedLinks = new Map<string, Record<string, unknown>>();
+  let lastImport: { batch: string; from: string; at: number } | null = null;
+  const importedBatch = (batch: string) => {
+    const untouched: string[] = [];
+    let kept = 0;
+    for (const [id, imported] of importedLinks) {
+      if (imported.batch !== batch) continue;
+      const card = items.get(id)?.card;
+      if (!card) continue;
+      const filed = [...membership.values()].some((members) => members.has(id));
+      if (card.archived || filed || card.updatedAt > Number(imported.at)) kept++;
+      else untouched.push(id);
+    }
+    return { untouched, kept };
+  };
   const detail = ({ card, body }: Entry): ItemRecord => ({
     ...card,
     body,
@@ -162,7 +176,11 @@ export function createPreviewClient(): LibraryClient {
     );
 
   const write = (card: LibraryCard, body = "") => {
-    const entry = { card: { ...card, updatedAt: Date.now() }, body };
+    const entry = {
+      card: { ...card, updatedAt: Date.now() },
+      body,
+      words: items.get(card.id)?.words,
+    };
     items.set(card.id, entry);
     emit({ _tag: "ItemsChanged", ids: [card.id] });
     return entry;
@@ -569,12 +587,12 @@ export function createPreviewClient(): LibraryClient {
             createdAt: link.savedAt && link.savedAt <= now ? link.savedAt : now,
             updatedAt: now,
           });
-          const words = [...(link.labels ?? []), link.note ?? ""].join(" ");
+          const { tags = [], folder = [], note } = link;
           added.push({
             card,
             body: "",
-            words,
-            imported: { from, batch, labels: link.labels, note: link.note },
+            words: [...tags, ...folder, note ?? ""].join(" "),
+            imported: { from, batch, at: now, tags, folder, note },
           });
         }
       }
@@ -583,22 +601,30 @@ export function createPreviewClient(): LibraryClient {
           items.set(card.id, { card, body: "", words });
           importedLinks.set(card.id, imported);
         }
+        lastImport = { batch, from, at: now };
         emit({ _tag: "LibraryReplaced" });
       }
       const batchId = dryRun || added.length === 0 ? null : batch;
       return { batch: batchId, added: added.length, existing, rejected };
     },
+    // As the library does: links the user renamed, archived or filed since the import stay.
     undoLinkImport: async ({ batch }) => {
-      const ids = [...importedLinks].flatMap(([id, imported]) =>
-        imported.batch === batch ? [id] : [],
-      );
-      for (const id of ids) {
+      const { untouched, kept } = importedBatch(batch);
+      for (const id of untouched) {
         items.delete(id);
         importedLinks.delete(id);
       }
-      for (const members of membership.values()) for (const id of ids) members.delete(id);
-      emit({ _tag: "ItemsRemoved", ids });
-      return ids;
+      for (const members of membership.values()) for (const id of untouched) members.delete(id);
+      if (lastImport?.batch === batch) lastImport = null;
+      emit({ _tag: "ItemsRemoved", ids: untouched });
+      return { removed: untouched, kept };
+    },
+    lastLinkImport: async () => {
+      if (!lastImport) return null;
+      const { untouched, kept } = importedBatch(lastImport.batch);
+      return untouched.length === 0
+        ? null
+        : { ...lastImport, importedAt: lastImport.at, count: untouched.length, kept };
     },
     lastExport: async () => null,
     librarySize: async () => 0,

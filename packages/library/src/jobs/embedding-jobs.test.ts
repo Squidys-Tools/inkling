@@ -19,8 +19,11 @@ test("embedding text keeps the shared document inputs and markdown projection", 
     [{ text: "Article" }, "Article"],
     [{ text: "", extractedText: "" }, null],
     [
-      { text: "Article", imported: { from: "Pocket", batch: "b", labels: ["cooking", "winter"] } },
-      "Article\n\ncooking, winter",
+      {
+        text: "Article",
+        imported: { from: "Pocket", batch: "b", tags: ["cooking", "winter"], folder: ["Food"] },
+      },
+      "Article\n\ncooking, winter\n\nFood",
     ],
     [{ imported: { from: "Raindrop", batch: "b", note: "for the trip" } }, "for the trip"],
   ] as const) {
