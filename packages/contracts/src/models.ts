@@ -150,6 +150,18 @@ export const ImportReport = Schema.Struct({
 });
 export type ImportReport = typeof ImportReport.Type;
 
+/**
+ * What a link import did, or would do on a dry run. `batch` names the import's items for
+ * undoLinkImport; a dry run and an import that added nothing have none.
+ */
+export const LinkImportReport = Schema.Struct({
+  batch: Schema.NullOr(Text),
+  added: Schema.Number,
+  existing: Schema.Number,
+  rejected: Schema.Number,
+});
+export type LinkImportReport = typeof LinkImportReport.Type;
+
 export const LastExport = Schema.Struct({ exportedAt: Millis, items: Schema.Number });
 export type LastExport = typeof LastExport.Type;
 
@@ -159,7 +171,7 @@ export const LibraryChange = Schema.Union([
   Schema.TaggedStruct("ItemsRemoved", { ids: Schema.Array(Text) }),
   Schema.TaggedStruct("SpacesChanged", {}),
   Schema.TaggedStruct("JobsChanged", { itemIds: Schema.Array(Text) }),
-  // A restore wrote items, Spaces and jobs at once; every window reads everything again.
+  // A restore or a link import wrote items and jobs at once; every window reads everything again.
   Schema.TaggedStruct("LibraryReplaced", {}),
   Schema.TaggedStruct("SearchIndexReady", {}),
 ]);

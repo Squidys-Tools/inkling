@@ -12,6 +12,7 @@ import {
   LibraryCard,
   LibraryChange,
   LibraryStatus,
+  LinkImportReport,
   Space,
   SpaceColor,
   SpaceKind,
@@ -62,6 +63,28 @@ export const CaptureUrlInput = Schema.Struct({
   title: OptionalText,
 });
 export type CaptureUrlInput = typeof CaptureUrlInput.Type;
+
+/** One link read from another app's export, as `@inkling/ingestion/link-import` reads it. */
+export const ImportedLink = Schema.Struct({
+  url: Text,
+  title: OptionalText,
+  savedAt: Schema.optional(Schema.Number),
+  labels: Schema.optional(Schema.Array(Text)),
+  note: OptionalText,
+});
+export type ImportedLink = typeof ImportedLink.Type;
+
+/**
+ * Saves links from another app. `from` names the app in the item view ("Pocket"). Each new
+ * page is a link card at once, dated when it was saved there; pages the library already
+ * holds are skipped. `dryRun` counts without saving, for the summary before an import.
+ */
+export const ImportLinksInput = Schema.Struct({
+  from: Text,
+  links: Schema.Array(ImportedLink),
+  dryRun: Schema.optional(Schema.Boolean),
+});
+export type ImportLinksInput = typeof ImportLinksInput.Type;
 
 export const SaveFileInput = Schema.Struct({
   fileName: Text,
@@ -190,6 +213,9 @@ export const LibraryRpcs = RpcGroup.make(
 
   call("exportLibrary", { destination: Text, timezoneOffsetMinutes: Schema.Number }, ExportReport),
   call("importLibrary", { exportDirectory: Text }, ImportReport),
+  call("importLinks", ImportLinksInput.fields, LinkImportReport),
+  /** Deletes every item one importLinks call added, and answers their ids. */
+  call("undoLinkImport", { batch: Text }, Schema.Array(Text)),
   call("lastExport", {}, Schema.NullOr(LastExport)),
   call("librarySize", { refresh: Schema.Boolean }, Schema.Number),
   call("onboardingCompleted", {}, Schema.Boolean),

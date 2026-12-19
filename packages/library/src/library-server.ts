@@ -258,6 +258,17 @@ export async function makeLibraryServer({
           answer(library.importLibrary(exportDirectory)).pipe(
             Effect.tap(() => publish({ _tag: "LibraryReplaced" })),
           ),
+        importLinks: (input) =>
+          answer(library.importLinks(input)).pipe(
+            Effect.tap((report) =>
+              report.added > 0 ? publish({ _tag: "LibraryReplaced" }) : Effect.void,
+            ),
+          ),
+        undoLinkImport: ({ batch }) =>
+          answer(library.undoLinkImport(batch)).pipe(
+            Effect.tap((ids) => publish({ _tag: "ItemsRemoved", ids })),
+            Effect.tap(() => publish({ _tag: "SpacesChanged" })),
+          ),
         lastExport: () => answer(library.getLastExport()),
         librarySize: ({ refresh }) =>
           answer(Effect.tryPromise(() => librarySize.get({ refresh }))).pipe(
