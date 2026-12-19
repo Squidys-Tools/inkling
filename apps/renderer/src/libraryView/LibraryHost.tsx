@@ -76,7 +76,7 @@ export function LibraryHost({
     if (searching)
       empty = {
         title: "Nothing surfaced yet.",
-        detail: "Try another word, or save something new to your mind.",
+        detail: "Try another word, or save something new to your library.",
         action: { label: "Clear search", run: () => search.clear() },
       };
     else if (archive)
@@ -97,7 +97,7 @@ export function LibraryHost({
     else
       empty = {
         title: "Nothing surfaced yet.",
-        detail: "Paste a link, drop a file, or press Add to save something to your mind.",
+        detail: "Paste a link, drop a file, or press Add to save something to your library.",
       };
   }
 
