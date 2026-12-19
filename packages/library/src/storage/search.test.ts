@@ -170,6 +170,9 @@ test("the last word matches as a prefix while every character stays literal", as
     ["col:umn", ["ops"]],
     ["hund*", ["essay", "receipt"]],
     ["-hund", ["essay", "receipt"]],
+    ["hundred -", ["essay", "receipt"]],
+    ["hundred --", ["essay", "receipt"]],
+    ["-- hund", ["essay", "receipt"]],
     ['" * : ( ) ^ -', []],
   ] as const) {
     expect(ids(await library.searchItems(query)), query).toEqual([...expected]);
