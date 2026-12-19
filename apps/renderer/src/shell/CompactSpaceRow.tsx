@@ -35,9 +35,9 @@ export function CompactSpaceRow({
       title={space.name}
       aria-current={selected ? "page" : undefined}
       onClick={() => search.clear()}
-      onContextMenu={(event) => void openSpaceMenu(event, space.name, can, actions)}
+      onContextMenu={(event) => void openSpaceMenu(event, space, can, actions)}
       onKeyDown={(event) => {
-        if (opensMenu(event)) void openSpaceMenu(event, space.name, can, actions);
+        if (opensMenu(event)) void openSpaceMenu(event, space, can, actions);
       }}
       {...stylex.props(styles.row, selected && styles.selected)}
     >
