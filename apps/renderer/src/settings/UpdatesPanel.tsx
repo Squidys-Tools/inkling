@@ -4,7 +4,16 @@ import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space } from "@inkling/ui/tokens.stylex";
 import { platform } from "../desktop.ts";
 import { MascotStill } from "../mascot/Mascot.tsx";
-import { ActionButton, Card, CardRow, inset, Panel, PanelBody, settingsText } from "./parts.tsx";
+import {
+  ActionButton,
+  Advanced,
+  Card,
+  CardRow,
+  inset,
+  Panel,
+  PanelBody,
+  settingsText,
+} from "./parts.tsx";
 import { channelName, channelOptions } from "./updateModel.ts";
 import { type AppUpdate, useAppUpdate } from "./useAppUpdate.ts";
 
@@ -38,7 +47,9 @@ function statusText({ state, pending, verifying }: AppUpdate) {
         return `The previous installation of inkling ${state.installFailureTarget} did not apply. The restart retry was canceled or failed.`;
       return state.message || "The update couldn’t finish. Try again.";
     case "idle":
-      return `On ${channelName(state.channel)} · check when you’d like`;
+      return state.automaticUpdates
+        ? `On ${channelName(state.channel)} · new versions download on their own`
+        : `On ${channelName(state.channel)} · check when you’d like`;
   }
 }
 
@@ -92,7 +103,7 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel
       title="Updates"
-      note="inkling checks once each time it opens and when you ask. Updates download and install on their own only when automatic updates are on."
+      note="inkling looks for a new version each time it opens, and whenever you ask."
       onClose={onClose}
     >
       <PanelBody>
@@ -171,30 +182,14 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
             </div>
           )}
         </Card>
-        <div {...stylex.props(styles.channel)}>
+        <div {...stylex.props(styles.automatic)}>
           <Card>
-            <CardRow
-              title="Update channel"
-              description="Alpha gets releases we’ve tested. Nightly gets each day’s build, with newer features and rougher edges."
-              action={
-                <SegmentedControl
-                  name="update-channel"
-                  control="update-channel"
-                  label="Update channel"
-                  value={state?.channel ?? "latest"}
-                  options={channelOptions}
-                  disabled={disabled || isBusy}
-                  onChange={(channel) => void update.setChannel(channel)}
-                  style={[inset.capsule, inset.onCard, styles.segmented]}
-                />
-              }
-            />
             <CardRow
               title="Automatic updates"
               description={
                 platform === "linux"
-                  ? "When on, an update downloads after a check finds it and installs as inkling quits. Linux may ask for system authorization before installing."
-                  : "When on, an update downloads after a check finds it and installs as inkling quits. It never installs in the middle of a session."
+                  ? "Download new versions as they come and install them when inkling quits. Linux may ask for permission first."
+                  : "Download new versions as they come and install them when inkling quits, never while you work."
               }
               action={
                 <SegmentedControl
@@ -219,6 +214,24 @@ export function UpdatesPanel({ onClose }: { onClose: () => void }) {
             </p>
           )}
         </div>
+        <Advanced control="updates-advanced">
+          <CardRow
+            title="Update channel"
+            description="Alpha gets tested releases. Nightly gets each day’s build: new things sooner, with rougher edges."
+            action={
+              <SegmentedControl
+                name="update-channel"
+                control="update-channel"
+                label="Update channel"
+                value={state?.channel ?? "latest"}
+                options={channelOptions}
+                disabled={disabled || isBusy}
+                onChange={(channel) => void update.setChannel(channel)}
+                style={[inset.capsule, inset.onCard, styles.segmented]}
+              />
+            }
+          />
+        </Advanced>
       </PanelBody>
     </Panel>
   );
@@ -290,7 +303,7 @@ const styles = stylex.create({
     transformOrigin: "left",
     transform: `scaleX(${percent / 100})`,
   }),
-  channel: { display: "flex", flexDirection: "column", flexShrink: 0, marginTop: "26px" },
+  automatic: { display: "flex", flexDirection: "column", flexShrink: 0, marginTop: "26px" },
   segmented: { flexShrink: 0 },
   hint: { marginTop: space.s2, marginInline: "2px", color: color.faint },
 });

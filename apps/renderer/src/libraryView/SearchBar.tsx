@@ -125,8 +125,8 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           ref={input}
           type="search"
           value={query}
-          placeholder={captionPill ? "Search" : "Search your mind"}
-          aria-label="Search your mind"
+          placeholder={captionPill ? "Search" : "Search your library"}
+          aria-label="Search your library"
           spellCheck={false}
           autoComplete="off"
           onFocus={() => focusChanged(true)}

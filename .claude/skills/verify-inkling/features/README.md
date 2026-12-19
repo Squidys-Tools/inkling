@@ -36,7 +36,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Capture by the extension receiver](./capture-extension.md): POST to the loopback receiver, no GUI.
 - [Capture through the companion inbox](./capture-inbox.md): durable inbox files imported at startup or through the running app's second-instance handoff.
 - [Background capture companion](./capture-companion.md): Settings > Browser extension > While inkling is closed; packaged companion smoke.
-- [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
+- [Search](./search.md): `Search your library`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
 - [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
 - [Archive and restore](./archive-restore.md): item Archive, Archive view, Restore.
 - [Similar items](./item-similar.md): item view > Similar, empty state and populated tiles.
