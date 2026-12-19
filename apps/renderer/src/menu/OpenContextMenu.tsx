@@ -59,7 +59,9 @@ function Swatches({ items, menu }: { items: MenuAction[]; menu: Open }) {
   const current = items.find((item) => item.checked)?.id ?? null;
   return (
     <Menu.RadioGroup value={current} aria-label="Color" {...stylex.props(styles.swatches)}>
-      <Icon icon={PaletteIcon} size={15} />
+      <span {...stylex.props(styles.swatchesIcon)}>
+        <Icon icon={PaletteIcon} size={15} />
+      </span>
       {items.map((item) => {
         const hue = item.id.slice("color:".length);
         return (
@@ -73,15 +75,19 @@ function Swatches({ items, menu }: { items: MenuAction[]; menu: Open }) {
             disabled={item.enabled === false}
             onClick={() => close(menu, item.id)}
             className={(state) =>
-              stylex.props(
-                styles.swatch,
-                Object.hasOwn(swatchHues, hue) && swatchHues[hue as keyof typeof swatchHues],
-                state.checked && styles.swatchChecked,
-                state.highlighted && styles.swatchHighlighted,
-              ).className ?? ""
+              stylex.props(styles.swatch, state.highlighted && styles.swatchHighlighted)
+                .className ?? ""
             }
           >
-            {item.checked && <Icon icon={CheckIcon} size={11} strokeWidth={2.6} />}
+            <span
+              {...stylex.props(
+                styles.dot,
+                Object.hasOwn(swatchHues, hue) && swatchHues[hue as keyof typeof swatchHues],
+                item.checked && styles.dotChecked,
+              )}
+            >
+              {item.checked && <Icon icon={CheckIcon} size={12} strokeWidth={3} />}
+            </span>
           </Menu.RadioItem>
         );
       })}
@@ -302,31 +308,37 @@ const styles = stylex.create({
   swatches: {
     display: "flex",
     alignItems: "center",
-    gap: "8px",
-    height: "32px",
+    gap: "2px",
+    height: "36px",
     paddingInline: "8px",
     color: color.inkSoft,
   },
+  swatchesIcon: { display: "grid", marginRight: "10px" },
+  // A 24px target around a 16px dot.
   swatch: {
     display: "grid",
     placeItems: "center",
     flexShrink: 0,
-    width: "18px",
-    height: "18px",
+    width: "24px",
+    height: "24px",
     borderRadius: radius.round,
-    color: color.window,
     cursor: "pointer",
     outline: "none",
-    transform: { default: "none", ":hover": "scale(1.12)" },
-    transitionProperty: "transform, box-shadow",
+    backgroundColor: { default: "transparent", ":hover": color.overlayActive },
+    transitionProperty: "background-color",
     transitionDuration: motion.micro,
   },
-  // A ring in the popup's own fill, then one in ink, so the mark reads on every hue.
-  swatchChecked: { boxShadow: `0 0 0 2px ${color.glass}, 0 0 0 3.5px ${color.inkSoft}` },
-  swatchHighlighted: {
-    boxShadow: `0 0 0 2px ${color.glass}, 0 0 0 3.5px ${color.accent}`,
-    transform: "scale(1.12)",
+  swatchHighlighted: { backgroundColor: color.overlayActive },
+  dot: {
+    display: "grid",
+    placeItems: "center",
+    width: "16px",
+    height: "16px",
+    borderRadius: radius.round,
+    color: color.window,
   },
+  // A gap in the raised fill, then an ink ring, so the choice reads on every hue.
+  dotChecked: { boxShadow: `0 0 0 2px ${color.raised}, 0 0 0 3.5px ${color.inkStrong}` },
   destructive: { color: color.danger },
   disabled: { opacity: 0.35, cursor: "default" },
   separator: {
