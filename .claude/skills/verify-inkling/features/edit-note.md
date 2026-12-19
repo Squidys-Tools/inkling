@@ -17,7 +17,7 @@ Edit note reopens a saved note's body in the full-page editor and saves the chan
 
 Preconditions: a note with body `verify probe alpha` exists (run capture-note first). Read its id with `$I db "SELECT id FROM items WHERE body='verify probe alpha'"`.
 
-- **Open the note.** `$I command navigate to=/item/<id>` lands on the item view (`Edit note`, `Keep in a Space`, `Trash`; `Keep in a Space` renders only while a Regular Space exists); `$I snap 04-open`.
+- **Open the note.** `$I command navigate to=/item/<id>` lands on the item view (`Edit note`, `Keep in a Space`, `Move to Trash`; `Keep in a Space` renders only while a Regular Space exists); `$I snap 04-open`.
 - **Open the editor.** `$I command click control=edit-note`, or `$I command navigate to=/item/<id>/write` (what `Edit note` does), → focus `{textbox, Note}` holding `verify probe alpha`; `Back` and `Details` only — `Discard`/`Save` render only while dirty.
 - **Replace the body.** Once `state` shows that focus, `$I command press key=a mod=true` (select-all is proven on Linux only), then `$I command type 'text=verify probe edited'`; `Discard`/`Save` appear with the `Edited` status. `$I snap 05-typed`.
 - **Save.** `$I command press key=Enter mod=true`. Saving does not navigate: the route stays `/item/<id>/write` and `Discard`/`Save` disappear. `$I command back` returns to the item view.
