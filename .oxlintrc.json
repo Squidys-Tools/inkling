@@ -118,6 +118,9 @@
       "files": ["apps/renderer/**"],
       "rules": {
         "inkling/named-control": "error",
+        "inkling/type-scale": "error",
+        "inkling/motion-budget": "error",
+        "inkling/one-glass": "error",
         "eslint/no-restricted-imports": [
           "error",
           {
@@ -191,10 +194,27 @@
       }
     },
     {
+      "files": ["packages/ui/**"],
+      "rules": {
+        "inkling/type-scale": "error",
+        "inkling/motion-budget": "error",
+        "inkling/one-glass": "error"
+      }
+    },
+    {
+      "files": ["packages/ui/src/Glass.tsx", "apps/renderer/src/libraryView/GradualBlur.tsx"],
+      "rules": {
+        "inkling/one-glass": "off"
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": {
         "inkling/no-html-injection": "off",
-        "inkling/named-control": "off"
+        "inkling/named-control": "off",
+        "inkling/type-scale": "off",
+        "inkling/motion-budget": "off",
+        "inkling/one-glass": "off"
       }
     }
   ]
