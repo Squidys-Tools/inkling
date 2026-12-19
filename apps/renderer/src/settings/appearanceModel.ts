@@ -1,4 +1,16 @@
 export const appearanceOptions = {
+  // System follows the operating system's light or dark setting as it changes.
+  theme: [
+    { value: "system", label: "System" },
+    { value: "light", label: "Light" },
+    { value: "dark", label: "Dark" },
+  ],
+  // System follows the operating system's request for more contrast.
+  contrast: [
+    { value: "system", label: "System" },
+    { value: "standard", label: "Standard" },
+    { value: "high", label: "High" },
+  ],
   // The compact rail is the same in both: Cover and Strip are looks of the expanded sidebar.
   sidebar: [
     { value: "cover", label: "Cover" },
@@ -30,6 +42,11 @@ export function parseAppearance(raw: string | null): Appearance {
       stored = parsed as Record<string, unknown>;
   } catch {}
   return {
+    theme:
+      appearanceOptions.theme.find((option) => option.value === stored.theme)?.value ?? "system",
+    contrast:
+      appearanceOptions.contrast.find((option) => option.value === stored.contrast)?.value ??
+      "system",
     // Strip replaced Shelf, so a stored Shelf choice keeps the picture-led sidebar.
     sidebar: stored.sidebar === "strip" || stored.sidebar === "shelf" ? "strip" : "cover",
     gridColumns:
@@ -37,4 +54,15 @@ export function parseAppearance(raw: string | null): Appearance {
       "4",
     windowControlsAtRest: stored.windowControlsAtRest === "always" ? "always" : "hover",
   };
+}
+
+/** The palette the window paints: a choice wins over the system's, and System takes the system's. */
+export function resolveTheme(
+  { theme, contrast }: Pick<Appearance, "theme" | "contrast">,
+  system: { dark: boolean; moreContrast: boolean },
+) {
+  return {
+    scheme: theme === "system" ? (system.dark ? "dark" : "light") : theme,
+    highContrast: contrast === "system" ? system.moreContrast : contrast === "high",
+  } as const;
 }
