@@ -131,6 +131,7 @@ const families = [
   "delete",
   "retry",
   "retry-card",
+  "select",
   "retry-row",
   "toast",
   "dismiss",

@@ -19,6 +19,7 @@ import { color } from "@inkling/ui/tokens.stylex";
 import { bindingsFor, type Command } from "@inkling/contracts/shortcuts";
 import { GridCell, type Pick } from "../cards/Card.tsx";
 import { CardTabIndex } from "../cards/cardKeys.ts";
+import { DragGhost } from "../cards/DragGhost.tsx";
 import { GradualBlur } from "./GradualBlur.tsx";
 import { relayoutLanes } from "./masonryLanes.ts";
 import { warmCards } from "../library/cards.ts";
@@ -401,6 +402,7 @@ export function Grid({
       </div>
       <GradualBlur edge="top" />
       <GradualBlur edge="bottom" />
+      <DragGhost />
       {preview && (
         <QuickPreview
           id={preview.id}

@@ -1,8 +1,13 @@
-let carried: readonly string[] | null = null;
+import { createAtom, useSelector } from "@tanstack/react-store";
+
+const carried = createAtom<readonly string[] | null>(null);
 let listening: AbortController | null = null;
 
 /** The items a drag from the grid carries while it is in flight, or null. */
-export const carriedItems = () => carried;
+export const carriedItems = () => carried.get();
+
+/** Whether this item is in flight, so its card fades until the drag ends. */
+export const useCarried = (id: string) => useSelector(carried, (ids) => ids?.includes(id) ?? false);
 
 /**
  * On the desktop a card's drag is main's system file drag, which comes back as plain files:
@@ -11,7 +16,7 @@ export const carriedItems = () => carried;
  */
 export function carryItems(ids: readonly string[], target: Window = window) {
   endCarry();
-  carried = ids;
+  carried.set(ids);
   const controller = new AbortController();
   listening = controller;
   const options = { signal: controller.signal };
@@ -25,5 +30,5 @@ export function carryItems(ids: readonly string[], target: Window = window) {
 export function endCarry() {
   listening?.abort();
   listening = null;
-  carried = null;
+  if (carried.get() !== null) carried.set(null);
 }

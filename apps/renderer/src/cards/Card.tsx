@@ -11,8 +11,9 @@ import { menuPoint } from "../menu/contextMenu.tsx";
 import { ArchivedControls } from "./ArchivedControls.tsx";
 import { openCardMenu, openItem, openReader, retryProcessing } from "./cardActions.ts";
 import { CardFace } from "./CardFace.tsx";
-import { carryItems, endCarry } from "./itemDrag.ts";
-import { selection, useIsSelected } from "../libraryView/selection.ts";
+import { carryItems, endCarry, useCarried } from "./itemDrag.ts";
+import { showDragGhost } from "./DragGhost.tsx";
+import { selection, toggled, useIsSelected } from "../libraryView/selection.ts";
 
 /** A click with Ctrl, Cmd or Shift on a card; true when the grid took it as a pick. */
 export type Pick = (id: string, event: MouseEvent<HTMLElement>) => boolean;
@@ -56,6 +57,7 @@ function LibraryCard({
   const navigate = useNavigate();
   const processing = useProcessing(view.id);
   const selected = useIsSelected(view.id);
+  const inFlight = useCarried(view.id);
   return (
     <CardFace
       view={view}
@@ -71,12 +73,16 @@ function LibraryCard({
       }}
       onRetry={retryProcessing}
       onPick={(event) => onPick(view.id, event)}
+      onToggle={() => selection.set((state) => toggled(state, view.id))}
       selected={selected}
+      carried={inFlight}
       onDragStart={(event) => {
         // Spaces hold active items, so an archived card only leaves the window.
-        if (!view.archived) carryItems(carried(view.id));
+        const ids = view.archived ? [] : carried(view.id);
+        if (ids.length > 0) carryItems(ids);
         if (!desktop) {
           event.dataTransfer.effectAllowed = "copy";
+          showDragGhost(event, view, Math.max(ids.length, 1));
           return;
         }
         // Out of the window the drag is the item's file, which main starts; it carries the
