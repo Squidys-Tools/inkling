@@ -1,36 +1,24 @@
 import { expect, test } from "bun:test";
-import { accumulateWheel, nextColumns, zoomKey } from "./gridZoom.ts";
+import { accumulateWheel, columnsFor, nextCardSize } from "./gridZoom.ts";
 
-test("zoom steps through the Appearance column choices and stops at either end", () => {
-  expect(nextColumns("4", "fewer")).toBe("3");
-  expect(nextColumns("4", "more")).toBe("5");
-  expect(nextColumns("3", "fewer")).toBe("3");
-  expect(nextColumns("6", "more")).toBe("6");
-  expect(nextColumns("6", "reset")).toBe("4");
+test("zoom steps through the Appearance card sizes and stops at either end", () => {
+  expect(nextCardSize("medium", "larger")).toBe("large");
+  expect(nextCardSize("medium", "smaller")).toBe("small");
+  expect(nextCardSize("large", "larger")).toBe("large");
+  expect(nextCardSize("small", "smaller")).toBe("small");
+  expect(nextCardSize("small", "reset")).toBe("medium");
 });
 
-test("zoom keys take Cmd on macOS and Ctrl elsewhere", () => {
-  const key = (key: string, mods: { ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }) => ({
-    key,
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    ...mods,
-  });
-  for (const [event, platform, step] of [
-    [key("=", { ctrlKey: true }), "win32", "fewer"],
-    [key("+", { ctrlKey: true }), "linux", "fewer"],
-    [key("-", { ctrlKey: true }), "win32", "more"],
-    [key("0", { ctrlKey: true }), "win32", "reset"],
-    [key("=", { metaKey: true }), "darwin", "fewer"],
-    [key("-", { metaKey: true }), "darwin", "more"],
-    [key("=", { metaKey: true }), "win32", null],
-    [key("=", { ctrlKey: true }), "darwin", null],
-    [key("-", { ctrlKey: true, altKey: true }), "win32", null],
-    [key("-", {}), "win32", null],
-    [key("k", { ctrlKey: true }), "win32", null],
-  ] as const)
-    expect(zoomKey(event, platform)).toBe(step);
+test("the column count follows the width, and never drops below one", () => {
+  // The grid's width beside the open sidebar at 1024, 1440 and 1920 wide windows.
+  expect([724, 1140, 1620].map((width) => columnsFor(width, "medium"))).toEqual([3, 4, 6]);
+  expect([724, 1140, 1620].map((width) => columnsFor(width, "small"))).toEqual([4, 6, 8]);
+  expect([724, 1140, 1620].map((width) => columnsFor(width, "large"))).toEqual([2, 3, 5]);
+  // Each step up in size never adds a column.
+  for (let width = 0; width <= 4000; width += 10)
+    expect(columnsFor(width, "small")).toBeGreaterThanOrEqual(columnsFor(width, "medium"));
+  expect(columnsFor(0, "large")).toBe(1);
+  expect(columnsFor(180, "small")).toBe(1);
 });
 
 test("one mouse notch is one step, and small pinch deltas add up to one", () => {
@@ -44,12 +32,12 @@ test("one mouse notch is one step, and small pinch deltas add up to one", () => 
     }
     return steps;
   };
-  expect(roll([100])).toEqual(["more"]);
-  expect(roll([-100])).toEqual(["fewer"]);
-  expect(roll([125, 125, 125])).toEqual(["more", "more", "more"]);
-  expect(roll([3], 1)).toEqual(["more"]);
+  expect(roll([100])).toEqual(["smaller"]);
+  expect(roll([-100])).toEqual(["larger"]);
+  expect(roll([125, 125, 125])).toEqual(["smaller", "smaller", "smaller"]);
+  expect(roll([3], 1)).toEqual(["smaller"]);
   expect(roll(Array(10).fill(-4))).toEqual([]);
-  expect(roll(Array(15).fill(-4))).toEqual(["fewer"]);
+  expect(roll(Array(15).fill(-4))).toEqual(["larger"]);
   expect(roll([30, -30, 30])).toEqual([]);
   expect(roll([0, 0])).toEqual([]);
 });

@@ -79,7 +79,7 @@ export const namedControls = [
   "licenses-back",
   "clear-license-filter",
   "appearance-sidebar",
-  "appearance-grid-columns",
+  "appearance-card-size",
   "appearance-window-controls-at-rest",
   "show-library-folder",
   "export-copy",

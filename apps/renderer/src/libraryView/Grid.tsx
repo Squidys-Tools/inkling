@@ -17,14 +17,18 @@ import { GridCell } from "../cards/Card.tsx";
 import { GradualBlur } from "./GradualBlur.tsx";
 import { relayoutLanes } from "./masonryLanes.ts";
 import { warmCards } from "../library/cards.ts";
-import { platform } from "../desktop.ts";
 import { setAppearance, useAppearance } from "../settings/appearance.ts";
-import { modal } from "../shell/commands.ts";
+import { handleCommand } from "../shell/commands.ts";
 import { AddTile } from "./AddTile.tsx";
 import { animateArrival } from "./cardArrival.ts";
-import { accumulateWheel, nextColumns, type ZoomStep, zoomKey } from "./gridZoom.ts";
+import {
+  accumulateWheel,
+  columnsFor,
+  gridGap as gap,
+  nextCardSize,
+  type ZoomStep,
+} from "./gridZoom.ts";
 
-const gap = 12;
 const sidePadding = 14;
 // Below this width a card's contents no longer fit, so the whole card is drawn smaller instead.
 const designWidth = 220;
@@ -39,19 +43,19 @@ const loadAhead = 1600;
 const warmAhead = 12;
 // No item id has this shape, so the add tile's cell never takes a card's cached size or lane.
 const addTileKey = "add-tile:";
-const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
 // Each card's last measured height, kept across grids: a view opened again places its cards
 // where they land, so it lays out once instead of once by estimate and again once measured.
 // Only an estimate; a card that changed size since is measured again as usual.
 const rememberedSizes = new Map<string, number>();
 let rememberedColumns = 0;
-// The last card zoom, so a new grid starts at it instead of restyling every card once observed.
+// The last grid's width and card zoom, so a new grid starts at them instead of laying out twice.
+let rememberedWidth = 0;
 let rememberedZoom = "1";
 
-/** Virtualized masonry fills the moving frame. The column count is the user's Appearance
- * choice and never follows the width: CSS scales the cells as the frame resizes. Ctrl or
- * Cmd with +, - or the wheel steps through that choice, as zoom would.
+/** Virtualized masonry fills the moving frame. The user's Appearance card size and the frame's
+ * width set the column count, and CSS scales the cells between the steps. The card size
+ * commands (Ctrl or Cmd with +, - and 0) or Ctrl with the wheel step the size, as zoom would.
  */
 export function Grid({
   ids: cardIds,
@@ -73,8 +77,8 @@ export function Grid({
   const cells = useRef<HTMLDivElement>(null);
   // Only the first render sets it; the observer below keeps it current without a render.
   const [startZoom] = useState(() => ({ "--card-zoom": rememberedZoom }) as CSSProperties);
-  const { gridColumns } = useAppearance();
-  const columns = Number(gridColumns);
+  const { cardSize } = useAppearance();
+  const [columns, setColumns] = useState(() => columnsFor(rememberedWidth, cardSize));
   const [, render] = useReducer((count: number) => count + 1, 0);
   const itemKey = useCallback((index: number) => ids[index], [ids]);
   if (rememberedColumns !== columns) {
@@ -132,28 +136,36 @@ export function Grid({
     [virtualizer],
   );
 
-  // Written straight to the element: the width changes on every frame of the sidebar's
-  // journey, and React must not render once per pixel.
+  // The zoom is written straight to the element: the width changes on every frame of the
+  // sidebar's journey, and React must not render once per pixel. Only a new column count renders.
+  // Read once before paint, so a grid never shows a frame at the last grid's count.
   useLayoutEffect(() => {
     const element = cells.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => {
-      const width = (entry.contentRect.width + gap) / columns - gap;
-      const zoom = Math.min(1, width / designWidth);
-      rememberedZoom = String(zoom > 0 ? zoom : 1);
+    const fit = (width: number) => {
+      // A covered library is not laid out and reads 0 wide; it keeps its columns.
+      if (width <= 0) return;
+      rememberedWidth = width;
+      const count = columnsFor(width, cardSize);
+      setColumns(count);
+      rememberedZoom = String(Math.min(1, ((width + gap) / count - gap) / designWidth));
       if (element.style.getPropertyValue("--card-zoom") !== rememberedZoom)
         element.style.setProperty("--card-zoom", rememberedZoom);
-    });
+    };
+    fit(element.clientWidth);
+    const observer = new ResizeObserver(([entry]) => fit(entry.contentRect.width));
     observer.observe(element);
     return () => observer.disconnect();
-  }, [columns]);
+  }, [cardSize]);
 
   useEffect(() => {
     const element = scroller.current;
     if (!element) return;
+    // A page over the library makes it inert, and its grid keeps its size.
     const zoom = (step: ZoomStep) => {
-      const next = nextColumns(gridColumns, step);
-      if (next !== gridColumns) setAppearance("gridColumns", next);
+      if (element.closest("[inert]")) return;
+      const next = nextCardSize(cardSize, step);
+      if (next !== cardSize) setAppearance("cardSize", next);
     };
     let travel = 0;
     // Ctrl is also what a trackpad pinch sends. Non-passive, or the browser zooms the page too.
@@ -164,21 +176,17 @@ export function Grid({
       travel = result.travel;
       if (result.step) zoom(result.step);
     };
-    // A page over the library makes it inert; a field keeps its own keys.
-    const onKeyDown = (event: KeyboardEvent) => {
-      const step = zoomKey(event, platform);
-      if (!step || event.defaultPrevented || element.closest("[inert]")) return;
-      if (document.activeElement?.closest(editable) || document.querySelector(modal)) return;
-      event.preventDefault();
-      zoom(step);
-    };
     element.addEventListener("wheel", onWheel, { passive: false });
-    window.addEventListener("keydown", onKeyDown);
+    const stops = [
+      handleCommand("largerCards", () => zoom("larger")),
+      handleCommand("smallerCards", () => zoom("smaller")),
+      handleCommand("resetCardSize", () => zoom("reset")),
+    ];
     return () => {
       element.removeEventListener("wheel", onWheel);
-      window.removeEventListener("keydown", onKeyDown);
+      for (const stop of stops) stop();
     };
-  }, [gridColumns]);
+  }, [cardSize]);
 
   useEffect(() => {
     warmCards(
