@@ -3,7 +3,12 @@ import { EventEmitter } from "node:events";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LibraryError, LibraryRpcs, UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
+import {
+  instantSearchLimit,
+  LibraryError,
+  LibraryRpcs,
+  UNSUPPORTED_IMAGE_ERROR,
+} from "@inkling/contracts";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { layerProtocol, queuedPorts, type Port } from "@inkling/rpc-electron/server";
@@ -311,5 +316,19 @@ test("an unsupported image save failure keeps its machine-readable code across R
 
     expect(error).toBeInstanceOf(LibraryError);
     expect(error).toMatchObject({ code: UNSUPPORTED_IMAGE_ERROR });
+  });
+});
+
+// Typing sends one of these per keystroke, so its page stays a screenful however much matches.
+test("a keystroke search answers at most a screenful of text matches and skips color", async () => {
+  await withHarness(async ({ client }) => {
+    for (let index = 0; index <= instantSearchLimit; index += 1)
+      await client.createNote({ title: `Red mountain ${index}`, body: `Ridge ${index}` });
+    const search = (query: string, instant: boolean) =>
+      client.search({ query, limit: 200, semantic: false, instant });
+    expect(await search("moun", false)).toHaveLength(instantSearchLimit + 1);
+    expect(await search("moun", true)).toHaveLength(instantSearchLimit);
+    // Only the full search knows a color query's order.
+    expect(await search("red", true)).toEqual([]);
   });
 });

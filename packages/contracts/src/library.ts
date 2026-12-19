@@ -20,6 +20,9 @@ import {
 
 export const UNSUPPORTED_IMAGE_ERROR = "unsupported-image";
 
+/** The most cards one keystroke's text search answers: a screenful, never the whole page. */
+export const instantSearchLimit = 48;
+
 // The renderer shows `message` verbatim, so its wording is part of the contract.
 export class LibraryError extends Schema.TaggedError<LibraryError>()("LibraryError", {
   message: Schema.String,
@@ -145,11 +148,17 @@ export const LibraryRpcs = RpcGroup.make(
   // The reader's sanitizer is the trust boundary for this HTML; null when the item has none.
   call("articleHtml", ById, Schema.NullOr(Text)),
   // `query` is plain text with no operators; a Smart Space's `kind` is the structured filter.
-  // `semantic: false` answers from text alone at once and starts the query's embedding
-  // for the semantic pass that follows.
+  // `semantic: false` answers from text alone and starts the query's embedding for the
+  // semantic pass. `instant: true`, sent per keystroke, answers from text alone, at most
+  // `instantSearchLimit` cards, starts nothing, and answers no color query.
   call(
     "search",
-    { query: Text, limit: Schema.Number, semantic: Schema.optional(Schema.Boolean) },
+    {
+      query: Text,
+      limit: Schema.Number,
+      semantic: Schema.optional(Schema.Boolean),
+      instant: Schema.optional(Schema.Boolean),
+    },
     Schema.Array(LibraryCard),
   ),
   call(
