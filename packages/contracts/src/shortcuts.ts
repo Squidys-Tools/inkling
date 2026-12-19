@@ -67,6 +67,37 @@ export const shortcuts: Record<Command, Shortcut> = {
 export const isCommand = (value: unknown): value is Command =>
   typeof value === "string" && Object.hasOwn(shortcuts, value);
 
+/** Commands main registers with the system, so they run while another app is in front. */
+export type GlobalCommand = "quickCapture";
+
+/** `ctrl` is the Control key on every platform, also on macOS, where `mod` is Cmd. */
+export type GlobalBinding = Binding & { key: " "; ctrl?: boolean };
+
+type GlobalShortcut = {
+  label: string;
+  mac: readonly GlobalBinding[];
+  other: readonly GlobalBinding[];
+};
+
+// A system-wide shortcut takes its keys from every other app, so it avoids the ones in use.
+// On macOS ⌘Space is Spotlight, ⌥⌘Space the Finder search window, ⌃⌘Space the Character
+// Viewer, and ⌃Space and ⌃⌥Space switch input sources; ⌃⇧Space is free there, and it is
+// the same keys as Ctrl+Shift+Space on Windows and Linux.
+const controlShiftSpace: GlobalBinding = { key: " ", ctrl: true, shift: true };
+export const globalShortcuts: Record<GlobalCommand, GlobalShortcut> = {
+  quickCapture: {
+    label: "Quick capture, from any app",
+    mac: [controlShiftSpace],
+    other: [controlShiftSpace],
+  },
+};
+
+export const isGlobalCommand = (value: unknown): value is GlobalCommand =>
+  typeof value === "string" && Object.hasOwn(globalShortcuts, value);
+
+export const globalBindingsFor = (command: GlobalCommand, platform: Platform) =>
+  platform === "darwin" ? globalShortcuts[command].mac : globalShortcuts[command].other;
+
 /** What a program can do in the window beyond the shortcut commands, through `POST /v1/commands`. */
 export type PageAction =
   /** Any route the app has, such as `/item/12/write` or `/?settings=library`. */
@@ -87,10 +118,13 @@ export type PageAction =
 /** Keyboard input, delivered as real key events to whatever has focus. */
 export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
 
-export type Action = { command: Command } | PageAction | InputAction;
+export type Action = { command: Command } | { command: GlobalCommand } | PageAction | InputAction;
 
 export const isShortcutAction = (action: Action): action is { command: Command } =>
   isCommand(action.command);
+
+export const isGlobalAction = (action: Action): action is { command: GlobalCommand } =>
+  isGlobalCommand(action.command);
 
 const MAX_TYPED = 10_000;
 
@@ -173,7 +207,7 @@ export function parseAction(value: unknown): Action | null {
       return { command, key, mod, shift, alt };
     }
     default:
-      return isCommand(command) ? { command } : null;
+      return isCommand(command) || isGlobalCommand(command) ? { command } : null;
   }
 }
 
@@ -181,26 +215,33 @@ export const bindingsFor = (command: Command, platform: Platform) =>
   platform === "darwin" ? shortcuts[command].mac : shortcuts[command].other;
 
 const acceleratorKeys: Record<string, string> = {
+  " ": "Space",
   ArrowLeft: "Left",
   ArrowRight: "Right",
   "\\": "Backslash",
   "/": "/",
 };
 
-/** Electron accelerator for a menu item, such as `CmdOrCtrl+Shift+N`. */
-export function accelerator({ key, mod, shift, alt }: Binding) {
-  const parts = [mod && "CmdOrCtrl", alt && "Alt", shift && "Shift"].filter(Boolean);
+/** Electron accelerator for a menu item or a global shortcut, such as `CmdOrCtrl+Shift+N`. */
+export function accelerator({ key, mod, ctrl, shift, alt }: Binding & { ctrl?: boolean }) {
+  const parts = [mod && "CmdOrCtrl", ctrl && "Control", alt && "Alt", shift && "Shift"].filter(
+    Boolean,
+  );
   return [...parts, acceleratorKeys[key] ?? key.toUpperCase()].join("+");
 }
 
-const macSymbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+const macSymbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→", " ": "Space" };
 
 /** How a binding reads in a hint: ⌘⇧N on macOS, Ctrl+Shift+N elsewhere. */
-export function bindingLabel({ key, mod, shift, alt }: Binding, platform: Platform) {
-  const name = key.length === 1 ? key.toUpperCase() : (macSymbols[key] ?? key);
-  if (platform === "darwin") return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${name}`;
+export function bindingLabel(
+  { key, mod, ctrl, shift, alt }: Binding & { ctrl?: boolean },
+  platform: Platform,
+) {
+  const name = macSymbols[key] ?? (key.length === 1 ? key.toUpperCase() : key);
+  if (platform === "darwin")
+    return `${ctrl ? "⌃" : ""}${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${name}`;
   const words = { ArrowLeft: "Left", ArrowRight: "Right" } as Record<string, string>;
-  return [mod && "Ctrl", alt && "Alt", shift && "Shift", words[key] ?? name]
+  return [(mod || ctrl) && "Ctrl", alt && "Alt", shift && "Shift", words[key] ?? name]
     .filter(Boolean)
     .join("+");
 }

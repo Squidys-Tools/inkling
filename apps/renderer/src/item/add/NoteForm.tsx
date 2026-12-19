@@ -1,4 +1,4 @@
-import { looksLikeUrl, withScheme } from "../../capture/capture.ts";
+import { looksLikeUrl, withScheme } from "@inkling/contracts/capture";
 import { NoteEditor } from "../../editor/NoteEditor.tsx";
 import { drafts } from "./drafts.ts";
 import { useAddPage } from "./useAddPage.ts";

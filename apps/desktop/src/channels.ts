@@ -44,4 +44,10 @@ export const channels = {
   companionState: "inkling:companion:state",
   companionSet: "inkling:companion:set",
   companionChanged: "inkling:companion:changed",
+  quickCaptureState: "inkling:quick-capture:state",
+  quickCaptureSetEnabled: "inkling:quick-capture:set-enabled",
+  quickCaptureOpen: "inkling:quick-capture:open",
+  quickCaptureShown: "inkling:quick-capture:shown",
+  quickCaptureSave: "inkling:quick-capture:save",
+  quickCaptureDismiss: "inkling:quick-capture:dismiss",
 } as const;
