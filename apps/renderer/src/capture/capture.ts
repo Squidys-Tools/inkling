@@ -1,6 +1,7 @@
 import type { CapturedItem, ItemDetail } from "@inkling/contracts";
 import { loadScope, reevaluateShownSpace, shownScope, showNewCards } from "../library/cards.ts";
 import { cardFromDetail, toCardView } from "../library/cardModel.ts";
+import { desktop } from "../desktop.ts";
 import { type LibraryClient, libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { refreshJobs } from "../library/jobs.ts";
@@ -150,12 +151,29 @@ async function grabScreenshot() {
     for (const track of stream.getTracks()) track.stop();
   }
 }
+const noScreenCapture =
+  "Screen capture is unavailable. Take a screenshot with your system tool, then paste it here or add it with File.";
+const screenshotFile = (png: Uint8Array) =>
+  new File([new Uint8Array(png)], `screenshot-${Date.now()}.png`, { type: "image/png" });
 export async function captureScreenshot() {
   const destination = captureDestination();
+  // The desktop app hides itself and lets the person drag a region over a frozen screen.
+  if (desktop) {
+    try {
+      const result = await desktop.captureScreen();
+      if (result.status === "captured") captureFiles([screenshotFile(result.png)], destination);
+      else if (result.status === "needs-permission")
+        reportCaptureError(
+          "Allow inkling to record the screen in System Settings › Privacy & Security › Screen & System Audio Recording, then try again.",
+        );
+      else if (result.status === "unavailable") reportCaptureError(noScreenCapture);
+    } catch (error) {
+      reportCaptureError(errorMessage(error));
+    }
+    return;
+  }
   if (!navigator.mediaDevices?.getDisplayMedia) {
-    reportCaptureError(
-      "Screen capture is unavailable. Take a screenshot with your system tool, then paste it here or add it with File.",
-    );
+    reportCaptureError(noScreenCapture);
     return;
   }
   try {
