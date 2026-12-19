@@ -32,6 +32,7 @@ const SETTLE = 1;
 export class MascotPlayer {
   private readonly engine: FigureEngine;
   private readonly env: MotionEnvironment;
+  private readonly alive: boolean;
   private readonly painters = new Set<Painter>();
   private pose: MascotPose;
   private speed: number;
@@ -46,11 +47,21 @@ export class MascotPlayer {
   constructor(
     env: MotionEnvironment,
     pose: MascotPose,
-    { speed = 1, look }: { speed?: number; look?: Look } = {},
+    {
+      speed = 1,
+      look,
+      alive = false,
+    }: {
+      speed?: number;
+      look?: Look;
+      /** An experiment: keep moving while on screen, past the wake window. */
+      alive?: boolean;
+    } = {},
   ) {
     this.env = env;
     this.pose = pose;
     this.speed = speed;
+    this.alive = alive;
     this.engine = new FigureEngine(pose.state, EXPRESSION_BY_ID.get(pose.expression) ?? null);
     // Dated before the clock starts, so the first frame already looks there.
     if (look) this.engine.setLook(look, -10);
@@ -139,7 +150,10 @@ export class MascotPlayer {
       !this.env.hidden() &&
       shown.length > 0 &&
       // Finish a blink before resting, rather than freezing half-closed eyes.
-      (this.awakeMs > 0 || shown.some((painter) => painter.live) || lidAt(this.clock) < 1);
+      (this.awakeMs > 0 ||
+        this.alive ||
+        shown.some((painter) => painter.live) ||
+        lidAt(this.clock) < 1);
     if (wanted === this.running) return;
     this.running = wanted;
     if (wanted) {
