@@ -145,7 +145,7 @@ const snapshotText = (run: RunState, windowId: string) => {
   return "";
 };
 
-const readyMarker = (run: RunState) => (run.seeded ? "Everything" : "Skip");
+const readyMarker = (run: RunState) => (run.seeded ? "Everything" : "Start empty");
 
 // A launch argument reaches Windows through cmd.exe, so only plain link characters pass.
 const SAFE_LINK = /^inkling:\/\/capture\?url=[\w.~:/=+-]*$/u;

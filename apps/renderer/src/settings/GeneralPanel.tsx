@@ -22,8 +22,8 @@ export function GeneralPanel({
       <PanelBody>
         <Section label="Getting started">
           <CardRow
-            title="Welcome tour"
-            description="Replay the screens from your first launch: saving things, finding them again, and keeping your library on this computer."
+            title="Welcome"
+            description="The first-launch screen again: the ways to save, where your library lives, and a few samples to try search on."
             action={
               <ActionButton icon={PlayIcon} data-control="show-welcome" onClick={onShowWelcome}>
                 Show again

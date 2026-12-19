@@ -1,24 +1,30 @@
 import { Button } from "@inkling/ui";
 import { Icon, SearchIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
+import type { ComponentProps, ReactNode } from "react";
+import { color, font, radius, space } from "@inkling/ui/tokens.stylex";
 
 export function EmptyState({
   title,
   detail,
+  icon = SearchIcon,
+  children,
   action,
 }: {
   title: string;
   detail: string;
+  icon?: ComponentProps<typeof Icon>["icon"];
+  children?: ReactNode;
   action?: { label: string; run: () => void };
 }) {
   return (
     <div {...stylex.props(styles.box)}>
       <div {...stylex.props(styles.icon)}>
-        <Icon icon={SearchIcon} size={20} />
+        <Icon icon={icon} size={20} />
       </div>
       <h2 {...stylex.props(styles.title)}>{title}</h2>
       <p {...stylex.props(styles.detail)}>{detail}</p>
+      {children && <div {...stylex.props(styles.extra)}>{children}</div>}
       {action && (
         <Button data-control="empty-state-action" variant="outline" onClick={action.run}>
           {action.label}
@@ -68,6 +74,13 @@ const styles = stylex.create({
     marginBottom: "17px",
     marginInline: 0,
     fontSize: "13px",
-    color: color.muted,
+    color: color.inkSoft,
+  },
+  extra: {
+    display: "flex",
+    justifyContent: "center",
+    marginTop: space.s2,
+    marginBottom: space.s6,
+    textAlign: "start",
   },
 });

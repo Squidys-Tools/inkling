@@ -99,12 +99,11 @@ A note's page is a sparse writing view with headings, bold text, links and inter
 
 ## Onboarding
 
-The first-run welcome, which Settings → General can show again, explains that:
+The desktop app's first launch opens one welcome screen inside the app frame, and Settings → General can show it again. It names the three ways to save (paste, drop, and Add), says that the library is a folder on this computer, giving its path, with no account and nothing uploaded, and offers two ways on: Start empty, or Add a few samples. Paste and drop work on the welcome itself and lead into the library. Once the welcome has shown, later launches open on the library however the user left it.
 
-- The library is local-first.
-- Search, including reading text in images, runs on the device.
-- inkling goes online to fetch the links the user saves.
-- The user can export a full copy of the library.
+The samples are eight items that ship with the app: four public-domain pictures, a screenshot, a short PDF essay, a note and a quote. They are saved through the same capture calls as anything else, so their cards appear at once and they are read and indexed in the background, with no network. Each is marked as a sample when it is created, and a capture that answers an item the user already has never marks it. While any sample is left, a quiet banner above Everything gives the search shortcut and a search that finds one, and offers Remove samples, which deletes every item still marked, archived ones too. A sample the user saves again or writes in (a new title, description or note) is theirs from then on, so Remove samples keeps it.
+
+An empty Everything has its own empty state, distinct from a search with no results: it repeats the three ways to save and offers the samples again. Until the user's first search, one line under the search pill shows the search shortcut and "Describe something to find it", unless the samples banner is already giving it; the first search retires it for good.
 
 ## Explicit non-goals
 

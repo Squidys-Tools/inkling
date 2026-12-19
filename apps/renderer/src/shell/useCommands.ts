@@ -20,9 +20,7 @@ const hotkeyPlatform = { darwin: "mac", win32: "windows", linux: "linux" } as co
 
 type Router = ReturnType<typeof useRouter>;
 
-function declined(router: Router, navigation: boolean) {
-  // The welcome shows these shortcuts as demos; running one would leave it with onboarding unfinished.
-  if (router.state.location.pathname === "/welcome") return true;
+function declined(navigation: boolean) {
   // An open dialog owns the keyboard: it keeps Escape and the shortcuts
   // until it closes. The settings sheet lives in the URL, so back and
   // forward from the mouse or the menu still close and reopen it (Base UI
@@ -41,10 +39,10 @@ function act(router: Router, action: PageAction) {
   // The open menu or confirm is what these answer, so a dialog does not decline them.
   if (action.command === "choose") return chooseMenuItem(action.id);
   if (action.command === "answer") return answerConfirm(action.confirm);
-  // Only controls a person can reach are listed, so a dialog or the welcome already scopes these.
+  // Only controls a person can reach are listed, so a dialog already scopes these.
   if (action.command === "click") return clickControl(action.control);
   if (action.command === "select") return selectControl(action.control, action.value);
-  if (declined(router, false)) return;
+  if (declined(false)) return;
   if (action.command === "navigate") return router.history.push(action.to);
   if (action.command === "newSpace") return openSpaceDraft();
   const target =
@@ -58,7 +56,7 @@ function act(router: Router, action: PageAction) {
 }
 
 function run(router: Router, command: Command) {
-  if (declined(router, command === "back" || command === "forward")) return;
+  if (declined(command === "back" || command === "forward")) return;
   switch (command) {
     case "addNote":
       return router.navigate({ to: "/add/note" });

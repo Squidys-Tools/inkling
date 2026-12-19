@@ -1,7 +1,13 @@
 import { DatabaseSync } from "node:sqlite";
 import { storageFailure } from "./errors.ts";
 import { tidyImportedScreenshots } from "./screenshot-title.ts";
-import { type Metadata, pageUrlKey, parseJson, textCaptureFingerprint } from "./shared.ts";
+import {
+  isSampleSql,
+  type Metadata,
+  pageUrlKey,
+  parseJson,
+  textCaptureFingerprint,
+} from "./shared.ts";
 
 export const SCHEMA_VERSION = 14;
 
@@ -401,6 +407,7 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   // metadata is ignored here rather than preventing the library from opening.
   db.exec(`CREATE INDEX IF NOT EXISTS idx_items_screenshot_hash ON items
     (CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END)`);
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_items_sample ON items (id) WHERE ${isSampleSql}`);
   db.exec(embeddingsSchema);
   db.exec(colorsSchema);
   db.exec(imageFingerprintsSchema);
