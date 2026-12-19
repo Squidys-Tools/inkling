@@ -1,17 +1,29 @@
-import { Button } from "@inkling/ui";
+import { bindingLabel, bindingsFor } from "@inkling/contracts/shortcuts";
+import { Button, Kbd } from "@inkling/ui";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
+import { platform } from "../desktop.ts";
 import { removeSamples, sampleSearches } from "../onboarding/samples.ts";
 
 const quoted = sampleSearches.map((query) => `“${query}”`).join(" or ");
+const searchKey = bindingsFor("search", platform)[0];
 
-/** Sits above Everything while any sample is left, with the one way to take them all out. */
+/**
+ * Sits above Everything while any sample is left, with the one way to take them all out.
+ * It carries the search hint too, so the library shows one instruction at a time.
+ */
 export function SamplesBanner() {
   return (
     <header {...stylex.props(styles.header)}>
       <div {...stylex.props(styles.strip)}>
         <p {...stylex.props(styles.note)}>
-          A few samples to try search on. Describe one, like {quoted}.
+          These are samples.{" "}
+          {searchKey && (
+            <>
+              Press <Kbd>{bindingLabel(searchKey, platform)}</Kbd> and try{" "}
+            </>
+          )}
+          {searchKey ? quoted : `Search for ${quoted}`}.
         </p>
         <Button data-control="remove-samples" onClick={() => void removeSamples()}>
           Remove samples
@@ -52,6 +64,6 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
     fontFamily: font.body,
     fontSize: text.md,
-    color: color.muted,
+    color: color.inkSoft,
   },
 });

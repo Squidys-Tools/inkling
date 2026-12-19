@@ -52,10 +52,20 @@ export function Welcome({
           . There is no account, and nothing you save is uploaded.
         </p>
         <div {...stylex.props(styles.actions)}>
-          <Button variant="primary" data-control="welcome-add-samples" onClick={onAddSamples}>
+          <Button
+            variant="primary"
+            data-control="welcome-add-samples"
+            onClick={onAddSamples}
+            style={styles.choice}
+          >
             Add a few samples
           </Button>
-          <Button variant="outline" data-control="welcome-start-empty" onClick={onStartEmpty}>
+          <Button
+            variant="outline"
+            data-control="welcome-start-empty"
+            onClick={onStartEmpty}
+            style={[styles.choice, styles.secondary]}
+          >
             Start empty
           </Button>
         </div>
@@ -80,46 +90,52 @@ const styles = stylex.create({
     boxSizing: "border-box",
     backgroundColor: color.surface,
   },
-  column: { width: "100%", maxWidth: "480px" },
+  column: { width: "100%", maxWidth: "440px" },
   title: {
     margin: 0,
     fontFamily: font.display,
-    fontSize: "28px",
-    lineHeight: "34px",
+    fontSize: "32px",
+    lineHeight: "38px",
     fontWeight: 600,
     letterSpacing: "-0.02em",
     color: color.ink,
   },
   lead: {
-    marginTop: space.s2,
+    marginTop: space.s3,
     marginBottom: 0,
     fontFamily: font.body,
     fontSize: text.lg,
     lineHeight: "22px",
-    color: color.muted,
-  },
-  ways: { marginTop: space.s8 },
-  local: {
-    marginTop: space.s8,
-    marginBottom: 0,
-    fontFamily: font.body,
-    fontSize: text.md,
-    lineHeight: "20px",
-    color: color.muted,
-  },
-  path: {
-    fontFamily: font.mono,
-    fontSize: text.sm,
     color: color.inkSoft,
-    overflowWrap: "anywhere",
   },
-  actions: { display: "flex", flexWrap: "wrap", gap: space.s3, marginTop: space.s8 },
+  ways: { marginTop: space.s10 },
+  local: {
+    marginTop: space.s10,
+    marginBottom: 0,
+    paddingTop: space.s6,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: color.border,
+    fontFamily: font.body,
+    fontSize: "14px",
+    lineHeight: "21px",
+    color: color.inkSoft,
+  },
+  path: { fontFamily: font.mono, fontSize: text.sm, color: color.ink, overflowWrap: "anywhere" },
+  actions: { display: "flex", flexWrap: "wrap", gap: space.s3, marginTop: space.s10 },
+  // Two equal choices: same size, one filled and one outlined.
+  choice: { height: "40px", paddingInline: space.s5, fontSize: "14px" },
+  secondary: {
+    borderColor: color.borderStrong,
+    backgroundColor: { default: color.raised, ":hover": color.hover },
+    color: color.ink,
+  },
   note: {
-    marginTop: space.s3,
+    marginTop: space.s4,
     marginBottom: 0,
     fontFamily: font.body,
     fontSize: text.sm,
     lineHeight: "18px",
-    color: color.faint,
+    color: color.muted,
   },
 });

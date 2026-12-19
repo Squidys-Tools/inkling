@@ -160,7 +160,10 @@ export function LibraryHost({
           </button>
         )}
         <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />
-        {scope._tag === "Active" && !searching && !focused && ids.length > 0 && <SearchHint />}
+        {/* With samples left, their banner carries the hint. */}
+        {scope._tag === "Active" && !searching && !focused && ids.length > 0 && samples === 0 && (
+          <SearchHint />
+        )}
       </div>
 
       {pinned && <FilterRow query={query} count={results?.length ?? null} />}

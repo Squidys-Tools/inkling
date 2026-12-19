@@ -76,9 +76,15 @@ const styles = stylex.create({
     marginBottom: "17px",
     marginInline: 0,
     fontSize: "13px",
-    color: color.muted,
+    color: color.inkSoft,
   },
-  extra: { display: "flex", justifyContent: "center", marginBottom: space.s6, textAlign: "start" },
+  extra: {
+    display: "flex",
+    justifyContent: "center",
+    marginTop: space.s2,
+    marginBottom: space.s6,
+    textAlign: "start",
+  },
   action: {
     padding: 0,
     borderWidth: 0,

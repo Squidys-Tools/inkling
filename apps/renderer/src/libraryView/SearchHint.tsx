@@ -60,7 +60,7 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
     fontFamily: font.body,
     fontSize: text.sm,
-    color: color.muted,
+    color: color.inkSoft,
     pointerEvents: "none",
   },
 });

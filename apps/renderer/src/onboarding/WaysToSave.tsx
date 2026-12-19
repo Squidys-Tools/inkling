@@ -1,37 +1,33 @@
 import { bindingLabel } from "@inkling/contracts/shortcuts";
 import { Kbd } from "@inkling/ui";
 import { DownloadIcon, Icon, PlusIcon } from "@inkling/ui/icons";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, space, text } from "@inkling/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { platform } from "../desktop.ts";
 
 const paste = bindingLabel({ key: "V", mod: true }, platform);
 
-/** The three ways in, as the welcome and an empty library both say them. */
+/** The three ways in, as the welcome and an empty library both say them. Only a real key is a keycap. */
 export function WaysToSave({ style }: { style?: stylex.StyleXStyles }) {
   return (
     <ul {...stylex.props(styles.list, style)}>
       <li {...stylex.props(styles.row)}>
-        <span {...stylex.props(styles.key)}>
+        <span {...stylex.props(styles.how)}>
           <Kbd>{paste}</Kbd>
         </span>
         Paste a link, some text or a picture
       </li>
       <li {...stylex.props(styles.row)}>
-        <span {...stylex.props(styles.key)}>
-          <span {...stylex.props(styles.token)}>
-            <Icon icon={DownloadIcon} size={12} />
-            Drop
-          </span>
+        <span {...stylex.props(styles.how)}>
+          <Icon icon={DownloadIcon} size={14} />
+          Drop
         </span>
         Drag files or pictures onto the window
       </li>
       <li {...stylex.props(styles.row)}>
-        <span {...stylex.props(styles.key)}>
-          <span {...stylex.props(styles.token)}>
-            <Icon icon={PlusIcon} size={12} />
-            Add
-          </span>
+        <span {...stylex.props(styles.how)}>
+          <Icon icon={PlusIcon} size={14} />
+          Add
         </span>
         Write a note or a quote, or pick a file
       </li>
@@ -47,26 +43,20 @@ const styles = stylex.create({
     padding: 0,
     listStyle: "none",
     fontFamily: font.body,
-    fontSize: text.md,
+    fontSize: "14px",
     lineHeight: "20px",
     color: color.inkSoft,
   },
   row: { display: "flex", alignItems: "center", gap: space.s3 },
-  // One column wide enough for the widest key, so the three sentences line up.
-  key: { display: "inline-flex", flex: "none", width: "64px" },
-  token: {
+  // One column wide enough for the widest way, so the three sentences line up.
+  how: {
     display: "inline-flex",
     alignItems: "center",
-    gap: space.s1,
-    height: "20px",
-    paddingInline: "6px",
-    borderRadius: radius.control,
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    backgroundColor: color.raised,
-    color: color.muted,
-    fontFamily: font.mono,
-    fontSize: text.xs,
+    gap: "6px",
+    flex: "none",
+    width: "64px",
+    fontSize: text.md,
+    fontWeight: 600,
+    color: color.ink,
   },
 });
