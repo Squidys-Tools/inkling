@@ -12,7 +12,7 @@ The library grid zooms between the `Grid columns` choices in Settings > Appearan
 
 ## How to get to it (user POV)
 
-- On a grid view (Everything, search results, a Space or Archive), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The columns step between `3` and `6`; the same value shows under Settings > Appearance > **Grid columns**.
+- On a grid view (Everything, search results, a Space or the Trash), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The columns step between `3` and `6`; the same value shows under Settings > Appearance > **Grid columns**.
 
 ## Driving it through the app
 
