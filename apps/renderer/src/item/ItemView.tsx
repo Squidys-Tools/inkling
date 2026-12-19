@@ -177,7 +177,20 @@ function ItemBody({
       <div data-flight="cell" {...stylex.props(styles.cell)}>
         <div data-flight="ground" {...stylex.props(styles.ground)} />
         <div data-flight="content" {...stylex.props(styles.stage, pdfOpen && styles.stageDocument)}>
-          {item && <Stage item={item} pdfOpen={pdfOpen} onClosePdf={() => setPdfOpen(false)} />}
+          {item && (
+            <Stage
+              item={item}
+              pdfOpen={pdfOpen}
+              onClosePdf={() => setPdfOpen(false)}
+              onOpenFull={
+                item.kind === "Note"
+                  ? () => readerNavigation.openFromItem(id, "/item/$id/write")
+                  : item.hasArticleContent
+                    ? () => readerNavigation.openFromItem(id)
+                    : undefined
+              }
+            />
+          )}
         </div>
       </div>
       <div
