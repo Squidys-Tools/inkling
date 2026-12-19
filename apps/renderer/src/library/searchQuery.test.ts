@@ -1,36 +1,61 @@
 import type { LibraryCard } from "@inkling/contracts";
 import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
-import { createSearch } from "./searchQuery.ts";
+import { instantSearchLimit } from "@inkling/contracts";
+import { createSearch, type SearchRequest } from "./searchQuery.ts";
 
 const card = (id: string) => ({ id }) as LibraryCard;
 
 /** A search whose library answers the test releases by hand, on a fake clock. */
-function harness({ text }: { text?: (query: string) => Promise<LibraryCard[]> } = {}) {
+function harness({
+  text,
+  instant,
+}: {
+  text?: (query: string) => Promise<LibraryCard[]>;
+  instant?: (request: SearchRequest) => Promise<LibraryCard[]>;
+} = {}) {
   const pending: { query: string; resolve: (cards: LibraryCard[]) => void }[] = [];
   const stored: LibraryCard[] = [];
   const search = createSearch({
-    // The text-first pass is off unless a test supplies it, so the semantic answer decides.
-    run: (query, semantic) =>
-      semantic
-        ? new Promise((resolve) => pending.push({ query, resolve }))
-        : (text?.(query) ?? Promise.reject(new Error("text pass off"))),
+    // The text-first and keystroke passes are off unless a test supplies them, so the semantic
+    // answer decides.
+    run: (request) =>
+      request.instant
+        ? (instant?.(request) ?? Promise.resolve([]))
+        : request.semantic
+          ? new Promise((resolve) => pending.push({ query: request.query, resolve }))
+          : (text?.(request.query) ?? Promise.reject(new Error("text pass off"))),
     onCards: (cards) => void stored.push(...cards),
   });
   const firePause = () => jest.advanceTimersByTime(220);
   const answer = async (query: string, ids: string[]) => {
     const index = pending.findIndex((request) => request.query === query);
     pending.splice(index, 1)[0].resolve(ids.map(card));
-    await Promise.resolve();
-    await Promise.resolve();
+    await settle();
   };
   return { search, firePause, answer, pending, stored };
+}
+
+const settle = async () => {
+  for (let i = 0; i < 4; i += 1) await Promise.resolve();
+};
+
+/** Keystroke searches the test answers by hand, newest last. */
+function keystrokes() {
+  const sent: { request: SearchRequest; resolve: (cards: LibraryCard[]) => void }[] = [];
+  const instant = (request: SearchRequest) =>
+    new Promise<LibraryCard[]>((resolve) => sent.push({ request, resolve }));
+  const reply = async (query: string, ids: string[]) => {
+    sent.find(({ request }) => request.query === query)!.resolve(ids.map(card));
+    await settle();
+  };
+  return { sent, instant, reply };
 }
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
 
 describe("search", () => {
-  it("waits for a pause in typing and runs once for the last query", () => {
+  it("waits for a pause in typing and runs the full search once for the last query", () => {
     const { search, pending } = harness();
     search.setQuery("d");
     search.setQuery("de");
@@ -170,5 +195,67 @@ describe("search", () => {
     release([card("old")]);
     await answer("cat", ["old"]);
     expect(search.store.get()).toMatchObject({ results: ["new"], ran: "cats", status: "ready" });
+  });
+  it("asks for a screenful of text matches on each keystroke of two letters or more", () => {
+    const { sent, instant } = keystrokes();
+    const { search, pending } = harness({ instant });
+    search.setQuery("m");
+    search.setQuery("mo");
+    search.setQuery("mo ");
+    search.setQuery("moun");
+    expect(sent.map(({ request }) => request)).toEqual([
+      { query: "mo", limit: instantSearchLimit, semantic: false, instant: true },
+      { query: "moun", limit: instantSearchLimit, semantic: false, instant: true },
+    ]);
+    expect(pending).toHaveLength(0);
+  });
+
+  it("shows each keystroke's matches and drops an older keystroke's late answer", async () => {
+    const { instant, reply } = keystrokes();
+    const { search } = harness({ instant });
+    search.setQuery("mo");
+    search.setQuery("moun");
+    await reply("moun", ["mountain"]);
+    expect(search.store.get()).toMatchObject({ results: ["mountain"], ran: "moun" });
+    await reply("mo", ["moss", "mountain"]);
+    expect(search.store.get()).toMatchObject({ results: ["mountain"], ran: "moun" });
+  });
+
+  it("drops a keystroke's answer that lands after the full search started", async () => {
+    const { instant, reply } = keystrokes();
+    const { search, firePause, answer } = harness({ instant });
+    search.setQuery("moun");
+    firePause();
+    await answer("moun", ["full"]);
+    await reply("moun", ["keystroke"]);
+    expect(search.store.get()).toMatchObject({ results: ["full"], status: "ready" });
+  });
+
+  it("keeps the last matches on screen while a keystroke finds none", async () => {
+    const { instant, reply } = keystrokes();
+    const { search } = harness({ instant });
+    search.setQuery("moun");
+    await reply("moun", ["mountain"]);
+    search.setQuery("mounx");
+    await reply("mounx", []);
+    expect(search.store.get()).toMatchObject({ results: ["mountain"], ran: "moun" });
+  });
+
+  it("keeps a keystroke's rows in place when the full search for its query lands", async () => {
+    const { instant, reply } = keystrokes();
+    const { search, firePause, answer } = harness({
+      instant,
+      text: async () => [card("b"), card("a"), card("c")],
+    });
+    search.setQuery("moun");
+    await reply("moun", ["a", "b"]);
+    firePause();
+    await settle();
+    expect(search.store.get().results).toEqual(["a", "b", "c"]);
+    await answer("moun", ["meaning", "a"]);
+    expect(search.store.get()).toMatchObject({
+      results: ["a", "b", "c", "meaning"],
+      status: "ready",
+    });
   });
 });
