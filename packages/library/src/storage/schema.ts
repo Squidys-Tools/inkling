@@ -3,7 +3,7 @@ import { storageFailure } from "./errors.ts";
 import { tidyImportedScreenshots } from "./screenshot-title.ts";
 import { type Metadata, pageUrlKey, parseJson, textCaptureFingerprint } from "./shared.ts";
 
-export const SCHEMA_VERSION = 14;
+export const SCHEMA_VERSION = 15;
 
 const itemsSchema = `
 CREATE TABLE IF NOT EXISTS items (
@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS items (
   description TEXT,
   body TEXT NOT NULL DEFAULT '',
   body_format TEXT NOT NULL DEFAULT 'md',
+  -- The user's own words on an item that is not a note. Extraction never writes it.
+  note TEXT NOT NULL DEFAULT '',
   source_url TEXT,
   source_label TEXT,
   local_asset_path TEXT,
@@ -193,11 +195,12 @@ function dropFts(db: DatabaseSync) {
   `);
 }
 
-const indexColumns = "rowid, item_id, title, description, source_label, ocr_text, metadata, body";
+const indexColumns =
+  "rowid, item_id, title, description, source_label, ocr_text, metadata, body, note";
 const indexedValues = (
   where: string,
 ) => `SELECT rowid, id, title, description, source_label, ocr_text,
-  ${searchableMetadata("metadata")}, body FROM items i WHERE ${where}
+  ${searchableMetadata("metadata")}, body, note FROM items i WHERE ${where}
   AND NOT EXISTS (SELECT 1 FROM items_fts f WHERE f.rowid = i.rowid)`;
 
 // While this setting exists the index is partial: the triggers keep every item they touch
@@ -230,13 +233,13 @@ function setupFts(db: DatabaseSync) {
     // could renumber its rowids and would have to rebuild this index.
     db.exec(`
       CREATE VIRTUAL TABLE IF NOT EXISTS items_fts USING fts5(
-        item_id UNINDEXED, title, description, source_label, ocr_text, metadata, body
+        item_id UNINDEXED, title, description, source_label, ocr_text, metadata, body, note
       );
       CREATE VIRTUAL TABLE IF NOT EXISTS items_fts_vocab USING fts5vocab(items_fts, 'row');
       DROP TRIGGER IF EXISTS items_fts_after_insert;
       CREATE TRIGGER items_fts_after_insert AFTER INSERT ON items BEGIN
-        INSERT INTO items_fts(rowid, item_id, title, description, source_label, ocr_text, metadata, body)
-        VALUES (new.rowid, new.id, new.title, new.description, new.source_label, new.ocr_text, ${searchableMetadata("new.metadata")}, new.body);
+        INSERT INTO items_fts(${indexColumns})
+        VALUES (new.rowid, new.id, new.title, new.description, new.source_label, new.ocr_text, ${searchableMetadata("new.metadata")}, new.body, new.note);
       END;
       DROP TRIGGER IF EXISTS items_fts_after_delete;
       CREATE TRIGGER items_fts_after_delete AFTER DELETE ON items BEGIN
@@ -244,15 +247,15 @@ function setupFts(db: DatabaseSync) {
       END;
       DROP TRIGGER IF EXISTS items_fts_after_update;
       CREATE TRIGGER items_fts_after_update
-      AFTER UPDATE OF title, description, source_label, ocr_text, metadata, body ON items
+      AFTER UPDATE OF title, description, source_label, ocr_text, metadata, body, note ON items
       WHEN old.title IS NOT new.title OR old.description IS NOT new.description
         OR old.source_label IS NOT new.source_label OR old.ocr_text IS NOT new.ocr_text
-        OR old.body IS NOT new.body
+        OR old.body IS NOT new.body OR old.note IS NOT new.note
         OR ${searchableMetadata("old.metadata")} IS NOT ${searchableMetadata("new.metadata")}
       BEGIN
         DELETE FROM items_fts WHERE rowid = old.rowid;
-        INSERT INTO items_fts(rowid, item_id, title, description, source_label, ocr_text, metadata, body)
-        VALUES (new.rowid, new.id, new.title, new.description, new.source_label, new.ocr_text, ${searchableMetadata("new.metadata")}, new.body);
+        INSERT INTO items_fts(${indexColumns})
+        VALUES (new.rowid, new.id, new.title, new.description, new.source_label, new.ocr_text, ${searchableMetadata("new.metadata")}, new.body, new.note);
       END;
     `);
     if (!exists && db.prepare("SELECT 1 FROM items LIMIT 1").get())
@@ -385,7 +388,8 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   }
   // Before the backfill below: its per-row updates would otherwise each fire the old trigger,
   // which scans the whole library. setupFts starts a new index on item rowids afterwards.
-  if (version < 11) dropFts(db);
+  // Version 15 indexes the user's note, a column the old index does not have.
+  if (version < 15) dropFts(db);
   db.exec(jobsSchema);
   ensureColumns(db, "jobs", [
     ["worker_id", "TEXT"],
@@ -395,6 +399,7 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
     ["progress_message", "TEXT"],
   ]);
   migrateItemColumns(db, version < SCHEMA_VERSION);
+  ensureColumns(db, "items", [["note", "TEXT NOT NULL DEFAULT ''"]]);
   if (version < 13) keyCaptures(db);
   if (version < 14) fingerprintTextCaptures(db);
   // Optional lookup index, including existing version-9 libraries. Invalid legacy

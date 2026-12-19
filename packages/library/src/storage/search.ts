@@ -113,7 +113,7 @@ export function makeSearch(ctx: StorageContext) {
     const column = (name: string) =>
       sql`${sql.literal(`${prefix}${name}`)} COLLATE NOCASE LIKE ${pattern} ESCAPE char(92)`;
     const metadata = sql`${sql.literal(searchableMetadata(`${prefix}metadata`))} COLLATE NOCASE LIKE ${pattern} ESCAPE char(92)`;
-    return sql`(${sql.or([...["title", "description", "body", "source_label", "ocr_text"].map(column), metadata])})`;
+    return sql`(${sql.or([...["title", "description", "body", "note", "source_label", "ocr_text"].map(column), metadata])})`;
   };
 
   // Every embedding write goes through storeEmbedding, which bumps the generation;
