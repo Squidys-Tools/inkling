@@ -58,9 +58,12 @@ export function Grid({
   header,
   addTile = false,
   pinnedOffset,
+  top,
   onNearEnd,
 }: {
   ids: readonly string[];
+  /** The grid scrolls back to its top whenever this changes, as for each new search query. */
+  top?: string;
   /** Scrolls with the cards, above the first row, at most headerHeight tall. */
   header?: ReactNode;
   /** Everything opens with a tile for typing a note or pasting a link. */
@@ -106,6 +109,13 @@ export function Grid({
     relayoutLanes(virtualizer, laidOut.current, ids);
     laidOut.current = ids;
   }, [virtualizer, ids]);
+
+  const shownTop = useRef(top);
+  useLayoutEffect(() => {
+    if (shownTop.current === top) return;
+    shownTop.current = top;
+    scroller.current?.scrollTo({ top: 0 });
+  }, [top]);
 
   const items = virtualizer.getVirtualItems();
   const first = items[0]?.index ?? 0;

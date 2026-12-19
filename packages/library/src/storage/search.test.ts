@@ -143,6 +143,69 @@ test("a misspelled word matches its nearest indexed words, only when the exact w
   }
 });
 
+test("the last word matches as a prefix while every character stays literal", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db
+    .prepare(`INSERT INTO items (id, kind, title, body, ocr_text, created_at, updated_at)
+    VALUES (?, 'note', ?, ?, ?, ?, ?)`);
+  insert.run("essay", "The Hundred-Year Language", "", "", 1, 1);
+  insert.run("receipt", "Receipt", "", "Total one hundred dollars", 2, 2);
+  insert.run("hunt", "Easter hunt", "", "", 3, 3);
+  insert.run("ops", 'C++ and "AND" OR NEAR(x) col:umn', "", "", 4, 4);
+
+  for (const [query, expected] of [
+    ["hund", ["essay", "receipt"]],
+    ["hundred ye", ["essay"]],
+    // Only the last word is a prefix: the words before it were finished.
+    ["hund year", []],
+    ['"hundred year"', ["essay"]],
+    ['"hundred', ["essay", "receipt"]],
+    // One letter would match most of a library; it matches only whole words.
+    ["hundred y", []],
+    ["c++", ["ops"]],
+    ["AND", ["ops"]],
+    ["near(x)", ["ops"]],
+    ["col:umn", ["ops"]],
+    ["-hund", ["essay", "receipt"]],
+    ["hundred --", ["essay", "receipt"]],
+    ['" * : ( ) ^ -', []],
+  ] as const) {
+    expect(ids(await library.searchItems(query)), query).toEqual([...expected]);
+  }
+});
+
+test("titles holding the words as typed come before newer matches in other text", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db
+    .prepare(`INSERT INTO items (id, kind, title, body, ocr_text, created_at, updated_at)
+    VALUES (?, 'note', ?, ?, ?, ?, ?)`);
+  insert.run("titled", "Night train to Kyoto", "", "", 1, 1);
+  insert.run("ocr", "Ticket", "", "night train platform 4", 2, 3);
+  insert.run("body", "Trip notes", "We took the night train", "", 3, 2);
+  insert.run("apart", "Train at night", "", "", 4, 4);
+
+  expect(ids(await library.searchItems("night train"))).toEqual(["titled", "apart", "ocr", "body"]);
+  expect(ids(await library.searchItems("night tra"))).toEqual(["titled", "apart", "ocr", "body"]);
+  expect(ids(await library.searchItems("train"))).toEqual(["apart", "titled", "ocr", "body"]);
+});
+
+test("semantic matches follow the text matches and never reorder them", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db.prepare(`INSERT INTO items
+    (id, kind, title, metadata, created_at, updated_at) VALUES (?, 'note', ?, '{}', ?, ?)`);
+  insert.run("text-new", "lighthouse keeper", 1, 30);
+  insert.run("text-old", "old lighthouse", 2, 10);
+  insert.run("close-meaning", "coastal beacon", 3, 20);
+  await library.storeEmbedding("text-new", "text", TEXT_MODEL, vector([0.6, 0.8]), 2);
+  await library.storeEmbedding("text-old", "text", TEXT_MODEL, vector([1, 0]), 2);
+  await library.storeEmbedding("close-meaning", "text", TEXT_MODEL, vector([0.99, 0.14]), 2);
+
+  const textOnly = ids(await library.searchItems("lighthouse", 20));
+  const withMeaning = ids(await library.searchItems("lighthouse", 20, Float32Array.from([1, 0])));
+  expect(textOnly).toEqual(["text-new", "text-old"]);
+  expect(withMeaning).toEqual([...textOnly, "close-meaning"]);
+});
+
 test("LIKE fallback treats percent and underscore as literal search characters", async () => {
   const { library } = await temporaryLibrary({ useFts5: false });
   const insert = library.db.prepare(`INSERT INTO items (id, kind, title, created_at, updated_at)

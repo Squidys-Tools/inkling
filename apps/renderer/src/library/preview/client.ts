@@ -6,6 +6,7 @@ import type {
   LibraryChange,
   Space,
 } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
@@ -263,8 +264,11 @@ export function createPreviewClient(): LibraryClient {
     },
     itemContent: async ({ id }) => ({ id, body: entry(id).body, bodyFormat: "md" }),
     articleHtml: async ({ id }) => seedArticles[id] ?? null,
-    search: async ({ query, limit }) => {
+    search: async ({ query, limit, instant }) => {
       const { families, rest } = colorQuery(query);
+      // As in the full app, a keystroke's search skips color queries and stops at a screenful.
+      if (instant && families.length) return [];
+      const cap = instant ? Math.min(limit, instantSearchLimit) : limit;
       const entries = ordered(false);
       const words = (rest || query).toLowerCase().split(/\s+/u).filter(Boolean);
       let found = entries.filter((found) =>
@@ -275,14 +279,18 @@ export function createPreviewClient(): LibraryClient {
       );
       const corrected = found.length ? null : correctTypos(entries, words);
       if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
-      if (!families.length) return found.map((found) => found.card).slice(0, limit);
+      // As in the full app, titles that hold the words as typed come first.
+      const phrase = words.join(" ");
+      const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
+      found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
+      if (!families.length) return found.map((found) => found.card).slice(0, cap);
       const shown = rest
         ? []
         : entries.filter(({ card }) =>
             families.some((family) => measuredColors.get(card.id)?.has(family)),
           );
       const cards = new Set([...found, ...shown].map((found) => found.card));
-      return rankByColor([...cards], families, measuredColors).slice(0, limit);
+      return rankByColor([...cards], families, measuredColors).slice(0, cap);
     },
     similar: async () => [],
 
