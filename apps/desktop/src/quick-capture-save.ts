@@ -1,6 +1,11 @@
 import type { CaptureUrlInput, CreateNoteInput, SaveFileInput } from "@inkling/contracts";
 import { withScheme } from "@inkling/contracts/capture";
-import { clipKind, clipLine, type QuickCaptureClip } from "@inkling/contracts/quick-capture";
+import {
+  clipKind,
+  clipLine,
+  linkLine,
+  type QuickCaptureClip,
+} from "@inkling/contracts/quick-capture";
 
 /** The clipboard as it was when the panel opened, which is what Enter saves. */
 export type QuickCaptureSnapshot =
@@ -19,7 +24,7 @@ export function snapshotClipboard(
   const kind = clipKind({ text, hasImage: image !== null });
   if (kind === "link") {
     const url = text.trim();
-    return { snapshot: { kind, url }, clip: { kind, url: clipLine(url) } };
+    return { snapshot: { kind, url }, clip: { kind, url: linkLine(url) } };
   }
   if (kind === "text") return { snapshot: { kind, text }, clip: { kind, text: clipLine(text) } };
   if (kind === "image" && image)

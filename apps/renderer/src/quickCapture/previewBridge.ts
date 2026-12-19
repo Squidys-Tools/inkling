@@ -1,11 +1,23 @@
-import type { QuickCaptureBridge, QuickCaptureClip } from "@inkling/contracts/quick-capture";
+import {
+  clipLine,
+  linkLine,
+  type QuickCaptureBridge,
+  type QuickCaptureClip,
+} from "@inkling/contracts/quick-capture";
 import picture from "../library/preview/seed-demo/seed-demo-arashiyama.jpg";
 
 const clips: Record<string, QuickCaptureClip> = {
-  link: { kind: "link", url: "https://www.are.na/blog/the-library-is-a-garden" },
+  link: {
+    kind: "link",
+    url: linkLine(
+      "https://www.are.na/blog/notes-on-keeping-things-libraries-memory-and-the-art-of-finding-again",
+    ),
+  },
   text: {
     kind: "text",
-    text: "The best way to keep a thought is to write it down where you will find it again.",
+    text: clipLine(
+      "The best way to keep a thought is to write it down where you will find it again. A library is not a place to put things away; it is a place to come back to, and the coming back is the whole point of it.",
+    ),
   },
   image: { kind: "image", thumbnail: picture },
   empty: { kind: "empty" },
