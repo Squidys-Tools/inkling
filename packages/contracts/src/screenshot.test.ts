@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { isDrag, regionBetween, regionPixels } from "./screenshot.ts";
+import { regionBetween, regionPixels, releaseChoice } from "./screenshot.ts";
 
 test("a drag spans the same region whichever way it went", () => {
   const expected = { x: 10, y: 20, width: 30, height: 40 };
@@ -22,8 +22,19 @@ test("a drag spans the same region whichever way it went", () => {
     ],
   ])
     expect(regionBetween(from, to)).toEqual(expected);
-  expect(isDrag(regionBetween({ x: 5, y: 5 }, { x: 7, y: 8 }))).toBe(false);
-  expect(isDrag(regionBetween({ x: 5, y: 5 }, { x: 5, y: 9 }))).toBe(true);
+});
+
+test("a click or a sliver saves nothing; only a real drag saves its region", () => {
+  const at = { x: 500, y: 300 };
+  expect(releaseChoice(at, at)).toBeNull();
+  expect(releaseChoice(at, { x: 502, y: 303 })).toBeNull();
+  // A long thin drag is still a slip of the hand, not an area.
+  expect(releaseChoice(at, { x: 900, y: 302 })).toBeNull();
+  expect(releaseChoice(at, { x: 500, y: 700 })).toBeNull();
+  expect(releaseChoice({ x: 504, y: 304 }, at)).toEqual({
+    kind: "region",
+    region: { x: 500, y: 300, width: 4, height: 4 },
+  });
 });
 
 test("a region maps to the frame's pixels at each display's scale", () => {

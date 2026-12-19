@@ -48,8 +48,8 @@ export const color = stylex.defineVars({
   scrollThumb: "rgba(229, 221, 210, 0.3)",
   scrollThumbHot: "rgba(229, 221, 210, 0.46)",
   scrim: "rgba(0, 0, 0, 0.5)",
-  // The screenshot overlay dims the frozen screen around the area being chosen, lightly.
-  captureVeil: "rgba(0, 0, 0, 0.32)",
+  // The screenshot overlay dims the frozen screen around the area being chosen.
+  captureVeil: "rgba(0, 0, 0, 0.45)",
   // The settings sheet dims the library under it harder than a small dialog does.
   modalScrim: "rgba(8, 8, 7, 0.74)",
   shadow: "rgba(0, 0, 0, 0.55)",

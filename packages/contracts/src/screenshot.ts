@@ -30,7 +30,7 @@ export type ScreenshotOverlayBridge = {
   choose: (choice: ScreenshotChoice) => void;
 };
 
-/** A drag shorter than this, in CSS pixels on both axes, is a click. */
+/** A drag narrower or shorter than this, in CSS pixels, is a click and saves nothing. */
 export const minimumDrag = 4;
 
 /** The rectangle a drag from `from` to `to` spans, whichever way it went. */
@@ -44,7 +44,16 @@ export function regionBetween(from: Point, to: Point): Region {
 }
 
 export const isDrag = (region: Region) =>
-  region.width >= minimumDrag || region.height >= minimumDrag;
+  region.width >= minimumDrag && region.height >= minimumDrag;
+
+/**
+ * What releasing a drag saves: its region, or nothing for a click or a sliver, so a stray
+ * click never saves the whole screen. The whole display is only ever chosen on purpose.
+ */
+export function releaseChoice(from: Point, to: Point): ScreenshotChoice | null {
+  const region = regionBetween(from, to);
+  return isDrag(region) ? { kind: "region", region } : null;
+}
 
 const clamp = (value: number, max: number) => Math.min(Math.max(value, 0), max);
 

@@ -179,12 +179,13 @@ export function createScreenCapture({ preload }: { preload: string }) {
 
   function crop(frames: (Frame & { png?: Buffer })[], choice: ScreenshotChoice, from?: Overlay) {
     if (choice.kind === "cancel") return null;
-    if (choice.kind === "region" && from && !from.window.isDestroyed()) {
+    // A region never falls back to the whole display: one that covers nothing saves nothing.
+    if (choice.kind === "region") {
+      if (!from || from.window.isDestroyed()) return null;
       // The frame fills the overlay, so the overlay's own size maps CSS pixels to the frame's.
       const [width, height] = from.window.getContentSize();
       const pixels = regionPixels(choice.region, { width, height }, from.image.getSize());
-      if (pixels) return from.image.crop(pixels).toPNG();
-      return from.png;
+      return pixels ? from.image.crop(pixels).toPNG() : null;
     }
     const frame = underPointer(frames);
     return frame ? (frame.png ?? frame.image.toPNG()) : null;
