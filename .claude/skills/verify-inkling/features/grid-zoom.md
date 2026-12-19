@@ -21,7 +21,7 @@ Preconditions: seeded library, on `/`. The commands are answered by `Grid.tsx`, 
 
 - **Step.** `$I command largerCards`, `$I command smallerCards`, `$I command resetCardSize`; or the keys: `$I command press key=- mod=true` (smaller), `press key== mod=true` (larger), `press key=0 mod=true` (reset). `mod` is Ctrl, Cmd on macOS. Unlike the old column zoom, the keys also work while the search field or the add tile has focus. `$I snap <name>` between steps shows the cards resizing.
 - **Read the result.** `$I command navigate 'to=/?settings=appearance'`, then `state.controls` gives `appearance-card-size` with its `value`. `$I command back` closes the sheet; send steps only after it has closed.
-- **Columns.** The count is `round((width + 12) / (target + 12))` for a target of 190, 260 or 340 px, never under one. At 1440 wide with the sidebar open, medium shows four columns.
+- **Columns.** The count is `round((width + 12) / (target + 12))` for a target of 190, 260 or 340 px, capped so no card is narrower than 216 px, and never under one. At 1440 wide with the sidebar open, medium shows four columns and small five.
 
 ## Gotchas
 

@@ -61,7 +61,32 @@ const wordCount = (value: string) => {
   return words ? words.split(" ").length : 0;
 };
 
-/** The art a card draws when it has no image: by kind, for PDFs, notes, files and the rest. */
+/**
+ * What a card with no picture says about itself: its title (a file's name without the
+ * extension), its own words, a footnote of pages, words or size, and its file's extension.
+ */
+export function typedText(view: CardView, waiting?: boolean) {
+  const words = view.kind === "Note" ? wordCount(view.description) : 0;
+  const size = view.fileSizeBytes ? formatByteSize(view.fileSizeBytes) : undefined;
+  // A web page's title is not a file name: "example.net" keeps its dot and draws no ".net".
+  const fileName = view.kind === "PDF" || view.kind === "File" || view.hasLocalFile;
+  return {
+    title:
+      view.noPreview && !waiting
+        ? "No preview"
+        : (fileName ? pdfPreviewTitle(view.title) : view.title) ||
+          (view.kind === "PDF" ? "Document" : view.kind),
+    excerpt: view.excerpt,
+    footnote: view.pdfPageCount
+      ? `${view.pdfPageCount} ${view.pdfPageCount === 1 ? "page" : "pages"}`
+      : words > 0
+        ? `${words} ${words === 1 ? "word" : "words"}`
+        : size,
+    extension: (fileName && fileExtensionLabel(view.title).toLowerCase()) || undefined,
+  };
+}
+
+/** The art an item with no image draws where it fills a frame: by kind, for PDFs, notes, files and the rest. */
 export function TypedArtworkFor({
   view,
   waiting,
@@ -70,31 +95,7 @@ export function TypedArtworkFor({
   /** Jobs are still running, so a missing thumbnail may yet arrive. */
   waiting?: boolean;
 }) {
-  const words = view.kind === "Note" ? wordCount(view.description) : 0;
-  const size = view.fileSizeBytes ? formatByteSize(view.fileSizeBytes) : undefined;
-  // A web page's title is not a file name: "example.net" keeps its dot and draws no ".net".
-  const fileName = view.kind === "PDF" || view.kind === "File" || view.hasLocalFile;
-  return (
-    <TypedArtwork
-      kind={view.kind}
-      title={
-        view.noPreview && !waiting
-          ? "No preview"
-          : (fileName ? pdfPreviewTitle(view.title) : view.title) ||
-            (view.kind === "PDF" ? "Document" : view.kind)
-      }
-      excerpt={view.excerpt}
-      footnote={
-        view.pdfPageCount
-          ? `${view.pdfPageCount} ${view.pdfPageCount === 1 ? "page" : "pages"}`
-          : words > 0
-            ? `${words} ${words === 1 ? "word" : "words"}`
-            : size
-      }
-      extension={(fileName && fileExtensionLabel(view.title).toLowerCase()) || undefined}
-      pages={view.pdfPageCount}
-    />
-  );
+  return <TypedArtwork kind={view.kind} {...typedText(view, waiting)} pages={view.pdfPageCount} />;
 }
 
 // Every length is a share of the card's shorter side, so one sheet fits the grid, the item view

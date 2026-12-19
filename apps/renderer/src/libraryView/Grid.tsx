@@ -25,13 +25,12 @@ import {
   accumulateWheel,
   columnsFor,
   gridGap as gap,
+  minCardWidth,
   nextCardSize,
   type ZoomStep,
 } from "./gridZoom.ts";
 
 const sidePadding = 14;
-// Below this width a card's contents no longer fit, so the whole card is drawn smaller instead.
-const designWidth = 220;
 const estimatedHeight = 300;
 // The first row starts below the floating search bar, and below a header when there is one.
 const barHeight = 70;
@@ -148,7 +147,7 @@ export function Grid({
       rememberedWidth = width;
       const count = columnsFor(width, cardSize);
       setColumns(count);
-      rememberedZoom = String(Math.min(1, ((width + gap) / count - gap) / designWidth));
+      rememberedZoom = String(Math.min(1, ((width + gap) / count - gap) / minCardWidth));
       if (element.style.getPropertyValue("--card-zoom") !== rememberedZoom)
         element.style.setProperty("--card-zoom", rememberedZoom);
     };
