@@ -14,7 +14,7 @@ import {
   ImageIcon,
   LinkIcon,
   PaletteIcon,
-  RefreshIcon,
+  ShuffleIcon,
   TrashIcon,
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
@@ -50,7 +50,7 @@ function actionIcon(id: string) {
     case "down":
       return ChevronDownIcon;
     case "shuffle":
-      return RefreshIcon;
+      return ShuffleIcon;
     default:
       return FileTextIcon;
   }

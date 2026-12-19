@@ -6,7 +6,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { type ReactNode, type Ref, useEffect, useRef } from "react";
+import { type ReactNode, type Ref, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { setArchived } from "../cards/cardActions.ts";
 import { describeItem } from "../item/model.ts";
 import { itemQuery, useItem, useMemberships } from "../item/queries.ts";
@@ -17,8 +17,19 @@ import { hostname } from "../library/assets.ts";
 import { toCardView } from "../library/cardModel.ts";
 import { setInSpace, useSpace, useSpaces } from "../library/spaces.ts";
 import { showContextMenu } from "../menu/contextMenu.tsx";
+import { registerWritingFont } from "../reader/fonts.ts";
 import { modal } from "../shell/commands.ts";
-import { endShuffle, startShuffle, stepShuffle, useShuffleSession } from "./session.ts";
+import { readingParagraphs } from "./reading.ts";
+import {
+  endShuffle,
+  startShuffle,
+  stepShuffle,
+  stepShuffleBack,
+  useShuffleSession,
+} from "./session.ts";
+
+// The reading surface sets notes in the writing face; this module loads with the Shuffle page.
+registerWritingFont();
 
 // A menu or a dialog owns the keys while it is open.
 const keysElsewhere = () =>
@@ -49,6 +60,7 @@ export function ShuffleView({ spaceId }: { spaceId: string | null }) {
   const cards = stale ? null : current.cards;
   const index = stale ? 0 : current.index;
   const card = cards?.[index];
+  const closing = !card && cards !== null;
 
   return (
     <section aria-label="Shuffle" data-escape-scope {...stylex.props(styles.view)}>
@@ -62,24 +74,28 @@ export function ShuffleView({ spaceId }: { spaceId: string | null }) {
             {index + 1} of {cards.length}
           </span>
         )}
-        <Button
-          aria-label="Done"
-          title="Done (Esc)"
-          data-control="shuffle-done"
-          style={styles.done}
-          onClick={done}
-        >
-          Done <Kbd>esc</Kbd>
-        </Button>
+        {/* The closing card holds its own way back. */}
+        {!closing && (
+          <Button
+            aria-label="Done"
+            title="Done (Esc)"
+            data-control="shuffle-done"
+            style={styles.done}
+            onClick={done}
+          >
+            Done <Kbd>esc</Kbd>
+          </Button>
+        )}
       </header>
       {card ? (
-        <Current key={card.id} card={card} next={cards?.[index + 1]} />
+        <Current key={card.id} card={card} next={cards?.[index + 1]} first={index === 0} />
       ) : cards ? (
         <Closing
           seen={cards.length}
           inSpace={spaceId !== null}
           error={stale ? null : current.error}
           onAgain={() => void startShuffle(spaceId)}
+          onDone={done}
         />
       ) : (
         <div {...stylex.props(styles.ground)} />
@@ -88,7 +104,15 @@ export function ShuffleView({ spaceId }: { spaceId: string | null }) {
   );
 }
 
-function Current({ card, next }: { card: LibraryCard; next: LibraryCard | undefined }) {
+function Current({
+  card,
+  next,
+  first,
+}: {
+  card: LibraryCard;
+  next: LibraryCard | undefined;
+  first: boolean;
+}) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const detail = useItem(card.id).data;
@@ -102,7 +126,7 @@ function Current({ card, next }: { card: LibraryCard; next: LibraryCard | undefi
   useEffect(() => {
     region.current?.focus({ preventScroll: true });
   }, []);
-  // The next item's record is ready before Keep, so it can appear at once.
+  // The next item's record is ready before Next, so it can appear at once.
   useEffect(() => {
     if (next) void queryClient.prefetchQuery(itemQuery(next.id));
   }, [next, queryClient]);
@@ -122,24 +146,30 @@ function Current({ card, next }: { card: LibraryCard; next: LibraryCard | undefi
           ? `Remove from ${option.name}`
           : `Add to ${option.name}`,
       })),
-      { x: rect.left, y: rect.top },
+      // Clear of the button, so the menu does not sit on it.
+      { x: rect.left, y: rect.top - 8 },
       "Add to a Space",
     );
     if (chosen) await setInSpace(chosen, card.id, !memberOf.includes(chosen));
     region.current?.focus({ preventScroll: true });
   };
+  // Stepping back onto an item archived in this run offers Restore in its place.
+  const archived = shown.archived;
   const archive = async () => {
-    if (await setArchived(card.id, true)) stepShuffle();
+    if (archived) await setArchived(card.id, false);
+    else if (await setArchived(card.id, true)) stepShuffle();
   };
   const open = () => void navigate({ to: "/item/$id", params: { id: card.id } });
 
-  const keep = () => !keysElsewhere() && stepShuffle();
+  const forward = () => !keysElsewhere() && stepShuffle();
+  const back = () => !keysElsewhere() && stepShuffleBack();
   const file = () => !keysElsewhere() && void chooseSpace();
   const discard = () => !keysElsewhere() && void archive();
   useHotkeys(
     [
-      { hotkey: "ArrowRight", callback: keep },
-      { hotkey: "K", callback: keep },
+      { hotkey: "ArrowRight", callback: forward },
+      { hotkey: "K", callback: forward },
+      { hotkey: "ArrowLeft", callback: back },
       { hotkey: "S", callback: file },
       { hotkey: "A", callback: discard },
       { hotkey: "Backspace", callback: discard },
@@ -159,13 +189,22 @@ function Current({ card, next }: { card: LibraryCard; next: LibraryCard | undefi
   const meta = [shown.kind, site ?? (shown.kind === "Note" ? null : shown.source), shown.date]
     .filter(Boolean)
     .join(" · ");
+  // A note, or an article with no picture, reads better as words than as a card on the stage.
+  const words =
+    item && (item.kind === "Note" || item.kind === "Article") && !item.image && !item.post
+      ? readingParagraphs(item.title, detail?.body.trim() || detail?.description?.trim() || "")
+      : [];
 
   return (
     <div ref={region} tabIndex={-1} {...stylex.props(styles.body)}>
       <div {...stylex.props(styles.ground)}>
         {item && (
           <div {...stylex.props(styles.stage)}>
-            <Stage item={item} pdfOpen={false} onClosePdf={() => {}} />
+            {words.length > 0 ? (
+              <ReadingSurface paragraphs={words} />
+            ) : (
+              <Stage item={item} pdfOpen={false} onClosePdf={() => {}} still />
+            )}
           </div>
         )}
       </div>
@@ -175,6 +214,13 @@ function Current({ card, next }: { card: LibraryCard; next: LibraryCard | undefi
           <p {...stylex.props(styles.meta)}>{meta}</p>
         </div>
         <div {...stylex.props(styles.actions)}>
+          <Action
+            control={archived ? "shuffle-restore" : "shuffle-archive"}
+            label={archived ? "Restore" : "Archive"}
+            keys="A"
+            variant="quiet"
+            onClick={() => void archive()}
+          />
           {regularSpaces.length > 0 && (
             <Action
               ref={spaceButton}
@@ -184,16 +230,50 @@ function Current({ card, next }: { card: LibraryCard; next: LibraryCard | undefi
               onClick={() => void chooseSpace()}
             />
           )}
-          <Action
-            control="shuffle-archive"
-            label="Archive"
-            keys="A"
-            onClick={() => void archive()}
-          />
           <Action control="shuffle-open" label="Open" keys="↵" onClick={open} />
-          <Action control="shuffle-keep" label="Keep" keys="→" primary onClick={stepShuffle} />
+          <span aria-hidden="true" {...stylex.props(styles.divider)} />
+          <Action
+            control="shuffle-previous"
+            label="Previous"
+            keys="←"
+            variant="quiet"
+            disabled={first}
+            onClick={stepShuffleBack}
+          />
+          <Action
+            control="shuffle-next"
+            label="Next"
+            keys="→"
+            variant="primary"
+            onClick={stepShuffle}
+          />
         </div>
       </footer>
+    </div>
+  );
+}
+
+/** The item's own words on one centered page, faded at the foot when they run past it. */
+function ReadingSurface({ paragraphs }: { paragraphs: readonly string[] }) {
+  const page = useRef<HTMLDivElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const node = page.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() =>
+      setClipped(node.scrollHeight > node.clientHeight + 1),
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={page} {...stylex.props(styles.page, clipped && styles.clipped)}>
+      {paragraphs.map((paragraph, index) => (
+        // oxlint-disable-next-line react/no-array-index-key -- the paragraphs never reorder, and two may read the same.
+        <p key={index} {...stylex.props(styles.paragraph)}>
+          {paragraph}
+        </p>
+      ))}
     </div>
   );
 }
@@ -203,21 +283,24 @@ function Action({
   control,
   label,
   keys,
-  primary = false,
+  variant = "outline",
+  disabled = false,
   onClick,
 }: {
   ref?: Ref<HTMLButtonElement>;
   control: ControlId;
   label: string;
   keys: ReactNode;
-  primary?: boolean;
+  variant?: "primary" | "outline" | "quiet";
+  disabled?: boolean;
   onClick: () => void;
 }) {
   return (
     <Button
       ref={ref}
-      variant={primary ? "primary" : "outline"}
+      variant={variant}
       data-control={control}
+      disabled={disabled}
       style={styles.action}
       onClick={onClick}
     >
@@ -232,15 +315,17 @@ function Closing({
   inSpace,
   error,
   onAgain,
+  onDone,
 }: {
   seen: number;
   inSpace: boolean;
   error: string | null;
   onAgain: () => void;
+  onDone: () => void;
 }) {
-  const again = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    again.current?.focus({ preventScroll: true });
+    back.current?.focus({ preventScroll: true });
   }, []);
   const empty = seen === 0;
   const message =
@@ -256,20 +341,23 @@ function Closing({
         <p role={error ? "alert" : undefined} {...stylex.props(styles.closingTitle)}>
           {message}
         </p>
-        {!empty && (
-          <>
-            <p {...stylex.props(styles.closingLine)}>Back to your library.</p>
-            <Button
-              ref={again}
-              variant="primary"
-              data-control="shuffle-again"
-              style={styles.again}
-              onClick={onAgain}
-            >
+        <div {...stylex.props(styles.closingActions)}>
+          {!empty && (
+            <Button variant="outline" data-control="shuffle-again" onClick={onAgain}>
               Shuffle again
             </Button>
-          </>
-        )}
+          )}
+          <Button
+            ref={back}
+            variant="primary"
+            data-control="shuffle-done"
+            style={styles.action}
+            onClick={onDone}
+          >
+            Back to library
+            <Kbd>esc</Kbd>
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -348,6 +436,33 @@ const styles = stylex.create({
     animationDuration: motion.reveal,
     animationTimingFunction: motion.enter,
   },
+  page: {
+    boxSizing: "border-box",
+    width: "min(560px, 100%)",
+    maxHeight: "100%",
+    overflow: "hidden",
+    paddingBlock: space.s10,
+    paddingInline: space.s12,
+    borderRadius: radius.tile,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  // Words that run past the page fade out rather than stop at a hard edge.
+  clipped: {
+    maskImage: "linear-gradient(to bottom, black calc(100% - 96px), transparent)",
+  },
+  paragraph: {
+    marginTop: 0,
+    marginBottom: { default: space.s4, ":last-child": 0 },
+    fontFamily: font.writing,
+    fontSize: text.xl,
+    fontWeight: 400,
+    lineHeight: 1.6,
+    color: color.ink,
+    overflowWrap: "anywhere",
+  },
   fade: {
     animationName: fadeIn,
     animationDuration: motion.reveal,
@@ -385,12 +500,18 @@ const styles = stylex.create({
   },
   actions: { display: "flex", alignItems: "center", gap: space.s2, flexShrink: 0 },
   action: { gap: space.s2 },
+  divider: {
+    width: "1px",
+    height: "20px",
+    marginInline: space.s1,
+    backgroundColor: color.border,
+  },
   closingGround: { display: "grid", placeItems: "center" },
   closing: {
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: space.s2,
+    gap: space.s6,
     padding: space.s8,
     textAlign: "center",
   },
@@ -401,6 +522,5 @@ const styles = stylex.create({
     fontWeight: 600,
     color: color.inkStrong,
   },
-  closingLine: { margin: 0, fontSize: text.lg, color: color.muted },
-  again: { marginTop: space.s4 },
+  closingActions: { display: "flex", alignItems: "center", gap: space.s2 },
 });

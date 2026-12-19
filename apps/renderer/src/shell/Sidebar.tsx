@@ -1,4 +1,4 @@
-import { ArchiveIcon, Icon, RefreshIcon, SettingsIcon, SidebarIcon } from "@inkling/ui/icons";
+import { ArchiveIcon, Icon, SettingsIcon, ShuffleIcon, SidebarIcon } from "@inkling/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
@@ -282,7 +282,7 @@ export function Sidebar({
               rail={rail}
               active={shuffling}
               slides
-              icon={<Icon icon={RefreshIcon} size={compact ? 18 : 16} />}
+              icon={<Icon icon={ShuffleIcon} size={compact ? 18 : 16} />}
               label="Shuffle"
               // Each visit from here is a new session.
               onClick={endShuffle}

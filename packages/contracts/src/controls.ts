@@ -42,9 +42,11 @@ export const namedControls = [
   "pdf-fit",
   "close-pdf",
   // Shuffle
-  "shuffle-keep",
+  "shuffle-next",
+  "shuffle-previous",
   "shuffle-space",
   "shuffle-archive",
+  "shuffle-restore",
   "shuffle-open",
   "shuffle-done",
   "shuffle-again",

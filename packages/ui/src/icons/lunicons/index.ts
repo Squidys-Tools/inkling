@@ -56,3 +56,4 @@ export { BrandXIcon } from "./BrandXIcon";
 export { ArrowRightIcon } from "./ArrowRightIcon";
 export { MinusIcon } from "./MinusIcon";
 export { SquareIcon } from "./SquareIcon";
+export { ShuffleIcon } from "./ShuffleIcon";
