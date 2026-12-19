@@ -18,7 +18,9 @@ export type Command =
   | "forward"
   | "quickPreview"
   | "previousItem"
-  | "nextItem";
+  | "nextItem"
+  | "selectAll"
+  | "clearSelection";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
@@ -37,7 +39,9 @@ type ShortcutKey =
   | "]"
   | "ArrowLeft"
   | "ArrowRight"
-  | "Space";
+  | "Space"
+  | "A"
+  | "Escape";
 type ShortcutBinding = Binding & { key: ShortcutKey };
 
 type Shortcut = {
@@ -77,6 +81,9 @@ export const shortcuts: Record<Command, Shortcut> = {
   previousItem: { label: "Previous item", ...same({ key: "ArrowLeft" }), local: true },
   nextItem: { label: "Next item", ...same({ key: "ArrowRight" }), local: true },
   quickPreview: { label: "Quick preview", ...same({ key: "Space" }), local: true },
+  // The grid answers these while no field has focus, so Cmd+A still selects text in one.
+  selectAll: { label: "Select all", ...same({ key: "A", mod: true }), local: true },
+  clearSelection: { label: "Clear selection", ...same({ key: "Escape" }), local: true },
 };
 
 export const isCommand = (value: unknown): value is Command =>

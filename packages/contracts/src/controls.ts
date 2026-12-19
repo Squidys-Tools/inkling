@@ -25,6 +25,12 @@ export const namedControls = [
   "empty-state-action",
   "preview-open",
   "close-preview",
+  "selection-add-to-space",
+  "selection-remove-from-space",
+  "selection-archive",
+  "selection-restore",
+  "selection-copy-links",
+  "selection-clear",
   // Item view
   "section-info",
   "section-similar",
