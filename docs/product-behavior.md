@@ -87,6 +87,7 @@ Archiving an item hides it from a Regular Space without removing it, so restorin
 Opening a card grows it into the library frame, and the item view replaces the library until it closes. The library stays where it was underneath, so closing flies the item back into its card.
 
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
+- A note, an article with no picture, or a file with a description has its own words on the stage instead: one page of them in the writing face, set as plain paragraphs without Markdown markers or a second copy of the title, fading out where the stage ends. The stored text is unchanged. An item with neither a picture nor words shows its card's sheet at a card's shape.
 - An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
 - An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
 - The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
