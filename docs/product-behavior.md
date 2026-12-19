@@ -84,15 +84,15 @@ Archiving an item hides it from a Regular Space without removing it, so restorin
 
 ## Shuffle
 
-Shuffle is how the library brings back what the user saved and forgot. The user starts it from Shuffle in the sidebar, Ctrl+Shift+S (⌘⇧S on macOS), or Shuffle in a Space's menu, which shuffles only that Space; nothing ever starts it for them. It draws up to 20 unarchived items at random, each once, from the library or the Space (a Smart Space draws from the matches it shows), and shows them one at a time on the dotted stage with the title, kind, source and date, and its place in the run ("3 of 20").
+Shuffle is how the library brings back what the user saved and forgot. The user starts it from Shuffle in the sidebar, Ctrl+Shift+S (⌘⇧S on macOS), or Shuffle this Space in a Space's menu; nothing ever starts it for them. It draws up to 20 unarchived items at random, each once, from the library or the Space (a Smart Space draws from the matches it shows), and shows them one at a time on the dotted stage with the title, kind, source and date, and its place in the run ("3 of 20"). Pictures show at fit, with no zoom controls. A note, or an article with no picture, shows its own words on a page instead of a card.
 
-- Keep (→ or K) moves on to the next item.
+- Next (→ or K) moves on; Previous (←) steps back within the run.
 - Add to Space (S) opens the Regular Spaces to file the item in, or take it out of.
-- Archive (A or Backspace) archives the item and moves on; the toast's Undo restores it.
+- Archive (A or Backspace) archives the item and moves on; the toast's Undo restores it, and so does Restore when Previous comes back to it.
 - Open (Enter) opens the item view; closing it returns to the same place in the run.
 - Done (Escape) goes back to where Shuffle started.
 
-The run ends on a closing card ("That’s 20. Back to your library.") with Shuffle again. Items change with a short fade, none under reduced motion. Selection is random, not AI, and Shuffle has no notifications, streaks or counts of unseen items.
+The run ends on a closing card ("That’s 20.") with Back to library and Shuffle again. Items change with a short fade, none under reduced motion. Selection is random, not AI, and Shuffle has no notifications, streaks or counts of unseen items.
 
 ## Item view
 

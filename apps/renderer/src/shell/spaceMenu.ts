@@ -20,7 +20,7 @@ export async function openSpaceMenu(
 ) {
   event.preventDefault();
   const entries: ContextMenuItem[] = [
-    { type: "item", id: "shuffle", label: "Shuffle" },
+    { type: "item", id: "shuffle", label: "Shuffle this Space" },
     { type: "separator" },
     { type: "item", id: "rename", label: "Rename" },
     { type: "item", id: "color", label: "Change color" },

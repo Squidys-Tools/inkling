@@ -40,6 +40,13 @@ export function stepShuffle() {
   );
 }
 
+/** Moves back one item, so a step taken too fast loses nothing. */
+export function stepShuffleBack() {
+  session.set((current) =>
+    current && current.index > 0 ? { ...current, index: current.index - 1 } : current,
+  );
+}
+
 /** Forgets the session, so the next visit starts a new one. */
 export function endShuffle() {
   runs++;
