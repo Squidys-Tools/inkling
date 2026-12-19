@@ -18,6 +18,7 @@ import type { StorageContext } from "./context.ts";
 import { cardFromRow, type ItemRow, qualifiedItemColumns, readCursor, readItem } from "./rows.ts";
 import { changes, clampLimit, nonEmpty, parseJson } from "./shared.ts";
 import { invalidInput, itemNotFound, spaceNotFound } from "./errors.ts";
+import { parseSearchQuery } from "@inkling/ingestion/search-query";
 import { escapeFtsQuery, type makeSearch, type QueryVector, sqlLikePattern } from "./search.ts";
 import {
   decodeVector,
@@ -294,12 +295,16 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     const query = space.query;
     const subjects = smartSpaceSubjects(space);
     if (subjects) return yield* subjectMatches(space.id, subjects, cap, subjectVectors);
-    const text = nonEmpty(query.text);
+    // The saved text reads like the search field: `type:note tea` is notes that say tea.
+    const parsed = parseSearchQuery(query.text ?? "");
+    const text = nonEmpty(parsed.text);
+    const only = yield* search.filteredIds(parsed.filters);
     const clauses: Fragment[] = [
       sql`i.archived = 0`,
       sql`NOT EXISTS (
       SELECT 1 FROM space_exclusions x WHERE x.space_id = ${space.id} AND x.item_id = i.id)`,
     ];
+    if (only) clauses.push(sql`i.id IN (SELECT value FROM json_each(${JSON.stringify(only)}))`);
     let rankedCandidates: ReturnType<typeof cardFromRow>[] | null = null;
     if (text && queryVector?.length) {
       const excluded = yield* sql<{ item_id: string }>`SELECT item_id FROM space_exclusions
@@ -309,6 +314,7 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
         SMART_SPACE_CAP,
         queryVector,
         excluded.map((row) => row.item_id),
+        only,
       );
       if (!rankedCandidates.length) return { cards: [], total: 0 };
       const ids = JSON.stringify(rankedCandidates.map((item) => item.id));
@@ -362,6 +368,26 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
       subjectVectors,
     );
     return { cards: cursor == null ? cards : [], next: null, total };
+  });
+
+  /**
+   * Every item a Space shows, for a search inside it: a Regular Space's unarchived members,
+   * or a Smart Space's capped matches, ranked with the vectors its page would use.
+   */
+  const spaceItemIds = Effect.fnUntraced(function* (
+    id: string,
+    queryVector: QueryVector = null,
+    subjectVectors: SubjectVectors | null = null,
+  ) {
+    const space = yield* getSpace(id);
+    if (!space) return yield* spaceNotFound(id);
+    if (space.kind === "regular") {
+      const rows = yield* sql<{ item_id: string }>`SELECT s.item_id FROM space_items s
+        JOIN items i ON i.id = s.item_id WHERE s.space_id = ${id} AND i.archived = 0`;
+      return rows.map((row) => row.item_id);
+    }
+    const { cards } = yield* smartMatches(space, SMART_SPACE_CAP, queryVector, subjectVectors);
+    return cards.map((card) => card.id);
   });
 
   const listSpaceItems = Effect.fnUntraced(function* (
@@ -422,6 +448,7 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     restoreSpace,
     swapSpacePositions,
     spaceCardsPage,
+    spaceItemIds,
     listSpaceItems,
     addSpaceItem,
     removeSpaceItem,

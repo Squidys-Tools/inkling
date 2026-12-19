@@ -1,5 +1,6 @@
 import { afterAll, afterEach, expect, test } from "bun:test";
 import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
+import { parseSearchQuery } from "@inkling/ingestion/search-query";
 import { closeAll, ids, removeTemporaryRoots, temporaryLibrary, vector } from "./test-helpers.ts";
 
 afterEach(closeAll);
@@ -386,4 +387,74 @@ test("color words rerank results by measured image colors, and a query of only c
   expect(
     ids(await library.searchByColor([], ["red", "gray"], { limit: 20, onlyColors: true })),
   ).toEqual(["red-car", "red-poster"]);
+});
+
+test("filters decide kinds as cards do, and narrow text and semantic matches alike", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db.prepare(`INSERT INTO items (id, kind, title, source_url, source_label,
+    metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`);
+  const day = 24 * 60 * 60 * 1000;
+  const now = new Date(2026, 11, 16, 12).getTime();
+  const post = JSON.stringify({
+    social: { provider: "x", postUrl: "https://x.com/a/1", postId: "1" },
+  });
+  insert.run("kyoto-photo", "image", "Kyoto temple", null, null, "{}", now, 60);
+  insert.run("kyoto-shot", "image", "Kyoto map", null, "Screenshots", "{}", now, 50);
+  insert.run(
+    "kyoto-video",
+    "article",
+    "Kyoto walk",
+    "https://www.youtube.com/watch?v=abcdefgh",
+    null,
+    "{}",
+    now - 40 * day,
+    40,
+  );
+  insert.run("kyoto-post", "article", "Kyoto rain", "https://x.com/a/1", null, post, now, 30);
+  insert.run(
+    "kyoto-article",
+    "url",
+    "Kyoto guide",
+    "https://blog.example.com/kyoto",
+    null,
+    "{}",
+    now - 2 * day,
+    20,
+  );
+  insert.run("garden-photo", "image", "Moss garden", null, null, "{}", now, 10);
+  const only = (query: string) => library.filteredIds(parseSearchQuery(query).filters, now);
+
+  expect(await only("kyoto")).toBeNull();
+  expect((await only("type:image"))?.toSorted()).toEqual([
+    "garden-photo",
+    "kyoto-photo",
+    "kyoto-shot",
+  ]);
+  expect(await only("type:screenshot")).toEqual(["kyoto-shot"]);
+  expect(await only("type:video")).toEqual(["kyoto-video"]);
+  expect(await only("type:post")).toEqual(["kyoto-post"]);
+  expect(await only("type:article")).toEqual(["kyoto-article"]);
+  expect(await only("site:example.com")).toEqual(["kyoto-article"]);
+  expect(await only("type:article date:this-week")).toEqual(["kyoto-article"]);
+  expect(await only("date:yesterday")).toEqual([]);
+
+  const images = await only("type:image");
+  expect(ids(await library.searchItems("kyoto", 20, null, [], images))).toEqual([
+    "kyoto-photo",
+    "kyoto-shot",
+  ]);
+  // Words empty: every item the filters let through, newest first.
+  expect(ids(await library.searchItems("", 20, null, [], images))).toEqual([
+    "kyoto-photo",
+    "kyoto-shot",
+    "garden-photo",
+  ]);
+  expect(await library.searchItems("kyoto", 20, null, [], [])).toEqual([]);
+
+  // A semantic match outside the filters stays out.
+  await library.storeEmbedding("garden-photo", "image", IMAGE_MODEL, vector([1, 0]), 2);
+  await library.storeEmbedding("kyoto-article", "text", TEXT_MODEL, vector([1, 0]), 2);
+  expect(ids(await library.searchItems("zen", 20, Float32Array.from([1, 0]), [], images))).toEqual([
+    "garden-photo",
+  ]);
 });

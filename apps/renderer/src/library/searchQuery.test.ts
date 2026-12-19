@@ -5,15 +5,21 @@ import { createSearch } from "./searchQuery.ts";
 const card = (id: string) => ({ id }) as LibraryCard;
 
 /** A search whose library answers the test releases by hand, on a fake clock. */
-function harness({ text }: { text?: (query: string) => Promise<LibraryCard[]> } = {}) {
-  const pending: { query: string; resolve: (cards: LibraryCard[]) => void }[] = [];
+function harness({
+  text,
+}: { text?: (query: string, scope: string | null) => Promise<LibraryCard[]> } = {}) {
+  const pending: {
+    query: string;
+    scope: string | null;
+    resolve: (cards: LibraryCard[]) => void;
+  }[] = [];
   const stored: LibraryCard[] = [];
   const search = createSearch({
     // The text-first pass is off unless a test supplies it, so the semantic answer decides.
-    run: (query, semantic) =>
+    run: (query, semantic, scope) =>
       semantic
-        ? new Promise((resolve) => pending.push({ query, resolve }))
-        : (text?.(query) ?? Promise.reject(new Error("text pass off"))),
+        ? new Promise((resolve) => pending.push({ query, scope, resolve }))
+        : (text?.(query, scope) ?? Promise.reject(new Error("text pass off"))),
     onCards: (cards) => void stored.push(...cards),
   });
   const firePause = () => jest.advanceTimersByTime(220);
@@ -154,5 +160,49 @@ describe("search", () => {
     release([card("old")]);
     await answer("cat", ["old"]);
     expect(search.store.get()).toMatchObject({ results: ["new"], ran: "cats", status: "ready" });
+  });
+
+  it("searches inside the Space on screen, and again at once when the view changes", async () => {
+    const { search, firePause, pending } = harness();
+    search.setScope("space-1");
+    expect(pending).toHaveLength(0);
+    search.setQuery("tea");
+    firePause();
+    expect(pending.map(({ query, scope }) => [query, scope])).toEqual([["tea", "space-1"]]);
+    search.setScope(null);
+    expect(pending.map(({ scope }) => scope)).toEqual(["space-1", null]);
+    expect(jest.getTimerCount()).toBe(0);
+    const [inSpace, everywhere] = pending;
+    everywhere.resolve([card("everywhere")]);
+    inSpace.resolve([card("only-in-space")]);
+    for (let i = 0; i < 4; i += 1) await Promise.resolve();
+    expect(search.store.get()).toMatchObject({ results: ["everywhere"], ranScope: null });
+  });
+
+  it("keeps the scope when the query is cleared", () => {
+    const { search } = harness();
+    search.setScope("space-1");
+    search.setQuery("tea");
+    search.clear();
+    expect(search.store.get()).toMatchObject({ query: "", scope: "space-1", results: null });
+    search.setQuery("");
+    expect(search.store.get().scope).toBe("space-1");
+  });
+
+  it("answers a query of only tokens from the text pass alone", async () => {
+    const asked: string[] = [];
+    const { search, firePause, pending } = harness({
+      text: async (query) => {
+        asked.push(query);
+        return [card("note")];
+      },
+    });
+    search.setQuery("type:note ");
+    firePause();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(pending).toHaveLength(0);
+    expect(asked).toEqual(["type:note"]);
+    expect(search.store.get()).toMatchObject({ results: ["note"], status: "ready" });
   });
 });

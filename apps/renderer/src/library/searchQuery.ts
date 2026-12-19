@@ -1,4 +1,5 @@
 import type { LibraryCard } from "@inkling/contracts";
+import { parseSearchQuery } from "@inkling/ingestion/search-query";
 import { errorMessage } from "./errors.ts";
 import { createAtom } from "@tanstack/react-store";
 
@@ -9,11 +10,22 @@ export type SearchState = {
   results: readonly string[] | null;
   /** The query `results` answer. */
   ran: string;
+  /** The Space a search runs inside, the one on screen; null searches everything. */
+  scope: string | null;
+  /** The scope `results` answer. */
+  ranScope: string | null;
   status: "idle" | "searching" | "ready" | "error";
   error: string | null;
 };
 
-const idle: SearchState = { query: "", results: null, ran: "", status: "idle", error: null };
+const idle = {
+  query: "",
+  results: null,
+  ran: "",
+  ranScope: null,
+  status: "idle",
+  error: null,
+} satisfies Omit<SearchState, "scope">;
 
 /**
  * Search runs in the library process after a pause in typing or on Enter,
@@ -25,10 +37,10 @@ export function createSearch({
   run,
   onCards,
 }: {
-  run: (query: string, semantic: boolean) => Promise<readonly LibraryCard[]>;
+  run: (query: string, semantic: boolean, scope: string | null) => Promise<readonly LibraryCard[]>;
   onCards: (cards: readonly LibraryCard[]) => void;
 }) {
-  const store = createAtom<SearchState>(idle);
+  const store = createAtom<SearchState>({ ...idle, scope: null });
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0;
   // Ids deleted or archived while the newest search was in flight; its answer was read before that.
@@ -39,7 +51,9 @@ export function createSearch({
     const query = store.get().query.trim();
     if (!query) return;
     const current = store.get();
-    if (!again && current.ran === query && current.status === "ready") return;
+    const { scope } = current;
+    if (!again && current.ran === query && current.ranScope === scope && current.status === "ready")
+      return;
     const mine = ++generation;
     const removed = new Set<string>();
     removedSince = removed;
@@ -51,15 +65,28 @@ export function createSearch({
         ...state,
         results: kept.map((card) => card.id),
         ran: query,
+        ranScope: scope,
         status,
       }));
     };
-    const semantic = run(query, true);
+    const fail = (error: unknown) =>
+      store.set((state) => ({ ...state, status: "error", error: errorMessage(error) }));
+    // Tokens alone ("type:note") leave no words to embed, so the text answer is the whole answer.
+    if (!parseSearchQuery(query).text) {
+      try {
+        const cards = await run(query, false, scope);
+        if (mine === generation) land(cards, "ready");
+      } catch (error) {
+        if (mine === generation) fail(error);
+      }
+      return;
+    }
+    const semantic = run(query, true, scope);
     // Awaited below; this only keeps an early failure from being reported as unhandled.
     semantic.catch(() => {});
     let shown = false;
     try {
-      const text = await run(query, false);
+      const text = await run(query, false, scope);
       if (mine !== generation) return;
       // An empty text answer would show "Nothing surfaced" until the semantic matches land.
       if (text.length) {
@@ -75,11 +102,8 @@ export function createSearch({
       land(cards, "ready");
     } catch (error) {
       if (mine !== generation) return;
-      store.set((state) =>
-        shown
-          ? { ...state, status: "ready" }
-          : { ...state, status: "error", error: errorMessage(error) },
-      );
+      if (shown) store.set((state) => ({ ...state, status: "ready" }));
+      else fail(error);
     }
   }
 
@@ -89,7 +113,7 @@ export function createSearch({
       clearTimeout(timer);
       if (!query.trim()) {
         generation += 1;
-        store.set({ ...idle, query });
+        store.set((state) => ({ ...idle, query, scope: state.scope }));
         return;
       }
       store.set((state) => ({ ...state, query }));
@@ -99,10 +123,17 @@ export function createSearch({
     submit: () => execute(),
     /** Searches the current query again, after a restore replaced what it ran against. */
     rerun: () => execute(true),
+    /** Clears the query; the scope stays with the view on screen. */
     clear() {
       clearTimeout(timer);
       generation += 1;
-      store.set(idle);
+      store.set((state) => ({ ...idle, scope: state.scope }));
+    },
+    /** Follows the view on screen: a Space's id, or null. A query searches the new scope at once. */
+    setScope(scope: string | null) {
+      if (store.get().scope === scope) return;
+      store.set((state) => ({ ...state, scope }));
+      void execute();
     },
     /** Takes deleted or archived items out of the results without searching again. */
     remove(ids: readonly string[]) {

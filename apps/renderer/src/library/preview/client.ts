@@ -10,6 +10,14 @@ import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
+import {
+  matchesSearchFilters,
+  parseSearchQuery,
+  SEARCH_KINDS,
+  type SearchFilters,
+  type SearchKind,
+  searchWithFilters,
+} from "@inkling/ingestion/search-query";
 import { nearestTerms } from "@inkling/ingestion/typos";
 import { urlKey } from "@inkling/ingestion/url";
 import { displayKind, toCardView } from "../cardModel.ts";
@@ -38,6 +46,10 @@ const measuredColors = new Map(
 
 const unavailable = (what: string) => Promise.reject(new Error(`${what} needs the desktop app.`));
 
+// Filters read each card's kind as its card draws it, as the full app does.
+const passes = (card: LibraryCard, filters: SearchFilters) =>
+  matchesSearchFilters({ ...card, kind: toCardView(card).kind }, filters, Date.now());
+
 function matchesSmart(card: LibraryCard, space: Space) {
   const { query } = space;
   // The preview has no vision vectors, so a photo-subject Space ("Cats") matches
@@ -49,7 +61,9 @@ function matchesSmart(card: LibraryCard, space: Space) {
       mentionsSubject([card.title, card.description, card.ocrText].join(" "), subjects)
     );
   if (query.kind && displayKind(card.kind) !== displayKind(query.kind)) return false;
-  return !query.text || haystack(card).includes(query.text.toLowerCase());
+  const { text, filters } = parseSearchQuery(query.text ?? "");
+  if (!passes(card, filters)) return false;
+  return !text || haystack(card).includes(text.toLowerCase());
 }
 
 function haystack(card: LibraryCard, body = "") {
@@ -263,10 +277,25 @@ export function createPreviewClient(): LibraryClient {
     },
     itemContent: async ({ id }) => ({ id, body: entry(id).body, bodyFormat: "md" }),
     articleHtml: async ({ id }) => seedArticles[id] ?? null,
-    search: async ({ query, limit }) => {
-      const { families, rest } = colorQuery(query);
-      const entries = ordered(false);
-      const words = (rest || query).toLowerCase().split(/\s+/u).filter(Boolean);
+    searchKinds: async () => {
+      const present = new Set<SearchKind>();
+      for (const { card } of ordered(false)) {
+        present.add(toCardView(card).kind);
+        if (passes(card, { kinds: ["Screenshot"], sites: [], dates: [] }))
+          present.add("Screenshot");
+      }
+      return SEARCH_KINDS.filter((kind) => present.has(kind));
+    },
+    search: async ({ query, limit, spaceId, kind, site, date }) => {
+      const parsed = searchWithFilters(query, { kind, site, date });
+      if (!parsed) throw new Error("invalid storage input: unknown search kind, site or date");
+      const { text, filters } = parsed;
+      const { families, rest } = colorQuery(text);
+      const scope = spaceId ? new Set(spaceMembers(spaceId).map((card) => card.id)) : null;
+      const entries = ordered(false).filter(
+        ({ card }) => (!scope || scope.has(card.id)) && passes(card, filters),
+      );
+      const words = (rest || text).toLowerCase().split(/\s+/u).filter(Boolean);
       let found = entries.filter((found) =>
         matchesSearch(
           found,

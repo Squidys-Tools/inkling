@@ -3,8 +3,15 @@ import type { Fragment } from "effect/sql/Statement";
 import type { LibraryCard } from "@inkling/contracts";
 import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
 import type { StorageContext } from "./context.ts";
+import { itemKind } from "@inkling/ingestion/item-kind";
+import {
+  hasSearchFilters,
+  matchesSearchFilters,
+  type SearchFilters,
+} from "@inkling/ingestion/search-query";
 import {
   cardItem,
+  isXPostColumn,
   itemColumns,
   itemFromRow,
   type ItemRow,
@@ -229,19 +236,59 @@ export function makeSearch(ctx: StorageContext) {
     return corrected ? parts.join(" AND ") : null;
   });
 
+  /**
+   * The unarchived items a query's filters let through, or null when it has none. Kinds
+   * are decided the way cards and kind counts decide them, so `type:video` keeps video links.
+   */
+  const filteredIds = Effect.fnUntraced(function* (filters: SearchFilters, now = Date.now()) {
+    if (!hasSearchFilters(filters)) return null;
+    const rows = yield* sql<{
+      id: string;
+      kind: string;
+      source_url: string | null;
+      source_label: string | null;
+      is_post: number;
+      created_at: number;
+    }>`SELECT id, kind, source_url, source_label, ${sql.literal(isXPostColumn)} AS is_post,
+      created_at FROM items WHERE archived = 0`;
+    return rows
+      .filter((row) =>
+        matchesSearchFilters(
+          {
+            kind: itemKind(row.kind, row.source_url, row.is_post === 1),
+            sourceUrl: row.source_url,
+            sourceLabel: row.source_label,
+            createdAt: row.created_at,
+          },
+          filters,
+          now,
+        ),
+      )
+      .map((row) => row.id);
+  });
+
+  /** `onlyIds`, when given, limits the answer to those items: a scope or a query's filters. */
   const searchItems = Effect.fnUntraced(function* (
     query: string,
     limit = 100,
     queryVector: QueryVector = null,
     excludedIds: ReadonlyArray<string> = [],
+    onlyIds: ReadonlyArray<string> | null = null,
   ) {
     const excluded = new Set(excludedIds);
+    const only = onlyIds && new Set(onlyIds);
     const allowed = (column: string) =>
-      excluded.size
-        ? sql`${sql.literal(column)} NOT IN (SELECT value FROM json_each(${JSON.stringify(excludedIds)}))`
-        : sql.literal("1");
+      sql.and([
+        excluded.size
+          ? sql`${sql.literal(column)} NOT IN (SELECT value FROM json_each(${JSON.stringify(excludedIds)}))`
+          : sql.literal("1"),
+        onlyIds
+          ? sql`${sql.literal(column)} IN (SELECT value FROM json_each(${JSON.stringify(onlyIds)}))`
+          : sql.literal("1"),
+      ]);
     const search = query.trim();
     const cap = clampLimit(limit, 100, 200);
+    if (onlyIds?.length === 0) return [] as LibraryCard[];
     if (!search) return yield* selectCards(ctx, sql`archived = 0 AND ${allowed("id")}`, cap);
     let rows: ReadonlyArray<ItemRow> = [];
     if (ctx.fts5Enabled) {
@@ -285,6 +332,7 @@ export function makeSearch(ctx: StorageContext) {
         scores[row] >= semanticMatchFloor &&
         !lexical.has(group.ids[row]) &&
         !excluded.has(group.ids[row]) &&
+        (!only || only.has(group.ids[row])) &&
         (row >= group.textRows ||
           !group.photoIds.has(group.ids[row]) ||
           visualMatches.has(group.ids[row]));
@@ -349,5 +397,5 @@ export function makeSearch(ctx: StorageContext) {
     }
   });
 
-  return { storeEmbedding, searchItems, searchSimilar, likeClause };
+  return { storeEmbedding, filteredIds, searchItems, searchSimilar, likeClause };
 }

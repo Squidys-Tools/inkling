@@ -313,3 +313,36 @@ test("an unsupported image save failure keeps its machine-readable code across R
     expect(error).toMatchObject({ code: UNSUPPORTED_IMAGE_ERROR });
   });
 });
+
+test("search over RPC reads tokens, takes the same filters as fields, and searches inside a Space", async () => {
+  await withHarness(async ({ client }) => {
+    const teaNote = await client.createNote({ title: "Tea", body: "Green tea from Uji" });
+    const coffeeNote = await client.createNote({ title: "Coffee", body: "Coffee from Kona" });
+    const teaQuote = await client.createQuote({
+      body: "Tea is a hug in a cup",
+      sourceUrl: "https://quotes.example.com/tea",
+    });
+    const space = await client.createSpace({ name: "Kept", kind: "regular" });
+    await client.addToSpace({ spaceId: space.id, itemId: teaQuote.id });
+    const found = async (input: Partial<Parameters<typeof client.search>[0]>) =>
+      (await client.search({ query: "", limit: 20, semantic: false, ...input }))
+        .map((card) => card.id)
+        .toSorted();
+
+    expect(await found({ query: "tea" })).toEqual([teaNote.id, teaQuote.id].toSorted());
+    expect(await found({ query: "type:note tea" })).toEqual([teaNote.id]);
+    expect(await found({ query: "type:notes" })).toEqual([teaNote.id, coffeeNote.id].toSorted());
+    expect(await found({ query: "tea", kind: "quote" })).toEqual([teaQuote.id]);
+    expect(await found({ query: "tea", site: "example.com" })).toEqual([teaQuote.id]);
+    expect(await found({ query: "tea", date: "today" })).toEqual(
+      [teaNote.id, teaQuote.id].toSorted(),
+    );
+    expect(await found({ query: "tea", spaceId: space.id })).toEqual([teaQuote.id]);
+    expect(await found({ query: "type:note", spaceId: space.id })).toEqual([]);
+    const refused = await client.search({ query: "tea", limit: 20, kind: "spreadsheet" }).then(
+      () => null,
+      (cause: unknown) => cause,
+    );
+    expect(refused).toBeInstanceOf(LibraryError);
+  });
+});

@@ -6,12 +6,26 @@ import { search } from "../library/search.ts";
 import { openSpaceDraft } from "../shell/spaceDraft.ts";
 import { AnimatedCount } from "./AnimatedCount.tsx";
 
-/** Under the bar while a search is pinned: the query, how many matched, and a way to keep it. */
-export function FilterRow({ query, count }: { query: string; count: number | null }) {
+/**
+ * Under the bar while a search is pinned: the query, the Space it runs in, how many matched,
+ * and a way to keep it. A search inside a Space cannot be kept: a Smart Space saves only
+ * the query, which would match beyond the Space.
+ */
+export function FilterRow({
+  query,
+  count,
+  scopeName,
+}: {
+  query: string;
+  count: number | null;
+  /** The Space the search runs inside, or null. */
+  scopeName: string | null;
+}) {
   return (
     <div {...stylex.props(styles.row)}>
       <Glass style={styles.chip}>
         <span {...stylex.props(styles.query)}>{query}</span>
+        {scopeName && <span {...stylex.props(styles.scope)}>in {scopeName}</span>}
         <button
           type="button"
           aria-label="Clear search"
@@ -29,14 +43,16 @@ export function FilterRow({ query, count }: { query: string; count: number | nul
             <AnimatedCount value={count} /> {count === 1 ? "result" : "results"}
           </span>
         )}
-        <button
-          type="button"
-          data-control="save-as-space"
-          onClick={() => openSpaceDraft(query)}
-          {...stylex.props(styles.save)}
-        >
-          <Icon icon={BookmarkIcon} size={13} /> Save as Space
-        </button>
+        {scopeName === null && (
+          <button
+            type="button"
+            data-control="save-as-space"
+            onClick={() => openSpaceDraft(query)}
+            {...stylex.props(styles.save)}
+          >
+            <Icon icon={BookmarkIcon} size={13} /> Save as Space
+          </button>
+        )}
       </div>
     </div>
   );
@@ -78,6 +94,18 @@ const styles = stylex.create({
     lineHeight: "16px",
     fontWeight: 500,
     color: color.ink,
+  },
+  scope: {
+    flexShrink: 1,
+    minWidth: 0,
+    maxWidth: "260px",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: font.body,
+    fontSize: "12px",
+    lineHeight: "16px",
+    color: color.muted,
   },
   clear: {
     display: "grid",

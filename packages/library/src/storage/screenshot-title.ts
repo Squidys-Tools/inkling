@@ -1,7 +1,9 @@
 import type { DatabaseSync } from "node:sqlite";
 import { extname } from "node:path";
 
-export const SCREENSHOT_SOURCE_LABEL = "Screenshots";
+import { SCREENSHOT_SOURCE_LABEL } from "@inkling/ingestion/search-query";
+
+export { SCREENSHOT_SOURCE_LABEL };
 
 const pad = (value: number) => String(value).padStart(2, "0");
 
