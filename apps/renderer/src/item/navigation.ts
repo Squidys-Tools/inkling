@@ -1,6 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useRef } from "react";
 import { createCloseIntent } from "./closeIntent.ts";
+import { stepQuietly } from "./itemFlight.ts";
 
 // Each item opened from another item's Similar section is a history step of its own,
 // so Back walks through them. Close skips them all: this counts, per history
@@ -31,6 +32,18 @@ export function useItemNavigation() {
       void router.navigate({ to: "/item/$id", params: { id } }).then(() => {
         const key = router.state.location.state.__TSR_key;
         if (key) similarSteps.set(key, steps + 1);
+      });
+    },
+    /**
+     * To a neighbour in the grid, in place of this item: Back and Close still go where they
+     * went from here, so stepping through a hundred items is not a hundred steps back.
+     */
+    step: (id: string) => {
+      const { steps } = current();
+      stepQuietly(id);
+      void router.navigate({ to: "/item/$id", params: { id }, replace: true }).then(() => {
+        const key = router.state.location.state.__TSR_key;
+        if (key && steps > 0) similarSteps.set(key, steps);
       });
     },
   };

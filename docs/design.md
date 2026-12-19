@@ -38,3 +38,4 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, the only file with color valu
 - Search is the primary action and stays visible.
 - Motion communicates something and never draws attention to itself.
 - Durations and easings come from the `motion` tokens, whose durations drop to zero under reduced motion.
+- Movement from the keyboard does not animate: arrowing through the grid scrolls at once, stepping between items swaps them in place, and the quick preview only fades.

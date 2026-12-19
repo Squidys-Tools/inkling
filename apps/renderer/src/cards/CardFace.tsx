@@ -1,6 +1,6 @@
-/* oxlint-disable jsx-a11y/no-noninteractive-tabindex, jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter and Space open the focused card. */
+/* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter opens the focused card and Space previews it. */
 import * as stylex from "@stylexjs/stylex";
-import type { DragEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
+import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, use } from "react";
 import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
@@ -9,7 +9,7 @@ import { BookArtwork } from "./BookArtwork.tsx";
 import { CardImage, CardMedia } from "./CardMedia.tsx";
 import { CardText } from "./CardText.tsx";
 import { CardState } from "./CardState.tsx";
-import { cardKeyDown } from "./cardKeys.ts";
+import { CardTabIndex, cardKeyDown } from "./cardKeys.ts";
 
 // The first rows load their images ahead of the rest.
 const priorityCount = 8;
@@ -20,6 +20,7 @@ export function CardFace({
   index,
   processing,
   onOpen,
+  onPreview,
   onRead,
   onMenu,
   onRetry,
@@ -31,6 +32,8 @@ export function CardFace({
   index: number;
   processing: Processing | undefined;
   onOpen: () => void;
+  /** Space shows the quick preview; without one it opens the item, as Enter does. */
+  onPreview?: () => void;
   onRead: () => void;
   onMenu: (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
   onRetry: (jobId: string) => void;
@@ -41,13 +44,14 @@ export function CardFace({
   children?: ReactNode;
 }) {
   const article = view.treatment === "article";
+  const tabIndex = use(CardTabIndex);
 
   return (
     <div {...stylex.props(styles.cell, cardMarker)}>
       <span {...stylex.props(styles.lift)} aria-hidden="true" />
       {/* oxlint-disable-next-line inkling/named-control -- a card opens a route, which the `navigate` command reaches at /item/<id>, and `openMenu` opens its menu. */}
       <article
-        tabIndex={0}
+        tabIndex={tabIndex}
         aria-label={`${view.kind}: ${view.title}`}
         data-bench="card"
         data-item-id={view.id}
@@ -55,7 +59,7 @@ export function CardFace({
         onContextMenu={onMenu}
         draggable={Boolean(onDragStart)}
         onDragStart={onDragStart}
-        onKeyDown={(event) => cardKeyDown(event, { onOpen, onMenu })}
+        onKeyDown={(event) => cardKeyDown(event, { onOpen, onMenu, onPreview })}
         {...stylex.props(
           styles.card,
           shapes[view.treatment],
@@ -138,8 +142,10 @@ const styles = stylex.create({
     transitionProperty: "transform",
     transitionDuration: motion.layout,
     transitionTimingFunction: motion.standard,
+    // A dark band between the card and the ring keeps the ring visible against a bright image.
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
-    outlineOffset: "3px",
+    outlineOffset: "2px",
+    boxShadow: { default: "none", ":focus-visible": `0 0 0 2px ${color.app}` },
   },
   dimmed: {
     opacity: {
