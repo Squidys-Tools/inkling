@@ -11,7 +11,7 @@
 
 ## How to get to it (user POV)
 
-- Press **?** anywhere outside a field. The dialog lists: Search `Ctrl+K` or `/`, New note `Ctrl+N` or `N`, New quote `Ctrl+Shift+N`, Add files `Ctrl+O`, sidebar `Ctrl+\`, this dialog `Ctrl+/` or `?`, Settings `Ctrl+,`, Back `Alt+Left`, Forward `Alt+Right` (⌘[/⌘] on macOS). Grid-zoom keys (`Ctrl+=`/`Ctrl++`/`-`/`0` plus `Ctrl+wheel`, [grid-zoom](./grid-zoom.md)), the PDF viewer's page keys (Left/Right and PageUp/PageDown) and sidebar row arrows exist too but are not commands, so they are not listed.
+- Press **?** anywhere outside a field. The dialog lists: Search `Ctrl+K` or `/`, New note `Ctrl+N` or `N`, New quote `Ctrl+Shift+N`, Add files `Ctrl+O`, sidebar `Ctrl+\`, this dialog `Ctrl+/` or `?`, Settings `Ctrl+,`, Back `Alt+Left`, Forward `Alt+Right` (⌘[/⌘] on macOS), Larger cards `Ctrl+=` or `Ctrl++`, Smaller cards `Ctrl+-`, Default card size `Ctrl+0` ([grid-zoom](./grid-zoom.md)). `Ctrl+wheel`, the PDF viewer's page keys (Left/Right and PageUp/PageDown) and sidebar row arrows exist too but are not commands, so they are not listed.
 
 ## Driving it through the app
 

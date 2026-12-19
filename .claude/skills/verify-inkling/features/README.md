@@ -41,7 +41,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Archive and restore](./archive-restore.md): item Archive, Archive view, Restore.
 - [Similar items](./item-similar.md): item view > Similar, empty state and populated tiles.
 - [Rename an item's title](./item-title.md): item view > title > inline field > Enter.
-- [Grid column zoom](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's column count.
+- [Grid card size](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's card size; the window's width sets the columns.
 - [Reader](./item-reader.md): card or item view > Read > Typeface > Esc.
 - [PDF viewer](./pdf-viewer.md): item view > Open PDF, page rail and keys, zoom/fit, close.
 - [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.

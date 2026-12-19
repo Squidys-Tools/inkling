@@ -1,4 +1,4 @@
-import { accelerator, bindingsFor, type Command, shortcuts } from "@inkling/contracts/shortcuts";
+import { accelerator, type Command, menuBinding, shortcuts } from "@inkling/contracts/shortcuts";
 import { app, Menu, type MenuItemConstructorOptions } from "electron";
 
 /**
@@ -12,7 +12,7 @@ export function installMenu(send: (command: Command) => void) {
     return;
   }
   const item = (command: Command): MenuItemConstructorOptions => {
-    const binding = bindingsFor(command, "darwin").find((candidate) => candidate.mod);
+    const binding = menuBinding(command);
     return {
       label: shortcuts[command].label,
       accelerator: binding && accelerator(binding),
@@ -54,7 +54,11 @@ export function installMenu(send: (command: Command) => void) {
         submenu: [
           item("search"),
           item("toggleSidebar"),
-          // No zoom roles: Cmd+=, - and 0 change the grid's columns in the renderer, as on Windows and Linux.
+          // No zoom roles: Cmd+=, - and 0 size the grid's cards, as Ctrl does on Windows and Linux.
+          { type: "separator" },
+          item("largerCards"),
+          item("smallerCards"),
+          item("resetCardSize"),
           { type: "separator" },
           { role: "togglefullscreen" },
           ...(development
