@@ -1,7 +1,8 @@
-import { DownloadIcon, FolderIcon, UploadIcon } from "@inkling/ui/icons";
+import { DownloadIcon, FolderIcon, LinkIcon, UploadIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
+import { importLinksFile } from "../capture/linkImport.ts";
 import { desktop } from "../desktop.ts";
 import { formatByteSize } from "../format.ts";
 import { formatExportSummary, formatImportSummary, formatLastCopy } from "./format.ts";
@@ -114,8 +115,52 @@ export function LibraryPanel({
             {failure("import")}
           </CardRow>
         </Section>
+        <Section label="Other apps">
+          <ImportLinksRow />
+        </Section>
       </PanelBody>
     </Panel>
+  );
+}
+
+/**
+ * Links saved in a browser, Pocket, Raindrop or Instapaper. Runs wherever the library opens,
+ * since it sends links, not a path on this computer.
+ */
+function ImportLinksRow() {
+  const picker = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <CardRow
+      title="Import from another app"
+      description="Bookmarks exported from a browser, a Pocket, Raindrop or Instapaper export, or a text file with one link per line. Each link becomes a card, and links already here are skipped."
+      action={
+        <ActionButton
+          icon={LinkIcon}
+          disabled={busy}
+          data-control="import-links"
+          onClick={() => picker.current?.click()}
+        >
+          {busy ? "Importing…" : "Import…"}
+        </ActionButton>
+      }
+    >
+      <input
+        ref={picker}
+        type="file"
+        accept=".html,.htm,.csv,.txt,text/html,text/csv,text/plain"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const [file] = event.currentTarget.files ?? [];
+          event.currentTarget.value = "";
+          if (!file) return;
+          setBusy(true);
+          void importLinksFile(file).finally(() => setBusy(false));
+        }}
+        {...stylex.props(styles.fileInput)}
+      />
+    </CardRow>
   );
 }
 
@@ -128,6 +173,7 @@ function Result({ children }: { children: ReactNode }) {
 }
 
 const styles = stylex.create({
+  fileInput: { display: "none" },
   overview: {
     display: "flex",
     flexDirection: "column",

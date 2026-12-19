@@ -114,6 +114,13 @@ export function InfoPanel({
           </ScrollArea>
         </div>
       )}
+      {item.imported?.note && (
+        <div {...stylex.props(styles.box)}>
+          <ScrollArea viewportStyle={styles.boxViewport}>
+            <p {...stylex.props(styles.boxText)}>{item.imported.note}</p>
+          </ScrollArea>
+        </div>
+      )}
       {processing && (
         <ProcessingRows processing={processing} onPaper={false} onRetry={retryProcessing} />
       )}
@@ -128,6 +135,10 @@ export function InfoPanel({
           <Detail label="Saved" value={dayMonthYear(item.createdAt)} />
           {from && <Detail label="From" value={from} />}
           {type && <Detail label="Type" value={type} />}
+          {item.imported && <Detail label="Imported from" value={item.imported.from} />}
+          {item.imported && item.imported.labels.length > 0 && (
+            <Detail label="Filed under" value={item.imported.labels.join(", ")} />
+          )}
           {item.size && (
             <Detail label="Size" value={`${item.size.width} × ${item.size.height}`} mono />
           )}

@@ -11,7 +11,7 @@ import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import { nearestTerms } from "@inkling/ingestion/typos";
-import { urlKey } from "@inkling/ingestion/url";
+import { normalizeHttpUrl, urlKey } from "@inkling/ingestion/url";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
 import {
@@ -30,7 +30,8 @@ import type { SeedJob } from "./seed-data.ts";
 // from memory, seeded with the demo library, and pushes the same change events,
 // so every store and screen runs unchanged. Nothing persists across reloads.
 
-type Entry = { card: LibraryCard; body: string };
+// `words` is what search also matches that the card does not show: an imported link's tags and note.
+type Entry = { card: LibraryCard; body: string; words?: string };
 
 const measuredColors = new Map(
   Object.entries(seedColors).map(([id, families]) => [id, new Set(families)]),
@@ -60,15 +61,18 @@ function haystack(card: LibraryCard, body = "") {
 
 // Plain text, as in the full app: every word, or one of its corrections, must appear, and
 // `kind:` is a word too.
-function matchesSearch({ card, body }: Entry, words: ReadonlyArray<ReadonlyArray<string>>) {
-  const text = haystack(card, body);
+function matchesSearch(
+  { card, body, words: extra = "" }: Entry,
+  words: ReadonlyArray<ReadonlyArray<string>>,
+) {
+  const text = haystack(card, `${body} ${extra}`);
   return words.every((choices) => choices.some((word) => text.includes(word)));
 }
 
 // As in the full app, a word no card contains stands for its nearest words, and only
 // when the exact words matched nothing.
 function correctTypos(entries: ReadonlyArray<Entry>, words: ReadonlyArray<string>) {
-  const texts = entries.map(({ card, body }) => haystack(card, body));
+  const texts = entries.map(({ card, body, words = "" }) => haystack(card, `${body} ${words}`));
   const docs = new Map<string, number>();
   for (const text of texts)
     for (const term of new Set(text.split(/[^\p{L}]+/u))) docs.set(term, (docs.get(term) ?? 0) + 1);
@@ -125,11 +129,15 @@ export function createPreviewClient(): LibraryClient {
       .filter((entry) => entry.card.archived === archived)
       .sort((a, b) => b.card.updatedAt - a.card.updatedAt || b.card.createdAt - a.card.createdAt);
 
+  // What an imported link's item carries beyond its card: where it came from, its tags and note.
+  const importedLinks = new Map<string, Record<string, unknown>>();
   const detail = ({ card, body }: Entry): ItemRecord => ({
     ...card,
     body,
     bodyFormat: "md",
-    metadata: { ...card.metadata },
+    metadata: importedLinks.has(card.id)
+      ? { ...card.metadata, imported: importedLinks.get(card.id) }
+      : { ...card.metadata },
     hasArticleContent: card.id in seedArticles,
   });
 
@@ -534,6 +542,64 @@ export function createPreviewClient(): LibraryClient {
     runOcr: () => unavailable("Reading text from images"),
     exportLibrary: () => unavailable("Exporting the library"),
     importLibrary: () => unavailable("Importing a library"),
+    // Like the library: one link card per new page, dated when it was saved, at the top now.
+    importLinks: async ({ from, links, dryRun }) => {
+      const held = new Set(
+        [...items.values()].flatMap(({ card }) =>
+          card.kind === "note" || card.kind === "quote" ? [] : (urlKey(card.sourceUrl ?? "") ?? []),
+        ),
+      );
+      const now = Date.now();
+      const batch = crypto.randomUUID();
+      let existing = 0;
+      let rejected = 0;
+      const added: (Entry & { imported: Record<string, unknown> })[] = [];
+      for (const link of links) {
+        const url = normalizeHttpUrl(link.url);
+        const key = url && urlKey(url);
+        if (!url || !key) rejected++;
+        else if (held.has(key)) existing++;
+        else {
+          held.add(key);
+          const host = new URL(url).hostname;
+          const card = fresh("url", {
+            title: link.title ?? host,
+            sourceUrl: url,
+            sourceLabel: host.replace(/^www\./u, ""),
+            createdAt: link.savedAt && link.savedAt <= now ? link.savedAt : now,
+            updatedAt: now,
+          });
+          const words = [...(link.labels ?? []), link.note ?? ""].join(" ");
+          added.push({
+            card,
+            body: "",
+            words,
+            imported: { from, batch, labels: link.labels, note: link.note },
+          });
+        }
+      }
+      if (!dryRun && added.length > 0) {
+        for (const { card, words, imported } of added) {
+          items.set(card.id, { card, body: "", words });
+          importedLinks.set(card.id, imported);
+        }
+        emit({ _tag: "LibraryReplaced" });
+      }
+      const batchId = dryRun || added.length === 0 ? null : batch;
+      return { batch: batchId, added: added.length, existing, rejected };
+    },
+    undoLinkImport: async ({ batch }) => {
+      const ids = [...importedLinks].flatMap(([id, imported]) =>
+        imported.batch === batch ? [id] : [],
+      );
+      for (const id of ids) {
+        items.delete(id);
+        importedLinks.delete(id);
+      }
+      for (const members of membership.values()) for (const id of ids) members.delete(id);
+      emit({ _tag: "ItemsRemoved", ids });
+      return ids;
+    },
     lastExport: async () => null,
     librarySize: async () => 0,
     onboardingCompleted: async () => true,
