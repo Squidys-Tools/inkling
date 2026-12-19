@@ -285,6 +285,14 @@ export function createPreviewClient(): LibraryClient {
       return rankByColor([...cards], families, measuredColors).slice(0, limit);
     },
     similar: async () => [],
+    shuffle: async ({ spaceId, limit }) => {
+      const pool = spaceId ? spaceMembers(spaceId) : ordered(false).map((entry) => entry.card);
+      for (let index = pool.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [pool[index], pool[other]] = [pool[other], pool[index]];
+      }
+      return pool.slice(0, Math.max(0, Math.min(100, Math.trunc(limit) || 20)));
+    },
 
     createNote: async ({ title, body, metadata }) => {
       if (!body.trim()) throw new Error("note body cannot be empty");
