@@ -1,6 +1,6 @@
 # Updates
 
-Settings > Updates shows the running version, its channel, a manual **Check for updates** action, the **Update channel** choice, and the opt-in **Automatic updates** switch. Status: **panel driven** on 2026-12-15 on Windows 11 in the unpackaged full app: the rail opened the panel, the current-version hero, disabled manual action, `update-channel` (`latest`/`nightly`, value `nightly`) and `automatic-updates` (`off`/`on`, value `off`) controls were present, and the panel explained that updates need an installed release build with a configured feed. The real check/download/install path is **verified-unreachable** in this routine harness; see below.
+Settings > Updates shows the running version, its channel, a manual **Check for updates** action, the opt-in **Automatic updates** switch, and, under **Advanced**, the **Update channel** choice. Status: **panel driven** on 2026-12-15 on Windows 11 in the unpackaged full app: the rail opened the panel, the current-version hero, disabled manual action, `update-channel` (`latest`/`nightly`, value `nightly`) and `automatic-updates` (`off`/`on`, value `off`) controls were present, and the panel explained that updates need an installed release build with a configured feed. The real check/download/install path is **verified-unreachable** in this routine harness; see below.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ Settings > Updates shows the running version, its channel, a manual **Check for 
 Preconditions: seeded desktop run, `doctor` all PASS.
 
 - `$I command openSettings`, then `$I command click control=settings-updates` → route `/?settings=updates`.
-- Read `$I state`: `update-channel` has options `latest`/`nightly`; `automatic-updates` has options `off`/`on`. While no update is available the action is `check-for-updates`; an available or in-flight update instead exposes `download-update`, `cancel-download` or `install-update`. `$I snap <name>` is the visual evidence.
+- Read `$I state`: `update-channel` is listed only once `click control=updates-advanced` opens **Advanced**; it has options `latest`/`nightly`; `automatic-updates` has options `off`/`on`. While no update is available the action is `check-for-updates`; an available or in-flight update instead exposes `download-update`, `cancel-download` or `install-update`. `$I snap <name>` is the visual evidence.
 - In the unpackaged development app all three are disabled and `update-channel` reads `nightly`; the hero says updates are available only in installed release builds with a configured feed. That disabled state is the correct drive for a normal maintenance run, not a product failure.
 - Do not mutate these controls in the unpackaged app. A real mutation belongs in a packaged harness with an isolated update feed.
 
