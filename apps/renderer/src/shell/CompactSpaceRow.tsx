@@ -1,7 +1,7 @@
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link } from "@tanstack/react-router";
-import { color, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { railRow } from "./railRow.stylex.ts";
 import { SelectionFill } from "./NavRow.tsx";
@@ -15,12 +15,14 @@ export function CompactSpaceRow({
   thumbs,
   can,
   actions,
+  dropTarget,
 }: {
   space: Space;
   selected: boolean;
   thumbs: readonly string[];
   can: { up: boolean; down: boolean };
   actions: SpaceActions;
+  dropTarget: boolean;
 }) {
   return (
     // oxlint-disable-next-line inkling/named-control -- the row opens a route, which the `navigate` command reaches at /space/<id>.
@@ -39,7 +41,7 @@ export function CompactSpaceRow({
       onKeyDown={(event) => {
         if (opensMenu(event)) void openSpaceMenu(event, space.name, can, actions);
       }}
-      {...stylex.props(styles.row, selected && styles.selected)}
+      {...stylex.props(styles.row, selected && styles.selected, dropTarget && styles.dropTarget)}
     >
       {selected && <SelectionFill />}
       <SpaceCover space={space} thumbs={thumbs} glide={`cover ${space.id}`} style={styles.cover} />
@@ -75,5 +77,9 @@ const styles = stylex.create({
   selected: {
     isolation: "isolate",
     backgroundColor: { default: "transparent", ":hover": "transparent" },
+  },
+  dropTarget: {
+    backgroundColor: { default: cardColor.dropWash, ":hover": cardColor.dropWash },
+    boxShadow: `inset 0 0 0 2px ${color.accent}`,
   },
 });

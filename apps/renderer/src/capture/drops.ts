@@ -1,3 +1,5 @@
+import { carriedItems } from "../cards/itemDrag.ts";
+
 type Carried = Pick<DataTransfer, "types" | "files" | "getData" | "setData" | "dropEffect">;
 
 const carried = (event: Event) =>
@@ -7,10 +9,9 @@ const carried = (event: Event) =>
 const ownDrag = "application/x-inkling-drag";
 
 /**
- * Dropping a file anywhere must never navigate the window to it, so every drag is taken here,
- * and only the library accepts what is dropped. A DOM drag that began inside the window (a
- * link, an image, selected text) is the app's own content, never a capture. A card dragged out
- * is an OS file drag started by the main process, which this cannot see.
+ * Every drag is taken here so a dropped file never navigates the window; only the library saves
+ * one. A DOM drag that began in the window, or a card's file drag (`carriedItems`), is the app's
+ * own content, never a capture. A target inside that cancels dragover and drop keeps the drop.
  */
 export function watchDrops(
   target: EventTarget,
@@ -20,7 +21,7 @@ export function watchDrops(
 ) {
   let depth = 0;
   const accepts = (data: Carried | null): data is Carried =>
-    libraryShown && data !== null && !data.types.includes(ownDrag);
+    libraryShown && data !== null && !data.types.includes(ownDrag) && carriedItems() === null;
 
   const onDragStart = (event: Event) => carried(event)?.setData(ownDrag, "1");
   const onDragEnter = (event: Event) => {
@@ -31,6 +32,7 @@ export function watchDrops(
       hint(true);
   };
   const onDragOver = (event: Event) => {
+    if (event.defaultPrevented) return;
     event.preventDefault();
     const data = carried(event);
     if (data) data.dropEffect = accepts(data) ? "copy" : "none";
@@ -40,9 +42,11 @@ export function watchDrops(
     if (depth === 0) hint(false);
   };
   const onDrop = (event: Event) => {
+    const taken = event.defaultPrevented;
     event.preventDefault();
     depth = 0;
     hint(false);
+    if (taken) return;
     const data = carried(event);
     if (!accepts(data)) return;
     const files = [...data.files];

@@ -1,6 +1,7 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter opens the focused card and Space previews it. */
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, use } from "react";
+import { CheckIcon, Icon } from "@inkling/ui/icons";
 import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
@@ -25,6 +26,8 @@ export function CardFace({
   onMenu,
   onRetry,
   onDragStart,
+  onPick,
+  selected = false,
   dimmed = false,
   children,
 }: {
@@ -38,6 +41,13 @@ export function CardFace({
   onMenu: (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
   onRetry: (jobId: string) => void;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  /**
+   * A click that picks the card instead of opening it, with Ctrl, Cmd or Shift held: true when
+   * it took the click.
+   */
+  onPick?: (event: MouseEvent<HTMLElement>) => boolean;
+  /** Picked in the grid's selection. */
+  selected?: boolean;
   /** Drawn faded until hovered or focused, as the archive draws its items. */
   dimmed?: boolean;
   /** Laid over the card, outside the article so it can hold its own buttons. */
@@ -55,7 +65,14 @@ export function CardFace({
         aria-label={`${view.kind}: ${view.title}`}
         data-bench="card"
         data-item-id={view.id}
-        onClick={onOpen}
+        onClick={(event) => {
+          if (!onPick?.(event)) onOpen();
+          // Shift's press was kept from selecting text, and from focusing, which the pick does.
+          else event.currentTarget.focus({ preventScroll: true });
+        }}
+        onMouseDown={(event) => {
+          if (onPick && event.shiftKey) event.preventDefault();
+        }}
         onContextMenu={onMenu}
         draggable={Boolean(onDragStart)}
         onDragStart={onDragStart}
@@ -66,6 +83,7 @@ export function CardFace({
           view.treatment === "media" && styles.ratio(view.aspectRatio),
           view.kind === "Article" ? styles.paper : styles.surface,
           dimmed && styles.dimmed,
+          selected && styles.selected,
         )}
       >
         {article ? (
@@ -84,6 +102,11 @@ export function CardFace({
         {article && <CardText view={view} onRead={onRead} onOpen={onOpen} />}
         <CardState view={view} processing={processing} onRetry={onRetry} />
       </article>
+      {selected && (
+        <span aria-hidden="true" {...stylex.props(styles.check)}>
+          <Icon icon={CheckIcon} size={12} strokeWidth={2.5} />
+        </span>
+      )}
       {children}
     </div>
   );
@@ -159,6 +182,23 @@ const styles = stylex.create({
       [stylex.when.ancestor(":focus-within", cardMarker)]: "none",
     },
     transitionProperty: "transform, opacity, filter",
+  },
+  // A ring at the card's edge, inside the focus ring, so a focused picked card shows both.
+  selected: { boxShadow: `0 0 0 2px ${color.accent}` },
+  // On the card's corner, ringed in the grid's colour, so it never covers a title or a face.
+  check: {
+    position: "absolute",
+    top: "-6px",
+    left: "-6px",
+    display: "grid",
+    placeItems: "center",
+    width: "20px",
+    height: "20px",
+    borderRadius: radius.round,
+    backgroundColor: color.accent,
+    boxShadow: `0 0 0 2px ${color.frame}`,
+    color: color.onAccent,
+    pointerEvents: "none",
   },
   ratio: (ratio: number) => ({ aspectRatio: ratio }),
   surface: { backgroundColor: color.surface },
