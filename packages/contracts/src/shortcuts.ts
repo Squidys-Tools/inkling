@@ -73,9 +73,10 @@ export const shortcuts: Record<Command, Shortcut> = {
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
   },
-  quickPreview: { label: "Quick preview", ...same({ key: "Space" }), local: true },
+  // Browsing keys, kept together: the shortcuts dialog lists commands in this order.
   previousItem: { label: "Previous item", ...same({ key: "ArrowLeft" }), local: true },
   nextItem: { label: "Next item", ...same({ key: "ArrowRight" }), local: true },
+  quickPreview: { label: "Quick preview", ...same({ key: "Space" }), local: true },
 };
 
 export const isCommand = (value: unknown): value is Command =>
@@ -207,14 +208,12 @@ export function accelerator({ key, mod, shift, alt }: Binding) {
   return [...parts, acceleratorKeys[key] ?? key.toUpperCase()].join("+");
 }
 
-const macSymbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+// Arrows read as glyphs everywhere, as the quick preview's keycaps draw them.
+const symbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
 
 /** How a binding reads in a hint: ⌘⇧N on macOS, Ctrl+Shift+N elsewhere. */
 export function bindingLabel({ key, mod, shift, alt }: Binding, platform: Platform) {
-  const name = key.length === 1 ? key.toUpperCase() : (macSymbols[key] ?? key);
+  const name = key.length === 1 ? key.toUpperCase() : (symbols[key] ?? key);
   if (platform === "darwin") return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${name}`;
-  const words = { ArrowLeft: "Left", ArrowRight: "Right" } as Record<string, string>;
-  return [mod && "Ctrl", alt && "Alt", shift && "Shift", words[key] ?? name]
-    .filter(Boolean)
-    .join("+");
+  return [mod && "Ctrl", alt && "Alt", shift && "Shift", name].filter(Boolean).join("+");
 }
