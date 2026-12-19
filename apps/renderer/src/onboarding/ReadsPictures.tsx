@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, onboardingColor } from "@inkling/ui/tokens.stylex";
+import { color, font, onboardingColor, text } from "@inkling/ui/tokens.stylex";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { onboardingPhotos } from "./media.ts";
 
@@ -297,7 +297,7 @@ const styles = stylex.create({
     borderColor: color.borderStrong,
     borderRadius: 20,
     backgroundColor: color.surface,
-    fontSize: 15,
+    fontSize: text.lg,
     animationName: { default: rise, [reduced]: "none" },
     animationDuration: "640ms",
     animationTimingFunction: easeOut,
@@ -341,7 +341,7 @@ const styles = stylex.create({
     boxShadow: `0 24px 56px ${onboardingColor.deepShadow}`,
     color: onboardingColor.receiptInk,
     fontFamily: font.body,
-    fontSize: 11,
+    fontSize: text.xs,
     lineHeight: "16px",
     whiteSpace: "nowrap",
     transform: "none",
@@ -424,5 +424,10 @@ const styles = stylex.create({
     borderBottomColor: onboardingColor.receiptRule,
   },
   line: { display: "flex", justifyContent: "space-between" },
-  total: { paddingTop: 6, color: onboardingColor.receiptStrong, fontSize: 12, fontWeight: 500 },
+  total: {
+    paddingTop: 6,
+    color: onboardingColor.receiptStrong,
+    fontSize: text.sm,
+    fontWeight: 500,
+  },
 });

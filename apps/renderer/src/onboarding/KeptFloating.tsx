@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { Icon, PlayIcon } from "@inkling/ui/icons";
-import { color, font, onboardingColor } from "@inkling/ui/tokens.stylex";
+import { color, font, onboardingColor, text } from "@inkling/ui/tokens.stylex";
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { TypedArtwork } from "../cards/TypedArtwork.tsx";
 import { onboardingPhotos } from "./media.ts";
@@ -334,7 +334,7 @@ const styles = stylex.create({
     WebkitBoxOrient: "vertical",
     WebkitLineClamp: 3,
     overflow: "hidden",
-    fontSize: 13,
+    fontSize: text.md,
     fontWeight: 500,
     lineHeight: 1.22,
     letterSpacing: "-0.02em",

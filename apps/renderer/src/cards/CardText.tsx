@@ -1,6 +1,6 @@
 import { ArrowUpRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 
 function Action({
@@ -105,7 +105,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontFamily: font.mono,
-    fontSize: "11px",
+    fontSize: text.xs,
     lineHeight: 1.2,
     color: cardColor.articleMuted,
   },

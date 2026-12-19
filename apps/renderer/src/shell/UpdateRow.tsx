@@ -10,7 +10,15 @@ import {
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef } from "react";
-import { cardColor, color, font, loadingColor, motion, radius } from "@inkling/ui/tokens.stylex";
+import {
+  cardColor,
+  color,
+  font,
+  loadingColor,
+  motion,
+  radius,
+  text,
+} from "@inkling/ui/tokens.stylex";
 import { Beam, Dim } from "../cards/CardState.tsx";
 import { useAppUpdate } from "../settings/useAppUpdate.ts";
 import type { UpdateNavPhase } from "../settings/updateModel.ts";
@@ -177,7 +185,7 @@ const styles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": color.overlayActive },
     color: color.ink,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "18px",
     textAlign: "left",
     cursor: { default: "pointer", ":disabled": "progress" },
@@ -212,7 +220,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontFamily: font.mono,
-    fontSize: "11px",
+    fontSize: text.xs,
     color: color.muted,
   },
   detailReady: { color: color.surface },

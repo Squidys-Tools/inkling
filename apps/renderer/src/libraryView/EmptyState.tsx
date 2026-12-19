@@ -1,6 +1,6 @@
 import { Icon, SearchIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, text } from "@inkling/ui/tokens.stylex";
 
 export function EmptyState({
   title,
@@ -60,7 +60,7 @@ const styles = stylex.create({
   title: {
     margin: 0,
     fontFamily: font.quote,
-    fontSize: "24px",
+    fontSize: text.xxl,
     fontWeight: 400,
     letterSpacing: "-0.04em",
     color: color.ink,
@@ -69,14 +69,14 @@ const styles = stylex.create({
     marginTop: "9px",
     marginBottom: "17px",
     marginInline: 0,
-    fontSize: "13px",
+    fontSize: text.md,
     color: color.muted,
   },
   action: {
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",
-    fontSize: "13px",
+    fontSize: text.md,
     color: color.accent,
     textDecoration: "underline",
     textUnderlineOffset: "3px",
