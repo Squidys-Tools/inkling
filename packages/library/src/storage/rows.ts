@@ -45,6 +45,18 @@ const cardMetadataFields = [
 
 const decodeXPost = Schema.decodeUnknownOption(XPost);
 /** A post item's X metadata, or undefined for anything else. */
+// 1 when the row's metadata holds an X post a card draws as a post, in SQL, so a scan
+// can group by it without reading each row's metadata into JavaScript.
+export const isXPostColumn = `CASE
+    WHEN NOT json_valid(metadata) THEN 0
+    WHEN json_extract(metadata, '$.social.provider') = 'x'
+      AND json_type(metadata, '$.social.postUrl') = 'text'
+      AND json_extract(metadata, '$.social.postUrl') <> ''
+      AND json_type(metadata, '$.social.postId') = 'text'
+      AND json_extract(metadata, '$.social.postId') <> '' THEN 1
+    ELSE 0
+  END`;
+
 export const xPostOf = (metadata: Record<string, unknown>) =>
   Option.getOrUndefined(decodeXPost(metadata.social));
 

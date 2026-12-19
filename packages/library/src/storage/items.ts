@@ -9,10 +9,15 @@ import type {
   UpdateItemInput,
 } from "@inkling/contracts";
 import { ITEM_KINDS, itemKind } from "@inkling/ingestion/item-kind";
+import {
+  SCREENSHOT_SOURCE_LABEL,
+  SEARCH_KINDS,
+  type SearchKind,
+} from "@inkling/ingestion/search-query";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import type { StorageContext } from "./context.ts";
 import { createdCapture, existingCapture, restoredCapture } from "./capture-outcome.ts";
-import { pageCards, readItem, selectCards, writtenItem } from "./rows.ts";
+import { isXPostColumn, pageCards, readItem, selectCards, writtenItem } from "./rows.ts";
 import {
   changes,
   isMissing,
@@ -252,28 +257,24 @@ export function makeItems(ctx: StorageContext) {
   });
 
   // Only articles can turn out to be video links, so only they keep their URL in the grouping.
-  const kindCounts = Effect.fnUntraced(function* () {
-    const rows = yield* sql<{
+  const kindRows = () =>
+    sql<{
       kind: string;
       source_url: string | null;
       is_post: number;
+      screenshot: number;
       n: number;
     }>`
       SELECT kind,
         CASE WHEN lower(kind) IN ('article', 'url') THEN source_url END AS source_url,
-        CASE
-          WHEN NOT json_valid(metadata) THEN 0
-          WHEN json_extract(metadata, '$.social.provider') = 'x'
-            AND json_type(metadata, '$.social.postUrl') = 'text'
-            AND json_extract(metadata, '$.social.postUrl') <> ''
-            AND json_type(metadata, '$.social.postId') = 'text'
-            AND json_extract(metadata, '$.social.postId') <> '' THEN 1
-          ELSE 0
-        END AS is_post,
+        ${sql.literal(isXPostColumn)} AS is_post,
+        lower(kind) = 'image' AND source_label = ${SCREENSHOT_SOURCE_LABEL} AS screenshot,
         COUNT(*) AS n
-      FROM items WHERE archived = 0 GROUP BY 1, 2, 3`;
+      FROM items WHERE archived = 0 GROUP BY 1, 2, 3, 4`;
+
+  const kindCounts = Effect.fnUntraced(function* () {
     const totals = new Map<(typeof ITEM_KINDS)[number], number>();
-    for (const row of rows) {
+    for (const row of yield* kindRows()) {
       const kind = itemKind(row.kind, row.source_url, row.is_post === 1);
       totals.set(kind, (totals.get(kind) ?? 0) + row.n);
     }
@@ -283,8 +284,19 @@ export function makeItems(ctx: StorageContext) {
     }).sort((a, b) => b.count - a.count);
   });
 
+  // Search's browse chips offer only kinds the library holds.
+  const searchKinds = Effect.fnUntraced(function* () {
+    const present = new Set<SearchKind>();
+    for (const row of yield* kindRows()) {
+      present.add(itemKind(row.kind, row.source_url, row.is_post === 1));
+      if (row.screenshot) present.add("Screenshot");
+    }
+    return SEARCH_KINDS.filter((kind) => present.has(kind));
+  });
+
   return {
     kindCounts,
+    searchKinds,
     listActiveItems: () => selectCards(ctx, sql`archived = 0`),
     listArchivedItems: () => selectCards(ctx, sql`archived = 1`),
     cardsPage: (archived: boolean, cursor: string | null, limit: number) =>

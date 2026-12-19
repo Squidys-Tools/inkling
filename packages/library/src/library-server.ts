@@ -8,6 +8,7 @@ import {
 } from "@inkling/contracts";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
+import { parseSearchQuery, searchWithFilters } from "@inkling/ingestion/search-query";
 import type { PortSource } from "@inkling/rpc-electron/server";
 import { Effect, Layer, PubSub, Stream } from "effect";
 import { RpcSerialization, RpcServer } from "effect/rpc";
@@ -23,7 +24,7 @@ import {
 import { makeSubjectVectors } from "./jobs/subject-vectors.ts";
 import { layerPorts } from "./jobs/worker-client.ts";
 import { createLibrarySizeCache } from "./library-size.ts";
-import { errorMessage, storageErrorCode } from "./storage/errors.ts";
+import { errorMessage, invalidInput, storageErrorCode } from "./storage/errors.ts";
 import { JobQueue } from "./storage/jobs.ts";
 import { Library, libraryLayer } from "./storage/library.ts";
 import { cardItem } from "./storage/rows.ts";
@@ -102,6 +103,15 @@ export async function makeLibraryServer({
         answer(effect).pipe(Effect.tap(publishCaptureOutcome));
       const captured = <E, R>(effect: Effect.Effect<CaptureOutcome, E, R>) =>
         captureEvents(effect).pipe(Effect.map(capturedItem));
+      // What a Space's page ranks with: photo prompts for a photo-subject Space, else the
+      // embedding of a Smart Space's words.
+      const spaceVectors = Effect.fnUntraced(function* (spaceId: string) {
+        const space = yield* library.getSpace(spaceId);
+        if (space && smartSpaceSubjects(space))
+          return { vector: null, prompts: yield* loadSubjectVectors };
+        const text = space?.kind === "smart" ? parseSearchQuery(space.query.text ?? "").text : "";
+        return { vector: yield* queryVector(text), prompts: null };
+      });
 
       return {
         status: () =>
@@ -112,6 +122,7 @@ export async function makeLibraryServer({
             }),
           ),
         kindCounts: () => answer(library.kindCounts()),
+        searchKinds: () => answer(library.searchKinds()),
         cards: ({ scope, cursor, limit }) => {
           switch (scope._tag) {
             case "Active":
@@ -120,23 +131,11 @@ export async function makeLibraryServer({
               return answer(library.cardsPage(true, cursor, limit));
             case "Space":
               return answer(
-                Effect.gen(function* () {
-                  const space = yield* library.getSpace(scope.spaceId);
-                  if (space && smartSpaceSubjects(space)) {
-                    const prompts = yield* loadSubjectVectors;
-                    return yield* library.spaceCardsPage(
-                      scope.spaceId,
-                      cursor,
-                      limit,
-                      null,
-                      prompts,
-                    );
-                  }
-                  const vector = yield* queryVector(
-                    space?.kind === "smart" ? (space.query.text ?? "") : "",
-                  );
-                  return yield* library.spaceCardsPage(scope.spaceId, cursor, limit, vector);
-                }),
+                spaceVectors(scope.spaceId).pipe(
+                  Effect.flatMap(({ vector, prompts }) =>
+                    library.spaceCardsPage(scope.spaceId, cursor, limit, vector, prompts),
+                  ),
+                ),
               );
           }
         },
@@ -144,53 +143,72 @@ export async function makeLibraryServer({
         item: ({ id }) => answer(Effect.map(library.getItem(id), itemRecord)),
         articleHtml: ({ id }) => answer(Effect.map(library.getItem(id), articleHtml)),
         itemContent: ({ id }) => answer(library.getItemContent(id)),
-        search: ({ query, limit, semantic }) => {
-          const visual = photoSearchSubjects(query).length > 0;
-          // "red car" searches its text for "car" and ranks red cars first; the embeddings
-          // and photo prompts still read the whole query.
-          const { families, rest } = colorQuery(query);
-          const words = rest || query;
-          const ranked = queryVector(query).pipe(
-            Effect.flatMap((vector) => library.searchItems(words, limit, vector)),
-          );
-          const results =
-            semantic === false
-              ? Effect.forkDetach(
-                  Effect.all(
-                    [
-                      prefetchQueryVector(query),
-                      visual ? loadPhotoSearchVectors(query) : Effect.void,
-                    ],
-                    { concurrency: 2 },
-                  ),
-                ).pipe(Effect.andThen(library.searchItems(words, limit, null)))
-              : !visual
-                ? ranked
-                : Effect.all(
-                    {
-                      ranked,
-                      photos: loadPhotoSearchVectors(query).pipe(
-                        Effect.flatMap((prompts) =>
-                          library.searchPhotoSubjects(query, limit, prompts),
-                        ),
-                      ),
-                    },
-                    { concurrency: 2 },
-                  ).pipe(
-                    Effect.map(({ ranked, photos }) =>
-                      supplementPhotoMatches(ranked, photos, limit),
+        search: ({ query, limit, semantic, spaceId, kind, site, date }) =>
+          answer(
+            Effect.gen(function* () {
+              const parsed = searchWithFilters(query, { kind, site, date });
+              if (!parsed) return yield* invalidInput("unknown search kind, site or date");
+              // Tokens only narrow; the words are what text, embeddings and photo prompts read.
+              const { text } = parsed;
+              const filtered = yield* library.filteredIds(parsed.filters);
+              const scoped = spaceId
+                ? yield* spaceVectors(spaceId).pipe(
+                    Effect.flatMap(({ vector, prompts }) =>
+                      library.spaceItemIds(spaceId, vector, prompts),
                     ),
-                  );
-          return answer(
-            families.length
-              ? results.pipe(
-                  Effect.flatMap((cards) =>
-                    library.searchByColor(cards, families, { limit, onlyColors: !rest }),
-                  ),
-                )
-              : results,
-          );
-        },
+                  )
+                : null;
+              const passing = filtered && new Set(filtered);
+              const only =
+                passing && scoped ? scoped.filter((id) => passing.has(id)) : (filtered ?? scoped);
+              const visual = photoSearchSubjects(text).length > 0;
+              // "red car" searches its text for "car" and ranks red cars first; the embeddings
+              // and photo prompts still read the whole query.
+              const { families, rest } = colorQuery(text);
+              const words = rest || text;
+              const ranked = queryVector(text).pipe(
+                Effect.flatMap((vector) => library.searchItems(words, limit, vector, [], only)),
+              );
+              const results =
+                semantic === false
+                  ? Effect.forkDetach(
+                      Effect.all(
+                        [
+                          prefetchQueryVector(text),
+                          visual ? loadPhotoSearchVectors(text) : Effect.void,
+                        ],
+                        { concurrency: 2 },
+                      ),
+                    ).pipe(Effect.andThen(library.searchItems(words, limit, null, [], only)))
+                  : !visual
+                    ? ranked
+                    : Effect.all(
+                        {
+                          ranked,
+                          photos: loadPhotoSearchVectors(text).pipe(
+                            Effect.flatMap((prompts) =>
+                              library.searchPhotoSubjects(text, limit, prompts),
+                            ),
+                          ),
+                        },
+                        { concurrency: 2 },
+                      ).pipe(
+                        Effect.map(({ ranked, photos }) =>
+                          supplementPhotoMatches(ranked, photos, limit),
+                        ),
+                      );
+              const cards = families.length
+                ? yield* results.pipe(
+                    Effect.flatMap((cards) =>
+                      library.searchByColor(cards, families, { limit, onlyColors: !rest }),
+                    ),
+                  )
+                : yield* results;
+              // Photo and color matches join from outside the text search, so they are narrowed here.
+              const allowed = only && new Set(only);
+              return allowed ? cards.filter((card) => allowed.has(card.id)) : cards;
+            }),
+          ),
         similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
         createNote: (input) => captured(library.createNote(input)),
         createQuote: (input) => captured(library.createQuote(input)),

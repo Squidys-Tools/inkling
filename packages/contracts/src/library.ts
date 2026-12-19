@@ -17,6 +17,7 @@ import {
   SpaceKind,
   SpaceQuery,
 } from "./models.ts";
+import { SEARCH_KINDS } from "./item-kinds.ts";
 
 export const UNSUPPORTED_IMAGE_ERROR = "unsupported-image";
 
@@ -144,12 +145,23 @@ export const LibraryRpcs = RpcGroup.make(
   call("itemContent", ById, ItemContent),
   // The reader's sanitizer is the trust boundary for this HTML; null when the item has none.
   call("articleHtml", ById, Schema.NullOr(Text)),
-  // `query` is plain text with no operators; a Smart Space's `kind` is the structured filter.
-  // `semantic: false` answers from text alone at once and starts the query's embedding
-  // for the semantic pass that follows.
+  // Search kinds present among unarchived items, in browse order, for the search field's chips.
+  call("searchKinds", {}, Schema.Array(Schema.Literals(SEARCH_KINDS))),
+  // `query` is words plus `type:`, `site:` and `date:` tokens (@inkling/ingestion/search-query);
+  // `kind`, `site` and `date` add the same filters and an unknown one fails. `spaceId` searches
+  // what that Space shows. `semantic: false` answers from text at once and starts the
+  // query's embedding for the semantic pass that follows.
   call(
     "search",
-    { query: Text, limit: Schema.Number, semantic: Schema.optional(Schema.Boolean) },
+    {
+      query: Text,
+      limit: Schema.Number,
+      semantic: Schema.optional(Schema.Boolean),
+      spaceId: OptionalText,
+      kind: OptionalText,
+      site: OptionalText,
+      date: OptionalText,
+    },
     Schema.Array(LibraryCard),
   ),
   call(

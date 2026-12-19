@@ -78,3 +78,39 @@ test("a Regular Space pages by when items were added and counts only unarchived 
     "page cursor is not valid",
   );
 });
+
+test("a Smart Space's saved text reads tokens as the search field does", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db.prepare(`INSERT INTO items
+    (id, kind, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`);
+  insert.run("tea-note", "note", "Green tea", 30, 30);
+  insert.run("tea-quote", "quote", "Tea is a hug", 20, 20);
+  insert.run("coffee-note", "note", "Coffee beans", 10, 10);
+  const teaNotes = await library.createSpace({
+    name: "Tea notes",
+    query: { text: "type:note tea" },
+  });
+  const allNotes = await library.createSpace({ name: "Notes", query: { text: "type:notes" } });
+
+  expect(ids(await library.listSpaceItems(teaNotes.id))).toEqual(["tea-note"]);
+  expect(ids(await library.listSpaceItems(allNotes.id))).toEqual(["tea-note", "coffee-note"]);
+  expect(await library.spaceItemIds(allNotes.id)).toEqual(["tea-note", "coffee-note"]);
+});
+
+test("a search inside a Regular Space sees all its unarchived members, past one page", async () => {
+  const { library } = await temporaryLibrary();
+  const space = await library.createSpace({ name: "Kept", kind: "regular" });
+  const insert = library.db.prepare(`INSERT INTO items
+    (id, kind, title, created_at, updated_at) VALUES (?, 'note', ?, ?, ?)`);
+  for (let index = 0; index < 205; index += 1) {
+    insert.run(`kept-${index}`, `kept ${index}`, index, index);
+    await library.addSpaceItem(space.id, `kept-${index}`);
+  }
+  insert.run("outside", "outside", 1, 1);
+  await library.archiveItem("kept-0");
+
+  const members = await library.spaceItemIds(space.id);
+  expect(members).toHaveLength(204);
+  expect(members).not.toContain("kept-0");
+  expect(members).not.toContain("outside");
+});
