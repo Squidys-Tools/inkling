@@ -243,7 +243,7 @@ function SpaceDraftForm() {
       <p id={hint} {...stylex.props(styles.hint)}>
         {!smart
           ? query
-            ? `Starts empty: “${query}” is not saved with it. Choose Smart to keep the search.`
+            ? `Starts empty; “${query}” won’t be saved.`
             : "Holds only what you add. Right-click a card and choose Add to Space."
           : query
             ? "Fills itself with everything that matches this search, now and later."
