@@ -317,7 +317,7 @@ const styles = stylex.create({
     height: 18,
     marginLeft: -10,
     backgroundColor: color.muted,
-    animationName: caretBlink,
+    animationName: { default: caretBlink, [reduced]: "none" },
     animationDuration: "1s",
     animationTimingFunction: "steps(1)",
     animationIterationCount: "infinite",

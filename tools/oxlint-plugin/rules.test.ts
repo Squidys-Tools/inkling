@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { motionBudget } from "./motion-budget.ts";
+import { typeScaleBaseline } from "./type-scale-baseline.ts";
 
 type Diagnostic = {
   code: string;
@@ -17,9 +19,67 @@ type LintOutput = {
 const fixtures: Record<string, string> = {
   "color-bad.ts": `const solid = "#ff0088";
 const shadow = \`rgba(0, 0, 0, 0.4)\`;
+const styles = stylex.create({
+  edge: { borderColor: { default: "white", ":hover": "Gainsboro" } },
+  lift: { boxShadow: \`0 0 0 1px black\` },
+});
 `,
   "color-good.ts": `const width = "24px";
 const flavor = "plaintext";
+const styles = stylex.create({
+  clear: { color: "currentColor", backgroundColor: "transparent", borderColor: "inherit" },
+  quote: { fontFamily: "Georgia, serif" },
+});
+const space = { color: "orange" };
+`,
+  "type-bad.tsx": `const styles = stylex.create({
+  a: { fontSize: "12px" },
+  b: { fontSize: { default: 14, ":hover": "clamp(9px, 2vw, 12px)" } },
+});
+`,
+  "type-good.tsx": `const styles = stylex.create({
+  a: { fontSize: text.sm, lineHeight: "16px" },
+  b: { fontSize: "0.85em" },
+  c: {
+    // oxlint-disable-next-line inkling/type-scale -- fixture: a size the scale lacks.
+    fontSize: 9,
+  },
+});
+const label = { fontSize: 12 };
+`,
+  "type-baseline.tsx": `const styles = stylex.create({ a: { fontSize: 10 }, b: { fontSize: "10px" } });
+`,
+  "type-over-baseline.tsx": `const styles = stylex.create({ a: { fontSize: 10 }, b: { fontSize: "10px" } });
+`,
+  "type-under-baseline.tsx": `const styles = stylex.create({ a: { fontSize: 10 } });
+`,
+  "motion-bad.tsx": `import { animate } from "../cards/cardFx.ts";
+const loop = () => requestAnimationFrame(loop);
+const timer = window.setInterval(tick, 1000);
+const run = animate(draw);
+el.animate(frames, { duration: 900, iterations: Infinity });
+const styles = stylex.create({
+  spin: { animationName: spin, animationIterationCount: "infinite" },
+});
+`,
+  "motion-good.tsx": `import { animate } from "./cardFx.ts";
+const loop = () => requestAnimationFrame(loop);
+const run = animate(draw);
+el.animate(frames, { duration: 300 });
+const styles = stylex.create({
+  spin: {
+    animationName: { default: spin, [reduced]: "none" },
+    animationIterationCount: "infinite",
+  },
+  twice: { animationName: pulse, animationIterationCount: 2 },
+});
+`,
+  "motion-under-budget.tsx": `const loop = () => requestAnimationFrame(loop);
+`,
+  "glass-bad.tsx": `const styles = stylex.create({ pill: { backdropFilter: "blur(20px)" } });
+`,
+  "glass-good.tsx": `const a = <Glass style={styles.pill} />;
+const styles = stylex.create({ pill: { borderRadius: radius.panel } });
 `,
   "css-bad.ts": `import "./tokens.css";
 `,
@@ -106,6 +166,26 @@ const lintFixtures = async () => {
           "inkling/no-low-value-comments": "error",
           "inkling/no-test-sleep": "error",
           "inkling/require-suppression-reason": "error",
+          "inkling/one-glass": "error",
+          "inkling/type-scale": [
+            "error",
+            {
+              baseline: {
+                "type-baseline.tsx": 2,
+                "type-over-baseline.tsx": 1,
+                "type-under-baseline.tsx": 3,
+              },
+            },
+          ],
+          "inkling/motion-budget": [
+            "error",
+            {
+              budget: {
+                "motion-good.tsx": { frames: 1, cardLoop: 1, endless: 1, ends: "fixture" },
+                "motion-under-budget.tsx": { frames: 2, ends: "fixture" },
+              },
+            },
+          ],
         },
       }),
     );
@@ -136,10 +216,10 @@ const diagnosticsIn = (output: LintOutput, file: string) =>
 const diagnosticsFor = (output: LintOutput, file: string, rule: string) =>
   diagnosticsIn(output, file).filter((diagnostic) => diagnostic.code === `inkling(${rule})`);
 
-test("no-color-literals accepts plain strings and rejects color values", async () => {
+test("no-color-literals accepts plain strings and rejects color values and named colors", async () => {
   const output = await lintResults;
   expect(diagnosticsIn(output, "color-good.ts")).toEqual([]);
-  expect(diagnosticsFor(output, "color-bad.ts", "no-color-literals")).toHaveLength(2);
+  expect(diagnosticsFor(output, "color-bad.ts", "no-color-literals")).toHaveLength(5);
 }, 30_000);
 
 test("no-css-imports accepts runtime imports and rejects stylesheets", async () => {
@@ -189,3 +269,48 @@ test("named-control accepts named or forwarded controls and rejects unnamed ones
   expect(diagnosticsIn(output, "control-good.tsx")).toEqual([]);
   expect(diagnosticsFor(output, "control-bad.tsx", "named-control")).toHaveLength(3);
 }, 30_000);
+
+test("type-scale rejects raw font sizes past a file's baseline and takes a reasoned exception", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "type-good.tsx")).toEqual([]);
+  expect(diagnosticsIn(output, "type-baseline.tsx")).toEqual([]);
+  expect(diagnosticsFor(output, "type-bad.tsx", "type-scale")).toHaveLength(3);
+  expect(diagnosticsFor(output, "type-over-baseline.tsx", "type-scale")).toHaveLength(2);
+  const stale = diagnosticsFor(output, "type-under-baseline.tsx", "type-scale");
+  expect(stale).toHaveLength(1);
+  expect(stale[0]?.message).toContain("from 3 to 1");
+}, 30_000);
+
+test("motion-budget rejects unlisted frame loops, timers and endless animations", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "motion-good.tsx")).toEqual([]);
+  const bad = diagnosticsFor(output, "motion-bad.tsx", "motion-budget");
+  // A frame request, a timer, a card-loop run, two endless animations, and one without reduced motion.
+  expect(bad).toHaveLength(6);
+  expect(bad.filter((diagnostic) => diagnostic.message.includes("reduced motion"))).toHaveLength(1);
+  const stale = diagnosticsFor(output, "motion-under-budget.tsx", "motion-budget");
+  expect(stale).toHaveLength(1);
+  expect(stale[0]?.message).toContain("lower `frames`");
+}, 30_000);
+
+test("one-glass rejects a backdrop filter outside the Glass component", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "glass-good.tsx")).toEqual([]);
+  expect(diagnosticsFor(output, "glass-bad.tsx", "one-glass")).toHaveLength(1);
+}, 30_000);
+
+test("budget and baseline entries name files that exist and still hold something", () => {
+  const root = fileURLToPath(new URL("../../", import.meta.url));
+  for (const [path, count] of Object.entries(typeScaleBaseline)) {
+    expect(existsSync(join(root, path)), path).toBe(true);
+    expect(count, path).toBeGreaterThan(0);
+  }
+  for (const [path, entry] of Object.entries(motionBudget)) {
+    expect(existsSync(join(root, path)), path).toBe(true);
+    const counts = [entry.frames, entry.intervals, entry.cardLoop, entry.endless];
+    expect(
+      counts.some((count) => (count ?? 0) > 0),
+      path,
+    ).toBe(true);
+  }
+});
