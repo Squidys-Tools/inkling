@@ -34,7 +34,7 @@ const previewUpdateState: UpdateState = {
   availableVersion: null,
   downloadedVersion: null,
   progress: null,
-  message: "Updates are available in the installed desktop app, not the preview.",
+  message: "inkling on your computer keeps itself up to date.",
   errorContext: null,
   installFailureTarget: null,
 };

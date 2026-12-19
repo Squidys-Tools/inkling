@@ -42,7 +42,7 @@ const messages: Record<Exclude<HostedStatus, "connected">, string> = {
   offline: "Your computer is offline or inkling is closed. This page connects once it is back.",
   refused: "This link no longer opens your library. Copy a new one from inkling on your computer.",
   unpaired:
-    "To use your library here, turn on Reach from anywhere in inkling's Settings on your computer and open its link in this browser.",
+    "To use your library here, turn on access from other devices in inkling's Settings → Web access on your computer and open its link in this browser.",
 };
 
 function Gate({ children }: { children: ReactNode }) {
