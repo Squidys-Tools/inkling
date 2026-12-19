@@ -184,7 +184,8 @@ export const searchableMetadata = (column: string) => `CASE WHEN json_valid(${co
       '$.fileName', '$.sourceUrl', '$.social.authorName', '$.social.authorHandle', '$.social.text',
       '$.imported.note')
     OR (fullkey = '$.extractedText' AND atom IS NOT json_extract(${column}, '$.text'))
-    OR (fullkey LIKE '$.imported.labels[%' AND type = 'text')
+    OR ((fullkey LIKE '$.imported.tags[%' OR fullkey LIKE '$.imported.folder[%')
+      AND type = 'text')
 ) ELSE ${column} END`;
 
 function dropFts(db: DatabaseSync) {

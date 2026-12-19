@@ -14,8 +14,10 @@ export type ImportedLink = {
   title?: string;
   /** When the user saved it in the other app, in milliseconds. */
   savedAt?: number;
-  /** Its tags and folder names there. */
-  labels: string[];
+  /** Its tags there. */
+  tags: string[];
+  /** The folder it was filed in there, outermost first: `["Reading", "Design"]`. */
+  folder: string[];
   /** Words the user wrote about it there: a Raindrop note, a Pinboard description, highlights. */
   note?: string;
 };
@@ -95,10 +97,10 @@ export function parseLinkImport(text: string, fileName = ""): LinkImport | null 
   return urls ? collect("urls", urls) : null;
 }
 
-type Entry = Omit<ImportedLink, "url" | "labels"> & { url: string; labels: string[] };
+type Entry = Omit<ImportedLink, "tags" | "folder"> & { tags: string[]; folder: string[] };
 
-// One link per page: a link filed twice keeps its first title and date and gains the
-// other's labels and note.
+// One link per page: a link filed twice keeps its first title, date and folder, and gains the
+// other's tags and note.
 function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport {
   const byKey = new Map<string, ImportedLink>();
   let skipped = 0;
@@ -112,7 +114,8 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
     const held = byKey.get(key);
     if (held) {
       skipped++;
-      held.labels = uniqueLabels([...held.labels, ...entry.labels]);
+      held.tags = uniqueTags([...held.tags, ...entry.tags]);
+      if (held.folder.length === 0) held.folder = folderPath(entry.folder);
       if (entry.note && !held.note?.includes(entry.note))
         held.note = clip(held.note ? `${held.note}\n\n${entry.note}` : entry.note, MAX_NOTE);
       continue;
@@ -128,7 +131,8 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
       // A title that is only the address is no title: the page's own fills in later.
       ...(title && title !== url && title !== entry.url.trim() ? { title } : {}),
       ...(entry.savedAt !== undefined ? { savedAt: entry.savedAt } : {}),
-      labels: uniqueLabels(entry.labels),
+      tags: uniqueTags(entry.tags),
+      folder: folderPath(entry.folder),
       ...(note ? { note } : {}),
     });
   }
@@ -143,18 +147,21 @@ function safeUrl(value: string) {
   return parsed ? normalizeHttpUrl(parsed.toString()) : null;
 }
 
-function uniqueLabels(labels: Iterable<string>) {
+function uniqueTags(tags: Iterable<string>) {
   const seen = new Set<string>();
   const kept: string[] = [];
-  for (const raw of labels) {
-    const label = cleanText(raw, MAX_LABEL);
-    if (!label || seen.has(label.toLowerCase())) continue;
-    seen.add(label.toLowerCase());
-    kept.push(label);
+  for (const raw of tags) {
+    const tag = cleanText(raw, MAX_LABEL);
+    if (!tag || seen.has(tag.toLowerCase())) continue;
+    seen.add(tag.toLowerCase());
+    kept.push(tag);
     if (kept.length >= MAX_LABELS) break;
   }
   return kept;
 }
+
+const folderPath = (names: readonly string[]) =>
+  names.flatMap((name) => cleanText(name, MAX_LABEL) ?? []).slice(0, MAX_LABELS);
 
 const cleanText = (value: string | undefined, max: number) => {
   const text = value
@@ -306,10 +313,8 @@ function bookmarkEntries(html: string): Entry[] {
           url: href,
           title: textUntil(html, after, /<\/a\s*>/giu, MAX_TITLE * 4),
           savedAt: importedTime(attrs.get("add_date") ?? attrs.get("time_added")),
-          labels: [
-            ...folders.filter((folder): folder is string => folder !== null),
-            ...(attrs.get("tags") ?? "").split(","),
-          ],
+          folder: folders.filter((folder): folder is string => folder !== null),
+          tags: (attrs.get("tags") ?? "").split(","),
         }
       : null;
     if (last) entries.push(last);
@@ -414,7 +419,8 @@ function* csvEntries(source: LinkImportSource, rows: string[][]): Generator<Entr
       url: cell(url),
       title: cell(title),
       savedAt: importedTime(cell(time)),
-      labels: [...folders, ...cell(tags).split(tagSeparator)],
+      folder: folders,
+      tags: cell(tags).split(tagSeparator),
       ...(note ? { note } : {}),
     };
   }
@@ -429,7 +435,7 @@ function urlListEntries(text: string): Entry[] | null {
     .filter((line) => line && !line.startsWith("#"));
   const entries: Entry[] = [];
   for (const line of lines) {
-    if (!/\s/u.test(line) && safeUrl(line)) entries.push({ url: line, labels: [] });
+    if (!/\s/u.test(line) && safeUrl(line)) entries.push({ url: line, tags: [], folder: [] });
   }
   return entries.length > 0 && entries.length * 2 >= lines.length ? entries : null;
 }

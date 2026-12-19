@@ -162,6 +162,26 @@ export const LinkImportReport = Schema.Struct({
 });
 export type LinkImportReport = typeof LinkImportReport.Type;
 
+/**
+ * Undoing an import removes the links it added that the user has not touched since. `kept`
+ * counts the ones renamed, archived or filed in a Space after the import, which stay.
+ */
+export const LinkImportUndo = Schema.Struct({
+  removed: Schema.Array(Text),
+  kept: Schema.Number,
+});
+export type LinkImportUndo = typeof LinkImportUndo.Type;
+
+/** The latest import that undo can still remove links from: `count` would go, `kept` stays. */
+export const LastLinkImport = Schema.Struct({
+  batch: Text,
+  from: Text,
+  importedAt: Millis,
+  count: Schema.Number,
+  kept: Schema.Number,
+});
+export type LastLinkImport = typeof LastLinkImport.Type;
+
 export const LastExport = Schema.Struct({ exportedAt: Millis, items: Schema.Number });
 export type LastExport = typeof LastExport.Type;
 

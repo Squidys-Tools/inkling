@@ -8,6 +8,7 @@ import {
 import { libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { notify, notifyError } from "../notifications/toasts.ts";
+import { libraryQuery, reread } from "../queryClient.ts";
 import { confirm } from "../shell/confirm.ts";
 
 const noticeId = "link-import";
@@ -29,15 +30,22 @@ function importSummary(
   report: { added: number; existing: number; rejected: number },
 ) {
   const total = report.added + report.existing;
-  const leftOut = parsed.skipped + report.rejected;
+  const skipped = parsed.skipped + report.rejected;
+  const carries = parsed.links.some(
+    (link) => link.tags.length > 0 || link.folder.length > 0 || link.note,
+  );
   return {
     message: `${plural(total, "link")} from ${linkImportSourceName[parsed.source]}${
       report.existing > 0 ? `, ${report.existing.toLocaleString()} already in your library` : ""
     }`,
     detail: [
-      "Each new link appears as a card now, and its page is read in the background.",
-      leftOut > 0
-        ? `${plural(leftOut, "entry", "entries")} that ${leftOut === 1 ? "isn’t a web link, or repeats" : "aren’t web links, or repeat"} another, ${leftOut === 1 ? "is" : "are"} left out.`
+      "Each new link becomes a card now, and its page is read in the background.",
+      carries
+        ? "Tags, folders and notes come along, searchable and shown under Details. No Spaces are created."
+        : "",
+      report.existing > 0 ? "The cards you already have stay as they are." : "",
+      skipped > 0
+        ? `Skipped: ${plural(skipped, "entry", "entries")} that ${skipped === 1 ? "isn’t a web link or is" : "aren’t web links or are"} listed twice.`
         : "",
     ]
       .filter(Boolean)
@@ -45,9 +53,32 @@ function importSummary(
   };
 }
 
+/** The Settings row's read of the latest import that undo can still remove links from. */
+export const lastLinkImportQuery = libraryQuery(
+  ["lastLinkImport"],
+  (client) => client.lastLinkImport({}),
+  (change) =>
+    change._tag === "ItemsChanged" ||
+    change._tag === "ItemsRemoved" ||
+    change._tag === "SpacesChanged",
+);
+
+/** Removes an import's links, except those the user has renamed, archived or filed since. */
+export async function undoLinkImport(batch: string) {
+  const client = await libraryClient();
+  const { removed, kept } = await client.undoLinkImport({ batch });
+  reread({ queryKey: lastLinkImportQuery.queryKey });
+  notify("Import undone", {
+    id: noticeId,
+    description: `Removed ${plural(removed.length, "link")}.${
+      kept > 0 ? ` ${plural(kept, "link")} you changed since ${kept === 1 ? "stays" : "stay"}.` : ""
+    }`,
+  });
+}
+
 /**
  * Reads another app's export, shows what it holds, and imports it once the user agrees. The
- * new cards appear at once; their pages are read by background jobs. Undo deletes them all.
+ * new cards appear at once; their pages are read by background jobs. Undo removes them again.
  * Answers whether anything was imported.
  */
 export async function importLinksFile(file: File) {
@@ -86,18 +117,7 @@ export async function importLinksFile(file: File) {
     notify(`Imported ${plural(report.added, "link")}`, {
       id: noticeId,
       description: "Their pages are read in the background.",
-      action: batch
-        ? {
-            label: "Undo",
-            run: async () => {
-              const removed = await client.undoLinkImport({ batch });
-              notify("Import undone", {
-                id: noticeId,
-                description: `Removed ${plural(removed.length, "link")}.`,
-              });
-            },
-          }
-        : undefined,
+      action: batch ? { label: "Undo", run: () => undoLinkImport(batch) } : undefined,
     });
     return report.added > 0;
   } catch (error) {

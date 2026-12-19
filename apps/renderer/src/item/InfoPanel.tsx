@@ -2,7 +2,7 @@ import { BookOpenIcon, FileTextIcon, Icon } from "@inkling/ui/icons";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
-import { color, font, itemColor, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { retryProcessing } from "../cards/cardActions.ts";
 import { ProcessingRows } from "../cards/Processing.tsx";
 import { quoteArtworkText } from "../cards/QuoteArtwork.tsx";
@@ -90,12 +90,15 @@ export function InfoPanel({
   onEditNote,
   onOpenPdf,
   onRead,
+  onSearch,
 }: {
   item: DescribedItem;
   filedIn: readonly Space[];
   onEditNote: () => void;
   onOpenPdf: () => void;
   onRead: () => void;
+  /** Runs a search in the library, for a tag the item was imported with. */
+  onSearch: (text: string) => void;
 }) {
   const processing = useProcessing(item.id);
   const site = hostname(item.webUrl);
@@ -115,11 +118,14 @@ export function InfoPanel({
         </div>
       )}
       {item.imported?.note && (
-        <div {...stylex.props(styles.box)}>
-          <ScrollArea viewportStyle={styles.boxViewport}>
-            <p {...stylex.props(styles.boxText)}>{item.imported.note}</p>
-          </ScrollArea>
-        </div>
+        <section aria-label="Imported note">
+          <h3 {...stylex.props(styles.sectionTitle)}>Imported note</h3>
+          <div {...stylex.props(styles.box)}>
+            <ScrollArea viewportStyle={styles.boxViewport}>
+              <p {...stylex.props(styles.boxText)}>{item.imported.note}</p>
+            </ScrollArea>
+          </div>
+        </section>
       )}
       {processing && (
         <ProcessingRows processing={processing} onPaper={false} onRetry={retryProcessing} />
@@ -136,8 +142,30 @@ export function InfoPanel({
           {from && <Detail label="From" value={from} />}
           {type && <Detail label="Type" value={type} />}
           {item.imported && <Detail label="Imported from" value={item.imported.from} />}
-          {item.imported && item.imported.labels.length > 0 && (
-            <Detail label="Filed under" value={item.imported.labels.join(", ")} />
+          {item.imported && item.imported.folder.length > 0 && (
+            <div {...stylex.props(styles.stacked)}>
+              <dt {...stylex.props(styles.detailLabel)}>Folder</dt>
+              <dd {...stylex.props(styles.stackedValue)}>{item.imported.folder.join(" › ")}</dd>
+            </div>
+          )}
+          {item.imported && item.imported.tags.length > 0 && (
+            <div {...stylex.props(styles.stacked)}>
+              <dt {...stylex.props(styles.detailLabel)}>Tags</dt>
+              <dd {...stylex.props(styles.stackedValue, styles.tags)}>
+                {item.imported.tags.map((tag) => (
+                  // oxlint-disable-next-line inkling/named-control -- the `search` command runs the same search.
+                  <button
+                    key={tag}
+                    type="button"
+                    title={`Search for “${tag}”`}
+                    onClick={() => onSearch(tag)}
+                    {...stylex.props(styles.tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </dd>
+            </div>
           )}
           {item.size && (
             <Detail label="Size" value={`${item.size.width} × ${item.size.height}`} mono />
@@ -255,5 +283,33 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
   },
   mono: { fontFamily: font.mono, fontSize: text.sm },
+  // A value that may run long sits on its own line under its label.
+  stacked: { display: "flex", flexDirection: "column", gap: "6px" },
+  stackedValue: {
+    margin: 0,
+    fontSize: text.md,
+    lineHeight: "18px",
+    color: color.inkSoft,
+    overflowWrap: "anywhere",
+  },
+  tags: { display: "flex", flexWrap: "wrap", gap: "6px" },
+  tag: {
+    paddingInline: space.s2,
+    paddingBlock: "2px",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.border,
+    borderRadius: radius.round,
+    backgroundColor: { default: "transparent", ":hover": color.hover },
+    fontFamily: font.body,
+    fontSize: text.sm,
+    lineHeight: "16px",
+    color: { default: color.inkSoft, ":hover": color.ink },
+    overflowWrap: "anywhere",
+    textAlign: "left",
+    cursor: "pointer",
+    transitionProperty: "background-color, color",
+    transitionDuration: motion.micro,
+  },
   actions: { display: "flex", flexWrap: "wrap", gap: space.s2 },
 });

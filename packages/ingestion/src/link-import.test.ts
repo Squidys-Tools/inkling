@@ -31,7 +31,7 @@ const netscape = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
     </DL><p>
     <DT><H3>Reading</H3>
     <DL><p>
-        <DT><A HREF="https://example.com/b">Stew again</A>
+        <DT><A HREF="https://example.com/b" TAGS="Quick,stew">Stew again</A>
     </DL><p>
 </DL><p>
 `;
@@ -44,17 +44,19 @@ test("bookmark HTML keeps titles, dates and nested folders, and refuses non-web 
       url: "https://example.com/a",
       title: 'Fish & Chips — a "guide" 🐟',
       savedAt: 1_700_000_100_000,
-      labels: [],
+      tags: [],
+      folder: [],
     },
     {
       url: "https://example.com/b?utm_source=x",
       title: "Stew",
       savedAt: 1_700_000_200_000,
-      // The repeat in Reading adds its folder; the root bookmarks bar is no label.
-      labels: ["Recipes", "Dinner", "quick", "weeknight", "Reading"],
+      // The repeat in Reading adds its new tag; the link keeps its first folder.
+      tags: ["quick", "weeknight", "stew"],
+      folder: ["Recipes", "Dinner"],
       note: "My grandmother's favourite",
     },
-    { url: "https://example.com/c", title: "After the folder", labels: [] },
+    { url: "https://example.com/c", title: "After the folder", tags: [], folder: [] },
   ]);
   // javascript:, place: and the credentialed link, and the repeat of Stew.
   expect(parsed?.skipped).toBe(4);
@@ -64,7 +66,9 @@ test("unclosed and stray bookmark tags never lose the folder stack below the roo
   const parsed = parseLinkImport(
     `<!DOCTYPE NETSCAPE-Bookmark-file-1></DL></DL><DL><DT><H3>Open</H3><DL><DT><A HREF="https://example.com/x">X`,
   );
-  expect(parsed?.links).toEqual([{ url: "https://example.com/x", title: "X", labels: ["Open"] }]);
+  expect(parsed?.links).toEqual([
+    { url: "https://example.com/x", title: "X", tags: [], folder: ["Open"] },
+  ]);
 });
 
 test("Pocket's older HTML export reads its tags and time_added", () => {
@@ -80,10 +84,11 @@ test("Pocket's older HTML export reads its tags and time_added", () => {
       url: "https://example.org/one",
       title: "One",
       savedAt: 1_600_000_000_000,
-      labels: ["cooking", "later"],
+      tags: ["cooking", "later"],
+      folder: [],
     },
     // A title that is only the address is left for the page's own.
-    { url: "https://example.org/two", savedAt: 1_600_000_001_000, labels: [] },
+    { url: "https://example.org/two", savedAt: 1_600_000_001_000, tags: [], folder: [] },
   ]);
 });
 
@@ -103,13 +108,15 @@ break",https://example.com/break,1700000001,,archive\r
         url: "https://example.com/soup",
         title: 'Soup, the "best" kind',
         savedAt: 1_700_000_000_000,
-        labels: ["cooking", "winter"],
+        tags: ["cooking", "winter"],
+        folder: [],
       },
       {
         url: "https://example.com/break",
         title: "Line break",
         savedAt: 1_700_000_001_000,
-        labels: [],
+        tags: [],
+        folder: [],
       },
     ],
     skipped: 1,
@@ -126,14 +133,16 @@ test("Raindrop CSV keeps its nested folder, comma tags, ISO date and the user's 
       url: "https://example.net/ink",
       title: "Ink",
       savedAt: Date.UTC(2021, 2, 4, 5, 6, 7),
-      labels: ["Design", "Type", "serif", "print"],
+      tags: ["serif", "print"],
+      folder: ["Design", "Type"],
       note: "remember this, later\n\nHighlight: wet ink",
     },
     {
       url: "https://example.net/u",
       title: "Unsorted one",
       savedAt: Date.UTC(2021, 2, 4, 5, 6, 8),
-      labels: [],
+      tags: [],
+      folder: [],
     },
   ]);
 });
@@ -143,8 +152,8 @@ test("a plain list of URLs takes bare hosts and comments, and prose is not a lis
   expect(parseLinkImport(list, "links.txt")).toEqual({
     source: "urls",
     links: [
-      { url: "https://example.com/1", labels: [] },
-      { url: "https://example.org/2", labels: [] },
+      { url: "https://example.com/1", tags: [], folder: [] },
+      { url: "https://example.org/2", tags: [], folder: [] },
     ],
     skipped: 0,
   });

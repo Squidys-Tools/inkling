@@ -12,7 +12,9 @@ import {
   LibraryCard,
   LibraryChange,
   LibraryStatus,
+  LastLinkImport,
   LinkImportReport,
+  LinkImportUndo,
   Space,
   SpaceColor,
   SpaceKind,
@@ -69,7 +71,9 @@ export const ImportedLink = Schema.Struct({
   url: Text,
   title: OptionalText,
   savedAt: Schema.optional(Schema.Number),
-  labels: Schema.optional(Schema.Array(Text)),
+  tags: Schema.optional(Schema.Array(Text)),
+  /** The folder it was filed in, outermost first. */
+  folder: Schema.optional(Schema.Array(Text)),
   note: OptionalText,
 });
 export type ImportedLink = typeof ImportedLink.Type;
@@ -214,8 +218,9 @@ export const LibraryRpcs = RpcGroup.make(
   call("exportLibrary", { destination: Text, timezoneOffsetMinutes: Schema.Number }, ExportReport),
   call("importLibrary", { exportDirectory: Text }, ImportReport),
   call("importLinks", ImportLinksInput.fields, LinkImportReport),
-  /** Deletes every item one importLinks call added, and answers their ids. */
-  call("undoLinkImport", { batch: Text }, Schema.Array(Text)),
+  /** Deletes the items one importLinks call added, except those the user has touched since. */
+  call("undoLinkImport", { batch: Text }, LinkImportUndo),
+  call("lastLinkImport", {}, Schema.NullOr(LastLinkImport)),
   call("lastExport", {}, Schema.NullOr(LastExport)),
   call("librarySize", { refresh: Schema.Boolean }, Schema.Number),
   call("onboardingCompleted", {}, Schema.Boolean),
