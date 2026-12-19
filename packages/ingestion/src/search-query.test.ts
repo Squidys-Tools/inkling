@@ -6,6 +6,11 @@ import {
   parseSearchQuery,
   searchDateRange,
   searchWithFilters,
+  chipSearchQuery,
+  joinSearchChips,
+  removeSearchChip,
+  reopenLastChip,
+  searchChips,
   setSearchToken,
 } from "./search-query.ts";
 
@@ -138,9 +143,70 @@ test("a chip replaces its field's token and keeps the rest of the query", () => 
   expect(setSearchToken("type:note ", "kind", "type:image")).toBe("type:image ");
   expect(setSearchToken("type:note ", "date", "date:today")).toBe("type:note date:today ");
   expect(setSearchToken("type:note date:today ", "kind", null)).toBe("date:today ");
-  expect(setSearchToken("type:note", "kind", null)).toBe("");
-  expect(setSearchToken("kyoto this week", "date", null)).toBe("kyoto");
+  expect(setSearchToken("kyoto this week ", "date", null)).toBe("kyoto ");
   expect(setSearchToken("kyoto", "kind", "type:image")).toBe("type:image kyoto");
+});
+
+test("a complete token becomes a canonical chip, and the one being typed stays text", () => {
+  const split = (query: string) => {
+    const { chips, text } = searchChips(query);
+    return { tokens: chips.map((chip) => chip.token), text };
+  };
+  expect(split("type:image kyoto")).toEqual({ tokens: ["type:image"], text: "kyoto" });
+  expect(split("kyoto type:photos red")).toEqual({ tokens: ["type:image"], text: "kyoto red" });
+  expect(split("type:image")).toEqual({ tokens: [], text: "type:image" });
+  expect(split("type:ima")).toEqual({ tokens: [], text: "type:ima" });
+  expect(split("type:spreadsheet kyoto")).toEqual({ tokens: [], text: "type:spreadsheet kyoto" });
+  expect(split('date:"last week" site:https://www.Example.com/a tea ')).toEqual({
+    tokens: ["date:last-week", "site:example.com"],
+    text: "tea ",
+  });
+  expect(split("tea this week ")).toEqual({ tokens: ["date:this-week"], text: "tea " });
+  expect(split("date:mar-2025 date:2024 date:yesterday ")).toEqual({
+    tokens: ["date:march-2025", "date:2024", "date:yesterday"],
+    text: "",
+  });
+  expect(split('"type:note" type:note type:notes ')).toEqual({
+    tokens: ["type:note"],
+    text: '"type:note" ',
+  });
+  expect(split("kyoto ")).toEqual({ tokens: [], text: "kyoto " });
+});
+
+test("chips and text join back into a query that splits the same way and searches the same", () => {
+  for (const query of [
+    "type:image kyoto",
+    "kyoto type:photos site:example.com red",
+    'date:"last month" tea ',
+    "type:note",
+    "",
+  ]) {
+    const chipped = chipSearchQuery(query);
+    const { chips, text } = searchChips(chipped);
+    expect(
+      joinSearchChips(
+        chips.map((chip) => chip.token),
+        text,
+      ),
+    ).toBe(chipped);
+    expect(chipSearchQuery(chipped)).toBe(chipped);
+    expect(parseSearchQuery(chipped).filters).toEqual(parseSearchQuery(query).filters);
+  }
+});
+
+test("Backspace with no text reopens the last chip as text; × removes one chip", () => {
+  expect(reopenLastChip("type:image date:today ")).toBe("type:image date:today");
+  expect(searchChips("type:image date:today").chips.map((chip) => chip.token)).toEqual([
+    "type:image",
+  ]);
+  // Typing a space completes it again.
+  expect(chipSearchQuery("type:image date:today ")).toBe("type:image date:today ");
+  expect(reopenLastChip("type:image kyoto")).toBeNull();
+  expect(reopenLastChip("kyoto")).toBeNull();
+  expect(reopenLastChip("")).toBeNull();
+  expect(removeSearchChip("type:image site:example.com kyoto", "type:image")).toBe(
+    "site:example.com kyoto",
+  );
 });
 
 test("a program's explicit filters join the query's own, and an unknown one is refused", () => {

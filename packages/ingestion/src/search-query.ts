@@ -19,13 +19,13 @@ export type SearchFilters = {
   dates: SearchDate[];
 };
 
-type Filter =
+export type Filter =
   | { field: "kind"; kind: SearchKind }
   | { field: "site"; site: string }
   | { field: "date"; date: SearchDate };
 
-/** One run of the query as typed, and the filter it stands for when it is a token. */
-export type SearchPart = { raw: string; filter?: Filter };
+/** One run of the query as typed, where it sits, and the filter it stands for when it is a token. */
+export type SearchPart = { raw: string; start: number; end: number; filter?: Filter };
 
 export type ParsedSearch = { text: string; filters: SearchFilters; parts: SearchPart[] };
 
@@ -149,7 +149,7 @@ function tokenFilter(raw: string): Filter | null {
 // Whitespace separates runs except inside double quotes, so `"type:note"` and
 // `date:"last week"` each stay one run.
 function runs(query: string) {
-  const found: string[] = [];
+  const found: { raw: string; start: number; end: number }[] = [];
   let at = 0;
   while (at < query.length) {
     if (/\s/u.test(query[at])) {
@@ -162,7 +162,7 @@ function runs(query: string) {
       if (query[at] === '"') quoted = !quoted;
       at += 1;
     }
-    found.push(query.slice(start, at));
+    found.push({ raw: query.slice(start, at), start, end: at });
   }
   return found;
 }
@@ -177,16 +177,17 @@ export function parseSearchQuery(query: string): ParsedSearch {
   const parts: SearchPart[] = [];
   const all = runs(query);
   for (let index = 0; index < all.length; index += 1) {
-    const raw = all[index];
+    const run = all[index];
     const next = all[index + 1];
-    if (next && /^(this|last)$/iu.test(raw) && /^(week|month|year)$/iu.test(next)) {
-      const date = parseSearchDate(`${raw} ${next}`)!;
-      parts.push({ raw: `${raw} ${next}`, filter: { field: "date", date } });
+    if (next && /^(this|last)$/iu.test(run.raw) && /^(week|month|year)$/iu.test(next.raw)) {
+      const raw = `${run.raw} ${next.raw}`;
+      const date = parseSearchDate(raw)!;
+      parts.push({ raw, start: run.start, end: next.end, filter: { field: "date", date } });
       index += 1;
       continue;
     }
-    const filter = raw.startsWith('"') ? null : tokenFilter(raw);
-    parts.push(filter ? { raw, filter } : { raw });
+    const filter = run.raw.startsWith('"') ? null : tokenFilter(run.raw);
+    parts.push(filter ? { ...run, filter } : run);
   }
   const filters: SearchFilters = { kinds: [], sites: [], dates: [] };
   for (const { filter } of parts) {
@@ -206,18 +207,95 @@ export function parseSearchQuery(query: string): ParsedSearch {
 export const hasSearchFilters = ({ kinds, sites, dates }: SearchFilters) =>
   kinds.length + sites.length + dates.length > 0;
 
+const dateWords = (date: SearchDate) => {
+  if ("span" in date) {
+    if (date.span === "day") return date.back ? "yesterday" : "today";
+    return `${date.back ? "last" : "this"}-${date.span}`;
+  }
+  if ("month" in date) return [months[date.month - 1], date.year].filter(Boolean).join("-");
+  return String(date.year);
+};
+
+/** A filter's canonical token: what a chip writes into the query and names its control by. */
+export function filterToken(filter: Filter) {
+  switch (filter.field) {
+    case "kind":
+      return kindToken[filter.kind];
+    case "site":
+      return `site:${filter.site}`;
+    case "date":
+      return `date:${dateWords(filter.date)}`;
+  }
+}
+
+export type SearchChip = { token: string; filter: Filter };
+
 /**
- * The query with every token of one field taken out and `token` added after the
- * tokens that remain, before the words, ending in a space for the next word.
- * A browse chip writes its token this way; null removes the field's tokens.
+ * The search field's chips and the text it edits. A token becomes a chip, in its canonical
+ * spelling, once it is complete: followed by a space, so the one still being typed stays
+ * text. Chips repeat their query once; the text keeps the rest as typed.
+ */
+export function searchChips(query: string) {
+  const chips: SearchChip[] = [];
+  let text = "";
+  let from = 0;
+  for (const part of parseSearchQuery(query).parts) {
+    if (!part.filter || part.end === query.length) continue;
+    const token = filterToken(part.filter);
+    if (!chips.some((chip) => chip.token === token)) chips.push({ token, filter: part.filter });
+    text += query.slice(from, part.start);
+    // The space that completed the token goes with it.
+    from = part.end + 1;
+  }
+  text += query.slice(from);
+  return { chips, text: text.replace(/^\s+/u, "") };
+}
+
+/** The query a set of chip tokens and the field's text stand for: chips first, then the text. */
+export const joinSearchChips = (tokens: readonly string[], text: string) =>
+  tokens.map((token) => `${token} `).join("") + text;
+
+/** The query with its complete tokens canonical and in front, which the field shows as chips. */
+export function chipSearchQuery(query: string) {
+  const { chips, text } = searchChips(query);
+  return joinSearchChips(
+    chips.map((chip) => chip.token),
+    text,
+  );
+}
+
+/** The query without one chip, keeping the text. */
+export function removeSearchChip(query: string, token: string) {
+  const { chips, text } = searchChips(query);
+  return joinSearchChips(
+    chips.map((chip) => chip.token).filter((kept) => kept !== token),
+    text,
+  );
+}
+
+/**
+ * Backspace in the field with no text: the last chip back as text to edit, or null when
+ * there is text or no chip. Unfinished, it stays text until a space completes it again.
+ */
+export function reopenLastChip(query: string) {
+  const { chips, text } = searchChips(query);
+  const last = chips.at(-1);
+  if (text || !last) return null;
+  return joinSearchChips(
+    chips.slice(0, -1).map((chip) => chip.token),
+    last.token,
+  );
+}
+
+/**
+ * The query with every chip of one field taken out and `token` added after the chips
+ * that remain, keeping the text. A browse chip writes its token this way; null removes
+ * the field's chips.
  */
 export function setSearchToken(query: string, field: Filter["field"], token: string | null) {
-  const { parts } = parseSearchQuery(query);
-  const kept = parts.filter((part) => part.filter?.field !== field);
-  const tokens = kept.filter((part) => part.filter).map((part) => part.raw);
-  const words = kept.filter((part) => !part.filter).map((part) => part.raw);
-  const next = [...tokens, ...(token ? [token] : []), ...words].join(" ");
-  return next && !words.length ? `${next} ` : next;
+  const { chips, text } = searchChips(query);
+  const kept = chips.filter((chip) => chip.filter.field !== field).map((chip) => chip.token);
+  return joinSearchChips(token ? [...kept, token] : kept, text);
 }
 
 /** The saved times a date covers, from inclusive to exclusive, in local time at `now`. */

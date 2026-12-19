@@ -1,15 +1,23 @@
 import { Icon, SearchIcon, XIcon } from "@inkling/ui/icons";
-import { parseSearchQuery } from "@inkling/ingestion/search-query";
+import {
+  chipSearchQuery,
+  joinSearchChips,
+  parseSearchQuery,
+  removeSearchChip,
+  reopenLastChip,
+  searchChips,
+} from "@inkling/ingestion/search-query";
 import { Glass } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import { chrome } from "../desktop.ts";
 import { search, useSearch } from "../library/search.ts";
 import { MascotEyes } from "../mascot/Mascot.tsx";
 import { handleCommand } from "../shell/commands.ts";
 import { BrowsePanel } from "./BrowsePanel.tsx";
+import { filterLabel, kindDots } from "./searchFilters.ts";
 import { setSearchFocused, useViewState } from "./viewState.ts";
 import { searchSurfaceFrames } from "./searchSurface.ts";
 
@@ -34,10 +42,9 @@ const settle = stylex.keyframes({
 const reduced = "@media (prefers-reduced-motion: reduce)";
 
 /**
- * At rest a pill naming what the grid shows; focused, the full search field.
- * Only the glass backing morphs between the two measured bounds; text and
- * pointer targets stay unscaled. In a Space, search runs inside it, shown as
- * a scope chip that widens to everything; elsewhere it runs over the library.
+ * At rest a pill naming what the grid shows; focused, the full search field. Only the
+ * glass backing morphs between the measured bounds. A Space scope and complete filter
+ * tokens show as chips before the input, which edits the rest of the query.
  */
 export function SearchBar({
   viewName,
@@ -53,14 +60,19 @@ export function SearchBar({
   const navigate = useNavigate();
   const inputId = useId();
   const query = useSearch((state) => state.query);
-  const parsed = parseSearchQuery(query);
+  const { chips, text } = searchChips(query);
   const focused = useViewState((state) => state.searchFocused);
+  // Picking a browse chip puts the panel away so the results show; it returns on the
+  // next focus, or once the query is empty again.
+  const [browsing, setBrowsing] = useState(true);
+  if (!browsing && !query) setBrowsing(true);
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
   const origin = useRef<DOMRect | null>(null);
   const flight = useRef<Animation | null>(null);
   const focusChanged = (next: boolean) => {
     if (focused === next) return;
+    if (next) setBrowsing(true);
     // Read the current animated bounds before changing layout, including a mid-flight reversal.
     origin.current = surface.current?.getBoundingClientRect() ?? null;
     setSearchFocused(next);
@@ -108,6 +120,12 @@ export function SearchBar({
     search.setQuery(value);
     if (value.trim() && !inLibrary) void navigate({ to: "/" });
   };
+  // A discrete change (a chip added or removed) searches now, with no pause to wait out.
+  const applyQuery = (value: string) => {
+    changeQuery(value);
+    void search.submit();
+    input.current?.focus();
+  };
   // Everything is the library route; the scope follows the view, so leaving the Space widens it.
   const widen = () => void navigate({ to: "/" }).then(() => input.current?.focus());
 
@@ -149,60 +167,103 @@ export function SearchBar({
             <MascotEyes size={22} bobbing={query !== ""} />
           </span>
         )}
-        {focused && scopeName && (
-          <span {...stylex.props(styles.scope)}>
-            <span {...stylex.props(styles.scopeName)}>in {scopeName}</span>
-            <button
-              type="button"
-              aria-label="Search everything"
-              title="Search everything"
-              data-control="search-scope"
-              onClick={widen}
-              {...stylex.props(styles.scopeClear)}
-            >
-              <Icon icon={XIcon} size={12} />
-            </button>
+        {focused && (scopeName || chips.length > 0) && (
+          <span {...stylex.props(styles.chips)}>
+            {scopeName && (
+              <span {...stylex.props(styles.chip, styles.scope)}>
+                <span {...stylex.props(styles.chipLabel)}>in {scopeName}</span>
+                <button
+                  type="button"
+                  aria-label="Search Everything"
+                  title="Search Everything"
+                  data-control="search-scope"
+                  onClick={widen}
+                  {...stylex.props(styles.chipClear)}
+                >
+                  <Icon icon={XIcon} size={14} />
+                </button>
+              </span>
+            )}
+            {chips.map(({ token, filter }) => (
+              <span key={token} {...stylex.props(styles.chip)}>
+                {filter.field === "kind" && (
+                  <span {...stylex.props(styles.dot, kindDots[filter.kind])} />
+                )}
+                <span {...stylex.props(styles.chipLabel)}>{filterLabel(filter)}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${token}`}
+                  title={`Remove ${token}`}
+                  data-control={`clear-filter-${token}`}
+                  onClick={() => applyQuery(removeSearchChip(query, token))}
+                  {...stylex.props(styles.chipClear)}
+                >
+                  <Icon icon={XIcon} size={14} />
+                </button>
+              </span>
+            ))}
           </span>
         )}
         <input
           ref={input}
           id={inputId}
           type="search"
-          value={query}
-          placeholder={captionPill ? "Search" : "Search your mind"}
+          value={text}
+          placeholder={chips.length ? "" : captionPill ? "Search" : "Search your mind"}
           aria-label="Search your mind"
           spellCheck={false}
           autoComplete="off"
-          onChange={(event) => changeQuery(event.target.value)}
+          // A token turns into a chip once a space completes it.
+          onChange={(event) =>
+            changeQuery(
+              chipSearchQuery(
+                joinSearchChips(
+                  chips.map((chip) => chip.token),
+                  event.target.value,
+                ),
+              ),
+            )
+          }
           onKeyDown={(event) => {
-            if (event.key === "Enter") void search.submit();
-            if (event.key === "Backspace" && scopeName && !event.currentTarget.value) {
-              event.preventDefault();
-              widen();
-              return;
+            if (event.key === "Enter") {
+              const completed = chipSearchQuery(`${query} `);
+              if (searchChips(completed).chips.length > chips.length) changeQuery(completed);
+              void search.submit();
+            }
+            const field = event.currentTarget;
+            if (event.key === "Backspace" && !field.value) {
+              // The last chip comes back as text to edit; the scope chip goes last.
+              const reopened = reopenLastChip(query);
+              if (reopened !== null) {
+                event.preventDefault();
+                changeQuery(reopened);
+                return;
+              }
+              if (scopeName) {
+                event.preventDefault();
+                widen();
+                return;
+              }
             }
             if (event.key !== "Escape") return;
             event.preventDefault();
             search.clear();
-            event.currentTarget.blur();
+            field.blur();
           }}
           {...stylex.props(styles.input, focused ? styles.inputEnter : styles.hidden)}
         />
         {focused && <kbd {...stylex.props(styles.hint)}>esc to close</kbd>}
       </label>
-      {focused && !parsed.text && (
+      {focused && browsing && !parseSearchQuery(query).text && (
         <BrowsePanel
           query={query}
-          parsed={parsed}
           onEscape={(chip) => {
             search.clear();
             chip.blur();
           }}
           onQuery={(next) => {
-            changeQuery(next);
-            // A chip is a choice, like Enter: no pause to wait out.
-            void search.submit();
-            input.current?.focus();
+            setBrowsing(false);
+            applyQuery(next);
           }}
         />
       )}
@@ -298,40 +359,48 @@ const styles = stylex.create({
     animationFillMode: "backwards",
   },
   restIcon: { display: "grid", opacity: 0.55 },
-  scope: {
+  // The scope chip and filter chips share one surface, so the field has one filter model.
+  chip: {
     display: "inline-flex",
     alignItems: "center",
-    flexShrink: 1,
-    gap: "4px",
+    flexShrink: 0,
+    gap: "6px",
     minWidth: 0,
-    maxWidth: "40%",
-    height: "24px",
-    paddingLeft: "9px",
-    paddingRight: "4px",
+    height: "26px",
+    paddingLeft: "10px",
+    paddingRight: "1px",
     borderRadius: radius.round,
     backgroundColor: color.overlayActive,
     fontFamily: font.body,
-    fontSize: "12px",
-    color: color.inkSoft,
+    fontSize: "13px",
+    lineHeight: "16px",
+    color: color.ink,
+    whiteSpace: "nowrap",
     animationName: fromCentreSoft,
     animationDuration: motion.layout,
     animationTimingFunction: motion.enter,
     animationDelay: { default: "90ms", [reduced]: "0s" },
     animationFillMode: "backwards",
   },
-  scopeName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-  scopeClear: {
+  // Chips keep their width up to most of the field; past that the scope's name gives way first.
+  chips: { display: "flex", alignItems: "center", flexShrink: 0, gap: "6px", maxWidth: "70%" },
+  scope: { flexShrink: 1, minWidth: 0, maxWidth: "320px", color: color.inkSoft },
+  chipLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+  dot: { width: "6px", height: "6px", borderRadius: radius.round, flexShrink: 0 },
+  chipClear: {
     display: "grid",
     flexShrink: 0,
     placeItems: "center",
-    width: "18px",
-    height: "18px",
+    width: "24px",
+    height: "24px",
     padding: 0,
     borderWidth: 0,
     borderRadius: radius.round,
     backgroundColor: { default: "transparent", ":hover": color.overlayHover },
-    color: { default: color.muted, ":hover": color.ink },
+    color: { default: color.muted, ":hover": color.inkStrong },
     cursor: "pointer",
+    transitionProperty: "color, background-color",
+    transitionDuration: motion.micro,
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
   },
   eyes: {

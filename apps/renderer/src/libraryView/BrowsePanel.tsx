@@ -1,28 +1,10 @@
 import type { SearchKind } from "@inkling/contracts/item-kinds";
-import { Glass } from "@inkling/ui";
-import {
-  kindToken,
-  parseSearchDate,
-  type ParsedSearch,
-  setSearchToken,
-} from "@inkling/ingestion/search-query";
+import { kindToken, searchChips, setSearchToken } from "@inkling/ingestion/search-query";
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { color, font, kindColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { libraryQuery } from "../queryClient.ts";
-
-const kinds: { kind: SearchKind; label: string }[] = [
-  { kind: "Image", label: "Images" },
-  { kind: "Screenshot", label: "Screenshots" },
-  { kind: "Article", label: "Articles" },
-  { kind: "Note", label: "Notes" },
-  { kind: "Quote", label: "Quotes" },
-  { kind: "PDF", label: "PDFs" },
-  { kind: "Video", label: "Videos" },
-  { kind: "Post", label: "Posts" },
-  { kind: "Book", label: "Books" },
-  { kind: "File", label: "Files" },
-];
+import { kindDots, kindLabels } from "./searchFilters.ts";
 
 const dates = [
   { token: "date:today", label: "Today", control: "browse-today" },
@@ -30,10 +12,7 @@ const dates = [
   { token: "date:this-month", label: "This month", control: "browse-this-month" },
 ] as const;
 
-const sameDate = (token: string, parsed: ParsedSearch) => {
-  const date = JSON.stringify(parseSearchDate(token.slice("date:".length)));
-  return parsed.filters.dates.some((chosen) => JSON.stringify(chosen) === date);
-};
+const browseOrder = Object.keys(kindLabels) as SearchKind[];
 
 const presentKinds = libraryQuery(
   ["search", "kinds"],
@@ -41,27 +20,38 @@ const presentKinds = libraryQuery(
   (change) => change._tag === "ItemsChanged" || change._tag === "ItemsRemoved",
 );
 
+// Rows of at most five chips, as even as the count allows: ten make 5 and 5, not 8 and 2.
+function balancedRows<T>(items: readonly T[]) {
+  const rows = Math.ceil(items.length / 5);
+  const size = Math.ceil(items.length / Math.max(rows, 1));
+  return Array.from({ length: rows }, (_, row) => items.slice(row * size, (row + 1) * size));
+}
+
 /**
  * Under the focused search field while it holds no words: a chip per kind the library
- * holds and a few saved-date chips. Each writes the token it stands for into the
- * field, so the grammar is on view without being required; a chosen chip clears it.
+ * holds and a few saved-date chips. Each applies the token it stands for, which the
+ * field then shows as a chip; one already applied reads as chosen and clears it.
  */
 export function BrowsePanel({
   query,
-  parsed,
   onQuery,
   onEscape,
 }: {
   query: string;
-  parsed: ParsedSearch;
   onQuery: (query: string) => void;
   /** Escape on a chip closes search as it does in the field. */
   onEscape: (chip: HTMLElement) => void;
 }) {
-  const present = useQuery(presentKinds).data;
-  const shown = present ? kinds.filter(({ kind }) => present.includes(kind)) : [];
+  const present = useQuery(presentKinds).data ?? [];
+  const applied = new Set(searchChips(query).chips.map((chip) => chip.token));
+  const kinds = balancedRows(browseOrder.filter((kind) => present.includes(kind)));
+  const chip = (token: string, field: "kind" | "date") => ({
+    "aria-pressed": applied.has(token),
+    onClick: () => onQuery(setSearchToken(query, field, applied.has(token) ? null : token)),
+  });
   return (
-    <Glass
+    // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the group only keeps focus in the search field and passes Escape on; each chip is a button.
+    <div
       role="group"
       aria-label="Browse"
       // A press anywhere here, chips included, leaves focus in the field; Tab still reaches the chips.
@@ -69,51 +59,47 @@ export function BrowsePanel({
       onKeyDown={(event) => {
         if (event.key === "Escape" && event.target instanceof HTMLElement) onEscape(event.target);
       }}
-      style={styles.panel}
+      {...stylex.props(styles.panel)}
     >
-      {shown.length > 0 && (
-        <div {...stylex.props(styles.row)}>
-          {shown.map(({ kind, label }) => {
-            const chosen = parsed.filters.kinds.includes(kind);
-            return (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={chosen}
-                data-control={`browse-${kindToken[kind].slice("type:".length)}`}
-                onClick={() =>
-                  onQuery(setSearchToken(query, "kind", chosen ? null : kindToken[kind]))
-                }
-                {...stylex.props(styles.chip, chosen && styles.chosen)}
-              >
-                <span {...stylex.props(styles.dot, dots[kind])} />
-                {label}
-              </button>
-            );
-          })}
+      {kinds.length > 0 && (
+        <div {...stylex.props(styles.group)}>
+          {kinds.map((row) => (
+            <div key={row.join()} {...stylex.props(styles.row)}>
+              {row.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  data-control={`browse-${kindToken[kind].slice("type:".length)}`}
+                  {...chip(kindToken[kind], "kind")}
+                  {...stylex.props(styles.chip, applied.has(kindToken[kind]) && styles.chosen)}
+                >
+                  <span {...stylex.props(styles.dot, kindDots[kind])} />
+                  {kindLabels[kind]}
+                </button>
+              ))}
+            </div>
+          ))}
         </div>
       )}
-      <div {...stylex.props(styles.row)}>
-        {dates.map(({ token, label, control }) => {
-          const chosen = sameDate(token, parsed);
-          return (
-            <button
-              key={token}
-              type="button"
-              aria-pressed={chosen}
-              data-control={control}
-              onClick={() => onQuery(setSearchToken(query, "date", chosen ? null : token))}
-              {...stylex.props(styles.chip, chosen && styles.chosen)}
-            >
-              {label}
-            </button>
-          );
-        })}
+      <div {...stylex.props(styles.row, kinds.length > 0 && styles.dates)}>
+        {dates.map(({ token, label, control }) => (
+          <button
+            key={token}
+            type="button"
+            data-control={control}
+            {...chip(token, "date")}
+            {...stylex.props(styles.chip, applied.has(token) && styles.chosen)}
+          >
+            {label}
+          </button>
+        ))}
       </div>
       <p {...stylex.props(styles.hint)}>
-        You can also type type:pdf, site:example.com or date:last-week
+        Try <code {...stylex.props(styles.code)}>type:pdf</code>,{" "}
+        <code {...stylex.props(styles.code)}>site:example.com</code> or{" "}
+        <code {...stylex.props(styles.code)}>date:last-week</code>.
       </p>
-    </Glass>
+    </div>
   );
 }
 
@@ -123,6 +109,7 @@ const enter = stylex.keyframes({
 });
 
 const styles = stylex.create({
+  // Opaque, like the overhaul's other menus: chips stay legible over any card.
   panel: {
     position: "absolute",
     top: "calc(100% + 8px)",
@@ -130,22 +117,34 @@ const styles = stylex.create({
     right: 0,
     display: "flex",
     flexDirection: "column",
-    gap: space.s2,
     padding: space.s3,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.borderStrong,
     borderRadius: radius.panel,
+    backgroundColor: color.raised,
+    boxShadow: `0 12px 32px ${color.shadow}`,
     animationName: enter,
     animationDuration: motion.reveal,
     animationTimingFunction: motion.enter,
     animationDelay: { default: "120ms", "@media (prefers-reduced-motion: reduce)": "0s" },
     animationFillMode: "backwards",
   },
+  group: { display: "flex", flexDirection: "column", gap: "6px" },
   row: { display: "flex", flexWrap: "wrap", gap: "6px" },
+  dates: {
+    marginTop: space.s3,
+    paddingTop: space.s3,
+    borderTopWidth: 1,
+    borderTopStyle: "solid",
+    borderTopColor: color.border,
+  },
   chip: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "6px",
-    height: "26px",
-    paddingInline: "10px",
+    gap: "7px",
+    height: "28px",
+    paddingInline: "11px",
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: color.border,
@@ -153,7 +152,7 @@ const styles = stylex.create({
     backgroundColor: { default: "transparent", ":hover": color.overlayHover },
     color: { default: color.inkSoft, ":hover": color.ink },
     fontFamily: font.body,
-    fontSize: text.sm,
+    fontSize: text.md,
     lineHeight: "16px",
     whiteSpace: "nowrap",
     cursor: "pointer",
@@ -162,32 +161,20 @@ const styles = stylex.create({
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: "1px",
   },
+  // Neutral, so the kind's dot keeps its own hue.
   chosen: {
-    borderColor: color.accent,
-    backgroundColor: { default: color.accentSoft, ":hover": color.accentSoft },
+    borderColor: color.inkSoft,
+    backgroundColor: { default: color.overlayActive, ":hover": color.overlayActive },
     color: color.ink,
   },
   dot: { width: "6px", height: "6px", borderRadius: radius.round, flexShrink: 0 },
   hint: {
     margin: 0,
-    paddingTop: space.s1,
-    fontFamily: font.mono,
-    fontSize: text.xs,
-    lineHeight: "14px",
+    marginTop: space.s3,
+    fontFamily: font.body,
+    fontSize: text.sm,
+    lineHeight: "16px",
     color: color.muted,
   },
-});
-
-// Each kind's dot in the hue the Settings breakdown paints it; a screenshot is an image.
-const dots = stylex.create({
-  Image: { backgroundColor: kindColor.image },
-  Screenshot: { backgroundColor: kindColor.image },
-  Article: { backgroundColor: kindColor.article },
-  Note: { backgroundColor: kindColor.note },
-  Quote: { backgroundColor: kindColor.quote },
-  PDF: { backgroundColor: kindColor.pdf },
-  Video: { backgroundColor: kindColor.video },
-  Post: { backgroundColor: kindColor.post },
-  Book: { backgroundColor: kindColor.book },
-  File: { backgroundColor: kindColor.file },
+  code: { fontFamily: font.mono, fontSize: text.xs, color: color.inkSoft },
 });

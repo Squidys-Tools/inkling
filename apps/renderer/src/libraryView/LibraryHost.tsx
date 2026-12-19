@@ -158,7 +158,11 @@ export function LibraryHost({
       </div>
 
       {pinned && (
-        <FilterRow query={query} count={results?.length ?? null} scoped={searchScope !== null} />
+        <FilterRow
+          query={query}
+          count={results?.length ?? null}
+          scopeName={searchScope === null ? null : (space?.name ?? "")}
+        />
       )}
 
       {searching && searchError && (

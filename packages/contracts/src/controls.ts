@@ -119,6 +119,8 @@ export const namedControls = [
 const families = [
   // Search's browse chips: browse-<kind> (browse-note) and browse-today, -this-week, -this-month.
   "browse",
+  // A filter chip's ×, by its canonical token: clear-filter-type:image, clear-filter-date:last-week.
+  "clear-filter",
   "read",
   "open",
   "restore",
