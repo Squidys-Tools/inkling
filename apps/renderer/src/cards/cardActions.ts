@@ -195,7 +195,7 @@ export async function openCardMenu(
       for (const space of spacesStore
         .get()
         .spaces.filter((s) => s.kind === "smart" && excluded.has(s.id)))
-        add(`allow:${space.id}`, `Allow in ${space.name}`, () => changeSpace(space.id, true));
+        add(`allow:${space.id}`, `Add to ${space.name}`, () => changeSpace(space.id, true));
       separate();
       for (const space of regular) {
         const isFiled = filed.has(space.id);

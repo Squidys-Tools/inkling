@@ -1,4 +1,4 @@
-import type { Space, SpaceColor, SpaceKind } from "@inkling/contracts";
+import type { Space, SpaceColor, SpaceKind, SpaceQuery } from "@inkling/contracts";
 import { libraryClient } from "./connection.ts";
 import { errorMessage } from "./errors.ts";
 import { forgetSpaceCount } from "./spaceCounts.ts";
@@ -6,7 +6,14 @@ import { forgetSpaceThumbs } from "./spaceThumbs.ts";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { notify, notifyError } from "../notifications/toasts.ts";
 
-const spaceColors: readonly SpaceColor[] = ["blue", "orange", "green", "pink", "purple", "yellow"];
+export const spaceColors: readonly SpaceColor[] = [
+  "blue",
+  "orange",
+  "green",
+  "pink",
+  "purple",
+  "yellow",
+];
 
 type SpacesState = { spaces: readonly Space[]; loaded: boolean; error: string | null };
 
@@ -108,14 +115,37 @@ export async function renameSpace(space: Space, name: string) {
   return updated !== null;
 }
 
-export async function recolorSpace(space: Space) {
-  const color = spaceColors[(spaceColors.indexOf(space.color) + 1) % spaceColors.length];
+export async function recolorSpace(space: Space, color: SpaceColor) {
+  if (color === space.color) return;
   replace({ ...space, color });
   const updated = await attempt("Couldn’t change this Space’s color.", async () =>
     (await libraryClient()).updateSpace({ id: space.id, color }),
   );
   if (updated) replace(updated);
   else replace(space);
+}
+
+/**
+ * The query a Smart Space's edited search saves, or null when there is nothing to save. Clearing
+ * the search keeps the saved one: an empty Smart Space would only repeat Everything. The stored
+ * item kind, which no control sets, is kept.
+ */
+export function editedSpaceQuery(space: Space, text: string): SpaceQuery | null {
+  const trimmed = text.trim();
+  if (space.kind !== "smart" || !trimmed || trimmed === (space.query.text ?? "").trim())
+    return null;
+  return { ...space.query, text: trimmed };
+}
+
+/** Saves a Smart Space's edited search; true when there was nothing to save or it saved. */
+export async function changeSpaceSearch(space: Space, text: string) {
+  const query = editedSpaceQuery(space, text);
+  if (!query) return true;
+  const updated = await attempt("Couldn’t change this Space’s search.", async () =>
+    (await libraryClient()).updateSpace({ id: space.id, query }),
+  );
+  if (updated) replace(updated);
+  return updated !== null;
 }
 
 export async function moveSpace(space: Space, direction: -1 | 1) {

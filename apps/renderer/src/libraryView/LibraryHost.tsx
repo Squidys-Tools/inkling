@@ -14,6 +14,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import { FilterRow } from "./FilterRow.tsx";
 import { Grid } from "./Grid.tsx";
 import { SearchBar } from "./SearchBar.tsx";
+import { SpaceSearch } from "./SpaceSearch.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
 /**
@@ -66,6 +67,8 @@ export function LibraryHost({
     ? results !== null || state?.status === "ready"
     : state?.status === "ready";
   const pinned = searching && !focused;
+  // A Smart Space shows the search it runs, under the bar where a pinned search would sit.
+  const smartSpace = !searching && !spaceGone && space?.kind === "smart" ? space : null;
   const viewName = archive ? "Archive" : (space?.name ?? "Everything");
   // A new scope or search starts a new grid at the top; anything else keeps the scroll.
   const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
@@ -87,7 +90,7 @@ export function LibraryHost({
     else if (space?.kind === "regular")
       empty = {
         title: `${space.name} is empty.`,
-        detail: `Right-click anything in your library and choose Add to ${space.name} to file it here.`,
+        detail: "Right-click anything in your library and choose Add to Space.",
       };
     else if (space)
       empty = {
@@ -121,7 +124,7 @@ export function LibraryHost({
           ids={ids}
           header={archive && ready ? <ArchiveHeader count={count} /> : undefined}
           addTile={scope._tag === "Active" && !searching && ready}
-          pinnedOffset={pinned}
+          pinnedOffset={pinned || smartSpace !== null}
           onNearEnd={() => {
             if (!searching) void loadScope(scope, "more");
           }}
@@ -148,6 +151,14 @@ export function LibraryHost({
       </div>
 
       {pinned && <FilterRow query={query} count={results?.length ?? null} />}
+
+      {smartSpace && (
+        <SpaceSearch
+          key={smartSpace.id}
+          space={smartSpace}
+          count={state?.status === "ready" ? state.total : null}
+        />
+      )}
 
       {searching && searchError && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>
