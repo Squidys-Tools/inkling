@@ -78,6 +78,18 @@ function showWholeCard(id: string) {
   });
 }
 
+// An item stepped to from the keyboard replaces the one shown without a fade.
+let quiet: string | null = null;
+export const stepQuietly = (id: string) => {
+  quiet = id;
+};
+/** Whether the swap to this item came from a step, which is then spent. */
+export function takeQuietStep(id: string) {
+  const stepped = quiet === id;
+  quiet = null;
+  return stepped;
+}
+
 let pending: { id: string; rect: FlightOrigin | null } | null = null;
 let turn = 0;
 
