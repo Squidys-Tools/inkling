@@ -24,6 +24,7 @@ export const namedControls = [
   "save-as-space",
   "delete-archive",
   "empty-state-action",
+  "preview-open",
   // Item view
   "section-info",
   "section-similar",

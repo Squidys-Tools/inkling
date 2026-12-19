@@ -15,12 +15,16 @@ export type Command =
   | "showShortcuts"
   | "openSettings"
   | "back"
-  | "forward";
+  | "forward"
+  | "quickPreview"
+  | "previousItem"
+  | "nextItem";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
 
-// Letters are capitals, as the renderer's hotkeys library types them; it matches either case.
+// Letters are capitals and the space bar is Space, as the renderer's hotkeys library types them;
+// it matches either case.
 type ShortcutKey =
   | "K"
   | "/"
@@ -32,7 +36,8 @@ type ShortcutKey =
   | "["
   | "]"
   | "ArrowLeft"
-  | "ArrowRight";
+  | "ArrowRight"
+  | "Space";
 type ShortcutBinding = Binding & { key: ShortcutKey };
 
 type Shortcut = {
@@ -40,6 +45,12 @@ type Shortcut = {
   /** The first binding is the one menus and hints show. */
   mac: readonly ShortcutBinding[];
   other: readonly ShortcutBinding[];
+  /**
+   * Answered by the surface the key belongs to (the focused card, the quick preview, the item
+   * view), which knows when the key is free. The window-wide handler leaves its keys alone, so
+   * Space still presses a focused button; programs still run it by name.
+   */
+  local?: true;
 };
 
 const same = (...bindings: ShortcutBinding[]) => ({ mac: bindings, other: bindings });
@@ -62,6 +73,9 @@ export const shortcuts: Record<Command, Shortcut> = {
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
   },
+  quickPreview: { label: "Quick preview", ...same({ key: "Space" }), local: true },
+  previousItem: { label: "Previous item", ...same({ key: "ArrowLeft" }), local: true },
+  nextItem: { label: "Next item", ...same({ key: "ArrowRight" }), local: true },
 };
 
 export const isCommand = (value: unknown): value is Command =>
