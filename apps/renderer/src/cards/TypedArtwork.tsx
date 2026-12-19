@@ -13,7 +13,7 @@ import {
  * title, then the item's own words, or its file's extension when it has none. A note's sheet has a
  * margin rule, a PDF's has pages stacked behind it and a corner folded, as a file's does.
  */
-export function TypedArtwork({
+function TypedArtwork({
   kind,
   title,
   excerpt,

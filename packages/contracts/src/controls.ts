@@ -23,6 +23,7 @@ export const namedControls = [
   "save-as-space",
   "delete-archive",
   "empty-state-action",
+  "remove-samples",
   // Item view
   "section-info",
   "section-similar",
@@ -62,9 +63,8 @@ export const namedControls = [
   "discard-quote",
   "save-quote",
   // Welcome
-  "welcome-next",
-  "welcome-back",
-  "welcome-skip",
+  "welcome-add-samples",
+  "welcome-start-empty",
   // Settings
   "close-settings",
   "settings-general",

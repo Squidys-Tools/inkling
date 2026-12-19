@@ -287,8 +287,6 @@ export const layout = stylex.defineVars({
 export const mascotColor = stylex.defineConsts({
   body: "#e5ddd2",
   notification: "#3b93f0",
-  portraitInk: "#2b2623",
-  portraitPaper: "#e5ddd2",
   // The marketing site's blot tones: an ink body with paper eyes, and a cream one with ink eyes.
   siteInk: "#14110f",
   siteEye: "#fffaf0",
@@ -382,28 +380,6 @@ export const itemColor = stylex.defineVars({
   quoteRule: "#9a684c",
   quoteInk: "#b6a999",
   swatchEdge: "rgba(229, 221, 210, 0.14)",
-});
-
-// The welcome screens' demos: a paper receipt read by a scan beam, and mini
-// video cards with their play button and duration badge.
-export const onboardingColor = stylex.defineVars({
-  receiptPaper: "#f1eadc",
-  receiptInk: "#3a332d",
-  receiptStrong: "#2a2420",
-  receiptMuted: "#7a7266",
-  receiptRule: "#c9bfae",
-  scanWash: "rgba(176, 113, 79, 0.32)",
-  scanGlow: "rgba(176, 113, 79, 0.55)",
-  matchWash: "rgba(176, 113, 79, 0.28)",
-  deepShadow: "rgba(0, 0, 0, 0.7)",
-  softShadow: "rgba(0, 0, 0, 0.45)",
-  videoScrimTop: "rgba(12, 12, 10, 0.02)",
-  videoScrimBottom: "rgba(12, 12, 10, 0.5)",
-  playButton: "rgba(18, 18, 16, 0.78)",
-  playInk: "#f2ede2",
-  playEdge: "rgba(255, 255, 255, 0.22)",
-  badge: "rgba(14, 14, 12, 0.72)",
-  badgeInk: "#d8d2c6",
 });
 
 // The site home's drawn file icons in the Spaces feed and the live dot on the demo.

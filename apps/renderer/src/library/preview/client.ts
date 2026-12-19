@@ -98,19 +98,30 @@ function job({ itemId, status, kind, message }: SeedJob, now = Date.now()): Job 
   };
 }
 
+// `?empty` opens the preview on an empty library, as a first run does.
+const startEmpty = new URLSearchParams(location.search).has("empty");
+
 export function createPreviewClient(): LibraryClient {
   const items = new Map<string, Entry>();
-  for (const card of [...seedCards, ...seedArchived])
-    items.set(card.id, { card, body: seedBodies[card.id] ?? "" });
-  let spaces: Space[] = seedSpaces.map((space) => ({ ...space }));
-  const membership = new Map(Object.entries(seedMembership).map(([id, ids]) => [id, new Set(ids)]));
+  if (!startEmpty)
+    for (const card of [...seedCards, ...seedArchived])
+      items.set(card.id, { card, body: seedBodies[card.id] ?? "" });
+  let spaces: Space[] = startEmpty ? [] : seedSpaces.map((space) => ({ ...space }));
+  const membership = new Map(
+    startEmpty ? [] : Object.entries(seedMembership).map(([id, ids]) => [id, new Set(ids)]),
+  );
+  // Items added as samples, until they are removed, saved again or written in.
+  const samples = new Set<string>();
   const exclusions = new Map<string, Set<string>>();
   const deletedSpaces = new Map<
     string,
     { space: Space; members?: Set<string>; excluded?: Set<string> }
   >();
   const jobs = new Map<string, Job>(
-    seedJobs.map((seed) => [seed.itemId, job(seed, items.get(seed.itemId)?.card.createdAt)]),
+    (startEmpty ? [] : seedJobs).map((seed) => [
+      seed.itemId,
+      job(seed, items.get(seed.itemId)?.card.createdAt),
+    ]),
   );
   const listeners = new Set<(change: LibraryChange) => void>();
   const emit = (change: LibraryChange) => {
@@ -160,13 +171,18 @@ export function createPreviewClient(): LibraryClient {
     return entry;
   };
   const created = (card: LibraryCard, body = "") => detail(write(card, body));
+  const markSample = <T extends { id: string }>(sample: boolean | undefined, item: T) => {
+    if (sample) samples.add(item.id);
+    return item;
+  };
   // A page or file saved again answers the active item it repeats; text captures also
   // restore an archived repeat. The preview cannot decode images, so only identical bytes match a file.
   const fileHashes = new Map<string, string>();
   const repeated = (found: Entry | undefined) =>
     found && !found.card.archived ? { ...detail(found), existing: true } : null;
-  const repeatedText = (found: Entry | undefined) => {
+  const repeatedText = (found: Entry | undefined, sample: boolean | undefined) => {
     if (!found) return null;
+    if (!sample) samples.delete(found.card.id);
     if (found.card.archived) write({ ...found.card, archived: false }, found.body);
     return { ...detail(items.get(found.card.id) ?? found), existing: true };
   };
@@ -286,30 +302,34 @@ export function createPreviewClient(): LibraryClient {
     },
     similar: async () => [],
 
-    createNote: async ({ title, body, metadata }) => {
+    createNote: async ({ title, body, metadata, sample }) => {
       if (!body.trim()) throw new Error("note body cannot be empty");
       const same = repeatedText(
         [...items.values()].find((found) => found.card.kind === "note" && found.body === body),
+        sample,
       );
       if (same) return same;
       const firstLine = body.split("\n").find((line) => line.trim()) ?? "";
       return {
-        ...created(
-          fresh(
-            "note",
-            {
-              title: title?.trim() || firstLine.replace(/^#+\s*/u, "").slice(0, 80) || null,
-              description: markdownToPlainText(body),
-              sourceLabel: "Quick note",
-            },
-            { ...metadata },
+        ...markSample(
+          sample,
+          created(
+            fresh(
+              "note",
+              {
+                title: title?.trim() || firstLine.replace(/^#+\s*/u, "").slice(0, 80) || null,
+                description: markdownToPlainText(body),
+                sourceLabel: "Quick note",
+              },
+              { ...metadata },
+            ),
+            body,
           ),
-          body,
         ),
         existing: false,
       };
     },
-    createQuote: async ({ body, attribution, sourceUrl, metadata }) => {
+    createQuote: async ({ body, attribution, sourceUrl, metadata, sample }) => {
       const text = body.trim();
       if (!text) throw new Error("quote text cannot be empty");
       const normalized = normalizedSource(sourceUrl);
@@ -323,16 +343,20 @@ export function createPreviewClient(): LibraryClient {
             return false;
           }
         }),
+        sample,
       );
       if (same) return same;
       return {
-        ...created(
-          fresh(
-            "quote",
-            { title: text, description: attribution ?? null, sourceUrl: normalized },
-            { ...metadata },
+        ...markSample(
+          sample,
+          created(
+            fresh(
+              "quote",
+              { title: text, description: attribution ?? null, sourceUrl: normalized },
+              { ...metadata },
+            ),
+            text,
           ),
-          text,
         ),
         existing: false,
       };
@@ -361,10 +385,11 @@ export function createPreviewClient(): LibraryClient {
       );
     },
     saveScreenshot: () => unavailable("Screenshot auto-import"),
-    saveFile: async ({ fileName, mimeType, bytes }) => {
+    saveFile: async ({ fileName, mimeType, bytes, sample }) => {
       const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array(bytes)));
       const hash = Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("");
       const same = repeated(items.get(fileHashes.get(hash) ?? ""));
+      if (same && !sample) samples.delete(same.id);
       if (same) return same;
       const type = mimeType ?? "";
       const kind = type.startsWith("image/")
@@ -403,10 +428,11 @@ export function createPreviewClient(): LibraryClient {
         ),
       );
       fileHashes.set(hash, saved.id);
-      return { ...saved, existing: false };
+      return { ...markSample(sample, saved), existing: false };
     },
     updateItem: async ({ id, title, description, body, sourceUrl, metadataPatch }) => {
       const found = entry(id);
+      if (title != null || description != null || body != null) samples.delete(id);
       const card: LibraryCard = {
         ...found.card,
         title: title ?? found.card.title,
@@ -421,6 +447,7 @@ export function createPreviewClient(): LibraryClient {
       write({ ...entry(id).card, archived }, entry(id).body).card,
     deleteItem: async ({ id }) => {
       items.delete(id);
+      samples.delete(id);
       for (const ids of membership.values()) ids.delete(id);
       emit({ _tag: "ItemsRemoved", ids: [id] });
     },
@@ -428,6 +455,16 @@ export function createPreviewClient(): LibraryClient {
       const ids = [...items.values()]
         .filter((found) => found.card.archived)
         .map((found) => found.card.id);
+      for (const id of ids) items.delete(id);
+      for (const members of membership.values()) for (const id of ids) members.delete(id);
+      for (const id of ids) samples.delete(id);
+      emit({ _tag: "ItemsRemoved", ids });
+      return ids;
+    },
+    sampleCount: async () => samples.size,
+    removeSamples: async () => {
+      const ids = [...samples];
+      samples.clear();
       for (const id of ids) items.delete(id);
       for (const members of membership.values()) for (const id of ids) members.delete(id);
       emit({ _tag: "ItemsRemoved", ids });
