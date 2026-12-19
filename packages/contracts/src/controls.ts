@@ -11,6 +11,8 @@ export const namedControls = [
   "add-screenshot",
   "add-space",
   "cancel-space",
+  "space-kind",
+  "space-draft-search",
   "dismiss-space-error",
   "settings",
   "update",
@@ -21,6 +23,8 @@ export const namedControls = [
   // Library view
   "clear-search",
   "save-as-space",
+  "edit-space-search",
+  "space-search",
   "delete-archive",
   "empty-state-action",
   // Item view
