@@ -40,6 +40,8 @@ A quick note opens at once and stays lightweight. Opening a saved note opens its
 
 A quote keeps its source URL when it has one and shows as a quote card.
 
+Every item that is not a note has a note of its own under its title in the item view: the user's words about it, such as why it was saved or what to find it by. It saves as the user types, after a short pause, when the field loses focus and when the item closes, with no Save button; Escape leaves the field and a second Escape closes the item. The note is stored exactly as typed and apart from anything extraction found, which never writes to it. Search finds an item by its note's words, and its meaning joins the item's embedding.
+
 ## Card types
 
 The card kinds are the `ItemKind` values in `packages/ingestion/src/item-kind.ts`, which `apps/renderer/src/library/cardModel.ts` re-exports:
@@ -60,7 +62,7 @@ Each card may show a title, source, preview, date, summary, and relevant metadat
 
 ## Search
 
-Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. English color words (red, light blue, navy, black and white) rerank the results: images and screenshots whose measured pixels show those colors, and cards whose own words name them, move above the rest, which stay below in order. The remaining words are searched as text, so "red car" finds cars and lists the red ones first. A query of only colors also brings in the images that show those colors most. Concepts drawn from images and articles, and colors in Smart Spaces, are planned.
+Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, notes (a note's body and the note on any other item) and article text, OCR text, domains, and metadata such as authors. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. English color words (red, light blue, navy, black and white) rerank the results: images and screenshots whose measured pixels show those colors, and cards whose own words name them, move above the rest, which stay below in order. The remaining words are searched as text, so "red car" finds cars and lists the red ones first. A query of only colors also brings in the images that show those colors most. Concepts drawn from images and articles, and colors in Smart Spaces, are planned.
 
 The item view's Similar section shows images that look like an image, or articles, notes and quotes close in meaning to a text item.
 
@@ -85,7 +87,7 @@ Archiving an item hides it from a Regular Space without removing it, so restorin
 Opening a card grows it into the library frame, and the item view replaces the library until it closes. The library stays where it was underneath, so closing flies the item back into its card.
 
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
-- An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
+- An inspector on the right holds the title, the user's note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
 - An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
 - The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
 
