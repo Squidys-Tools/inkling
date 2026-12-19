@@ -306,7 +306,16 @@ export const cardColor = stylex.defineVars({
   quoteMark: "#c4ba8c",
   quoteText: "#d0c68f",
   quoteRule: "#81764c",
-  // A card with no picture draws a dark sheet of paper, with older sheets stacked behind it.
+  // A card of words (an article, note, quote, post, PDF or file) sits a step above the grid,
+  // edged by a rim of warm light so it never reads as loose text on the canvas.
+  words: "#1b1917",
+  wordsEdge: "rgba(255, 244, 228, 0.07)",
+  // A video with no poster: its own dark media ground.
+  clipGround: "#0d0c0b",
+  // Under a picture's meta line while it is hovered.
+  metaScrim: "rgba(0, 0, 0, 0.75)",
+  // A sheet drawn for an item with no picture where it fills its frame, as in the item view,
+  // with older sheets stacked behind it.
   paper: "#1b1916",
   paperLight: "rgba(255, 244, 228, 0.035)",
   paperEdge: "rgba(255, 244, 228, 0.1)",

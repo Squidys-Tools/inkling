@@ -9,9 +9,18 @@ export const gridGap = 12;
 const cardWidths: Record<CardSize, number> = { small: 190, medium: 260, large: 340 };
 const order: readonly CardSize[] = ["small", "medium", "large"];
 
-/** As many columns as come closest to the size's width, so cards land within a third of it. */
+// No card is laid out narrower than this while a wider one fits: below it a card's words get
+// too small to read, so the grid draws the whole cell smaller instead.
+export const minCardWidth = 216;
+
+/**
+ * As many columns as come closest to the size's width, so cards land within a third of it,
+ * but never so many that a card falls under the minimum width.
+ */
 export function columnsFor(width: number, size: CardSize) {
-  return Math.max(1, Math.round((width + gridGap) / (cardWidths[size] + gridGap)));
+  const near = Math.round((width + gridGap) / (cardWidths[size] + gridGap));
+  const most = Math.floor((width + gridGap) / (minCardWidth + gridGap));
+  return Math.max(1, Math.min(near, most));
 }
 
 /** Zooming steps through the Appearance sizes, so Settings always shows the grid's real size. */

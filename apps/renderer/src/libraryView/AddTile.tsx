@@ -69,9 +69,9 @@ const styles = stylex.create({
     boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
-    height: { default: "88px", ":focus-within": "168px" },
-    paddingBlock: "14px",
-    paddingInline: "16px",
+    height: { default: "76px", ":focus-within": "160px" },
+    paddingBlock: "10px",
+    paddingInline: "12px",
     borderWidth: 1,
     borderStyle: { default: "dashed", ":focus-within": "solid" },
     borderColor: { default: color.border, ":hover": color.borderStrong },
@@ -112,7 +112,7 @@ const styles = stylex.create({
     },
   },
   // Words left in it keep it open after it loses focus.
-  open: { height: "168px" },
+  open: { height: "160px" },
   hint: {
     marginTop: "8px",
     fontFamily: font.mono,

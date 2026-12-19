@@ -27,13 +27,15 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, the only file with color valu
 
 ## Cards
 
-Every card shares one anatomy: the content or its artwork first, then one quiet meta line of kind glyph, source and date, in small muted body type at the card's foot. The line sits in the same place on every kind, so the eye learns where to look and the artwork can differ freely.
+Every card shares one anatomy: the content or its artwork first, then one quiet meta line of kind glyph, source and date, in small muted body type at the card's foot. A source that says nothing, such as a file's type or a folder like Downloads, gives way to the kind's name. The line sits in the same place on every kind, so the eye learns where to look and the artwork can differ freely.
 
-- Cards of words, such as articles, notes, quotes, posts, PDFs and files, show the meta line at rest on the card's surface.
-- Pictures, videos and books keep the whole card. Their meta line shows over a soft scrim at the foot only while the card is hovered or focused, and an image is never cropped to make room for it.
-- Each kind keeps its own artwork, drawn in inkling's surfaces, ink and type. A post is drawn as a post, with its author, handle, words and media, but never in another product's colors, badges or logo; its source is the meta line's, like any other card's. Links in a card's words take the accent.
-- An article leads with its picture when it has one, then its title and two lines of its summary. Read sits at the end of the meta line, and only when the article's text was saved.
-- A video's duration sits at the top left, clear of the meta line it shows on hover.
+- Cards of words, such as articles, notes, quotes, posts, PDFs and files, sit on one surface a step above the grid inside a faint rim, with the meta line at their foot. There is never a card inside a card: a note's words sit on the card itself, not on a sheet within it.
+- Pictures, videos and books keep the whole card, with no rim. Their meta line shows over a strong shade at the foot only while the card is hovered or focused, and an image is never cropped to make room for it.
+- A card says each thing once. The meta line names the kind, so a card of words does not repeat it; a note's word count or a PDF's pages sit quietly above its title instead.
+- Each kind keeps its own artwork, drawn in inkling's surfaces, ink and type. A post is drawn as a post, with its author, handle, date, words and media, but never in another product's colors, badges or logo; its meta line says Saved before its date, so the two dates never read alike. Links in a card's words take the accent. A note's words are set in the note editor's serif.
+- An article leads with its picture when it has one, then its title and two lines of its summary. Its reading time follows the source, and Read ends the line when the article's text was saved. On a narrow card the date goes first, then the reading time, so the source stays readable.
+- A video with no poster draws its own dark media surface with a centered play glyph and its length, then its title, so it never looks like a note. A video's duration sits at the top left, clear of the meta line.
+- No card is laid out narrower than about 216px while a wider one fits, so card words never drop below 12px and the meta line never below 11px.
 - The add tile is a short dashed field at rest. It opens to a writing space only while it is in use, so it never takes the grid's attention from the cards.
 
 ## Mascot

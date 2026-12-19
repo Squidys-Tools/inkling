@@ -14,6 +14,7 @@ type Treatment =
   | "pdf"
   | "article"
   | "video"
+  | "clip"
   | "file"
   | "media"
   | "post"
@@ -271,11 +272,25 @@ function excerptOf(title: string, words: string) {
   return rest.trim() || undefined;
 }
 
-// Files store their MIME type as the source label, which means nothing on a card.
+// Files store their MIME type as the source label, which means nothing on a card, and the
+// folder a file was saved from is as likely the system's catch-all as a place the user chose.
 const mimeType = /^[a-z]+\/[\w.+-]+$/iu;
+const genericFolder =
+  /^(?:my )?(?:downloads?|desktop|documents?|pictures?|photos|images|movies|videos|music|home|temp|tmp)$/iu;
 
 function originOf(link: string | undefined, label: string | null) {
-  return hostname(link) ?? (label && !mimeType.test(label.trim()) ? label.trim() : "");
+  const name = label?.trim() ?? "";
+  return hostname(link) ?? (mimeType.test(name) || genericFolder.test(name) ? "" : name);
+}
+
+/**
+ * The date a card's meta line shows: when the item was saved. A post shows its own date in its
+ * header, so its line says which date this one is.
+ */
+export function metaDate(view: Pick<CardView, "date" | "isXPost">) {
+  if (!view.isXPost) return view.date;
+  const relative = view.date === "Just now" || view.date === "Today";
+  return `Saved ${relative ? view.date.toLowerCase() : view.date}`;
 }
 
 const hour = 60 * 60 * 1000;
@@ -320,7 +335,8 @@ const treatments: Record<ItemKind, (image: string | undefined) => Treatment> = {
   Note: () => "note",
   PDF: () => "pdf",
   Quote: () => "quote",
-  Video: (image) => (image ? "video" : "file"),
+  // A video with no poster draws its own media surface rather than a sheet of paper.
+  Video: (image) => (image ? "video" : "clip"),
   Post: fileOrMedia,
   Book: () => "book",
   File: () => "file",
