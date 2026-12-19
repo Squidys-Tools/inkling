@@ -4,11 +4,9 @@ import {
   BrowserWindow,
   clipboard,
   ClipboardItem,
-  desktopCapturer,
   dialog,
   type IpcMainInvokeEvent,
   ipcMain,
-  session,
   shell,
 } from "electron";
 import { isAbsolute, join } from "node:path";
@@ -16,12 +14,12 @@ import { channels } from "./channels.ts";
 import { companionCommand, companionDisabledReason, createCaptureCompanion } from "./companion.ts";
 import { setCompanionLoginEntry } from "./companion-login.ts";
 import { prepareAppImageCompanionCommand } from "./companion-linux.ts";
-import { createDisplayCaptureHandler } from "./display-capture.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
 import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
 import { assetsDirectoryOf } from "./protocol.ts";
 import { createRemoteAccess } from "./remote-access.ts";
+import type { createScreenCapture } from "./screen-capture.ts";
 import { appUpdates } from "./updates/app-updates.ts";
 
 // The page is untrusted, so every argument it sends is checked before use.
@@ -64,10 +62,12 @@ export function registerNativeHandlers({
   libraryDirectory,
   library,
   mainWindow,
+  screenCapture,
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
   mainWindow: () => BrowserWindow | undefined;
+  screenCapture: ReturnType<typeof createScreenCapture>;
 }) {
   const chooseDirectory = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
     dialog.showOpenDialog(parent, options),
@@ -228,38 +228,22 @@ export function registerNativeHandlers({
     updates.setAutomaticUpdates(booleanValue(automaticUpdates)),
   );
 
-  session.defaultSession.setDisplayMediaRequestHandler(
-    createDisplayCaptureHandler({
-      isMainFrame: (frame) => {
-        const window = mainWindow();
-        return Boolean(window && !window.isDestroyed() && frame === window.webContents.mainFrame);
-      },
-      getSources: () =>
-        desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } }),
-      usesPortal: Boolean(
-        process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland",
-      ),
-      chooseSource: async (names) => {
-        const window = mainWindow();
-        if (!names.length || !window || window.isDestroyed()) return -1;
-        const { response } = await dialog.showMessageBox(window, {
-          type: "question",
-          title: "Capture a screenshot",
-          message: "Choose a screen to save to your library",
-          buttons: ["Cancel", ...names],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        return response - 1;
-      },
-    }),
-    // macOS 15 and later show their own picker and never call the handler.
-    { useSystemPicker: process.platform === "darwin" },
-  );
+  ipcMain.handle(channels.captureScreen, (event) => {
+    const window = mainWindow();
+    if (
+      !window ||
+      window.isDestroyed() ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      throw new Error("Only the library window can take a screenshot.");
+    return screenCapture.capture(window);
+  });
   return {
     startCompanion: companion.start,
     stop: async () => {
       sharingClosed = true;
+      screenCapture.stop();
       await companion.close();
       await remote.stop();
       await (await transfers)?.close();
