@@ -15,7 +15,10 @@ export type Command =
   | "showShortcuts"
   | "openSettings"
   | "back"
-  | "forward";
+  | "forward"
+  | "largerCards"
+  | "smallerCards"
+  | "resetCardSize";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
@@ -32,7 +35,11 @@ type ShortcutKey =
   | "["
   | "]"
   | "ArrowLeft"
-  | "ArrowRight";
+  | "ArrowRight"
+  | "="
+  | "+"
+  | "-"
+  | "0";
 type ShortcutBinding = Binding & { key: ShortcutKey };
 
 type Shortcut = {
@@ -62,6 +69,10 @@ export const shortcuts: Record<Command, Shortcut> = {
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
   },
+  // As a browser zooms. `+` is Shift and `=` on most layouts, so both step up.
+  largerCards: { label: "Larger cards", ...same({ key: "=", mod: true }, { key: "+", mod: true }) },
+  smallerCards: { label: "Smaller cards", ...same({ key: "-", mod: true }) },
+  resetCardSize: { label: "Default card size", ...same({ key: "0", mod: true }) },
 };
 
 export const isCommand = (value: unknown): value is Command =>
@@ -179,6 +190,10 @@ export function parseAction(value: unknown): Action | null {
 
 export const bindingsFor = (command: Command, platform: Platform) =>
   platform === "darwin" ? shortcuts[command].mac : shortcuts[command].other;
+
+/** The binding a command's macOS menu item shows and answers; its other bindings stay the renderer's. */
+export const menuBinding = (command: Command) =>
+  bindingsFor(command, "darwin").find((binding) => binding.mod);
 
 const acceleratorKeys: Record<string, string> = {
   ArrowLeft: "Left",

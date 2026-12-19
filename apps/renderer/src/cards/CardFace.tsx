@@ -6,8 +6,8 @@ import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 import { cardMarker } from "../markers.stylex.ts";
 import { BookArtwork } from "./BookArtwork.tsx";
-import { CardImage, CardMedia } from "./CardMedia.tsx";
-import { CardText } from "./CardText.tsx";
+import { CardMedia } from "./CardMedia.tsx";
+import { ArticleBody, CardMeta, ClipBody, WordsBody } from "./CardText.tsx";
 import { CardState } from "./CardState.tsx";
 import { cardKeyDown } from "./cardKeys.ts";
 
@@ -40,7 +40,10 @@ export function CardFace({
   /** Laid over the card, outside the article so it can hold its own buttons. */
   children?: ReactNode;
 }) {
-  const article = view.treatment === "article";
+  const priority = index < priorityCount;
+  const artwork = !wordsAtRest[view.treatment];
+  // A note, PDF or file with no picture puts its words straight on the card.
+  const words = sheets.has(view.treatment) && view.media === "paper";
 
   return (
     <div {...stylex.props(styles.cell, cardMarker)}>
@@ -58,26 +61,31 @@ export function CardFace({
         onKeyDown={(event) => cardKeyDown(event, { onOpen, onMenu })}
         {...stylex.props(
           styles.card,
+          !artwork && styles.words,
           shapes[view.treatment],
+          words && styles.wordsHeight,
           view.treatment === "media" && styles.ratio(view.aspectRatio),
-          view.kind === "Article" ? styles.paper : styles.surface,
           dimmed && styles.dimmed,
         )}
       >
-        {article ? (
-          view.image && (
-            <div {...stylex.props(styles.strip)}>
-              <CardImage view={view} priority={index < priorityCount} />
-            </div>
-          )
+        {view.treatment === "article" ? (
+          <ArticleBody view={view} priority={priority} />
         ) : view.treatment === "book" ? (
-          <BookArtwork view={view} priority={index < priorityCount} />
+          <BookArtwork view={view} priority={priority} />
+        ) : view.treatment === "clip" ? (
+          <ClipBody view={view} />
+        ) : words ? (
+          <WordsBody view={view} waiting={processing?.active} />
         ) : (
-          <div {...stylex.props(view.treatment === "quote" && styles.quoteMedia)}>
-            <CardMedia view={view} priority={index < priorityCount} waiting={processing?.active} />
+          <div {...stylex.props(artwork ? styles.fill : styles.art)}>
+            <CardMedia view={view} priority={priority} waiting={processing?.active} />
           </div>
         )}
-        {article && <CardText view={view} onRead={onRead} onOpen={onOpen} />}
+        <CardMeta
+          view={view}
+          overlay={artwork}
+          onRead={view.treatment === "article" ? onRead : undefined}
+        />
         <CardState view={view} processing={processing} onRetry={onRetry} />
       </article>
       {children}
@@ -85,16 +93,38 @@ export function CardFace({
   );
 }
 
+/**
+ * Cards of words keep the meta line under their artwork. Pictures, videos and books fill the card
+ * and show it over their foot while hovered or focused, so the grid stays theirs at rest.
+ */
+const wordsAtRest: Record<CardView["treatment"], boolean> = {
+  article: true,
+  quote: true,
+  note: true,
+  pdf: true,
+  file: true,
+  post: true,
+  clip: true,
+  media: false,
+  video: false,
+  book: false,
+};
+
+const sheets = new Set<CardView["treatment"]>(["note", "pdf", "file"]);
+
+// Words grow down from the top; the meta line closes every card at the same height from its foot.
 const shapes = stylex.create({
-  article: { display: "flex", flexDirection: "column", height: "250px" },
-  quote: { display: "flex", flexDirection: "column", minHeight: "250px" },
-  note: { height: "300px" },
-  pdf: { height: "300px" },
-  file: { height: "300px" },
+  article: { display: "flex", flexDirection: "column" },
+  quote: { display: "flex", flexDirection: "column", minHeight: "220px" },
+  note: { display: "flex", flexDirection: "column" },
+  // A PDF's thumbnail fills a fixed card above the meta line; words alone size their own.
+  pdf: { display: "flex", flexDirection: "column", height: "300px" },
+  file: { display: "flex", flexDirection: "column", height: "300px" },
+  post: { display: "flex", flexDirection: "column" },
+  clip: { display: "flex", flexDirection: "column" },
   book: { height: "300px" },
   video: { height: "190px" },
   media: {},
-  post: {},
 });
 
 const styles = stylex.create({
@@ -124,6 +154,9 @@ const styles = stylex.create({
   card: {
     position: "relative",
     boxSizing: "border-box",
+    backgroundColor: color.surface,
+    // The meta line drops its least needed words on a narrow card.
+    containerType: "inline-size",
     width: "100%",
     minWidth: 0,
     overflow: "hidden",
@@ -155,16 +188,17 @@ const styles = stylex.create({
     transitionProperty: "transform, opacity, filter",
   },
   ratio: (ratio: number) => ({ aspectRatio: ratio }),
-  surface: { backgroundColor: color.surface },
-  paper: { backgroundColor: cardColor.articlePaper },
-  strip: {
-    position: "relative",
-    height: "120px",
-    flexShrink: 0,
-    overflow: "hidden",
-    backgroundColor: color.raised,
+  // A card of words sits a step above the grid inside a faint rim; pictures stay full-bleed.
+  words: {
+    backgroundColor: cardColor.words,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: cardColor.wordsEdge,
   },
-  quoteMedia: {
+  // Words alone take the height they need, from a short note to a long one.
+  wordsHeight: { height: "auto", minHeight: "180px" },
+  // The artwork of a card of words takes what the meta line leaves.
+  art: {
     position: "relative",
     display: "flex",
     flexDirection: "column",
@@ -173,4 +207,5 @@ const styles = stylex.create({
     flexBasis: "auto",
     minWidth: 0,
   },
+  fill: { position: "absolute", inset: 0 },
 });

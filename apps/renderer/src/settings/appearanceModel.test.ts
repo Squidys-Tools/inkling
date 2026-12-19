@@ -7,7 +7,7 @@ test("an old view toggle or sidebar style is dropped and chooses nothing", () =>
   );
   expect(actual).toEqual({
     sidebar: "cover",
-    gridColumns: "4",
+    cardSize: "medium",
     windowControlsAtRest: "hover",
   });
   expect(actual).not.toHaveProperty("viewToggle");
@@ -17,10 +17,17 @@ test("an old view toggle or sidebar style is dropped and chooses nothing", () =>
 });
 
 test("invalid or missing Appearance settings use known defaults", () => {
-  for (const raw of [null, "not json", "null", "[]", '{"gridColumns":"oops"}'])
+  for (const raw of [
+    null,
+    "not json",
+    "null",
+    "[]",
+    '{"cardSize":"huge"}',
+    '{"gridColumns":"oops"}',
+  ])
     expect(parseAppearance(raw)).toEqual({
       sidebar: "cover",
-      gridColumns: "4",
+      cardSize: "medium",
       windowControlsAtRest: "hover",
     });
 });
@@ -39,8 +46,22 @@ test("the pill stays hidden at rest unless Always is chosen", () => {
   );
 });
 
-test("the grid keeps the chosen column count, and four for anything else", () => {
-  expect(parseAppearance('{"gridColumns":"6"}').gridColumns).toBe("6");
-  for (const raw of ['{"gridColumns":"12"}', '{"gridColumns":5}'])
-    expect(parseAppearance(raw).gridColumns).toBe("4");
+test("the grid keeps the chosen card size, and Medium for anything else", () => {
+  expect(parseAppearance('{"cardSize":"large"}').cardSize).toBe("large");
+  for (const raw of ['{"cardSize":"huge"}', '{"cardSize":2}'])
+    expect(parseAppearance(raw).cardSize).toBe("medium");
+});
+
+test("an old column count becomes the card size nearest it, and a chosen size wins", () => {
+  for (const [columns, size] of [
+    ["3", "large"],
+    ["4", "medium"],
+    ["5", "small"],
+    ["6", "small"],
+    ["12", "medium"],
+  ] as const)
+    expect(parseAppearance(JSON.stringify({ gridColumns: columns })).cardSize).toBe(size);
+  expect(parseAppearance('{"gridColumns":5}').cardSize).toBe("medium");
+  expect(parseAppearance('{"gridColumns":"3","cardSize":"small"}').cardSize).toBe("small");
+  expect(parseAppearance('{"gridColumns":"3"}')).not.toHaveProperty("gridColumns");
 });

@@ -75,7 +75,7 @@ $I command choose id=archive              # picks an item of the open menu by th
 $I command answer confirm=true            # settles the open confirm dialog (false cancels)
 $I command newSpace                       # opens the new-Space form with its name field focused
 $I command click control=archive          # clicks a named control: a press, then a click, so menus that open on mousedown (Add) open too
-$I command select control=typeface value=bookplate   # sets a <select> or a radio group (appearance-grid-columns value=5) as a person choosing it would
+$I command select control=typeface value=bookplate   # sets a <select> or a radio group (appearance-card-size value=large) as a person choosing it would
 $I command type 'text=Verify Smart'       # inserts text into the focused field as real input
 $I command press key=Enter mod=true       # a real key press to the focused element: one printable ASCII character (use `type` for other text), or a KeyboardEvent.key name (Enter, Tab, Escape, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Arrow*, F1–F24; others get 422), mod = Ctrl/Cmd, plus shift/alt
 $I state                                  # what the window shows, from the app: route, open dialogs by name, focus {role, name}, reachable card ids, the open menu {label, items: [{id, label, enabled}]}, the open confirm {message, detail, confirmLabel}, toast titles, and the reachable named controls [{id, label, enabled, value?, options?}]
