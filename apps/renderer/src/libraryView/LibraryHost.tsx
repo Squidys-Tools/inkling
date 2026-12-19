@@ -7,6 +7,7 @@ import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.style
 import { loadScope, showScope, shownScope, useScope } from "../library/cards.ts";
 import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";
+import { runHandledCommand } from "../shell/commands.ts";
 import { spacesStore, useSpace } from "../library/spaces.ts";
 import { useSelector } from "@tanstack/react-store";
 import { ArchiveHeader } from "./ArchiveHeader.tsx";
@@ -77,7 +78,13 @@ export function LibraryHost({
       empty = {
         title: `No matches for “${query}”`,
         detail: "Try fewer words, or different ones.",
-        action: { label: "Clear search", run: () => search.clear() },
+        action: {
+          label: "Clear search",
+          run: () => {
+            search.clear();
+            runHandledCommand("search");
+          },
+        },
       };
     else if (archive)
       empty = {
@@ -147,7 +154,8 @@ export function LibraryHost({
         <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />
       </div>
 
-      {pinned && <FilterRow query={query} count={results?.length ?? null} />}
+      {/* No count on zero results: the empty state already says so. */}
+      {pinned && <FilterRow query={query} count={results?.length || null} />}
 
       {searching && searchFailed && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>

@@ -1,3 +1,4 @@
+import { Button } from "@inkling/ui";
 import { Icon, SearchIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius } from "@inkling/ui/tokens.stylex";
@@ -19,14 +20,9 @@ export function EmptyState({
       <h2 {...stylex.props(styles.title)}>{title}</h2>
       <p {...stylex.props(styles.detail)}>{detail}</p>
       {action && (
-        <button
-          data-control="empty-state-action"
-          type="button"
-          onClick={action.run}
-          {...stylex.props(styles.action)}
-        >
+        <Button data-control="empty-state-action" variant="outline" onClick={action.run}>
           {action.label}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -73,17 +69,5 @@ const styles = stylex.create({
     marginInline: 0,
     fontSize: "13px",
     color: color.muted,
-  },
-  action: {
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    fontSize: "13px",
-    color: color.accent,
-    textDecoration: "underline",
-    textUnderlineOffset: "3px",
-    cursor: "pointer",
-    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
-    outlineOffset: "3px",
   },
 });

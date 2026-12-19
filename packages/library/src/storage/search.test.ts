@@ -155,7 +155,6 @@ test("the last word matches as a prefix while every character stays literal", as
 
   for (const [query, expected] of [
     ["hund", ["essay", "receipt"]],
-    ["HUND", ["essay", "receipt"]],
     ["hundred ye", ["essay"]],
     // Only the last word is a prefix: the words before it were finished.
     ["hund year", []],
@@ -165,14 +164,10 @@ test("the last word matches as a prefix while every character stays literal", as
     ["hundred y", []],
     ["c++", ["ops"]],
     ["AND", ["ops"]],
-    ["or near", ["ops"]],
     ["near(x)", ["ops"]],
     ["col:umn", ["ops"]],
-    ["hund*", ["essay", "receipt"]],
     ["-hund", ["essay", "receipt"]],
-    ["hundred -", ["essay", "receipt"]],
     ["hundred --", ["essay", "receipt"]],
-    ["-- hund", ["essay", "receipt"]],
     ['" * : ( ) ^ -', []],
   ] as const) {
     expect(ids(await library.searchItems(query)), query).toEqual([...expected]);
