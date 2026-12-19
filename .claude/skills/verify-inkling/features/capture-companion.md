@@ -1,6 +1,6 @@
 # Background capture companion
 
-The optional capture companion is a small packaged Rust process that keeps accepting browser saves while inkling is closed. It binds only loopback on fixed port 47872, rereads the library's pairing token for each request, writes capture envelopes atomically into `<library>/inbox/`, and never opens SQLite. Settings > Browser extension > **While inkling is closed** controls whether it runs and whether a save wakes inkling or waits quietly for the next launch. Status: **settings surface driven** on 2026-12-17 on Windows 11 in the unpackaged full app (both controls present and correctly disabled with the installed-build message); **packaged companion smoke passed** the same day through `tools/smoke/companion.ts`. The login-registering settings toggle and tray lifecycle are **verified-unreachable** in the routine harness; see below.
+The optional capture companion is a small packaged Rust process that keeps accepting browser saves while inkling is closed. It binds only loopback on fixed port 47872, rereads the library's pairing token for each request, writes capture envelopes atomically into `<library>/inbox/`, and never opens SQLite. Settings > Browser extension > **While inkling is closed** controls whether it runs and whether a save wakes inkling or waits quietly for the next launch. Status: **settings surface driven** on 2026-12-17 on Windows 11 in the unpackaged full app (both controls present and correctly disabled with the installed-build message) and redriven on 2026-12-18; **packaged companion smoke passed** on 2026-12-17 through `tools/smoke/companion.ts`. In the 2026-12-18 pass the smoke was **verified-unreachable**: the machine's own installed companion was listening on fixed port 47872, which the smoke's packaged companion must bind. The login-registering settings toggle and tray lifecycle are **verified-unreachable** in the routine harness; see below.
 
 ## Sub-features
 
@@ -36,6 +36,8 @@ bun tools/smoke/companion.ts
 ```
 
 The smoke uses a scratch library and starts the packaged app and companion directly, so it does not register a login item. It must print `smoke: packaged companion wrote the inbox capture and inkling imported it`. It proves the companion health endpoint, a token-authenticated capture accepted with 202, the hex inbox envelope, the running app's `--import-inbox` handoff/import, and token-authenticated companion shutdown. This is process-level coverage for the companion binary and inbox contract, not a substitute for the settings lifecycle drive. On 2026-12-17 it passed on Windows 11.
+
+The companion port is fixed with no override, so the smoke needs 47872 free. On a machine whose real installed companion is already listening there — the developer's own background capture, registered at login — the packaged companion cannot bind (os error 10048 on Windows) and the smoke cannot pass. Never kill the real companion to free the port; on such a machine the smoke is verified-unreachable, and the inbox-import contract it covers is redriven live through [capture-inbox](./capture-inbox.md) instead.
 
 ## Verified-unreachable prerequisite
 
