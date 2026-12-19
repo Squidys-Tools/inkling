@@ -1,6 +1,7 @@
 name: PR size
 
 on:
+  # Public repos need an Actions policy that allows pull_request_target for this file.
   pull_request_target:
     types: [opened, reopened, synchronize, edited]
 
