@@ -11,6 +11,7 @@ import {
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useSelector } from "@tanstack/react-store";
+import { useState } from "react";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { copyLinks, linksOf, setManyArchived, setManyInSpace } from "../cards/cardActions.ts";
 import { useSpaces } from "../library/spaces.ts";
@@ -26,20 +27,32 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
     compare: (a, b) => a.length === b.length && a.every((id, index) => id === b[index]),
   });
   const spaces = useSpaces();
+  const [choosing, setChoosing] = useState(false);
   if (picked.length === 0) return null;
 
   const archive = scope._tag === "Archived";
   const regular = archive ? [] : spaces.filter((space) => space.kind === "regular");
   const here = scope._tag === "Space" ? spaces.find((space) => space.id === scope.spaceId) : null;
   const links = linksOf(picked).length;
+  // Says how many links it copies when only some of the picked items have one.
+  const copyLabel =
+    links < picked.length && links > 0
+      ? `Copy ${links} ${links === 1 ? "link" : "links"}`
+      : picked.length === 1
+        ? "Copy link"
+        : "Copy links";
 
   const chooseSpace = async (button: HTMLElement) => {
     const rect = button.getBoundingClientRect();
+    setChoosing(true);
     const chosen = await showContextMenu(
       regular.map((space) => ({ type: "item", id: `add:${space.id}`, label: space.name })),
-      { x: rect.left, y: rect.top - 4 },
+      { x: rect.left, y: rect.top },
       "Add to Space",
+      // The bar is glass already: an opaque menu keeps the screen to three blurred layers.
+      { above: true, opaque: true },
     );
+    setChoosing(false);
     if (chosen) await setManyInSpace(chosen.slice("add:".length), picked, true);
   };
 
@@ -54,6 +67,8 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
           <Button
             data-control="selection-add-to-space"
             aria-haspopup="menu"
+            aria-expanded={choosing}
+            style={choosing && styles.open}
             icon={<Icon icon={BookmarkIcon} size={14} />}
             onClick={(event) => void chooseSpace(event.currentTarget)}
           >
@@ -94,8 +109,9 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
           icon={<Icon icon={LinkIcon} size={14} />}
           onClick={() => copyLinks(picked)}
         >
-          {links === 1 ? "Copy link" : "Copy links"}
+          {copyLabel}
         </Button>
+        <span aria-hidden="true" {...stylex.props(styles.rule, styles.tightRule)} />
         <IconButton
           data-control="selection-clear"
           label="Clear selection (Esc)"
@@ -144,6 +160,8 @@ const styles = stylex.create({
     width: "1px",
     height: "18px",
     marginInline: space.s2,
-    backgroundColor: color.border,
+    backgroundColor: color.borderStrong,
   },
+  tightRule: { marginInline: space.s1 },
+  open: { backgroundColor: color.overlayActive, color: color.inkStrong },
 });

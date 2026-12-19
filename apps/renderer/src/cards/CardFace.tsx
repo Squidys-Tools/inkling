@@ -27,7 +27,9 @@ export function CardFace({
   onRetry,
   onDragStart,
   onPick,
+  onToggle,
   selected = false,
+  carried = false,
   dimmed = false,
   children,
 }: {
@@ -48,6 +50,10 @@ export function CardFace({
   onPick?: (event: MouseEvent<HTMLElement>) => boolean;
   /** Picked in the grid's selection. */
   selected?: boolean;
+  /** The circle on the card's corner, shown on hover and focus: picks or unpicks the card. */
+  onToggle?: () => void;
+  /** In flight in a drag from the grid. */
+  carried?: boolean;
   /** Drawn faded until hovered or focused, as the archive draws its items. */
   dimmed?: boolean;
   /** Laid over the card, outside the article so it can hold its own buttons. */
@@ -84,6 +90,7 @@ export function CardFace({
           view.kind === "Article" ? styles.paper : styles.surface,
           dimmed && styles.dimmed,
           selected && styles.selected,
+          carried && styles.carried,
         )}
       >
         {article ? (
@@ -102,10 +109,18 @@ export function CardFace({
         {article && <CardText view={view} onRead={onRead} onOpen={onOpen} />}
         <CardState view={view} processing={processing} onRetry={onRetry} />
       </article>
-      {selected && (
-        <span aria-hidden="true" {...stylex.props(styles.check)}>
-          <Icon icon={CheckIcon} size={12} strokeWidth={2.5} />
-        </span>
+      {onToggle && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={selected ? `Deselect ${view.title}` : `Select ${view.title}`}
+          aria-pressed={selected}
+          data-control={`select-${view.id}`}
+          onClick={onToggle}
+          {...stylex.props(styles.pick, styles.pickHover, selected && styles.picked)}
+        >
+          {selected && <Icon icon={CheckIcon} size={11} strokeWidth={2.5} />}
+        </button>
       )}
       {children}
     </div>
@@ -185,21 +200,46 @@ const styles = stylex.create({
   },
   // A ring at the card's edge, inside the focus ring, so a focused picked card shows both.
   selected: { boxShadow: `0 0 0 2px ${color.accent}` },
-  // On the card's corner, ringed in the grid's colour, so it never covers a title or a face.
-  check: {
+  // Centered on the card's corner point, so it straddles the rounded corner and stays clear
+  // of the cards' padding, where titles and faces start. Lifted with the card on hover.
+  pick: {
     position: "absolute",
-    top: "-6px",
-    left: "-6px",
+    top: "-9px",
+    left: "-9px",
+    zIndex: 5,
+    boxSizing: "border-box",
     display: "grid",
     placeItems: "center",
-    width: "20px",
-    height: "20px",
+    width: "18px",
+    height: "18px",
+    padding: 0,
+    borderWidth: "1.5px",
+    borderStyle: "solid",
+    borderColor: color.inkSoft,
     borderRadius: radius.round,
-    backgroundColor: color.accent,
+    backgroundColor: color.frame,
     boxShadow: `0 0 0 2px ${color.frame}`,
     color: color.onAccent,
-    pointerEvents: "none",
+    cursor: "pointer",
+    opacity: {
+      default: 0,
+      [stylex.when.ancestor(":hover", cardMarker)]: 1,
+      [stylex.when.ancestor(":focus-within", cardMarker)]: 1,
+    },
+    transform: {
+      default: "none",
+      [stylex.when.ancestor(":hover", cardMarker)]: "translateY(-2px)",
+      [stylex.when.ancestor(":focus-within", cardMarker)]: "translateY(-2px)",
+    },
+    transitionProperty: "opacity, transform, border-color",
+    transitionDuration: motion.layout,
+    transitionTimingFunction: motion.standard,
+    outline: "none",
   },
+  pickHover: { borderColor: { default: color.inkSoft, ":hover": color.accent } },
+  picked: { opacity: 1, borderColor: color.accent, backgroundColor: color.accent },
+  // A card the pointer is dragging, with the rest of the selection it carries.
+  carried: { opacity: 0.45 },
   ratio: (ratio: number) => ({ aspectRatio: ratio }),
   surface: { backgroundColor: color.surface },
   paper: { backgroundColor: cardColor.articlePaper },

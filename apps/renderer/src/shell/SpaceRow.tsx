@@ -287,7 +287,7 @@ const styles = stylex.create({
   coverRow: { height: railRow.height },
   dropTarget: {
     backgroundColor: { default: cardColor.dropWash, ":hover": cardColor.dropWash },
-    boxShadow: `inset 0 0 0 2px ${color.accent}`,
+    boxShadow: `inset 0 0 0 1px ${color.accent}`,
     color: { default: color.inkStrong, ":hover": color.inkStrong },
   },
   selected: {
