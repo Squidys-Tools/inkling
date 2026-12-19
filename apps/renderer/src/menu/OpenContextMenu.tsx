@@ -3,6 +3,7 @@ import {
   ArchiveIcon,
   ArrowUpRightIcon,
   BookmarkIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
@@ -17,7 +18,7 @@ import {
   TrashIcon,
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, spaceColor, text } from "@inkling/ui/tokens.stylex";
 import { useEffect, useMemo, useRef } from "react";
 import { closeContextMenu as close, type OpenMenu as Open } from "./contextMenu.tsx";
 import { presentMenu, type MenuAction } from "./presentation.ts";
@@ -51,6 +52,41 @@ function actionIcon(id: string) {
     default:
       return FileTextIcon;
   }
+}
+
+/** A Space's colors as one row of swatches, the current one marked. */
+function Swatches({ items, menu }: { items: MenuAction[]; menu: Open }) {
+  const current = items.find((item) => item.checked)?.id ?? null;
+  return (
+    <Menu.RadioGroup value={current} aria-label="Color" {...stylex.props(styles.swatches)}>
+      <Icon icon={PaletteIcon} size={15} />
+      {items.map((item) => {
+        const hue = item.id.slice("color:".length);
+        return (
+          // oxlint-disable-next-line inkling/named-control -- the `choose` command picks a menu item by id.
+          <Menu.RadioItem
+            key={item.id}
+            value={item.id}
+            label={item.label}
+            aria-label={item.label}
+            title={item.label}
+            disabled={item.enabled === false}
+            onClick={() => close(menu, item.id)}
+            className={(state) =>
+              stylex.props(
+                styles.swatch,
+                Object.hasOwn(swatchHues, hue) && swatchHues[hue as keyof typeof swatchHues],
+                state.checked && styles.swatchChecked,
+                state.highlighted && styles.swatchHighlighted,
+              ).className ?? ""
+            }
+          >
+            {item.checked && <Icon icon={CheckIcon} size={11} strokeWidth={2.6} />}
+          </Menu.RadioItem>
+        );
+      })}
+    </Menu.RadioGroup>
+  );
 }
 
 function Action({ item, menu }: { item: MenuAction; menu: Open }) {
@@ -158,6 +194,8 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
               item.type === "separator" ? (
                 // oxlint-disable-next-line react/no-array-index-key -- separators have no identity and the list never reorders while open.
                 <Menu.Separator key={`separator-${index}`} {...stylex.props(styles.separator)} />
+              ) : item.type === "colors" ? (
+                <Swatches key="colors" items={item.items} menu={menu} />
               ) : item.type === "spaces" ? (
                 <Menu.SubmenuRoot key="spaces">
                   <Menu.SubmenuTrigger
@@ -169,7 +207,7 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
                     }
                   >
                     <Icon icon={BookmarkIcon} size={15} />
-                    <span {...stylex.props(styles.label)}>Keep in a Space</span>
+                    <span {...stylex.props(styles.label)}>Add to Space</span>
                     <Icon icon={ChevronRightIcon} size={13} />
                   </Menu.SubmenuTrigger>
                   <Menu.Portal>
@@ -207,6 +245,15 @@ const enter = stylex.keyframes({
   from: { opacity: 0, transform: "scale(0.97)" },
   to: { opacity: 1, transform: "scale(1)" },
 });
+const swatchHues = stylex.create({
+  orange: { backgroundColor: spaceColor.orange },
+  green: { backgroundColor: spaceColor.green },
+  blue: { backgroundColor: spaceColor.blue },
+  pink: { backgroundColor: spaceColor.pink },
+  purple: { backgroundColor: spaceColor.purple },
+  yellow: { backgroundColor: spaceColor.yellow },
+});
+
 const styles = stylex.create({
   positioner: { zIndex: 1000, outline: "none" },
   popup: {
@@ -252,6 +299,34 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   highlighted: { backgroundColor: color.overlayActive, color: color.inkStrong },
+  swatches: {
+    display: "flex",
+    alignItems: "center",
+    gap: "8px",
+    height: "32px",
+    paddingInline: "8px",
+    color: color.inkSoft,
+  },
+  swatch: {
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+    width: "18px",
+    height: "18px",
+    borderRadius: radius.round,
+    color: color.window,
+    cursor: "pointer",
+    outline: "none",
+    transform: { default: "none", ":hover": "scale(1.12)" },
+    transitionProperty: "transform, box-shadow",
+    transitionDuration: motion.micro,
+  },
+  // A ring in the popup's own fill, then one in ink, so the mark reads on every hue.
+  swatchChecked: { boxShadow: `0 0 0 2px ${color.glass}, 0 0 0 3.5px ${color.inkSoft}` },
+  swatchHighlighted: {
+    boxShadow: `0 0 0 2px ${color.glass}, 0 0 0 3.5px ${color.accent}`,
+    transform: "scale(1.12)",
+  },
   destructive: { color: color.danger },
   disabled: { opacity: 0.35, cursor: "default" },
   separator: {
