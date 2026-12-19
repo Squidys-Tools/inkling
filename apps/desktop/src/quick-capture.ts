@@ -96,9 +96,16 @@ export function createQuickCapture({
     const window = live();
     return Boolean(window && event.sender === window.webContents);
   };
+  let hiding = false;
   const hide = () => {
     const window = live();
-    if (window?.isVisible()) window.hide();
+    if (!window?.isVisible() || hiding) return;
+    hiding = true;
+    // Windows leaves a hidden window in the foreground, so keys would go nowhere; minimizing
+    // first hands the foreground back to the app the panel opened over.
+    if (platform === "win32") window.minimize();
+    window.hide();
+    hiding = false;
   };
 
   function createPanel() {
@@ -177,6 +184,7 @@ export function createQuickCapture({
       width,
       height: panelHeight,
     });
+    if (window.isMinimized()) window.restore();
     window.show();
     window.focus();
   }

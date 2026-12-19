@@ -14,7 +14,7 @@ import {
 } from "@inkling/ui/icons";
 import { color, font, kindColor, radius, space, text } from "@inkling/ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
-import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { clickControl } from "../shell/controls.ts";
 import { readWindowState } from "../shell/readWindowState.ts";
 
@@ -90,6 +90,16 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
   }, [bridge, opened]);
 
   useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      bridge.dismiss();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [bridge]);
+
+  useEffect(() => {
     if (phase.step !== "saved") return;
     const timer = setTimeout(() => bridge.dismiss(), savedFor);
     return () => clearTimeout(timer);
@@ -114,96 +124,89 @@ export function QuickCapturePanel({ bridge }: { bridge: QuickCaptureBridge }) {
         : { step: "saved", existing: result.status === "existing" },
     );
   };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      bridge.dismiss();
-    } else if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-      // Also on the Save button, so a held Enter cannot press it twice.
-      event.preventDefault();
-      void save();
-    }
+  // Enter in the field or on Save submits; `busy` keeps a held Enter from saving twice.
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    void save();
   };
 
   return (
-    <div
-      ref={panel}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Quick capture"
-      onKeyDown={onKeyDown}
-      {...stylex.props(styles.panel)}
-    >
-      {clip.kind !== "empty" && kind && (
-        <div {...stylex.props(styles.clip)}>
-          {clip.kind === "image" ? (
-            <img src={clip.thumbnail} alt="" {...stylex.props(styles.thumbnail)} />
-          ) : (
-            <span aria-hidden="true" {...stylex.props(styles.badge, kind.tint)}>
-              <Icon icon={kind.icon} size={16} />
-            </span>
-          )}
-          <span {...stylex.props(styles.clipText)}>
-            <span {...stylex.props(styles.clipLabel)}>{kind.label} from your clipboard</span>
-            {clip.kind !== "image" && (
-              <span
-                {...stylex.props(styles.clipLine, clip.kind === "link" && styles.clipLink)}
-                title={clip.kind === "link" ? clip.url : clip.text}
-              >
-                {clip.kind === "link" ? clip.url : `“${clip.text}”`}
+    <div ref={panel} role="dialog" aria-modal="true" aria-label="Quick capture">
+      <form onSubmit={onSubmit} {...stylex.props(styles.panel)}>
+        {clip.kind !== "empty" && kind && (
+          <div {...stylex.props(styles.clip)}>
+            {clip.kind === "image" ? (
+              <img src={clip.thumbnail} alt="" {...stylex.props(styles.thumbnail)} />
+            ) : (
+              <span aria-hidden="true" {...stylex.props(styles.badge, kind.tint)}>
+                <Icon icon={kind.icon} size={16} />
               </span>
             )}
-          </span>
-        </div>
-      )}
-      {placeholder && (
-        <input
-          ref={field}
-          aria-label={kind ? "Title" : "Note"}
-          placeholder={placeholder}
-          value={note}
-          maxLength={quickCaptureNoteLimit}
-          disabled={busy}
-          spellCheck
-          onChange={(event) => setNote(event.target.value)}
-          {...stylex.props(styles.field, kind && styles.fieldUnderClip)}
-        />
-      )}
-      <div {...stylex.props(styles.footer)}>
-        <p role="status" {...stylex.props(styles.status, phase.step === "failed" && styles.failed)}>
-          {phase.step === "saved" ? (
-            <span {...stylex.props(styles.saved)}>
-              <Icon icon={CheckIcon} size={14} />
-              {phase.existing ? "Already in your library" : "Saved to your library"}
+            <span {...stylex.props(styles.clipText)}>
+              <span {...stylex.props(styles.clipLabel)}>{kind.label} from your clipboard</span>
+              {clip.kind !== "image" && (
+                <span
+                  {...stylex.props(styles.clipLine, clip.kind === "link" && styles.clipLink)}
+                  title={clip.kind === "link" ? clip.url : clip.text}
+                >
+                  {clip.kind === "link" ? clip.url : `“${clip.text}”`}
+                </span>
+              )}
             </span>
-          ) : phase.step === "failed" ? (
-            `Couldn’t save this yet. ${phase.message}`
-          ) : (
-            "Saves to your inkling library"
-          )}
-        </p>
-        <Button
-          aria-label="Close"
-          data-control="quick-capture-dismiss"
-          onClick={() => bridge.dismiss()}
-        >
-          Close
-          <Kbd>Esc</Kbd>
-        </Button>
-        <Button
-          ref={saveButton}
-          variant="primary"
-          aria-label="Save"
-          data-control="quick-capture-save"
-          disabled={!canSave || busy}
-          onClick={() => void save()}
-        >
-          Save
-          <span aria-hidden="true" {...stylex.props(styles.enter)}>
-            ↵
-          </span>
-        </Button>
-      </div>
+          </div>
+        )}
+        {placeholder && (
+          <input
+            ref={field}
+            aria-label={kind ? "Title" : "Note"}
+            placeholder={placeholder}
+            value={note}
+            maxLength={quickCaptureNoteLimit}
+            disabled={busy}
+            spellCheck
+            onChange={(event) => setNote(event.target.value)}
+            {...stylex.props(styles.field, kind && styles.fieldUnderClip)}
+          />
+        )}
+        <div {...stylex.props(styles.footer)}>
+          <p
+            role="status"
+            {...stylex.props(styles.status, phase.step === "failed" && styles.failed)}
+          >
+            {phase.step === "saved" ? (
+              <span {...stylex.props(styles.saved)}>
+                <Icon icon={CheckIcon} size={14} />
+                {phase.existing ? "Already in your library" : "Saved to your library"}
+              </span>
+            ) : phase.step === "failed" ? (
+              `Couldn’t save this yet. ${phase.message}`
+            ) : (
+              "Saves to your inkling library"
+            )}
+          </p>
+          <Button
+            aria-label="Close"
+            data-control="quick-capture-dismiss"
+            onClick={() => bridge.dismiss()}
+          >
+            Close
+            <Kbd>Esc</Kbd>
+          </Button>
+          <Button
+            ref={saveButton}
+            type="submit"
+            variant="primary"
+            aria-label="Save"
+            data-control="quick-capture-save"
+            disabled={!canSave || busy}
+          >
+            Save
+            <span aria-hidden="true" {...stylex.props(styles.enter)}>
+              ↵
+            </span>
+          </Button>
+        </div>
+      </form>
     </div>
   );
 }
