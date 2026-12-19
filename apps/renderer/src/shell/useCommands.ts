@@ -8,6 +8,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { desktop, platform } from "../desktop.ts";
+import { trashFocusedCard } from "../cards/cardActions.ts";
 import { chooseMenuItem } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
 import { answerConfirm } from "./confirm.ts";
@@ -75,6 +76,9 @@ function run(router: Router, command: Command) {
     case "toggleSidebar":
     case "showShortcuts":
       return runHandledCommand(command);
+    // An open item answers it; otherwise it is the focused card's.
+    case "moveToTrash":
+      return runHandledCommand(command) || trashFocusedCard();
   }
 }
 
@@ -85,13 +89,18 @@ export function useCommands() {
   useHotkeys(
     (Object.keys(shortcuts) as Command[]).flatMap((command) =>
       bindingsFor(command, platform)
-        // On macOS the menu bar owns every Cmd shortcut and sends it through onCommand.
-        .filter((binding) => !(desktop && platform === "darwin" && binding.mod))
+        // On macOS the menu bar owns every other Cmd shortcut and sends it through onCommand.
+        .filter(
+          (binding) =>
+            !(desktop && platform === "darwin" && binding.mod && !shortcuts[command].editsText),
+        )
         .map((binding) => ({
           hotkey: binding,
           callback: () => void run(router, command),
-          // Alt+Left is Back even in a field; only bare keys leave a field alone.
-          options: { ignoreInputs: !binding.mod && !binding.alt },
+          // Alt+Left is Back even in a field; bare keys and text-editing keys leave a field alone.
+          options: {
+            ignoreInputs: Boolean(shortcuts[command].editsText) || (!binding.mod && !binding.alt),
+          },
         })),
     ),
     { platform: hotkeyPlatform[platform] },

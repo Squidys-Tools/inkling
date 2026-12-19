@@ -32,7 +32,7 @@ Background jobs read an image's text with OCR, measure its colors for the item v
 
 ### Saving something again
 
-Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. An archived match counts too: capturing it again restores it from the archive and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
+Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. A match in the Trash counts too: capturing it again restores it from the Trash and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
 
 ### Notes and quotes
 
@@ -78,7 +78,7 @@ A Smart Space with no item kind filter whose search text names only photo subjec
 
 Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button or a card's right-click menu. The item view lists the Regular Spaces an item is in.
 
-Archiving an item hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
+Moving an item to the Trash hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
 
 ## Item view
 
@@ -86,8 +86,16 @@ Opening a card grows it into the library frame, and the item view replaces the l
 
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
 - An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
-- An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
+- An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and moves it to the Trash. An item in the Trash can be restored or deleted for good.
 - The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+
+## Trash
+
+Move to Trash, from a card's right-click menu or the item view, takes an item out of the library at once. There is no confirm: the toast's Undo brings it back. Delete or Backspace does the same on a focused card or an open item, and on macOS so do ⌘⌫ and ⌫; in a text field these keys still edit the text.
+
+The Trash, at the bottom of the sidebar, shows each item faded, with when it was moved there, Restore, and Delete permanently. Empty Trash… deletes every item in it. These two are the only ways an item is deleted, and both ask first, because they cannot be undone. Nothing leaves the Trash on its own: items stay until the user restores them or empties it. Search and Spaces leave items in the Trash out.
+
+The Trash's route is `/trash`. `/archive`, from when it was called the Archive, leads there.
 
 ## Reading and writing
 
