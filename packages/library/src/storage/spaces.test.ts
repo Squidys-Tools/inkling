@@ -78,3 +78,37 @@ test("a Regular Space pages by when items were added and counts only unarchived 
     "page cursor is not valid",
   );
 });
+
+test("shuffle samples distinct unarchived items, capped, from the library or one Space", async () => {
+  const { library } = await temporaryLibrary();
+  const insert = library.db.prepare(`INSERT INTO items
+    (id, kind, title, created_at, updated_at, archived) VALUES (?, 'note', ?, 1, 1, ?)`);
+  const active = Array.from({ length: 30 }, (_, index) => `active-${index}`);
+  for (const id of active) insert.run(id, id, 0);
+  insert.run("archived", "archived", 1);
+  insert.run("trip archived", "Kyoto trip", 1);
+  insert.run("trip kept", "Kyoto trip", 0);
+
+  const sample = ids(await library.shuffleCards(null, 20));
+  expect(sample).toHaveLength(20);
+  expect(new Set(sample).size).toBe(20);
+  expect(sample).not.toContain("archived");
+  // A request past the library's size gets every unarchived item once.
+  const everything = ids(await library.shuffleCards(null, 100));
+  expect(everything.toSorted()).toEqual([...active, "trip kept"].toSorted());
+
+  const regular = await library.createSpace({ name: "Kept", kind: "regular" });
+  for (const id of ["active-1", "active-2", "active-3", "archived"])
+    await library.addSpaceItem(regular.id, id);
+  expect(ids(await library.shuffleCards(regular.id, 20)).toSorted()).toEqual([
+    "active-1",
+    "active-2",
+    "active-3",
+  ]);
+  expect(await library.shuffleCards(regular.id, 2)).toHaveLength(2);
+
+  const smart = await library.createSpace({ name: "Kyoto", query: { text: "Kyoto" } });
+  expect(ids(await library.shuffleCards(smart.id, 20))).toEqual(["trip kept"]);
+
+  expect(library.shuffleCards("no-such-space", 20)).rejects.toThrow();
+});
