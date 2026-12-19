@@ -77,6 +77,8 @@ export const UpdateItemInput = Schema.Struct({
   description: OptionalText,
   body: OptionalText,
   bodyFormat: OptionalText,
+  // The user's note on an item that is not a note, stored as given; "" clears it.
+  note: OptionalText,
   sourceUrl: OptionalText,
   sourceLabel: OptionalText,
   localAssetPath: OptionalText,
