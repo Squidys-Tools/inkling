@@ -94,7 +94,7 @@
     "@inkling/library": "workspace:*",
     "@inkling/rpc-electron": "workspace:*",
     "@inkling/ui": "workspace:*",
-    "@oxlint/plugins": "1.97.0",
+    "@oxlint/plugins": "1.98.0",
     "@stylexjs/stylex": "0.19.2",
     "@stylexjs/unplugin": "0.19.2",
     "@tanstack/react-hotkeys": "1.0.1",
