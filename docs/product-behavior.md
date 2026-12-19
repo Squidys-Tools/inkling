@@ -107,9 +107,9 @@ The first-run welcome, which Settings → General can show again, explains that:
 
 ## Settings
 
-Settings → General leads with the library itself: how many things it holds and, in the desktop app, the folder it lives in, with Show in folder. The browser preview says that nothing is saved there. Back up or restore opens Settings → Library, which exports a copy and restores one.
+Settings → General leads with the library itself: how many things it holds and, in the desktop app, the folder it lives in, with Show in folder. The browser preview says that nothing is saved there. Its Storage & backups link opens the section of that name, which exports a copy and restores one.
 
-Settings few people need wait under an Advanced disclosure at the end of their panel: Space pictures and Window buttons in Appearance, the update channel in Updates, and the signaling server in Web access. Each Advanced summary has a control id, as every control in it does, so a program can open it and reach them.
+Settings few people need wait under an Advanced disclosure at the end of their panel: Window buttons in Appearance, the update channel in Updates, and the signaling server in Web access. Each Advanced summary has a control id, as every control in it does, so a program can open it and reach them.
 
 ## Explicit non-goals
 

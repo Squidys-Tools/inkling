@@ -27,8 +27,6 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
               />
             }
           />
-        </Section>
-        <Advanced control="appearance-advanced">
           <CardRow
             title="Space pictures"
             description="Show each Space in the sidebar by its newest picture, or by its four newest."
@@ -44,7 +42,9 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
               />
             }
           />
-          {chrome.controls === "custom-right" && (
+        </Section>
+        {chrome.controls === "custom-right" && (
+          <Advanced control="appearance-advanced">
             <CardRow
               title="Window buttons"
               description="Minimize, maximize and close. Show them when the pointer reaches the corner, or always."
@@ -60,8 +60,8 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
                 />
               }
             />
-          )}
-        </Advanced>
+          </Advanced>
+        )}
       </PanelBody>
     </Panel>
   );

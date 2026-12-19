@@ -27,7 +27,7 @@ export function LibraryPanel({
 
   return (
     <Panel
-      title="Your library"
+      title="Storage & backups"
       note="It lives in one folder on this computer. Back it up by exporting a copy, or bring an old copy back in."
       onClose={onClose}
     >

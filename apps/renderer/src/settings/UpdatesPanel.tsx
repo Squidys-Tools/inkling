@@ -47,7 +47,9 @@ function statusText({ state, pending, verifying }: AppUpdate) {
         return `The previous installation of inkling ${state.installFailureTarget} did not apply. The restart retry was canceled or failed.`;
       return state.message || "The update couldn’t finish. Try again.";
     case "idle":
-      return `On ${channelName(state.channel)} · check when you’d like`;
+      return state.automaticUpdates
+        ? `On ${channelName(state.channel)} · new versions download on their own`
+        : `On ${channelName(state.channel)} · check when you’d like`;
   }
 }
 

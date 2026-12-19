@@ -269,7 +269,7 @@ export function Screen({
               </li>
               <Separator delay={copyDelay + 0.26} />
               <li {...stylex.props(styles.crumbItem, styles.rise, styles.delay(copyDelay + 0.34))}>
-                Library
+                Storage &amp; backups
               </li>
               <Separator delay={copyDelay + 0.6} />
               <li {...stylex.props(styles.crumbItem, styles.rise, styles.delay(copyDelay + 0.68))}>
