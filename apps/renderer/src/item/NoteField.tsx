@@ -47,64 +47,76 @@ export function NoteField({
   useEffect(() => commit, [commit]);
 
   return (
-    <textarea
-      ref={field}
-      defaultValue={note}
-      aria-label="Note"
-      placeholder="Add a note…"
-      rows={1}
-      spellCheck
-      data-control="item-note"
-      onChange={(event) => {
-        draft.current = { ...draft.current, text: event.currentTarget.value };
-        clearTimeout(timer.current);
-        timer.current = setTimeout(commit, idleSave);
-      }}
-      onBlur={commit}
-      onKeyDown={(event) => {
-        // The first Escape leaves the note, the next closes the item.
-        if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
-        event.preventDefault();
-        event.currentTarget.blur();
-      }}
-      {...stylex.props(styles.field)}
-    />
+    <label {...stylex.props(styles.note)}>
+      <span {...stylex.props(styles.label)}>Note</span>
+      <textarea
+        ref={field}
+        defaultValue={note}
+        placeholder="Add a note…"
+        rows={1}
+        spellCheck
+        data-control="item-note"
+        onChange={(event) => {
+          draft.current = { ...draft.current, text: event.currentTarget.value };
+          clearTimeout(timer.current);
+          timer.current = setTimeout(commit, idleSave);
+        }}
+        onBlur={commit}
+        onKeyDown={(event) => {
+          // The first Escape leaves the note, the next closes the item.
+          if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          event.currentTarget.blur();
+        }}
+        {...stylex.props(styles.field)}
+      />
+    </label>
   );
 }
 
 const styles = stylex.create({
-  // The padding hangs into the gutter, so the words line up with the rest of the panel.
+  note: { display: "flex", flexDirection: "column", gap: "9px" },
+  label: {
+    fontSize: text.xs,
+    lineHeight: "14px",
+    fontWeight: 500,
+    letterSpacing: "0.08em",
+    textTransform: "uppercase",
+    color: color.muted,
+  },
+  // A field at rest, so it reads as the user's to write in; hover and focus only strengthen it.
   field: {
     display: "block",
     boxSizing: "border-box",
-    width: `calc(100% + 2 * ${space.s2})`,
-    minHeight: "36px",
+    width: "100%",
+    minHeight: "40px",
     maxHeight: "280px",
-    marginInline: `calc(-1 * ${space.s2})`,
-    paddingBlock: space.s2,
-    paddingInline: space.s2,
-    borderWidth: 0,
+    margin: 0,
+    paddingBlock: "9px",
+    paddingInline: space.s3,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: {
+      default: color.border,
+      ":hover": color.borderStrong,
+      ":focus": color.focusRing,
+    },
     borderRadius: radius.control,
-    outline: { default: "none", ":focus-visible": `1px solid ${color.focusRing}` },
-    outlineOffset: "-1px",
+    outline: "none",
     resize: "none",
     fieldSizing: "content",
-    backgroundColor: {
-      default: "transparent",
-      ":hover": color.overlayHover,
-      ":focus": color.sunken,
-    },
+    backgroundColor: { default: color.surface, ":focus": color.sunken },
     fontFamily: font.body,
     fontSize: text.md,
     lineHeight: "20px",
-    color: color.inkSoft,
+    color: color.ink,
     caretColor: color.accentStrong,
     overflowWrap: "anywhere",
     cursor: "text",
-    transitionProperty: "background-color",
+    transitionProperty: "border-color, background-color",
     transitionDuration: motion.micro,
     transitionTimingFunction: motion.standard,
-    "::placeholder": { color: color.faint },
+    "::placeholder": { color: color.muted },
     "::selection": { backgroundColor: color.selection, color: color.inkStrong },
   },
 });

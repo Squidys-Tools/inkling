@@ -115,11 +115,9 @@ export function InfoPanel({
     <>
       {item.kind !== "Note" && <NoteField note={item.note} onSave={onSaveNote} />}
       {item.kind !== "Note" && !quote && item.description && (
-        <div {...stylex.props(styles.box)}>
-          <ScrollArea viewportStyle={styles.boxViewport}>
-            <p {...stylex.props(styles.boxText)}>{item.description}</p>
-          </ScrollArea>
-        </div>
+        <ScrollArea style={styles.extractedRoot} viewportStyle={styles.extractedViewport}>
+          <p {...stylex.props(styles.extracted)}>{item.description}</p>
+        </ScrollArea>
       )}
       {processing && (
         <ProcessingRows processing={processing} onPaper={false} onRetry={retryProcessing} />
@@ -204,29 +202,16 @@ const styles = stylex.create({
     lineHeight: 1.5,
     color: color.muted,
   },
-  box: {
-    boxSizing: "border-box",
-    minHeight: "96px",
-    overflow: "hidden",
-    borderRadius: "10px",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    backgroundColor: color.surface,
-  },
-  boxViewport: {
-    boxSizing: "border-box",
-    maxHeight: "262px",
-    paddingBlock: "11px",
-    paddingInline: space.s3,
-  },
-  boxText: {
+  // What the item itself says, as quieter prose under the user's note.
+  extractedRoot: { height: "auto" },
+  extractedViewport: { height: "auto", maxHeight: "262px" },
+  extracted: {
     margin: 0,
     whiteSpace: "pre-wrap",
     userSelect: "text",
-    fontSize: text.md,
-    lineHeight: "20px",
-    color: color.inkSoft,
+    fontSize: text.sm,
+    lineHeight: "18px",
+    color: color.muted,
     overflowWrap: "anywhere",
   },
   sectionTitle: {
