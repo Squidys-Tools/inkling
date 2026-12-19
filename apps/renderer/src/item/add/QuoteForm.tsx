@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { Button, IconButton } from "@inkling/ui";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
-import { looksLikeUrl, withScheme } from "../../capture/capture.ts";
+import { looksLikeUrl, withScheme } from "@inkling/contracts/capture";
 import { controlsOnRight, platform } from "../../desktop.ts";
 import { ScrollArea } from "../../reader/ScrollArea.tsx";
 import { confirm } from "../../shell/confirm.ts";

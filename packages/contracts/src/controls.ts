@@ -62,6 +62,9 @@ export const namedControls = [
   "quote-back",
   "discard-quote",
   "save-quote",
+  // Quick capture panel
+  "quick-capture-save",
+  "quick-capture-dismiss",
   // Welcome
   "welcome-next",
   "welcome-back",
@@ -76,6 +79,7 @@ export const namedControls = [
   "settings-auto-import",
   "settings-updates",
   "show-welcome",
+  "quick-capture-shortcut",
   "show-licenses",
   "licenses-back",
   "clear-license-filter",

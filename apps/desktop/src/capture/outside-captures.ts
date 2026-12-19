@@ -1,5 +1,10 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
-import { type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
+import {
+  type GlobalCommand,
+  type InputAction,
+  isGlobalAction,
+  isShortcutAction,
+} from "@inkling/contracts/shortcuts";
 import {
   app,
   BrowserWindow,
@@ -49,10 +54,16 @@ export function outsideCaptures({
   libraryDirectory,
   library,
   onUserVisibleIntent = () => {},
+  panel = () => undefined,
+  runGlobal = () => {},
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
   onUserVisibleIntent?: () => void;
+  /** A panel on screen over the library window, such as quick capture, takes input and state. */
+  panel?: () => WebContents | undefined;
+  /** Runs a command main owns, such as opening quick capture, which needs no window. */
+  runGlobal?: (command: GlobalCommand) => void;
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -136,7 +147,12 @@ export function outsideCaptures({
   >();
   const driver: WindowDriver = {
     run(action) {
-      const contents = liveWindows()[0];
+      if (isGlobalAction(action)) {
+        runGlobal(action.command);
+        return true;
+      }
+      // Shortcut commands belong to the library window; the rest go to what has the keyboard.
+      const contents = (!isShortcutAction(action) && panel()) || liveWindows()[0];
       if (!contents) return false;
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
       else if (action.command === "type" || action.command === "press") sendInput(contents, action);
@@ -144,7 +160,7 @@ export function outsideCaptures({
       return true;
     },
     state() {
-      const contents = liveWindows()[0];
+      const contents = panel() ?? liveWindows()[0];
       if (!contents) return Promise.resolve(null);
       const id = randomUUID();
       const { promise, resolve } = Promise.withResolvers<WindowState | null>();
@@ -155,7 +171,7 @@ export function outsideCaptures({
       return promise;
     },
     async screenshot() {
-      const contents = liveWindows()[0];
+      const contents = panel() ?? liveWindows()[0];
       if (!contents) return null;
       const image = await contents.capturePage();
       return image.isEmpty() ? null : image.toPNG();
@@ -198,6 +214,7 @@ export function outsideCaptures({
   };
 
   return {
+    openExisting,
     /** Resolves when no inbox scan or retained-file retry is still active. */
     whenInboxIdle: () =>
       inboxIdle()
@@ -225,7 +242,8 @@ export function outsideCaptures({
       // An unpackaged build must not take `inkling://` from the installed app.
       if (app.isPackaged) app.setAsDefaultProtocolClient("inkling");
       ipcMain.on(channels.windowStateReply, (event, id: unknown, state: WindowState | null) => {
-        if (!readyWindows.has(event.sender) || typeof id !== "string") return;
+        const known = readyWindows.has(event.sender) || event.sender === panel();
+        if (!known || typeof id !== "string") return;
         const pending = stateReplies.get(id);
         if (!pending) return;
         stateReplies.delete(id);

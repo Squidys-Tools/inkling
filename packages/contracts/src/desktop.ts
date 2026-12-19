@@ -47,6 +47,13 @@ export type UpdateState = {
   installFailureTarget: string | null;
 };
 
+/** Whether the quick capture shortcut is on, and whether the system gave inkling its keys. */
+export type QuickCaptureShortcut = {
+  enabled: boolean;
+  /** `taken` when another app already holds the keys, so pressing them does nothing here. */
+  status: "off" | "on" | "taken";
+};
+
 export type CaptureReceiver = { running: boolean; port: number | null };
 
 /** Whether the companion opens inkling when a capture arrives, or leaves it in the inbox. */
@@ -179,6 +186,11 @@ export type DesktopBridge = {
     /** Turning it on also turns on web access, which serves the library to the connection. */
     set: (change: { enabled: boolean; signalingUrl: string | null }) => Promise<RemoteAccess>;
     onState: (listener: (state: RemoteAccess) => void) => () => void;
+  };
+  /** The system-wide shortcut that opens the quick capture panel. */
+  quickCapture: {
+    state: () => Promise<QuickCaptureShortcut>;
+    setEnabled: (enabled: boolean) => Promise<QuickCaptureShortcut>;
   };
   capture: {
     receiver: () => Promise<CaptureReceiver>;

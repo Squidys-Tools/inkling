@@ -81,6 +81,10 @@ const bridge: DesktopBridge = {
     set: (change) => invoke(channels.remoteSet, change),
     onState: (listener) => subscribe(channels.remoteChanged, listener),
   },
+  quickCapture: {
+    state: () => invoke(channels.quickCaptureState),
+    setEnabled: (enabled) => invoke(channels.quickCaptureSetEnabled, enabled),
+  },
   capture: {
     receiver: () => invoke(channels.captureReceiver),
     regeneratePairingToken: () => invoke(channels.captureRegenerateToken),
