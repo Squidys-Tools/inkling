@@ -1,4 +1,4 @@
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { SqlClient } from "effect/sql";
 import { IMAGE_MODEL } from "@inkling/contracts/jobs";
 import type { ItemDetail } from "@inkling/contracts";
@@ -28,6 +28,22 @@ export function embeddingText(
       const value = String(item.metadata[key] ?? "").trim();
       if (value) parts.push(value);
     }
+  }
+
+  // An imported link's tags, folder and note from the other app.
+  const imported = item.metadata.imported;
+  if (Predicate.isObject(imported)) {
+    for (const [key, separator] of [
+      ["tags", ", "],
+      ["folder", " / "],
+    ] as const) {
+      const values = imported[key];
+      const text = Array.isArray(values)
+        ? values.filter((value) => typeof value === "string").join(separator)
+        : "";
+      if (text) parts.push(text);
+    }
+    if (typeof imported.note === "string" && imported.note.trim()) parts.push(imported.note.trim());
   }
 
   return parts.length ? parts.join("\n\n") : null;

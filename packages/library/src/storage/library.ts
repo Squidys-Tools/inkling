@@ -10,6 +10,7 @@ import { makeEnrichment } from "./enrichment.ts";
 import { makeExport } from "./export-library.ts";
 import { makeFiles } from "./files.ts";
 import { makeImport } from "./import-library.ts";
+import { makeLinkImport } from "./import-links.ts";
 import { makeItems } from "./items.ts";
 import { makePhotoSearch } from "./photo-search.ts";
 import { JobQueue, type JobQueueOptions, makeJobQueue } from "./jobs.ts";
@@ -54,6 +55,7 @@ const makeLibrary = Effect.fnUntraced(function* (
     media,
   };
   const search = makeSearch(ctx);
+  const items = makeItems(ctx);
   let searchIndexing =
     (yield* sql`SELECT 1 FROM app_settings WHERE key = ${searchIndexPendingKey}`).length > 0;
   const indexItemsBefore = (cursor: number) =>
@@ -98,7 +100,7 @@ const makeLibrary = Effect.fnUntraced(function* (
       sql`INSERT OR REPLACE INTO app_settings (key, value) VALUES ('onboarding_completed', '1')`.pipe(
         Effect.as(undefined),
       ),
-    ...makeItems(ctx),
+    ...items,
     ...makeFiles(ctx),
     ...makeEnrichment(ctx),
     ...search,
@@ -107,6 +109,7 @@ const makeLibrary = Effect.fnUntraced(function* (
     ...makeSpaces(ctx, search),
     ...makeExport(ctx),
     ...makeImport(ctx),
+    ...makeLinkImport(ctx, items.deleteItem),
   };
 });
 

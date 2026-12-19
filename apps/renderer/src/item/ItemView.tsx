@@ -10,6 +10,7 @@ import { notify } from "../notifications/toasts.ts";
 import { type LibraryClient, libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { refreshJobs } from "../library/jobs.ts";
+import { search } from "../library/search.ts";
 import { setInSpace, useSpaces } from "../library/spaces.ts";
 import { showWrittenCard } from "../library/writes.ts";
 import { ActionBar } from "./ActionBar.tsx";
@@ -244,6 +245,11 @@ function ItemBody({
                       onEditNote={() => readerNavigation.openFromItem(id, "/item/$id/write")}
                       onOpenPdf={() => setPdfOpen(true)}
                       onRead={() => readerNavigation.openFromItem(id)}
+                      onSearch={(text) => {
+                        search.setQuery(text);
+                        void search.submit();
+                        onClose();
+                      }}
                     />
                     {actionError && <p {...stylex.props(styles.error)}>{actionError}</p>}
                   </div>

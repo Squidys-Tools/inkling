@@ -1,10 +1,20 @@
-import { DownloadIcon, FolderIcon, UploadIcon } from "@inkling/ui/icons";
+import { DownloadIcon, FolderIcon, LinkIcon, UndoIcon, UploadIcon } from "@inkling/ui/icons";
+import { useQuery } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
-import type { ReactNode } from "react";
+import { type ReactNode, useRef, useState } from "react";
+import { importLinksFile, lastLinkImportQuery, undoLinkImport } from "../capture/linkImport.ts";
+import { errorMessage } from "../library/errors.ts";
+import { notifyError } from "../notifications/toasts.ts";
+import { confirm } from "../shell/confirm.ts";
 import { desktop } from "../desktop.ts";
 import { formatByteSize } from "../format.ts";
-import { formatExportSummary, formatImportSummary, formatLastCopy } from "./format.ts";
+import {
+  formatExportSummary,
+  formatImportSummary,
+  formatLastCopy,
+  formatLastLinkImport,
+} from "./format.ts";
 import { KindBreakdown } from "./KindBreakdown.tsx";
 import { ActionButton, CardRow, Panel, PanelBody, Section, settingsText } from "./parts.tsx";
 import { useLibraryOverview, type useLibraryTransfer } from "./useLibraryTransfer.ts";
@@ -114,8 +124,96 @@ export function LibraryPanel({
             {failure("import")}
           </CardRow>
         </Section>
+        <Section label="Other apps">
+          <ImportLinksRow />
+          <LastImportRow />
+        </Section>
       </PanelBody>
     </Panel>
+  );
+}
+
+/**
+ * Links saved in a browser, Pocket, Raindrop or Instapaper. Runs wherever the library opens,
+ * since it sends links, not a path on this computer.
+ */
+function ImportLinksRow() {
+  const picker = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  return (
+    <CardRow
+      title="Import from another app"
+      description="Browser bookmarks (.html), Pocket, Raindrop or Instapaper exports (.csv), or one link per line (.txt). Pick a file or drop it on the library; links you already have are skipped."
+      action={
+        <ActionButton
+          icon={LinkIcon}
+          disabled={busy}
+          data-control="import-links"
+          onClick={() => picker.current?.click()}
+        >
+          {busy ? "Importing…" : "Choose file…"}
+        </ActionButton>
+      }
+    >
+      <input
+        ref={picker}
+        type="file"
+        accept=".html,.htm,.csv,.txt,text/html,text/csv,text/plain"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const [file] = event.currentTarget.files ?? [];
+          event.currentTarget.value = "";
+          if (!file) return;
+          setBusy(true);
+          void importLinksFile(file).finally(() => setBusy(false));
+        }}
+        {...stylex.props(styles.fileInput)}
+      />
+    </CardRow>
+  );
+}
+
+/** The latest import, while undo can still take some of its links back. */
+function LastImportRow() {
+  const last = useQuery(lastLinkImportQuery).data;
+  const [busy, setBusy] = useState(false);
+  if (!last) return null;
+  const undo = async () => {
+    const confirmed = await confirm({
+      message: `Remove ${last.count.toLocaleString()} imported ${last.count === 1 ? "link" : "links"}?`,
+      detail:
+        last.kept > 0
+          ? `The ${last.kept.toLocaleString()} you’ve renamed, archived or added to a Space since stay in your library.`
+          : "Only the cards this import added are removed. Nothing else in your library changes.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      await undoLinkImport(last.batch);
+    } catch (error) {
+      notifyError("Couldn’t undo the import", errorMessage(error), "link-import");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <CardRow
+      title="Last import"
+      description={formatLastLinkImport(last)}
+      action={
+        <ActionButton
+          icon={UndoIcon}
+          disabled={busy}
+          data-control="undo-link-import"
+          onClick={() => void undo()}
+        >
+          {busy ? "Removing…" : "Undo import"}
+        </ActionButton>
+      }
+    />
   );
 }
 
@@ -128,6 +226,7 @@ function Result({ children }: { children: ReactNode }) {
 }
 
 const styles = stylex.create({
+  fileInput: { display: "none" },
   overview: {
     display: "flex",
     flexDirection: "column",
