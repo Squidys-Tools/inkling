@@ -29,7 +29,7 @@ export function GeneralPanel({
   return (
     <Panel
       title="General"
-      note="Where your library lives, the welcome tour, and what inkling is made of."
+      note="Where your library lives, and what inkling is made of."
       onClose={onClose}
     >
       <PanelBody>
@@ -37,26 +37,20 @@ export function GeneralPanel({
           <LibraryPlace transfer={transfer} />
           <LinkRow
             control="show-backups"
-            title="Back up or restore"
-            description="Export a copy to keep somewhere safe, or bring one back."
+            title="Storage & backups"
+            description="Export a copy to keep somewhere safe, or restore one."
             onClick={onShowBackups}
           />
         </Section>
-        <Section label="Getting started">
-          <CardRow
-            title="Welcome tour"
-            description="Replay the screens from your first launch: saving things, finding them again, and keeping your library on this computer."
-            action={
-              <ActionButton icon={PlayIcon} data-control="show-welcome" onClick={onShowWelcome}>
-                Show again
-              </ActionButton>
-            }
-          />
-        </Section>
-        <Section label="About">
+        <Section label="About inkling">
           <CardRow
             title={version ? `inkling ${version}` : "inkling"}
             description={channel && `${channelName(channel)} channel`}
+            action={
+              <ActionButton icon={PlayIcon} data-control="show-welcome" onClick={onShowWelcome}>
+                Replay welcome tour
+              </ActionButton>
+            }
           />
           <LinkRow
             control="show-licenses"

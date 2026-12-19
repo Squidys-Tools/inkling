@@ -7,7 +7,7 @@ The first launch over an unfinished library opens a five-screen welcome (`#/welc
 - `welcome-screens` five screens, each advancing on `Continue`; `Back` appears from screen two.
 - `welcome-skip` `Skip` or Escape leaves the tour and finishes onboarding the same way.
 - `welcome-finish` the last screen's `Open my library` completes the flag and lands on `#/`.
-- `welcome-replay` Settings > General > "Welcome tour" > `Show again` replays it; finishing a replay returns to the page it sat over.
+- `welcome-replay` Settings > General > About inkling > `Replay welcome tour` replays it; finishing a replay returns to the page it sat over.
 
 ## How to get to it (user POV)
 
@@ -19,7 +19,7 @@ Preconditions: `$I launch --empty` (unseeded library). `doctor` accepts `Skip` a
 
 - **Screens.** `state.controls` lists `welcome-next` (`Continue`) and `welcome-skip`; from screen two `welcome-back` joins. `$I command click control=welcome-next` four times walks all five, reading `state` between clicks; on the last screen `welcome-next` is labeled `Open my library`, and a static `Settings › Library › Export a copy` breadcrumb shows under `nav "Where to export"`.
 - **Finish.** `click control=welcome-next` on the last screen lands on `/` with no cards and the same flag. `$I snap <name>`. Driven through the `Show again` replay on the Linux box on 2026-12-05 (four advances, `Back`, finish, the flag).
-- **Replay.** After finishing, `$I command openSettings` opens General; its control is `show-welcome` (`Show again`). `$I command click control=show-welcome` lands back on `/welcome`. `welcome-replay` is only the sub-feature name, not a control id. Driven with all five screen screenshots on the Linux box on 2026-12-14.
+- **Replay.** After finishing, `$I command openSettings` opens General; its control is `show-welcome` (`Replay welcome tour`). `$I command click control=show-welcome` lands back on `/welcome`. `welcome-replay` is only the sub-feature name, not a control id. Driven with all five screen screenshots on the Linux box on 2026-12-14.
 - **Skip, in its own run.** It ends the tour, so prove it on a fresh `launch --empty` instead of finishing: `$I command press key=Escape` leaves the tour from any screen: route `/`, and `$I db "SELECT value FROM app_settings WHERE key='onboarding_completed'"` → `1`. Driven through the app on the Linux box on 2026-12-05. Shortcut commands and `navigate` are declined while `/welcome` shows; `click` and `select` are not.
 
 ## Gotchas

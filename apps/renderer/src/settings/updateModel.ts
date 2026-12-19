@@ -34,7 +34,7 @@ const previewUpdateState: UpdateState = {
   availableVersion: null,
   downloadedVersion: null,
   progress: null,
-  message: "inkling on your computer keeps itself up to date.",
+  message: "Updates are managed by inkling on your computer.",
   errorContext: null,
   installFailureTarget: null,
 };
