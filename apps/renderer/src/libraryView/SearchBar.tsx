@@ -1,9 +1,9 @@
 import { Icon, SearchIcon } from "@inkling/ui/icons";
-import { Glass } from "@inkling/ui";
+import { Glass, Kbd } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { chrome } from "../desktop.ts";
 import { search, useSearch } from "../library/search.ts";
 import { MascotEyes } from "../mascot/Mascot.tsx";
@@ -15,6 +15,7 @@ import {
   type CommandRow,
   fieldInput,
   fieldValue,
+  leaving,
   moveActive,
 } from "./commandMode.ts";
 import { setSearchFocused, useViewState } from "./viewState.ts";
@@ -142,11 +143,16 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
             <MascotEyes size={22} bobbing={query !== ""} />
           </span>
         )}
+        {mode && (
+          <span aria-hidden="true" {...stylex.props(styles.mark)}>
+            &gt;
+          </span>
+        )}
         <input
           ref={input}
           type="search"
           value={fieldValue(mode, query)}
-          placeholder={captionPill ? "Search" : "Search your mind"}
+          placeholder={mode ? "Type a command…" : captionPill ? "Search" : "Search your mind"}
           aria-label="Search your mind"
           aria-controls={mode ? "search-commands" : undefined}
           aria-activedescendant={active >= 0 ? `search-command-${active}` : undefined}
@@ -167,11 +173,15 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           onKeyDown={(event) => {
             if (mode) {
               const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+              const field = event.currentTarget;
+              const atStart = field.selectionStart === 0 && field.selectionEnd === 0;
               if (step) setMode(moveActive(mode, step, rows.length));
               else if (event.key === "Enter" && rows[active]) runRow(rows[active]);
-              // Escape leaves the commands for the search typed before them.
-              else if (event.key === "Escape") setMode(null);
-              else return;
+              else if (event.key === "Backspace" && atStart) setMode(null);
+              else if (event.key === "Escape") {
+                setMode(null);
+                if (leaving(query) === "close") field.blur();
+              } else return;
               event.preventDefault();
               return;
             }
@@ -184,13 +194,22 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           {...stylex.props(styles.input, focused ? styles.inputEnter : styles.hidden)}
         />
         {focused && (
-          <kbd {...stylex.props(styles.hint)}>
-            {mode
-              ? "esc to search"
-              : query === ""
-                ? "> for commands · esc to close"
-                : "esc to close"}
-          </kbd>
+          <span {...stylex.props(styles.hint)}>
+            {mode && (
+              <>
+                <Kbd style={styles.key}>↑↓</Kbd>
+                <Kbd style={styles.key}>Enter</Kbd>
+              </>
+            )}
+            {!mode && query === "" && (
+              <>
+                <Kbd style={styles.key}>&gt;</Kbd>
+                <span {...stylex.props(styles.hintWords)}>commands</span>
+              </>
+            )}
+            <Kbd style={styles.key}>esc</Kbd>
+            {mode && leaving(query) === "search" ? "to search" : "to close"}
+          </span>
         )}
       </label>
       {mode && (
@@ -332,17 +351,36 @@ const styles = stylex.create({
     opacity: 0,
     pointerEvents: "none",
   },
-  hint: {
+  // Commands only after a `>` at the start of the field, shown as this mark.
+  mark: {
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+    height: "20px",
+    paddingInline: "6px",
+    // Tighter than the label's gap, so the mark reads as part of the query.
+    marginInlineEnd: `calc(-1 * ${space.s1})`,
+    borderRadius: "5px",
+    backgroundColor: color.accentSoft,
+    color: color.accentStrong,
     fontFamily: font.mono,
-    fontSize: "10px",
-    lineHeight: "12px",
+    fontSize: text.md,
+  },
+  hint: {
+    alignItems: "center",
+    gap: "6px",
+    fontFamily: font.body,
+    fontSize: text.xs,
+    lineHeight: "14px",
     whiteSpace: "nowrap",
     color: color.muted,
-    display: { default: "inline", "@media (max-width: 780px)": "none" },
+    display: { default: "flex", "@media (max-width: 780px)": "none" },
     animationName: towardEdge,
     animationDuration: motion.layout,
     animationTimingFunction: motion.enter,
     animationDelay: { default: "130ms", [reduced]: "0s" },
     animationFillMode: "backwards",
   },
+  hintWords: { marginInlineEnd: space.s1 },
+  key: { height: "18px", minWidth: "18px", fontSize: "10px" },
 });

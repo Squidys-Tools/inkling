@@ -5,6 +5,7 @@ import {
   commandRows,
   fieldInput,
   fieldValue,
+  leaving,
   moveActive,
   rankRows,
 } from "./commandMode.ts";
@@ -44,7 +45,9 @@ test("destinations and settings sections run as navigations", () => {
   const rows = commandRows(context);
   const space = rows.find((row) => row.id === "space:s1");
   expect(space).toMatchObject({
-    label: "Go to Space: Design references",
+    group: "Go to",
+    label: "Design references",
+    phrase: "Go to Space: Design references",
     action: { command: "navigate", to: "/space/s1" },
     clearsSearch: true,
   });
@@ -59,12 +62,29 @@ test("destinations and settings sections run as navigations", () => {
 
 test("a run of letters at a word start ranks above scattered letters", () => {
   const rows = commandRows(context);
-  expect(ids(rankRows(rows, "space")).slice(0, 2)).toEqual(["space:s1", "space:s2"]);
   expect(ids(rankRows(rows, "rec"))[0]).toBe("space:s2");
   expect(ids(rankRows(rows, "arch"))[0]).toBe("go:archive");
-  // Letters in order across words still match.
+  // The full phrase matches, though the row shows only the name.
+  expect(ids(rankRows(rows, "go to space recipes"))).toEqual(["space:s2"]);
+  expect(ids(rankRows(rows, "open settings library"))).toEqual(["settings:library"]);
+  // With no close match, letters in order across words still find a row.
   expect(ids(rankRows(rows, "go dsg"))).toEqual(["space:s1"]);
   expect(rankRows(rows, "zzz")).toEqual([]);
+});
+
+test("scattered letters drop out once any row matches closely", () => {
+  const rows = commandRows(context);
+  // "Appearance" holds s, p, a, c, e in order, but only the Spaces hold "space".
+  expect(ids(rankRows(rows, "space"))).toEqual(["space:s1", "space:s2"]);
+  expect(ids(rankRows(rows, "app"))).toEqual(["settings:appearance"]);
+});
+
+test("rows stay under their group, groups ordered by their best match", () => {
+  const ranked = rankRows(commandRows(context), "n");
+  const groups = ranked.map((row) => row.group);
+  // "New note" leads, so Commands comes first; each group's rows stay together.
+  expect(ranked[0]!.id).toBe("addNote");
+  expect(groups).toEqual([...groups].sort((a, b) => groups.indexOf(a) - groups.indexOf(b)));
 });
 
 test("an empty filter keeps the listed order", () => {
@@ -74,7 +94,7 @@ test("an empty filter keeps the listed order", () => {
 
 test("leaving command mode brings back the query typed before the `>`", () => {
   const query = "blue chairs";
-  let mode: CommandMode = null;
+  let mode = null as CommandMode;
   const type = (value: string) => {
     const next = fieldInput(mode, value);
     mode = next.mode;
@@ -83,16 +103,18 @@ test("leaving command mode brings back the query typed before the `>`", () => {
   };
 
   type(">");
-  type(">tra");
-  expect(fieldValue(mode, query)).toBe(">tra");
-  // Escape sets the mode to null.
+  // The field shows the `>` as a mark, so what is typed after it is the whole value.
+  expect(fieldValue(mode, query)).toBe("");
+  type("tra");
+  expect(mode).toEqual({ filter: "tra", active: 0 });
+  // Emptying the filter keeps command mode; Backspace before it or Escape ends it.
+  type("");
+  expect(mode).not.toBeNull();
+  expect(leaving(query)).toBe("search");
   mode = null;
   expect(fieldValue(mode, query)).toBe(query);
-
-  type(">");
-  type("");
-  expect(mode).toBeNull();
-  expect(fieldValue(mode, query)).toBe(query);
+  // With no earlier query, Escape closes the field instead.
+  expect(leaving("")).toBe("close");
 });
 
 test("typing outside command mode searches", () => {
