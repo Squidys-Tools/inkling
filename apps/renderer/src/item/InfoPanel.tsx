@@ -108,7 +108,7 @@ export function InfoPanel({
   return (
     <>
       {/* A note's words, and those of an item the stage reads as a page, are on the stage. */}
-      {item.kind !== "Note" && !quote && item.reading.length === 0 && item.description && (
+      {item.kind !== "Note" && !quote && !item.reading && item.description && (
         <div {...stylex.props(styles.box)}>
           <ScrollArea viewportStyle={styles.boxViewport}>
             <p {...stylex.props(styles.boxText)}>{item.description}</p>
