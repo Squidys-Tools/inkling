@@ -12,6 +12,7 @@ import { ScrollArea } from "../reader/ScrollArea.tsx";
 import { dayMonthYear } from "../format.ts";
 import { FiledIn } from "./FiledIn.tsx";
 import type { DescribedItem } from "./model.ts";
+import { NoteField } from "./NoteField.tsx";
 import { TitleField } from "./TitleField.tsx";
 
 // A file saved from disk carries its MIME type where a page carries its site.
@@ -83,16 +84,21 @@ export function ItemHeading({
   );
 }
 
-/** The Info section under its heading: where the item came from, and what to do with it. */
+/**
+ * The Info section under its heading: the user's note, where the item came from, and what to do
+ * with it. A note keeps its words in its body, so it has no note field.
+ */
 export function InfoPanel({
   item,
   filedIn,
+  onSaveNote,
   onEditNote,
   onOpenPdf,
   onRead,
 }: {
   item: DescribedItem;
   filedIn: readonly Space[];
+  onSaveNote: (note: string) => Promise<boolean>;
   onEditNote: () => void;
   onOpenPdf: () => void;
   onRead: () => void;
@@ -107,6 +113,7 @@ export function InfoPanel({
 
   return (
     <>
+      {item.kind !== "Note" && <NoteField note={item.note} onSave={onSaveNote} />}
       {item.kind !== "Note" && !quote && item.description && (
         <div {...stylex.props(styles.box)}>
           <ScrollArea viewportStyle={styles.boxViewport}>
