@@ -58,6 +58,8 @@ A book card draws the book as a hardcover. Its cover comes from inside the EPUB,
 
 Each card may show a title, source, preview, date, summary, and relevant metadata. The exact fields depend on the type.
 
+The grid is one stop for Tab. Inside it the arrow keys move between cards by where they sit: Up and Down within a column, Left and Right to the card beside the current one in the next column, Home and End to the first and last card. A card the keys reach scrolls into view at once, without animation. Enter opens the focused card. Space opens a quick preview over the grid with the card's picture large, its title and its source; Left and Right step to the previous and next item in the grid's order, Enter or Open opens the item, and Space or Escape closes the preview with the last item's card focused.
+
 ## Search
 
 Search takes plain words, with no operators or filters. It runs after a pause in typing or on Enter, never on each keystroke. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. Text matches rank first. If the models are unavailable, text search still answers. English color words (red, light blue, navy, black and white) rerank the results: images and screenshots whose measured pixels show those colors, and cards whose own words name them, move above the rest, which stay below in order. The remaining words are searched as text, so "red car" finds cars and lists the red ones first. A query of only colors also brings in the images that show those colors most. Concepts drawn from images and articles, and colors in Smart Spaces, are planned.
@@ -87,7 +89,8 @@ Opening a card grows it into the library frame, and the item view replaces the l
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
 - An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
 - An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
-- The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+- The view closes only from Close or Escape, which focuses the item's card in the grid and scrolls it into view. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+- Left and Right, outside a text field and with no PDF open, step to the previous and next item of the grid underneath (Everything, a Space or search results) in its order. A step replaces the open item instead of adding to history, so Close and Back still return to the grid in one step.
 
 ## Reading and writing
 
