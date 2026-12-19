@@ -2,7 +2,7 @@ import type { ControlId } from "@inkling/contracts/controls";
 import * as stylex from "@stylexjs/stylex";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { railRow } from "./railRow.stylex.ts";
 
 type RowLook = { active?: boolean; tone?: "nav" | "footer"; compact: boolean; rail?: boolean };
@@ -177,7 +177,7 @@ const styles = stylex.create({
   },
   button: { width: "100%", borderWidth: 0, fontFamily: font.body, textAlign: "left" },
   nav: { fontSize: "14px", color: { default: color.inkSoft, ":hover": color.inkStrong } },
-  footer: { fontSize: "13px", color: { default: color.muted, ":hover": color.ink } },
+  footer: { fontSize: text.md, color: { default: color.muted, ":hover": color.ink } },
   active: {
     fontWeight: 600,
     backgroundColor: { default: color.hover, ":hover": color.hover },
@@ -219,7 +219,7 @@ const styles = stylex.create({
     width: "40px",
     flexShrink: 0,
     fontFamily: font.mono,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 400,
     color: color.muted,

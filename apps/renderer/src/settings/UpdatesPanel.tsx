@@ -1,7 +1,7 @@
 import { DownloadIcon, RefreshIcon } from "@inkling/ui/icons";
 import { SegmentedControl } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { platform } from "../desktop.ts";
 import { MascotStill } from "../mascot/Mascot.tsx";
 import { ActionButton, Card, CardRow, inset, Panel, PanelBody, settingsText } from "./parts.tsx";
@@ -263,7 +263,7 @@ const styles = stylex.create({
     gap: "9px",
     margin: 0,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "18px",
     color: color.muted,
   },
