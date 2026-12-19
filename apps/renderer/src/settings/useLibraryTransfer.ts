@@ -5,7 +5,7 @@ import { libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { notify, notifyError } from "../notifications/toasts.ts";
 import { libraryQuery } from "../queryClient.ts";
-import { formatExportSummary, formatImportSummary } from "./format.ts";
+import { formatExportSummary, formatImportSummary, libraryFolder } from "./format.ts";
 
 type Transfer = { action: "export" | "import"; folder: string };
 
@@ -103,14 +103,26 @@ export function useLibraryTransfer() {
   };
 }
 
+const statusQuery = libraryQuery(["overview", "status"], (client) => client.status({}));
+
+/**
+ * The library's item count and, in the desktop app, the folder it lives in. A paired
+ * browser gets the computer's path too, but nothing there can open it.
+ */
+export function useLibraryPlace() {
+  const status = useQuery(statusQuery).data;
+  return {
+    count: status?.itemCount,
+    folder: status && desktop ? libraryFolder(status.databasePath) : undefined,
+  };
+}
+
 /**
  * The library's item count, per-kind counts, size on disk and last export, read
  * again after each export or restore. Each stays undefined when it cannot be read.
  */
 export function useLibraryOverview() {
-  const count = useQuery(
-    libraryQuery(["overview", "count"], async (client) => (await client.status({})).itemCount),
-  );
+  const count = useQuery({ ...statusQuery, select: (status) => status.itemCount });
   const kinds = useQuery(libraryQuery(["overview", "kinds"], (client) => client.kindCounts({})));
   const lastCopy = useQuery(
     libraryQuery(["overview", "lastExport"], (client) => client.lastExport({})),
