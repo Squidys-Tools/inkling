@@ -64,6 +64,8 @@ Search takes plain words, with no operators or filters. It runs after a pause in
 
 The item view's Similar section shows images that look like an image, or articles, notes and quotes close in meaning to a text item.
 
+Typing `>` as the first character turns the search field into a list of commands, the same ones the keyboard shortcuts run, plus a row to go to Everything, the Archive or each Space by name, and one for each Settings section. Only commands that do something there are listed: Back appears only with somewhere to go back to. Letters typed after the `>` narrow the list by name, best match first, and each row shows its shortcut. ↑ and ↓ move, Enter runs the row as its shortcut would, and Escape or deleting the `>` brings back the search that was in the field. Matching runs over that fixed list, never a search of the library. Going to a place clears the search, as the sidebar does. The empty field's hint and the shortcuts dialog each mention `>` once.
+
 ## Spaces
 
 A Space is a collection in the sidebar. Users can create, rename, reorder, recolor and delete Spaces, and deleting a Space never deletes its items. Whether a Space is Smart or Regular is chosen when it is created and does not change afterwards.
