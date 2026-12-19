@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, paintColor, siteColor } from "@inkling/ui/tokens.stylex";
+import { color, font } from "@inkling/ui/tokens.stylex";
+import { paintColor, siteColor } from "../tokens.stylex.ts";
 import {
   createRootRoute,
   HeadContent,
