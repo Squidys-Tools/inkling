@@ -34,8 +34,8 @@ export function ExtensionPanel({ onClose }: { onClose: () => void }) {
         {desktop ? (
           <Pairing capture={desktop.capture} />
         ) : (
-          <EmptyState icon={LinkIcon} title="Pairing needs the desktop app.">
-            Open Settings in the installed app to pair the browser extension.
+          <EmptyState icon={LinkIcon} title="Connect it from your computer.">
+            Open Settings in inkling on the computer that keeps your library.
           </EmptyState>
         )}
       </PanelBody>
@@ -52,8 +52,11 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
     onSuccess: (reachable) =>
       setNotice(
         reachable
-          ? { text: "Extension receiver is reachable.", failed: false }
-          : { text: "No answer from the receiver. Restart inkling and try again.", failed: true },
+          ? { text: "The extension can reach inkling.", failed: false }
+          : {
+              text: "The extension can’t reach inkling. Restart inkling and try again.",
+              failed: true,
+            },
       ),
   });
   const renew = useMutation({
@@ -89,7 +92,7 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
           description={
             <span role="status">
               {state === "on"
-                ? `Listening on 127.0.0.1:${port}. Nothing is sent anywhere else.`
+                ? "Ready for saves from your browser. They go nowhere else."
                 : status[state]}
             </span>
           }
@@ -163,20 +166,19 @@ const onOffOptions = [
   { value: "on", label: "On" },
 ] as const;
 const wakeOptions = [
-  { value: "wake", label: "Open inkling" },
-  { value: "defer", label: "Save quietly" },
+  { value: "wake", label: "Add now" },
+  { value: "defer", label: "Add later" },
 ] as const;
 
 function companionStatus(state: CaptureCompanionState) {
   if (state.status === "unsupported")
-    return state.message ?? "Background capture is not supported by this build.";
+    return state.message ?? "This copy of inkling can’t catch saves while it’s closed.";
   if (state.status === "off")
-    return state.message ?? "Off. Saves open inkling instead when it is not already running.";
-  if (state.status === "starting") return "Starting the capture companion…";
-  if (state.status === "running")
-    return state.message ?? "Running on this computer and set to start at login.";
-  if (state.status === "stopping") return "Stopping the capture companion…";
-  return state.message ?? "The capture companion could not start.";
+    return state.message ?? "Off. A save opens inkling when it isn’t running.";
+  if (state.status === "starting") return "Starting…";
+  if (state.status === "running") return state.message ?? "On, and starts when you sign in.";
+  if (state.status === "stopping") return "Stopping…";
+  return state.message ?? "Couldn’t start catching saves in the background.";
 }
 
 function CompanionSettings({ companion }: { companion: DesktopBridge["capture"]["companion"] }) {
@@ -200,21 +202,21 @@ function CompanionSettings({ companion }: { companion: DesktopBridge["capture"][
   const busy = !state || change.isPending;
   const failed = change.isError || state?.status === "error";
   const shown = change.isError
-    ? "Couldn’t change background capture. Check the installation and try again."
+    ? "Couldn’t change this. Try again, or reinstall inkling if it keeps failing."
     : state
       ? companionStatus(state)
-      : "Loading background capture settings…";
+      : "Checking…";
 
   return (
     <Section label="While inkling is closed">
       <CardRow
-        title="Keep inkling running in the background"
-        description="A small companion stays in the system tray and starts at login. Browser saves still reach this library while inkling is closed."
+        title="Keep catching saves"
+        description="A small helper waits in the system tray, so browser saves still reach your library while inkling is closed."
         action={
           <SegmentedControl
             name="companion-background"
             control="companion-background"
-            label="Keep inkling running in the background"
+            label="Keep catching saves"
             options={onOffOptions}
             value={state?.enabled ? "on" : "off"}
             disabled={busy || unsupported}
@@ -231,7 +233,7 @@ function CompanionSettings({ companion }: { companion: DesktopBridge["capture"][
       </CardRow>
       <CardRow
         title="When a save arrives"
-        description="Open inkling imports it now; in this build that can open a window. Save quietly leaves it in the inbox for your next launch."
+        description="Add it right away, or hold it until you next open inkling."
         action={
           <SegmentedControl
             name="companion-wake"
@@ -252,15 +254,15 @@ function CompanionSettings({ companion }: { companion: DesktopBridge["capture"][
 const linkLabel = {
   waiting: "checking…",
   on: "listening · stays on this computer",
-  off: "receiver not running",
-  busy: "ports taken",
+  off: "not connected",
+  busy: "blocked",
 };
 
 const status = {
   waiting: "Checking the receiver…",
   on: "",
-  off: "The receiver isn’t running, so the extension can’t reach inkling.",
-  busy: "Other programs hold the ports the extension looks for, so its saves open inkling instead.",
+  off: "The extension can’t reach inkling. Restart inkling to fix it.",
+  busy: "Another program is using the extension’s ports, so saves open inkling instead.",
 };
 
 const linkTone = {
