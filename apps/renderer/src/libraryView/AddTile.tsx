@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
-import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { captureFiles, captureText } from "../capture/capture.ts";
 
 // The grid unmounts cells scrolled out of view, so the words wait here instead of in the cell.
@@ -8,13 +8,13 @@ let draft = "";
 
 /** The first cell of Everything: type a note or paste a link, and Enter saves it. */
 export function AddTile() {
-  const [text, setText] = useState(draft);
+  const [words, setWords] = useState(draft);
   const write = (value: string) => {
     draft = value;
-    setText(value);
+    setWords(value);
   };
   const save = async () => {
-    const value = text;
+    const value = words;
     if (!value.trim()) return;
     write("");
     // A failed save gives the words back, ahead of anything typed while it ran.
@@ -22,9 +22,9 @@ export function AddTile() {
   };
   return (
     <div {...stylex.props(styles.cell)}>
-      <label {...stylex.props(styles.tile)}>
+      <label {...stylex.props(styles.tile, words !== "" && styles.open)}>
         <textarea
-          value={text}
+          value={words}
           aria-label="Add a note or a link"
           placeholder="Type a note, or paste a link…"
           spellCheck
@@ -52,13 +52,16 @@ export function AddTile() {
           {...stylex.props(styles.field)}
         />
         <span aria-hidden="true" {...stylex.props(styles.hint)}>
-          {text.trim() ? "Enter to save · Shift+Enter for a new line" : "Or drop files anywhere"}
+          {words.trim() ? "Enter to save · Shift+Enter for a new line" : "Or drop files anywhere"}
         </span>
       </label>
     </div>
   );
 }
 
+// A short, quiet tile at rest that opens to a writing space while it is used, so the first
+// cell of Everything stays the library's. The height steps rather than animates: the grid
+// measures each cell, and an animated height would lay the column out on every frame.
 const styles = stylex.create({
   // The same gap below as a card's cell.
   cell: { paddingBottom: "12px" },
@@ -66,11 +69,12 @@ const styles = stylex.create({
     boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
-    height: "190px",
-    padding: "16px",
+    height: { default: "88px", ":focus-within": "168px" },
+    paddingBlock: "14px",
+    paddingInline: "16px",
     borderWidth: 1,
     borderStyle: { default: "dashed", ":focus-within": "solid" },
-    borderColor: color.borderStrong,
+    borderColor: { default: color.border, ":hover": color.borderStrong },
     borderRadius: radius.card,
     backgroundColor: {
       default: "transparent",
@@ -78,7 +82,7 @@ const styles = stylex.create({
       ":focus-within": color.surface,
     },
     cursor: "text",
-    transitionProperty: "background-color",
+    transitionProperty: "background-color, border-color",
     transitionDuration: motion.micro,
     transitionTimingFunction: motion.enter,
   },
@@ -92,15 +96,25 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: color.ink,
     fontFamily: font.display,
-    fontSize: "15px",
+    fontSize: text.lg,
     lineHeight: 1.4,
     fontWeight: 500,
     letterSpacing: "-0.01em",
     outline: "none",
-    "::placeholder": { color: color.muted },
+    // At rest the tile has room for one line: a narrow card cuts its prompt short instead of
+    // scrolling it, and the words scroll only once the tile has opened to write in.
+    overflowY: { default: "hidden", ":focus": "auto" },
+    "::placeholder": {
+      color: color.muted,
+      whiteSpace: "nowrap",
+      overflow: "hidden",
+      textOverflow: "ellipsis",
+    },
   },
+  // Words left in it keep it open after it loses focus.
+  open: { height: "168px" },
   hint: {
-    marginTop: "10px",
+    marginTop: "8px",
     fontFamily: font.mono,
     fontSize: "10px",
     lineHeight: "12px",
