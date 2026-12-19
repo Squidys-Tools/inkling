@@ -5,7 +5,10 @@ const COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|color-mix)\
 export default defineRule({
   meta: {
     type: "problem",
-    docs: { description: "Colors live in packages/ui/src/tokens.stylex.ts; use a role from it." },
+    docs: {
+      description:
+        "Colors live in packages/ui/src/tokens.stylex.ts and themes.ts, and the site's in apps/site/src/tokens.stylex.ts; use a role from them.",
+    },
   },
   create(context) {
     const check = (node: Ranged, value: string) => {
