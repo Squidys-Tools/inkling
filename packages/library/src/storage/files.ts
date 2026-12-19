@@ -13,7 +13,7 @@ import type { StorageContext } from "./context.ts";
 import { createdCapture, existingCapture, restoredCapture } from "./capture-outcome.ts";
 import { writtenItem } from "./rows.ts";
 import { isInside } from "../paths.ts";
-import { changes, nonEmpty } from "./shared.ts";
+import { adoptSample, changes, nonEmpty } from "./shared.ts";
 import { attempt, invalidInput, unsupportedImageInput } from "./errors.ts";
 import { BOOK_COVER_JOB, IMAGE_THUMBNAIL_JOB, VIDEO_POSTER_JOB } from "./jobs.ts";
 import { SCREENSHOT_SOURCE_LABEL, screenshotTitle } from "./screenshot-title.ts";
@@ -118,6 +118,7 @@ export function makeFiles(ctx: StorageContext) {
       mimeType,
       byteLength: bytes.length,
       ...(size ? { mediaWidth: size.width, mediaHeight: size.height } : {}),
+      ...(input.sample ? { sample: true } : {}),
     });
     const assetPath = `assets/items/${id}/${fileName}`;
     const now = Date.now();
@@ -128,6 +129,7 @@ export function makeFiles(ctx: StorageContext) {
           WHERE content_hash = ${contentHash} ORDER BY archived, created_at LIMIT 1`;
         const found = same?.id ?? (fingerprint ? yield* nearIdenticalImage(fingerprint) : null);
         if (found) {
+          if (!input.sample) yield* adoptSample(sql, found);
           const restored = yield* sql`UPDATE items SET archived = 0, updated_at = ${now}
             WHERE id = ${found} AND archived = 1`.raw;
           const item = yield* writtenItem(ctx, found);

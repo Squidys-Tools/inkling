@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { TEXT_MODEL } from "@inkling/contracts/jobs";
 import { URL_ENRICHMENT_JOB } from "./jobs.ts";
+import { isSampleSql } from "./shared.ts";
 import {
   closeAll,
   count,
@@ -221,6 +222,53 @@ test("deleting the archive deletes only archived items, and their Space membersh
   expect(count(library, "items")).toBe(1);
   expect(ids(await library.listSpaceItems(filed.id))).toEqual([kept.id]);
   expect(await library.deleteArchived()).toEqual([]);
+});
+
+test("removing samples deletes only items still marked as samples", async () => {
+  const { library } = await temporaryLibrary();
+  const mine = await library.createNote({ body: "my own note" });
+  const claimed = await library.createNote({ body: "claims", metadata: { sample: true } });
+  const patched = await library.createNote({ body: "patched later" });
+  await library.updateItem({ id: patched.id, metadataPatch: { sample: true } });
+  const note = await library.createNote({ body: "a sample note", sample: true });
+  const quote = await library.createQuote({ body: "A sample quote", sample: true });
+  const image = await library.saveFile({
+    fileName: "sample.png",
+    mimeType: "image/png",
+    bytes: new TextEncoder().encode("sample image"),
+    sample: true,
+  });
+  const archived = await library.createNote({ body: "an archived sample", sample: true });
+  await library.archiveItem(archived.id);
+  // The user saving a sample again, or writing in one, makes it theirs.
+  const resaved = await library.createQuote({ body: "Saved twice", sample: true });
+  expect(await library.createQuote({ body: "Saved twice" })).toMatchObject({ id: resaved.id });
+  const renamed = await library.createNote({ body: "renamed sample", sample: true });
+  await library.updateItem({ id: renamed.id, title: "Mine now" });
+  // Saving a sample the user already has leaves their item unmarked.
+  expect(await library.createNote({ body: "my own note", sample: true })).toMatchObject({
+    _tag: "existing",
+    id: mine.id,
+  });
+  // A metadata write keeps a sample's mark.
+  await library.updateItem({ id: note.id, metadata: { text: "replaced" } });
+
+  expect(await library.sampleCount()).toBe(4);
+  const plan = library.db
+    .prepare(`EXPLAIN QUERY PLAN SELECT COUNT(*) FROM items WHERE ${isSampleSql}`)
+    .all();
+  expect(plan.map((row) => row.detail).join(" ")).toContain("idx_items_sample");
+  const filed = await library.createSpace({ name: "Filed", kind: "regular" });
+  await library.addSpaceItem(filed.id, quote.id);
+  expect([...(await library.removeSamples())].sort()).toEqual(
+    [note.id, quote.id, image.id, archived.id].sort(),
+  );
+  expect(ids(await library.listActiveItems()).sort()).toEqual(
+    [mine.id, claimed.id, patched.id, resaved.id, renamed.id].sort(),
+  );
+  expect(await library.listSpaceItems(filed.id)).toEqual([]);
+  expect(await library.sampleCount()).toBe(0);
+  expect(await library.removeSamples()).toEqual([]);
 });
 
 test("a page captured again answers the item it repeats, or restores it from the archive, never a quote", async () => {
