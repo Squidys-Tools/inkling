@@ -27,11 +27,25 @@ const queryWords = (query: string) =>
     .map((token) => token.replaceAll('"', ""))
     .filter(Boolean);
 
-export function escapeFtsQuery(query: string) {
-  return queryWords(query)
-    .map((word) => `"${word}"`)
-    .join(" ");
+// Each word is one quoted FTS5 string, so operators and punctuation in it stay literal. The last
+// word may still be half typed, so it also matches as a prefix ("hund" finds "hundred"), once it
+// is long enough that the prefix still narrows the library.
+function ftsTerms(query: string) {
+  const words = queryWords(query);
+  return words.map((word, index) =>
+    index === words.length - 1 && [...word].length >= 2 ? `"${word}"*` : `"${word}"`,
+  );
 }
+
+export function escapeFtsQuery(query: string) {
+  return ftsTerms(query).join(" ");
+}
+
+// The query's words in order, in the title: "hundred ye" finds "The Hundred-Year Language".
+const titlePhrase = (query: string) => {
+  const terms = ftsTerms(query);
+  return terms.length ? `title : (${terms.join(" + ")})` : "";
+};
 
 // Current-model vectors of one dimension, decoded once into one contiguous
 // matrix, text rows first and then image rows. Stored blobs are little-endian
@@ -203,10 +217,12 @@ export function makeSearch(ctx: StorageContext) {
     const parts: string[] = [];
     let scans = 0;
     let corrected = false;
-    for (const word of queryWords(query)) {
+    const words = queryWords(query);
+    const typed = ftsTerms(query);
+    for (const [index, word] of words.entries()) {
       const folded = foldWord(word);
       const tolerance = scans < maxScannedWords ? typoTolerance(folded) : null;
-      const exact = `"${word}"`;
+      const exact = typed[index];
       const known = tolerance
         ? yield* sql`SELECT 1 FROM items_fts WHERE items_fts MATCH ${exact} LIMIT 1`
         : [];
@@ -256,26 +272,30 @@ export function makeSearch(ctx: StorageContext) {
       if (match && !rows.length) {
         const corrected = yield* correctTypos(search);
         if (corrected) rows = yield* matching(corrected);
+      } else if (rows.length) {
+        // Titles that hold the words as typed come first, then every other match, newest first.
+        const titled = yield* matching(titlePhrase(search));
+        const first = new Set(titled.map((row) => row.id));
+        rows = [...titled, ...rows.filter((row) => !first.has(row.id))].slice(0, cap);
       }
     } else {
+      const pattern = sqlLikePattern(search);
       rows = yield* sql<ItemRow>`SELECT ${sql.literal(itemColumns)} FROM items
-        WHERE archived = 0 AND ${allowed("id")} AND ${likeClause(sqlLikePattern(search))}
-        ORDER BY updated_at DESC, created_at DESC LIMIT ${cap}`;
+        WHERE archived = 0 AND ${allowed("id")} AND ${likeClause(pattern)}
+        ORDER BY title COLLATE NOCASE LIKE ${pattern} ESCAPE char(92) DESC,
+        updated_at DESC, created_at DESC LIMIT ${cap}`;
     }
     const lexicalItems = rows.map(itemFromRow);
     if (!queryVector?.length) return lexicalItems.map(cardItem);
 
-    // Lexical hits rank above semantic-only ones: 2 plus their best similarity.
-    const lexical = new Map(lexicalItems.map((item) => [item.id, -Infinity]));
+    // Text matches keep their text order, and semantic-only matches follow them, so the
+    // semantic pass never moves a row the text pass already showed.
+    const lexical = new Set(lexicalItems.map((item) => item.id));
     const ranked: Array<{ item: (typeof lexicalItems)[number]; score: number }> = [];
     const group = (yield* vectorGroups()).get(queryVector.length);
     if (group) {
       const total = group.ids.length;
       const scores = dotScores(group, queryVector, 0, total);
-      for (let row = 0; row < total; row += 1) {
-        const best = lexical.get(group.ids[row]);
-        if (best !== undefined && scores[row] > best) lexical.set(group.ids[row], scores[row]);
-      }
       const visualMatches = new Set<string>();
       for (let row = group.textRows; row < total; row += 1)
         if (scores[row] >= semanticMatchFloor) visualMatches.add(group.ids[row]);
@@ -300,14 +320,10 @@ export function makeSearch(ctx: StorageContext) {
         }
       }
     }
-    for (const item of lexicalItems) {
-      ranked.push({ item, score: 2 + Math.max(lexical.get(item.id) ?? 0, 0) });
-    }
-
-    return ranked
-      .sort((left, right) => right.score - left.score || right.item.updatedAt - left.item.updatedAt)
-      .slice(0, cap)
-      .map(({ item }) => cardItem(item));
+    ranked.sort(
+      (left, right) => right.score - left.score || right.item.updatedAt - left.item.updatedAt,
+    );
+    return [...lexicalItems, ...ranked.map(({ item }) => item)].slice(0, cap).map(cardItem);
   });
 
   const searchSimilar = Effect.fnUntraced(function* (

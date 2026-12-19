@@ -275,6 +275,10 @@ export function createPreviewClient(): LibraryClient {
       );
       const corrected = found.length ? null : correctTypos(entries, words);
       if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
+      // As in the full app, titles that hold the words as typed come first.
+      const phrase = words.join(" ");
+      const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
+      found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
       if (!families.length) return found.map((found) => found.card).slice(0, limit);
       const shown = rest
         ? []

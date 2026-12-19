@@ -7,6 +7,7 @@ import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.style
 import { loadScope, showScope, shownScope, useScope } from "../library/cards.ts";
 import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";
+import { runHandledCommand } from "../shell/commands.ts";
 import { spacesStore, useSpace } from "../library/spaces.ts";
 import { useSelector } from "@tanstack/react-store";
 import { ArchiveHeader } from "./ArchiveHeader.tsx";
@@ -54,7 +55,7 @@ export function LibraryHost({
   }, [leaveGoneSpace, navigate]);
   const query = useSearch((search) => search.query.trim());
   const results = useSearch((search) => search.results);
-  const searchError = useSearch((search) => search.error);
+  const searchFailed = useSearch((search) => search.failed);
   const ran = useSearch((search) => search.ran);
   const focused = useViewState((view) => view.searchFocused);
 
@@ -75,9 +76,15 @@ export function LibraryHost({
   if (ready && ids.length === 0) {
     if (searching)
       empty = {
-        title: "Nothing surfaced yet.",
-        detail: "Try another word, or save something new to your mind.",
-        action: { label: "Clear search", run: () => search.clear() },
+        title: `No matches for “${query}”`,
+        detail: "Try fewer words, or different ones.",
+        action: {
+          label: "Clear search",
+          run: () => {
+            search.clear();
+            runHandledCommand("search");
+          },
+        },
       };
     else if (archive)
       empty = {
@@ -147,11 +154,20 @@ export function LibraryHost({
         <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />
       </div>
 
-      {pinned && <FilterRow query={query} count={results?.length ?? null} />}
+      {/* No count on zero results: the empty state already says so. */}
+      {pinned && <FilterRow query={query} count={results?.length || null} />}
 
-      {searching && searchError && (
+      {searching && searchFailed && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>
-          Couldn’t search: {searchError}
+          Search didn’t finish.
+          <button
+            data-control="retry-search"
+            type="button"
+            onClick={() => void search.rerun()}
+            {...stylex.props(styles.retry)}
+          >
+            Try again
+          </button>
         </p>
       )}
 
@@ -227,4 +243,17 @@ const styles = stylex.create({
     color: color.danger,
   },
   errorBelowFilter: { top: "136px" },
+  retry: {
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    fontFamily: font.body,
+    fontSize: "12px",
+    color: color.accent,
+    textDecoration: "underline",
+    textUnderlineOffset: "3px",
+    cursor: "pointer",
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "2px",
+  },
 });

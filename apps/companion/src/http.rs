@@ -675,13 +675,18 @@ mod tests {
 
     impl TestDirectory {
         fn new() -> Self {
+            // Tests run in parallel and the clock can read the same for two of them (macOS
+            // counts microseconds). A shared directory shares, then deletes, one pairing token,
+            // and the server answers 401 before reading a large body: a broken pipe or reset.
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
             let path = std::env::temp_dir().join(format!(
-                "inkling-companion-http-test-{}-{}",
+                "inkling-companion-http-test-{}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .unwrap()
-                    .as_nanos()
+                    .as_nanos(),
+                NEXT.fetch_add(1, AtomicOrdering::Relaxed)
             ));
             fs::create_dir_all(&path).unwrap();
             Self(path)

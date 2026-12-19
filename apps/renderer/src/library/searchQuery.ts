@@ -1,5 +1,4 @@
 import type { LibraryCard } from "@inkling/contracts";
-import { errorMessage } from "./errors.ts";
 import { createAtom } from "@tanstack/react-store";
 
 export type SearchState = {
@@ -10,16 +9,16 @@ export type SearchState = {
   /** The query `results` answer. */
   ran: string;
   status: "idle" | "searching" | "ready" | "error";
-  error: string | null;
+  /** Whether the last search failed; the reason goes to the console, never the window. */
+  failed: boolean;
 };
 
-const idle: SearchState = { query: "", results: null, ran: "", status: "idle", error: null };
+const idle: SearchState = { query: "", results: null, ran: "", status: "idle", failed: false };
 
 /**
- * Search runs in the library process after a pause in typing or on Enter,
- * never per keystroke. Text matches show at once; the semantic answer, which
- * waits on the query's embedding, replaces them when it lands. Only the newest
- * query's answers land: an older search that finishes late is dropped.
+ * Runs after a pause in typing or on Enter, never per keystroke. Text matches show at once; the
+ * semantic answer adds its new matches after them and never moves a row already shown. Only the
+ * newest query's answers land.
  */
 export function createSearch({
   run,
@@ -43,29 +42,28 @@ export function createSearch({
     const mine = ++generation;
     const removed = new Set<string>();
     removedSince = removed;
-    store.set({ ...current, status: "searching", error: null });
+    store.set({ ...current, status: "searching", failed: false });
+    let shown: readonly LibraryCard[] = [];
     const land = (cards: readonly LibraryCard[], status: SearchState["status"]) => {
-      const kept = cards.filter((card) => !removed.has(card.id));
-      onCards(kept);
-      store.set((state) => ({
-        ...state,
-        results: kept.map((card) => card.id),
-        ran: query,
-        status,
-      }));
+      // The text matches already on screen keep their places; new matches join after them.
+      const fresh = new Map(cards.map((card) => [card.id, card]));
+      const before = new Set(shown.map((card) => card.id));
+      shown = [
+        ...shown.map((card) => fresh.get(card.id) ?? card),
+        ...cards.filter((card) => !before.has(card.id)),
+      ].filter((card) => !removed.has(card.id));
+      onCards(shown);
+      const ids = shown.map((card) => card.id);
+      store.set((state) => ({ ...state, results: ids, ran: query, status }));
     };
     const semantic = run(query, true);
     // Awaited below; this only keeps an early failure from being reported as unhandled.
     semantic.catch(() => {});
-    let shown = false;
     try {
       const text = await run(query, false);
       if (mine !== generation) return;
-      // An empty text answer would show "Nothing surfaced" until the semantic matches land.
-      if (text.length) {
-        land(text, "searching");
-        shown = true;
-      }
+      // An empty text answer would show no matches until the semantic matches land.
+      if (text.length) land(text, "searching");
     } catch {
       // The semantic answer below still lands, or reports the failure.
     }
@@ -75,10 +73,9 @@ export function createSearch({
       land(cards, "ready");
     } catch (error) {
       if (mine !== generation) return;
+      console.error("Search failed", error);
       store.set((state) =>
-        shown
-          ? { ...state, status: "ready" }
-          : { ...state, status: "error", error: errorMessage(error) },
+        shown.length ? { ...state, status: "ready" } : { ...state, status: "error", failed: true },
       );
     }
   }
