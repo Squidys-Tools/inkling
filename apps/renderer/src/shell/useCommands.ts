@@ -9,8 +9,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { desktop, platform } from "../desktop.ts";
-import { commandList } from "../libraryView/commandMode.ts";
-import { chooseMenuItem, currentMenu } from "../menu/contextMenu.tsx";
+import { chooseMenuItem } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
 import { answerConfirm } from "./confirm.ts";
 import { clickControl, selectControl } from "./controls.ts";
@@ -41,8 +40,7 @@ const reachable = (selector: string) =>
 /** Runs what a program asked for the way a person's click would, so it passes the same checks. */
 function act(router: Router, action: PageAction) {
   // The open menu or confirm is what these answer, so a dialog does not decline them.
-  if (action.command === "choose")
-    return currentMenu() ? chooseMenuItem(action.id) : commandList.get()?.choose(action.id);
+  if (action.command === "choose") return chooseMenuItem(action.id);
   if (action.command === "answer") return answerConfirm(action.confirm);
   // Only controls a person can reach are listed, so a dialog or the welcome already scopes these.
   if (action.command === "click") return clickControl(action.control);
