@@ -3,12 +3,8 @@ import { EventEmitter } from "node:events";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import {
-  instantSearchLimit,
-  LibraryError,
-  LibraryRpcs,
-  UNSUPPORTED_IMAGE_ERROR,
-} from "@inkling/contracts";
+import { LibraryError, LibraryRpcs, UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { layerProtocol, queuedPorts, type Port } from "@inkling/rpc-electron/server";

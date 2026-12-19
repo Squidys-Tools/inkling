@@ -20,9 +20,6 @@ import {
 
 export const UNSUPPORTED_IMAGE_ERROR = "unsupported-image";
 
-/** The most cards one keystroke's text search answers: a screenful, never the whole page. */
-export const instantSearchLimit = 48;
-
 // The renderer shows `message` verbatim, so its wording is part of the contract.
 export class LibraryError extends Schema.TaggedError<LibraryError>()("LibraryError", {
   message: Schema.String,

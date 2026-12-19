@@ -1,4 +1,5 @@
-import { instantSearchLimit, type LibraryCard } from "@inkling/contracts";
+import type { LibraryCard } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { createAtom } from "@tanstack/react-store";
 
 export type SearchState = {

@@ -1,5 +1,4 @@
 import {
-  instantSearchLimit,
   type ItemDetail,
   type ItemRecord,
   LibraryError,
@@ -7,6 +6,7 @@ import {
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import type { PortSource } from "@inkling/rpc-electron/server";
