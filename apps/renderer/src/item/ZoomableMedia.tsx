@@ -323,7 +323,7 @@ const styles = stylex.create({
     transitionTimingFunction: motion.enter,
   },
   direct: { transitionDuration: "0s" },
-  shadow: { boxShadow: `0 24px 60px ${color.shadow}` },
+  shadow: { boxShadow: color.mediaLift },
   box: (width: number, height: number) => ({ width: `${width}px`, height: `${height}px` }),
   transform: (x: number, y: number, scale: number) => ({
     transform: `translate(${x}px, ${y}px) scale(${scale})`,

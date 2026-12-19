@@ -52,6 +52,15 @@ export const color = stylex.defineVars({
   // The settings sheet dims the library under it harder than a small dialog does.
   modalScrim: "rgba(8, 8, 7, 0.74)",
   shadow: "rgba(0, 0, 0, 0.55)",
+  // Whole shadows, so light can lift with a softer, closer one: glass controls, and the
+  // picture on the item stage.
+  glassLift: "0 10px 30px rgba(0, 0, 0, 0.55)",
+  mediaLift: "0 24px 60px rgba(0, 0, 0, 0.55)",
+  // The chosen option of a segmented control. Dark lifts it with a tint and a top sheen;
+  // light draws a raised pill with an edge.
+  selectedFill: "rgba(255, 255, 255, 0.08)",
+  selectedSheen: "rgba(255, 255, 255, 0.08)",
+  selectedEdge: "transparent",
 });
 
 export const spaceColor = stylex.defineVars({
@@ -215,6 +224,8 @@ export const cardColor = stylex.defineVars({
   verifiedGold: "#c9a54e",
   verifiedCheck: "#ffffff",
   hoverShadow: "rgba(0, 0, 0, 0.4)",
+  // A fine line round every card where the ground is as pale as the card; dark needs none.
+  edge: "transparent",
   controlEdge: "#4a4842",
   tileButton: "rgba(12, 12, 11, 0.72)",
   deleteHover: "#3a251d",
@@ -227,11 +238,17 @@ export const cardColor = stylex.defineVars({
   dropWash: "rgba(176, 113, 79, 0.1)",
 });
 
-// A card's loading states. The ring and mosaic draw on a canvas and the beam's
-// gradients mix these in CSS, so both take constants rather than variables.
-export const loadingColor = stylex.defineConsts({
+// The parts of a card's loading states that follow the theme. The ring and mosaic draw on a
+// canvas, which reads the first two from the variables once when it starts.
+export const loadingTone = stylex.defineVars({
   ringInk: "#dad1c4",
   mosaicBase: "#161412",
+  waitingVeil: "rgba(18, 17, 16, 0.34)",
+});
+
+// The rest of a card's loading states. The beam's gradients mix these in CSS, so they
+// take constants rather than variables.
+export const loadingColor = stylex.defineConsts({
   ringEdge: "rgba(218, 209, 196, 0.3)",
   ringGlow: "rgba(218, 209, 196, 0.1)",
   beamTint: "#b4b4b4",
@@ -244,7 +261,6 @@ export const loadingColor = stylex.defineConsts({
   beamLightStrong: "rgba(255, 255, 255, 0.85)",
   beamMask: "#000000",
   failedGrey: "#808080",
-  waitingVeil: "rgba(18, 17, 16, 0.34)",
   failedVeil: "rgba(18, 17, 16, 0.52)",
   failedEdge: "#34302d",
 });

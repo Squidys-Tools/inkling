@@ -22,7 +22,8 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, whose values are the dark pal
 - Surfaces rise toward the reader in both palettes: the window is the deepest ground, and each raised surface is lighter than the one under it. Glass in light is a pale frost with a dark rim instead of a dark tint with a light one.
 - The copper accent marks focus rings, selection and the primary action. Green marks processing that is going well.
 - Notes and quotes sit on the surface, notes in the same ink as other text and quotes in a warm yellow, a deep ochre in light.
-- A card's own paper does not follow the theme: an article is light paper and a post is X's dark look in both. A card with no picture draws a sheet in the theme's paper, and a book its cloth.
+- An article keeps its own light paper in both themes, and a book its cloth. A post follows X's own theme, dark or light, and so does X's frame in the item view. A card with no picture draws a sheet in the theme's paper.
+- In light, every card has a fine edge, since the ground is as pale as the cards, and glass and the item stage's picture lift with a softer, closer shadow. High contrast reaches into the cards: their small text, quotes, post details and Space marks get the same AAA text and 3:1 edges.
 - Spaces pick one of six colors: the accent orange, green, blue, pink, purple and yellow. Light deepens each so a cover's outline still reads. The color draws the Space's kind on its cover: a dashed outline around a Regular Space's newest picture, and a seam splitting a Smart Space's two latest matches corner to corner.
 - Body text uses the system UI stack, display text DM Sans, sizes and counts DM Mono, and quotes and note headings Libre Baskerville. Note text is Source Serif 4, and the reader offers font sets of its own.
 - Floating controls over the library are glass, the one `Glass` component in `packages/ui`; cards never are. [tech-stack.md](tech-stack.md#styling) gives the limit on glass and why.
