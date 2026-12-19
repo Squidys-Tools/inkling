@@ -402,6 +402,52 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
         VALUES (${spaceId}, ${itemId}, ${Date.now()})`;
   });
 
+  // The ids go in as one JSON value to stay under SQLite's parameter limit. Unknown items are
+  // skipped, and the answer is the ids whose place in the Space changed, which an undo reverses.
+  const addSpaceItems = Effect.fnUntraced(function* (
+    spaceId: string,
+    itemIds: ReadonlyArray<string>,
+  ) {
+    const space = yield* getSpace(spaceId);
+    if (!space) return yield* spaceNotFound(spaceId);
+    const ids = JSON.stringify(itemIds);
+    const now = Date.now();
+    return yield* sql.withTransaction(
+      Effect.gen(function* () {
+        const allowed = yield* sql<{ item_id: string }>`DELETE FROM space_exclusions
+          WHERE space_id = ${spaceId} AND item_id IN (SELECT value FROM json_each(${ids}))
+          RETURNING item_id`;
+        if (space.kind !== "regular") return allowed.map((row) => row.item_id);
+        const added = yield* sql<{ item_id: string }>`INSERT OR IGNORE INTO space_items
+          (space_id, item_id, added_at)
+          SELECT ${spaceId}, id, ${now} FROM items
+          WHERE id IN (SELECT value FROM json_each(${ids}))
+          RETURNING item_id`;
+        return added.map((row) => row.item_id);
+      }),
+    );
+  });
+
+  const removeSpaceItems = Effect.fnUntraced(function* (
+    spaceId: string,
+    itemIds: ReadonlyArray<string>,
+  ) {
+    const space = yield* getSpace(spaceId);
+    if (!space) return yield* spaceNotFound(spaceId);
+    const ids = JSON.stringify(itemIds);
+    const removed =
+      space.kind === "regular"
+        ? yield* sql<{ item_id: string }>`DELETE FROM space_items
+          WHERE space_id = ${spaceId} AND item_id IN (SELECT value FROM json_each(${ids}))
+          RETURNING item_id`
+        : yield* sql<{ item_id: string }>`INSERT OR IGNORE INTO space_exclusions
+          (space_id, item_id, excluded_at)
+          SELECT ${spaceId}, id, ${Date.now()} FROM items
+          WHERE id IN (SELECT value FROM json_each(${ids}))
+          RETURNING item_id`;
+    return removed.map((row) => row.item_id);
+  });
+
   const listSpaceExclusions = (itemId: string) =>
     sql<{ space_id: string }>`SELECT space_id FROM space_exclusions WHERE item_id = ${itemId}`.pipe(
       Effect.map((rows) => rows.map((row) => row.space_id)),
@@ -425,6 +471,8 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     listSpaceItems,
     addSpaceItem,
     removeSpaceItem,
+    addSpaceItems,
+    removeSpaceItems,
     listItemSpaces,
     listSpaceExclusions,
   };
