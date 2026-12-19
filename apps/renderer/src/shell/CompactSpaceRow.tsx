@@ -2,7 +2,6 @@ import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link } from "@tanstack/react-router";
 import { color, motion, radius } from "@inkling/ui/tokens.stylex";
-import { search } from "../library/search.ts";
 import { railRow } from "./railRow.stylex.ts";
 import { SelectionFill } from "./NavRow.tsx";
 import { SpaceCover } from "./SpaceCover.tsx";
@@ -23,7 +22,6 @@ export function CompactSpaceRow({
   actions: SpaceActions;
 }) {
   return (
-    // oxlint-disable-next-line inkling/named-control -- the row opens a route, which the `navigate` command reaches at /space/<id>.
     <Link
       to="/space/$id"
       params={{ id: space.id }}
@@ -34,7 +32,6 @@ export function CompactSpaceRow({
       aria-label={space.name}
       title={space.name}
       aria-current={selected ? "page" : undefined}
-      onClick={() => search.clear()}
       onContextMenu={(event) => void openSpaceMenu(event, space.name, can, actions)}
       onKeyDown={(event) => {
         if (opensMenu(event)) void openSpaceMenu(event, space.name, can, actions);

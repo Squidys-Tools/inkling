@@ -68,11 +68,9 @@ function StripEverything({ active, count }: { active: boolean; count: ReactNode 
   const thumbs = useScopeThumbs(activeScope, 4);
   const urls = thumbs ? thumbs.split("\n").flatMap((path) => assetUrl(path) ?? []) : [];
   return (
-    // oxlint-disable-next-line inkling/named-control -- the logo opens a route, which the `navigate` command reaches at /.
     <Link
       to="/"
       draggable={false}
-      onClick={() => search.clear()}
       aria-current={active ? "page" : undefined}
       data-sidebar-nav
       {...stylex.props(styles.hero, active && styles.heroActive)}
@@ -258,7 +256,6 @@ export function Sidebar({
                 count={indexing ? indexingRing : total}
               />
             ) : (
-              // oxlint-disable-next-line inkling/named-control -- Everything opens a route, which the `navigate` command reaches at /.
               <NavLink
                 to="/"
                 glide="everything"
@@ -269,7 +266,6 @@ export function Sidebar({
                 icon={compact && indexing ? indexingRing : <DotGrid />}
                 label="Everything"
                 count={indexing ? indexingRing : total}
-                onClick={() => search.clear()}
               />
             )}
           </nav>

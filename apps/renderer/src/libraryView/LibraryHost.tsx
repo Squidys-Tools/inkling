@@ -56,7 +56,11 @@ export function LibraryHost({
   const results = useSearch((search) => search.results);
   const searchError = useSearch((search) => search.error);
   const ran = useSearch((search) => search.ran);
+  const ranScope = useSearch((search) => search.ranScope);
   const focused = useViewState((view) => view.searchFocused);
+  // Search runs inside the Space on screen; Everything and the Archive search everything.
+  const searchScope = scope._tag === "Space" ? scope.spaceId : null;
+  useEffect(() => search.setScope(searchScope), [searchScope]);
 
   const archive = scope._tag === "Archived";
   const searching = query !== "" && !archive;
@@ -68,7 +72,9 @@ export function LibraryHost({
   const pinned = searching && !focused;
   const viewName = archive ? "Archive" : (space?.name ?? "Everything");
   // A new scope or search starts a new grid at the top; anything else keeps the scroll.
-  const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
+  const gridKey = searching
+    ? `search:${results === null ? "" : `${ranScope ?? ""}:${ran}`}`
+    : scopeKey(scope);
 
   let empty: { title: string; detail: string; action?: { label: string; run: () => void } } | null =
     null;
@@ -144,10 +150,16 @@ export function LibraryHost({
             <Icon icon={SidebarIcon} size={17} />
           </button>
         )}
-        <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />
+        <SearchBar
+          viewName={viewName}
+          inLibrary={routeScope?._tag === "Active" || routeScope?._tag === "Space"}
+          scopeName={routeScope?._tag === "Space" ? (space?.name ?? null) : null}
+        />
       </div>
 
-      {pinned && <FilterRow query={query} count={results?.length ?? null} />}
+      {pinned && (
+        <FilterRow query={query} count={results?.length ?? null} scoped={searchScope !== null} />
+      )}
 
       {searching && searchError && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>

@@ -1,13 +1,15 @@
-import { Icon, SearchIcon } from "@inkling/ui/icons";
+import { Icon, SearchIcon, XIcon } from "@inkling/ui/icons";
+import { parseSearchQuery } from "@inkling/ingestion/search-query";
 import { Glass } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useId, useLayoutEffect, useRef } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import { chrome } from "../desktop.ts";
 import { search, useSearch } from "../library/search.ts";
 import { MascotEyes } from "../mascot/Mascot.tsx";
 import { handleCommand } from "../shell/commands.ts";
+import { BrowsePanel } from "./BrowsePanel.tsx";
 import { setSearchFocused, useViewState } from "./viewState.ts";
 import { searchSurfaceFrames } from "./searchSurface.ts";
 
@@ -34,11 +36,24 @@ const reduced = "@media (prefers-reduced-motion: reduce)";
 /**
  * At rest a pill naming what the grid shows; focused, the full search field.
  * Only the glass backing morphs between the two measured bounds; text and
- * pointer targets stay unscaled. Search always runs over the whole library.
+ * pointer targets stay unscaled. In a Space, search runs inside it, shown as
+ * a scope chip that widens to everything; elsewhere it runs over the library.
  */
-export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary: boolean }) {
+export function SearchBar({
+  viewName,
+  inLibrary,
+  scopeName,
+}: {
+  viewName: string;
+  /** The route shows a grid search fills: Everything or a Space. Elsewhere typing goes to Everything. */
+  inLibrary: boolean;
+  /** The Space search runs inside, or null. */
+  scopeName: string | null;
+}) {
   const navigate = useNavigate();
+  const inputId = useId();
   const query = useSearch((state) => state.query);
+  const parsed = parseSearchQuery(query);
   const focused = useViewState((state) => state.searchFocused);
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -89,9 +104,21 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
     [navigate],
   );
 
+  const changeQuery = (value: string) => {
+    search.setQuery(value);
+    if (value.trim() && !inLibrary) void navigate({ to: "/" });
+  };
+  // Everything is the library route; the scope follows the view, so leaving the Space widens it.
+  const widen = () => void navigate({ to: "/" }).then(() => input.current?.focus());
+
   const captionPill = chrome.controls === "custom-right";
   return (
     <div
+      // The field and its browse chips are one control: focus moving between them keeps it open.
+      onFocus={() => focusChanged(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) focusChanged(false);
+      }}
       {...stylex.props(
         styles.field,
         focused ? styles.expanded : styles.resting,
@@ -102,6 +129,7 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
     >
       <Glass ref={surface} aria-hidden="true" data-bench="search-surface" style={styles.surface} />
       <label
+        htmlFor={inputId}
         {...stylex.props(
           styles.label,
           focused && styles.labelExpanded,
@@ -121,23 +149,38 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
             <MascotEyes size={22} bobbing={query !== ""} />
           </span>
         )}
+        {focused && scopeName && (
+          <span {...stylex.props(styles.scope)}>
+            <span {...stylex.props(styles.scopeName)}>in {scopeName}</span>
+            <button
+              type="button"
+              aria-label="Search everything"
+              title="Search everything"
+              data-control="search-scope"
+              onClick={widen}
+              {...stylex.props(styles.scopeClear)}
+            >
+              <Icon icon={XIcon} size={12} />
+            </button>
+          </span>
+        )}
         <input
           ref={input}
+          id={inputId}
           type="search"
           value={query}
           placeholder={captionPill ? "Search" : "Search your mind"}
           aria-label="Search your mind"
           spellCheck={false}
           autoComplete="off"
-          onFocus={() => focusChanged(true)}
-          onBlur={() => focusChanged(false)}
-          onChange={(event) => {
-            const value = event.target.value;
-            search.setQuery(value);
-            if (value.trim() && !inLibrary) void navigate({ to: "/" });
-          }}
+          onChange={(event) => changeQuery(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") void search.submit();
+            if (event.key === "Backspace" && scopeName && !event.currentTarget.value) {
+              event.preventDefault();
+              widen();
+              return;
+            }
             if (event.key !== "Escape") return;
             event.preventDefault();
             search.clear();
@@ -147,6 +190,22 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
         />
         {focused && <kbd {...stylex.props(styles.hint)}>esc to close</kbd>}
       </label>
+      {focused && !parsed.text && (
+        <BrowsePanel
+          query={query}
+          parsed={parsed}
+          onEscape={(chip) => {
+            search.clear();
+            chip.blur();
+          }}
+          onQuery={(next) => {
+            changeQuery(next);
+            // A chip is a choice, like Enter: no pause to wait out.
+            void search.submit();
+            input.current?.focus();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -239,6 +298,42 @@ const styles = stylex.create({
     animationFillMode: "backwards",
   },
   restIcon: { display: "grid", opacity: 0.55 },
+  scope: {
+    display: "inline-flex",
+    alignItems: "center",
+    flexShrink: 1,
+    gap: "4px",
+    minWidth: 0,
+    maxWidth: "40%",
+    height: "24px",
+    paddingLeft: "9px",
+    paddingRight: "4px",
+    borderRadius: radius.round,
+    backgroundColor: color.overlayActive,
+    fontFamily: font.body,
+    fontSize: "12px",
+    color: color.inkSoft,
+    animationName: fromCentreSoft,
+    animationDuration: motion.layout,
+    animationTimingFunction: motion.enter,
+    animationDelay: { default: "90ms", [reduced]: "0s" },
+    animationFillMode: "backwards",
+  },
+  scopeName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
+  scopeClear: {
+    display: "grid",
+    flexShrink: 0,
+    placeItems: "center",
+    width: "18px",
+    height: "18px",
+    padding: 0,
+    borderWidth: 0,
+    borderRadius: radius.round,
+    backgroundColor: { default: "transparent", ":hover": color.overlayHover },
+    color: { default: color.muted, ":hover": color.ink },
+    cursor: "pointer",
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+  },
   eyes: {
     display: "flex",
     alignItems: "center",

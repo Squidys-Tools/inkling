@@ -6,8 +6,20 @@ import { search } from "../library/search.ts";
 import { openSpaceDraft } from "../shell/spaceDraft.ts";
 import { AnimatedCount } from "./AnimatedCount.tsx";
 
-/** Under the bar while a search is pinned: the query, how many matched, and a way to keep it. */
-export function FilterRow({ query, count }: { query: string; count: number | null }) {
+/**
+ * Under the bar while a search is pinned: the query, how many matched, and a way to keep it.
+ * A search inside a Space cannot be kept: a Smart Space saves only the query, which would
+ * match beyond the Space.
+ */
+export function FilterRow({
+  query,
+  count,
+  scoped,
+}: {
+  query: string;
+  count: number | null;
+  scoped: boolean;
+}) {
   return (
     <div {...stylex.props(styles.row)}>
       <Glass style={styles.chip}>
@@ -29,14 +41,16 @@ export function FilterRow({ query, count }: { query: string; count: number | nul
             <AnimatedCount value={count} /> {count === 1 ? "result" : "results"}
           </span>
         )}
-        <button
-          type="button"
-          data-control="save-as-space"
-          onClick={() => openSpaceDraft(query)}
-          {...stylex.props(styles.save)}
-        >
-          <Icon icon={BookmarkIcon} size={13} /> Save as Space
-        </button>
+        {!scoped && (
+          <button
+            type="button"
+            data-control="save-as-space"
+            onClick={() => openSpaceDraft(query)}
+            {...stylex.props(styles.save)}
+          >
+            <Icon icon={BookmarkIcon} size={13} /> Save as Space
+          </button>
+        )}
       </div>
     </div>
   );

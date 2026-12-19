@@ -4,7 +4,6 @@ import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type PointerEvent, useRef, useState } from "react";
 import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
-import { search } from "../library/search.ts";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";
 import { deleteSpace, moveSpace, recolorSpace, renameSpace } from "../library/spaces.ts";
 import { spaceRowMarker } from "../markers.stylex.ts";
@@ -210,7 +209,6 @@ export function SpaceRow({
           {...stylex.props(styles.rename, strip && styles.stripRename)}
         />
       ) : (
-        // oxlint-disable-next-line inkling/named-control -- the row opens a route, which the `navigate` command reaches at /space/<id>.
         <Link
           to="/space/$id"
           params={{ id: space.id }}
@@ -221,7 +219,6 @@ export function SpaceRow({
           }}
           // A native link drag would cancel the pointer events that reorder the row.
           draggable={false}
-          onClick={() => search.clear()}
           onDoubleClick={(event) => {
             event.preventDefault();
             startRename(true);

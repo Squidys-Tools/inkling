@@ -20,6 +20,7 @@ export const namedControls = [
   "close-window",
   // Library view
   "clear-search",
+  "search-scope",
   "save-as-space",
   "delete-archive",
   "empty-state-action",
@@ -116,6 +117,8 @@ export const namedControls = [
 
 /** Controls repeated per card, toast or page; the suffix is the id `/v1/state` lists with them. */
 const families = [
+  // Search's browse chips: browse-<kind> (browse-note) and browse-today, -this-week, -this-month.
+  "browse",
   "read",
   "open",
   "restore",
