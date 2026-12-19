@@ -20,8 +20,12 @@ async function frame() {
     const png = await bridge.frame();
     return png ? URL.createObjectURL(new Blob([new Uint8Array(png)], { type: "image/png" })) : null;
   }
-  // The dev server has no desktop bridge: `?sample=<image url>` stands in for the frozen screen.
-  return import.meta.env.DEV ? new URLSearchParams(location.search).get("sample") : null;
+  // The dev server has no desktop bridge: `?sample` shows a bundled seed screenshot as the frozen
+  // screen. The parameter only switches it on; no URL from the page reaches the image.
+  if (import.meta.env.DEV && new URLSearchParams(location.search).has("sample"))
+    return (await import("../library/preview/seed-demo/seed-demo-screenshot-train-booking.png"))
+      .default;
+  return null;
 }
 
 const source = await frame();
