@@ -5,11 +5,11 @@ import { prepareItemOpen } from "../item/itemFlight.ts";
 import { hostname } from "../library/assets.ts";
 import { type CardView, toCardView } from "../library/cardModel.ts";
 import { libraryClient } from "../library/connection.ts";
-import { loadScope, shownScope } from "../library/cards.ts";
+import { cardFor, loadScope, shownScope } from "../library/cards.ts";
 import { retryJob } from "../library/jobs.ts";
 import { errorMessage } from "../library/errors.ts";
 import { setInSpace, spacesStore } from "../library/spaces.ts";
-import { showWrittenCard } from "../library/writes.ts";
+import { showWrittenCard, showWrittenCards } from "../library/writes.ts";
 import { showContextMenu } from "../menu/contextMenu.tsx";
 import { confirm } from "../shell/confirm.ts";
 import { dismissActionError, reportActionError } from "./actionError.ts";
@@ -66,6 +66,85 @@ export const setArchived = (id: string, archived: boolean) =>
         },
       },
     });
+  });
+
+const counted = (count: number) => `${count.toLocaleString()} ${count === 1 ? "item" : "items"}`;
+
+/** Archives or restores many items at once, with one Undo that moves back all it moved. */
+export const setManyArchived = (ids: readonly string[], archived: boolean) =>
+  run(archived ? "Couldn’t archive these" : "Couldn’t restore these", async () => {
+    const client = await libraryClient();
+    const moved = await client.setArchivedMany({ ids, archived });
+    const [first] = moved;
+    if (!first) return;
+    showWrittenCards(moved);
+    const view = toCardView(first);
+    notify(archived ? `Archived ${counted(moved.length)}` : `Restored ${counted(moved.length)}`, {
+      id: `archive-many:${first.id}`,
+      description: moved.length === 1 ? view.title : `“${view.title}” and ${moved.length - 1} more`,
+      subject: itemSubject(view),
+      action: {
+        label: "Undo",
+        run: async () => {
+          const back = moved.map((card) => card.id);
+          showWrittenCards(await client.setArchivedMany({ ids: back, archived: !archived }));
+        },
+      },
+    });
+  });
+
+/** Files many items in a Space or takes them out, with one Undo that reverses what it changed. */
+export const setManyInSpace = (spaceId: string, ids: readonly string[], filed: boolean) =>
+  run(
+    filed ? "Couldn’t add these to the Space" : "Couldn’t take these out of the Space",
+    async () => {
+      const client = await libraryClient();
+      const change = async (itemIds: readonly string[], into: boolean) => {
+        const changed = into
+          ? await client.addManyToSpace({ spaceId, itemIds })
+          : await client.removeManyFromSpace({ spaceId, itemIds });
+        const shown = shownScope.get();
+        if (shown._tag === "Space" && shown.spaceId === spaceId) void loadScope(shown);
+        return changed;
+      };
+      const changed = await change(ids, filed);
+      const space = spacesStore.get().spaces.find((candidate) => candidate.id === spaceId);
+      const name = space?.name ?? "the Space";
+      const title =
+        changed.length === 0
+          ? filed
+            ? `Already in ${name}`
+            : `Not in ${name}`
+          : filed
+            ? `Added ${counted(changed.length)} to ${name}`
+            : `Removed ${counted(changed.length)} from ${name}`;
+      notify(title, {
+        id: `space-many:${spaceId}`,
+        subject: space && { _tag: "Space", space },
+        action:
+          changed.length > 0 ? { label: "Undo", run: () => change(changed, !filed) } : undefined,
+      });
+    },
+  );
+
+/** Copies the web links of these items, one per line, in the order given. */
+export function copyLinks(ids: readonly string[]) {
+  const urls = linksOf(ids);
+  if (urls.length === 0) return;
+  navigator.clipboard.writeText(urls.join("\n")).then(
+    () =>
+      notify(urls.length === 1 ? "Link copied" : `${urls.length.toLocaleString()} links copied`, {
+        id: "copy-link",
+      }),
+    () => reportActionError("Couldn’t copy the links."),
+  );
+}
+
+export const linksOf = (ids: readonly string[]) =>
+  ids.flatMap((id) => {
+    const card = cardFor(id);
+    const url = card && toCardView(card).webUrl;
+    return url ? [url] : [];
   });
 
 /** Deleting is the one action that cannot be undone, so the card menu and the item view ask first. */

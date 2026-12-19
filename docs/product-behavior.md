@@ -58,6 +58,12 @@ A book card draws the book as a hardcover. Its cover comes from inside the EPUB,
 
 Each card may show a title, source, preview, date, summary, and relevant metadata. The exact fields depend on the type.
 
+The grid is one stop for Tab. Inside it the arrow keys move between cards by where they sit: Up and Down within a column, Left and Right to the card beside the current one in the next column, Home and End to the first and last card. A card the keys reach scrolls into view at once, without animation. Enter opens the focused card. Space opens a quick preview over the grid with the card's picture large, its title and its source; Left and Right step to the previous and next item in the grid's order, Enter or Open opens the item, and Space or Escape closes the preview with the last item's card focused.
+
+Ctrl-click (Cmd-click on macOS) picks a card without opening it, and again puts it back. Shift-click picks every card from the last one picked to the one clicked, in the grid's order; Shift with an arrow key, Home or End does the same from the focused card. Ctrl+A (Cmd+A) picks every card in the view, reading the rest of Everything, a Space or the archive first, and Escape clears the selection. A plain click still opens the item. Hovering or focusing a card shows an empty circle straddling its top-left corner, and clicking the circle picks or unpicks the card without a modifier; a picked card has a copper ring and keeps the circle, filled with a check. A new scope or search starts with nothing picked, and a card that leaves the view leaves the selection.
+
+While cards are picked, a glass bar at the bottom of the grid says how many and acts on all of them at once: Add to Space opens a menu of the Regular Spaces, Remove from Space appears inside a Space, Archive (Restore in the archive) applies at once, and Copy links copies each web link on its own line. Archive, Add to Space and Remove from Space each answer with one notice whose Undo reverses exactly the items it changed, leaving alone any that were already archived or already filed. Copy links names how many it copies when only some of the picked items have a link, and is unavailable when none do. Dragging a picked card carries the whole selection, and any other card carries itself; the cards in flight fade, and in a browser the pointer carries a small tile with the grabbed card's thumbnail and how many items it carries; on the desktop it carries the dragged card's file icon. Dropping on a Regular Space in the sidebar, which lights up under the drag, files them there. On the desktop the same drag still leaves the window as the dragged card's file, and a card dropped back on the window is never saved again.
+
 ## Search
 
 Search takes plain words, with no operators or filters; quotes and symbols are never operators. It runs after a pause in typing or on Enter, never on each keystroke. The last word may be unfinished, so it also matches the start of a longer word ("hund" finds "hundred") once it has two letters. Text matches show at once: titles, descriptions, note and article text, OCR text, domains, and metadata such as authors. Titles that hold the words in the order typed come first, then every other text match, newest first. Matches by meaning, over text and image embeddings, join them when the query's embedding is ready, so a query finds items that never use its words. They are added after the text matches, with no label, and never move a result already on screen. If the models are unavailable, text search still answers. English color words (red, light blue, navy, black and white) rerank the results: images and screenshots whose measured pixels show those colors, and cards whose own words name them, move above the rest, which stay below in order. The remaining words are searched as text, so "red car" finds cars and lists the red ones first. A query of only colors also brings in the images that show those colors most. Matches by meaning that arrive later still join below, whatever their colors. Concepts drawn from images and articles, and colors in Smart Spaces, are planned.
@@ -78,7 +84,7 @@ A Smart Space with no item kind filter whose search text names only photo subjec
 
 ### Regular Spaces
 
-Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button or a card's right-click menu. The item view lists the Regular Spaces an item is in.
+Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
 
 Archiving an item hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
 
@@ -89,7 +95,8 @@ Opening a card grows it into the library frame, and the item view replaces the l
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
 - An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
 - An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
-- The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+- The view closes only from Close or Escape, which focuses the item's card in the grid and scrolls it into view. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+- Left and Right, outside a text field and with no PDF open, step to the previous and next item of the grid underneath (Everything, a Space or search results) in its order. A step replaces the open item instead of adding to history, so Close and Back still return to the grid in one step.
 
 ## Reading and writing
 

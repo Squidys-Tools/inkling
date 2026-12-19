@@ -20,15 +20,20 @@ const hotkeyPlatform = { darwin: "mac", win32: "windows", linux: "linux" } as co
 
 type Router = ReturnType<typeof useRouter>;
 
-function declined(router: Router, navigation: boolean) {
+// Dialogs that still take some commands: the settings sheet lives in the URL, so back and
+// forward from the mouse or the menu still close and reopen it (Base UI keeps Alt+arrow keys
+// inside the sheet), and the quick preview steps through the grid and closes by name.
+const passing: Record<string, readonly Command[]> = {
+  "settings-sheet": ["back", "forward"],
+  "quick-preview": ["quickPreview", "previousItem", "nextItem"],
+};
+
+function declined(router: Router, command: Command | null) {
   // The welcome shows these shortcuts as demos; running one would leave it with onboarding unfinished.
   if (router.state.location.pathname === "/welcome") return true;
-  // An open dialog owns the keyboard: it keeps Escape and the shortcuts
-  // until it closes. The settings sheet lives in the URL, so back and
-  // forward from the mouse or the menu still close and reopen it (Base UI
-  // keeps Alt+arrow keys inside the sheet).
+  // An open dialog owns the keyboard: it keeps Escape and the shortcuts until it closes.
   const owners = [...document.querySelectorAll(modal)];
-  return owners.some((dialog) => !navigation || dialog.id !== "settings-sheet");
+  return owners.some((dialog) => !command || !passing[dialog.id]?.includes(command));
 }
 
 const reachable = (selector: string) =>
@@ -44,7 +49,7 @@ function act(router: Router, action: PageAction) {
   // Only controls a person can reach are listed, so a dialog or the welcome already scopes these.
   if (action.command === "click") return clickControl(action.control);
   if (action.command === "select") return selectControl(action.control, action.value);
-  if (declined(router, false)) return;
+  if (declined(router, null)) return;
   if (action.command === "navigate") return router.history.push(action.to);
   if (action.command === "newSpace") return openSpaceDraft();
   const target =
@@ -58,7 +63,7 @@ function act(router: Router, action: PageAction) {
 }
 
 function run(router: Router, command: Command) {
-  if (declined(router, command === "back" || command === "forward")) return;
+  if (declined(router, command)) return;
   switch (command) {
     case "addNote":
       return router.navigate({ to: "/add/note" });
@@ -74,6 +79,11 @@ function run(router: Router, command: Command) {
     case "addFile":
     case "toggleSidebar":
     case "showShortcuts":
+    case "quickPreview":
+    case "previousItem":
+    case "nextItem":
+    case "selectAll":
+    case "clearSelection":
       return runHandledCommand(command);
   }
 }
@@ -84,15 +94,17 @@ export function useCommands() {
 
   useHotkeys(
     (Object.keys(shortcuts) as Command[]).flatMap((command) =>
-      bindingsFor(command, platform)
-        // On macOS the menu bar owns every Cmd shortcut and sends it through onCommand.
-        .filter((binding) => !(desktop && platform === "darwin" && binding.mod))
-        .map((binding) => ({
-          hotkey: binding,
-          callback: () => void run(router, command),
-          // Alt+Left is Back even in a field; only bare keys leave a field alone.
-          options: { ignoreInputs: !binding.mod && !binding.alt },
-        })),
+      shortcuts[command].local
+        ? []
+        : bindingsFor(command, platform)
+            // On macOS the menu bar owns every Cmd shortcut and sends it through onCommand.
+            .filter((binding) => !(desktop && platform === "darwin" && binding.mod))
+            .map((binding) => ({
+              hotkey: binding,
+              callback: () => void run(router, command),
+              // Alt+Left is Back even in a field; only bare keys leave a field alone.
+              options: { ignoreInputs: !binding.mod && !binding.alt },
+            })),
     ),
     { platform: hotkeyPlatform[platform] },
   );
