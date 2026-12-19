@@ -1,8 +1,11 @@
 import * as stylex from "@stylexjs/stylex";
+import { useNavigate } from "@tanstack/react-router";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { flushSync } from "react-dom";
 import {
   type CSSProperties,
+  type FocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -14,15 +17,19 @@ import {
 } from "react";
 import { color } from "@inkling/ui/tokens.stylex";
 import { GridCell } from "../cards/Card.tsx";
+import { CardTabIndex } from "../cards/cardKeys.ts";
 import { GradualBlur } from "./GradualBlur.tsx";
 import { relayoutLanes } from "./masonryLanes.ts";
 import { warmCards } from "../library/cards.ts";
 import { platform } from "../desktop.ts";
 import { setAppearance, useAppearance } from "../settings/appearance.ts";
-import { modal } from "../shell/commands.ts";
+import { handleCommand, modal } from "../shell/commands.ts";
 import { AddTile } from "./AddTile.tsx";
 import { animateArrival } from "./cardArrival.ts";
+import { gridMove, moveFrom } from "./gridKeys.ts";
+import { showGrid, stepFrom } from "./gridSequence.ts";
 import { accumulateWheel, nextColumns, type ZoomStep, zoomKey } from "./gridZoom.ts";
+import { QuickPreview } from "./QuickPreview.tsx";
 
 const gap = 12;
 const sidePadding = 14;
@@ -32,6 +39,9 @@ const estimatedHeight = 300;
 // The first row starts below the floating search bar, and below a header when there is one.
 const barHeight = 70;
 const headerHeight = 84;
+const pinnedHeight = 136;
+// A card the keys move to clears the bottom fade by this much.
+const bottomClearance = 48;
 
 // Rows are loaded a page at a time; the next page is asked for while this many
 // pixels of cards are still below the fold.
@@ -40,6 +50,7 @@ const warmAhead = 12;
 // No item id has this shape, so the add tile's cell never takes a card's cached size or lane.
 const addTileKey = "add-tile:";
 const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const cardSelector = '[data-bench="card"]';
 
 // Each card's last measured height, kept across grids: a view opened again places its cards
 // where they land, so it lays out once instead of once by estimate and again once measured.
@@ -92,8 +103,11 @@ export function Grid({
     // A card takes the shortest column once its real height is known, not by its estimate.
     laneAssignmentMode: "measured",
     // A pinned search has its own row under the bar.
-    paddingStart: pinnedOffset ? 136 : header ? barHeight + headerHeight : barHeight,
+    paddingStart: pinnedOffset ? pinnedHeight : header ? barHeight + headerHeight : barHeight,
     paddingEnd: 72,
+    // Where a card scrolled to by key lands: below the search bar, above the bottom fade.
+    scrollPaddingStart: pinnedOffset ? pinnedHeight : barHeight,
+    scrollPaddingEnd: bottomClearance,
     overscan: 2,
     // A cell's new height arrives in a ResizeObserver callback, whose update React renders
     // after the next paint: one frame of overlapping cards per resize. Render before it.
@@ -111,6 +125,90 @@ export function Grid({
   const first = items[0]?.index ?? 0;
   const last = items.at(-1)?.index ?? 0;
   const backward = virtualizer.scrollDirection === "backward";
+
+  // The card the grid's one Tab stop is on. A card scrolled out of the DOM hands the stop to the
+  // first card drawn, so Tab always finds the grid.
+  const [current, setCurrent] = useState<string | null>(null);
+  const drawn = items.map((item) => ids[item.index]).filter((id) => id && id !== addTileKey);
+  const tabStop = current && drawn.includes(current) ? current : drawn[0];
+  // A card the keys moved to, focused once it is drawn.
+  const focusing = useRef<string | null>(null);
+  const cardIn = (id: string) =>
+    cells.current?.querySelector<HTMLElement>(
+      `${cardSelector}[data-item-id="${CSS.escape(id)}"]`,
+    ) ?? null;
+  useLayoutEffect(() => {
+    const id = focusing.current;
+    const card = id && cardIn(id);
+    if (!card) return;
+    focusing.current = null;
+    card.focus({ preventScroll: true });
+  });
+  /** Scrolls to the card at once, drawing it, and focuses it. */
+  const reveal = (id: string) => {
+    const index = ids.indexOf(id);
+    if (index < 0) return false;
+    setCurrent(id);
+    focusing.current = id;
+    virtualizer.scrollToIndex(index, { align: "auto", onSettled: () => render() });
+    render();
+    return true;
+  };
+  const onCellsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    const target = event.target;
+    const move = gridMove(event);
+    if (!move || event.defaultPrevented || !(target instanceof HTMLElement)) return;
+    if (!target.matches(cardSelector)) return;
+    // Arrows never scroll the grid from a card, even at its edges.
+    event.preventDefault();
+    const from = ids.indexOf(target.dataset.itemId ?? "");
+    const placed = virtualizer.measurementsCache.map((cell, index) =>
+      ids[index] === addTileKey ? null : cell,
+    );
+    const next = from < 0 ? null : moveFrom(placed, from, move);
+    const id = next === null ? undefined : ids[next];
+    if (id) reveal(id);
+  };
+  const onCellsFocus = (event: FocusEvent<HTMLDivElement>) => {
+    const id = event.target.matches(cardSelector) ? event.target.dataset.itemId : undefined;
+    if (id) setCurrent(id);
+  };
+
+  const navigate = useNavigate();
+  // `refocus`: closing hands focus back to the card shown last; opening the item does not.
+  const [preview, setPreview] = useState<{ id: string; open: boolean; refocus: boolean } | null>(
+    null,
+  );
+  const openPreview = useCallback(
+    (id: string) => setPreview({ id, open: true, refocus: true }),
+    [],
+  );
+  const stepPreview = useCallback(
+    (by: 1 | -1) => {
+      const next = preview && stepFrom(preview.id, by);
+      if (preview && next) setPreview({ ...preview, id: next });
+    },
+    [preview],
+  );
+  const closePreview = useCallback(
+    () => setPreview((shown) => shown && { ...shown, open: false }),
+    [],
+  );
+
+  // Both read this render's cards, so they register again after each render.
+  useEffect(() => showGrid({ ids: cardIds, reveal, loadMore: onNearEnd }));
+  useEffect(() =>
+    handleCommand("quickPreview", () => {
+      if (!scroller.current || scroller.current.closest("[inert]")) return;
+      if (preview?.open) return closePreview();
+      const focused = document.activeElement;
+      const id =
+        focused instanceof HTMLElement && focused.matches(cardSelector)
+          ? focused.dataset.itemId
+          : tabStop;
+      if (id && ids.includes(id)) openPreview(id);
+    }),
+  );
 
   // The first cards are placed by estimate until their heights are read, so they fade in once
   // measured. Read after the cells' refs have measured them: a remembered height that still
@@ -200,7 +298,14 @@ export function Grid({
   return (
     <div {...stylex.props(styles.frame)}>
       <div ref={scroller} data-bench="grid" {...stylex.props(styles.scroller)}>
-        <div ref={cells} {...cellsProps} style={{ ...cellsProps.style, ...startZoom }}>
+        {/* oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- the keys move between the cards inside, which are the focusable elements. */}
+        <div
+          ref={cells}
+          onKeyDown={onCellsKeyDown}
+          onFocus={onCellsFocus}
+          {...cellsProps}
+          style={{ ...cellsProps.style, ...startZoom }}
+        >
           {header && <div {...stylex.props(styles.header)}>{header}</div>}
           {items.map((item) => (
             <div
@@ -213,7 +318,13 @@ export function Grid({
                 {item.key === addTileKey ? (
                   <AddTile />
                 ) : (
-                  <GridCell id={ids[item.index]} index={item.index - (addTile ? 1 : 0)} />
+                  <CardTabIndex value={item.key === tabStop ? 0 : -1}>
+                    <GridCell
+                      id={ids[item.index]}
+                      index={item.index - (addTile ? 1 : 0)}
+                      onPreview={openPreview}
+                    />
+                  </CardTabIndex>
                 )}
               </div>
             </div>
@@ -222,6 +333,22 @@ export function Grid({
       </div>
       <GradualBlur edge="top" />
       <GradualBlur edge="bottom" />
+      {preview && (
+        <QuickPreview
+          id={preview.id}
+          open={preview.open}
+          onStep={stepPreview}
+          onOpen={() => {
+            setPreview({ ...preview, open: false, refocus: false });
+            void navigate({ to: "/item/$id", params: { id: preview.id } });
+          }}
+          onClose={closePreview}
+          onClosed={() => {
+            setPreview(null);
+            if (preview.refocus) reveal(preview.id);
+          }}
+        />
+      )}
     </div>
   );
 }
