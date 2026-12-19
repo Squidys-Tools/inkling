@@ -158,6 +158,9 @@ export const LibraryRpcs = RpcGroup.make(
     Schema.Array(LibraryCard),
   ),
 
+  // Up to `limit` distinct unarchived items in random order, from a Space when one is named.
+  call("shuffle", { spaceId: OptionalText, limit: Schema.Number }, Schema.Array(LibraryCard)),
+
   call("createNote", CreateNoteInput.fields, CapturedItem),
   call("createQuote", CreateQuoteInput.fields, CapturedItem),
   call("captureUrl", CaptureUrlInput.fields, CapturedItem),

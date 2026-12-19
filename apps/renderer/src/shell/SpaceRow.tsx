@@ -8,6 +8,7 @@ import { search } from "../library/search.ts";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";
 import { deleteSpace, moveSpace, recolorSpace, renameSpace } from "../library/spaces.ts";
 import { spaceRowMarker } from "../markers.stylex.ts";
+import { endShuffle } from "../shuffle/session.ts";
 import { CompactSpaceRow } from "./CompactSpaceRow.tsx";
 import { railRow } from "./railRow.stylex.ts";
 import { confirm } from "./confirm.ts";
@@ -86,6 +87,10 @@ export function SpaceRow({
   };
   const can = { up: index > 0, down: index < lastIndex };
   const actions = {
+    shuffle: () => {
+      endShuffle();
+      void navigate({ to: "/shuffle", search: { space: space.id } });
+    },
     up: () => void moveSpace(space, -1),
     down: () => void moveSpace(space, 1),
     color: () => void recolorSpace(space),

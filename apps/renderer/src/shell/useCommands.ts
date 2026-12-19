@@ -12,6 +12,7 @@ import { chooseMenuItem } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
 import { answerConfirm } from "./confirm.ts";
 import { clickControl, selectControl } from "./controls.ts";
+import { endShuffle } from "../shuffle/session.ts";
 import { openSpaceDraft } from "./spaceDraft.ts";
 import { readWindowState } from "./readWindowState.ts";
 
@@ -66,6 +67,10 @@ function run(router: Router, command: Command) {
       return router.navigate({ to: "/add/quote" });
     case "openSettings":
       return router.navigate({ to: ".", search: (prev) => ({ ...prev, settings: "general" }) });
+    case "shuffle":
+      // Always a new session, even from inside one.
+      endShuffle();
+      return router.navigate({ to: "/shuffle" });
     case "back":
       return router.history.back();
     case "forward":
