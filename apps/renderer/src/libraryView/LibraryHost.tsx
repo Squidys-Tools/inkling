@@ -104,7 +104,7 @@ export function LibraryHost({
     else
       empty = {
         title: "Nothing surfaced yet.",
-        detail: "Paste a link, drop a file, or press Add to save something to your mind.",
+        detail: "Paste a link, drop a file, or press Add to save something to your library.",
       };
   }
 

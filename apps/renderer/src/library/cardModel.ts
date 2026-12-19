@@ -389,7 +389,7 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     social?.art.body.trim() ||
     card.description?.trim() ||
     card.ocrText.trim().slice(0, 180) ||
-    (kind === "Quote" ? "" : "Saved to your mind.");
+    (kind === "Quote" ? "" : "Saved to your library.");
   const source = social
     ? `X${social.handle ? ` · @${social.handle}` : ""}`
     : card.sourceLabel || card.sourceUrl || "Quick note";
