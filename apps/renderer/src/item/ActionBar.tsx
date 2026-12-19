@@ -155,7 +155,7 @@ export function ActionBar({
         <Action
           control="archive"
           label="Move to Trash"
-          word="Trash"
+          word="Move to Trash"
           glyph={glyphs.trash}
           style={styles.end}
           onClick={onTrash}

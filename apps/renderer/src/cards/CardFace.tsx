@@ -143,12 +143,12 @@ const styles = stylex.create({
   },
   dimmed: {
     opacity: {
-      default: 0.5,
+      default: 0.72,
       [stylex.when.ancestor(":hover", cardMarker)]: 1,
       [stylex.when.ancestor(":focus-within", cardMarker)]: 1,
     },
     filter: {
-      default: "grayscale(0.6)",
+      default: "grayscale(0.35)",
       [stylex.when.ancestor(":hover", cardMarker)]: "none",
       [stylex.when.ancestor(":focus-within", cardMarker)]: "none",
     },
