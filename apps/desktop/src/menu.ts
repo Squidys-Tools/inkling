@@ -53,6 +53,7 @@ export function installMenu(send: (command: Command) => void) {
         label: "View",
         submenu: [
           item("search"),
+          item("shuffle"),
           item("toggleSidebar"),
           // No zoom roles: Cmd+=, - and 0 change the grid's columns in the renderer, as on Windows and Linux.
           { type: "separator" },

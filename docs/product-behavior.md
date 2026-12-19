@@ -80,6 +80,18 @@ Regular Spaces hold items the user adds by hand, from the item view's Keep in a 
 
 Archiving an item hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
 
+## Shuffle
+
+Shuffle is how the library brings back what the user saved and forgot. The user starts it from Shuffle in the sidebar, Ctrl+Shift+S (⌘⇧S on macOS), or Shuffle in a Space's menu, which shuffles only that Space; nothing ever starts it for them. It draws up to 20 unarchived items at random, each once, from the library or the Space (a Smart Space draws from the matches it shows), and shows them one at a time on the dotted stage with the title, kind, source and date, and its place in the run ("3 of 20").
+
+- Keep (→ or K) moves on to the next item.
+- Add to Space (S) opens the Regular Spaces to file the item in, or take it out of.
+- Archive (A or Backspace) archives the item and moves on; the toast's Undo restores it.
+- Open (Enter) opens the item view; closing it returns to the same place in the run.
+- Done (Escape) goes back to where Shuffle started.
+
+The run ends on a closing card ("That’s 20. Back to your library.") with Shuffle again. Items change with a short fade, none under reduced motion. Selection is random, not AI, and Shuffle has no notifications, streaks or counts of unseen items.
+
 ## Item view
 
 Opening a card grows it into the library frame, and the item view replaces the library until it closes. The library stays where it was underneath, so closing flies the item back into its card.

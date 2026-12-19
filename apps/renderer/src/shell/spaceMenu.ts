@@ -3,6 +3,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import { menuPoint, showContextMenu } from "../menu/contextMenu.tsx";
 
 export type SpaceActions = {
+  shuffle: () => void;
   up: () => void;
   down: () => void;
   color: () => void;
@@ -19,6 +20,8 @@ export async function openSpaceMenu(
 ) {
   event.preventDefault();
   const entries: ContextMenuItem[] = [
+    { type: "item", id: "shuffle", label: "Shuffle" },
+    { type: "separator" },
     { type: "item", id: "rename", label: "Rename" },
     { type: "item", id: "color", label: "Change color" },
     { type: "item", id: "up", label: "Move up", enabled: can.up },
