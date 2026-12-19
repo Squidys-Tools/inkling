@@ -1,5 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Button, Kbd } from "@inkling/ui";
+import { Icon, XIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
@@ -83,6 +84,14 @@ export function QuickPreview({
             <>
               <div {...stylex.props(styles.stage)}>
                 <PreviewMedia view={view} />
+                <Dialog.Close
+                  aria-label="Close preview"
+                  title="Close (Esc or Space)"
+                  data-control="close-preview"
+                  {...stylex.props(styles.close)}
+                >
+                  <Icon icon={XIcon} size={16} />
+                </Dialog.Close>
               </div>
               <div {...stylex.props(styles.caption)}>
                 <div {...stylex.props(styles.words)}>
@@ -202,12 +211,33 @@ const styles = stylex.create({
     backgroundColor: color.surface,
   },
   book: { width: "min(100%, 300px)", height: "100%" },
+  // Over the stage's corner, on its own ground so it shows on any picture.
+  close: {
+    position: "absolute",
+    top: space.s3,
+    right: space.s3,
+    display: "grid",
+    placeItems: "center",
+    width: "30px",
+    height: "30px",
+    padding: 0,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.glassEdge,
+    borderRadius: radius.round,
+    backgroundColor: { default: color.raised, ":hover": color.hover },
+    color: { default: color.inkSoft, ":hover": color.ink },
+    cursor: "pointer",
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "2px",
+  },
+  // Inset as far as the stage insets the picture.
   caption: {
     display: "flex",
     alignItems: "center",
     gap: space.s4,
-    paddingBlock: space.s3,
-    paddingInline: space.s5,
+    paddingBlock: space.s4,
+    paddingInline: space.s6,
     borderTopWidth: 1,
     borderTopStyle: "solid",
     borderTopColor: color.border,

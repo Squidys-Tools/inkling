@@ -142,8 +142,10 @@ const styles = stylex.create({
     transitionProperty: "transform",
     transitionDuration: motion.layout,
     transitionTimingFunction: motion.standard,
+    // A dark band between the card and the ring keeps the ring visible against a bright image.
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
-    outlineOffset: "3px",
+    outlineOffset: "2px",
+    boxShadow: { default: "none", ":focus-visible": `0 0 0 2px ${color.app}` },
   },
   dimmed: {
     opacity: {
