@@ -109,9 +109,11 @@ export default defineConfig(({ command, mode }) => ({
     rolldownOptions: {
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
-        // Web access serves the remote access page to the computer's own hidden window.
+        // Web access serves the remote access page to the computer's own hidden window,
+        // and the global shortcut opens the quick capture panel.
         ...(mode === "production" && {
           peer: fileURLToPath(new URL("./peer.html", import.meta.url)),
+          "quick-capture": fileURLToPath(new URL("./quick-capture.html", import.meta.url)),
         }),
         // A service worker must sit at the root it controls, under a fixed name.
         ...(mode === "hosted" && {
