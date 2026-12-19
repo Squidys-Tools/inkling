@@ -35,7 +35,7 @@ export function CardFace({
   onMenu: (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
   onRetry: (jobId: string) => void;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
-  /** Drawn faded until hovered or focused, as the archive draws its items. */
+  /** Drawn faded until hovered or focused, as the Trash draws its items. */
   dimmed?: boolean;
   /** Laid over the card, outside the article so it can hold its own buttons. */
   children?: ReactNode;

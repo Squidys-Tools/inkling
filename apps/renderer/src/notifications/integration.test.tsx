@@ -117,6 +117,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
+      trashFocusedCard: () => false,
       modal,
       chooseMenuItem: (id: string) => acted.push(`choose ${id}`),
       answerConfirm: (yes: boolean) => acted.push(`answer ${yes}`),
@@ -372,7 +373,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
   }
 });
 
-test("on macOS desktop, Cmd shortcuts reach commands only through the menu", async () => {
+test("on macOS desktop, Cmd shortcuts reach commands only through the menu, but ⌘⌫ stays the renderer's and a field's", async () => {
   const f = fixture();
   const calls: string[] = [];
   const { useCommands } = load<{ useCommands: () => void }>(
@@ -390,6 +391,7 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
       bindingsFor,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
+      trashFocusedCard: () => false,
       modal,
       chooseMenuItem: () => {},
       answerConfirm: () => {},
@@ -413,8 +415,22 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
     await act(async () => {
       key({ key: "k", metaKey: true });
       key({ key: "/" });
+      // The menu has no ⌘⌫: an accelerator would take it from text fields too.
+      key({ key: "Backspace", metaKey: true });
     });
-    expect(calls).toEqual(["search"]);
+    expect(calls).toEqual(["search", "moveToTrash"]);
+    // In a field, ⌘⌫ and ⌫ still delete text.
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    await act(async () => {
+      for (const metaKey of [true, false])
+        field.dispatchEvent(
+          new f.dom.window.KeyboardEvent("keydown", { key: "Backspace", metaKey, bubbles: true }),
+        );
+    });
+    expect(calls).toEqual(["search", "moveToTrash"]);
+    field.remove();
   } finally {
     await act(async () => root.unmount());
     f.restore();
