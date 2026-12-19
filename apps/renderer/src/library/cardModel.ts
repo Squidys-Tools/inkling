@@ -62,6 +62,11 @@ export type CardView = {
   /** The item's own words for a card drawn as paper, without a leading copy of its title. */
   excerpt?: string;
   source: string;
+  /**
+   * Where the item came from, for the card's meta line: a web link's site, else a label such as
+   * Screenshots. Never a local path or a file's MIME type; empty when there is nothing to show.
+   */
+  origin: string;
   /** Only http(s) links; seeded and file items carry local paths in sourceUrl. */
   webUrl?: string;
   date: string;
@@ -266,6 +271,13 @@ function excerptOf(title: string, words: string) {
   return rest.trim() || undefined;
 }
 
+// Files store their MIME type as the source label, which means nothing on a card.
+const mimeType = /^[a-z]+\/[\w.+-]+$/iu;
+
+function originOf(link: string | undefined, label: string | null) {
+  return hostname(link) ?? (label && !mimeType.test(label.trim()) ? label.trim() : "");
+}
+
 const hour = 60 * 60 * 1000;
 
 /** A card's date label, and the moment it next changes. */
@@ -405,6 +417,7 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
       card.description?.trim() || card.ocrText.trim().slice(0, 400),
     ),
     source,
+    origin: originOf(webUrl(card.sourceUrl), card.sourceLabel),
     webUrl: webUrl(card.sourceUrl),
     date: itemDateLabel(card.createdAt, now).label,
     createdAt: card.createdAt,

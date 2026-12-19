@@ -43,7 +43,7 @@ const styles = stylex.create({
     flexBasis: "auto",
     paddingTop: "22px",
     paddingRight: "30px",
-    paddingBottom: "40px",
+    paddingBottom: "14px",
     paddingLeft: "26px",
   },
   fill: {

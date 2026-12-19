@@ -178,6 +178,18 @@ describe("card views", () => {
     },
   );
 
+  it.each([
+    [{ sourceUrl: "https://www.example.com/a", sourceLabel: "www.example.com" }, "example.com"],
+    [{ sourceUrl: "https://x.com/nasa/status/1", sourceLabel: "X" }, "x.com"],
+    [{ sourceUrl: "file:///C:/Users/me/secret.png", sourceLabel: "image/png" }, ""],
+    [{ sourceUrl: "C:\\Users\\me\\photo.jpg", sourceLabel: "Camera roll" }, "Camera roll"],
+    [{ sourceLabel: "application/vnd.ms-excel" }, ""],
+    [{ sourceLabel: "Screenshots" }, "Screenshots"],
+    [{}, ""],
+  ] as const)("names where %j came from without a local path or MIME type", (fields, origin) => {
+    expect(toCardView(card(fields)).origin).toBe(origin);
+  });
+
   it("keeps only web links as links", () => {
     expect(toCardView(card({ sourceUrl: "file:///C:/secret.png" })).webUrl).toBeUndefined();
     expect(toCardView(card({ sourceUrl: "https://example.com" })).webUrl).toBe(
