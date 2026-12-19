@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor } from "@inkling/ui/tokens.stylex";
+import { paintColor } from "../tokens.stylex.ts";
 import { site } from "./site.stylex.ts";
 
 // The landing's type: a heavy sans for the words, a Lora italic for the one that matters.
