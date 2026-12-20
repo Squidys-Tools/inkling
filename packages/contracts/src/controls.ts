@@ -10,6 +10,7 @@ export const namedControls = [
   "add-file",
   "add-screenshot",
   "add-space",
+  "add-trail",
   "cancel-space",
   "space-kind",
   "space-draft-search",

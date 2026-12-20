@@ -22,12 +22,15 @@ export const spacesStore = createAtom<SpacesState>({ spaces: [], loaded: false, 
 
 const ordered = (spaces: readonly Space[]) => [...spaces].sort((a, b) => a.position - b.position);
 
-/** The order after swapping a Space with its neighbor, or null when it is already at that end. */
+/** The order after swapping a Space with its nearest neighbor of the same kind, or null at that end. */
 function swapWithNeighbor(spaces: readonly Space[], id: string, direction: -1 | 1) {
   const sorted = ordered(spaces);
   const index = sorted.findIndex((space) => space.id === id);
-  const neighbor = sorted[index + direction];
-  if (index < 0 || !neighbor) return null;
+  if (index < 0) return null;
+  // Piles and Trails sit in separate groups, so a Space only trades places within its own kind.
+  const kin = sorted.filter((space) => space.kind === sorted[index].kind);
+  const neighbor = kin[kin.findIndex((space) => space.id === id) + direction];
+  if (!neighbor) return null;
   const position = sorted[index].position;
   return {
     neighborId: neighbor.id,

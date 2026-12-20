@@ -216,7 +216,7 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
                     }
                   >
                     <Icon icon={BookmarkIcon} size={15} />
-                    <span {...stylex.props(styles.label)}>Add to Pile</span>
+                    <span {...stylex.props(styles.label)}>Keep in a Pile</span>
                     <Icon icon={ChevronRightIcon} size={13} />
                   </Menu.SubmenuTrigger>
                   <Menu.Portal>

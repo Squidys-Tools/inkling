@@ -13,16 +13,21 @@ type SpaceDraft = {
 const closed: SpaceDraft = { open: false, name: "", kind: "regular", query: "" };
 
 /**
- * The new-Space form in the sidebar. The sidebar's + opens it Regular, since an empty Smart Space
- * would only repeat Everything; "Save as Trail" opens it Smart with the pinned search.
+ * The new-Space form in the sidebar. The + beside Piles opens it Regular and the + beside Trails
+ * opens it Smart; "Save as Trail" opens it Smart with the pinned search.
  */
 export const spaceDraft = createAtom<SpaceDraft>(closed);
 
 export const useSpaceDraft = () => useSelector(spaceDraft);
 
-export function openSpaceDraft(query = "") {
+export function openSpaceDraft(query = "", kind?: SpaceKind) {
   setSidebarOpen(true);
-  spaceDraft.set({ open: true, name: "", kind: query.trim() ? "smart" : "regular", query });
+  spaceDraft.set({
+    open: true,
+    name: "",
+    kind: kind ?? (query.trim() ? "smart" : "regular"),
+    query,
+  });
 }
 
 export const updateSpaceDraft = (patch: Partial<SpaceDraft>) =>

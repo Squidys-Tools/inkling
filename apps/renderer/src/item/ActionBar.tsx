@@ -99,7 +99,7 @@ export function ActionBar({
       {!item.archived && spaces.length > 0 && (
         <Action
           control="keep-in-space"
-          label="Add to Pile"
+          label="Keep in a Pile"
           word="Pile"
           glyph={glyphs.space}
           onClick={(event) => void chooseSpace(menuPoint(event))}
