@@ -6,9 +6,9 @@ import type { BrowserWindowConstructorOptions } from "electron";
 export const windowBackgrounds = { dark: "#000000", light: "#e9e4dc" } as const;
 export const windowBackground = (dark: boolean) => windowBackgrounds[dark ? "dark" : "light"];
 
-/** The page's theme choice, or System for anything else; also reads the stored file's text. */
+/** The page's theme choice, or Dark, the default, for anything else; also reads the stored file's text. */
 export function themeSourceOf(value: unknown): ThemeSource {
-  return value === "light" || value === "dark" ? value : "system";
+  return value === "light" || value === "system" ? value : "dark";
 }
 
 export function readThemeSource(text: string | null): ThemeSource {
@@ -16,7 +16,7 @@ export function readThemeSource(text: string | null): ThemeSource {
     const stored: unknown = JSON.parse(text ?? "null");
     return themeSourceOf(stored && typeof stored === "object" && "theme" in stored && stored.theme);
   } catch {
-    return "system";
+    return "dark";
   }
 }
 const titlebarHeight = 32;

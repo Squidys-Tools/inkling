@@ -6,7 +6,7 @@ test("an old view toggle or sidebar style is dropped and chooses nothing", () =>
     JSON.stringify({ sidebarStyle: "classic", viewToggle: "segmented", sidebarToggle: "edge" }),
   );
   expect(actual).toEqual({
-    theme: "system",
+    theme: "dark",
     contrast: "system",
     sidebar: "cover",
     cardSize: "medium",
@@ -28,7 +28,7 @@ test("invalid or missing Appearance settings use known defaults", () => {
     '{"gridColumns":"oops"}',
   ])
     expect(parseAppearance(raw)).toEqual({
-      theme: "system",
+      theme: "dark",
       contrast: "system",
       sidebar: "cover",
       cardSize: "medium",
@@ -70,13 +70,13 @@ test("an old column count becomes the card size nearest it, and a chosen size wi
   expect(parseAppearance('{"gridColumns":"3"}')).not.toHaveProperty("gridColumns");
 });
 
-test("the theme and contrast keep a known choice, and follow the system for anything else", () => {
+test("the theme and contrast keep a known choice; anything else is dark and follows the system's contrast", () => {
   expect(parseAppearance('{"theme":"light","contrast":"high"}')).toMatchObject({
     theme: "light",
     contrast: "high",
   });
   for (const raw of ['{"theme":"sepia","contrast":true}', '{"theme":1,"contrast":"more"}'])
-    expect(parseAppearance(raw)).toMatchObject({ theme: "system", contrast: "system" });
+    expect(parseAppearance(raw)).toMatchObject({ theme: "dark", contrast: "system" });
 });
 
 test("System takes the system's scheme and contrast, and a choice overrides either", () => {

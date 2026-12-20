@@ -16,12 +16,13 @@ test("macOS keeps its existing native traffic lights", () => {
   expect(options).toEqual({ titleBarStyle: "hidden", trafficLightPosition: { x: 12, y: 10 } });
 });
 
-test("the stored theme is read back, and anything unknown or unreadable follows the system", () => {
+test("the stored theme is read back, and anything unknown or unreadable is dark, the default", () => {
   expect(readThemeSource('{"theme":"light"}')).toBe("light");
   expect(readThemeSource('{"theme":"dark"}')).toBe("dark");
+  expect(readThemeSource('{"theme":"system"}')).toBe("system");
   for (const text of [null, "", "not json", "null", "[]", '{"theme":"sepia"}', '"light"'])
-    expect(readThemeSource(text)).toBe("system");
-  expect(themeSourceOf("high")).toBe("system");
+    expect(readThemeSource(text)).toBe("dark");
+  expect(themeSourceOf("high")).toBe("dark");
 });
 
 test("the ground painted before the first frame is each scheme's color.window", async () => {

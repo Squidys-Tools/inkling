@@ -166,7 +166,7 @@ An empty Everything has its own empty state, distinct from a search with no resu
 
 ## Appearance
 
-inkling comes in light and dark, and follows the computer's setting by default, changing as it changes. Settings → Appearance → Theme can hold it to Light or Dark instead. Contrast follows the computer's request for more contrast, or can be held to Standard or High. High darkens text, edges and focus rings on light and brightens them on dark, without changing the surfaces. In the desktop app the title bar and the system's own dialogs and menus follow the theme, and the window opens in the last theme without a flash. An article keeps its light paper in either theme, and a post follows X's own dark or light look, as does the post X shows in the item view.
+inkling comes in light and dark, and starts in dark. Settings → Appearance → Theme can switch it to Light, or to System, which follows the computer's setting as it changes. Contrast follows the computer's request for more contrast, or can be held to Standard or High. High darkens text, edges and focus rings on light and brightens them on dark, without changing the surfaces. In the desktop app the title bar and the system's own dialogs and menus follow the theme, and the window opens in the last theme without a flash. An article keeps its light paper in either theme, and a post follows X's own dark or light look, as does the post X shows in the item view.
 
 ## Settings
 
