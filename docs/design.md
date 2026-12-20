@@ -7,7 +7,7 @@ mascot adds personality from a fixed spot and never covers content.
 
 ## Composition
 
-- A left sidebar holds navigation and Spaces, with the mascot and the inkling wordmark in its header.
+- A left sidebar holds navigation, Piles and Trails, with the mascot and the inkling wordmark in its header.
 - Search sits at the top of the library. While it has focus, the mascot leaves the sidebar and its eyes appear in the search field.
 - The library grid is the center of attention. Notes, quotes, images, articles, documents and videos each have their own card treatment.
 - The grid's columns follow the window. The user picks a card size, not a column count, so a wide screen shows more cards rather than bigger ones and a small window keeps them readable.
@@ -24,8 +24,8 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, whose values are the dark pal
 - The copper accent marks focus rings, selection and the primary action. Green marks processing that is going well.
 - Notes and quotes sit on the surface, notes in the same ink as other text and quotes in a warm yellow, a deep ochre in light.
 - An article keeps its own light paper in both themes, and a book its cloth. A post follows X's own theme, dark or light, and so does X's frame in the item view. A card with no picture draws a sheet in the theme's paper.
-- In light, every card has a fine edge, since the ground is as pale as the cards, and glass and the item stage's picture lift with a softer, closer shadow. High contrast reaches into the cards: their small text, quotes, post details and Space marks get the same AAA text and 3:1 edges.
-- Spaces pick one of six colors: the accent orange, green, blue, pink, purple and yellow. Light deepens each so a cover's outline still reads. The color draws the Space's kind on its cover: a dashed outline around a Regular Space's newest picture, and a seam splitting a Smart Space's two latest matches corner to corner.
+- In light, every card has a fine edge, since the ground is as pale as the cards, and glass and the item stage's picture lift with a softer, closer shadow. High contrast reaches into the cards: their small text, quotes, post details and Pile and Trail marks get the same AAA text and 3:1 edges.
+- Piles and Trails pick one of six colors: the accent orange, green, blue, pink, purple and yellow. Light deepens each so a cover's outline still reads. The color draws the kind on its cover: a dashed outline around a Pile's newest picture, and a seam splitting a Trail's two latest matches corner to corner.
 - Body text uses the system UI stack, display text DM Sans, sizes and counts DM Mono, and quotes and note headings Libre Baskerville. Note text is Source Serif 4, and the reader offers font sets of its own.
 - Floating controls over the library, such as the search bar and the selection bar, are glass, the one `Glass` component in `packages/ui`; cards never are. [tech-stack.md](tech-stack.md#styling) gives the limit on glass and why.
 

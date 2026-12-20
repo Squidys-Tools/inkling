@@ -14,7 +14,7 @@ const closed: SpaceDraft = { open: false, name: "", kind: "regular", query: "" }
 
 /**
  * The new-Space form in the sidebar. The sidebar's + opens it Regular, since an empty Smart Space
- * would only repeat Everything; "Save as Space" opens it Smart with the pinned search.
+ * would only repeat Everything; "Save as Trail" opens it Smart with the pinned search.
  */
 export const spaceDraft = createAtom<SpaceDraft>(closed);
 

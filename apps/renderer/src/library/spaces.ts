@@ -3,6 +3,7 @@ import { libraryClient } from "./connection.ts";
 import { errorMessage } from "./errors.ts";
 import { forgetSpaceCount } from "./spaceCounts.ts";
 import { forgetSpaceThumbs } from "./spaceThumbs.ts";
+import { kindName } from "./spaceNames.ts";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { notify, notifyError } from "../notifications/toasts.ts";
 
@@ -71,7 +72,7 @@ async function attempt<T>(message: string, action: () => Promise<T>) {
 
 export function createSpace(name: string, kind: SpaceKind, queryText: string) {
   const { spaces } = spacesStore.get();
-  return attempt("Couldn’t create this Space.", async () => {
+  return attempt(`Couldn’t create this ${kindName(kind)}.`, async () => {
     const client = await libraryClient();
     // A Regular Space is filled by hand, so a search behind it does not become its query.
     const created = await client.createSpace({
@@ -84,7 +85,7 @@ export function createSpace(name: string, kind: SpaceKind, queryText: string) {
       ...state,
       spaces: ordered([...state.spaces.filter((space) => space.id !== created.id), created]),
     }));
-    notify("Space created", {
+    notify(`${kindName(created.kind)} created`, {
       description: created.name,
       subject: { _tag: "Space", space: created },
     });
@@ -102,12 +103,12 @@ function replace(updated: Space) {
 export async function renameSpace(space: Space, name: string) {
   const trimmed = name.trim().slice(0, 80);
   if (!trimmed || trimmed === space.name) return true;
-  const updated = await attempt("Couldn’t rename this Space.", async () =>
+  const updated = await attempt(`Couldn’t rename this ${kindName(space.kind)}.`, async () =>
     (await libraryClient()).updateSpace({ id: space.id, name: trimmed }),
   );
   if (updated) {
     replace(updated);
-    notify("Space renamed", {
+    notify(`${kindName(updated.kind)} renamed`, {
       description: updated.name,
       subject: { _tag: "Space", space: updated },
     });
@@ -118,7 +119,7 @@ export async function renameSpace(space: Space, name: string) {
 export async function recolorSpace(space: Space, color: SpaceColor) {
   if (color === space.color) return;
   replace({ ...space, color });
-  const updated = await attempt("Couldn’t change this Space’s color.", async () =>
+  const updated = await attempt(`Couldn’t change this ${kindName(space.kind)}’s color.`, async () =>
     (await libraryClient()).updateSpace({ id: space.id, color }),
   );
   if (updated) replace(updated);
@@ -141,7 +142,7 @@ export function editedSpaceQuery(space: Space, text: string): SpaceQuery | null 
 export async function changeSpaceSearch(space: Space, text: string) {
   const query = editedSpaceQuery(space, text);
   if (!query) return true;
-  const updated = await attempt("Couldn’t change this Space’s search.", async () =>
+  const updated = await attempt("Couldn’t change this Trail’s search.", async () =>
     (await libraryClient()).updateSpace({ id: space.id, query }),
   );
   if (updated) replace(updated);
@@ -163,14 +164,14 @@ export async function moveSpace(space: Space, direction: -1 | 1) {
     });
     if (mine === reloads) spacesStore.set((state) => ({ ...state, spaces: ordered(confirmed) }));
   } catch {
-    fail("Couldn’t move this Space.");
+    fail(`Couldn’t move this ${kindName(space.kind)}.`);
     void reloadSpaces();
   }
 }
 
 /** Deletes the Space only; its items stay in the library. */
 export async function deleteSpace(space: Space) {
-  const done = await attempt("Couldn’t delete this Space.", async () => {
+  const done = await attempt(`Couldn’t delete this ${kindName(space.kind)}.`, async () => {
     await (await libraryClient()).deleteSpace({ id: space.id });
     return true;
   });
@@ -180,7 +181,7 @@ export async function deleteSpace(space: Space) {
     spaces: state.spaces.filter((candidate) => candidate.id !== space.id),
   }));
   let restored = false;
-  notify("Space deleted", {
+  notify(`${kindName(space.kind)} deleted`, {
     id: `space-deleted:${space.id}`,
     description: `${space.name}. Its items are still in your library.`,
     subject: { _tag: "Space", space },
@@ -205,13 +206,13 @@ export async function deleteSpace(space: Space) {
 
 export async function setInSpace(spaceId: string, itemId: string, filed: boolean) {
   return await attempt(
-    filed ? "Couldn’t add this to the Space." : "Couldn’t take this out of the Space.",
+    filed ? "Couldn’t add this to the Pile." : "Couldn’t take this out of the Pile.",
     async () => {
       const client = await libraryClient();
       if (filed) await client.addToSpace({ spaceId, itemId });
       else await client.removeFromSpace({ spaceId, itemId });
       const space = spacesStore.get().spaces.find((candidate) => candidate.id === spaceId);
-      const name = space?.name ?? "Space";
+      const name = space?.name ?? "the Pile";
       notify(filed ? `Added to ${name}` : `Removed from ${name}`, {
         subject: space && { _tag: "Space", space },
       });

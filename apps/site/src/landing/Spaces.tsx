@@ -74,19 +74,19 @@ export function Spaces({ intoDark = false }: { intoDark?: boolean }) {
     >
       <div ref={copy} {...stylex.props(reveal.hidden, shown && reveal.shown)}>
         <h2 {...stylex.props(type.display, styles.title)}>
-          Spaces <em {...stylex.props(type.accent)}>fill themselves.</em>
+          Trails <em {...stylex.props(type.accent)}>fill themselves.</em>
         </h2>
         <p {...stylex.props(type.body, styles.lede)}>
           Save a search once and everything new that matches it shows up on its own. Prefer to pick?
-          A regular Space holds exactly what you put in it.
+          A Pile holds exactly what you put in it.
         </p>
         <div {...stylex.props(styles.query)}>
-          <span {...stylex.props(styles.queryLabel)}>Smart Space</span>
+          <span {...stylex.props(styles.queryLabel)}>Trail</span>
           <b {...stylex.props(styles.queryWord)}>kyoto</b>
         </div>
         <ol
           ref={list}
-          aria-label="Things arriving in the Kyoto Space"
+          aria-label="Things arriving in the Kyoto Trail"
           {...stylex.props(styles.feed)}
         >
           {recent.map((item) => (
@@ -135,7 +135,7 @@ export function Spaces({ intoDark = false }: { intoDark?: boolean }) {
               {...picture("app/kyotospace", "(max-width: 900px) calc(100vw + 110px), 830px")}
               width={2176}
               height={1360}
-              alt="A Smart Space called Kyoto, gathering everything about the trip"
+              alt="A Trail called Kyoto, gathering everything about the trip"
               loading="lazy"
               {...stylex.props(shot.image)}
             />

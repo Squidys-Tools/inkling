@@ -28,7 +28,7 @@ const QUESTIONS = [
   ],
   [
     "How finished is it?",
-    "It is early. Saving, search, the reader, video cards and Smart Spaces work. Expect rough edges, and please report the ones that bug you.",
+    "It is early. Saving, search, the reader, video cards and Trails work. Expect rough edges, and please report the ones that bug you.",
   ],
 ] as const;
 

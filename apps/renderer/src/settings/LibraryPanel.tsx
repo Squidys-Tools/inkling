@@ -98,7 +98,7 @@ export function LibraryPanel({
           </CardRow>
           <CardRow
             title="Restore from an export"
-            description="Adds its items, files and Spaces here. Nothing already in your library gets replaced."
+            description="Adds its items, files, Piles and Trails here. Nothing already in your library gets replaced."
             action={
               <ActionButton
                 icon={UploadIcon}
@@ -184,7 +184,7 @@ function LastImportRow() {
       message: `Remove ${last.count.toLocaleString()} imported ${last.count === 1 ? "link" : "links"}?`,
       detail:
         last.kept > 0
-          ? `The ${last.kept.toLocaleString()} you’ve renamed, moved to the Trash or added to a Space since stay in your library.`
+          ? `The ${last.kept.toLocaleString()} you’ve renamed, moved to the Trash or added to a Pile since stay in your library.`
           : "Only the cards this import added are removed. Nothing else in your library changes.",
       confirmLabel: "Remove",
       destructive: true,

@@ -59,7 +59,7 @@ function Action({
   );
 }
 
-/** The item's actions: file in a Space, open the original, show the file, move to the Trash or restore, delete. */
+/** The item's actions: file in a Pile, open the original, show the file, move to the Trash or restore, delete. */
 export function ActionBar({
   item,
   spaces,
@@ -99,8 +99,8 @@ export function ActionBar({
       {!item.archived && spaces.length > 0 && (
         <Action
           control="keep-in-space"
-          label="Add to Space"
-          word="Space"
+          label="Add to Pile"
+          word="Pile"
           glyph={glyphs.space}
           onClick={(event) => void chooseSpace(menuPoint(event))}
         />

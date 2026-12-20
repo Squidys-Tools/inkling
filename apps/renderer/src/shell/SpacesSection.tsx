@@ -23,6 +23,7 @@ import { useSelector } from "@tanstack/react-store";
 import { useShuffling } from "../shuffle/session.ts";
 import { SpaceRow } from "./SpaceRow.tsx";
 import { useReorderGlide } from "./useReorderGlide.ts";
+import { kindName } from "../library/spaceNames.ts";
 import {
   closeSpaceDraft,
   createDraftedSpace,
@@ -121,18 +122,18 @@ export function SpacesSection({
 
   return (
     <div {...stylex.props(styles.section)}>
-      {/* The rail has no Spaces heading or +; closing fades them out with the labels. */}
+      {/* The rail has no Piles & Trails heading or +; closing fades them out with the labels. */}
       <div {...stylex.props(styles.header, rail && styles.railHeader)}>
         {!compact && (
           <>
             <span data-sidebar-label data-glide="spaces-label">
-              Spaces
+              Piles & Trails
             </span>
             <button
               data-control="add-space"
               type="button"
-              aria-label="Add a Space"
-              title="Add a Space"
+              aria-label="Add a Pile or Trail"
+              title="Add a Pile or Trail"
               aria-expanded={draft.open}
               data-sidebar-label
               data-glide="space-add"
@@ -202,7 +203,7 @@ export function SpacesSection({
           <button
             data-control="dismiss-space-error"
             type="button"
-            aria-label="Dismiss Space error"
+            aria-label="Dismiss this error"
             onClick={dismissSpaceError}
             {...stylex.props(styles.dismiss)}
           >
@@ -241,14 +242,16 @@ function SpaceDraftForm() {
         value={draft.name}
         onChange={(event) => updateSpaceDraft({ name: event.target.value })}
         onKeyDown={closeOnEscape}
-        placeholder={smart && query ? `Save “${query}” as…` : "Name this Space"}
-        aria-label="Space name"
+        placeholder={
+          smart && query ? `Save “${query}” as…` : `Name this ${smart ? "Trail" : "Pile"}`
+        }
+        aria-label={`${smart ? "Trail" : "Pile"} name`}
         maxLength={80}
         {...stylex.props(styles.input)}
       />
       {/* Native radios: arrow keys, one tab stop and group semantics come from the platform. */}
       <fieldset data-control="space-kind" {...stylex.props(styles.kinds)}>
-        <legend {...stylex.props(srOnly)}>How this Space fills</legend>
+        <legend {...stylex.props(srOnly)}>Pile or Trail</legend>
         {(["regular", "smart"] as const).map((kind) => (
           <label
             key={kind}
@@ -263,7 +266,7 @@ function SpaceDraftForm() {
               onChange={() => updateSpaceDraft({ kind })}
               {...stylex.props(srOnly, stylex.defaultMarker())}
             />
-            {kind === "smart" ? "Smart" : "Regular"}
+            {kindName(kind)}
           </label>
         ))}
       </fieldset>
@@ -277,7 +280,7 @@ function SpaceDraftForm() {
             onChange={(event) => updateSpaceDraft({ query: event.target.value })}
             onKeyDown={closeOnEscape}
             placeholder="Search to save"
-            aria-label="Search this Space saves"
+            aria-label="Search this Trail follows"
             spellCheck={false}
             maxLength={512}
             {...stylex.props(styles.searchInput)}
@@ -288,7 +291,7 @@ function SpaceDraftForm() {
         {!smart
           ? query
             ? `Starts empty; “${query}” won’t be saved.`
-            : "Holds only what you add. Right-click a card and choose Add to Space."
+            : "Holds only what you add. Right-click a card and choose Add to Pile."
           : query
             ? "Fills itself with everything that matches this search, now and later."
             : "With no search, it shows everything you have saved."}
@@ -298,7 +301,7 @@ function SpaceDraftForm() {
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={!draft.name.trim()}>
-          Create Space
+          {`Create ${kindName(draft.kind)}`}
         </Button>
       </div>
     </form>

@@ -48,7 +48,7 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
     const chosen = await showContextMenu(
       regular.map((space) => ({ type: "item", id: `add:${space.id}`, label: space.name })),
       { x: rect.left, y: rect.top },
-      "Add to Space",
+      "Add to Pile",
       // The bar is glass already: an opaque menu keeps the screen to three blurred layers.
       { above: true, opaque: true },
     );
@@ -72,7 +72,7 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
             icon={<Icon icon={BookmarkIcon} size={14} />}
             onClick={(event) => void chooseSpace(event.currentTarget)}
           >
-            Add to Space
+            Add to Pile
           </Button>
         )}
         {here && (
@@ -82,7 +82,7 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
             icon={<Icon icon={MinusIcon} size={14} />}
             onClick={() => void setManyInSpace(here.id, picked, false)}
           >
-            Remove from Space
+            Remove from Pile
           </Button>
         )}
         {archive ? (

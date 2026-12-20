@@ -75,13 +75,13 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
             }
           />
           <CardRow
-            title="Space pictures"
-            description="Show each Space in the sidebar by its newest picture, or by its four newest."
+            title="Pile and Trail pictures"
+            description="Show each Pile and Trail in the sidebar by its newest picture, or by its four newest."
             action={
               <SegmentedControl
                 name="appearance-sidebar"
                 control="appearance-sidebar"
-                label="Space pictures"
+                label="Pile and Trail pictures"
                 options={appearanceOptions.sidebar}
                 value={sidebar}
                 onChange={(value) => setAppearance("sidebar", value)}

@@ -173,7 +173,7 @@ export function createPreviewClient(): LibraryClient {
 
   const spaceMembers = (spaceId: string) => {
     const space = spaces.find((candidate) => candidate.id === spaceId);
-    if (!space) throw new Error("That Space no longer exists.");
+    if (!space) throw new Error("That Pile or Trail no longer exists.");
     const active = ordered(false).map((entry) => entry.card);
     if (space.kind === "regular") {
       const ids = membership.get(space.id) ?? new Set();
@@ -273,7 +273,7 @@ export function createPreviewClient(): LibraryClient {
 
   const spaceById = (id: string) => {
     const found = spaces.find((space) => space.id === id);
-    if (!found) throw new Error("That Space no longer exists.");
+    if (!found) throw new Error("That Pile or Trail no longer exists.");
     return found;
   };
 
@@ -571,7 +571,7 @@ export function createPreviewClient(): LibraryClient {
     },
     restoreSpace: async ({ id }) => {
       const saved = deletedSpaces.get(id);
-      if (!saved) throw new Error("That Space no longer exists.");
+      if (!saved) throw new Error("That Pile or Trail no longer exists.");
       deletedSpaces.delete(id);
       const taken = spaces.some((space) => space.position === saved.space.position);
       const position = taken

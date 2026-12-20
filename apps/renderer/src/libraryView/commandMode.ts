@@ -1,5 +1,7 @@
 import { type Command, shortcuts } from "@inkling/contracts/shortcuts";
+import type { SpaceKind } from "@inkling/contracts";
 import { createAtom } from "@tanstack/react-store";
+import { kindName } from "../library/spaceNames.ts";
 import { railSections } from "../settings/sections.ts";
 
 type CommandGroup = "Commands" | "Go to" | "Settings";
@@ -10,7 +12,7 @@ export type CommandRow = {
   group: CommandGroup;
   /** What the row shows: a destination's own name, without its group. */
   label: string;
-  /** The full name, such as "Go to Space: Recipes", which the filter also matches and programs read. */
+  /** The full name, such as "Go to Pile: Recipes", which the filter also matches and programs read. */
   phrase: string;
   action: { command: Command } | { command: "navigate"; to: string };
   /** Destinations clear the search, as the sidebar's own links do. */
@@ -24,7 +26,7 @@ export type CommandContext = {
   canGoForward: boolean;
   /** The current path, which a Settings row keeps under the sheet. */
   path: string;
-  spaces: readonly { id: string; name: string }[];
+  spaces: readonly { id: string; name: string; kind: SpaceKind }[];
 };
 
 const always = () => true;
@@ -82,7 +84,7 @@ export function commandRows(context: CommandContext): CommandRow[] {
       go(
         `space:${space.id}`,
         space.name,
-        `Space: ${space.name}`,
+        `${kindName(space.kind)}: ${space.name}`,
         `/space/${encodeURIComponent(space.id)}`,
       ),
     ),

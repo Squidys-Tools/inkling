@@ -2,6 +2,7 @@ import type { Space, SpaceColor } from "@inkling/contracts";
 import type { ContextMenuItem } from "@inkling/contracts/desktop";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { spaceColors } from "../library/spaces.ts";
+import { kindName } from "../library/spaceNames.ts";
 import { menuPoint, showContextMenu } from "../menu/contextMenu.tsx";
 
 export type SpaceActions = {
@@ -31,7 +32,7 @@ export async function openSpaceMenu(
 ) {
   event.preventDefault();
   const entries: ContextMenuItem[] = [
-    { type: "item", id: "shuffle", label: "Shuffle this Space" },
+    { type: "item", id: "shuffle", label: `Shuffle this ${kindName(space.kind)}` },
     { type: "separator" },
     { type: "item", id: "rename", label: "Rename" },
     // The menu draws these as one row of swatches; `choose` picks one by id, such as `color:green`.
@@ -44,7 +45,7 @@ export async function openSpaceMenu(
     { type: "item", id: "up", label: "Move up", enabled: can.up },
     { type: "item", id: "down", label: "Move down", enabled: can.down },
     { type: "separator" },
-    { type: "item", id: "delete", label: "Delete Space", destructive: true },
+    { type: "item", id: "delete", label: `Delete ${kindName(space.kind)}`, destructive: true },
   ];
   const target = event.currentTarget;
   const chosen = await showContextMenu(entries, menuPoint(event), `Actions for ${space.name}`);

@@ -107,7 +107,7 @@ export function LibraryHost({
     else if (space?.kind === "regular")
       empty = {
         title: `${space.name} is empty.`,
-        detail: "Right-click anything in your library and choose Add to Space.",
+        detail: "Right-click anything in your library and choose Add to Pile.",
       };
     else if (space)
       empty = {

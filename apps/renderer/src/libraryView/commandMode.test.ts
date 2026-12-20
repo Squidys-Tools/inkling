@@ -16,8 +16,8 @@ const context: CommandContext = {
   canGoForward: false,
   path: "/space/s1",
   spaces: [
-    { id: "s1", name: "Design references" },
-    { id: "s2", name: "Recipes" },
+    { id: "s1", name: "Design references", kind: "regular" },
+    { id: "s2", name: "Recipes", kind: "smart" },
   ],
 };
 const ids = (rows: { id: string }[]) => rows.map((row) => row.id);
@@ -50,7 +50,7 @@ test("destinations and settings sections run as navigations", () => {
   expect(space).toMatchObject({
     group: "Go to",
     label: "Design references",
-    phrase: "Go to Space: Design references",
+    phrase: "Go to Pile: Design references",
     action: { command: "navigate", to: "/space/s1" },
     clearsSearch: true,
   });
@@ -68,7 +68,7 @@ test("a run of letters at a word start ranks above scattered letters", () => {
   expect(ids(rankRows(rows, "rec"))[0]).toBe("space:s2");
   expect(ids(rankRows(rows, "tras"))[0]).toBe("go:trash");
   // The full phrase matches, though the row shows only the name.
-  expect(ids(rankRows(rows, "go to space recipes"))).toEqual(["space:s2"]);
+  expect(ids(rankRows(rows, "go to trail recipes"))).toEqual(["space:s2"]);
   expect(ids(rankRows(rows, "open settings storage"))).toEqual(["settings:library"]);
   // With no close match, letters in order across words still find a row.
   expect(ids(rankRows(rows, "go dsg"))).toEqual(["space:s1"]);
@@ -77,8 +77,8 @@ test("a run of letters at a word start ranks above scattered letters", () => {
 
 test("scattered letters drop out once any row matches closely", () => {
   const rows = commandRows(context);
-  // "Appearance" holds s, p, a, c, e in order, but only the Spaces hold "space".
-  expect(ids(rankRows(rows, "space"))).toEqual(["space:s1", "space:s2"]);
+  // Only the Pile's own phrase holds "pile" as one run of letters, so scattered matches drop out.
+  expect(ids(rankRows(rows, "pile"))).toEqual(["space:s1"]);
   expect(ids(rankRows(rows, "app"))).toEqual(["settings:appearance"]);
 });
 

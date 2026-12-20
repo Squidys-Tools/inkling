@@ -103,7 +103,7 @@ export const setManyArchived = (ids: readonly string[], archived: boolean) =>
 /** Files many items in a Space or takes them out, with one Undo that reverses what it changed. */
 export const setManyInSpace = (spaceId: string, ids: readonly string[], filed: boolean) =>
   run(
-    filed ? "Couldn’t add these to the Space" : "Couldn’t take these out of the Space",
+    filed ? "Couldn’t add these to the Pile" : "Couldn’t take these out of the Pile",
     async () => {
       const client = await libraryClient();
       const change = async (itemIds: readonly string[], into: boolean) => {
@@ -116,7 +116,7 @@ export const setManyInSpace = (spaceId: string, ids: readonly string[], filed: b
       };
       const changed = await change(ids, filed);
       const space = spacesStore.get().spaces.find((candidate) => candidate.id === spaceId);
-      const name = space?.name ?? "the Space";
+      const name = space?.name ?? "the Pile";
       const title =
         changed.length === 0
           ? filed
@@ -167,7 +167,7 @@ export function trashFocusedCard() {
 export function confirmDeleteForever(title: string) {
   return confirm({
     message: `Delete “${title}” for good?`,
-    detail: "It leaves every Space, and its files are removed from the library.",
+    detail: "It leaves every Pile and Trail, and its files are removed from the library.",
     confirmLabel: "Delete",
     destructive: true,
   });
@@ -187,7 +187,7 @@ export async function emptyTrash(count: number) {
       count === 1
         ? "Delete the item in the Trash for good?"
         : `Delete all ${count.toLocaleString()} items in the Trash for good?`,
-    detail: "They leave every Space, and their files are removed from the library.",
+    detail: "They leave every Pile and Trail, and their files are removed from the library.",
     confirmLabel: "Empty Trash",
     destructive: true,
   });
@@ -284,7 +284,7 @@ export async function openCardMenu(
         filed = new Set(sets[0]);
         excluded = new Set(sets[1]);
       } catch {
-        reportActionError("Couldn’t load this item’s Space options.");
+        reportActionError("Couldn’t load this item’s Pile and Trail options.");
         return;
       }
       for (const space of spacesStore

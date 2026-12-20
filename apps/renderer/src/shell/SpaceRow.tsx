@@ -18,14 +18,15 @@ import { dragSteps } from "./sidebarGeometry.ts";
 import { SpaceCover, SpaceStrip } from "./SpaceCover.tsx";
 import { glide } from "./useReorderGlide.ts";
 import { opensMenu, openSpaceMenu } from "./spaceMenu.ts";
+import { kindName } from "../library/spaceNames.ts";
 
 async function confirmDelete(space: Space) {
   // A Regular Space's filing is the user's own work, so emptying it asks first.
   if (space.kind !== "regular" || !space.itemCount) return true;
   return confirm({
-    message: `Delete the Space “${space.name}”?`,
+    message: `Delete the ${kindName(space.kind)} “${space.name}”?`,
     detail: `Its ${space.itemCount} ${space.itemCount === 1 ? "item stays" : "items stay"} in your library.`,
-    confirmLabel: "Delete Space",
+    confirmLabel: `Delete ${kindName(space.kind)}`,
     destructive: true,
   });
 }

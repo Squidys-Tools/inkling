@@ -20,7 +20,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 - **we** and **maintainers** are the people you work for. The **user** is the person using inkling.
 - An **item** is one saved thing, as data. A **card** is how an item looks, as UI.
 - A **job** is one unit of background work on the persisted, leased queue.
-- A **Space** is a collection. A Smart Space is a saved search that runs each time it loads; a regular Space holds items the user picked.
+- A **Space** is a collection. A Smart Space is a saved search that runs each time it loads; a regular Space holds items the user picked. On screen and in docs for people, a regular Space is a **Pile** and a Smart Space is a **Trail**; the code, the database and the app's command API keep "Space".
 - **Preview** (`bun run dev`) runs the demo seed in memory with no desktop backend. The **full app** (`bun run dev:app`) is the Electron app, where OCR, embeddings and file access run.
 
 ## Safety

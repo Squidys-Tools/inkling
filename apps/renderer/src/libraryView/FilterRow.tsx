@@ -35,7 +35,7 @@ export function FilterRow({ query, count }: { query: string; count: number | nul
           onClick={() => openSpaceDraft(query)}
           {...stylex.props(styles.save)}
         >
-          <Icon icon={BookmarkIcon} size={13} /> Save as Space
+          <Icon icon={BookmarkIcon} size={13} /> Save as Trail
         </button>
       </div>
     </div>

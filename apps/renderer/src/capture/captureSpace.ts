@@ -15,6 +15,6 @@ export async function finishSpaceCapture(
     actions.reload(destination.id);
     return null;
   } catch {
-    return "Saved in Everything, but couldn’t add it to the selected Space. Try filing it again.";
+    return "Saved in Everything, but couldn’t add it to the selected Pile. Try filing it again.";
   }
 }
