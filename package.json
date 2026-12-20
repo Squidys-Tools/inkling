@@ -109,7 +109,7 @@
     "@tiptap/pm": "3.35.2",
     "@tiptap/react": "3.35.2",
     "@tiptap/starter-kit": "3.35.2",
-    "@types/bun": "1.4.5",
+    "@types/bun": "1.5.0",
     "@types/jsdom": "30.0.0",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
