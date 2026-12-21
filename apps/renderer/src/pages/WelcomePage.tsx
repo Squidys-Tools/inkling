@@ -4,6 +4,7 @@ import { useCaptureState } from "../capture/capture.ts";
 import { desktop } from "../desktop.ts";
 import { libraryClient } from "../library/connection.ts";
 import { addSamples } from "../onboarding/samples.ts";
+import { rememberWelcomeSeen } from "../onboarding/useFirstRun.ts";
 import { Welcome } from "../onboarding/Welcome.tsx";
 import { firstScreenRendered } from "../shell/firstScreen.ts";
 
@@ -15,6 +16,7 @@ export function WelcomePage() {
     if (desktop)
       void libraryClient()
         .then((client) => client.completeOnboarding({}))
+        .then(rememberWelcomeSeen)
         .catch(() => undefined);
   }, []);
   const toLibrary = () => void navigate({ to: "/", replace: true });
