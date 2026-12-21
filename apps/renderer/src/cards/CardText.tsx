@@ -1,7 +1,9 @@
 import { ArrowUpRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { use } from "react";
 import type { CardView } from "../library/cardModel.ts";
+import { CardTabIndex } from "./cardKeys.ts";
 
 function Action({
   view,
@@ -12,11 +14,13 @@ function Action({
   onRead: () => void;
   onOpen: () => void;
 }) {
+  const tabIndex = use(CardTabIndex);
   if (view.kind === "Article")
     return (
       <button
         data-control={`read-${view.id}`}
         type="button"
+        tabIndex={tabIndex}
         disabled={!view.hasArticleContent}
         title={view.hasArticleContent ? "Open reader" : "No saved article text"}
         onClick={(event) => {
@@ -34,6 +38,7 @@ function Action({
       <button
         data-control={`open-${view.id}`}
         type="button"
+        tabIndex={tabIndex}
         onClick={(event) => {
           event.stopPropagation();
           onOpen();
