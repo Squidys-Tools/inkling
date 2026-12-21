@@ -161,9 +161,13 @@ export function makeItems(ctx: StorageContext) {
       input.metadata != null ||
       input.metadataPatch != null ||
       input.body != null ||
-      input.sourceUrl != null;
+      input.sourceUrl != null ||
+      input.note != null;
     const current = needsCurrent ? yield* getItem(input.id) : null;
     if (needsCurrent && !current) return yield* itemNotFound(input.id);
+    // A note's words are its body; a second, unseen note on it would still be found by search.
+    if (input.note != null && current?.kind === "note")
+      return yield* invalidInput("a note keeps its words in its body");
     // Only capture marks a sample, so a metadata write keeps the mark as it was.
     if (current && (input.metadata != null || input.metadataPatch != null))
       metadata = markSample(
@@ -200,6 +204,7 @@ export function makeItems(ctx: StorageContext) {
       title = COALESCE(${input.title == null ? null : input.title.trim()}, title),
       description = COALESCE(${description}, description), body = COALESCE(${body}, body),
       body_format = COALESCE(${bodyFormat}, body_format),
+      note = COALESCE(${input.note ?? null}, note),
       source_url = COALESCE(${sourceUrl}, source_url),
       source_label = COALESCE(${input.sourceLabel ?? null}, source_label),
       local_asset_path = COALESCE(${input.localAssetPath ?? null}, local_asset_path),
@@ -216,6 +221,7 @@ export function makeItems(ctx: StorageContext) {
         "description",
         "body",
         "bodyFormat",
+        "note",
         "metadata",
         "metadataPatch",
         "localAssetPath",

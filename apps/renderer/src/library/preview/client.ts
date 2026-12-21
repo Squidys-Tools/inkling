@@ -30,7 +30,8 @@ import type { SeedJob } from "./seed-data.ts";
 // from memory, seeded with the demo library, and pushes the same change events,
 // so every store and screen runs unchanged. Nothing persists across reloads.
 
-type Entry = { card: LibraryCard; body: string };
+// `note` is the user's note on an item that is not a note; a card does not carry it.
+type Entry = { card: LibraryCard; body: string; note: string };
 
 const measuredColors = new Map(
   Object.entries(seedColors).map(([id, families]) => [id, new Set(families)]),
@@ -38,7 +39,7 @@ const measuredColors = new Map(
 
 const unavailable = (what: string) => Promise.reject(new Error(`${what} needs the desktop app.`));
 
-function matchesSmart(card: LibraryCard, space: Space) {
+function matchesSmart(card: LibraryCard, space: Space, note: string) {
   const { query } = space;
   // The preview has no vision vectors, so a photo-subject Space ("Cats") matches
   // images by their words, as the full app does for images it has not analyzed.
@@ -49,26 +50,26 @@ function matchesSmart(card: LibraryCard, space: Space) {
       mentionsSubject([card.title, card.description, card.ocrText].join(" "), subjects)
     );
   if (query.kind && displayKind(card.kind) !== displayKind(query.kind)) return false;
-  return !query.text || haystack(card).includes(query.text.toLowerCase());
+  return !query.text || haystack(card, "", note).includes(query.text.toLowerCase());
 }
 
-function haystack(card: LibraryCard, body = "") {
-  return [card.title, card.description, card.sourceLabel, card.sourceUrl, card.ocrText, body]
+function haystack(card: LibraryCard, body = "", note = "") {
+  return [card.title, card.description, card.sourceLabel, card.sourceUrl, card.ocrText, body, note]
     .join(" ")
     .toLowerCase();
 }
 
 // Plain text, as in the full app: every word, or one of its corrections, must appear, and
 // `kind:` is a word too.
-function matchesSearch({ card, body }: Entry, words: ReadonlyArray<ReadonlyArray<string>>) {
-  const text = haystack(card, body);
+function matchesSearch({ card, body, note }: Entry, words: ReadonlyArray<ReadonlyArray<string>>) {
+  const text = haystack(card, body, note);
   return words.every((choices) => choices.some((word) => text.includes(word)));
 }
 
 // As in the full app, a word no card contains stands for its nearest words, and only
 // when the exact words matched nothing.
 function correctTypos(entries: ReadonlyArray<Entry>, words: ReadonlyArray<string>) {
-  const texts = entries.map(({ card, body }) => haystack(card, body));
+  const texts = entries.map(({ card, body, note }) => haystack(card, body, note));
   const docs = new Map<string, number>();
   for (const text of texts)
     for (const term of new Set(text.split(/[^\p{L}]+/u))) docs.set(term, (docs.get(term) ?? 0) + 1);
@@ -105,7 +106,7 @@ export function createPreviewClient(): LibraryClient {
   const items = new Map<string, Entry>();
   if (!startEmpty)
     for (const card of [...seedCards, ...seedArchived])
-      items.set(card.id, { card, body: seedBodies[card.id] ?? "" });
+      items.set(card.id, { card, body: seedBodies[card.id] ?? "", note: "" });
   let spaces: Space[] = startEmpty ? [] : seedSpaces.map((space) => ({ ...space }));
   const membership = new Map(
     startEmpty ? [] : Object.entries(seedMembership).map(([id, ids]) => [id, new Set(ids)]),
@@ -136,10 +137,11 @@ export function createPreviewClient(): LibraryClient {
       .filter((entry) => entry.card.archived === archived)
       .sort((a, b) => b.card.updatedAt - a.card.updatedAt || b.card.createdAt - a.card.createdAt);
 
-  const detail = ({ card, body }: Entry): ItemRecord => ({
+  const detail = ({ card, body, note }: Entry): ItemRecord => ({
     ...card,
     body,
     bodyFormat: "md",
+    note,
     metadata: { ...card.metadata },
     hasArticleContent: card.id in seedArticles,
   });
@@ -153,7 +155,9 @@ export function createPreviewClient(): LibraryClient {
       return active.filter((card) => ids.has(card.id));
     }
     return active.filter(
-      (card) => !exclusions.get(spaceId)?.has(card.id) && matchesSmart(card, space),
+      (card) =>
+        !exclusions.get(spaceId)?.has(card.id) &&
+        matchesSmart(card, space, items.get(card.id)?.note ?? ""),
     );
   };
 
@@ -164,8 +168,8 @@ export function createPreviewClient(): LibraryClient {
         : space,
     );
 
-  const write = (card: LibraryCard, body = "") => {
-    const entry = { card: { ...card, updatedAt: Date.now() }, body };
+  const write = (card: LibraryCard, body = "", note = items.get(card.id)?.note ?? "") => {
+    const entry = { card: { ...card, updatedAt: Date.now() }, body, note };
     items.set(card.id, entry);
     emit({ _tag: "ItemsChanged", ids: [card.id] });
     return entry;
@@ -434,9 +438,11 @@ export function createPreviewClient(): LibraryClient {
       fileHashes.set(hash, saved.id);
       return { ...markSample(sample, saved), existing: false };
     },
-    updateItem: async ({ id, title, description, body, sourceUrl, metadataPatch }) => {
+    updateItem: async ({ id, title, description, body, note, sourceUrl, metadataPatch }) => {
       const found = entry(id);
       if (title != null || description != null || body != null) samples.delete(id);
+      if (note != null && found.card.kind === "note")
+        throw new Error("a note keeps its words in its body");
       const card: LibraryCard = {
         ...found.card,
         title: title ?? found.card.title,
@@ -445,7 +451,7 @@ export function createPreviewClient(): LibraryClient {
         sourceUrl: sourceUrl ?? found.card.sourceUrl,
         metadata: { ...found.card.metadata, ...metadataPatch },
       };
-      return write(card, body ?? found.body).card;
+      return write(card, body ?? found.body, note ?? found.note).card;
     },
     setArchived: async ({ id, archived }) =>
       write({ ...entry(id).card, archived }, entry(id).body).card,
@@ -454,7 +460,7 @@ export function createPreviewClient(): LibraryClient {
         const found = items.get(id);
         if (!found || found.card.archived === archived) return [];
         const card = { ...found.card, archived, updatedAt: Date.now() };
-        items.set(id, { card, body: found.body });
+        items.set(id, { card, body: found.body, note: found.note });
         return [card];
       });
       if (moved.length > 0) emit({ _tag: "ItemsChanged", ids: moved.map((card) => card.id) });
