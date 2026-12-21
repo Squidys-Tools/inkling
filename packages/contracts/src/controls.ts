@@ -138,6 +138,8 @@ const families = [
   "dismiss",
   "pdf-page",
   "remove-auto-import-folder",
+  // Rows of the search field's command list, typed after `>`.
+  "command",
 ] as const;
 
 export type ControlId = (typeof namedControls)[number] | `${(typeof families)[number]}-${string}`;

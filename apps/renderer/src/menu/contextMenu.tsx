@@ -1,6 +1,7 @@
 import type { ContextMenuItem } from "@inkling/contracts/desktop";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { lazy, Suspense } from "react";
+import { commandList } from "../libraryView/commandMode.ts";
 
 export type OpenMenu = {
   items: ContextMenuItem[];
@@ -51,10 +52,14 @@ export function closeContextMenu(menu: OpenMenu, id: string | null) {
 
 export const currentMenu = () => openMenu.get();
 
-/** Picks an enabled item of the open menu, as a click on it would. */
+/**
+ * Picks an enabled item of the open menu, as a click on it would. With no menu open, picks a
+ * row of the search field's command list, which the window state reports as the menu.
+ */
 export function chooseMenuItem(id: string) {
   const menu = openMenu.get();
-  if (menu?.items.some((item) => item.type === "item" && item.id === id && item.enabled !== false))
+  if (!menu) return commandList.get()?.choose(id);
+  if (menu.items.some((item) => item.type === "item" && item.id === id && item.enabled !== false))
     closeContextMenu(menu, id);
 }
 
