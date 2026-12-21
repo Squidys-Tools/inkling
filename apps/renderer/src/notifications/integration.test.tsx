@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { Toast } from "@base-ui/react/toast";
-import { type PageAction, bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
+import { type PageAction, bindingsFor, menuBinding, shortcuts } from "@inkling/contracts/shortcuts";
 import { chooseMenuItem, showContextMenu } from "../menu/contextMenu.tsx";
 import { answerConfirm, confirm } from "../shell/confirm.ts";
 import { modal } from "../shell/commands.ts";
@@ -115,6 +115,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       },
       platform: "linux",
       bindingsFor,
+      menuBinding,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
       modal,
@@ -290,10 +291,10 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       fromProgram({ command: "newSpace" });
       // The welcome's own buttons are the controls a program reaches there.
       fromProgram({ command: "click", control: "welcome-next" });
-      fromProgram({ command: "select", control: "appearance-grid-columns", value: "3" });
+      fromProgram({ command: "select", control: "appearance-card-size", value: "large" });
     });
     expect(calls).toHaveLength(6);
-    expect(acted.slice(4)).toEqual(["click welcome-next", "select appearance-grid-columns 3"]);
+    expect(acted.slice(4)).toEqual(["click welcome-next", "select appearance-card-size large"]);
     router.state.location.pathname = "/";
     for (const error of [false, true]) {
       await act(async () => {
@@ -372,7 +373,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
   }
 });
 
-test("on macOS desktop, Cmd shortcuts reach commands only through the menu", async () => {
+test("on macOS desktop, the Cmd shortcuts the menu shows reach commands only through it", async () => {
   const f = fixture();
   const calls: string[] = [];
   const { useCommands } = load<{ useCommands: () => void }>(
@@ -388,6 +389,7 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
       },
       platform: "darwin",
       bindingsFor,
+      menuBinding,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
       modal,
@@ -413,8 +415,11 @@ test("on macOS desktop, Cmd shortcuts reach commands only through the menu", asy
     await act(async () => {
       key({ key: "k", metaKey: true });
       key({ key: "/" });
+      key({ key: "=", metaKey: true });
+      // The menu shows Cmd+= for Larger cards; Cmd++ is the renderer's.
+      key({ key: "+", code: "Equal", metaKey: true, shiftKey: true });
     });
-    expect(calls).toEqual(["search"]);
+    expect(calls).toEqual(["search", "largerCards"]);
   } finally {
     await act(async () => root.unmount());
     f.restore();

@@ -43,6 +43,10 @@ const offered: Record<Command, (context: CommandContext) => boolean> = {
   openSettings: always,
   back: (context) => context.canGoBack,
   forward: (context) => context.canGoForward,
+  // The grid sizes its cards, so these do something only while it shows.
+  largerCards: (context) => context.handled.has("largerCards"),
+  smallerCards: (context) => context.handled.has("smallerCards"),
+  resetCardSize: (context) => context.handled.has("resetCardSize"),
   // The grid answers these for its focused card or its selection, which the list's focus leaves behind.
   previousItem: () => false,
   nextItem: () => false,
