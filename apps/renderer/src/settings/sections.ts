@@ -12,7 +12,7 @@ import {
 export const railSections = [
   { id: "general", label: "General", icon: SettingsIcon },
   { id: "appearance", label: "Appearance", icon: PaletteIcon },
-  { id: "library", label: "Library", icon: DatabaseIcon },
+  { id: "library", label: "Storage & backups", icon: DatabaseIcon },
   { id: "extension", label: "Browser extension", icon: LinkIcon },
   { id: "web", label: "Web access", icon: GlobeIcon },
   { id: "auto-import", label: "Auto-import", icon: DownloadIcon },

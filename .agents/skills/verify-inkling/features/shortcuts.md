@@ -5,7 +5,7 @@
 ## Sub-features
 
 - `shortcuts-dialog` `?`/`Ctrl+/` opens the binding reference; `Close keyboard shortcuts` or Escape leaves.
-- `shortcut-search` `Ctrl+K` or `/` focuses `Search your mind` (see [search](./search.md)).
+- `shortcut-search` `Ctrl+K` or `/` focuses `Search your library` (see [search](./search.md)).
 - `shortcut-add` `Ctrl+N` or `n` opens the note editor, `Ctrl+Shift+N` the quote form. Links have no shortcut: they go in the add tile.
 - `shortcut-nav` `Alt+Left`/`Alt+Right` move history back/forward, `Ctrl+,` opens [settings](./settings.md).
 - `shortcut-trash` `Delete` or `Backspace` (⌘⌫ or ⌫ on macOS) moves the focused card or the open item to the Trash (see [archive-restore](./archive-restore.md)). Added 2026-12-18; not yet driven in the desktop app.
@@ -20,7 +20,7 @@ Preconditions: any launched run. Each command is proven by `$I state`, not by re
 
 - `$I command showShortcuts` → `dialogs: ["Keyboard shortcuts"]`, focus `button "Close keyboard shortcuts"`. Close it before the next command (`$I command press key=Escape`, then read `state` until `dialogs` is empty): commands are declined under it.
 - `$I command openSettings` → route `/?settings=general`, `dialogs: ["Settings"]`; `$I command back` closes it (route `/`, no dialogs).
-- `$I command search` → focus `textbox "Search your mind"`.
+- `$I command search` → focus `textbox "Search your library"`.
 - `$I command addNote` → route `/add/note`, focus `textbox "Note"`, `cards: []` (the grid stays mounted but inert); `$I command back` returns. `addQuote` → `/add/quote`. `forward` likewise; `toggleSidebar` changes nothing `state` reads, so prove it with `$I snap <name>`; `addFile` opens the native picker, which only agent-desktop reaches.
 - A command under a dialog answers 202 but the window declines it: with the shortcuts dialog open, `command openSettings` leaves `dialogs: ["Keyboard shortcuts"]`. Close it with `$I command press key=Escape` (never declined), or `Close keyboard shortcuts` below.
 
@@ -35,7 +35,7 @@ Preconditions: any launched run; focus off a text field for bare keys. Prefer `$
 
 ## Gotchas
 
-- Bare keys (`n`, `/`, `?`) only fire outside editable fields — `useHotkeys` `ignoreInputs` applies unless the binding has `mod` or `alt`. Move to Trash's keys edit text, so they never fire in a field, ⌘⌫ included, and the macOS menu leaves ⌘⌫ to the renderer. A paste-probe tab order can leave focus in `Search your mind`.
+- Bare keys (`n`, `/`, `?`) only fire outside editable fields — `useHotkeys` `ignoreInputs` applies unless the binding has `mod` or `alt`. Move to Trash's keys edit text, so they never fire in a field, ⌘⌫ included, and the macOS menu leaves ⌘⌫ to the renderer. A paste-probe tab order can leave focus in `Search your library`.
 - On Windows, `ad press` names only letters, digits and named keys — `,`, `/`, `?`, `\`, `-`, `=` all fail `INVALID_ARGS` — and even letters can refuse delivery when the window is not foreground. `$I command press` covers all of those key values as Chromium input. `$I press <combo>` remains only an OS-level SendKeys fallback after activating the run's window by pid; on Linux `ad press` takes xdotool names (`ctrl+comma`, `ctrl+slash`, `shift+slash`, `question`) directly.
 - While a dialog is open all commands are blocked — `useCommands.ts` special-cases `settings-sheet` only so back/forward still run for the mouse side-buttons and menus, because Base UI keeps keyboard Alt+arrows inside the sheet (proven 2026-11-20 on Windows and Linux: `ad press alt+Left` with the sheet open left it open, same section). The Keyboard shortcuts dialog and the confirm dialogs block them outright (proven 2026-11-19: `alt+Left` inside the shortcuts dialog left the dialog open and did not navigate).
 - The handler runs commands, not text: `command press key=n` or `ad press n` while a form's field is focused types `n` instead of opening the note editor.

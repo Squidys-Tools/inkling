@@ -7,7 +7,7 @@ The first launch over an unfinished library opens one welcome screen (`#/welcome
 - `welcome-start-empty` `Start empty` or Escape lands on `#/` (an empty library shows its own empty state with the ways to save).
 - `welcome-add-samples` `Add a few samples` lands on `#/` and saves eight samples through `saveFile`, `createNote` and `createQuote` with `sample: true`; their cards appear as each save lands, and a banner above Everything offers `Remove samples` while any is left.
 - `welcome-capture` a paste or a drop on the welcome saves as it would in the library and lands on `#/`.
-- `welcome-replay` Settings > General > "Welcome" > `Show again` shows it again.
+- `welcome-replay` Settings > General > About inkling > `Show welcome` shows it again.
 
 ## How to get to it (user POV)
 
