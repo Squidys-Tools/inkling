@@ -114,6 +114,8 @@ export default defineConfig(({ command, mode }) => ({
         ...(mode === "production" && {
           peer: fileURLToPath(new URL("./peer.html", import.meta.url)),
           "quick-capture": fileURLToPath(new URL("./quick-capture.html", import.meta.url)),
+          // The desktop app's screenshot overlay, one window over each display.
+          screenshot: fileURLToPath(new URL("./screenshot.html", import.meta.url)),
         }),
         // A service worker must sit at the root it controls, under a fixed name.
         ...(mode === "hosted" && {

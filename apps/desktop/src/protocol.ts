@@ -54,4 +54,5 @@ export function handleAppScheme({
 
 export const appUrl = "app://local/index.html";
 export const quickCaptureUrl = "app://local/quick-capture.html";
+export const screenshotUrl = "app://local/screenshot.html";
 export const assetsDirectoryOf = (libraryDirectory: string) => join(libraryDirectory, "assets");

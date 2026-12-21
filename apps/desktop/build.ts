@@ -47,7 +47,11 @@ const results = await Promise.all([
   }),
   // A sandboxed preload must be one CommonJS file that requires only electron.
   Bun.build({
-    entrypoints: ["apps/desktop/src/preload.ts", "apps/desktop/src/quick-capture-preload.ts"],
+    entrypoints: [
+      "apps/desktop/src/preload.ts",
+      "apps/desktop/src/quick-capture-preload.ts",
+      "apps/desktop/src/screenshot-preload.ts",
+    ],
     outdir,
     target: "node",
     format: "cjs",

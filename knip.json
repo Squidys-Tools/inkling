@@ -12,6 +12,7 @@
         "src/main.ts",
         "src/preload.ts",
         "src/quick-capture-preload.ts",
+        "src/screenshot-preload.ts",
         "build.ts",
         "after-pack.ts"
       ],

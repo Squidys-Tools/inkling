@@ -1,5 +1,6 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
 import {
+  type Action,
   type GlobalCommand,
   type InputAction,
   isGlobalAction,
@@ -56,6 +57,7 @@ export function outsideCaptures({
   onUserVisibleIntent = () => {},
   panel = () => undefined,
   runGlobal = () => {},
+  overlay,
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
@@ -64,6 +66,11 @@ export function outsideCaptures({
   panel?: () => WebContents | undefined;
   /** Runs a command main owns, such as opening quick capture, which needs no window. */
   runGlobal?: (command: GlobalCommand) => void;
+  /** The screenshot overlay, which takes its own controls while it is up. */
+  overlay?: {
+    run: (action: Action) => boolean;
+    describe: (state: WindowState | null) => WindowState | null;
+  };
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -151,6 +158,7 @@ export function outsideCaptures({
         runGlobal(action.command);
         return true;
       }
+      if (overlay?.run(action)) return true;
       // Shortcut commands belong to the library window; the rest go to what has the keyboard.
       const contents = (!isShortcutAction(action) && panel()) || liveWindows()[0];
       if (!contents) return false;
@@ -168,7 +176,7 @@ export function outsideCaptures({
       const timer = setTimeout(() => stateReplies.delete(id) && resolve(null), 5_000);
       stateReplies.set(id, { resolve, timer });
       contents.send(channels.windowStateRequest, id);
-      return promise;
+      return overlay ? promise.then(overlay.describe) : promise;
     },
     async screenshot() {
       const contents = panel() ?? liveWindows()[0];

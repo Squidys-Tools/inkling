@@ -59,6 +59,7 @@ const bridge: DesktopBridge = {
   copyItemImage: (itemId) => invoke(channels.copyItemImage, itemId),
   startItemDrag: (itemId) => invoke(channels.startItemDrag, itemId),
   showLibraryFolder: () => invoke(channels.showLibraryFolder),
+  captureScreen: () => invoke(channels.captureScreen),
   openExternal: (url) => invoke(channels.openExternal, url),
   updates: {
     state: () => invoke(channels.updateState),

@@ -27,6 +27,7 @@ import {
   registerAppScheme,
 } from "./protocol.ts";
 import { createQuickCapture } from "./quick-capture.ts";
+import { createScreenCapture } from "./screen-capture.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
 app.setName("inkling");
@@ -69,6 +70,9 @@ const lifecycle = createAppLifecycle({
   quit: () => app.quit(),
   onError: (error) => console.error("inkling: the background idle check failed", error),
 });
+const screenCapture = createScreenCapture({
+  preload: join(bundleDirectory, "screenshot-preload.cjs"),
+});
 captures = outsideCaptures({
   libraryDirectory,
   library: libraryClient.client,
@@ -77,6 +81,7 @@ captures = outsideCaptures({
   runGlobal: (command) => {
     if (command === "quickCapture") void quickCapture?.open();
   },
+  overlay: screenCapture,
 });
 const quittingHandoffs = createQuittingHandoffRelay({
   baseArgv: process.argv.slice(1),
@@ -275,6 +280,7 @@ if (!app.requestSingleInstanceLock()) {
       libraryDirectory,
       library: libraryClient.client,
       mainWindow: () => mainWindow,
+      screenCapture,
     });
     void captures
       .start()

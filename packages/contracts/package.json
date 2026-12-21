@@ -11,6 +11,7 @@
     "./item-kinds": "./src/item-kinds.ts",
     "./jobs": "./src/jobs.ts",
     "./quick-capture": "./src/quick-capture.ts",
+    "./screenshot": "./src/screenshot.ts",
     "./search": "./src/search.ts",
     "./shortcuts": "./src/shortcuts.ts",
     "./signal": "./src/signal.ts"
