@@ -2,6 +2,7 @@ import {
   type Command,
   type PageAction,
   bindingsFor,
+  isShortcutAction,
   shortcuts,
 } from "@inkling/contracts/shortcuts";
 import { useHotkeys } from "@tanstack/react-hotkeys";
@@ -87,6 +88,10 @@ function run(router: Router, command: Command) {
       return runHandledCommand(command);
   }
 }
+
+/** Runs a shortcut command or a page action the way its shortcut or a program would. */
+export const runAction = (router: Router, action: { command: Command } | PageAction) =>
+  isShortcutAction(action) ? run(router, action.command) : act(router, action);
 
 /** Runs shortcut commands, whether they come from the keyboard, the macOS menu or a mouse button. */
 export function useCommands() {
