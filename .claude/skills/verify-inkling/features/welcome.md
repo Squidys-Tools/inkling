@@ -1,6 +1,6 @@
 # Welcome
 
-The first launch over an unfinished library opens one welcome screen (`#/welcome`) inside the app frame, with the sidebar still live: the three ways to save (paste, drop, Add), where the library lives (the real folder, from `status.databasePath`, in the desktop app), and two actions, `Add a few samples` and `Start empty`. Showing it writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library however the user leaves. Status: **not yet driven** in the full app; built and screenshotted in the web preview (`?empty#/welcome`) on 2026-12-18.
+The first launch over an unfinished library opens one welcome screen (`#/welcome`) inside the app frame, with the sidebar still live: the three ways to save (paste, drop, Add), where the library lives (the real folder, from `status.databasePath`, in the desktop app), and two actions, `Add a few samples` and `Start empty`. Showing it writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library however the user leaves. Status: **driven** on 2026-12-21 on Windows 11 in the full app: first launch on `/welcome` wrote `onboarding_completed`, Start empty landed on `/` with zero items, Settings replay returned to `/welcome`, Add samples saved the eight sample rows (five images, one note, one PDF and one quote) and showed `remove-samples`, and Remove samples left zero sample rows with its `Samples removed` toast.
 
 ## Sub-features
 
