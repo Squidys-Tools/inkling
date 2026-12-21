@@ -1,4 +1,4 @@
-import { pageColor } from "@inkling/ui/tokens.stylex";
+import { pageColor } from "../tokens.stylex.ts";
 import { SplitText } from "gsap/SplitText";
 import { gsap } from "gsap";
 import { useEffect, type RefObject } from "react";

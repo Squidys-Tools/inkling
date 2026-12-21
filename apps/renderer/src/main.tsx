@@ -11,11 +11,14 @@ import { setSidebarOpen } from "./libraryView/viewState.ts";
 import { startLibrarySync } from "./library/sync.ts";
 import { followLibraryChanges, queryClient } from "./queryClient.ts";
 import { preloadPagesWhenIdle, router } from "./router.tsx";
+import { followTheme } from "./settings/theme.ts";
 import { firstScreen } from "./shell/firstScreen.ts";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("index.html has no #root");
 applyRootStyles(root);
+// The site's demo of the app stays dark on the site's dark page.
+if (import.meta.env.MODE !== "site") followTheme();
 // The site's demo comes over the network, so each face loads when its text first shows.
 registerFonts({ preload: import.meta.env.MODE !== "site" });
 followLibraryChanges();

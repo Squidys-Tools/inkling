@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { homeColor, paintColor } from "@inkling/ui/tokens.stylex";
+import { homeColor, paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { pixelBlock } from "./pixelSection.ts";
 import { reveal, useReveal, useScrollProgress } from "./scrollMotion.ts";

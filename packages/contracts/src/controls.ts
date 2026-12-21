@@ -88,6 +88,8 @@ export const namedControls = [
   "show-licenses",
   "licenses-back",
   "clear-license-filter",
+  "appearance-theme",
+  "appearance-contrast",
   "appearance-sidebar",
   "appearance-card-size",
   "appearance-window-controls-at-rest",

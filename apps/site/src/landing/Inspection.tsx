@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { galleryColor, paintColor } from "@inkling/ui/tokens.stylex";
+import { galleryColor, paintColor } from "../tokens.stylex.ts";
 import { useLayoutEffect, useState, useRef, type PointerEvent } from "react";
 import { Arrow } from "./Arrow.tsx";
 import { Mark } from "./Mark.tsx";

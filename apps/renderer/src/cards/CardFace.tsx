@@ -116,6 +116,7 @@ export function CardFace({
           onRead={view.treatment === "article" ? onRead : undefined}
         />
         <CardState view={view} processing={processing} onRetry={onRetry} />
+        <span aria-hidden="true" {...stylex.props(styles.edge)} />
       </article>
       {onToggle && (
         <button
@@ -230,6 +231,15 @@ const styles = stylex.create({
       [stylex.when.ancestor(":focus-within", cardMarker)]: "none",
     },
     transitionProperty: "transform, opacity, filter",
+  },
+  // Above the card's own layers, so a pale card keeps its line on a pale ground.
+  edge: {
+    position: "absolute",
+    inset: 0,
+    zIndex: 3,
+    borderRadius: "inherit",
+    boxShadow: `inset 0 0 0 1px ${cardColor.edge}`,
+    pointerEvents: "none",
   },
   // A ring at the card's edge. Focused too, the focus ring moves out past a dark band, so a
   // focused picked card shows two rings apart.

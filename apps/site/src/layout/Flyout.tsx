@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor as c } from "@inkling/ui/tokens.stylex";
+import { paintColor as c } from "../tokens.stylex.ts";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { media, site } from "../landing/site.stylex.ts";
 
