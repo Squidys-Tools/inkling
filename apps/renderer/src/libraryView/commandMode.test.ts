@@ -66,7 +66,7 @@ test("destinations and settings sections run as navigations", () => {
 test("a run of letters at a word start ranks above scattered letters", () => {
   const rows = commandRows(context);
   expect(ids(rankRows(rows, "rec"))[0]).toBe("space:s2");
-  expect(ids(rankRows(rows, "arch"))[0]).toBe("go:archive");
+  expect(ids(rankRows(rows, "tras"))[0]).toBe("go:trash");
   // The full phrase matches, though the row shows only the name.
   expect(ids(rankRows(rows, "go to space recipes"))).toEqual(["space:s2"]);
   expect(ids(rankRows(rows, "open settings library"))).toEqual(["settings:library"]);

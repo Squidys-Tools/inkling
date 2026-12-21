@@ -10,6 +10,7 @@ import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { desktop, platform } from "../desktop.ts";
+import { trashFocusedCard } from "../cards/cardActions.ts";
 import { chooseMenuItem } from "../menu/contextMenu.tsx";
 import { modal, runHandledCommand } from "./commands.ts";
 import { answerConfirm } from "./confirm.ts";
@@ -88,6 +89,9 @@ function run(router: Router, command: Command) {
     case "selectAll":
     case "clearSelection":
       return runHandledCommand(command);
+    // An open item answers it; otherwise it is the focused card's.
+    case "moveToTrash":
+      return runHandledCommand(command) || trashFocusedCard();
   }
 }
 
@@ -105,15 +109,25 @@ export function useCommands() {
         ? []
         : bindingsFor(command, platform)
             // On macOS the menu bar owns the Cmd shortcut each item shows and sends it through
-            // onCommand; Cmd++ is not one, as the menu shows Cmd+= for Larger cards.
+            // onCommand; Cmd++ is not one, as the menu shows Cmd+= for Larger cards. Keys that
+            // edit text stay the renderer's, so the menu leaves them alone.
             .filter(
-              (binding) => !(desktop && platform === "darwin" && binding === menuBinding(command)),
+              (binding) =>
+                !(
+                  desktop &&
+                  platform === "darwin" &&
+                  !shortcuts[command].editsText &&
+                  binding === menuBinding(command)
+                ),
             )
             .map((binding) => ({
               hotkey: binding,
               callback: () => void run(router, command),
-              // Alt+Left is Back even in a field; only bare keys leave a field alone.
-              options: { ignoreInputs: !binding.mod && !binding.alt },
+              // Alt+Left is Back even in a field; bare keys and text-editing keys leave a field alone.
+              options: {
+                ignoreInputs:
+                  Boolean(shortcuts[command].editsText) || (!binding.mod && !binding.alt),
+              },
             })),
     ),
     { platform: hotkeyPlatform[platform] },

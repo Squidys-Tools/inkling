@@ -184,6 +184,7 @@ export const useScope = (scope: CardScope) => {
   const key = scopeKey(scope);
   return useSelector(libraryIndex, (state) => state.scopes.get(key));
 };
+export const cardById = (id: string) => libraryIndex.get().cards.get(id);
 export const useCard = (id: string) => useSelector(libraryIndex, (state) => state.cards.get(id));
 /** The thumbnails of a scope's newest cards, joined by newlines so the selection stays stable. */
 export const useScopeThumbs = (scope: CardScope, limit: number) => {

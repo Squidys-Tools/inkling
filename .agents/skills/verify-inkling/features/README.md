@@ -4,7 +4,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Baseline preconditions
 
-- Launch with `instance.ts launch` (seeded demo library: Everything shows 99 active items; nine Spaces — six Regular `Design references`/`Read later`/`Weekend reading`/`Japan, spring 2027 🌸`/`Things to read when the internet is down and the kettle is on`/`Gift ideas` and three Smart `Kyoto`/`All my notes`/`Mountains`; the Archive view holds 8 cards — 3 archived copies of active items, ids `archive-5`/`archive-10`/`archive-12`, plus 5 archive-only seeds). Run `doctor` and require all PASS.
+- Launch with `instance.ts launch` (seeded demo library: Everything shows 99 active items; nine Spaces — six Regular `Design references`/`Read later`/`Weekend reading`/`Japan, spring 2027 🌸`/`Things to read when the internet is down and the kettle is on`/`Gift ideas` and three Smart `Kyoto`/`All my notes`/`Mountains`; the Trash holds 8 cards — 3 trashed copies of active items, ids `archive-5`/`archive-10`/`archive-12`, plus 5 Trash-only seeds). Run `doctor` and require all PASS.
 - Every recipe starts from that state and uses `$I` for `bun .claude/skills/verify-inkling/scripts/instance.ts`.
 - Never drive an instance this run did not launch.
 
@@ -38,7 +38,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Background capture companion](./capture-companion.md): Settings > Browser extension > While inkling is closed; packaged companion smoke.
 - [Search](./search.md): `Search your mind`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
 - [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
-- [Archive and restore](./archive-restore.md): item Archive, Archive view, Restore.
+- [Trash and restore](./archive-restore.md): Move to Trash with Undo, the Trash view, Restore, Empty Trash.
 - [Similar items](./item-similar.md): item view > Similar, empty state and populated tiles.
 - [Rename an item's title](./item-title.md): item view > title > inline field > Enter.
 - [Grid card size](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's card size; the window's width sets the columns.
