@@ -119,6 +119,10 @@ The samples are eight items that ship with the app: four public-domain pictures,
 
 An empty Everything has its own empty state, distinct from a search with no results: it repeats the three ways to save and offers the samples again. Until the user's first search, one line under the search pill shows the search shortcut and "Describe something to find it", unless the samples banner is already giving it; the first search retires it for good.
 
+## Diagnostics
+
+In the desktop app, Settings → General says how long this launch took and where the time went, copies the end of the log as a report, and opens the folder that holds the log. The log holds launch times, errors and crashes, never what the user saved, searched for or named, so they can send it to someone. inkling itself never sends it.
+
 ## Explicit non-goals
 
 The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing. An optional hosted service with accounts is planned; the desktop app and a self-hosted library never need one.

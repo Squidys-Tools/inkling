@@ -127,6 +127,15 @@ export type WindowState = {
   controls: { id: string; label: string; enabled: boolean; value?: string; options?: string[] }[];
 };
 
+/** When each part of this launch was done, in ms since the computer created inkling's process. */
+export type LaunchTimes = {
+  /** inkling's own code began to run. */
+  code: number;
+  electron: number;
+  window: number;
+  cards: number;
+};
+
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */
 export type DesktopBridge = {
   platform: Platform;
@@ -184,6 +193,13 @@ export type DesktopBridge = {
     /** Turning it on also turns on web access, which serves the library to the connection. */
     set: (change: { enabled: boolean; signalingUrl: string | null }) => Promise<RemoteAccess>;
     onState: (listener: (state: RemoteAccess) => void) => () => void;
+  };
+  diagnostics: {
+    /** Null until the first cards show, and when inkling started with no window. */
+    launch: () => Promise<LaunchTimes | null>;
+    /** The newest part of the log, to paste somewhere: it holds nothing the user saved. */
+    report: () => Promise<string>;
+    showFolder: () => Promise<void>;
   };
   capture: {
     receiver: () => Promise<CaptureReceiver>;

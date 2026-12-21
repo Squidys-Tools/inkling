@@ -1,4 +1,5 @@
 import type { ExportReport, ImportReport, LastExport } from "@inkling/contracts";
+import type { LaunchTimes } from "@inkling/contracts/desktop";
 import { dayAndMonth, formatByteSize } from "../format.ts";
 
 // "1 item", "3 items". Every noun counted in Settings takes a plain -s.
@@ -37,4 +38,18 @@ export function formatImportSummary(report: ImportReport) {
     );
   }
   return summary.join(" · ");
+}
+
+const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
+
+export function formatLaunch({ code, electron, window, cards }: LaunchTimes) {
+  return {
+    title: `This launch took ${seconds(Math.max(window, cards))}`,
+    parts: [
+      `computer starting inkling ${seconds(code)}`,
+      `app ${seconds(electron - code)}`,
+      `window ${seconds(window - electron)}`,
+      `first cards ${seconds(cards - window)}`,
+    ].join(" · "),
+  };
 }

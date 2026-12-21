@@ -7,8 +7,10 @@ import {
   parseLogLine,
   sendLogTo,
 } from "@inkling/rpc-electron/log";
+import type { LaunchTimes } from "@inkling/contracts/desktop";
 import { describePrintedError } from "@inkling/rpc-electron/log-text";
-import { app, type UtilityProcess, type WebContents } from "electron";
+import { app, shell, type UtilityProcess, type WebContents } from "electron";
+import { readFile } from "node:fs/promises";
 import { arch, cpus, release, totalmem } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -29,7 +31,16 @@ export function processCreatedAt() {
 
 let startedAt: number | undefined;
 let file: ReturnType<typeof openLogFile> | undefined;
+let startedInBackground = false;
 const recent = new Map<LogSource, { since: number; count: number }>();
+
+const milestones: Record<string, keyof LaunchTimes> = {
+  "inkling started": "code",
+  "Electron ready": "electron",
+  "window shown": "window",
+  "first cards shown": "cards",
+};
+const reached: Partial<LaunchTimes> = {};
 
 function write(source: LogSource, record: LogRecord) {
   if (!file) return;
@@ -41,6 +52,8 @@ function write(source: LogSource, record: LogRecord) {
     if (skipped > 0) write(source, { level: "warn", event: "skipped", fields: { skipped } });
   }
   if (++window.count > recordsPerMinute) return;
+  const milestone = source === "app" ? milestones[record.event] : undefined;
+  if (milestone) reached[milestone] ??= Number(record.fields?.at);
   const text = formatRecord(source, record, new Date(now));
   file.write(text);
   if (!app.isPackaged) process.stderr.write(text);
@@ -63,6 +76,7 @@ export function startAppLog({
   background: boolean;
 }) {
   startedAt = createdAt;
+  startedInBackground = background;
   file = openLogFile({ directory: join(libraryDirectory, "logs") });
   sendLogTo((record) => write("app", record), startedAt);
   const zone = -new Date().getTimezoneOffset() / 60;
@@ -112,6 +126,30 @@ function logPage(contents: WebContents, pageUrl: string) {
   contents.on("preload-error", (_event, _path, error) =>
     log("error", "the preload script failed", {}, error),
   );
+}
+
+/** When this launch's parts were done, or null while they are not, or when no window opened with it. */
+export function launchTimes(): LaunchTimes | null {
+  const { code, electron, window, cards } = reached;
+  if (startedInBackground) return null;
+  if (code === undefined || electron === undefined || window === undefined || cards === undefined)
+    return null;
+  return { code, electron, window, cards };
+}
+
+const reportLines = 500;
+
+/** The end of the log, small enough to paste. */
+export async function logReport() {
+  const texts = await Promise.all(
+    (file?.paths ?? []).map((path) => readFile(path, "utf8").catch(() => "")),
+  );
+  return texts.join("").split("\n").slice(-reportLines - 1).join("\n");
+}
+
+export async function showLogFolder() {
+  const error = await shell.openPath(file?.directory ?? "");
+  if (error) throw new Error(error);
 }
 
 /** What a process needs in its environment for `log` to reach main. */

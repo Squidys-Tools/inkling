@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatExportSummary, formatImportSummary } from "./format.ts";
+import { formatExportSummary, formatImportSummary, formatLaunch } from "./format.ts";
 
 test.each([
   { items: 1, assetFiles: 1, skippedAssets: 0, text: "1 item · 1 file · 2.0 KB" },
@@ -43,4 +43,16 @@ test.each([
   ],
 ])("the import summary for %o", (counts, text) => {
   expect(formatImportSummary({ ...nothingImported, ...counts })).toBe(text);
+});
+
+test("a launch reads as its total and the parts that add up to it", () => {
+  expect(formatLaunch({ code: 3100, electron: 3500, window: 5500, cards: 8000 })).toEqual({
+    title: "This launch took 8.0 s",
+    parts: "computer starting inkling 3.1 s · app 0.4 s · window 2.0 s · first cards 2.5 s",
+  });
+  // Cards that were ready before a slow window took no time of their own.
+  expect(formatLaunch({ code: 100, electron: 200, window: 900, cards: 700 })).toEqual({
+    title: "This launch took 0.9 s",
+    parts: "computer starting inkling 0.1 s · app 0.1 s · window 0.7 s · first cards 0.0 s",
+  });
 });
