@@ -300,7 +300,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "8px",
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "16px",
     fontWeight: 600,
     color: color.ink,

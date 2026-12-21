@@ -1,7 +1,7 @@
 import { Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
 import {
   formatDuration,
   type PostArt,
@@ -267,7 +267,7 @@ const layouts = stylex.create({
     paddingTop: "12px",
     paddingInline: "16px",
     paddingBottom: "16px",
-    fontSize: "15px",
+    fontSize: text.lg,
     lineHeight: "20px",
     pointerEvents: "auto",
   },
@@ -283,21 +283,21 @@ const x = stylex.create({
   header: { alignItems: "center", gap: "8px" },
   avatarLarge: { width: "40px", height: "40px", fontSize: "17px" },
   avatarSmall: { width: "20px", height: "20px", fontSize: "10px" },
-  line: { fontSize: "15px", lineHeight: "20px" },
+  line: { fontSize: text.lg, lineHeight: "20px" },
   badge: { width: "16px", height: "16px" },
-  context: { marginTop: "12px", marginBottom: "-8px", fontSize: "15px" },
+  context: { marginTop: "12px", marginBottom: "-8px", fontSize: text.lg },
   box: { marginTop: "12px", borderRadius: "16px" },
   // X never draws one picture taller than 510px; a tall one narrows instead.
   tallest: (ratio: number) => ({ maxWidth: `${510 * ratio}px` }),
-  pill: { left: "12px", bottom: "12px", fontSize: "13px", lineHeight: "16px" },
+  pill: { left: "12px", bottom: "12px", fontSize: text.md, lineHeight: "16px" },
   quote: { paddingBlock: "12px", paddingInline: "12px" },
-  quoteText: { fontSize: "15px", lineHeight: "20px", WebkitLineClamp: 8 },
+  quoteText: { fontSize: text.lg, lineHeight: "20px", WebkitLineClamp: 8 },
   quoteImage: { width: "80px", height: "80px", borderRadius: "12px" },
   linkThumb: { width: "120px", height: "120px" },
-  linkText: { paddingBlock: "12px", paddingInline: "12px", fontSize: "15px", lineHeight: "20px" },
-  small: { fontSize: "13px", lineHeight: "16px" },
+  linkText: { paddingBlock: "12px", paddingInline: "12px", fontSize: text.lg, lineHeight: "20px" },
+  small: { fontSize: text.md, lineHeight: "16px" },
   poll: { gap: "8px", marginTop: "12px" },
-  choice: { height: "32px", paddingInline: "12px", fontSize: "15px" },
+  choice: { height: "32px", paddingInline: "12px", fontSize: text.lg },
 });
 
 const styles = stylex.create({
@@ -308,7 +308,7 @@ const styles = stylex.create({
     paddingBottom: "14px",
     color: color.ink,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: 1.38,
     pointerEvents: "none",
   },
@@ -344,14 +344,14 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "13px",
+    fontSize: text.md,
     fontWeight: 700,
   },
   handle: {
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "12px",
+    fontSize: text.sm,
     color: color.muted,
   },
   badge: { flexShrink: 0, width: "12px", height: "12px" },
@@ -361,7 +361,7 @@ const styles = stylex.create({
     marginTop: "8px",
     marginBottom: "-4px",
     marginInline: 0,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: color.muted,
   },
   link: { color: color.accentStrong },
@@ -412,7 +412,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "5px",
     minWidth: 0,
-    fontSize: "12px",
+    fontSize: text.sm,
     whiteSpace: "nowrap",
   },
   quoteName: {

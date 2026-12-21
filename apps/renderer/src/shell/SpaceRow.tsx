@@ -3,7 +3,7 @@ import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type PointerEvent, useRef, useState } from "react";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";
 import { deleteSpace, moveSpace, recolorSpace, renameSpace } from "../library/spaces.ts";
@@ -360,7 +360,7 @@ const styles = stylex.create({
     flexShrink: 0,
     textAlign: "right",
     fontFamily: font.mono,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 400,
     color: color.muted,

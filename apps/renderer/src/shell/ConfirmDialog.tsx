@@ -2,7 +2,7 @@ import { AlertDialog } from "@base-ui/react/alert-dialog";
 import { Button } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useSyncExternalStore } from "react";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { answerConfirm, confirmRequests } from "./confirm.ts";
 
 /** The app's own confirmation, drawn for every `confirm()` call. Cancel comes first, so it holds focus. */
@@ -85,7 +85,7 @@ const styles = stylex.create({
     marginTop: "6px",
     marginBottom: 0,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: 1.45,
     color: color.muted,
   },

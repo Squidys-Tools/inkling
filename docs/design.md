@@ -53,3 +53,14 @@ Every card shares one anatomy: the content or its artwork first, then one quiet 
 - Motion communicates something and never draws attention to itself.
 - Durations and easings come from the `motion` tokens, whose durations drop to zero under reduced motion.
 - Movement from the keyboard does not animate: arrowing through the grid scrolls at once, stepping between items swaps them in place, and the quick preview only fades.
+
+## Checks
+
+Lint holds the rules above, so a review need not catch them. Each rule lives in `tools/oxlint-plugin/rules/`.
+
+- `inkling/no-color-literals` rejects a color value outside the token file, and a named color such as `white` in a StyleX style.
+- `inkling/type-scale` rejects a font size in pixels in the renderer's and `packages/ui`'s styles; use the `text` scale. Sizes from before the rule are counted per file in `tools/oxlint-plugin/type-scale-baseline.ts`, and a count may only go down.
+- `inkling/one-glass` rejects a `backdropFilter` anywhere but `Glass` and the library's edge blur. How many glass surfaces a screen shows depends on what it composes, so review still counts those.
+- `inkling/motion-budget` holds every `requestAnimationFrame`, `setInterval`, run on the `cardFx.ts` loop and endless animation in the renderer to its file's entry in `tools/oxlint-plugin/motion-budget.ts`. The entry names the AGENTS.md rule 2 allowance it repaints under or says what ends it, so a new one needs a maintainer to agree. An endless CSS animation also sets `animationName` to `none` under reduced motion.
+
+A genuine exception to the first three takes `// oxlint-disable-next-line <rule> -- <reason>` on the line above it.
