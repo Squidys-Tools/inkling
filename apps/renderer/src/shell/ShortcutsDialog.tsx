@@ -1,14 +1,24 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Icon, XIcon } from "@inkling/ui/icons";
-import { type Command, bindingLabel, bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
+import {
+  type Command,
+  type GlobalCommand,
+  bindingLabel,
+  bindingsFor,
+  globalBindingsFor,
+  globalShortcuts,
+  shortcuts,
+} from "@inkling/contracts/shortcuts";
 import { Kbd } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
-import { platform } from "../desktop.ts";
+import { desktop, platform } from "../desktop.ts";
 import { handleCommand } from "./commands.ts";
 
 const commands = Object.keys(shortcuts) as Command[];
+// Only the desktop app registers system-wide shortcuts.
+const globalCommands = desktop ? (Object.keys(globalShortcuts) as GlobalCommand[]) : [];
 
 /** Every shortcut, read from the same table the key handler and the macOS menu use. */
 export function ShortcutsDialog() {
@@ -42,6 +52,18 @@ export function ShortcutsDialog() {
                       {index > 0 && <span {...stylex.props(styles.or)}>or</span>}
                       <Kbd>{bindingLabel(binding, platform)}</Kbd>
                     </span>
+                  ))}
+                </dd>
+              </div>
+            ))}
+            {globalCommands.map((command) => (
+              <div key={command} {...stylex.props(styles.row)}>
+                <dt {...stylex.props(styles.action)}>{globalShortcuts[command].label}</dt>
+                <dd {...stylex.props(styles.keys)}>
+                  {globalBindingsFor(command, platform).map((binding) => (
+                    <Kbd key={bindingLabel(binding, platform)}>
+                      {bindingLabel(binding, platform)}
+                    </Kbd>
                   ))}
                 </dd>
               </div>

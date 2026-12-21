@@ -19,7 +19,14 @@ import { registerNativeHandlers } from "./native-handlers.ts";
 import { startProcesses } from "./processes.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
-import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
+import {
+  appUrl,
+  assetsDirectoryOf,
+  handleAppScheme,
+  quickCaptureUrl,
+  registerAppScheme,
+} from "./protocol.ts";
+import { createQuickCapture } from "./quick-capture.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
 app.setName("inkling");
@@ -53,6 +60,7 @@ registerAppScheme();
 if (platform === "linux") app.commandLine.appendSwitch("enable-features", "WebRTCPipeWireCapturer");
 const libraryClient = mainLibraryClient();
 let captures: ReturnType<typeof outsideCaptures>;
+let quickCapture: ReturnType<typeof createQuickCapture> | undefined;
 const initialInvocation = classifyLaunchInvocation(process.argv);
 const lifecycle = createAppLifecycle({
   background: !initialInvocation.opensWindow,
@@ -65,6 +73,10 @@ captures = outsideCaptures({
   libraryDirectory,
   library: libraryClient.client,
   onUserVisibleIntent: () => lifecycle.userWindowRequested(),
+  panel: () => quickCapture?.contents(),
+  runGlobal: (command) => {
+    if (command === "quickCapture") void quickCapture?.open();
+  },
 });
 const quittingHandoffs = createQuittingHandoffRelay({
   baseArgv: process.argv.slice(1),
@@ -124,6 +136,8 @@ function createWindow() {
   });
   void window.loadURL(appUrl);
   mainWindow = window;
+  // Only while inkling has a window: a background inbox import quits as soon as it is done.
+  void quickCapture?.start();
 }
 
 function showMainWindow() {
@@ -248,6 +262,15 @@ if (!app.requestSingleInstanceLock()) {
     });
     library.attachMain(libraryClient.onPort);
     registerIpc();
+    quickCapture = createQuickCapture({
+      platform,
+      preload: join(bundleDirectory, "quick-capture-preload.cjs"),
+      url: quickCaptureUrl,
+      preferencesPath: join(libraryDirectory, "quick-capture.json"),
+      library: libraryClient.client,
+      isLibraryWindow: (event) => event.sender === mainWindow?.webContents,
+      onExisting: (itemId) => captures.openExisting(itemId),
+    });
     const native = registerNativeHandlers({
       libraryDirectory,
       library: libraryClient.client,
@@ -278,6 +301,7 @@ if (!app.requestSingleInstanceLock()) {
       async () => {
         // Close admission first, then drain private exports and captures before storage;
         // only once storage is idle may an opted-in update replace the app.
+        quickCapture?.stop();
         await native.stop();
         await captures.stop();
         await library?.stop();

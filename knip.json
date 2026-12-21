@@ -8,11 +8,17 @@
       "ignore": [".claude/**", ".agents/**"]
     },
     "apps/desktop": {
-      "entry": ["src/main.ts", "src/preload.ts", "build.ts", "after-pack.ts"],
+      "entry": [
+        "src/main.ts",
+        "src/preload.ts",
+        "src/quick-capture-preload.ts",
+        "build.ts",
+        "after-pack.ts"
+      ],
       "ignoreBinaries": ["mkfifo"]
     },
     "apps/renderer": {
-      "entry": ["index.html"]
+      "entry": ["index.html", "quick-capture.html"]
     },
     "apps/site": {
       "entry": ["src/routes/**/*.tsx"]

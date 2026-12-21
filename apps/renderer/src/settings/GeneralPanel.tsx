@@ -1,11 +1,15 @@
-import { ChevronRightIcon, FolderIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import type { ControlId } from "@inkling/contracts/controls";
+import type { DesktopBridge } from "@inkling/contracts/desktop";
+import { bindingLabel, globalBindingsFor } from "@inkling/contracts/shortcuts";
+import { Kbd, SegmentedControl } from "@inkling/ui";
+import { ChevronRightIcon, FolderIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, space, text } from "@inkling/ui/tokens.stylex";
-import { desktop } from "../desktop.ts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { desktop, platform } from "../desktop.ts";
 import { servedByHost } from "../library/webHost.ts";
 import { hosted } from "../remote/hosted.ts";
-import { ActionButton, CardRow, Panel, PanelBody, Section, settingsText } from "./parts.tsx";
+import { ActionButton, CardRow, inset, Panel, PanelBody, Section, settingsText } from "./parts.tsx";
 import { channelName } from "./updateModel.ts";
 import { useAppUpdate } from "./useAppUpdate.ts";
 import { useLibraryPlace, type useLibraryTransfer } from "./useLibraryTransfer.ts";
@@ -42,6 +46,11 @@ export function GeneralPanel({
             onClick={onShowBackups}
           />
         </Section>
+        {desktop && (
+          <Section label="Capture">
+            <QuickCaptureRow quickCapture={desktop.quickCapture} />
+          </Section>
+        )}
         <Section label="About inkling">
           <CardRow
             title={version ? `inkling ${version}` : "inkling"}
@@ -108,6 +117,54 @@ function LibraryPlace({ transfer }: { transfer: ReturnType<typeof useLibraryTran
   );
 }
 
+const onOffOptions = [
+  { value: "off", label: "Off" },
+  { value: "on", label: "On" },
+] as const;
+const quickCaptureKey = ["quickCaptureShortcut"];
+
+/** The one global shortcut: shown with its keys, and off for anyone whose other apps need them. */
+function QuickCaptureRow({ quickCapture }: { quickCapture: DesktopBridge["quickCapture"] }) {
+  const queryClient = useQueryClient();
+  const read = useQuery({ queryKey: quickCaptureKey, queryFn: () => quickCapture.state() });
+  const change = useMutation({
+    mutationFn: (enabled: boolean) => quickCapture.setEnabled(enabled),
+    onSuccess: (next) => queryClient.setQueryData(quickCaptureKey, next),
+    onError: () => queryClient.invalidateQueries({ queryKey: quickCaptureKey }),
+  });
+  const keys = bindingLabel(globalBindingsFor("quickCapture", platform)[0]!, platform);
+  return (
+    <CardRow
+      title="Quick capture from any app"
+      description={
+        <>
+          Press <Kbd>{keys}</Kbd> anywhere to save what you copied, with a title or a note of your
+          own.
+        </>
+      }
+      action={
+        <SegmentedControl
+          name="quick-capture-shortcut"
+          control="quick-capture-shortcut"
+          label="Quick capture from any app"
+          options={onOffOptions}
+          value={read.data?.enabled === false ? "off" : "on"}
+          disabled={!read.data || change.isPending}
+          onChange={(value) => change.mutate(value === "on")}
+          style={[inset.capsule, inset.onCard, styles.segmented]}
+        />
+      }
+    >
+      {read.data?.status === "taken" && (
+        <p role="status" {...stylex.props(settingsText.status)}>
+          Another app already uses {keys}, so it doesn’t reach inkling. Close that app or change its
+          shortcut, then turn this off and on.
+        </p>
+      )}
+    </CardRow>
+  );
+}
+
 /** A card's last row that opens another settings page. */
 function LinkRow({
   control,
@@ -142,6 +199,7 @@ const styles = stylex.create({
     lineHeight: "18px",
     color: color.danger,
   },
+  segmented: { flexShrink: 0 },
   link: {
     display: "flex",
     alignItems: "center",

@@ -1,4 +1,5 @@
 import type { CapturedItem, ItemDetail } from "@inkling/contracts";
+import { looksLikeUrl, withScheme } from "@inkling/contracts/capture";
 import { loadScope, reevaluateShownSpace, shownScope, showNewCards } from "../library/cards.ts";
 import { cardFromDetail, toCardView } from "../library/cardModel.ts";
 import { type LibraryClient, libraryClient } from "../library/connection.ts";
@@ -83,12 +84,6 @@ async function save(write: Write, destination = captureDestination()) {
   }
 }
 
-const bareDomain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?$/iu;
-export function looksLikeUrl(value: string) {
-  return /^https?:\/\/\S+$/iu.test(value) || bareDomain.test(value);
-}
-export const withScheme = (value: string) =>
-  /^https?:\/\//iu.test(value) ? value : `https://${value}`;
 export function captureText(text: string, captureSource: string) {
   const value = text.trim();
   if (!value) return Promise.resolve(false);

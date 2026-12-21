@@ -80,3 +80,11 @@ export const cutCapture = {
   quote: (value: string) => cutUtf16Units(value, 1_500),
   attribution: (value: string) => cutUtf16Units(value, 240),
 };
+
+// Pasting, the note form and quick capture all save text that is only an address as a link.
+const bareDomain = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}(?::\d+)?(?:\/\S*)?$/iu;
+export function looksLikeUrl(value: string) {
+  return /^https?:\/\/\S+$/iu.test(value) || bareDomain.test(value);
+}
+export const withScheme = (value: string) =>
+  /^https?:\/\//iu.test(value) ? value : `https://${value}`;

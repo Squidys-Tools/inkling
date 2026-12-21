@@ -35,6 +35,14 @@ Background jobs read an image's text with OCR, measure its colors for the item v
 
 Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. A match in the Trash counts too: capturing it again restores it from the Trash and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
 
+### Quick capture from any app
+
+While inkling is open, Ctrl+Shift+Space (⌃⇧Space on macOS, where ⌘Space, ⌥⌘Space and ⌃⌘Space already belong to Spotlight, the Finder and the Character Viewer) opens a small panel over whatever app is in front, on the display the pointer is on. It shows what the clipboard holds in one line: a link, a thumbnail of a picture, or the start of some text. Text wins over a picture, because apps that copy text often add a picture of it. Enter saves it through the same calls as pasting into the window, so the card appears at once and its jobs run in the background; the panel says "Saved to your library", or "Already in your library" while the window opens the item it already had, and closes. Escape, the same keys again, or clicking elsewhere closes it without saving.
+
+Copied text gets a one-line field for a title in the person's own words, and an empty clipboard turns the panel into a quick note. A link or a picture has no field yet, because only notes can hold the person's own words today; nothing typed is ever dropped.
+
+Another app may already hold the keys. Then the panel never opens, and Settings > General says so. The same row turns the shortcut off for anyone whose other apps need those keys. Programs open the panel with the `quickCapture` command and drive it like the window while it is on screen. The shortcut works only while inkling runs: the capture companion does not register it when inkling is closed.
+
 ### Notes and quotes
 
 A quick note opens at once and stays lightweight. Opening a saved note opens its item view like any other card; Edit note there opens its text as a page, edited in place and written only on Save.
