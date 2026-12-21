@@ -129,8 +129,7 @@ export type WindowState = {
 
 /** When each part of this launch was done, in ms since the computer created inkling's process. */
 export type LaunchTimes = {
-  /** inkling's own code began to run. */
-  code: number;
+  /** Electron was ready for inkling to open its window. */
   electron: number;
   window: number;
   cards: number;

@@ -42,14 +42,9 @@ export function formatImportSummary(report: ImportReport) {
 
 const seconds = (ms: number) => `${(Math.max(0, ms) / 1000).toFixed(1)} s`;
 
-export function formatLaunch({ code, electron, window, cards }: LaunchTimes) {
+export function formatLaunch({ electron, window, cards }: LaunchTimes) {
   return {
     title: `This launch took ${seconds(Math.max(window, cards))}`,
-    parts: [
-      `computer starting inkling ${seconds(code)}`,
-      `app ${seconds(electron - code)}`,
-      `window ${seconds(window - electron)}`,
-      `first cards ${seconds(cards - window)}`,
-    ].join(" · "),
+    parts: `Starting up ${seconds(electron)} · opening the window ${seconds(window - electron)} · showing the first cards ${seconds(cards - window)}`,
   };
 }

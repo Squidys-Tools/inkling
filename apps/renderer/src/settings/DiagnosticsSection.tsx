@@ -5,7 +5,7 @@ import { space } from "@inkling/ui/tokens.stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { formatLaunch } from "./format.ts";
-import { ActionButton, CardRow, Section, settingsText } from "./parts.tsx";
+import { ActionButton, CardRow, Section } from "./parts.tsx";
 
 /** Where a slow launch or a problem can be read, and copied to send to someone. */
 export function DiagnosticsSection({ diagnostics }: { diagnostics: DesktopBridge["diagnostics"] }) {
@@ -25,7 +25,12 @@ export function DiagnosticsSection({ diagnostics }: { diagnostics: DesktopBridge
       {times && <CardRow title={times.title} description={times.parts} />}
       <CardRow
         title="Log"
-        description="Launch times and errors, kept only on this computer. Nothing you saved or searched for is in it."
+        description={
+          <span role="status">
+            {notice ??
+              "Launch times and errors, kept only on this computer. Nothing you saved or searched for is in it."}
+          </span>
+        }
         action={
           <div {...stylex.props(styles.actions)}>
             <ActionButton icon={CopyIcon} data-control="copy-report" onClick={() => void copy()}>
@@ -44,13 +49,7 @@ export function DiagnosticsSection({ diagnostics }: { diagnostics: DesktopBridge
             </ActionButton>
           </div>
         }
-      >
-        {notice && (
-          <p role="status" {...stylex.props(settingsText.hint)}>
-            {notice}
-          </p>
-        )}
-      </CardRow>
+      />
     </Section>
   );
 }

@@ -35,7 +35,6 @@ let startedInBackground = false;
 const recent = new Map<LogSource, { since: number; count: number }>();
 
 const milestones: Record<string, keyof LaunchTimes> = {
-  "inkling started": "code",
   "Electron ready": "electron",
   "window shown": "window",
   "first cards shown": "cards",
@@ -132,11 +131,10 @@ function logPage(contents: WebContents, pageUrl: string) {
 
 /** When this launch's parts were done, or null while they are not, or when no window opened with it. */
 export function launchTimes(): LaunchTimes | null {
-  const { code, electron, window, cards } = reached;
+  const { electron, window, cards } = reached;
   if (startedInBackground) return null;
-  if (code === undefined || electron === undefined || window === undefined || cards === undefined)
-    return null;
-  return { code, electron, window, cards };
+  if (electron === undefined || window === undefined || cards === undefined) return null;
+  return { electron, window, cards };
 }
 
 const reportLines = 500;
