@@ -1,5 +1,5 @@
 import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
-import { launchStep, log } from "@inkling/contracts/log";
+import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
 import { dirname, join, resolve } from "node:path";
@@ -187,7 +187,12 @@ const createdAt = processCreatedAt();
 if (!app.requestSingleInstanceLock({ createdAt })) {
   app.quit();
 } else {
-  startAppLog({ libraryDirectory, createdAt, pageUrl: appUrl });
+  startAppLog({
+    libraryDirectory,
+    createdAt,
+    pageUrl: appUrl,
+    background: !initialInvocation.opensWindow,
+  });
   app.on("second-instance", (_event, argv, _directory, sent) => {
     const opened = Number((sent as { createdAt?: unknown } | null)?.createdAt);
     log("info", "opened again while running", { took: opened ? Date.now() - opened : undefined });
@@ -248,8 +253,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       .then(() => native.startCompanion())
       .catch((error) => log("error", "capture startup did not finish", {}, error));
     captures.receive(process.argv);
-    if (lifecycle.state().mode === "background") log("info", "started in the background");
-    else createWindow();
+    if (lifecycle.state().mode !== "background") createWindow();
     void lifecycle.start();
 
     // macOS keeps the app running with no window; the Dock icon brings one back.

@@ -6,7 +6,7 @@ import {
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
-import { log } from "@inkling/contracts/log";
+import { log } from "@inkling/rpc-electron/log";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import type { PortSource } from "@inkling/rpc-electron/server";

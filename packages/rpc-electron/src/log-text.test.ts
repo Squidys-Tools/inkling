@@ -5,6 +5,8 @@ import { describeError, describePrintedError, scrub } from "./log-text.ts";
 const leaky = [
   `Unexpected token 'S', "SECRET not"... is not valid JSON`,
   `Unexpected token 'S', "say "SECRET" twice"... is not valid JSON`,
+  `Unexpected token in ${`"say "SECRET" `.repeat(2_000)}`,
+  String.raw`cannot open C:\Users\a.b\My SECRET notes`,
   `cut off before the closing quote: "SECRET and`,
   `fts5: syntax error near "SECRET"`,
   "could not read «SECRET»",
@@ -20,7 +22,7 @@ const leaky = [
   "Bearer SECRETSECRETSECRETSECRETSECRET",
 ];
 
-test.each(leaky)("scrub removes what the message quotes: %s", (message) => {
+test.each(leaky)("scrub removes what a message repeats: %.80s", (message) => {
   expect(scrub(message)).not.toContain("SECRET");
 });
 

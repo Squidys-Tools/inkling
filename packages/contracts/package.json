@@ -10,8 +10,6 @@
     "./desktop": "./src/desktop.ts",
     "./item-kinds": "./src/item-kinds.ts",
     "./jobs": "./src/jobs.ts",
-    "./log": "./src/log.ts",
-    "./log-text": "./src/log-text.ts",
     "./shortcuts": "./src/shortcuts.ts",
     "./signal": "./src/signal.ts"
   }

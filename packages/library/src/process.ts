@@ -1,5 +1,5 @@
 import type { LibraryCannotOpen } from "@inkling/contracts";
-import { launchStep, log, logUncaughtErrors } from "@inkling/contracts/log";
+import { launchStep, log, logUncaughtErrors } from "@inkling/rpc-electron/log";
 import { layerLog } from "@inkling/rpc-electron/logger";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";

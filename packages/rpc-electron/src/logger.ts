@@ -1,5 +1,5 @@
-import { log, type LogLevel } from "@inkling/contracts/log";
-import { scrub } from "@inkling/contracts/log-text";
+import { log, type LogLevel } from "./log.ts";
+import { scrub } from "./log-text.ts";
 import { Cause, Logger } from "effect";
 
 const levels: Partial<Record<string, LogLevel>> = { Fatal: "error", Error: "error", Warn: "warn" };

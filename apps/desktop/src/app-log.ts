@@ -6,8 +6,8 @@ import {
   logUncaughtErrors,
   parseLogLine,
   sendLogTo,
-} from "@inkling/contracts/log";
-import { describePrintedError } from "@inkling/contracts/log-text";
+} from "@inkling/rpc-electron/log";
+import { describePrintedError } from "@inkling/rpc-electron/log-text";
 import { app, type UtilityProcess, type WebContents } from "electron";
 import { arch, cpus, release, totalmem } from "node:os";
 import { join } from "node:path";
@@ -54,10 +54,13 @@ export function startAppLog({
   libraryDirectory,
   createdAt,
   pageUrl,
+  background,
 }: {
   libraryDirectory: string;
   createdAt: number;
   pageUrl: string;
+  /** A launch that opens no window, to take in captures. */
+  background: boolean;
 }) {
   startedAt = createdAt;
   file = openLogFile({ directory: join(libraryDirectory, "logs") });
@@ -72,6 +75,7 @@ export function startAppLog({
     cores: cpus().length,
     memory: `${Math.round(totalmem() / 1024 ** 3)}GB`,
     utc: `${zone < 0 ? "" : "+"}${zone}`,
+    background,
   });
   logUncaughtErrors();
   process.on("exit", (code) => log("info", "inkling closed", { code }));

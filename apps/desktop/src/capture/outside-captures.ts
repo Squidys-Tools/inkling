@@ -1,5 +1,5 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
-import { log } from "@inkling/contracts/log";
+import { log } from "@inkling/rpc-electron/log";
 import { type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
 import {
   app,

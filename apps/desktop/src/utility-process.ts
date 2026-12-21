@@ -1,4 +1,4 @@
-import { log } from "@inkling/contracts/log";
+import { log } from "@inkling/rpc-electron/log";
 import { supervise } from "@inkling/rpc-electron/supervise";
 import { type MessagePortMain, utilityProcess } from "electron";
 import { logEnvironment, logProcess } from "./app-log.ts";

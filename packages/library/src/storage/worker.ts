@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Cause, Data, Duration, Effect, Exit, Option, PubSub, Schedule } from "effect";
 import type { Job } from "@inkling/contracts";
-import { log } from "@inkling/contracts/log";
+import { log } from "@inkling/rpc-electron/log";
 import { WorkerError } from "@inkling/contracts/jobs";
 import { errorMessage } from "./errors.ts";
 import { JOB_LEASE_MILLIS, JobQueue } from "./jobs.ts";

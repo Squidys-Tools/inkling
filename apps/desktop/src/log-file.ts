@@ -1,4 +1,4 @@
-import type { LogRecord } from "@inkling/contracts/log";
+import type { LogRecord } from "@inkling/rpc-electron/log";
 import { closeSync, fstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
 

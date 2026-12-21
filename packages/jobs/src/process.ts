@@ -3,7 +3,7 @@ import {
   type ShellThumbnailRequest,
   WorkerRpcs,
 } from "@inkling/contracts/jobs";
-import { launchStep, logUncaughtErrors } from "@inkling/contracts/log";
+import { launchStep, logUncaughtErrors } from "@inkling/rpc-electron/log";
 import { layerLog } from "@inkling/rpc-electron/logger";
 import { layerProtocol } from "@inkling/rpc-electron/server";
 import { Effect, Fiber, Layer } from "effect";

@@ -4,6 +4,8 @@
 const hidden = "…";
 const maxMessage = 300;
 const maxFrames = 12;
+// Far past any real message; a page can print one of any length.
+const longestRead = 10_000;
 
 export type ErrorSummary = {
   name: string;
@@ -17,37 +19,56 @@ export type ErrorSummary = {
 
 // Messages quote what they failed on, and the quoted text can hold quotes of its own, so
 // everything from the first opening quote to the last closing one goes.
-function withoutQuotes(text: string) {
+function withoutQuotes(text: string, whole: boolean) {
   const open = /(?<![\p{L}\d])["'`“‘«]/u.exec(text);
   if (!open) return text;
   const start = open.index;
   const end = Math.max(...[`"`, "'", "`", "”", "’", "»"].map((quote) => text.lastIndexOf(quote)));
-  return text.slice(0, start) + hidden + (end > start ? text.slice(end + 1) : "");
+  return text.slice(0, start) + hidden + (whole && end > start ? text.slice(end + 1) : "");
 }
+
+const hideWords = (text: string, holds: RegExp) =>
+  text
+    .split(" ")
+    .map((word) => (holds.test(word) ? hidden : word))
+    .join(" ");
 
 /** `text` with everything that could be a person's own words, links or files taken out. */
 export function scrub(text: string) {
-  const plain = withoutQuotes(text.replace(/[\s\p{Cc}]+/gu, " ").trim())
-    .replace(/\b(?:[a-z][a-z\d+.-]*:\/\/|data:|blob:|mailto:)\S*/giu, hidden)
-    // A path can hold spaces, so nothing says where it ends.
-    .replace(/(?:(?<![\p{L}\d])[a-z]:[\\/]|\\\\|(?<![^\s(=:,])~?\/(?=\S)).*$/iu, hidden)
-    // Hosts, file names and addresses.
-    .replace(/[\p{L}\d_@%+-]+(?:\.[\p{L}\d_@%+-]+)*\.\p{L}[\p{L}\d-]*/gu, hidden)
-    // Keys, tokens and ids.
-    .replace(/[\p{L}\d_-]{24,}/gu, hidden);
+  const read = text.slice(0, longestRead);
+  const line = withoutQuotes(read, read.length === text.length)
+    .split(/[\s\p{Cc}]/u)
+    .filter(Boolean)
+    .join(" ");
+  const linkless = hideWords(line, /:\/\/|^(?:data|blob|mailto):/iu);
+  // A path can hold spaces, so nothing says where it ends.
+  const pathless = linkless.replace(
+    /(?:(?<![\p{L}\d])[a-z]:[\\/]|\\\\|(?<![^\s(=:,])~?\/(?=\S)).*$/iu,
+    hidden,
+  );
+  // Hosts, file names and addresses, then keys, tokens and ids.
+  const plain = hideWords(hideWords(pathless, /[\p{L}\d_]\.\p{L}/u), /[\p{L}\d_-]{24}/u);
   return plain.length > maxMessage ? plain.slice(0, maxMessage) + hidden : plain;
 }
 
-function frames(stack: string) {
+const isCall = (line: string) => /^\s*at /u.test(line);
+
+function frames(lines: string[]) {
   const found: string[] = [];
-  for (const line of stack.split("\n")) {
-    const match = /^\s*at (?:(.*?) \()?([^()]*):(\d+):(\d+)\)?$/u.exec(line);
+  for (const line of lines) {
+    if (line.length > 1_000 || !isCall(line)) continue;
+    const match = /^\s*at (?:([^(]*) \()?([^()]*):(\d+):(\d+)\)?$/u.exec(line);
     if (!match) continue;
-    const [, call = "", file, row, column] = match;
-    const name = /(?:^node:.*|[\w.-]+\.(?:[cm]?js|tsx?))$/u.exec(file.split(/[?#]/u)[0])?.[0];
-    if (!name) continue;
+    const [, call = "", place, row, column] = match;
+    const file = place.startsWith("node:")
+      ? place
+      : place
+          .split(/[?#]/u)[0]
+          .split(/[\\/]/u)
+          .at(-1)!;
+    if (!/^(?:node:[\w/]+|[\w.-]+\.(?:[cm]?js|tsx?))$/u.test(file)) continue;
     const calls = call.replace(/[^\w$.<> ]/gu, "").slice(0, 80);
-    found.push(`${calls ? `${calls} ` : ""}${name}:${row}:${column}`);
+    found.push(`${calls ? `${calls} ` : ""}${file}:${row}:${column}`);
     if (found.length === maxFrames) break;
   }
   return found;
@@ -57,9 +78,10 @@ const text = (value: unknown) => (typeof value === "string" && value ? value : u
 
 /** Reads an error printed as text, such as a console message with its stack. */
 export function describePrintedError(printed: string): ErrorSummary {
-  const start = printed.search(/\n\s*at /u);
-  const message = scrub(start < 0 ? printed : printed.slice(0, start));
-  const stack = start < 0 ? [] : frames(printed.slice(start));
+  const lines = printed.split("\n");
+  const start = lines.findIndex(isCall);
+  const message = scrub((start < 0 ? lines : lines.slice(0, start)).join("\n"));
+  const stack = start < 0 ? [] : frames(lines.slice(start));
   return { name: "Error", message, ...(stack.length > 0 && { stack }) };
 }
 
@@ -78,7 +100,7 @@ export function describeError(error: unknown, depth = 0): ErrorSummary {
   // meaning apart from the message, which can repeat a search.
   const said = summary.code ? text(errstr) : text(message);
   if (said) summary.message = scrub(said);
-  const calls = frames((text(stack) ?? "").replace(text(message) ?? "", ""));
+  const calls = frames((text(stack) ?? "").replace(text(message) ?? "", "").split("\n"));
   if (calls.length > 0) summary.stack = calls;
   // Effect's SqlError keeps SQLite's own error on its reason.
   const inner = cause ?? (reason as { cause?: unknown } | null | undefined)?.cause;

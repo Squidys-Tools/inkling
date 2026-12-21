@@ -1,6 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import * as ort from "onnxruntime-node";
-import { launchStep } from "@inkling/contracts/log";
+import { launchStep } from "@inkling/rpc-electron/log";
 import type { TextInferenceRequest, TextInferenceResponse } from "./text-inference.ts";
 
 const { modelPath } = workerData as { modelPath: string };

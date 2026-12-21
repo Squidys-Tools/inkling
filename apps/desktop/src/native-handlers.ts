@@ -4,7 +4,7 @@ import type {
   UpdateChannel,
   UpdateState,
 } from "@inkling/contracts/desktop";
-import { log } from "@inkling/contracts/log";
+import { log } from "@inkling/rpc-electron/log";
 import {
   app,
   BrowserWindow,

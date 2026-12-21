@@ -65,7 +65,7 @@ it too). It holds the version and commit of each launch, every launch step in ms
 was created (`at`), and the errors and crashes of the app, library, worker and page. At 2 MB it
 becomes `inkling.1.log`; two old files stay. Nothing sends it anywhere.
 
-- Write to it with `log` and `launchStep` from `@inkling/contracts/log`, in any process, or `Effect.log*` in the library and worker. Only main writes the file; the others send it their records.
+- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only main writes the file; the others send it their records.
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
 

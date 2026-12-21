@@ -64,6 +64,10 @@ export const motionBudget: Record<string, Entry> = {
     repaints: "mascot",
     why: "The mascot's bob, off under reduced motion.",
   },
+  "apps/renderer/src/main.tsx": {
+    frames: 1,
+    ends: "One frame per launch, to time when the first cards have painted.",
+  },
   "apps/renderer/src/item/useOpenMotion.ts": {
     frames: 1,
     ends: "One frame, so the cards under the item view have rects before the flight home.",
