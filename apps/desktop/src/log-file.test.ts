@@ -57,9 +57,16 @@ test("the log stays within its size, keeps the newest lines and continues after 
     }
   }
   log.close();
-  expect((await readdir(directory)).sort()).toEqual(["inkling.1.log", "inkling.2.log", "inkling.log"]);
+  expect((await readdir(directory)).sort()).toEqual([
+    "inkling.1.log",
+    "inkling.2.log",
+    "inkling.log",
+  ]);
   const text = (await Promise.all(log.paths.map((path) => readFile(path, "utf8")))).join("");
-  const kept = text.trimEnd().split("\n").map((entry) => Number(entry.slice(0, 3)));
+  const kept = text
+    .trimEnd()
+    .split("\n")
+    .map((entry) => Number(entry.slice(0, 3)));
   expect(kept).toEqual(Array.from({ length: kept.length }, (_, index) => 40 - kept.length + index));
   expect(kept.length).toBeGreaterThanOrEqual(11);
   for (const path of log.paths) expect((await readFile(path)).byteLength).toBeLessThanOrEqual(100);

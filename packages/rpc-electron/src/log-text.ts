@@ -60,12 +60,8 @@ function frames(lines: string[]) {
     const match = /^\s*at (?:([^(]*) \()?([^()]*):(\d+):(\d+)\)?$/u.exec(line);
     if (!match) continue;
     const [, call = "", place, row, column] = match;
-    const file = place.startsWith("node:")
-      ? place
-      : place
-          .split(/[?#]/u)[0]
-          .split(/[\\/]/u)
-          .at(-1)!;
+    const [address] = place.split(/[?#]/u);
+    const file = address.startsWith("node:") ? address : address.split(/[\\/]/u).at(-1)!;
     if (!/^(?:node:[\w/]+|[\w.-]+\.(?:[cm]?js|tsx?))$/u.test(file)) continue;
     const calls = call.replace(/[^\w$.<> ]/gu, "").slice(0, 80);
     found.push(`${calls ? `${calls} ` : ""}${file}:${row}:${column}`);
@@ -88,10 +84,8 @@ export function describePrintedError(printed: string): ErrorSummary {
 export function describeError(error: unknown, depth = 0): ErrorSummary {
   if (typeof error === "string") return { name: "Error", message: scrub(error) };
   if (typeof error !== "object" || error === null) return { name: typeof error };
-  const { name, _tag, code, message, stack, cause, errstr, reason } = error as Record<
-    string,
-    unknown
-  >;
+  const thrown = error as Record<string, unknown>;
+  const { name, _tag, code, message, stack, cause, errstr, reason } = thrown;
   const label = [_tag, name].map(text).find((value) => value && /^[\w$]{1,60}$/u.test(value));
   const system = text(code);
   const summary: ErrorSummary = { name: label ?? "Error" };
