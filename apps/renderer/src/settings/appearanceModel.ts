@@ -52,8 +52,7 @@ export function parseAppearance(raw: string | null): Appearance {
       stored = parsed as Record<string, unknown>;
   } catch {}
   return {
-    theme:
-      appearanceOptions.theme.find((option) => option.value === stored.theme)?.value ?? "dark",
+    theme: appearanceOptions.theme.find((option) => option.value === stored.theme)?.value ?? "dark",
     contrast:
       appearanceOptions.contrast.find((option) => option.value === stored.contrast)?.value ??
       "system",
