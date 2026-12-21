@@ -73,25 +73,31 @@ const counted = (count: number) => `${count.toLocaleString()} ${count === 1 ? "i
 
 /** Archives or restores many items at once, with one Undo that moves back all it moved. */
 export const setManyArchived = (ids: readonly string[], archived: boolean) =>
-  run(archived ? "Couldn’t archive these" : "Couldn’t restore these", async () => {
+  run(archived ? "Couldn’t move these to the Trash" : "Couldn’t restore these", async () => {
     const client = await libraryClient();
     const moved = await client.setArchivedMany({ ids, archived });
     const [first] = moved;
     if (!first) return;
     showWrittenCards(moved);
     const view = toCardView(first);
-    notify(archived ? `Archived ${counted(moved.length)}` : `Restored ${counted(moved.length)}`, {
-      id: `archive-many:${first.id}`,
-      description: moved.length === 1 ? view.title : `“${view.title}” and ${moved.length - 1} more`,
-      subject: itemSubject(view),
-      action: {
-        label: "Undo",
-        run: async () => {
-          const back = moved.map((card) => card.id);
-          showWrittenCards(await client.setArchivedMany({ ids: back, archived: !archived }));
+    notify(
+      archived
+        ? `Moved ${counted(moved.length)} to the Trash`
+        : `Restored ${counted(moved.length)}`,
+      {
+        id: `archive-many:${first.id}`,
+        description:
+          moved.length === 1 ? view.title : `“${view.title}” and ${moved.length - 1} more`,
+        subject: itemSubject(view),
+        action: {
+          label: "Undo",
+          run: async () => {
+            const back = moved.map((card) => card.id);
+            showWrittenCards(await client.setArchivedMany({ ids: back, archived: !archived }));
+          },
         },
       },
-    });
+    );
   });
 
 /** Files many items in a Space or takes them out, with one Undo that reverses what it changed. */

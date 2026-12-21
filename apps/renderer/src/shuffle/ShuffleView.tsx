@@ -216,7 +216,7 @@ function Current({
         <div {...stylex.props(styles.actions)}>
           <Action
             control={archived ? "shuffle-restore" : "shuffle-archive"}
-            label={archived ? "Restore" : "Archive"}
+            label={archived ? "Restore" : "Move to Trash"}
             keys="A"
             variant="quiet"
             onClick={() => void archive()}

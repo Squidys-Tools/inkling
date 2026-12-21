@@ -184,7 +184,7 @@ function LastImportRow() {
       message: `Remove ${last.count.toLocaleString()} imported ${last.count === 1 ? "link" : "links"}?`,
       detail:
         last.kept > 0
-          ? `The ${last.kept.toLocaleString()} you’ve renamed, archived or added to a Space since stay in your library.`
+          ? `The ${last.kept.toLocaleString()} you’ve renamed, moved to the Trash or added to a Space since stay in your library.`
           : "Only the cards this import added are removed. Nothing else in your library changes.",
       confirmLabel: "Remove",
       destructive: true,
