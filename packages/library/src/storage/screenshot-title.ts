@@ -44,19 +44,27 @@ export function screenshotTitle(fileName: string, savedAt: number) {
   return `Screenshot - ${date}${time ? ` ${time}` : ""}${extension}`;
 }
 
+// Runs on every open, so it reads screenshots through idx_items_screenshot_hash, whose
+// expression this repeats, instead of parsing every item's metadata. `> ''` lets SQLite search
+// that index; `IS NOT NULL` would scan the table. A hash is never an empty string.
+export const importedScreenshotsSql = `SELECT id, created_at, file_name FROM (SELECT id, created_at,
+    title, source_label,
+    CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.fileName') END AS file_name
+    FROM items
+    WHERE (CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END) > '')
+  WHERE title = file_name OR source_label IS NULL`;
+
 /**
  * Retitles imported screenshots (marked by `screenshotHash`) still named after their file.
  * A title the user changed no longer equals the file name, so it is never touched, and a
  * second run finds nothing to do.
  */
 export function tidyImportedScreenshots(db: DatabaseSync) {
-  const rows = db
-    .prepare(`SELECT id, created_at, file_name FROM (SELECT id, created_at, title, source_label,
-        CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.fileName') END AS file_name,
-        CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.screenshotHash') END AS hash
-        FROM items)
-      WHERE hash IS NOT NULL AND (title = file_name OR source_label IS NULL)`)
-    .all() as { id: string; created_at: number; file_name: string | null }[];
+  const rows = db.prepare(importedScreenshotsSql).all() as {
+    id: string;
+    created_at: number;
+    file_name: string | null;
+  }[];
   if (rows.length === 0) return;
   const retitle = db.prepare(
     "UPDATE items SET title = ? WHERE id = ? AND title = json_extract(metadata, '$.fileName')",

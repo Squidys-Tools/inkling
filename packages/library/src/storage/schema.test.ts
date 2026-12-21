@@ -16,6 +16,7 @@ import {
   trackedLibrary,
 } from "./test-helpers.ts";
 import { openDatabase, SCHEMA_VERSION } from "./schema.ts";
+import { importedScreenshotsSql } from "./screenshot-title.ts";
 
 afterEach(closeAll);
 afterAll(removeTemporaryRoots);
@@ -362,4 +363,31 @@ test("a v13 library fingerprints notes and quotes without merging existing dupli
     }),
   ).toMatchObject({ id: "quote", _tag: "existing" });
   expect(count(migrated, "items")).toBe(4);
+});
+
+// These run on every open: a plan that reads every item's text slows each launch as the library grows.
+test("the checks on every open read indexes, not every item", () => {
+  const { db } = openDatabase(join(temporaryRoot(), "plans.sqlite3"));
+  trackDatabase(db);
+  const plan = (sql: string) =>
+    (db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as { detail: string }[])
+      .map((row) => row.detail)
+      .join("; ");
+  expect(plan(importedScreenshotsSql)).toContain("USING INDEX idx_items_screenshot_hash");
+  // setupFts counts the index's size rows; it falls back to the index itself only without them.
+  expect(db.prepare("SELECT COUNT(*) AS count FROM items_fts_docsize").get()).toEqual({ count: 0 });
+});
+
+test("an index missing an item is rebuilt on the next open", () => {
+  const databasePath = join(temporaryRoot(), "drift.sqlite3");
+  const first = openDatabase(databasePath).db;
+  first.exec(`INSERT INTO items (id, kind, title, created_at, updated_at)
+    VALUES ('a', 'note', 'first', 1, 1), ('b', 'note', 'second', 1, 1)`);
+  first.exec("DELETE FROM items_fts WHERE item_id = 'b'");
+  first.close();
+  const { db } = openDatabase(databasePath);
+  trackDatabase(db);
+  expect(
+    db.prepare("SELECT value FROM app_settings WHERE key = 'search_index_pending'").get(),
+  ).toEqual({ value: "1" });
 });
