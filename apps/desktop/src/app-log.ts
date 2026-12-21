@@ -146,7 +146,8 @@ export async function logReport() {
   const texts = await Promise.all(
     (file?.paths ?? []).map((path) => readFile(path, "utf8").catch(() => "")),
   );
-  return texts.join("").split("\n").slice(-reportLines - 1).join("\n");
+  const lines = texts.join("").split("\n");
+  return lines.slice(-reportLines - 1).join("\n");
 }
 
 export async function showLogFolder() {
