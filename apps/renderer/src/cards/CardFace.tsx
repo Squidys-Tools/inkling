@@ -116,7 +116,7 @@ export function CardFace({
           onRead={view.treatment === "article" ? onRead : undefined}
         />
         <CardState view={view} processing={processing} onRetry={onRetry} />
-        <span aria-hidden="true" {...stylex.props(styles.edge)} />
+        <span aria-hidden="true" {...stylex.props(styles.edge, !artwork && styles.edgeOnRim)} />
       </article>
       {onToggle && (
         <button
@@ -241,6 +241,9 @@ const styles = stylex.create({
     boxShadow: `inset 0 0 0 1px ${cardColor.edge}`,
     pointerEvents: "none",
   },
+  // A card of words already has a 1px rim, and an absolute box starts inside it. Laid over the
+  // rim, the edge draws on the same line instead of a second one a pixel in.
+  edgeOnRim: { inset: "-1px" },
   // A ring at the card's edge. Focused too, the focus ring moves out past a dark band, so a
   // focused picked card shows two rings apart.
   selected: {

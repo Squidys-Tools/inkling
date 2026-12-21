@@ -6,7 +6,6 @@ import {
   itemColor,
   kindColor,
   loadingTone,
-  onboardingColor,
   spaceColor,
 } from "./tokens.stylex.ts";
 
@@ -95,10 +94,7 @@ const lightKindColor = stylex.createTheme(kindColor, {
 // deep ochre, and a post takes X's own light theme. Articles stay on their own paper. Every
 // card gets a fine edge, since the ground is as pale as the cards.
 const lightCardValues = {
-  articlePaper: "#fffdf9",
-  articleInk: "#1a1714",
   articleMuted: "#6f675d",
-  articleRule: "rgba(26, 23, 20, 0.1)",
   articleLine: "#d8d1c6",
   stampEdge: "#c99a7c",
   stampInk: "#8a4527",
@@ -115,13 +111,7 @@ const lightCardValues = {
   paperFold: "#e6dfd4",
   paperShadow: "rgba(60, 42, 24, 0.16)",
   postPaper: "#ffffff",
-  postInk: "#0f1419",
-  postMuted: "#536471",
-  postAvatar: "#cfd9de",
   postRule: "rgba(15, 20, 25, 0.12)",
-  postLink: "#00659b",
-  postBar: "rgba(15, 20, 25, 0.06)",
-  postBarWin: "rgba(29, 155, 240, 0.22)",
   hoverShadow: "rgba(60, 42, 24, 0.18)",
   edge: "rgba(60, 42, 24, 0.18)",
   controlEdge: "#c9c0b3",
@@ -134,6 +124,9 @@ const lightCardValues = {
   dangerWash: "rgba(173, 67, 41, 0.06)",
   sidebarScrim: "rgba(60, 48, 36, 0.22)",
   dropWash: "rgba(152, 81, 48, 0.1)",
+  // Cards of words: a light sheet with a fine warm edge, as the article paper has.
+  words: "#fbfaf7",
+  wordsEdge: "rgba(26, 23, 20, 0.1)",
 };
 const lightCardColor = stylex.createTheme(cardColor, lightCardValues);
 
@@ -165,11 +158,6 @@ const lightLoadingTone = stylex.createTheme(loadingTone, {
   mosaicBase: "#efebe4",
   ringInk: "#3d3832",
   waitingVeil: "rgba(251, 249, 245, 0.4)",
-});
-
-const lightOnboardingColor = stylex.createTheme(onboardingColor, {
-  deepShadow: "rgba(60, 42, 24, 0.3)",
-  softShadow: "rgba(60, 42, 24, 0.2)",
 });
 
 // High contrast keeps each palette's surfaces, cards' papers included, and pushes text, edges
@@ -204,14 +192,10 @@ const darkContrastColor = stylex.createTheme(color, {
 });
 
 const darkContrastCardColor = stylex.createTheme(cardColor, {
-  articleInk: "#100e0c",
-  articleMuted: "#4a443d",
-  articleRule: "rgba(26, 23, 20, 0.5)",
+  // Articles sit on the dark sheet of a card of words, so their muted text is light.
+  articleMuted: "#d6cfc4",
   quoteKicker: "#d6d0ae",
   quoteText: "#e6dca4",
-  postInk: "#ffffff",
-  postMuted: "#a5abb0",
-  postLink: "#5cb8f7",
   postRule: "rgba(231, 233, 234, 0.35)",
   edge: color.border,
 });
@@ -268,15 +252,10 @@ const lightContrastColor = stylex.createTheme(color, {
 
 const lightContrastCardColor = stylex.createTheme(cardColor, {
   ...lightCardValues,
-  articleInk: "#0f0d0b",
   articleMuted: "#4a443d",
-  articleRule: "rgba(26, 23, 20, 0.5)",
   quoteKicker: "#4d4530",
   quoteMark: "#7d6a2e",
   quoteText: "#54461a",
-  postInk: "#000000",
-  postMuted: "#3d4a55",
-  postLink: "#00527f",
   postRule: "rgba(15, 20, 25, 0.4)",
   edge: color.border,
 });
@@ -311,7 +290,6 @@ export const schemeThemes = {
     lightItemColor,
     lightBookColor,
     lightLoadingTone,
-    lightOnboardingColor,
   ],
 } as const;
 

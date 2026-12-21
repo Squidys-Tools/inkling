@@ -93,13 +93,9 @@ test("light text passes AA and its copper focus ring 3:1 on every surface", () =
 test("light cards keep their text at AA on their own paper, and Space marks at 3:1", () => {
   const { app, card, space, papers } = themeOf("light", false);
   const fg = card;
-  expect(
-    failures({ fg, bg: papers }, ["articleInk", "articleMuted"], ["articlePaper"], 4.5),
-  ).toEqual([]);
+  // Cards of words carry their muted text on their own sheet.
+  expect(failures({ fg, bg: papers }, ["articleMuted"], ["words"], 4.5)).toEqual([]);
   expect(failures({ fg, bg: papers }, ["quoteText", "quoteKicker"], ["surface"], 4.5)).toEqual([]);
-  expect(
-    failures({ fg, bg: papers }, ["postInk", "postMuted", "postLink"], ["postPaper"], 4.5),
-  ).toEqual([]);
   expect(failures({ fg: space, bg: app }, Object.keys(space), grounds, 3)).toEqual([]);
 });
 
@@ -122,13 +118,8 @@ test("high contrast reaches the cards, Spaces and reader: small text 7:1, marks 
   for (const scheme of ["dark", "light"] as const) {
     const { app, card, space, item, papers } = themeOf(scheme, true);
     const fg = card;
-    expect(
-      failures({ fg, bg: papers }, ["articleInk", "articleMuted"], ["articlePaper"], 7),
-    ).toEqual([]);
-    expect(failures({ fg, bg: papers }, ["articleRule"], ["articlePaper"], 3)).toEqual([]);
+    expect(failures({ fg, bg: papers }, ["articleMuted"], ["words"], 7)).toEqual([]);
     expect(failures({ fg, bg: papers }, ["quoteText", "quoteKicker"], ["surface"], 7)).toEqual([]);
-    const post = ["postInk", "postMuted", "postLink"];
-    expect(failures({ fg, bg: papers }, post, ["postPaper"], 7)).toEqual([]);
     expect(failures({ fg: space, bg: app }, Object.keys(space), grounds, 3)).toEqual([]);
     const reader = ["writingInk", "codeInk", "linkInk", "quoteInk"];
     expect(
