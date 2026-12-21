@@ -272,7 +272,7 @@ const launchInstaller = async (flags: string[]) => {
   if (runStates().some((s) => runHasLiveProcess(s, livePids)))
     fail("a verification run is already live in this worktree; run `cleanup` first");
   const cleared = await cleanDev();
-  if (cleared.removed) console.log(`launch: cleared stale ${devDir}`);
+  if (cleared.removed) console.error(`launch: cleared stale ${devDir}`);
 
   mkdirSync(devDir, { recursive: true });
   secureDevWindows();
@@ -295,22 +295,28 @@ const launchInstaller = async (flags: string[]) => {
   writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
 
   try {
-    console.log("launch: test-identity NSIS (cached until win-unpacked changes; log: build.log)");
+    console.error("launch: test-identity NSIS (cached until win-unpacked changes; log: build.log)");
     const nsisPath = buildTestNsis(join(base, "build.log"));
     const setupExe = join(setupVerifyDir, "inkling-setup-verify.exe");
     // The previous run's setup window can still be letting go of the packed exe
     // after its process exits, so a rewrite that lands in that window fails EBUSY.
-    for (let attempt = 0; ; attempt++) {
-      try {
-        await packSetup({ nsisPath, unpackedDir: unpackedApp, outPath: setupExe });
-        break;
-      } catch (error) {
-        const busy =
-          (error as { code?: string }).code === "EBUSY" ||
-          (error as Error).message?.includes("EBUSY");
-        if (!busy || attempt >= 9) throw error;
-        await Bun.sleep(1000);
+    const log = console.log;
+    console.log = (...args: unknown[]) => console.error(...args);
+    try {
+      for (let attempt = 0; ; attempt++) {
+        try {
+          await packSetup({ nsisPath, unpackedDir: unpackedApp, outPath: setupExe });
+          break;
+        } catch (error) {
+          const busy =
+            (error as { code?: string }).code === "EBUSY" ||
+            (error as Error).message?.includes("EBUSY");
+          if (!busy || attempt >= 9) throw error;
+          await Bun.sleep(1000);
+        }
       }
+    } finally {
+      console.log = log;
     }
     deployWebView2Loader(setupExe);
     // A file where the install folder belongs makes NSIS fail, for the failed screen.
@@ -544,7 +550,7 @@ const launch = async (flags: string[]) => {
     fail("a verification run is already live in this worktree; run `cleanup` first");
   // Stale scratch from an earlier run goes first so `.dev` only ever holds one run.
   const cleared = await cleanDev();
-  if (cleared.removed) console.log(`launch: cleared stale ${devDir}`);
+  if (cleared.removed) console.error(`launch: cleared stale ${devDir}`);
 
   mkdirSync(devDir, { recursive: true });
   secureDevWindows();
@@ -571,7 +577,7 @@ const launch = async (flags: string[]) => {
     if (seeded) {
       await seedLibrary(library);
       backfillSeedFingerprints(library);
-      console.log(`launch: seeded demo library into ${library}`);
+      console.error(`launch: seeded demo library into ${library}`);
       if (withPdf) seedPdfFixture(library);
     }
     if (inboxNote) writeInboxNote(library, inboxNote, "companion startup verify");
@@ -585,7 +591,7 @@ const launch = async (flags: string[]) => {
       );
     }
     if (!flags.includes("--skip-build")) {
-      console.log("launch: bun run build:app (log: build.log)");
+      console.error("launch: bun run build:app (log: build.log)");
       const log = openSync(join(base, "build.log"), "w");
       const built = spawnSync("bun", ["run", "build:app"], {
         cwd: root,
@@ -753,6 +759,22 @@ const doctor = () => {
     console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.label}${c.detail ? `  (${c.detail})` : ""}`);
   console.log(`run ${run.runId}\nlibrary ${run.library}\nevidence ${run.evidenceDir}`);
   process.exit(checks.every((c) => c.ok) ? 0 : 1);
+};
+
+const driverControlIds = async (run: RunState) => {
+  const answered = await driverRequest(run, "state");
+  if (!answered) fail("no receiver answered for this run");
+  if (answered.status !== 200) fail(`state: ${answered.status} ${await answered.text()}`);
+  const body: unknown = await answered.json();
+  const controls =
+    typeof body === "object" && body !== null ? Reflect.get(body, "controls") : undefined;
+  if (!Array.isArray(controls)) fail("state: controls was not an array");
+  return controls.flatMap((control) => {
+    if (typeof control !== "object" || control === null) return [];
+    const id = Reflect.get(control, "id");
+    const enabled = Reflect.get(control, "enabled");
+    return typeof id === "string" && enabled === true ? [id] : [];
+  });
 };
 
 const [command, ...rest] = process.argv.slice(2);
@@ -993,6 +1015,39 @@ switch (command) {
     process.exit(posted.status === 201 ? 0 : 1);
     break;
   }
+  case "click-await": {
+    if (rest.length !== 1)
+      fail("usage: click-await control=<id> | click-await control-prefix=<prefix>");
+    const exact = rest[0].startsWith("control=") ? rest[0].slice("control=".length) : undefined;
+    const prefix = rest[0].startsWith("control-prefix=")
+      ? rest[0].slice("control-prefix=".length)
+      : undefined;
+    if ((exact === undefined) === (prefix === undefined) || exact === "" || prefix === "")
+      fail("usage: click-await control=<id> | click-await control-prefix=<prefix>");
+    const run = liveRun();
+    const deadline = Date.now() + 10_000;
+    for (;;) {
+      const matches = (await driverControlIds(run)).filter((id) =>
+        exact === undefined ? id.startsWith(prefix ?? "") : id === exact,
+      );
+      if (matches.length > 1)
+        fail(`click-await: ${matches.length} reachable controls match ${rest[0]}`);
+      const [control] = matches;
+      if (control) {
+        const posted = await driverRequest(run, "commands", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ command: "click", control }),
+        });
+        if (!posted) fail("no receiver answered for this run");
+        console.error(`click-await: ${control}`);
+        console.log(`${posted.status} ${await posted.text()}`);
+        process.exit(posted.status === 202 ? 0 : 1);
+      }
+      if (Date.now() >= deadline) fail(`click-await: no enabled control matches ${rest[0]}`);
+      await Bun.sleep(50);
+    }
+  }
   case "command": {
     // Runs an action from packages/contracts/src/shortcuts.ts without keys, focus or SendKeys.
     const [command, ...args] = rest;
@@ -1129,7 +1184,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | command <name> [field=value ...] | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
+      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | click-await control=<id> | click-await control-prefix=<prefix> | command <name> [field=value ...] | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
     );
     process.exit(64);
 }
