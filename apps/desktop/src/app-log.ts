@@ -41,7 +41,7 @@ function write(source: LogSource, record: LogRecord) {
     if (skipped > 0) write(source, { level: "warn", event: "skipped", fields: { skipped } });
   }
   if (++window.count > recordsPerMinute) return;
-  const text = formatRecord(source, record, new Date(now));
+  const text = formatRecord(source, record, new Date(record.time ?? now));
   file.write(text);
   if (!app.isPackaged) process.stderr.write(text);
 }
