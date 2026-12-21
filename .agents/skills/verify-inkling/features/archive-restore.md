@@ -1,6 +1,6 @@
 # Archive and restore
 
-Archiving moves an item out of Everything into the Archive view; Restore brings it back. Status: **driven** on 2026-11-19 (Archive from the item view, the view's card controls incl. the `Archived <when>` line, Restore from the item view, both toasts). On 2026-12-05 driven through the app on the Linux box: archive, restore and permanent delete from the card menu, with its confirm. `Delete all…` is deliberately not driven.
+Archiving moves an item out of Everything into the Archive view; Restore brings it back. For picking several cards and using the bulk bar, see [multi-select](./multi-select.md). Status: **driven** on 2026-11-19 (Archive from the item view, the view's card controls incl. the `Archived <when>` line, Restore from the item view, both toasts). On 2026-12-05 driven through the app on the Linux box: archive, restore and permanent delete from the card menu, with its confirm. `Delete all…` is deliberately not driven.
 
 ## Sub-features
 
@@ -20,7 +20,7 @@ Preconditions: seeded library. Before the Archive step the Archive view holds 8 
 - **View.** `$I command navigate to=/archive`; `state.cards` lists the archived ids. `$I snap <name>` shows the header `Archive`, `<n> item(s), kept until you restore or delete them`, `Delete all…`, and each card dimmed with its `Archived <when>` line (`Archived just now`, `Archived today` for 1–24 h, `Archived Nov 18`; it reads `updated_at`, so a later edit relabels it). An empty Archive renders `EmptyState` instead, with no header and no `Delete all…`.
 - **Restore.** `$I command openMenu item=archive-5` → menu `restore` (`Restore to library`) and `delete` (`Delete permanently`). `$I command choose id=restore` → toasts include `Restored to library`, `archive-5` leaves `state.cards`, and `db` reads `archived` `0`.
 - **Delete for good.** `openMenu item=seed-note-arabic`, `choose id=delete`; `state.confirm` reads `Delete “<title>” for good?` with `confirmLabel` `Delete`. `$I command answer confirm=false` cancels and the row stays; reopen it (`openMenu`, `choose id=delete`) and `answer confirm=true` deletes, toasts `Deleted permanently`, and the row is gone from `db`. Irreversible: drive it on a seed row only.
-- **From the item view.** `$I command navigate to=/item/<id>`; `state.controls` lists `archive`, or `restore` and `delete` on an archived item. `$I command click control=archive` → toasts include `Archived`, and `state.controls` gains the toast's `toast-archive:<id>` (its `Undo`) and `dismiss-archive:<id>`. `click control=toast-archive:<id>` before the toast times out (about 8 s) undoes it: `db` reads `archived` `0`. Driven on the Linux box on 2026-12-05 (item `12`; Undo on item `10`).
+- **From the item view.** `$I command navigate to=/item/<id>`; `state.controls` lists `archive`, or `restore` and `delete` on an archived item. `$I command click control=archive` → toasts include `Archived`, and `state.controls` gains the toast's `toast-archive:<id>` (its `Undo`) and `dismiss-archive:<id>`. Start `$I click-await control=toast-archive:<id>` immediately after archiving; it clicks inside the toast's roughly 8 s life, and `db` reads `archived` `0`. Driven on the Linux box on 2026-12-05 (item `12`; Undo on item `10`); the exact `click-await` Undo path was redriven on Windows 11 on 2026-12-21.
 
 ## Gotchas
 
