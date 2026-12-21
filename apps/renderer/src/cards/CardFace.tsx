@@ -1,6 +1,7 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter opens the focused card and Space previews it. */
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, use } from "react";
+import { CheckIcon, Icon } from "@inkling/ui/icons";
 import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
@@ -25,6 +26,10 @@ export function CardFace({
   onMenu,
   onRetry,
   onDragStart,
+  onPick,
+  onToggle,
+  selected = false,
+  carried = false,
   dimmed = false,
   children,
 }: {
@@ -38,6 +43,17 @@ export function CardFace({
   onMenu: (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => void;
   onRetry: (jobId: string) => void;
   onDragStart?: (event: DragEvent<HTMLElement>) => void;
+  /**
+   * A click that picks the card instead of opening it, with Ctrl, Cmd or Shift held: true when
+   * it took the click.
+   */
+  onPick?: (event: MouseEvent<HTMLElement>) => boolean;
+  /** Picked in the grid's selection. */
+  selected?: boolean;
+  /** The circle on the card's corner, shown on hover and focus: picks or unpicks the card. */
+  onToggle?: () => void;
+  /** In flight in a drag from the grid. */
+  carried?: boolean;
   /** Drawn faded until hovered or focused, as the archive draws its items. */
   dimmed?: boolean;
   /** Laid over the card, outside the article so it can hold its own buttons. */
@@ -55,7 +71,14 @@ export function CardFace({
         aria-label={`${view.kind}: ${view.title}`}
         data-bench="card"
         data-item-id={view.id}
-        onClick={onOpen}
+        onClick={(event) => {
+          if (!onPick?.(event)) onOpen();
+          // Shift's press was kept from selecting text, and from focusing, which the pick does.
+          else event.currentTarget.focus({ preventScroll: true });
+        }}
+        onMouseDown={(event) => {
+          if (onPick && event.shiftKey) event.preventDefault();
+        }}
         onContextMenu={onMenu}
         draggable={Boolean(onDragStart)}
         onDragStart={onDragStart}
@@ -66,6 +89,8 @@ export function CardFace({
           view.treatment === "media" && styles.ratio(view.aspectRatio),
           view.kind === "Article" ? styles.paper : styles.surface,
           dimmed && styles.dimmed,
+          selected && styles.selected,
+          carried && styles.carried,
         )}
       >
         {article ? (
@@ -84,6 +109,19 @@ export function CardFace({
         {article && <CardText view={view} onRead={onRead} onOpen={onOpen} />}
         <CardState view={view} processing={processing} onRetry={onRetry} />
       </article>
+      {onToggle && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={selected ? `Deselect ${view.title}` : `Select ${view.title}`}
+          aria-pressed={selected}
+          data-control={`select-${view.id}`}
+          onClick={onToggle}
+          {...stylex.props(styles.pick, styles.pickHover, selected && styles.picked)}
+        >
+          {selected && <Icon icon={CheckIcon} size={11} strokeWidth={2.5} />}
+        </button>
+      )}
       {children}
     </div>
   );
@@ -160,6 +198,55 @@ const styles = stylex.create({
     },
     transitionProperty: "transform, opacity, filter",
   },
+  // A ring at the card's edge. Focused too, the focus ring moves out past a dark band, so a
+  // focused picked card shows two rings apart.
+  selected: {
+    boxShadow: {
+      default: `0 0 0 2px ${color.accent}`,
+      ":focus-visible": `0 0 0 2px ${color.accent}, 0 0 0 4px ${color.app}`,
+    },
+    outlineOffset: "4px",
+  },
+  // Centered on the card's corner point, so it straddles the rounded corner and stays clear
+  // of the cards' padding, where titles and faces start. Lifted with the card on hover.
+  pick: {
+    position: "absolute",
+    top: "-9px",
+    left: "-9px",
+    zIndex: 5,
+    boxSizing: "border-box",
+    display: "grid",
+    placeItems: "center",
+    width: "18px",
+    height: "18px",
+    padding: 0,
+    borderWidth: "1.5px",
+    borderStyle: "solid",
+    borderColor: color.inkSoft,
+    borderRadius: radius.round,
+    backgroundColor: color.frame,
+    boxShadow: `0 0 0 2px ${color.frame}`,
+    color: color.onAccent,
+    cursor: "pointer",
+    opacity: {
+      default: 0,
+      [stylex.when.ancestor(":hover", cardMarker)]: 1,
+      [stylex.when.ancestor(":focus-within", cardMarker)]: 1,
+    },
+    transform: {
+      default: "none",
+      [stylex.when.ancestor(":hover", cardMarker)]: "translateY(-2px)",
+      [stylex.when.ancestor(":focus-within", cardMarker)]: "translateY(-2px)",
+    },
+    transitionProperty: "opacity, transform, border-color",
+    transitionDuration: motion.layout,
+    transitionTimingFunction: motion.standard,
+    outline: "none",
+  },
+  pickHover: { borderColor: { default: color.inkSoft, ":hover": color.accent } },
+  picked: { opacity: 1, borderColor: color.accent, backgroundColor: color.accent },
+  // A card the pointer is dragging, with the rest of the selection it carries.
+  carried: { opacity: 0.45 },
   ratio: (ratio: number) => ({ aspectRatio: ratio }),
   surface: { backgroundColor: color.surface },
   paper: { backgroundColor: cardColor.articlePaper },

@@ -16,20 +16,23 @@ import {
   useState,
 } from "react";
 import { color } from "@inkling/ui/tokens.stylex";
-import { GridCell } from "../cards/Card.tsx";
+import { bindingsFor, type Command } from "@inkling/contracts/shortcuts";
+import { GridCell, type Pick } from "../cards/Card.tsx";
 import { CardTabIndex } from "../cards/cardKeys.ts";
+import { DragGhost } from "../cards/DragGhost.tsx";
 import { GradualBlur } from "./GradualBlur.tsx";
 import { relayoutLanes } from "./masonryLanes.ts";
 import { warmCards } from "../library/cards.ts";
 import { platform } from "../desktop.ts";
 import { setAppearance, useAppearance } from "../settings/appearance.ts";
-import { handleCommand, modal } from "../shell/commands.ts";
+import { handleCommand, modal, runHandledCommand } from "../shell/commands.ts";
 import { AddTile } from "./AddTile.tsx";
 import { animateArrival } from "./cardArrival.ts";
 import { gridMove, moveFrom } from "./gridKeys.ts";
 import { showGrid, stepFrom } from "./gridSequence.ts";
 import { accumulateWheel, nextColumns, type ZoomStep, zoomKey } from "./gridZoom.ts";
 import { QuickPreview } from "./QuickPreview.tsx";
+import { clearSelection, pruned, ranged, selection, toggled } from "./selection.ts";
 
 const gap = 12;
 const sidePadding = 14;
@@ -52,6 +55,17 @@ const addTileKey = "add-tile:";
 const editable = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 const cardSelector = '[data-bench="card"]';
 
+/** Whether the key is one of the command's bindings: the grid answers these itself. */
+const pressed = (event: KeyboardEvent, command: Command) =>
+  bindingsFor(command, platform).some(
+    (binding) =>
+      binding.key.toLowerCase() === event.key.toLowerCase() &&
+      Boolean(binding.mod) === (platform === "darwin" ? event.metaKey : event.ctrlKey) &&
+      (platform === "darwin" ? !event.ctrlKey : !event.metaKey) &&
+      Boolean(binding.shift) === event.shiftKey &&
+      Boolean(binding.alt) === event.altKey,
+  );
+
 // Each card's last measured height, kept across grids: a view opened again places its cards
 // where they land, so it lays out once instead of once by estimate and again once measured.
 // Only an estimate; a card that changed size since is measured again as usual.
@@ -70,6 +84,7 @@ export function Grid({
   addTile = false,
   pinnedOffset,
   onNearEnd,
+  loadAll,
 }: {
   ids: readonly string[];
   /** Scrolls with the cards, above the first row, at most headerHeight tall. */
@@ -78,6 +93,8 @@ export function Grid({
   addTile?: boolean;
   pinnedOffset: boolean;
   onNearEnd: () => void;
+  /** Reads every card of the view, for Select all; without it the grid holds them all. */
+  loadAll?: () => Promise<readonly string[]>;
 }) {
   const ids = useMemo(() => (addTile ? [addTileKey, ...cardIds] : cardIds), [addTile, cardIds]);
   const scroller = useRef<HTMLDivElement>(null);
@@ -156,7 +173,15 @@ export function Grid({
   };
   const onCellsKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     const target = event.target;
-    const move = gridMove(event);
+    // Shift with a move extends the selection from the card the move starts at.
+    const extend = event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey;
+    const move = gridMove({
+      key: event.key,
+      altKey: event.altKey,
+      ctrlKey: event.ctrlKey,
+      metaKey: event.metaKey,
+      shiftKey: event.shiftKey && !extend,
+    });
     if (!move || event.defaultPrevented || !(target instanceof HTMLElement)) return;
     if (!target.matches(cardSelector)) return;
     // Arrows never scroll the grid from a card, even at its edges.
@@ -167,11 +192,39 @@ export function Grid({
     );
     const next = from < 0 ? null : moveFrom(placed, from, move);
     const id = next === null ? undefined : ids[next];
-    if (id) reveal(id);
+    if (!id) return;
+    reveal(id);
+    if (extend) selection.set((state) => ranged(state, cardIds, id, { from: ids[from] }));
   };
   const onCellsFocus = (event: FocusEvent<HTMLDivElement>) => {
     const id = event.target.matches(cardSelector) ? event.target.dataset.itemId : undefined;
     if (id) setCurrent(id);
+  };
+
+  // Read by the pick handler, which the cells keep between renders.
+  const latest = useRef({ cardIds, tabStop });
+  latest.current = { cardIds, tabStop };
+  const pick = useCallback<Pick>((id, event) => {
+    const keep = event.ctrlKey || event.metaKey;
+    if (event.shiftKey) {
+      const { cardIds: order, tabStop: from } = latest.current;
+      selection.set((state) => ranged(state, order, id, { from, keep }));
+      return true;
+    }
+    if (!keep) return false;
+    selection.set((state) => toggled(state, id));
+    return true;
+  }, []);
+  // The selection belongs to this view: cards that leave it leave the selection, and a new
+  // scope or search, which mounts a new grid, starts with none.
+  useEffect(() => {
+    selection.set((state) => pruned(state, cardIds));
+  }, [cardIds]);
+  useEffect(() => clearSelection, []);
+  const selectAll = async () => {
+    const all = loadAll ? await loadAll() : cardIds;
+    // The grid may have closed while the rest of its cards were read.
+    if (scroller.current?.isConnected) selection.set({ ids: new Set(all), anchor: null });
   };
 
   const navigate = useNavigate();
@@ -195,8 +248,16 @@ export function Grid({
     [],
   );
 
-  // Both read this render's cards, so they register again after each render.
+  // These read this render's cards, so they register again after each render.
   useEffect(() => showGrid({ ids: cardIds, reveal, loadMore: onNearEnd }));
+  useEffect(() => {
+    const free = () => Boolean(scroller.current && !scroller.current.closest("[inert]"));
+    const stops = [
+      handleCommand("selectAll", () => void (free() && selectAll())),
+      handleCommand("clearSelection", () => void (free() && clearSelection())),
+    ];
+    return () => stops.forEach((stop) => stop());
+  });
   useEffect(() =>
     handleCommand("quickPreview", () => {
       if (!scroller.current || scroller.current.closest("[inert]")) return;
@@ -264,11 +325,18 @@ export function Grid({
     };
     // A page over the library makes it inert; a field keeps its own keys.
     const onKeyDown = (event: KeyboardEvent) => {
-      const step = zoomKey(event, platform);
-      if (!step || event.defaultPrevented || element.closest("[inert]")) return;
+      if (event.defaultPrevented || element.closest("[inert]")) return;
       if (document.activeElement?.closest(editable) || document.querySelector(modal)) return;
+      const step = zoomKey(event, platform);
+      const command = pressed(event, "selectAll")
+        ? "selectAll"
+        : pressed(event, "clearSelection") && selection.get().ids.size > 0
+          ? "clearSelection"
+          : null;
+      if (!step && !command) return;
       event.preventDefault();
-      zoom(step);
+      if (step) zoom(step);
+      else if (command) runHandledCommand(command);
     };
     element.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("keydown", onKeyDown);
@@ -323,6 +391,7 @@ export function Grid({
                       id={ids[item.index]}
                       index={item.index - (addTile ? 1 : 0)}
                       onPreview={openPreview}
+                      onPick={pick}
                     />
                   </CardTabIndex>
                 )}
@@ -333,6 +402,7 @@ export function Grid({
       </div>
       <GradualBlur edge="top" />
       <GradualBlur edge="bottom" />
+      <DragGhost />
       {preview && (
         <QuickPreview
           id={preview.id}

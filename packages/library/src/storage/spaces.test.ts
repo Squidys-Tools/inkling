@@ -78,3 +78,40 @@ test("a Regular Space pages by when items were added and counts only unarchived 
     "page cursor is not valid",
   );
 });
+
+test("filing many skips unknown and filed items, all or none, and its answer undoes it", async () => {
+  const { library } = await temporaryLibrary();
+  const filed = await library.createNote({ title: "Filed", body: "filed" });
+  const loose = await library.createNote({ title: "Loose", body: "loose" });
+  const other = await library.createNote({ title: "Other", body: "other" });
+  const space = await library.createSpace({ name: "Kept", kind: "regular" });
+  await library.addSpaceItem(space.id, filed.id);
+
+  const added = await library.addSpaceItems(space.id, [filed.id, loose.id, "missing"]);
+  expect(added).toEqual([loose.id]);
+  expect(ids(await library.listSpaceItems(space.id)).sort()).toEqual([filed.id, loose.id].sort());
+  // Undo takes out only what the add put in.
+  expect(await library.removeSpaceItems(space.id, added)).toEqual([loose.id]);
+  expect(ids(await library.listSpaceItems(space.id))).toEqual([filed.id]);
+  expect(await library.removeSpaceItems(space.id, [loose.id])).toEqual([]);
+  await expect(library.addSpaceItems("no-such-space", [loose.id])).rejects.toThrow();
+
+  library.db.exec(`CREATE TRIGGER refuse_other BEFORE INSERT ON space_items
+    WHEN NEW.item_id = '${other.id}' BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+  await expect(library.addSpaceItems(space.id, [loose.id, other.id])).rejects.toThrow();
+  expect(ids(await library.listSpaceItems(space.id))).toEqual([filed.id]);
+});
+
+test("taking many out of a Smart Space excludes them, and adding them back allows them", async () => {
+  const { library } = await temporaryLibrary();
+  const first = await library.createNote({ title: "quiet one", body: "quiet one" });
+  const second = await library.createNote({ title: "quiet two", body: "quiet two" });
+  const space = await library.createSpace({ name: "Quiet", query: { text: "quiet" } });
+
+  const removed = await library.removeSpaceItems(space.id, [first.id, second.id, "missing"]);
+  expect(removed.sort()).toEqual([first.id, second.id].sort());
+  expect(await library.listSpaceItems(space.id)).toEqual([]);
+  expect(await library.removeSpaceItems(space.id, [first.id])).toEqual([]);
+  expect((await library.addSpaceItems(space.id, removed)).sort()).toEqual(removed.sort());
+  expect(ids(await library.listSpaceItems(space.id)).sort()).toEqual(removed.sort());
+});

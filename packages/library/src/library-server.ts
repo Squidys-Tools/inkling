@@ -206,6 +206,16 @@ export async function makeLibraryServer({
           written(Effect.map(library.archiveItem(id, archived), cardItem)).pipe(
             Effect.tap(() => publish({ _tag: "SpacesChanged" })),
           ),
+        setArchivedMany: ({ ids, archived }) =>
+          answer(library.archiveItems(ids, archived)).pipe(
+            Effect.tap((cards) =>
+              cards.length > 0
+                ? publish({ _tag: "ItemsChanged", ids: cards.map((card) => card.id) }).pipe(
+                    Effect.andThen(publish({ _tag: "SpacesChanged" })),
+                  )
+                : Effect.void,
+            ),
+          ),
         deleteItem: ({ id }) =>
           answer(library.deleteItem(id)).pipe(
             Effect.tap(() => publish({ _tag: "ItemsRemoved", ids: [id] })),
@@ -244,6 +254,18 @@ export async function makeLibraryServer({
         removeFromSpace: ({ spaceId, itemId }) =>
           answer(library.removeSpaceItem(spaceId, itemId)).pipe(
             Effect.tap(() => publish({ _tag: "SpacesChanged" })),
+          ),
+        addManyToSpace: ({ spaceId, itemIds }) =>
+          answer(library.addSpaceItems(spaceId, itemIds)).pipe(
+            Effect.tap((ids) =>
+              ids.length > 0 ? publish({ _tag: "SpacesChanged" }) : Effect.void,
+            ),
+          ),
+        removeManyFromSpace: ({ spaceId, itemIds }) =>
+          answer(library.removeSpaceItems(spaceId, itemIds)).pipe(
+            Effect.tap((ids) =>
+              ids.length > 0 ? publish({ _tag: "SpacesChanged" }) : Effect.void,
+            ),
           ),
         itemSpaces: ({ itemId }) => answer(library.listItemSpaces(itemId)),
         itemSpaceExclusions: ({ itemId }) => answer(library.listSpaceExclusions(itemId)),
