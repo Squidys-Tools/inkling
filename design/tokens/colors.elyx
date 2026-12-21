@@ -1,0 +1,145 @@
+// Generated from packages/ui/src/tokens.stylex.ts by bun tools/elyx/compile.ts.
+// Edit the source, never this file: it is the design system's read-only projection.
+
+export color = tokens {
+  window: #000000,
+  app: #0a0a09,
+  frame: #0d0c0b,
+  sunken: #100f0e,
+  surface: #161412,
+  raised: #1b1917,
+  hover: #221f1c,
+  border: #262221,
+  borderStrong: #3a3531,
+  ink: #e5ddd2,
+  inkStrong: #f0e9df,
+  inkSoft: #c9c1b6,
+  muted: #8d867c,
+  faint: #5e5850,
+  accent: #b0714f,
+  accentStrong: #c27f5b,
+  accentSoft: #241c16,
+  focusRing: #815944,
+  selection: #493327,
+  onAccent: #faf6f0,
+  danger: #d07055,
+  dangerSoft: #d0705524,
+  captionClose: #d63b37,
+  captionClosePressed: #b82f2b,
+  onCaptionClose: #ffffff,
+  success: #7fa08d,
+  successStrong: #a5c3b1,
+  successSoft: #7fa08d26,
+  glass: #0c0b0a9e,
+  glassEdge: #ffffff14,
+  glassThin: #090808c2,
+  glassRim: #ffffff1a,
+  glassSheen: #ffffff0f,
+  overlayHover: #ffffff0a,
+  overlayActive: #ffffff14,
+  scrollThumb: #e5ddd24d,
+  scrollThumbHot: #e5ddd275,
+  scrim: #00000080,
+  modalScrim: #080807bd,
+  shadow: #0000008c
+}
+
+export spaceColor = tokens {
+  orange: #b0714f,
+  green: #7f9a8c,
+  blue: #8e9bbf,
+  pink: #c98b8b,
+  purple: #a88ab5,
+  yellow: #c9b27a
+}
+
+export kindColor = tokens {
+  article: #c27f5b,
+  image: #8e9bbf,
+  note: #9fb9b7,
+  pdf: #c98b8b,
+  quote: #c9b27a,
+  video: #a88ab5,
+  post: #7f9a8c,
+  book: #b58a6a,
+  file: #8d867c
+}
+
+export bookColor = tokens {
+  clothRust: #5b2f2a,
+  clothTeal: #1f4a4a,
+  clothNavy: #26304a,
+  clothOlive: #45452a,
+  clothPlum: #44283d,
+  foil: #e6c48c,
+  foilFaint: #e6c48c80,
+  page: #efe7d7,
+  pageLine: #d0c6b3,
+  hingeShade: #00000057,
+  hingeLight: #ffffff29,
+  drop: #0000008c,
+  glow: #b58a6a38,
+  spineShade: #0b0c10,
+  floor: #000000b3
+}
+
+export cardColor = tokens {
+  articleMuted: #7a7268,
+  articleLine: #4a4842,
+  stampEdge: #a06b4e,
+  stampInk: #d98d68,
+  quoteKicker: #b3ad8d,
+  quoteMark: #c4ba8c,
+  quoteText: #d0c68f,
+  quoteRule: #81764c,
+  words: #1b1917,
+  wordsEdge: #fff4e412,
+  clipGround: #0d0c0b,
+  metaScrim: #000000bf,
+  paper: #1b1916,
+  paperLight: #fff4e409,
+  paperEdge: #fff4e41a,
+  paperRim: #fff4e40b,
+  paperBack: #131210,
+  paperBackFar: #0d0c0b,
+  paperFold: #2b2723,
+  paperShadow: #00000080,
+  postPaper: #08090a,
+  postRule: #e7e9ea24,
+  xDimPaper: #15202b,
+  hoverShadow: #00000066,
+  controlEdge: #4a4842,
+  tileButton: #0c0c0bb8,
+  deleteHover: #3a251d,
+  deleteInkHover: #f0b095,
+  dangerTool: #e08a5e,
+  dangerEdge: #d0705547,
+  dangerOutline: #d0705580,
+  dangerWash: #d070550f,
+  sidebarScrim: #0a0a097a,
+  dropWash: #b0714f1a
+}
+
+export itemColor = tokens {
+  stage: #121110,
+  stageDot: #2a2623,
+  pdfPaper: #ffffff,
+  accentGlow: #b0714f1f,
+  accentTint: #b0714f0d,
+  mutedTint: #8d867c14,
+  writingInk: #e9e1d6,
+  codeInk: #c9d8c3,
+  linkInk: #d7a887,
+  linkRule: #6a4c39,
+  quoteRule: #9a684c,
+  quoteInk: #b6a999,
+  swatchEdge: #e5ddd224
+}
+
+export mascotColor = tokens {
+  body: #e5ddd2,
+  notification: #3b93f0,
+  siteInk: #14110f,
+  siteEye: #fffaf0,
+  siteCream: #fbf6ec
+}

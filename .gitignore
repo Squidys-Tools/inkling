@@ -34,3 +34,6 @@ benchmarks/results/results-*.json
 *.njsproj
 *.sln
 *.sw?
+
+# Elyx's compiled mirror of the StyleX sources (tools/elyx/compile.ts)
+elyx-build/

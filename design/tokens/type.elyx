@@ -1,0 +1,19 @@
+// Generated from packages/ui/src/tokens.stylex.ts by bun tools/elyx/compile.ts.
+// Edit the source, never this file: it is the design system's read-only projection.
+
+export font = tokens {
+  body: "system-ui, -apple-system, \"Segoe UI\", \"Noto Sans\", sans-serif",
+  display: "\"DM Sans Variable\", system-ui, sans-serif",
+  mono: "\"DM Mono\", ui-monospace, \"SF Mono\", Consolas, monospace",
+  quote: "\"Libre Baskerville\", Georgia, serif",
+  writing: "\"Source Serif 4\", Georgia, serif"
+}
+
+export textSize = tokens {
+  xs: 11px,
+  sm: 12px,
+  md: 13px,
+  lg: 15px,
+  xl: 18px,
+  xxl: 24px
+}

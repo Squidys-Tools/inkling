@@ -29,6 +29,9 @@
     },
     "extension": {
       "entry": ["src/options.ts", "src/background.ts", "src/popup/main.tsx"]
+    },
+    "packages/ui": {
+      "entry": ["src/elyx/RenderRoot.tsx"]
     }
   }
 }

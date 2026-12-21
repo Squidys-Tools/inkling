@@ -10,7 +10,7 @@ const EXTENSIONS = ["", ".js", ".ts", ".tsx", ".jsx", ".mjs", ".cjs"];
 // own resolver stats the disk each time. These two give the answers its
 // `commonJS` mode gives, once per folder: a different canonical path would
 // change every variable's hashed name.
-function cachedResolution() {
+export function cachedResolution() {
   const resolved = new Map<string, string>();
   const packages = new Map<string, readonly [string, string] | null>();
 

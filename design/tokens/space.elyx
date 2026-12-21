@@ -1,0 +1,28 @@
+// Generated from packages/ui/src/tokens.stylex.ts by bun tools/elyx/compile.ts.
+// Edit the source, never this file: it is the design system's read-only projection.
+
+export space = tokens {
+  s1: 4px,
+  s2: 8px,
+  s3: 12px,
+  s4: 16px,
+  s5: 20px,
+  s6: 24px,
+  s8: 32px,
+  s10: 40px,
+  s12: 48px
+}
+
+export radius = tokens {
+  control: 9px,
+  tile: 12px,
+  panel: 14px,
+  frame: 16px,
+  card: 20px,
+  overlay: 24px,
+  round: 999px
+}
+
+export layout = tokens {
+  titlebar: 32px
+}

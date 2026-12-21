@@ -1,0 +1,67 @@
+// The design system's smoke test: every control Elyx renders, instanced from the
+// compiled mirror in one place. If a compile or token change breaks rendering,
+// this file shows it first.
+
+import "elyx-build/packages/ui/src/Button.tsx" as button
+import "elyx-build/packages/ui/src/TextField.tsx" as textField
+import "elyx-build/packages/ui/src/Kbd.tsx" as kbd
+import "elyx-build/packages/ui/src/SegmentedControl.tsx" as segmentedControl
+import "design/tokens/colors.elyx" as colorTokens
+import "design/tokens/type.elyx" as typeTokens
+import "design/tokens/space.elyx" as spaceTokens
+
+export catalog = frame {
+  width: 560px,
+  height: .auto,
+  fill: colorTokens.color.app,
+  corner-radius: spaceTokens.radius.frame,
+  padding: spaceTokens.space.s6,
+  layout: {stack: {direction: .column, item-gap: 20px}},
+  children: [heading, buttonRow, fieldRow, miscRow],
+
+  heading = text {
+    contents: "inkling controls",
+    fill: colorTokens.color.inkStrong,
+    font-size: 18,
+    font-family: "DM Sans 9pt",
+    font-style: "Regular"
+  }
+
+  buttonRow = frame {
+    width: .auto,
+    height: .auto,
+    layout: {stack: {direction: .row, item-gap: 12px, align-items: .center}},
+    children: [primary, quiet, outline, danger],
+
+    primary = frame : button.Button { props: {variant: "primary", children: "Save"} }
+    quiet = frame : button.Button { props: {variant: "quiet", children: "Cancel"} }
+    outline = frame : button.Button { props: {variant: "outline", children: "Details"} }
+    danger = frame : button.Button { props: {variant: "danger", children: "Delete"} }
+  }
+
+  fieldRow = frame {
+    width: .auto,
+    height: .auto,
+    layout: {stack: {direction: .row, item-gap: 12px, align-items: .center}},
+    children: [search],
+
+    search = frame : textField.TextField {
+      props: {placeholder: "Describe it…"},
+      width: 280px
+    }
+  }
+
+  miscRow = frame {
+    width: .auto,
+    height: .auto,
+    layout: {stack: {direction: .row, item-gap: 12px, align-items: .center}},
+    children: [key, shortcut],
+
+    key = frame : kbd.Kbd { props: {children: "K"} }
+    shortcut = text {
+      contents: "and tokens render in DM Sans",
+      fill: colorTokens.color.muted,
+      font-size: 13
+    }
+  }
+}

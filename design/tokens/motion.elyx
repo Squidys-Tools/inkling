@@ -1,0 +1,14 @@
+// Generated from packages/ui/src/tokens.stylex.ts by bun tools/elyx/compile.ts.
+// Edit the source, never this file: it is the design system's read-only projection.
+
+export motion = tokens {
+  micro: "150ms",
+  mascot: "250ms",
+  reveal: "200ms",
+  layout: "300ms",
+  delight: "400ms",
+  standard: "cubic-bezier(0.4, 0, 0.2, 1)",
+  enter: "cubic-bezier(0.2, 0, 0, 1)",
+  exit: "cubic-bezier(0.4, 0, 1, 1)",
+  spring: "cubic-bezier(0.34, 1.4, 0.64, 1)"
+}
