@@ -2,7 +2,7 @@ import { Icon, PlusIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, lazy, Suspense, useEffect, useRef } from "react";
-import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { captureFiles, captureScreenshot, useCaptureState } from "../capture/capture.ts";
 import type { Choice } from "./AddChoices.tsx";
 import { railRow } from "./railRow.stylex.ts";
@@ -99,7 +99,7 @@ const styles = stylex.create({
     },
     color: { default: color.inkSoft, ":hover": color.inkStrong, ":focus-visible": color.inkStrong },
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "18px",
     fontWeight: 500,
     whiteSpace: "nowrap",

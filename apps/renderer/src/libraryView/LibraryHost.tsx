@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { srOnly } from "@inkling/ui";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { loadScope, loadWholeScope, showScope, shownScope, useScope } from "../library/cards.ts";
 import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";
@@ -243,7 +243,7 @@ const styles = stylex.create({
     borderColor: cardColor.dangerEdge,
     backgroundColor: color.raised,
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: color.danger,
   },
   errorBelowFilter: { top: "136px" },
@@ -252,7 +252,7 @@ const styles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: color.accent,
     textDecoration: "underline",
     textUnderlineOffset: "3px",

@@ -1,7 +1,7 @@
 import { BookmarkIcon, Icon, XIcon } from "@inkling/ui/icons";
 import { Glass } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { openSpaceDraft } from "../shell/spaceDraft.ts";
 import { AnimatedCount } from "./AnimatedCount.tsx";
@@ -74,7 +74,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "16px",
     fontWeight: 500,
     color: color.ink,
@@ -98,7 +98,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "12px",
     fontFamily: font.mono,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     whiteSpace: "nowrap",
     color: color.muted,
@@ -111,7 +111,7 @@ const styles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: { default: color.accent, ":hover": cardColor.stampInk },
     cursor: "pointer",
     pointerEvents: "auto",

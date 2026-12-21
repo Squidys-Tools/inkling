@@ -81,5 +81,5 @@ const styles = stylex.create({
     fontWeight: 500,
     color: color.ink,
   },
-  count: { fontFamily: font.mono, fontSize: "11px", color: color.muted },
+  count: { fontFamily: font.mono, fontSize: text.xs, color: color.muted },
 });

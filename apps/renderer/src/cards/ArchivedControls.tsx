@@ -1,6 +1,6 @@
 import { Icon, TrashIcon, UndoIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import { use } from "react";
 import { cardMarker } from "../markers.stylex.ts";
@@ -78,7 +78,7 @@ const styles = stylex.create({
     backgroundColor: cardColor.tileButton,
     color: color.ink,
     fontFamily: font.mono,
-    fontSize: "11px",
+    fontSize: text.xs,
     lineHeight: "14px",
   },
   actions: {
@@ -101,7 +101,7 @@ const styles = stylex.create({
     backgroundColor: color.ink,
     color: color.surface,
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 600,
     whiteSpace: "nowrap",

@@ -9,7 +9,7 @@ import {
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps, ReactNode } from "react";
-import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 
 export type Choice = {
   id: "note" | "quote" | "file" | "screen";
@@ -138,7 +138,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "15px",
     fontWeight: 500,
     color: color.inkSoft,

@@ -222,6 +222,7 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: color.glassEdge,
     backgroundColor: color.glass,
+    // oxlint-disable-next-line inkling/one-glass -- menus kept their lighter glass from before Glass; moving them onto it is a design call.
     backdropFilter: "blur(20px) saturate(1.4)",
     boxShadow: `0 12px 32px ${color.shadow}`,
     transformOrigin: "var(--transform-origin)",
@@ -233,6 +234,7 @@ const styles = stylex.create({
   opaque: {
     borderColor: color.border,
     backgroundColor: color.raised,
+    // oxlint-disable-next-line inkling/one-glass -- this turns the menu's glass off; it adds no layer.
     backdropFilter: "none",
   },
   item: {
