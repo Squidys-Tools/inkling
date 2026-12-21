@@ -62,6 +62,12 @@ test("Windows installer owns companion close and recovery across an update", asy
     uninstallCheckStart,
     nsis.indexOf("!macroend", uninstallCheckStart),
   );
+  expect(uninstallCheck).toContain(
+    'MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK',
+  );
+  expect(uninstallCheck.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
+    uninstallCheck.indexOf("MessageBox"),
+  );
   expect(uninstallCheck.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
     uninstallCheck.indexOf("SetErrorLevel 2"),
   );
@@ -86,11 +92,28 @@ test("Windows installer owns companion close and recovery across an update", asy
   expect(removeFiles.indexOf("SetErrorLevel 4")).toBeLessThan(removeFiles.indexOf("Quit"));
   expect(removeFiles).toContain("RMDir /r $INSTDIR");
   expect(removeFiles).toContain("SetErrorLevel 5");
+  const finalRmdir = removeFiles.indexOf("RMDir /r $INSTDIR");
+  const removalFailure = removeFiles.slice(finalRmdir, removeFiles.indexOf("${Else}", finalRmdir));
+  expect(removalFailure).toContain("Call un.restoreFiles");
+  expect(removalFailure.indexOf("Call un.restoreFiles")).toBeLessThan(
+    removalFailure.indexOf("SetErrorLevel 5"),
+  );
 
   const uninstall = nsis.slice(nsis.indexOf("!macro customUnInstall"));
   expect(uninstall).toContain("!insertmacro inklingCloseCompanion");
   expect(uninstall).toContain("${IfNot} ${isUpdated}");
   expect(uninstall).toContain("DeleteRegValue HKEY_CURRENT_USER");
+});
+
+test("the patched Windows process check sees one install process and excludes the installer", async () => {
+  const patchName = "app-builder-lib@26.18.0";
+  expect(pkg.patchedDependencies[patchName]).toBe(`patches/${patchName}.patch`);
+  const patch = await readFile(
+    new URL(`../../patches/${patchName}.patch`, import.meta.url),
+    "utf8",
+  );
+  expect(patch).toContain("if (@(Get-CimInstance -ClassName Win32_Process");
+  expect(patch.split("$$_.ProcessId -ne $pid")).toHaveLength(3);
 });
 
 test("Debian removal stops the packaged companion only when the package is removed", async () => {

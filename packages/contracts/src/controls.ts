@@ -39,6 +39,7 @@ export const namedControls = [
   "rename",
   "edit-note",
   "read",
+  "open-full-text",
   "open-pdf",
   "keep-in-space",
   "open-original",
