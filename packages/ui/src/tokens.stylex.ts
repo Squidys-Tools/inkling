@@ -298,10 +298,7 @@ export const mascotColor = stylex.defineConsts({
 // The library's card treatments and the controls around the grid. Each card kind
 // keeps its own paper and ink, so these are roles of a card, not of the app.
 export const cardColor = stylex.defineVars({
-  articlePaper: "#ece6dc",
-  articleInk: "#1a1714",
   articleMuted: "#7a7268",
-  articleRule: "rgba(26, 23, 20, 0.12)",
   articleLine: "#4a4842",
   stampEdge: "#a06b4e",
   stampInk: "#d98d68",
@@ -309,7 +306,16 @@ export const cardColor = stylex.defineVars({
   quoteMark: "#c4ba8c",
   quoteText: "#d0c68f",
   quoteRule: "#81764c",
-  // A card with no picture draws a dark sheet of paper, with older sheets stacked behind it.
+  // A card of words (an article, note, quote, post, PDF or file) sits a step above the grid,
+  // edged by a rim of warm light so it never reads as loose text on the canvas.
+  words: "#1b1917",
+  wordsEdge: "rgba(255, 244, 228, 0.07)",
+  // A video with no poster: its own dark media ground.
+  clipGround: "#0d0c0b",
+  // Under a picture's meta line while it is hovered.
+  metaScrim: "rgba(0, 0, 0, 0.75)",
+  // A sheet drawn for an item with no picture where it fills its frame, as in the item view,
+  // with older sheets stacked behind it.
   paper: "#1b1916",
   paperLight: "rgba(255, 244, 228, 0.035)",
   paperEdge: "rgba(255, 244, 228, 0.1)",
@@ -318,20 +324,11 @@ export const cardColor = stylex.defineVars({
   paperBackFar: "#0d0c0b",
   paperFold: "#2b2723",
   paperShadow: "rgba(0, 0, 0, 0.5)",
-  // A post is drawn in X's dark theme: near black, below the library sheet like the other dark cards.
+  // The item view's box for X's own embed, which XPostFrame blends onto this near black.
   postPaper: "#08090a",
-  postInk: "#e7e9ea",
-  postMuted: "#71767b",
-  postAvatar: "#2f3336",
   postRule: "rgba(231, 233, 234, 0.14)",
-  postLink: "#1d9bf0",
-  postBar: "rgba(231, 233, 234, 0.08)",
-  postBarWin: "rgba(29, 155, 240, 0.32)",
   // The paper of X's dark embed, its blue "Dim" theme; XPostFrame blends it out to postPaper.
   xDimPaper: "#15202b",
-  verifiedBlue: "#1d9bf0",
-  verifiedGold: "#c9a54e",
-  verifiedCheck: "#ffffff",
   hoverShadow: "rgba(0, 0, 0, 0.4)",
   controlEdge: "#4a4842",
   tileButton: "rgba(12, 12, 11, 0.72)",

@@ -16,6 +16,9 @@ export type Command =
   | "openSettings"
   | "back"
   | "forward"
+  | "largerCards"
+  | "smallerCards"
+  | "resetCardSize"
   | "quickPreview"
   | "previousItem"
   | "nextItem"
@@ -39,6 +42,10 @@ type ShortcutKey =
   | "]"
   | "ArrowLeft"
   | "ArrowRight"
+  | "="
+  | "+"
+  | "-"
+  | "0"
   | "Space"
   | "A"
   | "Escape";
@@ -77,6 +84,10 @@ export const shortcuts: Record<Command, Shortcut> = {
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
   },
+  // As a browser zooms. `+` is Shift and `=` on most layouts, so both step up.
+  largerCards: { label: "Larger cards", ...same({ key: "=", mod: true }, { key: "+", mod: true }) },
+  smallerCards: { label: "Smaller cards", ...same({ key: "-", mod: true }) },
+  resetCardSize: { label: "Default card size", ...same({ key: "0", mod: true }) },
   // Browsing keys, kept together: the shortcuts dialog lists commands in this order.
   previousItem: { label: "Previous item", ...same({ key: "ArrowLeft" }), local: true },
   nextItem: { label: "Next item", ...same({ key: "ArrowRight" }), local: true },
@@ -201,6 +212,10 @@ export function parseAction(value: unknown): Action | null {
 
 export const bindingsFor = (command: Command, platform: Platform) =>
   platform === "darwin" ? shortcuts[command].mac : shortcuts[command].other;
+
+/** The binding a command's macOS menu item shows and answers; its other bindings stay the renderer's. */
+export const menuBinding = (command: Command) =>
+  bindingsFor(command, "darwin").find((binding) => binding.mod);
 
 const acceleratorKeys: Record<string, string> = {
   ArrowLeft: "Left",

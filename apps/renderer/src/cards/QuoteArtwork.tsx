@@ -36,14 +36,16 @@ const styles = stylex.create({
     backgroundColor: color.surface,
     pointerEvents: "none",
   },
+  // In the grid the quote sits on its card's own surface.
   grid: {
     position: "relative",
+    backgroundColor: "transparent",
     flexGrow: 1,
     flexShrink: 0,
     flexBasis: "auto",
     paddingTop: "22px",
     paddingRight: "30px",
-    paddingBottom: "40px",
+    paddingBottom: "14px",
     paddingLeft: "26px",
   },
   fill: {

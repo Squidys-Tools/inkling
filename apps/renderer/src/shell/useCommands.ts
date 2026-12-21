@@ -3,6 +3,7 @@ import {
   type PageAction,
   bindingsFor,
   isShortcutAction,
+  menuBinding,
   shortcuts,
 } from "@inkling/contracts/shortcuts";
 import { useHotkeys } from "@tanstack/react-hotkeys";
@@ -80,6 +81,9 @@ function run(router: Router, command: Command) {
     case "addFile":
     case "toggleSidebar":
     case "showShortcuts":
+    case "largerCards":
+    case "smallerCards":
+    case "resetCardSize":
     case "quickPreview":
     case "previousItem":
     case "nextItem":
@@ -102,8 +106,12 @@ export function useCommands() {
       shortcuts[command].local
         ? []
         : bindingsFor(command, platform)
-            // On macOS the menu bar owns every Cmd shortcut and sends it through onCommand.
-            .filter((binding) => !(desktop && platform === "darwin" && binding.mod))
+            // On macOS the menu bar owns the Cmd shortcut each item shows and sends it through
+            // onCommand; Cmd++ is not one, as the menu shows Cmd+= for Larger cards.
+            .filter(
+              (binding) =>
+                !(desktop && platform === "darwin" && binding === menuBinding(command)),
+            )
             .map((binding) => ({
               hotkey: binding,
               callback: () => void run(router, command),
