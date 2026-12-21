@@ -115,7 +115,7 @@ A Trail with no item kind filter whose search text names only photo subjects, or
 
 ### Piles
 
-Piles hold items the user adds by hand, from the item view's Keep in a Pile button, a card's right-click menu, the selection bar's Add to Pile, or by dragging cards onto the Pile in the sidebar. The item view lists the Piles an item is in.
+Piles hold items the user adds by hand, from the item view's Add to Pile button, a card's right-click menu, the selection bar's Add to Pile, or by dragging cards onto the Pile in the sidebar. The item view lists the Piles an item is in.
 
 Moving an item to the Trash hides it from a Pile without removing it, so restoring the item returns it to the Pile it was filed in. Deleting an item for good removes it from every Pile and Trail.
 

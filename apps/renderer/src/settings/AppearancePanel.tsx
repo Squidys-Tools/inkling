@@ -46,7 +46,7 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
         <Section label="Library">
           <CardRow
             title="Sidebar"
-            description="Cover shows each Space by its newest item. Strip shows its four newest."
+            description="Cover shows each Pile and Trail by its newest item. Strip shows its four newest."
             action={
               <SegmentedControl
                 name="appearance-sidebar"
