@@ -82,6 +82,8 @@ function run(router: Router, command: Command) {
     case "quickPreview":
     case "previousItem":
     case "nextItem":
+    case "selectAll":
+    case "clearSelection":
       return runHandledCommand(command);
   }
 }

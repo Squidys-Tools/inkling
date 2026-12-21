@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { carriedItems, carryItems } from "../cards/itemDrag.ts";
 import { watchDrops } from "./drops.ts";
 
 function transfer(data: Record<string, string>) {
@@ -40,4 +41,53 @@ test("a link dragged from inside the window is not saved when it lands on the li
   stop();
   send("drop", transfer({ "text/plain": "https://example.com/b" }));
   expect(saved).toHaveLength(1);
+});
+
+test("a card dragged out and back is never saved, and a drop a Space takes is left to it", () => {
+  const target = new EventTarget();
+  const saved: string[] = [];
+  const hints: boolean[] = [];
+  let spaceTakes = false;
+  // Registered first, as a target inside the window answers before the window does.
+  target.addEventListener("drop", (event) => spaceTakes && event.preventDefault());
+  const stop = watchDrops(target, true, (dragging) => hints.push(dragging), {
+    files: (files) => saved.push(...files.map((file) => file.name)),
+    text: (text) => saved.push(text),
+  });
+  const files = () => ({
+    types: ["Files"],
+    files: [new File(["x"], "card.png")],
+    dropEffect: "none",
+    getData: () => "",
+    setData: () => {},
+  });
+  const send = (type: string, dataTransfer?: ReturnType<typeof files>) =>
+    target.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { dataTransfer }));
+
+  // The system drag main starts comes back over the window as plain files.
+  carryItems(["card"], target as Window);
+  send("pointermove");
+  expect(carriedItems()).toEqual(["card"]);
+  const own = files();
+  for (const type of ["dragenter", "dragover", "drop"]) send(type, own);
+  expect(saved).toEqual([]);
+  expect(hints).not.toContain(true);
+  expect(own.dropEffect).toBe("none");
+  expect(carriedItems()).toBeNull();
+
+  // Dropped outside: the first pointer move after the drag was seen ends it.
+  carryItems(["card"], target as Window);
+  send("dragover", files());
+  send("pointermove");
+  expect(carriedItems()).toBeNull();
+
+  spaceTakes = true;
+  carryItems(["card"], target as Window);
+  send("drop", files());
+  spaceTakes = false;
+  expect(saved).toEqual([]);
+
+  for (const type of ["dragenter", "dragover", "drop"]) send(type, files());
+  expect(saved).toEqual(["card.png"]);
+  stop();
 });
