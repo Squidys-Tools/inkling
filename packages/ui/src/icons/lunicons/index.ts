@@ -57,3 +57,4 @@ export { ArrowRightIcon } from "./ArrowRightIcon";
 export { MinusIcon } from "./MinusIcon";
 export { SquareIcon } from "./SquareIcon";
 export { MonitorIcon } from "./MonitorIcon";
+export { ShuffleIcon } from "./ShuffleIcon";

@@ -5,6 +5,7 @@ import { spaceColors } from "../library/spaces.ts";
 import { menuPoint, showContextMenu } from "../menu/contextMenu.tsx";
 
 export type SpaceActions = {
+  shuffle: () => void;
   up: () => void;
   down: () => void;
   color: (color: SpaceColor) => void;
@@ -30,6 +31,8 @@ export async function openSpaceMenu(
 ) {
   event.preventDefault();
   const entries: ContextMenuItem[] = [
+    { type: "item", id: "shuffle", label: "Shuffle this Space" },
+    { type: "separator" },
     { type: "item", id: "rename", label: "Rename" },
     // The menu draws these as one row of swatches; `choose` picks one by id, such as `color:green`.
     ...spaceColors.map((color): ContextMenuItem => ({
