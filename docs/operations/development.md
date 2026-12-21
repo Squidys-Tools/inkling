@@ -33,7 +33,9 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   benchmarks (`bench/`), the `dev:app` launcher and its seeded library (`dev/`),
   the README mascot animation (`mascot/`), model staging (`models/`), the lint
   plugin (`oxlint-plugin/`), repository checks (`repo/`) and release staging
-  (`release/`).
+  (`release/`). `tools/elyx/` compiles the StyleX sources for Elyx (below).
+- `design/`: the Elyx design system: token projections in `tokens/` and compositions
+  of the app's real components. `elyx.json` at the root marks the Elyx project.
 - `extension/`: the Chrome extension. `benchmarks/`: the extraction and OCR corpus and harness.
 
 ## Running
@@ -180,6 +182,47 @@ A nightly install finds its update the way electron-updater's GitHub provider do
 To test the updater locally, run `bun tools/smoke/update-feed.ts`, or pass `.artifacts/electron/linux-unpacked` to run it on the packaged runtime. It downloads from loopback feeds, verifies SHA512, replaces a scratch AppImage and checks Debian metadata, and never installs as root.
 
 Never add signing secrets. Nightlies publish themselves; a stable release is published by hand. The Windows installer is not Authenticode-signed, so SmartScreen warns on install.
+
+## Design with Elyx
+
+Elyx composes screens from the app's real components: a design
+file instances the compiled modules, and they render with the same atomic CSS the
+app ships. Nothing here changes what the app runs; it is a second consumer of the
+same sources.
+
+**The compile is the setup.** Elyx imports modules as written and runs no build,
+but uncompiled StyleX throws at runtime, so `bun tools/elyx/compile.ts` mirrors
+`packages/ui/src` into `elyx-build/` through the same Babel transform the Vite
+build runs (resolved through `@stylexjs/unplugin`'s own tree, so the versions
+cannot drift). Types survive the mirror, which is what Elyx's props analyzer
+reads. The same command collects every file's rules into one `stylex.css`,
+copies the fonts native layers compose with, and regenerates `design/tokens/`.
+Rerun it after changing a component or a token; `--watch` recompiles on save.
+`elyx-build/` is gitignored and always regenerable — never edit it or
+`design/tokens/` by hand, and never import the source tree from a design:
+designs import the mirror (`elyx-build/packages/ui/src/Button.tsx`), whose
+nearest package.json carries the `elyx.root` Elyx wraps every render in.
+
+**What the projection costs.** `design/tokens/*.elyx` is generated, read-only:
+`packages/ui/src/tokens.stylex.ts` stays the only file allowed to hold the
+values. Elyx reserves `text` and `type`, so the type scale exports as
+`textSize`. Native text layers name fonts by the family inside the file, not
+the `@font-face` alias components use: DM Sans is `DM Sans 9pt` there. The
+CLI's font discovery warns `Unknown Font Family` for these even with the faces
+in `fonts.include`; component renders load them through the root's fontsource
+CSS regardless.
+
+**Rendering gaps that are Elyx's, not the component's.** Its emulation does not
+draw `clip-path` (the screen-reader-only clip reports and hides nothing real),
+background images, masks, or `z-index` in flow. `elyx code preview
+elyx-build/packages/ui/src/Button.tsx -o <dir>` renders any module to images
+with a JSON report; `design/catalog.elyx` is the smoke test that shows every
+control at once (`elyx render design/catalog.elyx -o out.png`).
+
+The renderer's own components (`apps/renderer/src`, 91 modules) are not in the
+mirror yet: widening `ROOTS` in `tools/elyx/compile.ts` is the whole change, but
+their previews need the providers they read — cards want a library — so place
+the primitives first.
 
 ## Checks
 
