@@ -49,7 +49,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
 - [Auto-import](./screenshot-autoimport.md): Settings > Auto-import watched-folder import.
 - [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.
-- [Welcome tour](./welcome.md): first launch on an unfinished library, `launch --empty`.
+- [Welcome](./welcome.md): first launch on an unfinished library, `launch --empty`; samples and Remove samples.
 - [Windows setup window](./installer.md): `launch --installer`, Install, progress pacing, ready, failed.
 
 ## Not covered, with the reason

@@ -47,8 +47,8 @@ export function AppShell() {
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const covered = scopeFromPath(pathname) === null;
   const painting = useFlightPainting();
-  const welcome = pathname === "/welcome";
-  const dragging = useCaptureEvents(!covered);
+  // The welcome teaches paste and drop, so they work on it as they do in the library.
+  const dragging = useCaptureEvents(!covered || pathname === "/welcome");
   const narrow = useMedia("(max-width: 780px)");
   const open = useViewState((state) => state.sidebarOpen);
   const compactInset = compactSidebarWidth(chrome.controls);
@@ -58,34 +58,27 @@ export function AppShell() {
   return (
     <div {...stylex.props(styles.shell)}>
       <TitleBar />
-      <div inert={welcome} {...stylex.props(styles.under)}>
-        <Sidebar open={open} visualOpen={visualOpen} narrow={narrow} />
-        <main
-          ref={stageRef}
-          {...stylex.props(styles.stage, styles.inset(inset), narrow && styles.narrow)}
-        >
-          <div {...stylex.props(styles.content)}>
-            <LibraryHost covered={covered} painting={painting} sidebarCollapsed={false} />
-            {welcome ? null : covered ? (
-              <div {...stylex.props(styles.page, painting && styles.flightPage)}>
-                <Outlet />
-              </div>
-            ) : (
+      <Sidebar open={open} visualOpen={visualOpen} narrow={narrow} />
+      <main
+        ref={stageRef}
+        {...stylex.props(styles.stage, styles.inset(inset), narrow && styles.narrow)}
+      >
+        <div {...stylex.props(styles.content)}>
+          <LibraryHost covered={covered} painting={painting} sidebarCollapsed={false} />
+          {covered ? (
+            <div {...stylex.props(styles.page, painting && styles.flightPage)}>
               <Outlet />
-            )}
-            {dragging && (
-              <div {...stylex.props(styles.drop)} aria-hidden="true">
-                Drop to save
-              </div>
-            )}
-          </div>
-        </main>
-      </div>
-      {welcome && (
-        <div {...stylex.props(styles.welcome)}>
-          <Outlet />
+            </div>
+          ) : (
+            <Outlet />
+          )}
+          {dragging && (
+            <div {...stylex.props(styles.drop)} aria-hidden="true">
+              Drop to save
+            </div>
+          )}
         </div>
-      )}
+      </main>
       <Suspense>
         <ShortcutsDialog />
       </Suspense>
@@ -107,8 +100,6 @@ const styles = stylex.create({
     backgroundColor: color.window,
     color: color.ink,
   },
-  under: { display: "contents" },
-  welcome: { position: "fixed", inset: 0, zIndex: 35, backgroundColor: color.window },
   stage: {
     position: "absolute",
     top: "6px",

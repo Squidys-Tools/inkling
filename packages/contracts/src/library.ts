@@ -41,10 +41,15 @@ const call = <
   success: Success,
 ) => Rpc.make(tag, { payload, success, error: LibraryError });
 
+// Marks an item added as one of the welcome's samples, which `removeSamples` deletes.
+// Only a capture that creates an item marks it; one that answers an existing item never does.
+const Sample = Schema.optional(Schema.Boolean);
+
 export const CreateNoteInput = Schema.Struct({
   title: OptionalText,
   body: Text,
   metadata: Schema.optional(Metadata),
+  sample: Sample,
 });
 export type CreateNoteInput = typeof CreateNoteInput.Type;
 
@@ -53,6 +58,7 @@ export const CreateQuoteInput = Schema.Struct({
   attribution: OptionalText,
   sourceUrl: OptionalText,
   metadata: Schema.optional(Metadata),
+  sample: Sample,
 });
 export type CreateQuoteInput = typeof CreateQuoteInput.Type;
 
@@ -68,6 +74,7 @@ export const SaveFileInput = Schema.Struct({
   mimeType: Schema.optional(Schema.NullOr(Text)),
   kind: Schema.optional(Schema.NullOr(Text)),
   bytes: Schema.Uint8Array,
+  sample: Sample,
 });
 export type SaveFileInput = typeof SaveFileInput.Type;
 
@@ -177,6 +184,10 @@ export const LibraryRpcs = RpcGroup.make(
   call("deleteItem", ById, Schema.Void),
   /** Deletes every archived item, and answers the ids it deleted. */
   call("deleteArchived", {}, Schema.Array(Text)),
+  /** How many items, archived ones too, are still samples. */
+  call("sampleCount", {}, Schema.Number),
+  /** Deletes every item that is still a sample, and answers the ids it deleted. */
+  call("removeSamples", {}, Schema.Array(Text)),
 
   call("spaces", {}, Schema.Array(Space)),
   call("createSpace", CreateSpaceInput.fields, Space),

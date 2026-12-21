@@ -226,6 +226,12 @@ export async function makeLibraryServer({
             Effect.tap((ids) => publish({ _tag: "ItemsRemoved", ids })),
             Effect.tap(() => publish({ _tag: "SpacesChanged" })),
           ),
+        sampleCount: () => answer(library.sampleCount()),
+        removeSamples: () =>
+          answer(library.removeSamples()).pipe(
+            Effect.tap((ids) => publish({ _tag: "ItemsRemoved", ids })),
+            Effect.tap(() => publish({ _tag: "SpacesChanged" })),
+          ),
         spaces: () => answer(library.listSpaces()),
         createSpace: (input) =>
           answer(library.createSpace(input)).pipe(

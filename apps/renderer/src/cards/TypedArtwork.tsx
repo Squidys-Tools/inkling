@@ -14,7 +14,7 @@ import {
  * margin rule, a PDF's has pages stacked behind it and a corner folded, as a file's does.
  * On the item view's stage the sheet stands whole on the dots, with no ground or glow behind it.
  */
-export function TypedArtwork({
+function TypedArtwork({
   kind,
   title,
   excerpt,

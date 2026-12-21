@@ -1,7 +1,8 @@
-import { Icon, SidebarIcon } from "@inkling/ui/icons";
+import { DownloadIcon, Icon, SidebarIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
+import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { type ComponentProps, useEffect } from "react";
 import { srOnly } from "@inkling/ui";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { loadScope, loadWholeScope, showScope, shownScope, useScope } from "../library/cards.ts";
@@ -9,13 +10,17 @@ import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";
 import { runHandledCommand } from "../shell/commands.ts";
 import { spacesStore, useSpace } from "../library/spaces.ts";
+import { addSamples, sampleCountQuery } from "../onboarding/samples.ts";
+import { WaysToSave } from "../onboarding/WaysToSave.tsx";
 import { useSelector } from "@tanstack/react-store";
 import { ArchiveHeader } from "./ArchiveHeader.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { FilterRow } from "./FilterRow.tsx";
 import { Grid } from "./Grid.tsx";
+import { SamplesBanner } from "./SamplesBanner.tsx";
 import { SearchBar } from "./SearchBar.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
+import { SearchHint, useRetireSearchHint } from "./SearchHint.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
 /**
@@ -59,6 +64,8 @@ export function LibraryHost({
   const searchFailed = useSearch((search) => search.failed);
   const ran = useSearch((search) => search.ran);
   const focused = useViewState((view) => view.searchFocused);
+  const samples = useQuery(sampleCountQuery).data ?? 0;
+  useRetireSearchHint();
 
   const archive = scope._tag === "Archived";
   const searching = query !== "" && !archive;
@@ -72,8 +79,7 @@ export function LibraryHost({
   // A new scope or search starts a new grid at the top; anything else keeps the scroll.
   const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
 
-  let empty: { title: string; detail: string; action?: { label: string; run: () => void } } | null =
-    null;
+  let empty: ComponentProps<typeof EmptyState> | null = null;
   if (ready && ids.length === 0) {
     if (searching)
       empty = {
@@ -104,8 +110,11 @@ export function LibraryHost({
       };
     else
       empty = {
-        title: "Nothing surfaced yet.",
-        detail: "Paste a link, drop a file, or press Add to save something to your mind.",
+        title: "Nothing saved yet.",
+        detail: "Save something and it appears here, ready to find by describing it.",
+        icon: DownloadIcon,
+        children: <WaysToSave />,
+        action: { label: "Or add a few samples to try search on", run: () => void addSamples() },
       };
   }
 
@@ -127,7 +136,13 @@ export function LibraryHost({
         <Grid
           key={gridKey}
           ids={ids}
-          header={archive && ready ? <ArchiveHeader count={count} /> : undefined}
+          header={
+            archive && ready ? (
+              <ArchiveHeader count={count} />
+            ) : scope._tag === "Active" && !searching && ready && samples > 0 ? (
+              <SamplesBanner />
+            ) : undefined
+          }
           addTile={scope._tag === "Active" && !searching && ready}
           pinnedOffset={pinned}
           onNearEnd={() => {
@@ -156,6 +171,10 @@ export function LibraryHost({
           </button>
         )}
         <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />
+        {/* With samples left, their banner carries the hint. */}
+        {scope._tag === "Active" && !searching && !focused && ids.length > 0 && samples === 0 && (
+          <SearchHint />
+        )}
       </div>
 
       {/* No count on zero results: the empty state already says so. */}

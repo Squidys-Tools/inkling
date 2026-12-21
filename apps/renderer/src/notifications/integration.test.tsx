@@ -88,7 +88,6 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
   let fromProgram = (_action: PageAction) => {};
   let escaped = 0;
   const router = {
-    state: { location: { pathname: "/" } },
     navigate: ({ to }: { to: string }) => calls.push(to),
     history: {
       back: () => calls.push("back"),
@@ -280,22 +279,6 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
     await act(async () => program.slice(0, 2).forEach((action) => fromProgram(action)));
     expect(acted.slice(2)).toEqual(["push /archive", "newSpace"]);
     field.remove();
-    // The welcome demos these shortcuts; running one would leave onboarding unfinished.
-    router.state.location.pathname = "/welcome";
-    await act(async () => {
-      fromMenu("search");
-      page.dispatchEvent(
-        new f.dom.window.KeyboardEvent("keydown", { key: "k", ctrlKey: true, bubbles: true }),
-      );
-      sideBack();
-      fromProgram({ command: "newSpace" });
-      // The welcome's own buttons are the controls a program reaches there.
-      fromProgram({ command: "click", control: "welcome-next" });
-      fromProgram({ command: "select", control: "appearance-card-size", value: "large" });
-    });
-    expect(calls).toHaveLength(6);
-    expect(acted.slice(4)).toEqual(["click welcome-next", "select appearance-card-size large"]);
-    router.state.location.pathname = "/";
     for (const error of [false, true]) {
       await act(async () => {
         notices.dismiss("archive");

@@ -30,9 +30,7 @@ const passing: Record<string, readonly Command[]> = {
   "quick-preview": ["quickPreview", "previousItem", "nextItem"],
 };
 
-function declined(router: Router, command: Command | null) {
-  // The welcome shows these shortcuts as demos; running one would leave it with onboarding unfinished.
-  if (router.state.location.pathname === "/welcome") return true;
+function declined(command: Command | null) {
   // An open dialog owns the keyboard: it keeps Escape and the shortcuts until it closes.
   const owners = [...document.querySelectorAll(modal)];
   return owners.some((dialog) => !command || !passing[dialog.id]?.includes(command));
@@ -48,10 +46,10 @@ function act(router: Router, action: PageAction) {
   // The open menu or confirm is what these answer, so a dialog does not decline them.
   if (action.command === "choose") return chooseMenuItem(action.id);
   if (action.command === "answer") return answerConfirm(action.confirm);
-  // Only controls a person can reach are listed, so a dialog or the welcome already scopes these.
+  // Only controls a person can reach are listed, so a dialog already scopes these.
   if (action.command === "click") return clickControl(action.control);
   if (action.command === "select") return selectControl(action.control, action.value);
-  if (declined(router, null)) return;
+  if (declined(null)) return;
   if (action.command === "navigate") return router.history.push(action.to);
   if (action.command === "newSpace") return openSpaceDraft();
   const target =
@@ -65,7 +63,7 @@ function act(router: Router, action: PageAction) {
 }
 
 function run(router: Router, command: Command) {
-  if (declined(router, command)) return;
+  if (declined(command)) return;
   switch (command) {
     case "addNote":
       return router.navigate({ to: "/add/note" });
