@@ -6,7 +6,7 @@ import { appearanceOptions } from "./appearanceModel.ts";
 import { CardRow, inset, Panel, PanelBody, Section } from "./parts.tsx";
 
 export function AppearancePanel({ onClose }: { onClose: () => void }) {
-  const { sidebar, gridColumns, windowControlsAtRest } = useAppearance();
+  const { sidebar, cardSize, windowControlsAtRest } = useAppearance();
   const capsule = [inset.capsule, inset.onCard, styles.segmented];
   return (
     <Panel title="Appearance" note="How the library and the window look." onClose={onClose}>
@@ -28,16 +28,16 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
             }
           />
           <CardRow
-            title="Grid columns"
-            description="The library always shows this many. Cards grow and shrink with the window."
+            title="Card size"
+            description="Each row holds as many cards of this size as the window fits."
             action={
               <SegmentedControl
-                name="appearance-grid-columns"
-                control="appearance-grid-columns"
-                label="Grid columns"
-                options={appearanceOptions.gridColumns}
-                value={gridColumns}
-                onChange={(value) => setAppearance("gridColumns", value)}
+                name="appearance-card-size"
+                control="appearance-card-size"
+                label="Card size"
+                options={appearanceOptions.cardSize}
+                value={cardSize}
+                onChange={(value) => setAppearance("cardSize", value)}
                 style={capsule}
               />
             }

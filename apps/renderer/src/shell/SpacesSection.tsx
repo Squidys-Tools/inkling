@@ -2,7 +2,9 @@ import { Icon, PlusIcon, XIcon } from "@inkling/ui/icons";
 import { Button, srOnly } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
+import { type DragEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { setManyInSpace } from "../cards/cardActions.ts";
+import { carriedItems } from "../cards/itemDrag.ts";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { shownScope, useScope, useScopeThumbs } from "../library/cards.ts";
 import { search } from "../library/search.ts";
@@ -65,6 +67,14 @@ export function SpacesSection({
   const shownThumbs = useScopeThumbs(shown, 4);
   const shownReady = shownState?.status === "ready";
   const list = useReorderGlide(spaces.map((space) => space.id).join(" "));
+  // The Regular Space a drag of cards from the grid is over: a drop files them there.
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const targetOf = (event: DragEvent<HTMLElement>) => {
+    const row = event.target instanceof Element ? event.target.closest("[data-space-id]") : null;
+    const id = row instanceof HTMLElement ? row.dataset.spaceId : undefined;
+    const regular = spaces.some((space) => space.id === id && space.kind === "regular");
+    return regular && carriedItems() ? (id ?? null) : null;
+  };
   // Rows added, removed or restyled change what is hidden without a scroll or a resize of the
   // list, so each row is watched too. Measured once layout is done, not during the render:
   // reading it there forces a layout every time the sidebar renders.
@@ -127,6 +137,28 @@ export function SpacesSection({
         ref={list}
         data-glide-hold="spaces"
         onScroll={(event) => fadeEdges(event.currentTarget)}
+        onDragOver={(event) => {
+          const target = targetOf(event);
+          if (target !== dropTarget) setDropTarget(target);
+          if (!target) return;
+          // Taken here, so the window's own drop handling leaves it alone.
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          const { clientX: x, clientY: y } = event;
+          if (x <= box.left || x >= box.right || y <= box.top || y >= box.bottom)
+            setDropTarget(null);
+        }}
+        onDrop={(event) => {
+          const target = targetOf(event);
+          const carried = carriedItems();
+          setDropTarget(null);
+          if (!target || !carried) return;
+          event.preventDefault();
+          void setManyInSpace(target, carried, true);
+        }}
         {...stylex.props(styles.list, rail && styles.railList)}
       >
         {spaces.map((space, index) => {
@@ -145,6 +177,7 @@ export function SpacesSection({
               strip={strip}
               index={index}
               lastIndex={spaces.length - 1}
+              dropTarget={dropTarget === space.id}
             />
           );
         })}

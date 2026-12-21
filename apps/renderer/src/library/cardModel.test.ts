@@ -1,7 +1,7 @@
 import type { LibraryCard } from "@inkling/contracts";
 import { describe, expect, it } from "bun:test";
 import { assetUrl } from "./assets.ts";
-import { cardView, postParts, toCardView } from "./cardModel.ts";
+import { cardView, metaDate, postParts, toCardView } from "./cardModel.ts";
 import { scopeFromPath } from "./scope.ts";
 
 const card = (fields: Partial<LibraryCard> = {}): LibraryCard => ({
@@ -25,7 +25,7 @@ const card = (fields: Partial<LibraryCard> = {}): LibraryCard => ({
 describe("card views", () => {
   it.each([
     ["url", {}, "Article", "article"],
-    ["embed", {}, "Video", "file"],
+    ["embed", {}, "Video", "clip"],
     ["tweet", {}, "Post", "file"],
     ["recipe", {}, "Note", "note"],
     ["article", { sourceUrl: "https://youtu.be/dQw4w9WgXcQ" }, "Video", "video"],
@@ -177,6 +177,30 @@ describe("card views", () => {
       expect(toCardView(card({ kind, title, description, ocrText })).excerpt).toBe(excerpt);
     },
   );
+
+  it.each([
+    [{ sourceUrl: "https://www.example.com/a", sourceLabel: "www.example.com" }, "example.com"],
+    [{ sourceUrl: "https://x.com/nasa/status/1", sourceLabel: "X" }, "x.com"],
+    [{ sourceUrl: "file:///C:/Users/me/secret.png", sourceLabel: "image/png" }, ""],
+    [{ sourceUrl: "C:\\Users\\me\\photo.jpg", sourceLabel: "Camera roll" }, "Camera roll"],
+    [{ sourceLabel: "application/vnd.ms-excel" }, ""],
+    [{ sourceLabel: "Screenshots" }, "Screenshots"],
+    [{ sourceLabel: "Downloads" }, ""],
+    [{ sourceLabel: " desktop " }, ""],
+    [{ sourceLabel: "My Pictures" }, ""],
+    [{ sourceLabel: "Documents" }, ""],
+    [{ sourceLabel: "Downloads for the trip" }, "Downloads for the trip"],
+    [{}, ""],
+  ] as const)("names where %j came from without a local path or MIME type", (fields, origin) => {
+    expect(toCardView(card(fields)).origin).toBe(origin);
+  });
+
+  it("labels a post's save date, as its header shows the date it was posted", () => {
+    expect(metaDate({ date: "Dec 17", isXPost: false })).toBe("Dec 17");
+    expect(metaDate({ date: "Dec 17", isXPost: true })).toBe("Saved Dec 17");
+    expect(metaDate({ date: "Just now", isXPost: true })).toBe("Saved just now");
+    expect(metaDate({ date: "Today", isXPost: true })).toBe("Saved today");
+  });
 
   it("keeps only web links as links", () => {
     expect(toCardView(card({ sourceUrl: "file:///C:/secret.png" })).webUrl).toBeUndefined();

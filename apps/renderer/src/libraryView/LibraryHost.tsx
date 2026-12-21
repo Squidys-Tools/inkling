@@ -4,7 +4,7 @@ import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { srOnly } from "@inkling/ui";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
-import { loadScope, showScope, shownScope, useScope } from "../library/cards.ts";
+import { loadScope, loadWholeScope, showScope, shownScope, useScope } from "../library/cards.ts";
 import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";
 import { runHandledCommand } from "../shell/commands.ts";
@@ -15,6 +15,7 @@ import { EmptyState } from "./EmptyState.tsx";
 import { FilterRow } from "./FilterRow.tsx";
 import { Grid } from "./Grid.tsx";
 import { SearchBar } from "./SearchBar.tsx";
+import { SelectionBar } from "./SelectionBar.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
 /**
@@ -132,8 +133,11 @@ export function LibraryHost({
           onNearEnd={() => {
             if (!searching) void loadScope(scope, "more");
           }}
+          // Search results arrive whole; a scope is read a page at a time.
+          loadAll={searching ? undefined : () => loadWholeScope(scope)}
         />
       )}
+      {!empty && !spaceGone && <SelectionBar order={ids} scope={scope} />}
 
       <div {...stylex.props(styles.bar)}>
         {sidebarCollapsed && (
@@ -248,7 +252,7 @@ const styles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: color.accent,
     textDecoration: "underline",
     textUnderlineOffset: "3px",

@@ -3,7 +3,7 @@
 export const typeScaleBaseline: Record<string, number> = {
   "apps/renderer/src/cards/BookArtwork.tsx": 3,
   "apps/renderer/src/cards/CardMedia.tsx": 2,
-  "apps/renderer/src/cards/CardText.tsx": 2,
+  "apps/renderer/src/cards/CardText.tsx": 1,
   "apps/renderer/src/cards/PostArtwork.tsx": 11,
   "apps/renderer/src/cards/Processing.tsx": 2,
   "apps/renderer/src/cards/QuoteArtwork.tsx": 2,

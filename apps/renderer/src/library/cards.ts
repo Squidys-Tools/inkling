@@ -136,6 +136,40 @@ export function reevaluateShownSpace() {
     void loadScope(shown);
 }
 
+/**
+ * Reads the rest of a scope's pages, for an action that covers all of it, such as Select all,
+ * and answers its ids. Only summaries cross, a page at a time, as scrolling would read them.
+ */
+export async function loadWholeScope(scope: CardScope) {
+  const key = scopeKey(scope);
+  const current = () => libraryIndex.get().scopes.get(key);
+  for (let state = current(); state; state = current()) {
+    if (state.loading) await settled(key);
+    else if (state.status !== "ready" || !state.next) break;
+    else {
+      const next = state.next;
+      await loadScope(scope, "more");
+      // A page that moved nothing on would ask again forever.
+      if (current()?.next === next) break;
+    }
+  }
+  return current()?.ids ?? [];
+}
+
+const settled = (key: string) =>
+  new Promise<void>((resolve) => {
+    const done = () => !libraryIndex.get().scopes.get(key)?.loading;
+    if (done()) return resolve();
+    const subscription = libraryIndex.subscribe(() => {
+      if (!done()) return;
+      subscription.unsubscribe();
+      resolve();
+    });
+  });
+
+/** A card the window holds, read outside React. */
+export const cardFor = (id: string) => libraryIndex.get().cards.get(id);
+
 /** After the library process restarts, every scope the window holds reads again. */
 export function reloadAll() {
   const shown = shownScope.get();

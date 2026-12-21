@@ -64,6 +64,7 @@ export function CardImage({ view, priority }: { view: CardView; priority: boolea
 
 // The pill is the only play affordance on a video card; playback happens in
 // the item view. It is not glass: the grid keeps backdrop blur to the controls.
+// It sits at the top, as the card's foot is where its meta line shows on hover.
 function VideoPill({ view }: { view: CardView }) {
   return (
     <span {...stylex.props(styles.pill)} aria-hidden="true">
@@ -145,8 +146,8 @@ const styles = stylex.create({
   articleGround: { backgroundColor: "transparent" },
   pill: {
     position: "absolute",
+    top: "10px",
     left: "10px",
-    bottom: "10px",
     zIndex: 1,
     display: "inline-flex",
     alignItems: "center",

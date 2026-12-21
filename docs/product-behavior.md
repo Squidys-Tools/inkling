@@ -56,7 +56,17 @@ The card kinds are the `ItemKind` values in `packages/ingestion/src/item-kind.ts
 
 A book card draws the book as a hardcover. Its cover comes from inside the EPUB, else from the saved page, else from Open Library by ISBN; a picture wider than a cover is passed over as a banner. A book with no cover found gets a cloth cover set with its title and author. Product and Recipe cards are planned.
 
-Each card may show a title, source, preview, date, summary, and relevant metadata. The exact fields depend on the type.
+Every card ends on the same meta line: its kind's glyph, where the item came from and when it was saved. Where it came from is a web link's site, else a label such as Screenshots; a local path, a file's MIME type and a catch-all folder such as Downloads, Desktop, Documents or Pictures are never shown, and a card with none of these names its kind. A post's line reads "Saved" before its date, since the post shows the date it was posted. Cards of words (articles, notes, quotes, posts, PDFs and files) show the line under their words on the card's own surface. Images, videos and books fill their card, and show the line over its foot only while the card is hovered or focused. An article card shows its lead picture when it has one, its title, two lines of its summary, its reading time after the source, and a Read button when its text was saved; on a narrow card the date is left out first, then the reading time. A video with no poster shows a play glyph, its length when known, and its title.
+
+The grid's column count follows the window. Settings > Appearance > Card size picks Small, Medium or Large, the width each card aims at, and a row holds as many as fit; Medium fits four beside the sidebar in a 1440-wide window. No card is laid out narrower than 216px while a wider one fits. Larger cards (Ctrl or Cmd with = or +), Smaller cards (with -) and Default card size (with 0) step the size, as does Ctrl with the wheel or a trackpad pinch, while the grid is showing. A fixed column count chosen in an earlier version becomes the size nearest it.
+
+Everything opens with the add tile in its first cell: a short field for typing a note or pasting a link, which opens up while it is in use.
+
+The grid is one stop for Tab. Inside it the arrow keys move between cards by where they sit: Up and Down within a column, Left and Right to the card beside the current one in the next column, Home and End to the first and last card. A card the keys reach scrolls into view at once, without animation. Enter opens the focused card. Space opens a quick preview over the grid with the card's picture large, its title and its source; Left and Right step to the previous and next item in the grid's order, Enter or Open opens the item, and Space or Escape closes the preview with the last item's card focused.
+
+Ctrl-click (Cmd-click on macOS) picks a card without opening it, and again puts it back. Shift-click picks every card from the last one picked to the one clicked, in the grid's order; Shift with an arrow key, Home or End does the same from the focused card. Ctrl+A (Cmd+A) picks every card in the view, reading the rest of Everything, a Space or the archive first, and Escape clears the selection. A plain click still opens the item. Hovering or focusing a card shows an empty circle straddling its top-left corner, and clicking the circle picks or unpicks the card without a modifier; a picked card has a copper ring and keeps the circle, filled with a check. A new scope or search starts with nothing picked, and a card that leaves the view leaves the selection.
+
+While cards are picked, a glass bar at the bottom of the grid says how many and acts on all of them at once: Add to Space opens a menu of the Regular Spaces, Remove from Space appears inside a Space, Archive (Restore in the archive) applies at once, and Copy links copies each web link on its own line. Archive, Add to Space and Remove from Space each answer with one notice whose Undo reverses exactly the items it changed, leaving alone any that were already archived or already filed. Copy links names how many it copies when only some of the picked items have a link, and is unavailable when none do. Dragging a picked card carries the whole selection, and any other card carries itself; the cards in flight fade, and in a browser the pointer carries a small tile with the grabbed card's thumbnail and how many items it carries; on the desktop it carries the dragged card's file icon. Dropping on a Regular Space in the sidebar, which lights up under the drag, files them there. On the desktop the same drag still leaves the window as the dragged card's file, and a card dropped back on the window is never saved again.
 
 ## Search
 
@@ -65,6 +75,8 @@ Search takes plain words, with no operators or filters; quotes and symbols are n
 A search that finds nothing says so with the query in its headline, suggests fewer or different words, and offers Clear search, which puts the cursor back in the search field; the empty library has its own message. A search that fails says "Search didn’t finish" with Try again, and the reason goes only to the developer console.
 
 The item view's Similar section shows images that look like an image, or articles, notes and quotes close in meaning to a text item.
+
+Typing `>` as the first character turns the search field into a list of commands, marked by a `>` at the start of the field. The list groups the commands the keyboard shortcuts run, a Go to row for Everything, the Archive and each Space, and a row for each Settings section, and shows each place by its own name and the mark the sidebar or Settings gives it. Only commands that do something there are listed: Back appears only with somewhere to go back to. Letters typed after the `>` narrow the list, best match first, matching a row's name or its full phrase ("go to space recipes", "open settings library"); once any row matches as a run of letters, rows that only hold the letters scattered drop out. Each command shows its shortcut. ↑ and ↓ move, Enter runs the row as its shortcut would, and Escape or Backspace before the first letter brings back the search that was in the field; with no search there, Escape closes the field. Matching runs over that fixed list, never a search of the library. Going to a place clears the search, as the sidebar does. The empty field's hint and the shortcuts dialog each mention `>` once.
 
 ## Spaces
 
@@ -78,7 +90,7 @@ A Smart Space with no item kind filter whose search text names only photo subjec
 
 ### Regular Spaces
 
-Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button or a card's right-click menu. The item view lists the Regular Spaces an item is in.
+Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
 
 Archiving an item hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
 
@@ -87,9 +99,11 @@ Archiving an item hides it from a Regular Space without removing it, so restorin
 Opening a card grows it into the library frame, and the item view replaces the library until it closes. The library stays where it was underneath, so closing flies the item back into its card.
 
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
+- A note, an article with no picture, or a file with a description has its own words on the stage instead: a page of them in the writing face, as wide as they need, that scrolls by wheel or keyboard and fades only where more follows. A note keeps its headings, lists, to-dos and their done state, quotes and code, without the Markdown markers or a second copy of the title; an article's page is labelled with its site. A very long text stops after its first pages and ends with a way to the rest: the note's page or the reader. The stored text is unchanged. An item with neither a picture nor words shows its card's sheet, standing whole on the stage.
 - An inspector on the right holds the title, note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
 - An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
-- The view closes only from Close or Escape. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+- The view closes only from Close or Escape, which focuses the item's card in the grid and scrolls it into view. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
+- Left and Right, outside a text field and with no PDF open, step to the previous and next item of the grid underneath (Everything, a Space or search results) in its order. A step replaces the open item instead of adding to history, so Close and Back still return to the grid in one step.
 
 ## Reading and writing
 

@@ -27,7 +27,7 @@ import { useSelectionGlide } from "./useSelectionGlide.ts";
 import { useLayoutGlide } from "./useReorderGlide.ts";
 
 // Keep the shipped nine-dot Everything glyph unchanged.
-function DotGrid() {
+export function DotGrid() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
       {[5, 12, 19].flatMap((cy) =>

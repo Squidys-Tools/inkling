@@ -223,6 +223,30 @@ test("deleting the archive deletes only archived items, and their Space membersh
   expect(await library.deleteArchived()).toEqual([]);
 });
 
+test("archiving many moves only what it changes, all or none, and its answer undoes it", async () => {
+  const { library } = await temporaryLibrary();
+  const first = await library.createNote({ title: "First", body: "first" });
+  const second = await library.createNote({ title: "Second", body: "second" });
+  const already = await library.createNote({ title: "Already", body: "already archived" });
+  await library.archiveItem(already.id);
+
+  const moved = await library.archiveItems([first.id, second.id, already.id, "missing"], true);
+  expect(ids(moved).sort()).toEqual([first.id, second.id].sort());
+  expect(moved.every((card) => card.archived)).toBe(true);
+  expect(ids(await library.listActiveItems())).toEqual([]);
+
+  // Undo moves back the answer only: the item archived before stays archived.
+  await library.archiveItems(ids(moved), false);
+  expect(ids(await library.listActiveItems()).sort()).toEqual([first.id, second.id].sort());
+  expect(ids(await library.listArchivedItems())).toEqual([already.id]);
+
+  library.db.exec(`CREATE TRIGGER refuse_second BEFORE UPDATE ON items
+    WHEN NEW.id = '${second.id}' BEGIN SELECT RAISE(ABORT, 'refused'); END`);
+  await expect(library.archiveItems([first.id, second.id], true)).rejects.toThrow();
+  expect(ids(await library.listActiveItems()).sort()).toEqual([first.id, second.id].sort());
+  expect(await library.archiveItems([], true)).toEqual([]);
+});
+
 test("a page captured again answers the item it repeats, or restores it from the archive, never a quote", async () => {
   const { library } = await temporaryLibrary();
   const quote = await library.createQuote({ body: "Cited", sourceUrl: "https://example.com/a" });

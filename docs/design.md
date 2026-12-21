@@ -10,6 +10,7 @@ mascot adds personality from a fixed spot and never covers content.
 - A left sidebar holds navigation and Spaces, with the mascot and the inkling wordmark in its header.
 - Search sits at the top of the library. While it has focus, the mascot leaves the sidebar and its eyes appear in the search field.
 - The library grid is the center of attention. Notes, quotes, images, articles, documents and videos each have their own card treatment.
+- The grid's columns follow the window. The user picks a card size, not a column count, so a wide screen shows more cards rather than bigger ones and a small window keeps them readable.
 - The header stays compact: no hero statements or dashboard metrics.
 - An open item replaces the library frame: its media sits on a dotted stage, with an inspector on the right.
 
@@ -22,7 +23,20 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, the only file with color valu
 - Notes and quotes sit on the dark surface, notes in the same ink as other text and quotes in a warm yellow.
 - Spaces pick one of six colors: the accent orange, green, blue, pink, purple and yellow. The color draws the Space's kind on its cover: a dashed outline around a Regular Space's newest picture, and a seam splitting a Smart Space's two latest matches corner to corner.
 - Body text uses the system UI stack, display text DM Sans, sizes and counts DM Mono, and quotes and note headings Libre Baskerville. Note text is Source Serif 4, and the reader offers font sets of its own.
-- Floating controls over the library are glass, the one `Glass` component in `packages/ui`; cards never are. [tech-stack.md](tech-stack.md#styling) gives the limit on glass and why.
+- Floating controls over the library, such as the search bar and the selection bar, are glass, the one `Glass` component in `packages/ui`; cards never are. [tech-stack.md](tech-stack.md#styling) gives the limit on glass and why.
+
+## Cards
+
+Every card shares one anatomy: the content or its artwork first, then one quiet meta line of kind glyph, source and date, in small muted body type at the card's foot. A source that says nothing, such as a file's type or a folder like Downloads, gives way to the kind's name. The line sits in the same place on every kind, so the eye learns where to look and the artwork can differ freely.
+
+- Cards of words, such as articles, notes, quotes, posts, PDFs and files, sit on one surface a step above the grid inside a faint rim, with the meta line at their foot. There is never a card inside a card: a note's words sit on the card itself, not on a sheet within it.
+- Pictures, videos and books keep the whole card, with no rim. Their meta line shows over a strong shade at the foot only while the card is hovered or focused, and an image is never cropped to make room for it.
+- A card says each thing once. The meta line names the kind, so a card of words does not repeat it; a note's word count or a PDF's pages sit quietly above its title instead.
+- Each kind keeps its own artwork, drawn in inkling's surfaces, ink and type. A post is drawn as a post, with its author, handle, date, words and media, but never in another product's colors, badges or logo; its meta line says Saved before its date, so the two dates never read alike. Links in a card's words take the accent. A note's words are set in the note editor's serif.
+- An article leads with its picture when it has one, then its title and two lines of its summary. Its reading time follows the source, and Read ends the line when the article's text was saved. On a narrow card the date goes first, then the reading time, so the source stays readable.
+- A video with no poster draws its own dark media surface with a centered play glyph and its length, then its title, so it never looks like a note. A video's duration sits at the top left, clear of the meta line.
+- No card is laid out narrower than about 216px while a wider one fits, so card words never drop below 12px and the meta line never below 11px.
+- The add tile is a short dashed field at rest. It opens to a writing space only while it is in use, so it never takes the grid's attention from the cards.
 
 ## Mascot
 
@@ -38,6 +52,7 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, the only file with color valu
 - Search is the primary action and stays visible.
 - Motion communicates something and never draws attention to itself.
 - Durations and easings come from the `motion` tokens, whose durations drop to zero under reduced motion.
+- Movement from the keyboard does not animate: arrowing through the grid scrolls at once, stepping between items swaps them in place, and the quick preview only fades.
 
 ## Checks
 

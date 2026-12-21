@@ -8,6 +8,15 @@ import { search } from "./search.ts";
  * item in or out of it, where a background job's does not re-run it.
  */
 export function showWrittenCard(card: LibraryCard) {
-  search.remove(reconcileItems([card.id], [card]));
+  showWrittenCards([card]);
+}
+
+export function showWrittenCards(cards: readonly LibraryCard[]) {
+  search.remove(
+    reconcileItems(
+      cards.map((card) => card.id),
+      cards,
+    ),
+  );
   reevaluateShownSpace();
 }

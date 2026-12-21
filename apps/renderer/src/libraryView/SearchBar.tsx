@@ -1,13 +1,23 @@
 import { Icon, SearchIcon } from "@inkling/ui/icons";
-import { Glass } from "@inkling/ui";
+import { Glass, Kbd } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
-import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { chrome } from "../desktop.ts";
 import { search, useSearch } from "../library/search.ts";
 import { MascotEyes } from "../mascot/Mascot.tsx";
 import { handleCommand } from "../shell/commands.ts";
+import { runAction } from "../shell/useCommands.ts";
+import { CommandList, useCommandRows } from "./CommandList.tsx";
+import {
+  type CommandMode,
+  type CommandRow,
+  fieldInput,
+  fieldValue,
+  leaving,
+  moveActive,
+} from "./commandMode.ts";
 import { setSearchFocused, useViewState } from "./viewState.ts";
 import { searchSurfaceFrames } from "./searchSurface.ts";
 
@@ -38,7 +48,12 @@ const reduced = "@media (prefers-reduced-motion: reduce)";
  */
 export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary: boolean }) {
   const navigate = useNavigate();
+  const router = useRouter();
   const query = useSearch((state) => state.query);
+  // Typed `>` first: the field lists commands instead of searching.
+  const [mode, setMode] = useState<CommandMode>(null);
+  const rows = useCommandRows(mode);
+  const active = mode && rows.length > 0 ? Math.min(mode.active, rows.length - 1) : -1;
   const focused = useViewState((state) => state.searchFocused);
   const input = useRef<HTMLInputElement>(null);
   const surface = useRef<HTMLDivElement>(null);
@@ -89,6 +104,13 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
     [navigate],
   );
 
+  const runRow = (row: CommandRow) => {
+    setMode(null);
+    if (row.clearsSearch) search.clear();
+    input.current?.blur();
+    void runAction(router, row.action);
+  };
+
   const captionPill = chrome.controls === "custom-right";
   return (
     <div
@@ -121,22 +143,48 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
             <MascotEyes size={22} bobbing={query !== ""} />
           </span>
         )}
+        {mode && (
+          <span aria-hidden="true" {...stylex.props(styles.mark)}>
+            &gt;
+          </span>
+        )}
         <input
           ref={input}
           type="search"
-          value={query}
-          placeholder={captionPill ? "Search" : "Search your mind"}
+          value={fieldValue(mode, query)}
+          placeholder={mode ? "Type a command…" : captionPill ? "Search" : "Search your mind"}
           aria-label="Search your mind"
+          aria-controls={mode ? "search-commands" : undefined}
+          aria-activedescendant={active >= 0 ? `search-command-${active}` : undefined}
           spellCheck={false}
           autoComplete="off"
           onFocus={() => focusChanged(true)}
-          onBlur={() => focusChanged(false)}
+          onBlur={() => {
+            setMode(null);
+            focusChanged(false);
+          }}
           onChange={(event) => {
-            const value = event.target.value;
-            search.setQuery(value);
-            if (value.trim() && !inLibrary) void navigate({ to: "/" });
+            const next = fieldInput(mode, event.target.value);
+            setMode(next.mode);
+            if (next.query === null) return;
+            search.setQuery(next.query);
+            if (next.query.trim() && !inLibrary) void navigate({ to: "/" });
           }}
           onKeyDown={(event) => {
+            if (mode) {
+              const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+              const field = event.currentTarget;
+              const atStart = field.selectionStart === 0 && field.selectionEnd === 0;
+              if (step) setMode(moveActive(mode, step, rows.length));
+              else if (event.key === "Enter" && rows[active]) runRow(rows[active]);
+              else if (event.key === "Backspace" && atStart) setMode(null);
+              else if (event.key === "Escape") {
+                setMode(null);
+                if (leaving(query) === "close") field.blur();
+              } else return;
+              event.preventDefault();
+              return;
+            }
             if (event.key === "Enter") void search.submit();
             if (event.key !== "Escape") return;
             event.preventDefault();
@@ -145,8 +193,33 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           }}
           {...stylex.props(styles.input, focused ? styles.inputEnter : styles.hidden)}
         />
-        {focused && <kbd {...stylex.props(styles.hint)}>esc to close</kbd>}
+        {focused && (
+          <span {...stylex.props(styles.hint)}>
+            {mode && (
+              <>
+                <Kbd style={styles.key}>↑↓</Kbd>
+                <Kbd style={styles.key}>Enter</Kbd>
+              </>
+            )}
+            {!mode && query === "" && (
+              <>
+                <Kbd style={styles.key}>&gt;</Kbd>
+                <span {...stylex.props(styles.hintWords)}>commands</span>
+              </>
+            )}
+            <Kbd style={styles.key}>esc</Kbd>
+            {mode && leaving(query) === "search" ? "to search" : "to close"}
+          </span>
+        )}
       </label>
+      {mode && (
+        <CommandList
+          rows={rows}
+          active={active}
+          onActive={(index) => setMode({ ...mode, active: index })}
+          onRun={runRow}
+        />
+      )}
     </div>
   );
 }
@@ -278,17 +351,36 @@ const styles = stylex.create({
     opacity: 0,
     pointerEvents: "none",
   },
-  hint: {
+  // Commands only after a `>` at the start of the field, shown as this mark.
+  mark: {
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+    height: "20px",
+    paddingInline: "6px",
+    // Tighter than the label's gap, so the mark reads as part of the query.
+    marginInlineEnd: `calc(-1 * ${space.s1})`,
+    borderRadius: "5px",
+    backgroundColor: color.accentSoft,
+    color: color.accentStrong,
     fontFamily: font.mono,
-    fontSize: "10px",
-    lineHeight: "12px",
+    fontSize: text.md,
+  },
+  hint: {
+    alignItems: "center",
+    gap: "6px",
+    fontFamily: font.body,
+    fontSize: text.xs,
+    lineHeight: "14px",
     whiteSpace: "nowrap",
     color: color.muted,
-    display: { default: "inline", "@media (max-width: 780px)": "none" },
+    display: { default: "flex", "@media (max-width: 780px)": "none" },
     animationName: towardEdge,
     animationDuration: motion.layout,
     animationTimingFunction: motion.enter,
     animationDelay: { default: "130ms", [reduced]: "0s" },
     animationFillMode: "backwards",
   },
+  hintWords: { marginInlineEnd: space.s1 },
+  key: { height: "18px", minWidth: "18px", fontSize: "10px" },
 });

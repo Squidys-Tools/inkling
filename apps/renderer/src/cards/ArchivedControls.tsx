@@ -2,11 +2,14 @@ import { Icon, TrashIcon, UndoIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
+import { use } from "react";
 import { cardMarker } from "../markers.stylex.ts";
 import { deleteForever, setArchived } from "./cardActions.ts";
+import { CardTabIndex } from "./cardKeys.ts";
 
 /** When an archived card was put away, with Restore and Delete, shown on hover or focus. */
 export function ArchivedControls({ view }: { view: CardView }) {
+  const tabIndex = use(CardTabIndex);
   return (
     <div {...stylex.props(styles.layer)}>
       {view.archivedLabel && <span {...stylex.props(styles.when)}>{view.archivedLabel}</span>}
@@ -14,6 +17,7 @@ export function ArchivedControls({ view }: { view: CardView }) {
         <button
           data-control={`restore-${view.id}`}
           type="button"
+          tabIndex={tabIndex}
           title="Restore to library"
           onClick={() => void setArchived(view.id, false)}
           {...stylex.props(styles.restore)}
@@ -24,6 +28,7 @@ export function ArchivedControls({ view }: { view: CardView }) {
         <button
           data-control={`delete-${view.id}`}
           type="button"
+          tabIndex={tabIndex}
           aria-label={`Delete ${view.title}`}
           title="Delete permanently"
           onClick={() => void deleteForever(view)}
