@@ -117,7 +117,9 @@ function logPage(contents: WebContents, pageUrl: string) {
       write("page", { level: "error", event: "the page stopped", fields: { reason, exitCode } });
   });
   contents.on("unresponsive", () => write("page", { level: "warn", event: "the page froze" }));
-  contents.on("responsive", () => write("page", { level: "info", event: "the page answers again" }));
+  contents.on("responsive", () =>
+    write("page", { level: "info", event: "the page answers again" }),
+  );
   contents.on("did-fail-load", (_event, code, description, _url, isMainFrame) => {
     // -3 is a load that another one replaced.
     if (isMainFrame && code !== -3)

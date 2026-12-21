@@ -87,7 +87,7 @@ try {
   const log = await readLog();
   if (/private\.example|kept/u.test(log)) throw new Error("the log holds a link from an error");
   page.close();
-  console.log("smoke: the log has the launch, the page error, the lost worker and the second launch");
+  console.log("smoke: the log has the launch, a page error, a lost worker and a second launch");
 } finally {
   console.log(`smoke: the app's log\n${await readLog()}`);
   app.kill();
