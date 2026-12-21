@@ -10,6 +10,13 @@ export type OpenMenu = {
   y: number;
   returnFocus: HTMLElement | null;
   resolve: (id: string | null) => void;
+} & MenuPlacement;
+
+type MenuPlacement = {
+  /** Opens above the point, 8px clear of a control under it, instead of below. */
+  above?: boolean;
+  /** An opaque surface, for a menu over glass, so the screen keeps to three blurred layers. */
+  opaque?: boolean;
 };
 
 const openMenu = createAtom<OpenMenu | null>(null);
@@ -27,11 +34,12 @@ export function showContextMenu(
   items: ContextMenuItem[],
   at: { x: number; y: number },
   label = "Item actions",
+  placement: MenuPlacement = {},
 ) {
   openMenu.get()?.resolve(null);
   const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return new Promise<string | null>((resolve) =>
-    openMenu.set({ items, label, ...at, returnFocus, resolve }),
+    openMenu.set({ items, label, ...at, ...placement, returnFocus, resolve }),
   );
 }
 

@@ -21,7 +21,13 @@ import {
   stageRegion,
   staysInView,
 } from "./flightGeometry.ts";
-import { cardOrigin, type FlightOrigin, setFlightPainting, takeItemOrigin } from "./itemFlight.ts";
+import {
+  cardOrigin,
+  type FlightOrigin,
+  setFlightPainting,
+  takeItemOrigin,
+  takeQuietStep,
+} from "./itemFlight.ts";
 
 const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const fadeDuration = 180;
@@ -273,7 +279,8 @@ export function useOpenMotion(id: string, viewRef: RefObject<HTMLElement | null>
   const open = useEffectEvent((itemId: string, swap: boolean) => {
     const view = viewRef.current;
     const origin = takeItemOrigin(itemId);
-    if (!view || reduced()) return;
+    // Keyboard steps through the grid swap the item without motion.
+    if (!view || reduced() || (swap && takeQuietStep(itemId))) return;
     const state = active.current;
     state.swap = swap;
     if (swap) state.parts = swapParts(view);

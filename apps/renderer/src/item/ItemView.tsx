@@ -12,6 +12,7 @@ import { errorMessage } from "../library/errors.ts";
 import { refreshJobs } from "../library/jobs.ts";
 import { setInSpace, useSpaces } from "../library/spaces.ts";
 import { showWrittenCard } from "../library/writes.ts";
+import { revealCard } from "../libraryView/gridSequence.ts";
 import { ActionBar } from "./ActionBar.tsx";
 import { InfoPanel, ItemHeading, Palette, paletteOf } from "./InfoPanel.tsx";
 import { findCard } from "./itemFlight.ts";
@@ -21,6 +22,7 @@ import { useItem, useMemberships } from "./queries.ts";
 import { SimilarPanel } from "./SimilarPanel.tsx";
 import { preloadPdfViewer, Stage } from "./Stage.tsx";
 import { useEscape } from "./useEscape.ts";
+import { useGridSteps } from "./useGridSteps.ts";
 import { useOpenMotion } from "./useOpenMotion.ts";
 import { useOcrOnOpen } from "./useOcrOnOpen.ts";
 
@@ -30,15 +32,16 @@ export function ItemView({ id }: { id: string }) {
   const navigation = useItemNavigation();
   useOpenMotion(id, viewRef);
 
-  // Closing hands focus back to the card, unless the user already moved it elsewhere.
+  // Closing hands focus back to the card, unless the user already moved it elsewhere. The card
+  // of an item stepped to may be far down the grid, which scrolls to it.
   const shownId = useRef(id);
   useEffect(() => {
     shownId.current = id;
   }, [id]);
   useEffect(
     () => () => {
-      if (document.activeElement === document.body || !document.activeElement)
-        findCard(shownId.current)?.focus({ preventScroll: true });
+      if (document.activeElement !== document.body && document.activeElement) return;
+      if (!revealCard(shownId.current)) findCard(shownId.current)?.focus({ preventScroll: true });
     },
     [],
   );
@@ -52,6 +55,7 @@ export function ItemView({ id }: { id: string }) {
         id={id}
         onClose={navigation.close}
         onOpenSimilar={navigation.openSimilar}
+        onStep={navigation.step}
       />
       <img hidden alt="" data-flight="clone" {...stylex.props(styles.clone)} />
     </div>
@@ -62,10 +66,12 @@ function ItemBody({
   id,
   onClose,
   onOpenSimilar,
+  onStep,
 }: {
   id: string;
   onClose: () => void;
   onOpenSimilar: (id: string) => void;
+  onStep: (id: string) => void;
 }) {
   const readerNavigation = useReaderNavigation();
   const query = useItem(id);
@@ -84,6 +90,8 @@ function ItemBody({
   const item = detail ? describeItem(detail) : null;
 
   useEscape(() => (pdfOpen ? setPdfOpen(false) : onClose()));
+  // The open PDF keeps Left and Right for its pages.
+  useGridSteps(id, !pdfOpen, onStep);
   useOcrOnOpen(detail);
   useEffect(() => {
     void refreshJobs([id]);
@@ -177,7 +185,20 @@ function ItemBody({
       <div data-flight="cell" {...stylex.props(styles.cell)}>
         <div data-flight="ground" {...stylex.props(styles.ground)} />
         <div data-flight="content" {...stylex.props(styles.stage, pdfOpen && styles.stageDocument)}>
-          {item && <Stage item={item} pdfOpen={pdfOpen} onClosePdf={() => setPdfOpen(false)} />}
+          {item && (
+            <Stage
+              item={item}
+              pdfOpen={pdfOpen}
+              onClosePdf={() => setPdfOpen(false)}
+              onOpenFull={
+                item.kind === "Note"
+                  ? () => readerNavigation.openFromItem(id, "/item/$id/write")
+                  : item.hasArticleContent
+                    ? () => readerNavigation.openFromItem(id)
+                    : undefined
+              }
+            />
+          )}
         </div>
       </div>
       <div

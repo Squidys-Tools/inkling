@@ -108,9 +108,9 @@ Var inklingCompanionRestored
   Return
 
   ${if} $R0 != 0
-    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0"
-    DetailPrint `Uninstall was not successful. Uninstaller error code: $R0.`
     !insertmacro inklingRecoverCompanion
+    MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK
+    DetailPrint `Uninstall was not successful. Uninstaller error code: $R0.`
     SetErrorLevel 2
     Quit
   ${endif}
@@ -173,6 +173,9 @@ Var inklingCompanionRestored
     ClearErrors
     RMDir /r $INSTDIR
     ${If} ${Errors}
+      Push ""
+      Call un.restoreFiles
+      Pop $R0
       SetErrorLevel 5
       Quit
     ${EndIf}

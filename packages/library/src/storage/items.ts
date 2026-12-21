@@ -30,6 +30,12 @@ import { URL_ENRICHMENT_JOB } from "./jobs.ts";
 export function makeItems(ctx: StorageContext) {
   const { sql, jobs } = ctx;
   const getItem = (id: string) => readItem(ctx, id);
+  // Archived items too, so their cards update in place; a deleted id is absent.
+  // The ids go in as one JSON value to stay under SQLite's parameter limit.
+  const getItemCards = (ids: ReadonlyArray<string>) =>
+    ids.length === 0
+      ? Effect.succeed([])
+      : selectCards(ctx, sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
 
   const repeatedTextCapture = Effect.fnUntraced(function* (fingerprint: string, now: number) {
     const [found] = yield* sql<{ id: string }>`SELECT id FROM items
@@ -207,6 +213,18 @@ export function makeItems(ctx: StorageContext) {
     return yield* writtenItem(ctx, id);
   });
 
+  // One statement, so all of them move or none do. Unknown ids and items already in that state
+  // are skipped: the answer is the cards it moved, which is what an undo moves back.
+  const archiveItems = Effect.fnUntraced(function* (ids: ReadonlyArray<string>, archived: boolean) {
+    if (ids.length === 0) return [];
+    const moved = yield* sql<{ id: string }>`UPDATE items SET archived = ${Number(archived)},
+      updated_at = ${Date.now()}
+      WHERE id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))
+        AND archived <> ${Number(archived)}
+      RETURNING id`;
+    return yield* getItemCards(moved.map((row) => row.id));
+  });
+
   const deleteItem = Effect.fnUntraced(function* (id: string) {
     const [row] = yield* sql`SELECT id FROM items WHERE id = ${id} AND archived = 1`;
     if (!row) return yield* itemNotFound(id);
@@ -289,12 +307,7 @@ export function makeItems(ctx: StorageContext) {
     listArchivedItems: () => selectCards(ctx, sql`archived = 1`),
     cardsPage: (archived: boolean, cursor: string | null, limit: number) =>
       pageCards(ctx, sql`archived = ${archived ? 1 : 0}`, cursor, limit),
-    // Archived items too, so their cards update in place; a deleted id is absent.
-    // The ids go in as one JSON value to stay under SQLite's parameter limit.
-    getItemCards: (ids: ReadonlyArray<string>) =>
-      ids.length === 0
-        ? Effect.succeed([])
-        : selectCards(ctx, sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`),
+    getItemCards,
     getItem,
     getItemContent: Effect.fnUntraced(function* (id: string) {
       const [row] = yield* sql<{ id: string; body: string; body_format: string }>`SELECT id, body,
@@ -307,6 +320,7 @@ export function makeItems(ctx: StorageContext) {
     captureUrl,
     updateItem,
     archiveItem,
+    archiveItems,
     deleteItem,
     deleteArchived,
   };
