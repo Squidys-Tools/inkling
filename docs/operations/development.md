@@ -56,6 +56,11 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 | First-page benchmark | `bun run bench first-page` |
 | Extraction and OCR quality benchmark | `bun run bench quality` |
 
+To see where a slow launch goes on a real machine, start the app with
+`INKLING_LAUNCH_TIMING=1`, for example
+`INKLING_LAUNCH_TIMING=1 /Applications/inkling.app/Contents/MacOS/inkling` on macOS.
+Each process prints its launch steps on stderr, in ms since the app started.
+
 The web preview serves the demo seed in `apps/renderer/src/library/preview/` from
 memory, only in `dev` and in `build:web`'s preview mode, which writes `dist/web`.
 The site's interactive library at `/demo/` is the same preview built in `site`

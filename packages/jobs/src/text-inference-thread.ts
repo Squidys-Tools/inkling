@@ -1,5 +1,6 @@
 import { parentPort, workerData } from "node:worker_threads";
 import * as ort from "onnxruntime-node";
+import { launchStep } from "@inkling/contracts/launch-timing";
 import type { TextInferenceRequest, TextInferenceResponse } from "./text-inference.ts";
 
 const { modelPath } = workerData as { modelPath: string };
@@ -9,6 +10,7 @@ const session = await ort.InferenceSession.create(modelPath, {
   // A long window takes 33 s on four threads and 31 s on twelve; the rest starve every other job.
   intraOpNumThreads: 4,
 });
+launchStep("text model loaded");
 const tensor = (values: number[]) =>
   new ort.Tensor(
     "int64",
