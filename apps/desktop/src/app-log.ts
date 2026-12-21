@@ -53,7 +53,7 @@ function write(source: LogSource, record: LogRecord) {
   if (++window.count > recordsPerMinute) return;
   const milestone = source === "app" ? milestones[record.event] : undefined;
   if (milestone) reached[milestone] ??= Number(record.fields?.at);
-  const text = formatRecord(source, record, new Date(now));
+  const text = formatRecord(source, record, new Date(record.time ?? now));
   file.write(text);
   if (!app.isPackaged) process.stderr.write(text);
 }
