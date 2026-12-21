@@ -395,7 +395,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: color.ink,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     outline: "none",
     "::placeholder": { color: color.faint },
   },

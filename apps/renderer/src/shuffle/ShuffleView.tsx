@@ -451,6 +451,7 @@ const styles = stylex.create({
   },
   // Words that run past the page fade out rather than stop at a hard edge.
   clipped: {
+    // oxlint-disable-next-line inkling/no-color-literals -- a mask reads only alpha; black is fully shown, not a colour.
     maskImage: "linear-gradient(to bottom, black calc(100% - 96px), transparent)",
   },
   paragraph: {

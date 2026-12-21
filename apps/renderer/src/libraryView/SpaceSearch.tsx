@@ -4,7 +4,7 @@ import { Glass } from "@inkling/ui";
 import { EditIcon, Icon, SearchIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useRef, useState } from "react";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
 import { reloadSpaceScopes } from "../library/cards.ts";
 import { changeSpaceSearch } from "../library/spaces.ts";
 
@@ -183,7 +183,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "16px",
     fontWeight: 500,
     color: color.ink,
@@ -199,7 +199,7 @@ const styles = stylex.create({
     borderLeftStyle: "solid",
     borderLeftColor: color.border,
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     color: "inherit",
   },
@@ -210,7 +210,7 @@ const styles = stylex.create({
     minWidth: 0,
     paddingLeft: "4px",
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: "16px",
   },
   implicitText: {
@@ -229,7 +229,7 @@ const styles = stylex.create({
     borderWidth: 0,
     backgroundColor: "transparent",
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: { default: color.accent, ":hover": cardColor.stampInk },
     cursor: "pointer",
     pointerEvents: "auto",
@@ -244,7 +244,7 @@ const styles = stylex.create({
     backgroundColor: "transparent",
     color: color.ink,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     fontWeight: 500,
     outline: "none",
     "::placeholder": { color: color.faint, fontWeight: 400 },
@@ -261,7 +261,7 @@ const styles = stylex.create({
   count: {
     flexShrink: 0,
     fontFamily: font.mono,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     whiteSpace: "nowrap",
     color: color.muted,
