@@ -10,6 +10,9 @@ const external = ["electron", ...Object.keys(dependencies).flatMap((name) => [na
 const outdir = "dist/desktop";
 await rm(outdir, { recursive: true, force: true });
 
+// The log names the exact build; a source archive has no commit to name.
+const commit = Bun.spawnSync(["git", "rev-parse", "--short=9", "HEAD"]).stdout.toString().trim();
+
 const results = await Promise.all([
   ...Object.entries({
     main: "apps/desktop/src/main.ts",
@@ -29,6 +32,7 @@ const results = await Promise.all([
       splitting: true,
       naming: { entry: `${name}.mjs`, chunk: `${name}-[name]-[hash].mjs` },
       external,
+      define: { "process.env.INKLING_COMMIT": JSON.stringify(commit || "unknown") },
     }),
   ),
   // Each process starts its threads beside its own bundle: export snapshots, text embeddings

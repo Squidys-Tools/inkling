@@ -8,6 +8,7 @@ import { lazy, StrictMode, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { desktop } from "./desktop.ts";
 import { setSidebarOpen } from "./libraryView/viewState.ts";
+import { firstCards } from "./library/cards.ts";
 import { startLibrarySync } from "./library/sync.ts";
 import { followLibraryChanges, queryClient } from "./queryClient.ts";
 import { preloadPagesWhenIdle, router } from "./router.tsx";
@@ -53,4 +54,9 @@ createRoot(root).render(
 // launch shows the welcome without flashing the library before it. Not behind
 // requestAnimationFrame: a hidden window gets about one frame a second.
 void firstScreen.then(() => void desktop?.window.ready());
+// Two frames on, the cards have painted: the end of the launch the log times.
+if (desktop)
+  void firstCards.then(() =>
+    requestAnimationFrame(() => requestAnimationFrame(() => desktop?.window.cardsShown())),
+  );
 if (import.meta.env.MODE !== "site") preloadPagesWhenIdle();

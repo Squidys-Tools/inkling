@@ -11,7 +11,7 @@ test("a reply goes only to the process that asked, never to its replacement", ()
   const supervisor = superviseUtilityProcess({
     entry: "worker.mjs",
     args: [],
-    serviceName: "test worker",
+    name: "worker",
     onRestart: () => {},
     onGiveUp: () => {},
   });

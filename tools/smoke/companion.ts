@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
@@ -212,6 +212,9 @@ try {
   const row = readNoteRow(note);
   assert.equal(row.body, note);
   decodeCaptureMetadata(row.metadata);
+  const log = await readFile(join(libraryDirectory, "logs", "inkling.log"), "utf8");
+  for (const kept of [note, startupNote, token])
+    assert(!log.includes(kept), "the log holds nothing the user saved, and no pairing token");
   assert.equal(await stopCompanion(), true, "the token-authenticated quit exits the companion");
 
   console.log("smoke: packaged companion wrote the inbox capture and inkling imported it");

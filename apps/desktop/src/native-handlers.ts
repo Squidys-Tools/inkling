@@ -1,4 +1,10 @@
-import type { CaptureCompanionChange, Platform, UpdateChannel } from "@inkling/contracts/desktop";
+import type {
+  CaptureCompanionChange,
+  Platform,
+  UpdateChannel,
+  UpdateState,
+} from "@inkling/contracts/desktop";
+import { log } from "@inkling/contracts/log";
 import {
   app,
   BrowserWindow,
@@ -171,10 +177,13 @@ export function registerNativeHandlers({
         }),
     },
     onChange: (state) => {
+      if (state.status === "error")
+        log("warn", "the capture companion has a problem", {}, state.message ?? "");
       for (const window of BrowserWindow.getAllWindows())
         if (!window.isDestroyed()) window.webContents.send(channels.companionChanged, state);
     },
   });
+  let updateStatus: UpdateState["status"] | undefined;
   const updates = appUpdates({
     libraryDirectory,
     companion: {
@@ -183,11 +192,19 @@ export function registerNativeHandlers({
         try {
           await companion.resumeAfterUpdate();
         } catch (error) {
-          console.error("inkling: the capture companion could not be restored", error);
+          log("error", "the capture companion could not be restored", {}, error);
         }
       },
     },
     onChange: (state) => {
+      // Progress changes the state many times a second; its status changes a few times.
+      if (state.status !== updateStatus) {
+        const fields = { status: state.status, version: state.availableVersion ?? undefined };
+        if (state.status === "error")
+          log("warn", "update", { ...fields, step: state.errorContext ?? undefined }, state.message);
+        else log("info", "update", fields);
+      }
+      updateStatus = state.status;
       remote.channelChanged(state.channel);
       for (const window of BrowserWindow.getAllWindows())
         window.webContents.send(channels.updateChanged, state);
@@ -202,6 +219,8 @@ export function registerNativeHandlers({
     library,
     updateChannel: async () => (await updates.state()).channel,
     onChange: (state) => {
+      if (state.status === "error")
+        log("warn", "reaching the library from anywhere failed", {}, state.message ?? "");
       const window = mainWindow();
       if (window && !window.isDestroyed()) window.webContents.send(channels.remoteChanged, state);
     },

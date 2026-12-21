@@ -15,6 +15,7 @@ export const channels = {
   windowMaximized: "inkling:window:maximized",
   windowClose: "inkling:window:close",
   windowReady: "inkling:window:ready",
+  windowCardsShown: "inkling:window:cards-shown",
   appVersion: "inkling:app-version",
   contextMenu: "inkling:context-menu",
   chooseDirectory: "inkling:choose-directory",

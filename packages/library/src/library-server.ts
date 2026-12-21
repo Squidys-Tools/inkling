@@ -6,6 +6,7 @@ import {
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
+import { log } from "@inkling/contracts/log";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import type { PortSource } from "@inkling/rpc-electron/server";
@@ -67,6 +68,7 @@ export async function makeLibraryServer({
 
   // Every failure reaches the renderer as one message it can show; a code is only for programs.
   const failure = (cause: unknown) => {
+    log("warn", "a request failed", {}, cause);
     const message = errorMessage(cause);
     const code = storageErrorCode(cause);
     return new LibraryError(code ? { message, code } : { message });

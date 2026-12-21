@@ -1,4 +1,5 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
+import { log } from "@inkling/contracts/log";
 import { type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
 import {
   app,
@@ -68,6 +69,8 @@ export function outsideCaptures({
   // Node's fetch, not net.fetch: it returns a redirect unfollowed, so each hop is checked first.
   const download = (url: string) => downloadImage(url, fetch);
   const reportFailure = (failure: FailedCapture) => {
+    // Its `url` is what the user saved, so only the reason goes to the log.
+    log("warn", "a capture from outside the app failed", {}, failure.message);
     const live = liveWindows();
     if (live.length === 0) pendingFailures.push(failure);
     for (const contents of live) contents.send(channels.captures, [failure]);
@@ -122,7 +125,7 @@ export function outsideCaptures({
           inboxRetry.unref();
         }
       } catch (error) {
-        console.error("inkling: the capture inbox could not be imported", error);
+        log("error", "the capture inbox could not be imported", {}, error);
       } finally {
         importingInbox = false;
         reportInboxIdle();
@@ -293,7 +296,7 @@ export function outsideCaptures({
           if (stopping) await started.close();
           else server = started;
         } catch (error) {
-          console.error("inkling: the browser extension receiver did not start", error);
+          log("error", "the browser extension receiver did not start", {}, error);
         }
       })();
       await serverStarting;

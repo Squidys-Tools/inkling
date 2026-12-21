@@ -42,6 +42,10 @@ export const shownScope = createAtom<CardScope>(activeScope);
 
 let requests = 0;
 
+let firstPage!: () => void;
+/** Settles once the library has answered with the cards the window opens on. */
+export const firstCards = new Promise<void>((resolve) => (firstPage = resolve));
+
 export async function loadScope(scope: CardScope, mode: "first" | "more" = "first") {
   const key = scopeKey(scope);
   const request = ++requests;
@@ -53,6 +57,7 @@ export async function loadScope(scope: CardScope, mode: "first" | "more" = "firs
     const cursor = mode === "more" ? (started.scopes.get(key)?.next ?? null) : null;
     const page = await client.cards({ scope, cursor, limit: pageSize });
     libraryIndex.set((state) => receivePage(state, key, request, page));
+    firstPage();
     void refreshJobs(page.cards.map((card) => card.id));
   } catch (error) {
     libraryIndex.set((state) => failLoad(state, key, request, errorMessage(error)));

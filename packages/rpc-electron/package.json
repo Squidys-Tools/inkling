@@ -10,6 +10,7 @@
     "./promise-client": "./src/promise-client.ts",
     "./client-websocket": "./src/client-websocket.ts",
     "./ipc-port": "./src/ipc-port.ts",
+    "./logger": "./src/logger.ts",
     "./supervise": "./src/supervise.ts"
   }
 }
