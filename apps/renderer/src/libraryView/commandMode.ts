@@ -43,6 +43,12 @@ const offered: Record<Command, (context: CommandContext) => boolean> = {
   openSettings: always,
   back: (context) => context.canGoBack,
   forward: (context) => context.canGoForward,
+  // The grid answers these for its focused card or its selection, which the list's focus leaves behind.
+  previousItem: () => false,
+  nextItem: () => false,
+  quickPreview: () => false,
+  selectAll: () => false,
+  clearSelection: () => false,
 };
 
 /** Every row the context offers, in the order an empty filter lists them. */

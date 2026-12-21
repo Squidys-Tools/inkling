@@ -29,6 +29,9 @@ test("only commands that do something here are offered", () => {
   expect(offered).not.toContain("back");
   expect(offered).not.toContain("forward");
   expect(offered).toContain("addNote");
+  // The grid's own keys act on a focused card or the selection, never from the field.
+  const gridOnly = ["previousItem", "nextItem", "quickPreview", "selectAll", "clearSelection"];
+  for (const command of gridOnly) expect(offered).not.toContain(command);
 
   const later = ids(commandRows({ ...context, canGoBack: true, canGoForward: true }));
   expect(later).toContain("back");
