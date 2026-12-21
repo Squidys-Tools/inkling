@@ -169,6 +169,7 @@
     },
   },
   "patchedDependencies": {
+    "app-builder-lib@26.18.0": "patches/app-builder-lib@26.18.0.patch",
     "sharp@0.35.6": "patches/sharp@0.35.6.patch",
   },
   "overrides": {
