@@ -1,7 +1,8 @@
+import { Button } from "@inkling/ui";
 import { Icon, SearchIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps, ReactNode } from "react";
-import { color, font, radius, space } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 
 export function EmptyState({
   title,
@@ -25,14 +26,9 @@ export function EmptyState({
       <p {...stylex.props(styles.detail)}>{detail}</p>
       {children && <div {...stylex.props(styles.extra)}>{children}</div>}
       {action && (
-        <button
-          data-control="empty-state-action"
-          type="button"
-          onClick={action.run}
-          {...stylex.props(styles.action)}
-        >
+        <Button data-control="empty-state-action" variant="outline" onClick={action.run}>
           {action.label}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -66,16 +62,18 @@ const styles = stylex.create({
   title: {
     margin: 0,
     fontFamily: font.quote,
-    fontSize: "24px",
+    fontSize: text.xxl,
     fontWeight: 400,
     letterSpacing: "-0.04em",
     color: color.ink,
+    // A long search shows whole in the no-results title.
+    overflowWrap: "anywhere",
   },
   detail: {
     marginTop: "9px",
     marginBottom: "17px",
     marginInline: 0,
-    fontSize: "13px",
+    fontSize: text.md,
     color: color.inkSoft,
   },
   extra: {
@@ -84,17 +82,5 @@ const styles = stylex.create({
     marginTop: space.s2,
     marginBottom: space.s6,
     textAlign: "start",
-  },
-  action: {
-    padding: 0,
-    borderWidth: 0,
-    backgroundColor: "transparent",
-    fontSize: "13px",
-    color: color.accent,
-    textDecoration: "underline",
-    textUnderlineOffset: "3px",
-    cursor: "pointer",
-    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
-    outlineOffset: "3px",
   },
 });

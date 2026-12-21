@@ -94,6 +94,7 @@ const styles = stylex.create({
   title: {
     margin: 0,
     fontFamily: font.display,
+    // oxlint-disable-next-line inkling/type-scale -- the welcome's one headline sits above the scale.
     fontSize: "32px",
     lineHeight: "38px",
     fontWeight: 600,
@@ -117,14 +118,14 @@ const styles = stylex.create({
     borderTopStyle: "solid",
     borderTopColor: color.border,
     fontFamily: font.body,
-    fontSize: "14px",
+    fontSize: text.lg,
     lineHeight: "21px",
     color: color.inkSoft,
   },
   path: { fontFamily: font.mono, fontSize: text.sm, color: color.ink, overflowWrap: "anywhere" },
   actions: { display: "flex", flexWrap: "wrap", gap: space.s3, marginTop: space.s10 },
   // Two equal choices: same size, one filled and one outlined.
-  choice: { height: "40px", paddingInline: space.s5, fontSize: "14px" },
+  choice: { height: "40px", paddingInline: space.s5, fontSize: text.lg },
   secondary: {
     borderColor: color.borderStrong,
     backgroundColor: { default: color.raised, ":hover": color.hover },

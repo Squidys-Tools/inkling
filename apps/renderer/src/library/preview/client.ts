@@ -291,6 +291,10 @@ export function createPreviewClient(): LibraryClient {
       );
       const corrected = found.length ? null : correctTypos(entries, words);
       if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
+      // As in the full app, titles that hold the words as typed come first.
+      const phrase = words.join(" ");
+      const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
+      found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
       if (!families.length) return found.map((found) => found.card).slice(0, limit);
       const shown = rest
         ? []
@@ -445,6 +449,17 @@ export function createPreviewClient(): LibraryClient {
     },
     setArchived: async ({ id, archived }) =>
       write({ ...entry(id).card, archived }, entry(id).body).card,
+    setArchivedMany: async ({ ids, archived }) => {
+      const moved = [...new Set(ids)].flatMap((id) => {
+        const found = items.get(id);
+        if (!found || found.card.archived === archived) return [];
+        const card = { ...found.card, archived, updatedAt: Date.now() };
+        items.set(id, { card, body: found.body });
+        return [card];
+      });
+      if (moved.length > 0) emit({ _tag: "ItemsChanged", ids: moved.map((card) => card.id) });
+      return moved;
+    },
     deleteItem: async ({ id }) => {
       items.delete(id);
       samples.delete(id);
@@ -546,6 +561,33 @@ export function createPreviewClient(): LibraryClient {
       if (space.kind === "regular") membership.get(spaceId)?.delete(itemId);
       else exclusions.set(spaceId, new Set([...(exclusions.get(spaceId) ?? []), itemId]));
       touchSpaces(undefined);
+    },
+    addManyToSpace: async ({ spaceId, itemIds }) => {
+      const space = spaceById(spaceId);
+      const changed = [...new Set(itemIds)].filter((id) => {
+        if (!items.has(id)) return false;
+        const allowed = exclusions.get(spaceId)?.delete(id) ?? false;
+        if (space.kind !== "regular") return allowed;
+        const members = membership.get(spaceId) ?? new Set<string>();
+        membership.set(spaceId, members);
+        if (members.has(id)) return false;
+        members.add(id);
+        return true;
+      });
+      return changed.length > 0 ? touchSpaces(changed) : changed;
+    },
+    removeManyFromSpace: async ({ spaceId, itemIds }) => {
+      const space = spaceById(spaceId);
+      const changed = [...new Set(itemIds)].filter((id) => {
+        if (!items.has(id)) return false;
+        if (space.kind === "regular") return membership.get(spaceId)?.delete(id) ?? false;
+        const excluded = exclusions.get(spaceId) ?? new Set<string>();
+        exclusions.set(spaceId, excluded);
+        if (excluded.has(id)) return false;
+        excluded.add(id);
+        return true;
+      });
+      return changed.length > 0 ? touchSpaces(changed) : changed;
     },
     itemSpaceExclusions: async ({ itemId }) =>
       [...exclusions].filter(([, ids]) => ids.has(itemId)).map(([id]) => id),

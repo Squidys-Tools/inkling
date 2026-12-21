@@ -23,7 +23,7 @@ import { closeContextMenu as close, type OpenMenu as Open } from "./contextMenu.
 import { presentMenu, type MenuAction } from "./presentation.ts";
 
 function actionIcon(id: string) {
-  if (/^(space:|allow:)|^remove-here$/.test(id)) return BookmarkIcon;
+  if (/^(space:|allow:|add:)|^remove-here$/.test(id)) return BookmarkIcon;
   switch (id) {
     case "archive":
     case "restore":
@@ -116,9 +116,9 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
         <Menu.Positioner
           anchor={anchor}
           positionMethod="fixed"
-          side="bottom"
+          side={menu.above ? "top" : "bottom"}
           align="start"
-          sideOffset={2}
+          sideOffset={menu.above ? 8 : 2}
           collisionPadding={8}
           collisionAvoidance={{ side: "flip", align: "flip", fallbackAxisSide: "none" }}
           {...stylex.props(styles.positioner)}
@@ -152,7 +152,7 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
               close(menu, null);
               if (menu.returnFocus?.isConnected) menu.returnFocus.focus({ preventScroll: true });
             }}
-            {...stylex.props(styles.popup)}
+            {...stylex.props(styles.popup, menu.opaque && styles.opaque)}
           >
             {presentMenu(menu.items).map((item, index) =>
               item.type === "separator" ? (
@@ -222,6 +222,7 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: color.glassEdge,
     backgroundColor: color.glass,
+    // oxlint-disable-next-line inkling/one-glass -- menus kept their lighter glass from before Glass; moving them onto it is a design call.
     backdropFilter: "blur(20px) saturate(1.4)",
     boxShadow: `0 12px 32px ${color.shadow}`,
     transformOrigin: "var(--transform-origin)",
@@ -229,6 +230,12 @@ const styles = stylex.create({
     animationDuration: "120ms",
     animationTimingFunction: "cubic-bezier(0.23, 1, 0.32, 1)",
     outline: "none",
+  },
+  opaque: {
+    borderColor: color.border,
+    backgroundColor: color.raised,
+    // oxlint-disable-next-line inkling/one-glass -- this turns the menu's glass off; it adds no layer.
+    backdropFilter: "none",
   },
   item: {
     display: "flex",

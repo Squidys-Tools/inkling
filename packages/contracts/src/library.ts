@@ -172,6 +172,15 @@ export const LibraryRpcs = RpcGroup.make(
   call("saveScreenshot", SaveFileInput.fields, Schema.Boolean),
   call("updateItem", UpdateItemInput.fields, LibraryCard),
   call("setArchived", { id: Text, archived: Schema.Boolean }, LibraryCard),
+  /**
+   * Archives or restores many items at once. Unknown ids and items already in that state are
+   * skipped, and the answer is the cards it moved, so an undo reverses exactly those.
+   */
+  call(
+    "setArchivedMany",
+    { ids: Schema.Array(Text), archived: Schema.Boolean },
+    Schema.Array(LibraryCard),
+  ),
   call("deleteItem", ById, Schema.Void),
   /** Deletes every archived item, and answers the ids it deleted. */
   call("deleteArchived", {}, Schema.Array(Text)),
@@ -189,6 +198,12 @@ export const LibraryRpcs = RpcGroup.make(
   call("swapSpaces", { firstId: Text, secondId: Text }, Schema.Array(Space)),
   call("addToSpace", { spaceId: Text, itemId: Text }, Schema.Void),
   call("removeFromSpace", { spaceId: Text, itemId: Text }, Schema.Void),
+  /**
+   * addToSpace and removeFromSpace for many items at once. Unknown ids are skipped, and the
+   * answer is the ids whose place in the Space changed, so an undo reverses exactly those.
+   */
+  call("addManyToSpace", { spaceId: Text, itemIds: Schema.Array(Text) }, Schema.Array(Text)),
+  call("removeManyFromSpace", { spaceId: Text, itemIds: Schema.Array(Text) }, Schema.Array(Text)),
   call("itemSpaces", { itemId: Text }, Schema.Array(Text)),
   call("itemSpaceExclusions", { itemId: Text }, Schema.Array(Text)),
 

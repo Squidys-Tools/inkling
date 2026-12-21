@@ -1,7 +1,7 @@
-import { BrandXIcon, Icon, PlayIcon } from "@inkling/ui/icons";
+import { Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { Fragment } from "react";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
 import {
   formatDuration,
   type PostArt,
@@ -15,7 +15,10 @@ import {
  */
 export type PostLayout = "card" | "stage";
 
-/** A drawn X post: the card never loads X's own embed, which only the item view plays. */
+/**
+ * A drawn post, in inkling's own surface and ink: the card never loads X's embed, which only the
+ * item view plays. Where it came from is the card's meta line, so no brand mark is drawn here.
+ */
 export function PostArtwork({
   post,
   layout = "card",
@@ -36,16 +39,13 @@ export function PostArtwork({
         <div {...stylex.props(styles.who)}>
           <div {...stylex.props(styles.nameRow)}>
             <span {...stylex.props(styles.name, stage && x.line)}>{post.displayName}</span>
-            {post.verified && <VerifiedBadge kind={post.verified} stage={stage} />}
+            {post.verified && <VerifiedBadge stage={stage} />}
           </div>
           <div {...stylex.props(styles.handle, stage && x.line)}>
             {post.handle}
             {post.published && ` · ${post.published}`}
           </div>
         </div>
-        <span {...stylex.props(styles.logo)}>
-          <Icon icon={BrandXIcon} size={stage ? 18 : 15} strokeWidth={2} />
-        </span>
       </div>
       {post.replyTo && (
         <p {...stylex.props(styles.context, stage && x.context)}>
@@ -63,7 +63,7 @@ export function PostArtwork({
           <div {...stylex.props(styles.quoteHeader, stage && x.line)}>
             <Avatar author={post.quote} size="small" stage={stage} />
             <span {...stylex.props(styles.quoteName)}>{post.quote.displayName}</span>
-            {post.quote.verified && <VerifiedBadge kind={post.quote.verified} stage={stage} />}
+            {post.quote.verified && <VerifiedBadge stage={stage} />}
             <span {...stylex.props(styles.quoteHandle)}>
               {post.quote.handle}
               {post.quote.published && ` · ${post.quote.published}`}
@@ -195,18 +195,13 @@ function Avatar({
   );
 }
 
-function VerifiedBadge({
-  kind,
-  stage,
-}: {
-  kind: NonNullable<PostAuthor["verified"]>;
-  stage: boolean;
-}) {
+// Small and in ink: it says the account is verified without drawing X's colors.
+function VerifiedBadge({ stage }: { stage: boolean }) {
   return (
     <svg viewBox="0 0 24 24" {...stylex.props(styles.badge, stage && x.badge)}>
       <path
         d="M12 1.6l2.6 2 3.2-.3 1 3.1 2.8 1.6-.9 3.1.9 3.1-2.8 1.6-1 3.1-3.2-.3-2.6 2-2.6-2-3.2.3-1-3.1-2.8-1.6.9-3.1-.9-3.1 2.8-1.6 1-3.1 3.2.3z"
-        {...stylex.props(badgeFill[kind])}
+        {...stylex.props(styles.badgeFill)}
       />
       <path
         d="M8 12.3l2.7 2.6L16.2 9.4"
@@ -265,13 +260,14 @@ function MediaGrid({ media, stage }: { media: PostMedia[]; stage: boolean }) {
 }
 
 const layouts = stylex.create({
-  card: {},
+  // The meta line under the card closes it, so the words stop just above it.
+  card: { paddingBottom: "2px" },
   // X's post detail, as xeet measures it: 16 by 12 padding and 15/20 type.
   stage: {
     paddingTop: "12px",
     paddingInline: "16px",
     paddingBottom: "16px",
-    fontSize: "15px",
+    fontSize: text.lg,
     lineHeight: "20px",
     pointerEvents: "auto",
   },
@@ -287,27 +283,21 @@ const x = stylex.create({
   header: { alignItems: "center", gap: "8px" },
   avatarLarge: { width: "40px", height: "40px", fontSize: "17px" },
   avatarSmall: { width: "20px", height: "20px", fontSize: "10px" },
-  line: { fontSize: "15px", lineHeight: "20px" },
-  badge: { width: "17px", height: "17px" },
-  context: { marginTop: "12px", marginBottom: "-8px", fontSize: "15px" },
+  line: { fontSize: text.lg, lineHeight: "20px" },
+  badge: { width: "16px", height: "16px" },
+  context: { marginTop: "12px", marginBottom: "-8px", fontSize: text.lg },
   box: { marginTop: "12px", borderRadius: "16px" },
   // X never draws one picture taller than 510px; a tall one narrows instead.
   tallest: (ratio: number) => ({ maxWidth: `${510 * ratio}px` }),
-  pill: { left: "12px", bottom: "12px", fontSize: "13px", lineHeight: "16px" },
+  pill: { left: "12px", bottom: "12px", fontSize: text.md, lineHeight: "16px" },
   quote: { paddingBlock: "12px", paddingInline: "12px" },
-  quoteText: { fontSize: "15px", lineHeight: "20px", WebkitLineClamp: 8 },
+  quoteText: { fontSize: text.lg, lineHeight: "20px", WebkitLineClamp: 8 },
   quoteImage: { width: "80px", height: "80px", borderRadius: "12px" },
   linkThumb: { width: "120px", height: "120px" },
-  linkText: { paddingBlock: "12px", paddingInline: "12px", fontSize: "15px", lineHeight: "20px" },
-  small: { fontSize: "13px", lineHeight: "16px" },
+  linkText: { paddingBlock: "12px", paddingInline: "12px", fontSize: text.lg, lineHeight: "20px" },
+  small: { fontSize: text.md, lineHeight: "16px" },
   poll: { gap: "8px", marginTop: "12px" },
-  choice: { height: "32px", paddingInline: "12px", fontSize: "15px" },
-});
-
-const badgeFill = stylex.create({
-  blue: { fill: cardColor.verifiedBlue },
-  business: { fill: cardColor.verifiedGold },
-  government: { fill: cardColor.postMuted },
+  choice: { height: "32px", paddingInline: "12px", fontSize: text.lg },
 });
 
 const styles = stylex.create({
@@ -316,10 +306,9 @@ const styles = stylex.create({
     paddingTop: "14px",
     paddingInline: "14px",
     paddingBottom: "14px",
-    backgroundColor: cardColor.postPaper,
-    color: cardColor.postInk,
+    color: color.ink,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     lineHeight: 1.38,
     pointerEvents: "none",
   },
@@ -331,8 +320,8 @@ const styles = stylex.create({
     flexShrink: 0,
     overflow: "hidden",
     borderRadius: radius.round,
-    backgroundColor: cardColor.postAvatar,
-    color: cardColor.postInk,
+    backgroundColor: color.hover,
+    color: color.ink,
     lineHeight: 1,
     fontWeight: 600,
   },
@@ -355,27 +344,27 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "13px",
+    fontSize: text.md,
     fontWeight: 700,
   },
   handle: {
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: "12px",
-    color: cardColor.postMuted,
+    fontSize: text.sm,
+    color: color.muted,
   },
-  logo: { display: "flex", flexShrink: 0, marginTop: "1px" },
-  badge: { flexShrink: 0, width: "13px", height: "13px" },
-  badgeCheck: { fill: "none", stroke: cardColor.verifiedCheck },
+  badge: { flexShrink: 0, width: "12px", height: "12px" },
+  badgeFill: { fill: color.muted },
+  badgeCheck: { fill: "none", stroke: color.surface },
   context: {
     marginTop: "8px",
     marginBottom: "-4px",
     marginInline: 0,
-    fontSize: "12px",
-    color: cardColor.postMuted,
+    fontSize: text.sm,
+    color: color.muted,
   },
-  link: { color: cardColor.postLink },
+  link: { color: color.accentStrong },
   body: {
     marginTop: "9px",
     marginBottom: 0,
@@ -391,14 +380,14 @@ const styles = stylex.create({
     overflow: "hidden",
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: cardColor.postRule,
+    borderColor: color.border,
     borderRadius: radius.tile,
   },
   ratio: (ratio: number) => ({ aspectRatio: ratio }),
-  media: { display: "grid", gap: "2px", backgroundColor: cardColor.postRule },
+  media: { display: "grid", gap: "2px", backgroundColor: color.border },
   twoColumns: { gridTemplateColumns: "1fr 1fr" },
   twoRows: { gridTemplateRows: "1fr 1fr" },
-  tile: { position: "relative", minWidth: 0, minHeight: 0, backgroundColor: cardColor.postBar },
+  tile: { position: "relative", minWidth: 0, minHeight: 0, backgroundColor: color.raised },
   tallTile: { gridRow: "1 / 3" },
   pill: {
     position: "absolute",
@@ -423,7 +412,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: "5px",
     minWidth: 0,
-    fontSize: "12px",
+    fontSize: text.sm,
     whiteSpace: "nowrap",
   },
   quoteName: {
@@ -437,7 +426,7 @@ const styles = stylex.create({
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
-    color: cardColor.postMuted,
+    color: color.muted,
   },
   quoteBody: { display: "flex", gap: "8px", marginTop: "5px" },
   quoteText: {
@@ -458,14 +447,14 @@ const styles = stylex.create({
     height: "56px",
     borderRadius: "8px",
     objectFit: "cover",
-    backgroundColor: cardColor.postBar,
+    backgroundColor: color.raised,
   },
   linkRow: { display: "flex", alignItems: "center" },
   linkImage: {
     display: "block",
     width: "100%",
     objectFit: "cover",
-    backgroundColor: cardColor.postBar,
+    backgroundColor: color.raised,
   },
   linkThumb: { flexShrink: 0, width: "64px", height: "64px" },
   linkText: {
@@ -488,7 +477,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontSize: "11.5px",
-    color: cardColor.postMuted,
+    color: color.muted,
   },
   poll: { display: "grid", gap: "5px", marginTop: "10px" },
   choice: {
@@ -510,9 +499,9 @@ const styles = stylex.create({
     bottom: 0,
     left: 0,
     borderRadius: "7px",
-    backgroundColor: cardColor.postBar,
+    backgroundColor: color.raised,
   },
-  winningBar: { backgroundColor: cardColor.postBarWin },
+  winningBar: { backgroundColor: color.accentSoft },
   barWidth: (percent: number) => ({ width: `${percent}%` }),
   choiceLabel: {
     position: "relative",
@@ -522,5 +511,5 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   choicePercent: { position: "relative", flexShrink: 0 },
-  pollSummary: { marginTop: "2px", fontSize: "11.5px", color: cardColor.postMuted },
+  pollSummary: { marginTop: "2px", fontSize: "11.5px", color: color.muted },
 });

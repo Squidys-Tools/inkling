@@ -17,4 +17,6 @@ export function handleCommand(command: Command, handler: () => void) {
   };
 }
 
+export const handledCommands = (): ReadonlySet<Command> => new Set(handlers.keys());
+
 export const runHandledCommand = (command: Command) => handlers.get(command)?.();

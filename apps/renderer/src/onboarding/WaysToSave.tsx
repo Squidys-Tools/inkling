@@ -43,7 +43,7 @@ const styles = stylex.create({
     padding: 0,
     listStyle: "none",
     fontFamily: font.body,
-    fontSize: "14px",
+    fontSize: text.lg,
     lineHeight: "20px",
     color: color.inkSoft,
   },

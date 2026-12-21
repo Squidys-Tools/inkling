@@ -2,8 +2,10 @@ import { Icon, PlusIcon, XIcon } from "@inkling/ui/icons";
 import { Button, srOnly } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { useEffect, useId, useLayoutEffect, useRef } from "react";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { type DragEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { setManyInSpace } from "../cards/cardActions.ts";
+import { carriedItems } from "../cards/itemDrag.ts";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { shownScope, useScope, useScopeThumbs } from "../library/cards.ts";
 import { search } from "../library/search.ts";
 import { rememberSpaceCount, useSpaceCounts } from "../library/spaceCounts.ts";
@@ -65,6 +67,14 @@ export function SpacesSection({
   const shownThumbs = useScopeThumbs(shown, 4);
   const shownReady = shownState?.status === "ready";
   const list = useReorderGlide(spaces.map((space) => space.id).join(" "));
+  // The Regular Space a drag of cards from the grid is over: a drop files them there.
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const targetOf = (event: DragEvent<HTMLElement>) => {
+    const row = event.target instanceof Element ? event.target.closest("[data-space-id]") : null;
+    const id = row instanceof HTMLElement ? row.dataset.spaceId : undefined;
+    const regular = spaces.some((space) => space.id === id && space.kind === "regular");
+    return regular && carriedItems() ? (id ?? null) : null;
+  };
   // Rows added, removed or restyled change what is hidden without a scroll or a resize of the
   // list, so each row is watched too. Measured once layout is done, not during the render:
   // reading it there forces a layout every time the sidebar renders.
@@ -127,6 +137,28 @@ export function SpacesSection({
         ref={list}
         data-glide-hold="spaces"
         onScroll={(event) => fadeEdges(event.currentTarget)}
+        onDragOver={(event) => {
+          const target = targetOf(event);
+          if (target !== dropTarget) setDropTarget(target);
+          if (!target) return;
+          // Taken here, so the window's own drop handling leaves it alone.
+          event.preventDefault();
+          event.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={(event) => {
+          const box = event.currentTarget.getBoundingClientRect();
+          const { clientX: x, clientY: y } = event;
+          if (x <= box.left || x >= box.right || y <= box.top || y >= box.bottom)
+            setDropTarget(null);
+        }}
+        onDrop={(event) => {
+          const target = targetOf(event);
+          const carried = carriedItems();
+          setDropTarget(null);
+          if (!target || !carried) return;
+          event.preventDefault();
+          void setManyInSpace(target, carried, true);
+        }}
         {...stylex.props(styles.list, rail && styles.railList)}
       >
         {spaces.map((space, index) => {
@@ -145,6 +177,7 @@ export function SpacesSection({
               strip={strip}
               index={index}
               lastIndex={spaces.length - 1}
+              dropTarget={dropTarget === space.id}
             />
           );
         })}
@@ -256,7 +289,7 @@ const styles = stylex.create({
     paddingLeft: "11px",
     paddingRight: "10px",
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 500,
     letterSpacing: "0.02em",
@@ -284,8 +317,8 @@ const styles = stylex.create({
     minHeight: 0,
     overflowY: "auto",
     scrollbarWidth: "none",
-    maskImage:
-      "linear-gradient(to bottom, transparent, black var(--fade-top, 0px), black calc(100% - var(--fade-bottom, 0px)), transparent)",
+    // The mask reads only alpha, so any opaque color would do.
+    maskImage: `linear-gradient(to bottom, transparent, ${color.window} var(--fade-top, 0px), ${color.window} calc(100% - var(--fade-bottom, 0px)), transparent)`,
   },
   railList: { gap: "6px" },
   form: {
@@ -310,7 +343,7 @@ const styles = stylex.create({
     backgroundColor: color.surface,
     color: color.ink,
     fontFamily: font.body,
-    fontSize: "13px",
+    fontSize: text.md,
     outline: "none",
     "::placeholder": { color: color.faint },
   },
@@ -333,7 +366,7 @@ const styles = stylex.create({
     justifyContent: "center",
     paddingBlock: "6px",
     borderRadius: "6px",
-    fontSize: "12px",
+    fontSize: text.sm,
     color: { default: color.muted, ":hover": color.ink },
     cursor: "pointer",
     // The real input is clipped, so the label draws its focus ring.
@@ -348,7 +381,7 @@ const styles = stylex.create({
     fontWeight: 600,
     color: { default: color.accent, ":hover": color.accent },
   },
-  hint: { margin: 0, fontSize: "11px", lineHeight: 1.45, color: color.muted },
+  hint: { margin: 0, fontSize: text.xs, lineHeight: 1.45, color: color.muted },
   actions: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: "10px" },
   error: {
     display: "flex",
@@ -364,7 +397,7 @@ const styles = stylex.create({
     borderRadius: "8px",
     backgroundColor: cardColor.dangerWash,
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: 1.4,
     color: color.danger,
   },

@@ -18,12 +18,19 @@ const MIN_THUMB = 28;
 const LINGER = 900;
 
 /** Writes the edge fades and the thumb for the current scroll; true while content overflows. */
-function paint(node: HTMLElement | null, bar: HTMLElement | null, pill: HTMLElement | null) {
+function paint(
+  node: HTMLElement | null,
+  bar: HTMLElement | null,
+  pill: HTMLElement | null,
+  endFade?: number,
+) {
   if (!node) return false;
   const { scrollTop, scrollHeight, clientHeight } = node;
   const max = Math.max(0, scrollHeight - clientHeight);
   const top = Math.min(FADE, scrollTop);
-  const bottom = Math.min(FADE, max - scrollTop);
+  // A long end fade is kept to an eighth of the viewport, so a short one still shows its words.
+  const end = endFade === undefined ? FADE : Math.min(endFade, clientHeight / 8);
+  const bottom = Math.min(end, max - scrollTop);
   node.style.maskImage = `linear-gradient(to bottom, transparent, black ${top}px, black calc(100% - ${bottom}px), transparent)`;
   if (max <= 0.5) return false;
   if (bar && pill) {
@@ -47,6 +54,8 @@ export function ScrollArea({
   style,
   viewportStyle,
   trackStyle,
+  endFade,
+  label,
 }: {
   children: ReactNode;
   viewportRef?: Ref<HTMLDivElement>;
@@ -54,6 +63,10 @@ export function ScrollArea({
   style?: stylex.StyleXStyles;
   viewportStyle?: stylex.StyleXStyles;
   trackStyle?: stylex.StyleXStyles;
+  /** The bottom fade's length, where the content reads on past it; the top's stays short. */
+  endFade?: number;
+  /** Names the viewport and lets it take focus, so the keyboard scrolls it. */
+  label?: string;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
@@ -66,16 +79,17 @@ export function ScrollArea({
   const [dragging, setDragging] = useState(false);
   useImperativeHandle(viewportRef, () => viewport.current as HTMLDivElement);
 
-  const sync = () => setOverflowing(paint(viewport.current, track.current, thumb.current));
+  const sync = () => setOverflowing(paint(viewport.current, track.current, thumb.current, endFade));
 
   useLayoutEffect(() => {
-    const repaint = () => setOverflowing(paint(viewport.current, track.current, thumb.current));
+    const repaint = () =>
+      setOverflowing(paint(viewport.current, track.current, thumb.current, endFade));
     repaint();
     const observer = new ResizeObserver(repaint);
     if (viewport.current) observer.observe(viewport.current);
     if (content.current) observer.observe(content.current);
     return () => observer.disconnect();
-  }, []);
+  }, [endFade]);
 
   useEffect(() => () => window.clearTimeout(linger.current), []);
 
@@ -133,6 +147,9 @@ export function ScrollArea({
     <div {...stylex.props(styles.root, style)}>
       <div
         ref={viewport}
+        tabIndex={label ? 0 : undefined}
+        role={label ? "region" : undefined}
+        aria-label={label}
         onScroll={(event) => {
           sync();
           wake();

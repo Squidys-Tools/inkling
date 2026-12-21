@@ -1,6 +1,7 @@
 import type { ContextMenuItem } from "@inkling/contracts/desktop";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { lazy, Suspense } from "react";
+import { commandList } from "../libraryView/commandMode.ts";
 
 export type OpenMenu = {
   items: ContextMenuItem[];
@@ -9,6 +10,13 @@ export type OpenMenu = {
   y: number;
   returnFocus: HTMLElement | null;
   resolve: (id: string | null) => void;
+} & MenuPlacement;
+
+type MenuPlacement = {
+  /** Opens above the point, 8px clear of a control under it, instead of below. */
+  above?: boolean;
+  /** An opaque surface, for a menu over glass, so the screen keeps to three blurred layers. */
+  opaque?: boolean;
 };
 
 const openMenu = createAtom<OpenMenu | null>(null);
@@ -26,11 +34,12 @@ export function showContextMenu(
   items: ContextMenuItem[],
   at: { x: number; y: number },
   label = "Item actions",
+  placement: MenuPlacement = {},
 ) {
   openMenu.get()?.resolve(null);
   const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
   return new Promise<string | null>((resolve) =>
-    openMenu.set({ items, label, ...at, returnFocus, resolve }),
+    openMenu.set({ items, label, ...at, ...placement, returnFocus, resolve }),
   );
 }
 
@@ -43,10 +52,14 @@ export function closeContextMenu(menu: OpenMenu, id: string | null) {
 
 export const currentMenu = () => openMenu.get();
 
-/** Picks an enabled item of the open menu, as a click on it would. */
+/**
+ * Picks an enabled item of the open menu, as a click on it would. With no menu open, picks a
+ * row of the search field's command list, which the window state reports as the menu.
+ */
 export function chooseMenuItem(id: string) {
   const menu = openMenu.get();
-  if (menu?.items.some((item) => item.type === "item" && item.id === id && item.enabled !== false))
+  if (!menu) return commandList.get()?.choose(id);
+  if (menu.items.some((item) => item.type === "item" && item.id === id && item.enabled !== false))
     closeContextMenu(menu, id);
 }
 

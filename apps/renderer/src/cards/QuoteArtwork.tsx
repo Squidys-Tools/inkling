@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, text } from "@inkling/ui/tokens.stylex";
 import { type CardView, quoteAttribution } from "../library/cardModel.ts";
 
 /** The quote artwork and the item's Info panel read a quote from the same fields. */
@@ -36,14 +36,16 @@ const styles = stylex.create({
     backgroundColor: color.surface,
     pointerEvents: "none",
   },
+  // In the grid the quote sits on its card's own surface.
   grid: {
     position: "relative",
+    backgroundColor: "transparent",
     flexGrow: 1,
     flexShrink: 0,
     flexBasis: "auto",
     paddingTop: "22px",
     paddingRight: "30px",
-    paddingBottom: "40px",
+    paddingBottom: "14px",
     paddingLeft: "26px",
   },
   fill: {
@@ -66,7 +68,7 @@ const styles = stylex.create({
     margin: 0,
     overflow: "hidden",
     fontFamily: font.display,
-    fontSize: "18px",
+    fontSize: text.xl,
     lineHeight: "128%",
     letterSpacing: "-0.02em",
     overflowWrap: "break-word",

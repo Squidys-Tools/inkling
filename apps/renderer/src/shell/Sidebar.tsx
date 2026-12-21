@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
 import { useCaptureState } from "../capture/capture.ts";
 import { chrome } from "../desktop.ts";
 import { assetUrl } from "../library/assets.ts";
@@ -27,7 +27,7 @@ import { useSelectionGlide } from "./useSelectionGlide.ts";
 import { useLayoutGlide } from "./useReorderGlide.ts";
 
 // Keep the shipped nine-dot Everything glyph unchanged.
-function DotGrid() {
+export function DotGrid() {
   return (
     <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
       {[5, 12, 19].flatMap((cy) =>
@@ -465,7 +465,7 @@ const styles = stylex.create({
   },
   heroCount: {
     fontFamily: font.mono,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 400,
     color: color.muted,

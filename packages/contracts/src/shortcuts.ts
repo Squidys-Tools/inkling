@@ -15,12 +15,21 @@ export type Command =
   | "showShortcuts"
   | "openSettings"
   | "back"
-  | "forward";
+  | "forward"
+  | "largerCards"
+  | "smallerCards"
+  | "resetCardSize"
+  | "quickPreview"
+  | "previousItem"
+  | "nextItem"
+  | "selectAll"
+  | "clearSelection";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
 
-// Letters are capitals, as the renderer's hotkeys library types them; it matches either case.
+// Letters are capitals and the space bar is Space, as the renderer's hotkeys library types them;
+// it matches either case.
 type ShortcutKey =
   | "K"
   | "/"
@@ -32,7 +41,14 @@ type ShortcutKey =
   | "["
   | "]"
   | "ArrowLeft"
-  | "ArrowRight";
+  | "ArrowRight"
+  | "="
+  | "+"
+  | "-"
+  | "0"
+  | "Space"
+  | "A"
+  | "Escape";
 type ShortcutBinding = Binding & { key: ShortcutKey };
 
 type Shortcut = {
@@ -40,6 +56,12 @@ type Shortcut = {
   /** The first binding is the one menus and hints show. */
   mac: readonly ShortcutBinding[];
   other: readonly ShortcutBinding[];
+  /**
+   * Answered by the surface the key belongs to (the focused card, the quick preview, the item
+   * view), which knows when the key is free. The window-wide handler leaves its keys alone, so
+   * Space still presses a focused button; programs still run it by name.
+   */
+  local?: true;
 };
 
 const same = (...bindings: ShortcutBinding[]) => ({ mac: bindings, other: bindings });
@@ -62,6 +84,17 @@ export const shortcuts: Record<Command, Shortcut> = {
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
   },
+  // As a browser zooms. `+` is Shift and `=` on most layouts, so both step up.
+  largerCards: { label: "Larger cards", ...same({ key: "=", mod: true }, { key: "+", mod: true }) },
+  smallerCards: { label: "Smaller cards", ...same({ key: "-", mod: true }) },
+  resetCardSize: { label: "Default card size", ...same({ key: "0", mod: true }) },
+  // Browsing keys, kept together: the shortcuts dialog lists commands in this order.
+  previousItem: { label: "Previous item", ...same({ key: "ArrowLeft" }), local: true },
+  nextItem: { label: "Next item", ...same({ key: "ArrowRight" }), local: true },
+  quickPreview: { label: "Quick preview", ...same({ key: "Space" }), local: true },
+  // The grid answers these while no field has focus, so Cmd+A still selects text in one.
+  selectAll: { label: "Select all", ...same({ key: "A", mod: true }), local: true },
+  clearSelection: { label: "Clear selection", ...same({ key: "Escape" }), local: true },
 };
 
 export const isCommand = (value: unknown): value is Command =>
@@ -180,6 +213,10 @@ export function parseAction(value: unknown): Action | null {
 export const bindingsFor = (command: Command, platform: Platform) =>
   platform === "darwin" ? shortcuts[command].mac : shortcuts[command].other;
 
+/** The binding a command's macOS menu item shows and answers; its other bindings stay the renderer's. */
+export const menuBinding = (command: Command) =>
+  bindingsFor(command, "darwin").find((binding) => binding.mod);
+
 const acceleratorKeys: Record<string, string> = {
   ArrowLeft: "Left",
   ArrowRight: "Right",
@@ -193,14 +230,12 @@ export function accelerator({ key, mod, shift, alt }: Binding) {
   return [...parts, acceleratorKeys[key] ?? key.toUpperCase()].join("+");
 }
 
-const macSymbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+// Arrows read as glyphs everywhere, as the quick preview's keycaps draw them.
+const symbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
 
 /** How a binding reads in a hint: ⌘⇧N on macOS, Ctrl+Shift+N elsewhere. */
 export function bindingLabel({ key, mod, shift, alt }: Binding, platform: Platform) {
-  const name = key.length === 1 ? key.toUpperCase() : (macSymbols[key] ?? key);
+  const name = key.length === 1 ? key.toUpperCase() : (symbols[key] ?? key);
   if (platform === "darwin") return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${name}`;
-  const words = { ArrowLeft: "Left", ArrowRight: "Right" } as Record<string, string>;
-  return [mod && "Ctrl", alt && "Alt", shift && "Shift", words[key] ?? name]
-    .filter(Boolean)
-    .join("+");
+  return [mod && "Ctrl", alt && "Alt", shift && "Shift", name].filter(Boolean).join("+");
 }

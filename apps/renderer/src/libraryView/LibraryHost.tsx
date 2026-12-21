@@ -4,10 +4,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, useEffect } from "react";
 import { srOnly } from "@inkling/ui";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
-import { loadScope, showScope, shownScope, useScope } from "../library/cards.ts";
+import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { loadScope, loadWholeScope, showScope, shownScope, useScope } from "../library/cards.ts";
 import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";
+import { runHandledCommand } from "../shell/commands.ts";
 import { spacesStore, useSpace } from "../library/spaces.ts";
 import { addSamples, sampleCountQuery } from "../onboarding/samples.ts";
 import { WaysToSave } from "../onboarding/WaysToSave.tsx";
@@ -18,6 +19,7 @@ import { FilterRow } from "./FilterRow.tsx";
 import { Grid } from "./Grid.tsx";
 import { SamplesBanner } from "./SamplesBanner.tsx";
 import { SearchBar } from "./SearchBar.tsx";
+import { SelectionBar } from "./SelectionBar.tsx";
 import { SearchHint, useRetireSearchHint } from "./SearchHint.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
@@ -59,7 +61,7 @@ export function LibraryHost({
   }, [leaveGoneSpace, navigate]);
   const query = useSearch((search) => search.query.trim());
   const results = useSearch((search) => search.results);
-  const searchError = useSearch((search) => search.error);
+  const searchFailed = useSearch((search) => search.failed);
   const ran = useSearch((search) => search.ran);
   const focused = useViewState((view) => view.searchFocused);
   const samples = useQuery(sampleCountQuery).data ?? 0;
@@ -81,9 +83,15 @@ export function LibraryHost({
   if (ready && ids.length === 0) {
     if (searching)
       empty = {
-        title: "Nothing surfaced yet.",
-        detail: "Try another word, or save something new to your mind.",
-        action: { label: "Clear search", run: () => search.clear() },
+        title: `No matches for “${query}”`,
+        detail: "Try fewer words, or different ones.",
+        action: {
+          label: "Clear search",
+          run: () => {
+            search.clear();
+            runHandledCommand("search");
+          },
+        },
       };
     else if (archive)
       empty = {
@@ -140,8 +148,11 @@ export function LibraryHost({
           onNearEnd={() => {
             if (!searching) void loadScope(scope, "more");
           }}
+          // Search results arrive whole; a scope is read a page at a time.
+          loadAll={searching ? undefined : () => loadWholeScope(scope)}
         />
       )}
+      {!empty && !spaceGone && <SelectionBar order={ids} scope={scope} />}
 
       <div {...stylex.props(styles.bar)}>
         {sidebarCollapsed && (
@@ -166,11 +177,20 @@ export function LibraryHost({
         )}
       </div>
 
-      {pinned && <FilterRow query={query} count={results?.length ?? null} />}
+      {/* No count on zero results: the empty state already says so. */}
+      {pinned && <FilterRow query={query} count={results?.length || null} />}
 
-      {searching && searchError && (
+      {searching && searchFailed && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>
-          Couldn’t search: {searchError}
+          Search didn’t finish.
+          <button
+            data-control="retry-search"
+            type="button"
+            onClick={() => void search.rerun()}
+            {...stylex.props(styles.retry)}
+          >
+            Try again
+          </button>
         </p>
       )}
 
@@ -242,8 +262,21 @@ const styles = stylex.create({
     borderColor: cardColor.dangerEdge,
     backgroundColor: color.raised,
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     color: color.danger,
   },
   errorBelowFilter: { top: "136px" },
+  retry: {
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
+    fontFamily: font.body,
+    fontSize: text.sm,
+    color: color.accent,
+    textDecoration: "underline",
+    textUnderlineOffset: "3px",
+    cursor: "pointer",
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "2px",
+  },
 });

@@ -1,7 +1,7 @@
 import { Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useLayoutEffect, useRef } from "react";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
 import { desktop } from "../desktop.ts";
 import { flightMedia } from "../item/flightGeometry.ts";
 import { type CardView, formatDuration } from "../library/cardModel.ts";
@@ -64,6 +64,7 @@ export function CardImage({ view, priority }: { view: CardView; priority: boolea
 
 // The pill is the only play affordance on a video card; playback happens in
 // the item view. It is not glass: the grid keeps backdrop blur to the controls.
+// It sits at the top, as the card's foot is where its meta line shows on hover.
 function VideoPill({ view }: { view: CardView }) {
   return (
     <span {...stylex.props(styles.pill)} aria-hidden="true">
@@ -145,8 +146,8 @@ const styles = stylex.create({
   articleGround: { backgroundColor: "transparent" },
   pill: {
     position: "absolute",
+    top: "10px",
     left: "10px",
-    bottom: "10px",
     zIndex: 1,
     display: "inline-flex",
     alignItems: "center",
@@ -158,7 +159,7 @@ const styles = stylex.create({
     backgroundColor: cardColor.tileButton,
     color: color.ink,
     fontFamily: font.mono,
-    fontSize: "11px",
+    fontSize: text.xs,
     lineHeight: "14px",
   },
   line: {
@@ -199,7 +200,7 @@ const styles = stylex.create({
   },
   articleTitle: {
     fontFamily: font.body,
-    fontSize: "12px",
+    fontSize: text.sm,
     lineHeight: 1.2,
     fontWeight: 500,
     letterSpacing: "-0.02em",
