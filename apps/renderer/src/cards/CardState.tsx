@@ -1,10 +1,11 @@
 import { Icon, RefreshIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { use, useCallback, useEffect, useRef, useState } from "react";
 import { cardColor, color, font, loadingColor, motion, radius } from "@inkling/ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 import { beam } from "./beam.stylex.ts";
+import { CardTabIndex } from "./cardKeys.ts";
 import { beamBloom, beamEdges, beamGlow, beamStroke, beamWindow, solid } from "./beamGradients.ts";
 import {
   animate,
@@ -229,6 +230,7 @@ function Failed({
         <button
           data-control={`retry-card-${failed.id}`}
           type="button"
+          tabIndex={use(CardTabIndex)}
           aria-label={`${failed.message} Try again`}
           title={failed.message}
           onClick={(event) => {
