@@ -3,7 +3,7 @@ import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type PointerEvent, useRef, useState } from "react";
-import { color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";
 import { deleteSpace, moveSpace, recolorSpace, renameSpace } from "../library/spaces.ts";
@@ -38,6 +38,7 @@ export function SpaceRow({
   strip,
   index,
   lastIndex,
+  dropTarget,
 }: {
   space: Space;
   selected: boolean;
@@ -49,6 +50,8 @@ export function SpaceRow({
   strip: boolean;
   index: number;
   lastIndex: number;
+  /** Cards dragged from the grid are over it, and a drop files them here. */
+  dropTarget: boolean;
 }) {
   const navigate = useNavigate();
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function SpaceRow({
         thumbs={thumbs}
         can={can}
         actions={actions}
+        dropTarget={dropTarget}
       />
     );
 
@@ -172,6 +176,7 @@ export function SpaceRow({
         renaming !== null && styles.renaming,
         lift !== null && styles.lifted,
         lift !== null && styles.lift(lift),
+        dropTarget && styles.dropTarget,
         spaceRowMarker,
       )}
     >
@@ -280,6 +285,11 @@ const styles = stylex.create({
     transitionDuration: motion.micro,
   },
   coverRow: { height: railRow.height },
+  dropTarget: {
+    backgroundColor: { default: cardColor.dropWash, ":hover": cardColor.dropWash },
+    boxShadow: `inset 0 0 0 1px ${color.accent}`,
+    color: { default: color.inkStrong, ":hover": color.inkStrong },
+  },
   selected: {
     isolation: "isolate",
     fontWeight: 600,

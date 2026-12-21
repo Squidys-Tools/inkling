@@ -24,6 +24,14 @@ export const namedControls = [
   "save-as-space",
   "delete-archive",
   "empty-state-action",
+  "preview-open",
+  "close-preview",
+  "selection-add-to-space",
+  "selection-remove-from-space",
+  "selection-archive",
+  "selection-restore",
+  "selection-copy-links",
+  "selection-clear",
   // Item view
   "section-info",
   "section-similar",
@@ -31,6 +39,7 @@ export const namedControls = [
   "rename",
   "edit-note",
   "read",
+  "open-full-text",
   "open-pdf",
   "keep-in-space",
   "open-original",
@@ -123,11 +132,14 @@ const families = [
   "delete",
   "retry",
   "retry-card",
+  "select",
   "retry-row",
   "toast",
   "dismiss",
   "pdf-page",
   "remove-auto-import-folder",
+  // Rows of the search field's command list, typed after `>`.
+  "command",
 ] as const;
 
 export type ControlId = (typeof namedControls)[number] | `${(typeof families)[number]}-${string}`;

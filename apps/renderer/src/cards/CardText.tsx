@@ -1,8 +1,10 @@
 import { ArrowUpRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, kindColor, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { use } from "react";
 import { type CardView, formatDuration, metaDate } from "../library/cardModel.ts";
 import { cardMarker } from "../markers.stylex.ts";
+import { CardTabIndex } from "./cardKeys.ts";
 import { CardImage } from "./CardMedia.tsx";
 import { KindIcon } from "./KindIcon.tsx";
 import { typedText } from "./TypedArtwork.tsx";
@@ -22,6 +24,7 @@ export function CardMeta({
   overlay: boolean;
   onRead?: () => void;
 }) {
+  const tabIndex = use(CardTabIndex);
   const read = Boolean(onRead && view.hasArticleContent);
   return (
     <div {...stylex.props(styles.meta, overlay ? styles.overlay : styles.rest)}>
@@ -45,6 +48,7 @@ export function CardMeta({
         <button
           data-control={`read-${view.id}`}
           type="button"
+          tabIndex={tabIndex}
           title="Open reader"
           onClick={(event) => {
             event.stopPropagation();

@@ -12,6 +12,7 @@ import {
  * A card with no picture draws a sheet of paper in its kind's color: the kind and a footnote, the
  * title, then the item's own words, or its file's extension when it has none. A note's sheet has a
  * margin rule, a PDF's has pages stacked behind it and a corner folded, as a file's does.
+ * On the item view's stage the sheet stands whole on the dots, with no ground or glow behind it.
  */
 export function TypedArtwork({
   kind,
@@ -20,6 +21,7 @@ export function TypedArtwork({
   footnote,
   extension,
   pages = 0,
+  layout = "card",
 }: {
   kind: ItemKind;
   title: string;
@@ -27,15 +29,23 @@ export function TypedArtwork({
   footnote?: string;
   extension?: string;
   pages?: number;
+  layout?: "card" | "stage";
 }) {
+  const stage = layout === "stage";
   const stack = kind === "PDF" ? (pages > 9 ? 2 : pages === 1 ? 0 : 1) : 0;
   const folded = kind === "PDF" || kind === "File";
   return (
-    <div {...stylex.props(styles.art, tones[kind])} aria-hidden="true">
-      <span {...stylex.props(styles.glow)} />
-      {stack > 1 && <span {...stylex.props(styles.sheet, styles.backFar)} />}
-      {stack > 0 && <span {...stylex.props(styles.sheet, styles.back)} />}
-      <div {...stylex.props(styles.sheet, styles.front, folded && styles.cut)}>
+    <div {...stylex.props(styles.art, stage && styles.bare, tones[kind])} aria-hidden="true">
+      {!stage && <span {...stylex.props(styles.glow)} />}
+      {stack > 1 && (
+        <span {...stylex.props(styles.sheet, styles.backFar, stage && styles.wholeBackFar)} />
+      )}
+      {stack > 0 && (
+        <span {...stylex.props(styles.sheet, styles.back, stage && styles.wholeBack)} />
+      )}
+      <div
+        {...stylex.props(styles.sheet, styles.front, stage && styles.whole, folded && styles.cut)}
+      >
         {folded && <span {...stylex.props(styles.fold)} />}
         {kind === "Note" && <span {...stylex.props(styles.margin)} />}
         <div {...stylex.props(styles.head, folded && styles.clearFold)}>
@@ -90,17 +100,28 @@ export function typedText(view: CardView, waiting?: boolean) {
 export function TypedArtworkFor({
   view,
   waiting,
+  layout,
 }: {
   view: CardView;
   /** Jobs are still running, so a missing thumbnail may yet arrive. */
   waiting?: boolean;
+  layout?: "card" | "stage";
 }) {
-  return <TypedArtwork kind={view.kind} {...typedText(view, waiting)} pages={view.pdfPageCount} />;
+  return (
+    <TypedArtwork
+      kind={view.kind}
+      {...typedText(view, waiting)}
+      pages={view.pdfPageCount}
+      layout={layout}
+    />
+  );
 }
 
 // Every length is a share of the card's shorter side, so one sheet fits the grid, the item view
 // and the welcome's small cards alike.
 const sheetTop = "17cqmin";
+const stageTop = "9cqmin";
+const stageFoot = "4cqmin";
 const sheetInset = "max(9cqw, calc(50cqw - 40cqh))";
 const fold = "clamp(12px, 9cqmin, 40px)";
 const corner = "max(4px, 1.6cqmin)";
@@ -127,6 +148,12 @@ const styles = stylex.create({
     backgroundColor: color.window,
     pointerEvents: "none",
   },
+  bare: { backgroundColor: "transparent" },
+  // With no glow above it, the sheet sits nearer the top, and it ends above the box's foot with
+  // every corner rounded, so nothing reads as cut off. Pages behind it keep their steps.
+  whole: { top: stageTop, bottom: stageFoot, borderRadius: corner },
+  wholeBack: { top: `calc(${stageTop} - 3.5cqmin)`, bottom: stageFoot, borderRadius: corner },
+  wholeBackFar: { top: `calc(${stageTop} - 7cqmin)`, bottom: stageFoot, borderRadius: corner },
   // The kind's color lights the ground behind the sheet, as a book's cover color does.
   glow: {
     position: "absolute",

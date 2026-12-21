@@ -23,7 +23,7 @@ Tokens live in `packages/ui/src/tokens.stylex.ts`, the only file with color valu
 - Notes and quotes sit on the dark surface, notes in the same ink as other text and quotes in a warm yellow.
 - Spaces pick one of six colors: the accent orange, green, blue, pink, purple and yellow. The color draws the Space's kind on its cover: a dashed outline around a Regular Space's newest picture, and a seam splitting a Smart Space's two latest matches corner to corner.
 - Body text uses the system UI stack, display text DM Sans, sizes and counts DM Mono, and quotes and note headings Libre Baskerville. Note text is Source Serif 4, and the reader offers font sets of its own.
-- Floating controls over the library are glass, the one `Glass` component in `packages/ui`; cards never are. [tech-stack.md](tech-stack.md#styling) gives the limit on glass and why.
+- Floating controls over the library, such as the search bar and the selection bar, are glass, the one `Glass` component in `packages/ui`; cards never are. [tech-stack.md](tech-stack.md#styling) gives the limit on glass and why.
 
 ## Cards
 
@@ -52,3 +52,4 @@ Every card shares one anatomy: the content or its artwork first, then one quiet 
 - Search is the primary action and stays visible.
 - Motion communicates something and never draws attention to itself.
 - Durations and easings come from the `motion` tokens, whose durations drop to zero under reduced motion.
+- Movement from the keyboard does not animate: arrowing through the grid scrolls at once, stepping between items swaps them in place, and the quick preview only fades.

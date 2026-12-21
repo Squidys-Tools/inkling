@@ -263,6 +263,9 @@ function xPost(value: unknown, now: number) {
   };
 }
 
+/** What a card says when its item has no words of its own; the item view leaves it out. */
+export const noDescription = "Saved to your mind.";
+
 function excerptOf(title: string, words: string) {
   const text = words.replace(/\s+/gu, " ").trim();
   const lead = title.replace(/\s+/gu, " ").trim().toLowerCase();
@@ -417,7 +420,7 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     social?.art.body.trim() ||
     card.description?.trim() ||
     card.ocrText.trim().slice(0, 180) ||
-    (kind === "Quote" ? "" : "Saved to your mind.");
+    (kind === "Quote" ? "" : noDescription);
   const source = social
     ? `X${social.handle ? ` · @${social.handle}` : ""}`
     : card.sourceLabel || card.sourceUrl || "Quick note";
