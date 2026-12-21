@@ -6,6 +6,7 @@ import {
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import type { PortSource } from "@inkling/rpc-electron/server";
@@ -144,12 +145,19 @@ export async function makeLibraryServer({
         item: ({ id }) => answer(Effect.map(library.getItem(id), itemRecord)),
         articleHtml: ({ id }) => answer(Effect.map(library.getItem(id), articleHtml)),
         itemContent: ({ id }) => answer(library.getItemContent(id)),
-        search: ({ query, limit, semantic }) => {
-          const visual = photoSearchSubjects(query).length > 0;
+        search: ({ query, limit, semantic, instant }) => {
           // "red car" searches its text for "car" and ranks red cars first; the embeddings
           // and photo prompts still read the whole query.
           const { families, rest } = colorQuery(query);
           const words = rest || query;
+          // Sent per keystroke: the FTS tier only. No embedding, photo prompt or color pass.
+          if (instant)
+            return answer(
+              families.length
+                ? Effect.succeed([])
+                : library.searchItems(words, Math.min(limit, instantSearchLimit), null),
+            );
+          const visual = photoSearchSubjects(query).length > 0;
           const ranked = queryVector(query).pipe(
             Effect.flatMap((vector) => library.searchItems(words, limit, vector)),
           );
