@@ -64,24 +64,6 @@ export const motionBudget: Record<string, Entry> = {
     repaints: "mascot",
     why: "The mascot's bob, off under reduced motion.",
   },
-  "apps/renderer/src/onboarding/WelcomeMascot.tsx": {
-    intervals: 1,
-    repaints: "mascot",
-    why: "Steps the welcome mascot through its faces; not started under reduced motion.",
-  },
-  "apps/renderer/src/onboarding/GridReveal.tsx": {
-    frames: 2,
-    ends: "Once the picture has loaded and its split has settled.",
-  },
-  "apps/renderer/src/onboarding/ReadsPictures.tsx": {
-    frames: 2,
-    endless: 1,
-    ends: "The scan stops once every line has resolved; the caret unmounts when typing ends.",
-  },
-  "apps/renderer/src/onboarding/MemoryMatch.tsx": {
-    endless: 1,
-    ends: "The caret unmounts when typing ends.",
-  },
   "apps/renderer/src/item/useOpenMotion.ts": {
     frames: 1,
     ends: "One frame, so the cards under the item view have rects before the flight home.",
@@ -89,10 +71,5 @@ export const motionBudget: Record<string, Entry> = {
   "apps/renderer/src/libraryView/SearchBar.tsx": {
     frames: 1,
     ends: "One frame, to focus the field after navigating home.",
-  },
-  "apps/renderer/src/onboarding/KeptFloating.tsx": {
-    frames: 2,
-    unresolved:
-      "Welcome screen two orbits its cards for as long as the screen shows (not under reduced motion). Rule 2 does not list it.",
   },
 };

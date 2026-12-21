@@ -14,9 +14,12 @@ import type { StorageContext } from "./context.ts";
 import { createdCapture, existingCapture, restoredCapture } from "./capture-outcome.ts";
 import { pageCards, readItem, selectCards, writtenItem } from "./rows.ts";
 import {
+  adoptSample,
   changes,
   isMissing,
+  isSampleSql,
   isSafeItemId,
+  markSample,
   type Metadata,
   nonEmpty,
   normalizeHttpUrl,
@@ -36,11 +39,18 @@ export function makeItems(ctx: StorageContext) {
     ids.length === 0
       ? Effect.succeed([])
       : selectCards(ctx, sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`);
+  const isSample = sql.literal(isSampleSql);
+  const adopt = (id: string) => adoptSample(sql, id);
 
-  const repeatedTextCapture = Effect.fnUntraced(function* (fingerprint: string, now: number) {
+  const repeatedTextCapture = Effect.fnUntraced(function* (
+    fingerprint: string,
+    now: number,
+    sample: boolean,
+  ) {
     const [found] = yield* sql<{ id: string }>`SELECT id FROM items
       WHERE content_fingerprint = ${fingerprint} ORDER BY archived, created_at LIMIT 1`;
     if (!found) return null;
+    if (!sample) yield* adopt(found.id);
     const restored = yield* sql`UPDATE items SET archived = 0, updated_at = ${now}
       WHERE id = ${found.id} AND archived = 1`.raw;
     const item = yield* writtenItem(ctx, found.id);
@@ -56,12 +66,12 @@ export function makeItems(ctx: StorageContext) {
     const now = Date.now();
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const repeated = yield* repeatedTextCapture(fingerprint, now);
+        const repeated = yield* repeatedTextCapture(fingerprint, now, input.sample === true);
         if (repeated) return repeated;
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, metadata,
           ocr_text, content_fingerprint, created_at, updated_at)
           VALUES (${id}, 'note', ${nonEmpty(input.title)}, ${markdownToPlainText(body)}, ${body}, 'md',
-          ${JSON.stringify(input.metadata ?? {})}, '', ${fingerprint}, ${now}, ${now})`;
+          ${JSON.stringify(markSample(input.metadata, input.sample))}, '', ${fingerprint}, ${now}, ${now})`;
         yield* jobs.enqueue(id, "generate_embedding");
         return createdCapture(yield* writtenItem(ctx, id));
       }),
@@ -80,7 +90,7 @@ export function makeItems(ctx: StorageContext) {
     const sourceLabel = sourceUrl
       ? new URL(sourceUrl).hostname
       : attribution?.split(",")[0].trim() || null;
-    const metadata: Metadata = { ...input.metadata };
+    const metadata: Metadata = markSample(input.metadata, input.sample);
     metadata.quoteText = body;
     if (attribution) metadata.attribution = attribution;
     if (sourceUrl) metadata.sourceUrl = sourceUrl;
@@ -90,7 +100,7 @@ export function makeItems(ctx: StorageContext) {
     const now = Date.now();
     return yield* sql.withTransaction(
       Effect.gen(function* () {
-        const repeated = yield* repeatedTextCapture(fingerprint, now);
+        const repeated = yield* repeatedTextCapture(fingerprint, now, input.sample === true);
         if (repeated) return repeated;
         yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
           source_label, metadata, ocr_text, content_fingerprint, created_at, updated_at)
@@ -144,15 +154,22 @@ export function makeItems(ctx: StorageContext) {
   const updateItem = Effect.fnUntraced(function* (input: UpdateItemInput) {
     if (input.body != null && !input.body.trim())
       return yield* invalidInput("body cannot be empty");
-    let metadata: Metadata | undefined = input.metadata;
+    let metadata: Metadata | undefined;
     let body: string | null = null;
     let textFingerprint: string | null = null;
     const needsCurrent =
-      input.metadataPatch != null || input.body != null || input.sourceUrl != null;
+      input.metadata != null ||
+      input.metadataPatch != null ||
+      input.body != null ||
+      input.sourceUrl != null;
     const current = needsCurrent ? yield* getItem(input.id) : null;
     if (needsCurrent && !current) return yield* itemNotFound(input.id);
-    if (input.metadataPatch != null && current)
-      metadata = { ...current.metadata, ...input.metadataPatch };
+    // Only capture marks a sample, so a metadata write keeps the mark as it was.
+    if (current && (input.metadata != null || input.metadataPatch != null))
+      metadata = markSample(
+        input.metadata ?? { ...current.metadata, ...input.metadataPatch },
+        current.metadata.sample === true,
+      );
     if (input.body != null) {
       // A note's identity is its exact markdown. Other editable bodies keep their legacy trim.
       body = current?.kind === "note" ? input.body : input.body.trim();
@@ -191,6 +208,8 @@ export function makeItems(ctx: StorageContext) {
       content_fingerprint = COALESCE(${textFingerprint}, content_fingerprint),
       updated_at = ${Date.now()} WHERE id = ${input.id}`.raw;
     if (!changes(updated)) return yield* itemNotFound(input.id);
+    if (input.title != null || input.description != null || input.body != null)
+      yield* adopt(input.id);
     const shouldReembed = (
       [
         "title",
@@ -225,8 +244,14 @@ export function makeItems(ctx: StorageContext) {
     return yield* getItemCards(moved.map((row) => row.id));
   });
 
-  const deleteItem = Effect.fnUntraced(function* (id: string) {
-    const [row] = yield* sql`SELECT id FROM items WHERE id = ${id} AND archived = 1`;
+  // Deleting is only for what the user archived and for samples.
+  const deletable = (only: "archived" | "sample") =>
+    only === "archived" ? sql`archived = 1` : isSample;
+
+  // `only` is checked again as the row is deleted, so an item that changed since it was listed stays.
+  const removeItem = Effect.fnUntraced(function* (id: string, only: "archived" | "sample") {
+    const which = deletable(only);
+    const [row] = yield* sql`SELECT id FROM items WHERE id = ${id} AND ${which}`;
     if (!row) return yield* itemNotFound(id);
     const assetDirectory = join(ctx.assetsDirectory, id);
     let pendingRemoval: string | undefined;
@@ -241,7 +266,7 @@ export function makeItems(ctx: StorageContext) {
     yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          const deleted = yield* sql`DELETE FROM items WHERE id = ${id} AND archived = 1`.raw;
+          const deleted = yield* sql`DELETE FROM items WHERE id = ${id} AND ${which}`.raw;
           if (!changes(deleted)) return yield* itemNotFound(id);
           yield* sql`DELETE FROM space_items WHERE item_id = ${id}`;
           yield* sql`DELETE FROM space_exclusions WHERE item_id = ${id}`;
@@ -258,16 +283,23 @@ export function makeItems(ctx: StorageContext) {
     if (removal) yield* attempt(() => rm(removal, { recursive: true, force: true }));
   });
 
-  // An item that fails, or was restored after the list was read, stays in the archive.
-  const deleteArchived = Effect.fnUntraced(function* () {
-    const rows = yield* sql<{ id: string }>`SELECT id FROM items WHERE archived = 1`;
+  const deleteItem = (id: string) => removeItem(id, "archived");
+
+  // An item that fails, or changed after the list was read, is kept.
+  const removeAll = Effect.fnUntraced(function* (only: "archived" | "sample") {
+    const rows = yield* sql<{ id: string }>`SELECT id FROM items WHERE ${deletable(only)}`;
     const deleted: string[] = [];
     for (const { id } of rows) {
-      const exit = yield* Effect.exit(deleteItem(id));
+      const exit = yield* Effect.exit(removeItem(id, only));
       if (exit._tag === "Success") deleted.push(id);
     }
     return deleted;
   });
+
+  const sampleCount = () =>
+    sql<{ n: number }>`SELECT COUNT(*) AS n FROM items WHERE ${isSample}`.pipe(
+      Effect.map(([row]) => row?.n ?? 0),
+    );
 
   // Only articles can turn out to be video links, so only they keep their URL in the grouping.
   const kindCounts = Effect.fnUntraced(function* () {
@@ -322,6 +354,9 @@ export function makeItems(ctx: StorageContext) {
     archiveItem,
     archiveItems,
     deleteItem,
-    deleteArchived,
+    deleteArchived: () => removeAll("archived"),
+    // Archived samples go too. Nothing the user saved, or wrote in, is a sample.
+    removeSamples: () => removeAll("sample"),
+    sampleCount,
   };
 }

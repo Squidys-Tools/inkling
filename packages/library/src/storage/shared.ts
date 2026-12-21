@@ -1,10 +1,29 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { Effect, Predicate } from "effect";
+import type { SqlClient } from "effect/sql";
 import { urlKey } from "@inkling/ingestion/url";
 import { invalidInput } from "./errors.ts";
 
 export type Metadata = Record<string, unknown>;
+
+/**
+ * True for an item the welcome added as a sample. The partial index `idx_items_sample`
+ * repeats this exact text, so a query that filters by it reads only the samples.
+ */
+export const isSampleSql =
+  "(CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.sample') END) = 1";
+
+/** `metadata` with the sample mark set as `sample` says, whatever `metadata` itself claims. */
+export function markSample(metadata: Metadata | undefined, sample: boolean | undefined) {
+  const { sample: _claimed, ...rest } = metadata ?? {};
+  return sample ? { ...rest, sample: true } : rest;
+}
+
+/** A sample the user saves again, or writes in, is theirs from then on: removing samples keeps it. */
+export const adoptSample = (sql: SqlClient.SqlClient, id: string) =>
+  sql`UPDATE items SET metadata = json_remove(metadata, '$.sample')
+    WHERE id = ${id} AND ${sql.literal(isSampleSql)}`;
 
 export function parseJson<T>(text: string, fallback: T): T {
   try {
