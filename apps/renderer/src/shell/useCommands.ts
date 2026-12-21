@@ -109,8 +109,7 @@ export function useCommands() {
             // On macOS the menu bar owns the Cmd shortcut each item shows and sends it through
             // onCommand; Cmd++ is not one, as the menu shows Cmd+= for Larger cards.
             .filter(
-              (binding) =>
-                !(desktop && platform === "darwin" && binding === menuBinding(command)),
+              (binding) => !(desktop && platform === "darwin" && binding === menuBinding(command)),
             )
             .map((binding) => ({
               hotkey: binding,
