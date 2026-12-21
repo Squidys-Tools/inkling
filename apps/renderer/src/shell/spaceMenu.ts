@@ -1,36 +1,57 @@
+import type { Space, SpaceColor } from "@inkling/contracts";
 import type { ContextMenuItem } from "@inkling/contracts/desktop";
 import type { KeyboardEvent, MouseEvent } from "react";
+import { spaceColors } from "../library/spaces.ts";
 import { menuPoint, showContextMenu } from "../menu/contextMenu.tsx";
 
 export type SpaceActions = {
   up: () => void;
   down: () => void;
-  color: () => void;
+  color: (color: SpaceColor) => void;
   rename: () => void;
   delete: () => void;
+};
+
+const colorNames: Record<SpaceColor, string> = {
+  blue: "Blue",
+  orange: "Orange",
+  green: "Green",
+  pink: "Pink",
+  purple: "Purple",
+  yellow: "Yellow",
 };
 
 /** One menu for a Space, from its row's button, a right-click, or the compact rail's blot. */
 export async function openSpaceMenu(
   event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>,
-  name: string,
+  space: Space,
   can: { up: boolean; down: boolean },
   actions: SpaceActions,
 ) {
   event.preventDefault();
   const entries: ContextMenuItem[] = [
     { type: "item", id: "rename", label: "Rename" },
-    { type: "item", id: "color", label: "Change color" },
+    // The menu draws these as one row of swatches; `choose` picks one by id, such as `color:green`.
+    ...spaceColors.map((color): ContextMenuItem => ({
+      type: "item",
+      id: `color:${color}`,
+      label: colorNames[color],
+      checked: color === space.color,
+    })),
     { type: "item", id: "up", label: "Move up", enabled: can.up },
     { type: "item", id: "down", label: "Move down", enabled: can.down },
     { type: "separator" },
     { type: "item", id: "delete", label: "Delete Space", destructive: true },
   ];
   const target = event.currentTarget;
-  const chosen = await showContextMenu(entries, menuPoint(event), `Actions for ${name}`);
+  const chosen = await showContextMenu(entries, menuPoint(event), `Actions for ${space.name}`);
   if (target.isConnected && (!document.activeElement || document.activeElement === document.body))
     target.focus({ preventScroll: true });
-  if (chosen && Object.hasOwn(actions, chosen)) actions[chosen as keyof SpaceActions]();
+  if (!chosen) return;
+  const color = spaceColors.find((candidate) => chosen === `color:${candidate}`);
+  const { color: recolor, ...plain } = actions;
+  if (color) recolor(color);
+  else if (Object.hasOwn(plain, chosen)) plain[chosen as keyof typeof plain]();
 }
 
 export const opensMenu = (event: KeyboardEvent) =>

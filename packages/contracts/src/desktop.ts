@@ -19,7 +19,15 @@ export type WindowChrome = {
 export type ThemeSource = "system" | "light" | "dark";
 
 export type ContextMenuItem =
-  | { type: "item"; id: string; label: string; enabled?: boolean; destructive?: boolean }
+  | {
+      type: "item";
+      id: string;
+      label: string;
+      enabled?: boolean;
+      destructive?: boolean;
+      /** Marks the current choice among siblings, such as a Space's color. */
+      checked?: boolean;
+    }
   | { type: "separator" };
 
 export type UpdateChannel = "latest" | "nightly";
@@ -126,7 +134,10 @@ export type WindowState = {
    * The open context menu, or else the search field's command list (typed after `>`):
    * `choose` takes one of its item ids.
    */
-  menu: { label: string; items: { id: string; label: string; enabled: boolean }[] } | null;
+  menu: {
+    label: string;
+    items: { id: string; label: string; enabled: boolean; checked?: boolean }[];
+  } | null;
   /** The open confirm dialog, which `answer` settles. */
   confirm: { message: string; detail: string | null; confirmLabel: string } | null;
   /** Titles of the toasts on screen, errors included. */
