@@ -5,6 +5,31 @@ import { desktop } from "../desktop.ts";
 import { libraryClient } from "../library/connection.ts";
 import { firstScreenRendered } from "../shell/firstScreen.ts";
 
+// Kept in the window's storage, which lives in the library's folder: once a library has
+// seen the welcome, later launches open on it without waiting for the library process,
+// which may still be opening a large database.
+const seenKey = "welcome-seen";
+
+function storedSeen() {
+  try {
+    return localStorage.getItem(seenKey) === "1";
+  } catch {
+    // Storage can be unavailable; the launch then asks the library, as a first one does.
+    return false;
+  }
+}
+
+const seenAtLaunch = desktop !== undefined && storedSeen();
+
+/** Remembers that this library has seen the welcome, once the library has recorded it. */
+export function rememberWelcomeSeen() {
+  try {
+    localStorage.setItem(seenKey, "1");
+  } catch {
+    // The next launch asks the library instead.
+  }
+}
+
 /**
  * Decides once per launch whether the window opens on the welcome: on the
  * desktop app's first launch, when the library says onboarding is not
@@ -17,10 +42,13 @@ export function useFirstRun() {
   const onboarding = useQuery({
     queryKey: ["onboardingCompleted"],
     queryFn: async () => (await libraryClient()).onboardingCompleted({}),
-    enabled: desktop !== undefined,
+    enabled: desktop !== undefined && !seenAtLaunch,
   });
-  const welcome = onboarding.data === false;
-  const decided = !desktop || !onboarding.isPending;
+  const welcome = !seenAtLaunch && onboarding.data === false;
+  const decided = !desktop || seenAtLaunch || !onboarding.isPending;
+  useEffect(() => {
+    if (onboarding.data) rememberWelcomeSeen();
+  }, [onboarding.data]);
   useEffect(() => {
     if (!decided) return;
     // The welcome page reports its own first render.
