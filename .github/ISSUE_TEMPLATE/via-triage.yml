@@ -21,7 +21,7 @@ body:
     id: diagnosis
     attributes:
       label: Diagnosis
-      description: What is wrong, how that was established, and how sure it is.
+      description: What is wrong, where in the code if that is known, how that was established, and how sure it is.
     validations:
       required: true
 
@@ -54,12 +54,6 @@ body:
       label: Evidence
       description: The log lines or stack that show it, and nothing else.
       render: text
-
-  - type: textarea
-    id: possible-fix
-    attributes:
-      label: Possible fix
-      description: Where in the code the cause is and what to change, with a short diff if there is one.
 
   - type: textarea
     id: workaround

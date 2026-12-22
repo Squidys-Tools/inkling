@@ -26,7 +26,7 @@ const canChangePath =
 const help = `inkling ${version}
 
   inkling triage    Find out what is wrong with inkling, with your own coding agent,
-                    then fix it or write a good report.
+                    then get it working again or write a good report.
 
     --agent <name>              ${agents.map(({ id }) => id).join(", ")}. Asks when you have several.
     --model <name>              A model for the agent. Its own default otherwise.
