@@ -12,6 +12,7 @@ import { createAppLifecycle } from "./app-lifecycle.ts";
 import { outsideCaptures } from "./capture/outside-captures.ts";
 import { libraryDirectory as resolveLibraryDirectory } from "./data-directory.ts";
 import { classifyLaunchInvocation } from "./launch-intent.ts";
+import { launchStep } from "@inkling/contracts/launch-timing";
 import { registerFrameReferer } from "./frame-referer.ts";
 import { mainLibraryClient } from "./library-client.ts";
 import { installMenu } from "./menu.ts";
@@ -131,7 +132,9 @@ function createWindow() {
   // timer only covers a renderer that never does: the window must appear.
   window.once("ready-to-show", () => {
     setTimeout(() => {
-      if (!window.isDestroyed() && !window.isVisible()) window.show();
+      if (window.isDestroyed() || window.isVisible()) return;
+      launchStep("window shown by the fallback timer");
+      window.show();
     }, 3000);
   });
   window.on("closed", () => {
@@ -175,7 +178,10 @@ function registerIpc() {
   });
   ipcMain.handle(channels.windowReady, (event) => {
     const window = windowOf(event);
-    if (window && !window.isVisible()) window.show();
+    if (window && !window.isVisible()) {
+      launchStep("window shown");
+      window.show();
+    }
     captures.windowReady(event.sender);
   });
   ipcMain.handle(
@@ -242,6 +248,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(() => {
+    launchStep("Electron ready");
     installMenu((command) => mainWindow?.webContents.send(channels.command, command));
     nativeTheme.themeSource = storedTheme;
     // Resizing uncovers the window's own ground for a frame, so it follows the theme too.

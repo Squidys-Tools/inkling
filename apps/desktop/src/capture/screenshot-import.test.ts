@@ -418,6 +418,8 @@ test("a single-folder preferences file from an earlier version keeps importing a
     await writeFile(join(f.directory, "after-upgrade.png"), "new after upgrade");
     await until(async () => (await f.library.listActiveItems()).length === 1);
     expect(await f.importedNames()).toEqual(["after-upgrade.png"]);
+    // The item commits before the scan writes its checkpoint; this waits for that scan to end.
+    await importer.scanNow();
     const saved = JSON.parse(await readFile(f.options.preferencesPath, "utf8"));
     expect(saved.folders[0].directory).toBe(f.directory);
     expect(Object.keys(saved.folders[0].seen).sort()).toEqual([

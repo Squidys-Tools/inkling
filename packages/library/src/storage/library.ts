@@ -1,3 +1,4 @@
+import { launchStep } from "@inkling/contracts/launch-timing";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { SqliteClient } from "@effect/sql-sqlite-node";
@@ -150,6 +151,7 @@ export function libraryLayer({
         mkdirSync(dirname(databasePath), { recursive: true });
         const { db, fts5Enabled } = openDatabase(databasePath, { syncToDisk });
         db.close();
+        launchStep("library database open");
         return fts5Enabled;
       },
       catch: (cause) => cause,

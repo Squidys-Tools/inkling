@@ -231,8 +231,16 @@ function setupFts(db: DatabaseSync) {
       .get(searchIndexPendingKey);
     if (exists && !pending) {
       const itemCount = (db.prepare("SELECT COUNT(*) AS count FROM items").get() as Row).count;
-      const indexedCount = (db.prepare("SELECT COUNT(*) AS count FROM items_fts").get() as Row)
-        .count;
+      // The index keeps one small size row per indexed item; counting those reads a few pages
+      // where counting the index itself reads every item's text, on every launch.
+      const hasSizes = db
+        .prepare("SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'items_fts_docsize'")
+        .get();
+      const indexedCount = (
+        db
+          .prepare(`SELECT COUNT(*) AS count FROM ${hasSizes ? "items_fts_docsize" : "items_fts"}`)
+          .get() as Row
+      ).count;
       if (itemCount !== indexedCount) {
         dropFts(db);
         exists = false;
