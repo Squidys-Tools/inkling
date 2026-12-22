@@ -22,7 +22,7 @@ export function AddTile() {
   };
   return (
     <div {...stylex.props(styles.cell)}>
-      <label {...stylex.props(styles.tile, words !== "" && styles.open)}>
+      <label {...stylex.props(styles.tile)}>
         <textarea
           value={words}
           aria-label="Add a note or a link"
@@ -59,17 +59,20 @@ export function AddTile() {
   );
 }
 
-// A short, quiet tile at rest that opens to a writing space while it is used, so the first
-// cell of Everything stays the library's. The height steps rather than animates: the grid
-// measures each cell, and an animated height would lay the column out on every frame.
+// The grid measures the cell and places the cards below it, so the cell keeps one height and
+// the tile grows out over those cards, only while it is written in and past two lines.
 const styles = stylex.create({
-  // The same gap below as a card's cell.
-  cell: { paddingBottom: "12px" },
+  // The tile's 84px and the same gap below as a card's cell.
+  cell: { position: "relative", height: "96px" },
   tile: {
+    position: "absolute",
+    insetInline: 0,
+    top: 0,
     boxSizing: "border-box",
     display: "flex",
     flexDirection: "column",
-    height: { default: "76px", ":focus-within": "160px" },
+    minHeight: "84px",
+    maxHeight: { default: "84px", ":focus-within": "320px" },
     paddingBlock: "10px",
     paddingInline: "12px",
     borderWidth: 1,
@@ -87,6 +90,7 @@ const styles = stylex.create({
     transitionTimingFunction: motion.enter,
   },
   field: {
+    fieldSizing: "content",
     flexGrow: 1,
     minHeight: 0,
     margin: 0,
@@ -101,8 +105,8 @@ const styles = stylex.create({
     fontWeight: 500,
     letterSpacing: "-0.01em",
     outline: "none",
-    // At rest the tile has room for one line: a narrow card cuts its prompt short instead of
-    // scrolling it, and the words scroll only once the tile has opened to write in.
+    // A narrow card cuts the prompt short instead of scrolling it, and words left in the tile
+    // scroll only while it is written in.
     overflowY: { default: "hidden", ":focus": "auto" },
     "::placeholder": {
       color: color.muted,
@@ -111,8 +115,6 @@ const styles = stylex.create({
       textOverflow: "ellipsis",
     },
   },
-  // Words left in it keep it open after it loses focus.
-  open: { height: "160px" },
   hint: {
     marginTop: "8px",
     fontFamily: font.mono,

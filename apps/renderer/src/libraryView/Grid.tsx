@@ -397,7 +397,10 @@ export function Grid({
               key={item.key}
               ref={virtualizer.measureElement}
               data-index={item.index}
-              {...stylex.props(styles.cell(item.lane, columns, item.start))}
+              {...stylex.props(
+                styles.cell(item.lane, columns, item.start),
+                item.key === addTileKey && styles.addCell,
+              )}
             >
               <div {...stylex.props(styles.zoomed)}>
                 {item.key === addTileKey ? (
@@ -479,4 +482,6 @@ const styles = stylex.create({
     width: `calc((100% + ${gap}px) / ${columns} - ${gap}px)`,
     transform: `translateY(${top}px)`,
   }),
+  // The add tile grows over the cards below it, which come later in the DOM.
+  addCell: { zIndex: 1 },
 });
