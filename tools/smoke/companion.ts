@@ -212,9 +212,13 @@ try {
   const row = readNoteRow(note);
   assert.equal(row.body, note);
   decodeCaptureMetadata(row.metadata);
-  const log = await readFile(join(libraryDirectory, "logs", "inkling.log"), "utf8");
+  const readLog = (name: string) => readFile(join(libraryDirectory, "logs", name), "utf8");
+  const companionLog = await readLog("companion.log");
+  assert.match(companionLog, /Z {2}info {3}companion started/u);
+  assert.match(companionLog, /Z {2}info {3}capture kept for inkling\n/u);
+  const logs = companionLog + (await readLog("inkling.log"));
   for (const kept of [note, startupNote, token])
-    assert(!log.includes(kept), "the log holds nothing the user saved, and no pairing token");
+    assert(!logs.includes(kept), "the logs hold nothing the user saved, and no pairing token");
   assert.equal(await stopCompanion(), true, "the token-authenticated quit exits the companion");
 
   console.log("smoke: packaged companion wrote the inbox capture and inkling imported it");
