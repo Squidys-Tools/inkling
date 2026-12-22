@@ -13,6 +13,7 @@ import {
   receiverUrl,
   TOKEN_KEY,
 } from "./connection";
+import { noteFailure, sendFailures } from "./failures";
 import {
   CaptureResponseError,
   buildCaptureDeepLink,
@@ -75,6 +76,7 @@ async function postToConnectedReceiver(
     return true;
   } catch (error) {
     if (error instanceof CaptureResponseError) {
+      await noteFailure("rejected", error.status);
       // A stale token or rate limit wrote nothing. A companion storage failure also wrote nothing,
       // so the app's own receiver can still save synchronously before the link fallback.
       if (
@@ -86,6 +88,7 @@ async function postToConnectedReceiver(
       throw new Error(captureErrorMessage(error.status), { cause: error });
     }
     // The receiver answered health but went away before the capture answered.
+    await noteFailure("lost");
     return false;
   }
 }
@@ -97,7 +100,16 @@ async function postToConnectedReceiver(
  * "sent" means the link went out and the app saves it on arrival.
  */
 export async function deliver(payload: CapturePayloadV1) {
+  try {
+    return await send(payload);
+  } finally {
+    void sendFailures(locateDesktopReceiver).catch(() => {});
+  }
+}
+
+async function send(payload: CapturePayloadV1) {
   const receiver = await locateReceiver().catch(() => null);
+  if (receiver?.state === "refused") await noteFailure("refused");
   let delivered = false;
   if (receiver?.state === "connected") delivered = await postToConnectedReceiver(receiver, payload);
   if (!delivered && receiver?.state === "connected" && receiver.port === captureCompanionPort) {
@@ -106,14 +118,19 @@ export async function deliver(payload: CapturePayloadV1) {
   }
   if (delivered) return "saved" as const;
   // The app drops a link to an address on the user's own network (apps/desktop/src/capture/web-url.ts).
-  if ([payload.url, payload.kind === "image" ? payload.imageUrl : ""].some(isPrivate))
+  if ([payload.url, payload.kind === "image" ? payload.imageUrl : ""].some(isPrivate)) {
+    await noteFailure("not-connected");
     throw new Error("open inkling and connect the extension to save from your own network");
+  }
   const link = buildCaptureDeepLink(payload);
-  if (link.length > maxWindowsLinkLength && navigator.userAgent.includes("Windows"))
+  if (link.length > maxWindowsLinkLength && navigator.userAgent.includes("Windows")) {
+    await noteFailure("not-connected");
     throw new Error("open inkling and connect the extension to save something this long");
+  }
   try {
     await browser.tabs.create({ url: link });
   } catch {
+    await noteFailure("link-failed");
     throw new Error("open inkling once, then try again");
   }
   return "sent" as const;

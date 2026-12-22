@@ -13,12 +13,12 @@ Click the toolbar icon to see the card the page will become in inkling: an artic
 - `activeTab` — read the open tab only after you open the popup or choose a context-menu item.
 - `scripting` — read the page's title, description, preview image and selection to draw the popup's preview card.
 - `contextMenus` — add the save items to pages, links, selections and images.
-- `storage` — keep the token inkling hands over when you connect, in this browser profile.
+- `storage` — keep the token inkling hands over when you connect, and why recent saves failed, in this browser profile.
 - `http://127.0.0.1/*` — find the inkling app on this computer and send it captures; the app hands over its token only after you approve the connection there.
 
 ## Privacy note
 
-The popup reads the page's title, description, preview image address and selection to draw its preview, and loads that preview image from the site you are on. It sends inkling only the URL, title, selected text or image address. When connected, the token is sent only to `127.0.0.1`; otherwise the extension hands the capture to inkling through its registered `inkling://` capture link. No accounts, analytics, or remote calls.
+The popup reads the page's title, description, preview image address and selection to draw its preview, and loads that preview image from the site you are on. It sends inkling only the URL, title, selected text or image address. When connected, the token is sent only to `127.0.0.1`; otherwise the extension hands the capture to inkling through its registered `inkling://` capture link. When a save goes wrong, the extension remembers why (one of five reasons, an error status and the time, never what was being saved) for the last 20, and hands them to the app on this computer for its log. No accounts, analytics, or remote calls.
 
 ## Load unpacked
 

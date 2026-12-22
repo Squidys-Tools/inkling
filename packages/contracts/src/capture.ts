@@ -63,6 +63,28 @@ export const captureReceiverPorts = [17872, 27872, 37872];
 // The companion has its own fixed port so it can accept captures while inkling is closed.
 export const captureCompanionPort = 47872;
 
+/** Where the extension hands the app the saves that went wrong, for its log. */
+export const extensionFailuresPath = "/v1/extension-failures";
+export const maxExtensionFailures = 20;
+export const extensionFailureReasons = [
+  // inkling answered but no longer accepts this browser's token.
+  "refused",
+  // inkling answered the save with an error status.
+  "rejected",
+  // inkling answered at first, then not the save.
+  "lost",
+  // The capture link cannot carry this save, and no inkling answered.
+  "not-connected",
+  // The browser would not open the capture link.
+  "link-failed",
+] as const;
+/** What the extension remembers of a save that went wrong: never what was being saved. */
+export type ExtensionFailure = {
+  at: number;
+  reason: (typeof extensionFailureReasons)[number];
+  status?: number;
+};
+
 function cutUtf16Units(value: string, max: number) {
   if (value.length <= max) return value;
   const splitsPair =

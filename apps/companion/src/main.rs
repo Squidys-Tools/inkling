@@ -4,6 +4,7 @@ use inkling_companion::cli::{parse_args, usage, CliParse};
 use inkling_companion::hotkeys::prove_registration;
 use inkling_companion::http::{start, ServerConfig};
 use inkling_companion::launcher::{CommandInklingLauncher, InklingLauncher};
+use inkling_companion::log;
 use inkling_companion::tray::{action_for_menu_id, build_tray, TrayAction};
 use inkling_companion::COMPANION_PORT;
 use std::process::ExitCode;
@@ -39,6 +40,13 @@ fn run() -> Result<(), String> {
         Err(error) => return Err(format!("{error}\n{}", usage())),
     };
 
+    log::start(&options.library_directory);
+    log::info(if options.wake {
+        "companion started, opens inkling for each capture"
+    } else {
+        "companion started, keeps captures until inkling opens"
+    });
+
     let mut event_loop = EventLoopBuilder::<CompanionEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     let menu_proxy = proxy.clone();
@@ -61,6 +69,7 @@ fn run() -> Result<(), String> {
         }),
     })
     .map_err(|error| {
+        log::warn("the capture receiver could not start", Some(&error));
         format!("the capture receiver could not start on 127.0.0.1:{COMPANION_PORT}: {error}")
     })?;
 
@@ -73,12 +82,16 @@ fn run() -> Result<(), String> {
                 if tray.is_none() {
                     match build_tray() {
                         Ok(icon) => tray = Some(icon),
-                        Err(error) => eprintln!("inkling companion: the tray icon is unavailable: {error}"),
+                        Err(error) => {
+                            log::warn("the tray icon is unavailable", None);
+                            eprintln!("inkling companion: the tray icon is unavailable: {error}");
+                        }
                     }
                 }
                 if !hotkeys_proved {
                     hotkeys_proved = true;
                     if let Err(error) = prove_registration() {
+                        log::warn("the global hotkeys are unavailable", None);
                         eprintln!("inkling companion: the global-hotkey proof could not register: {error}");
                     }
                 }
@@ -87,7 +100,7 @@ fn run() -> Result<(), String> {
                 match action_for_menu_id(&event.id) {
                     Some(TrayAction::OpenInkling) => {
                         if let Err(error) = launcher.launch(false) {
-                            eprintln!("inkling companion: inkling could not start: {error}");
+                            log::warn("inkling could not start", Some(&error));
                         }
                     }
                     Some(TrayAction::Quit) => *control_flow = ControlFlow::Exit,
@@ -100,8 +113,10 @@ fn run() -> Result<(), String> {
     });
     server.stop();
     if exit_code == 0 {
+        log::info("companion closed");
         Ok(())
     } else {
+        log::warn("the tray stopped unexpectedly", None);
         Err(format!("the tray event loop exited with code {exit_code}"))
     }
 }

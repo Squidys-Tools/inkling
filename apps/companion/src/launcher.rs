@@ -1,3 +1,4 @@
+use crate::log;
 use std::ffi::{OsStr, OsString};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -48,9 +49,7 @@ fn spawn_and_reap(command: &mut Command) -> io::Result<()> {
                     Ok(_) => break,
                     Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
                     Err(error) => {
-                        eprintln!(
-                            "inkling companion: an inkling child could not be reaped: {error}"
-                        );
+                        log::warn("an inkling child could not be reaped", Some(&error));
                         break;
                     }
                 }

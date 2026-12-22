@@ -5,6 +5,7 @@ use crate::gate::{
 };
 use crate::inbox::InboxWriter;
 use crate::launcher::InklingLauncher;
+use crate::log;
 use crate::{MAX_HEAD_BYTES, MAX_JSON_BYTES, READ_TIMEOUT_MS};
 use serde_json::json;
 use std::fmt;
@@ -591,6 +592,7 @@ fn handle_request(
     if let Err(error) = state.inbox.write_capture(&payload, "browser extension") {
         let invalid = error.kind() == io::ErrorKind::InvalidData;
         let message = invalid.then(|| error.to_string());
+        log::warn("a capture could not be kept", Some(&error));
         return Some(RequestOutcome::response(Response::error(
             if invalid { 422 } else { 503 },
             if invalid {
@@ -602,9 +604,10 @@ fn handle_request(
             cors,
         )));
     }
+    log::info("capture kept for inkling");
     if state.wake {
         if let Err(error) = state.launcher.launch(true) {
-            eprintln!("inkling companion: capture saved, but inkling could not start: {error}");
+            log::warn("capture kept, but inkling could not start", Some(&error));
         }
     }
     Some(RequestOutcome::response(Response::json(

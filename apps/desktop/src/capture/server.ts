@@ -1,7 +1,12 @@
 import type { CaptureReceiver, WindowState } from "@inkling/contracts/desktop";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
-import { captureReceiverPorts } from "@inkling/contracts/capture";
+import {
+  captureReceiverPorts,
+  extensionFailureReasons,
+  extensionFailuresPath,
+  maxExtensionFailures,
+} from "@inkling/contracts/capture";
 import { log } from "@inkling/rpc-electron/log";
 import { type Action, parseAction } from "@inkling/contracts/shortcuts";
 import {
@@ -32,7 +37,14 @@ const COMMANDS_PATH = "/v1/commands";
 const STATE_PATH = "/v1/state";
 const SCREENSHOT_PATH = "/v1/screenshot";
 // What a request asked for, as the log names it: an unknown path could hold anything.
-const knownPaths = [CAPTURES_PATH, PAIR_PATH, COMMANDS_PATH, STATE_PATH, SCREENSHOT_PATH];
+const knownPaths = [
+  CAPTURES_PATH,
+  PAIR_PATH,
+  COMMANDS_PATH,
+  STATE_PATH,
+  SCREENSHOT_PATH,
+  extensionFailuresPath,
+];
 const DRIVER_PATHS = new Set([COMMANDS_PATH, STATE_PATH, SCREENSHOT_PATH]);
 
 function send(
@@ -172,6 +184,13 @@ async function handleRequest(
     send(response, 200, cors, { status: "ok" });
     return;
   }
+  if (request.method === "POST" && path === extensionFailuresPath) {
+    const body = await readJson(request, response, cors);
+    if (!body) return;
+    const taken = logExtensionFailures(body);
+    send(response, taken ? 204 : 422, cors);
+    return;
+  }
   if (request.method !== "POST" || path !== CAPTURES_PATH) {
     send(response, 404, cors, { error: "not-found" });
     return;
@@ -199,6 +218,31 @@ async function handleRequest(
     log("error", "the browser extension could not save", { kind: capture.kind }, error);
     send(response, 503, cors, { error: "storage-unavailable" });
   }
+}
+
+/**
+ * Takes the extension's failed saves into the log. Each is a reason from a fixed list, a status and
+ * a time; anything else in the request is dropped.
+ */
+function logExtensionFailures(body: Buffer) {
+  let failures: unknown;
+  try {
+    failures = (JSON.parse(body.toString("utf8")) as { failures?: unknown } | null)?.failures;
+  } catch {
+    return false;
+  }
+  if (!Array.isArray(failures)) return false;
+  for (const failure of failures.slice(0, maxExtensionFailures) as unknown[]) {
+    const { at, reason, status } = (failure ?? {}) as Record<string, unknown>;
+    const known = extensionFailureReasons.find((name) => name === reason);
+    if (!known || !Number.isSafeInteger(at)) continue;
+    log("warn", "the browser extension had a problem saving", {
+      reason: known,
+      status: Number.isSafeInteger(status) ? Number(status) : undefined,
+      secondsAgo: Math.max(0, Math.round((Date.now() - Number(at)) / 1_000)),
+    });
+  }
+  return true;
 }
 
 async function readJson(
