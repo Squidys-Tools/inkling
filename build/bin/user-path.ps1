@@ -16,8 +16,9 @@ $added = [bool]($entries | Where-Object { & $isOurs $_ })
 
 if ($Action -eq 'check') { Write-Output $added; exit 0 }
 if ($Action -eq 'add' -and -not $added) {
-  $separator = if ($path -eq '' -or $path.EndsWith(';')) { '' } else { ';' }
-  $key.SetValue('Path', "$path$separator$folder", $kind)
+  # Taking it off again must leave the value as it was, a last semicolon included.
+  $new = if ($path -eq '') { $folder } elseif ($path.EndsWith(';')) { "$path$folder;" } else { "$path;$folder" }
+  $key.SetValue('Path', $new, $kind)
 } elseif ($Action -eq 'remove' -and $added) {
   $key.SetValue('Path', (@($entries | Where-Object { -not (& $isOurs $_) }) -join ';'), $kind)
 } else { exit 0 }

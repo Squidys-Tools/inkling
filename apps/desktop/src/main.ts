@@ -148,14 +148,18 @@ function showMainWindow() {
 
 /** The library cannot open, so Settings and its triage button cannot either: this offers it here. */
 async function offerTriage(reason: string) {
-  const { response } = await dialog.showMessageBox({
-    type: "error",
+  const options = {
+    type: "error" as const,
     message: "inkling can't open your library",
     detail: `${reason}\n\nYour own coding agent can find out why. It reads inkling's log, never your library.`,
     buttons: ["Start triage", "Close"],
     defaultId: 1,
     cancelId: 1,
-  });
+  };
+  // The window can show after this message, and would cover one that does not belong to it.
+  const { response } = await (mainWindow
+    ? dialog.showMessageBox(mainWindow, options)
+    : dialog.showMessageBox(options));
   if (response !== 0) return;
   await openTriage(libraryDirectory).catch((error: unknown) => {
     log("error", "triage could not open", {}, error);

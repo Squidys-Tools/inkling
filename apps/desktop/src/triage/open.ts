@@ -2,7 +2,7 @@ import { log } from "@inkling/rpc-electron/log";
 import { app, shell } from "electron";
 import { execFile, spawn } from "node:child_process";
 import { chmod, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
@@ -31,6 +31,8 @@ const shellWord = (value: string) => `'${value.replaceAll("'", `'"'"'`)}'`;
 function startDetached(command: string, args: string[], options: { verbatim?: boolean } = {}) {
   return new Promise<void>((resolve, reject) => {
     const child = spawn(command, args, {
+      // The terminal starts here, and stays open once the agent is done.
+      cwd: homedir(),
       detached: true,
       stdio: "ignore",
       windowsVerbatimArguments: options.verbatim,
