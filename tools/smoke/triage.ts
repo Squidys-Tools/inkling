@@ -29,6 +29,7 @@ const command = Bun.spawn(
   [
     ...(windows ? ["cmd.exe", "/d", "/c"] : []),
     executable,
+    ...(process.platform === "linux" ? ["--no-sandbox"] : []),
     "triage",
     "--agent",
     "claude",

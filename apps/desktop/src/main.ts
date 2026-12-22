@@ -26,12 +26,13 @@ import { openTriage, setTerminalCommand, terminalCommand } from "./triage/open.t
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
 const commandLine = process.argv.slice(app.isPackaged ? 1 : 2);
+const firstWord = commandLine.findIndex((argument) => !argument.startsWith("-"));
 // On macOS and Linux the app is its own terminal command. A Windows app has no terminal, so
 // `resources/bin/inkling.cmd` starts the same file there.
-if (process.platform !== "win32" && commandLine[0] === "triage") {
+if (process.platform !== "win32" && commandLine[firstWord] === "triage") {
   const { status } = spawnSync(
     process.execPath,
-    [join(bundleDirectory, "cli.mjs"), ...commandLine],
+    [join(bundleDirectory, "cli.mjs"), ...commandLine.slice(firstWord)],
     {
       stdio: "inherit",
       env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INKLING_LAUNCHED_AS: process.argv0 },
