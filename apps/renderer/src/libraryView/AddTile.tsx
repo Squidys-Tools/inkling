@@ -49,10 +49,14 @@ export function AddTile() {
             event.preventDefault();
             void save();
           }}
+          // Words left in the tile show from their first line.
+          onBlur={(event) => {
+            event.currentTarget.scrollTop = 0;
+          }}
           {...stylex.props(styles.field)}
         />
         <span aria-hidden="true" {...stylex.props(styles.hint)}>
-          {words.trim() ? "Enter to save · Shift+Enter for a new line" : "Or drop files anywhere"}
+          {words.trim() ? "Enter saves · Shift+Enter new line" : "Or drop files anywhere"}
         </span>
       </label>
     </div>
@@ -82,7 +86,8 @@ const styles = stylex.create({
     backgroundColor: {
       default: "transparent",
       ":hover": color.overlayHover,
-      ":focus-within": color.surface,
+      // Opaque even while hovered: it can lie over a card.
+      ":focus-within": { default: color.surface, ":hover": color.surface },
     },
     cursor: "text",
     transitionProperty: "background-color, border-color",
@@ -116,7 +121,11 @@ const styles = stylex.create({
     },
   },
   hint: {
+    flexShrink: 0,
     marginTop: "8px",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
     fontFamily: font.mono,
     fontSize: "10px",
     lineHeight: "12px",
