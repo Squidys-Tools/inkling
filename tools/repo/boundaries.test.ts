@@ -258,8 +258,23 @@ test("the desktop process reaches assets only through the library protocol helpe
     "@inkling/library/content-security-policy",
     "@inkling/library/paths",
   ]);
+  const triageCheck = "apps/desktop/src/triage/session.ts";
+  // The app itself must not reach the check through the command.
+  const reached = allEdges.filter(
+    (edge) =>
+      edge.specifier.endsWith("/session.ts") &&
+      ![
+        triageCheck.replace("session", "cli"),
+        triageCheck.replace("session", "session.test"),
+      ].includes(edge.file) &&
+      resolveRelative(edge.file, edge.specifier) === triageCheck,
+  );
+  expect(reached.map(edgeText)).toEqual([]);
   const violations = allEdges.filter((edge) => {
     if (!edge.file.startsWith("apps/desktop/src/") || TEST_FILE.test(edge.file)) return false;
+    // `inkling triage` is its own process, which may ask the library package how a library is doing.
+    if (edge.file === triageCheck && edge.specifier === "@inkling/library/library-check")
+      return false;
     return isPackage(edge.specifier, "@inkling/library") && !allowed.has(edge.specifier);
   });
   expect(violations.map(edgeText)).toEqual([]);
