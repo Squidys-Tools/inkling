@@ -139,6 +139,7 @@ export function registerNativeHandlers({
     "companion",
     process.platform === "win32" ? "inkling-companion.exe" : "inkling-companion",
   );
+  let companionStatus: string | undefined;
   const companion = createCaptureCompanion({
     libraryDirectory,
     disabledReason: companionDisabledReason({
@@ -179,6 +180,9 @@ export function registerNativeHandlers({
     onChange: (state) => {
       if (state.status === "error")
         log("warn", "the capture companion has a problem", {}, state.message ?? "");
+      else if (state.status !== companionStatus)
+        log("info", "the capture companion", { status: state.status });
+      companionStatus = state.status;
       for (const window of BrowserWindow.getAllWindows())
         if (!window.isDestroyed()) window.webContents.send(channels.companionChanged, state);
     },
@@ -199,13 +203,12 @@ export function registerNativeHandlers({
     onChange: (state) => {
       // Progress changes the state many times a second; its status changes a few times.
       if (state.status !== updateStatus) {
-        const fields = {
+        // An error's own reason is logged where it happens, in updates/controller.ts.
+        log("info", "update", {
           status: state.status,
           version: state.availableVersion ?? undefined,
           step: state.errorContext ?? undefined,
-        };
-        if (state.status === "error") log("warn", "update", fields, state.message ?? "");
-        else log("info", "update", fields);
+        });
       }
       updateStatus = state.status;
       remote.channelChanged(state.channel);
@@ -217,6 +220,7 @@ export function registerNativeHandlers({
   ipcMain.handle(channels.companionSet, (_event, change: unknown) =>
     companion.set(companionChange(change)),
   );
+  let remoteStatus: string | undefined;
   const remote = createRemoteAccess({
     preferencesPath: join(libraryDirectory, "remote-access.json"),
     library,
@@ -224,6 +228,9 @@ export function registerNativeHandlers({
     onChange: (state) => {
       if (state.status === "error")
         log("warn", "reaching the library from anywhere failed", {}, state.message ?? "");
+      else if (state.status !== remoteStatus)
+        log("info", "reaching the library from anywhere", { status: state.status });
+      remoteStatus = state.status;
       const window = mainWindow();
       if (window && !window.isDestroyed()) window.webContents.send(channels.remoteChanged, state);
     },

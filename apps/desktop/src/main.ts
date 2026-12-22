@@ -13,6 +13,7 @@ import { outsideCaptures } from "./capture/outside-captures.ts";
 import { libraryDirectory as resolveLibraryDirectory } from "./data-directory.ts";
 import { classifyLaunchInvocation } from "./launch-intent.ts";
 import { registerFrameReferer } from "./frame-referer.ts";
+import { watchHealth } from "./health-log.ts";
 import { mainLibraryClient } from "./library-client.ts";
 import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
@@ -224,6 +225,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
 
   void app.whenReady().then(() => {
     launchStep("Electron ready");
+    watchHealth();
     installMenu((command) => mainWindow?.webContents.send(channels.command, command));
     if (platform === "darwin") app.dock?.setIcon(applicationIcon);
     const rendererDirectory = join(bundleDirectory, "..", "renderer");

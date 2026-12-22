@@ -2,6 +2,7 @@ import type { CaptureReceiver, WindowState } from "@inkling/contracts/desktop";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { join } from "node:path";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
+import { log } from "@inkling/rpc-electron/log";
 import { type Action, parseAction } from "@inkling/contracts/shortcuts";
 import {
   bearerToken,
@@ -30,6 +31,8 @@ const PAIR_PATH = "/v1/pair";
 const COMMANDS_PATH = "/v1/commands";
 const STATE_PATH = "/v1/state";
 const SCREENSHOT_PATH = "/v1/screenshot";
+// What a request asked for, as the log names it: an unknown path could hold anything.
+const knownPaths = [CAPTURES_PATH, PAIR_PATH, COMMANDS_PATH, STATE_PATH, SCREENSHOT_PATH];
 const DRIVER_PATHS = new Set([COMMANDS_PATH, STATE_PATH, SCREENSHOT_PATH]);
 
 function send(
@@ -192,7 +195,8 @@ async function handleRequest(
   try {
     const { id } = await save(capture);
     send(response, 201, cors, { id });
-  } catch {
+  } catch (error) {
+    log("error", "the browser extension could not save", { kind: capture.kind }, error);
     send(response, 503, cors, { error: "storage-unavailable" });
   }
 }
@@ -283,6 +287,15 @@ export async function startCaptureServer({
   const pairRequests = createPairRequests(approvePairing);
   const allowRequest = createRateLimiter();
   const server = createServer({ maxHeaderSize: MAX_HEAD_BYTES }, (request, response) => {
+    // Another inkling's extension asks here too, so a health check that is refused says nothing.
+    response.once("finish", () => {
+      const path = requestPath(request.url ?? "/");
+      if (response.statusCode >= 400 && path !== HEALTH_PATH)
+        log("warn", "a request to the capture receiver was refused", {
+          request: knownPaths.find((known) => path.startsWith(known)),
+          status: response.statusCode,
+        });
+    });
     request.setTimeout(READ_TIMEOUT, () => {
       if (!response.headersSent) {
         send(response, 400, {}, { error: "bad-request" });

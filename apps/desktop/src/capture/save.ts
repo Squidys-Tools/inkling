@@ -7,6 +7,7 @@ import {
   UNSUPPORTED_IMAGE_ERROR,
 } from "@inkling/contracts";
 import type { FailedCapture } from "@inkling/contracts/desktop";
+import { log } from "@inkling/rpc-electron/log";
 import { type OutsideCapture, parseDeepLink } from "./deep-link.ts";
 
 // `existing` marks a capture the library already had: it saved nothing new.
@@ -22,7 +23,19 @@ type DownloadImage = (url: string) => Promise<Omit<SaveFileInput, "kind">>;
 const defaultCaptureSource = "browser extension";
 
 /** Saves one capture admitted outside the renderer: a deep link, the receiver, or the inbox. */
-export async function saveCapture(
+export async function saveCapture(...input: Parameters<typeof save>) {
+  const [{ kind }] = input;
+  const started = performance.now();
+  const saved = await save(...input);
+  log("info", "saved from outside the app", {
+    kind,
+    alreadyHere: saved.existing || undefined,
+    took: Math.round(performance.now() - started),
+  });
+  return saved;
+}
+
+async function save(
   capture: OutsideCapture,
   library: Library,
   downloadImage: DownloadImage,
@@ -45,7 +58,8 @@ export async function saveCapture(
   let image: Omit<SaveFileInput, "kind">;
   try {
     image = await downloadImage(capture.imageUrl);
-  } catch {
+  } catch (error) {
+    log("warn", "an image could not be downloaded, so its page was saved", {}, error);
     // Hotlink protection or a non-image answer: the page itself is still worth keeping.
     return library.captureUrl({ sourceUrl: capture.pageUrl, captureSource });
   }

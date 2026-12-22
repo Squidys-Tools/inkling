@@ -10,6 +10,7 @@ import { desktop } from "./desktop.ts";
 import { setSidebarOpen } from "./libraryView/viewState.ts";
 import { firstCards } from "./library/cards.ts";
 import { startLibrarySync } from "./library/sync.ts";
+import { watchPageStalls } from "./pageHealth.ts";
 import { followLibraryChanges, queryClient } from "./queryClient.ts";
 import { preloadPagesWhenIdle, router } from "./router.tsx";
 import { firstScreen } from "./shell/firstScreen.ts";
@@ -21,7 +22,10 @@ applyRootStyles(root);
 registerFonts({ preload: import.meta.env.MODE !== "site" });
 followLibraryChanges();
 // The desktop app asks for the first cards while React renders the shell, not after.
-if (desktop) startLibrarySync();
+if (desktop) {
+  startLibrarySync();
+  watchPageStalls();
+}
 // An open sidebar covers a phone-width library, so a narrow window starts on the compact rail.
 if (matchMedia("(max-width: 780px)").matches) setSidebarOpen(false);
 

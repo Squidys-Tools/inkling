@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import { basename, dirname, extname, join, resolve } from "node:path";
 import type { ScreenshotFolder, ScreenshotImportState } from "@inkling/contracts/desktop";
+import { log } from "@inkling/rpc-electron/log";
 
 const MAX_BYTES = 50 * 1024 * 1024;
 const MAX_FILES = 4096;
@@ -193,6 +194,8 @@ export function createScreenshotImporter({
     timer = undefined;
   };
   const failure = (current: Watch, error: unknown) => {
+    // The folder is read again every few seconds, so only the first failure in a row is logged.
+    if (current.status === "watching") log("warn", "auto-import has a problem", {}, error);
     current.status =
       (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing-folder" : "error";
     current.message =
@@ -344,8 +347,9 @@ export function createScreenshotImporter({
       watches = watchesFor(preferences.folders);
       start();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "ENOENT")
-        problem = "Screenshot preferences could not be read. Import remains off.";
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+      log("warn", "the auto-import settings could not be read", {}, error);
+      problem = "Screenshot preferences could not be read. Import remains off.";
     }
   })();
   const configurations = new Set<Promise<ScreenshotImportState>>();
@@ -392,6 +396,7 @@ export function createScreenshotImporter({
         unreadable = undefined;
         await persist(next);
       } catch (error) {
+        log("warn", "auto-import could not be changed", { enabled }, error);
         // Fail closed in this process even if the previous preference was enabled.
         preferences = { ...before, enabled: false };
         problem = unreadable

@@ -6,7 +6,7 @@ import {
   logUncaughtErrors,
   sendLogTo,
 } from "@inkling/rpc-electron/log";
-import { type LogSource, openLog, readOutput } from "@inkling/rpc-electron/log-file";
+import { lastRunClosed, type LogSource, openLog, readOutput } from "@inkling/rpc-electron/log-file";
 import { describePrintedError } from "@inkling/rpc-electron/log-text";
 import { app, shell, type UtilityProcess, type WebContents } from "electron";
 import { readFile } from "node:fs/promises";
@@ -45,8 +45,10 @@ export function startAppLog({
   background: boolean;
 }) {
   startedAt = createdAt;
+  const directory = join(libraryDirectory, "logs");
+  const closed = lastRunClosed(directory);
   file = openLog({
-    directory: join(libraryDirectory, "logs"),
+    directory,
     echo: app.isPackaged ? undefined : (text) => process.stderr.write(text),
   });
   sendLogTo((record) => write("app", record), startedAt);
@@ -62,6 +64,7 @@ export function startAppLog({
     utc: `${zone < 0 ? "" : "+"}${zone}`,
     background,
   });
+  if (closed === false) log("warn", "the last run ended without closing");
   logUncaughtErrors();
   process.on("exit", (code) => log("info", "inkling closed", { code }));
   app.on("web-contents-created", (_event, contents) => logPage(contents, pageUrl));

@@ -1,3 +1,4 @@
+import { log } from "@inkling/rpc-electron/log";
 import type { DesktopCapturerSource, DisplayMediaRequestHandlerHandlerRequest } from "electron";
 
 type CaptureRequest = Pick<
@@ -41,7 +42,8 @@ export function createDisplayCaptureHandler({
           ? 0
           : await chooseSource(sources.map((source) => source.name));
       if (isMainFrame(request.frame)) video = sources[index];
-    } catch {
+    } catch (error) {
+      log("warn", "the screen could not be captured", {}, error);
       // A canceled portal or unavailable capture backend denies the request.
     } finally {
       pending = false;
