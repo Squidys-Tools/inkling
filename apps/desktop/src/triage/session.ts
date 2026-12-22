@@ -14,7 +14,8 @@ import { arch, release, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 
 const repository = "https://github.com/Squidys-Tools/inkling";
-const megabytes = (bytes: number) => `${Math.round(bytes / 1024 ** 2)} MB`;
+const megabytes = (bytes: number) =>
+  bytes < 1024 ** 2 ? "less than 1 MB" : `${Math.round(bytes / 1024 ** 2)} MB`;
 
 export type TriageSource = {
   version: string;
