@@ -101,7 +101,7 @@ await attempt("second and third run", async () => {
   await Bun.sleep(1500);
   const second = await open();
   await pageTarget(second.port);
-  await Bun.sleep(70_000);
+  await Bun.sleep(4_000);
   await run(["taskkill", "/F", "/T", "/PID", String(second.app.pid)]);
   await Bun.sleep(1500);
   const third = await open();
@@ -119,6 +119,7 @@ await attempt("library that cannot open", async () => {
   const app = await open(broken);
   await Bun.sleep(8000);
   await screen("cannot-open.png");
+  step("its log", await readFile(join(broken, "logs/inkling.log"), "utf8"));
   await run(["taskkill", "/F", "/T", "/PID", String(app.app.pid)]);
 });
 await attempt("uninstall", async () => {
