@@ -112,6 +112,8 @@ jobs:
         run: ${{ matrix.launch }}
       - name: Check the packaged capture companion
         run: ${{ matrix.companionSmoke }}
+      - name: Check inkling triage on the packaged runtime
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun tools/smoke/triage.ts ${{ matrix.app }}
 
       - name: Upload the unpacked app
         if: >-
