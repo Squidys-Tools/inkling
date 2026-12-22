@@ -18,10 +18,11 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder, EventLoopProxy};
 use tao::platform::run_return::EventLoopExtRunReturn;
 use tao::platform::windows::{IconExtWindows, WindowExtWindows};
 use tao::window::{Icon, Window, WindowBuilder};
-use windows_sys::Win32::Foundation::{HANDLE, HWND};
+use windows_sys::Win32::Foundation::{HANDLE, HWND, SYSTEMTIME};
 use windows_sys::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
+use windows_sys::Win32::System::SystemInformation::GetSystemTime;
 use windows_sys::Win32::System::Threading::{
     GetProcessIoCounters, WaitForSingleObject, IO_COUNTERS,
 };
@@ -76,18 +77,29 @@ fn real_main() -> i32 {
     };
     let payload = match read_payload(&exe) {
         Ok(payload) => payload,
-        Err(_) => return 1,
+        Err(error) => {
+            log(&format!("setup could not read itself  {}", reason(&error)));
+            return 1;
+        }
     };
     let silent = args
         .iter()
         .any(|arg| arg.to_string_lossy().eq_ignore_ascii_case("/S"));
+    log(if silent {
+        "setup started without a window"
+    } else {
+        "setup started"
+    });
     if silent {
         return run_nsis(&exe, &payload, &args);
     }
     match gui(&exe, &payload, &args) {
         Ok(code) => code,
         // No WebView2 runtime or a dead window: hand off to the NSIS UI.
-        Err(_) => run_nsis(&exe, &payload, &args),
+        Err(_) => {
+            log("setup's own window could not open, so the plain installer runs");
+            run_nsis(&exe, &payload, &args)
+        }
     }
 }
 
@@ -155,7 +167,16 @@ fn run_nsis(exe: &Path, payload: &Payload, args: &[OsString]) -> i32 {
         Ok(status.code().unwrap_or(1))
     })();
     let _ = fs::remove_dir_all(temp_dir());
-    code.unwrap_or(1)
+    match code {
+        Ok(code) => {
+            log(&format!("the installer finished  code={code}"));
+            code
+        }
+        Err(error) => {
+            log(&format!("the installer could not run  {}", reason(&error)));
+            1
+        }
+    }
 }
 
 fn gui(exe: &Path, payload: &Payload, args: &[OsString]) -> Result<i32, String> {
@@ -296,6 +317,12 @@ fn run_install(job: InstallJob) {
     job.installing.store(false, Ordering::SeqCst);
     // NSIS exits 0 when it could not write the app, so success also needs it on disk.
     let installed = app_exe(&job.args).is_some_and(|exe| exe.is_file());
+    match &outcome {
+        Ok(code) => log(&format!(
+            "the installer finished  code={code}  installed={installed}"
+        )),
+        Err(_) => log("the installer did not finish"),
+    }
     let not_installed = || {
         let dir = install_dir(&job.args).unwrap_or_default();
         UserEvent::Failed(format!(
@@ -312,8 +339,13 @@ fn run_install(job: InstallJob) {
 }
 
 fn install_inner(job: &InstallJob) -> Result<i32, String> {
-    let nsis = extract_nsis(&job.exe, job.nsis_offset, job.nsis_len)
-        .map_err(|e| format!("Could not unpack the installer: {e}"))?;
+    let nsis = extract_nsis(&job.exe, job.nsis_offset, job.nsis_len).map_err(|e| {
+        log(&format!(
+            "the installer could not be unpacked  {}",
+            reason(&e)
+        ));
+        format!("Could not unpack the installer: {e}")
+    })?;
     let scratch = temp_dir().join("t");
     let _ = fs::create_dir_all(&scratch);
     let mut child = Command::new(nsis)
@@ -325,7 +357,10 @@ fn install_inner(job: &InstallJob) -> Result<i32, String> {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
-        .map_err(|e| format!("Could not start setup: {e}"))?;
+        .map_err(|e| {
+            log(&format!("the installer could not start  {}", reason(&e)));
+            format!("Could not start setup: {e}")
+        })?;
     watch_install(&mut child, job, &job.proxy);
     let code = child.wait().map_err(|e| e.to_string())?.code().unwrap_or(1);
     Ok(code)
@@ -430,6 +465,39 @@ fn dir_bytes(dir: &Path) -> u64 {
             Err(_) => 0,
         })
         .sum()
+}
+
+const LOG_BYTES: u64 = 256 * 1024;
+
+/// Setup's log, `%TEMP%\inkling-setup.log`: inkling's own folder may not exist yet. It holds what
+/// setup did and Windows error numbers, never a path.
+fn log(event: &str) {
+    let path = env::temp_dir().join("inkling-setup.log");
+    let full = fs::metadata(&path).is_ok_and(|info| info.len() >= LOG_BYTES);
+    let mut options = OpenOptions::new();
+    options.create(true).write(true);
+    if full {
+        options.truncate(true);
+    } else {
+        options.append(true);
+    }
+    let Ok(mut file) = options.open(path) else {
+        return;
+    };
+    let mut now: SYSTEMTIME = unsafe { std::mem::zeroed() };
+    unsafe { GetSystemTime(&mut now) };
+    let _ = writeln!(
+        file,
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}Z  {event}",
+        now.wYear, now.wMonth, now.wDay, now.wHour, now.wMinute, now.wSecond
+    );
+}
+
+fn reason(error: &io::Error) -> String {
+    match error.raw_os_error() {
+        Some(code) => format!("error={:?}  code={code}", error.kind()),
+        None => format!("error={:?}", error.kind()),
+    }
 }
 
 fn dev_log(dir: &Path, line: &str) {

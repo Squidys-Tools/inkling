@@ -5,6 +5,7 @@ pub mod hotkeys;
 pub mod http;
 pub mod inbox;
 pub mod launcher;
+pub mod log;
 pub mod tray;
 
 pub const COMPANION_PORT: u16 = 47872;

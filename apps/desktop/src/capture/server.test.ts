@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createServer, request } from "node:http";
 import type { Action } from "@inkling/contracts/shortcuts";
+import { type LogRecord, sendLogTo } from "@inkling/rpc-electron/log";
 import { startCaptureServer as startOnKnownPorts } from "./server.ts";
 
 const roots: string[] = [];
@@ -392,4 +393,32 @@ test("the receiver takes the next port when a known one is in use", async () => 
   } finally {
     await new Promise((resolve) => holders[0].close(resolve));
   }
+});
+
+test("the extension's failed saves reach the log as reasons, and nothing else it sends does", async () => {
+  const records: LogRecord[] = [];
+  sendLogTo((record) => records.push(record), Date.now());
+  const server = await startCaptureServer({
+    libraryDirectory: temporaryDirectory(),
+    save: async () => ({ id: "item" }),
+  });
+  servers.push(server);
+  const post = (body: string, token = server.getPairingToken()) =>
+    fetch(`http://127.0.0.1:${server.status().port}/v1/extension-failures`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body,
+    });
+  const failures = [
+    { at: Date.now(), reason: "rejected", status: 503, url: "https://private.example" },
+    { at: Date.now(), reason: "https://private.example" },
+    null,
+  ];
+  expect((await post(JSON.stringify({ version: 1, failures }))).status).toBe(204);
+  expect((await post("{}")).status).toBe(422);
+  expect((await post(JSON.stringify({ failures }), "0".repeat(64))).status).toBe(401);
+  const saves = records.filter(({ event }) => event.includes("had a problem saving"));
+  expect(saves).toHaveLength(1);
+  expect(saves[0].fields).toMatchObject({ reason: "rejected", status: 503 });
+  expect(JSON.stringify(records)).not.toContain("private");
 });
