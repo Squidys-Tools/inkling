@@ -67,14 +67,17 @@ function admit(id: string) {
   peer.trusted.then(
     () => {
       trusted = true;
+      console.info("a browser connected directly");
       bridgeRpc(peer);
     },
-    () => {
+    (cause: unknown) => {
+      console.warn(`a browser could not connect: ${String(cause)}`);
       if (peers.get(id) === peer) peers.delete(id);
     },
   );
   peer.connection.addEventListener("connectionstatechange", () => {
     const state = peer.connection.connectionState;
+    if (trusted && state === "failed") console.warn("a direct connection to a browser was lost");
     if ((state === "failed" || state === "closed") && peers.get(id) === peer) {
       peers.delete(id);
       peer.close();
@@ -121,6 +124,7 @@ async function connectSignaling() {
     signaling = undefined;
     // 4000: another copy of this library took the room, as after a restart elsewhere.
     if (code === 4000) return report("error", "Another inkling is using this library's link.");
+    console.warn(`the signaling server closed the connection (${code}); trying again`);
     report("connecting");
     setTimeout(() => void connectSignaling(), Math.min(60_000, 1_000 * 2 ** attempt++));
   });

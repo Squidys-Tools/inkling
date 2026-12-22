@@ -83,6 +83,7 @@ export function outsideCaptures({
   });
   let importingInbox = false;
   let importInboxAgain = false;
+  let lastInbox = "";
   let inboxImport = Promise.resolve();
   let inboxRetry: NodeJS.Timeout | undefined;
   const inboxIdleWaiters: (() => void)[] = [];
@@ -107,15 +108,19 @@ export function outsideCaptures({
         let retained = 0;
         do {
           importInboxAgain = false;
-          retained = (
-            await importInbox({
-              libraryDirectory,
-              save: (capture, source) =>
-                library().then((client) => saveCapture(capture, client, download, source)),
-              onFailure: reportFailure,
-              onExisting: openExisting,
-            })
-          ).retained;
+          const summary = await importInbox({
+            libraryDirectory,
+            save: (capture, source) =>
+              library().then((client) => saveCapture(capture, client, download, source)),
+            onFailure: reportFailure,
+            onExisting: openExisting,
+          });
+          retained = summary.retained;
+          // A retry every ten seconds finds the same files; only the first says so.
+          const found = JSON.stringify(summary);
+          if (found !== lastInbox && Object.values(summary).some((count) => count > 0))
+            log(retained > 0 ? "warn" : "info", "capture inbox read", summary);
+          lastInbox = found;
         } while (importInboxAgain);
         if (retained > 0) {
           inboxRetry = setTimeout(() => {
@@ -193,6 +198,7 @@ export function outsideCaptures({
     const { response } = await (parent
       ? dialog.showMessageBox(parent, options)
       : dialog.showMessageBox(options));
+    log("info", "the browser extension asked to connect", { approved: response === 0 });
     return response === 0;
   };
   const runningServer = () => {
@@ -295,6 +301,9 @@ export function outsideCaptures({
           });
           if (stopping) await started.close();
           else server = started;
+          log("info", "the browser extension receiver started", {
+            port: started.status().port ?? undefined,
+          });
         } catch (error) {
           log("error", "the browser extension receiver did not start", {}, error);
         }

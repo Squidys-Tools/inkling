@@ -1,4 +1,13 @@
-import { closeSync, fstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  renameSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
@@ -97,6 +106,30 @@ export function openLogFile({
       file = undefined;
     },
   };
+}
+
+const lastWords = 16 * 1024;
+
+/**
+ * False when the log ends without its last run closing: a crash, a forced quit, a power cut or the
+ * computer shutting down on it. Read it before this run writes. Null when there is no last run.
+ */
+export function lastRunClosed(directory: string) {
+  let file: number | undefined;
+  try {
+    file = openSync(join(directory, "inkling.log"), "r");
+    const { size } = fstatSync(file);
+    if (size === 0) return null;
+    const end = Buffer.alloc(Math.min(size, lastWords));
+    readSync(file, end, 0, end.length, size - end.length);
+    const text = end.toString("utf8");
+    const started = text.lastIndexOf("  inkling started  ");
+    return text.lastIndexOf("  inkling closed  ") > started;
+  } catch {
+    return null;
+  } finally {
+    if (file !== undefined) closeSync(file);
+  }
 }
 
 // A loop that fails on every turn must not push everything else out of the log.

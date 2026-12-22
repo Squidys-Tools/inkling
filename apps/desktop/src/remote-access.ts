@@ -5,6 +5,8 @@ import {
   remoteLink,
   signalingUrlOf,
 } from "@inkling/contracts/signal";
+import { log } from "@inkling/rpc-electron/log";
+import { scrub } from "@inkling/rpc-electron/log-text";
 import { BrowserWindow } from "electron";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -121,6 +123,10 @@ export function createRemoteAccess({
       if (reported.status === "online") reopened = false;
       report(reported.status, reported.message);
     });
+    // What the page prints is its own account of each browser that connects, or cannot.
+    peer.webContents.on("console-message", ({ level, message: said }) =>
+      log(level === "info" || level === "debug" ? "info" : "warn", `remote access: ${scrub(said)}`),
+    );
     peer.webContents.on("render-process-gone", () => {
       if (window === peer) report("error", "The connection stopped. Turn it off and on to retry.");
     });

@@ -70,7 +70,10 @@ Besides failures it records what says how inkling was doing: requests slower tha
 name), one line for each stretch of background jobs, a process that stopped answering for a
 second, upgrades of the library's schema, exports and imports, model downloads, browsers that
 connect through web access, and a minute after launch the number of items, the size of the
-database and the disk space left.
+database and the disk space left. From the desktop app it records what arrives from outside the
+window (its kind, never what it is), refused requests to the capture receiver, the real reason an
+update, auto-import folder or screen capture failed, the capture companion's and remote access's
+status, sleep and wake, memory every 15 minutes, and a last run that ended without closing.
 
 - Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only the process that starts the others writes the file (main, or the self-hosted library); the rest send it their records.
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.

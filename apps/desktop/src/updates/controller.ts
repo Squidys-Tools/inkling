@@ -1,4 +1,5 @@
 import type { UpdateChannel, UpdateErrorContext, UpdateState } from "@inkling/contracts/desktop";
+import { log } from "@inkling/rpc-electron/log";
 import { CancellationToken } from "builder-util-runtime";
 import { Option, Schema } from "effect";
 import { createHash } from "node:crypto";
@@ -181,7 +182,8 @@ export function createUpdateController({
       if (installRecord) state.installFailureTarget = installRecord.target;
       applyChannel();
     })
-    .catch(() => {
+    .catch((error: unknown) => {
+      log("warn", "the update settings could not be read", {}, error);
       disabledReason =
         "Update preferences could not be read. Check file permissions and restart inkling.";
       state = { ...state, status: "disabled", message: disabledReason };
@@ -200,12 +202,13 @@ export function createUpdateController({
     if (state.status === "downloading" && Number.isFinite(percent))
       set({ progress: Math.max(0, Math.min(100, percent)) });
   });
-  autoUpdater.on("error", () => {
+  autoUpdater.on("error", (error) => {
     // Operation rejections below own errors; no provider URLs or credentials reach the renderer.
-    if (state.status === "installing")
-      installFailed(
-        "The installer could not finish. Your library is unchanged; try again or install the release manually.",
-      );
+    if (state.status !== "installing") return;
+    log("error", "the update installer failed", {}, error);
+    installFailed(
+      "The installer could not finish. Your library is unchanged; try again or install the release manually.",
+    );
   });
   async function run<T>(
     kind: "check" | "preference" | "download" | "install",
@@ -281,7 +284,8 @@ export function createUpdateController({
           progress: null,
         },
       };
-    } catch {
+    } catch (error) {
+      log("warn", "the update check failed", { channel: state.channel }, error);
       return { ok: false };
     }
   }
@@ -341,7 +345,8 @@ export function createUpdateController({
         if (token.cancelled) throw new Error("cancelled");
         download = { file: files[0], version: expectedVersion, hash: expectedHash };
         set({ status: "downloaded", downloadedVersion: expectedVersion, progress: 100 });
-      } catch {
+      } catch (error) {
+        if (!token.cancelled) log("warn", "the update download failed", {}, error);
         if (token.cancelled)
           set({
             ...freshPatch,
@@ -398,7 +403,8 @@ export function createUpdateController({
         }
         attempt = { phase: "handoff-invoked", target };
         await install(download.file, expectedVersion, download.hash, mode);
-      } catch {
+      } catch (error) {
+        log("error", "the update install failed", { phase: attempt.phase, mode }, error);
         const recovery = failedInstallRecord(attempt, mode);
         installRecord = recovery;
         if (attempt.phase === "before-handoff" && recovery !== attempt.prior) {

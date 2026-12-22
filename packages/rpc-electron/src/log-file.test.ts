@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { formatRecord, openLogFile } from "./log-file.ts";
+import { formatRecord, lastRunClosed, openLog, openLogFile } from "./log-file.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -77,4 +77,29 @@ test("a folder that cannot be made stops nothing", async () => {
   const log = openLogFile({ directory: join(root, "taken", "logs") });
   expect(() => log.write("line\n")).not.toThrow();
   log.close();
+});
+
+test("the next run can tell whether the last one closed", () => {
+  const directory = join(root, "logs");
+  expect(lastRunClosed(directory)).toBeNull();
+  const log = openLog({ directory });
+  log.write("app", { level: "info", event: "inkling started", fields: { at: 1 } });
+  expect(lastRunClosed(directory)).toBe(false);
+  log.write("app", { level: "info", event: "inkling closed", fields: { code: 0 } });
+  expect(lastRunClosed(directory)).toBe(true);
+  log.write("app", { level: "info", event: "inkling started", fields: { at: 1 } });
+  // A long run's start is far behind its last lines.
+  for (let index = 0; index < 250; index++)
+    log.write("library", { level: "info", event: `line ${index} ${"x".repeat(80)}` });
+  expect(lastRunClosed(directory)).toBe(false);
+});
+
+test("a source that never stops failing cannot fill the log", async () => {
+  const directory = join(root, "logs");
+  const log = openLog({ directory });
+  for (let index = 0; index < 1_000; index++) log.write("page", { level: "warn", event: "again" });
+  log.write("app", { level: "info", event: "still here" });
+  const lines = (await readFile(join(directory, "inkling.log"), "utf8")).trimEnd().split("\n");
+  expect(lines).toHaveLength(301);
+  expect(lines.at(-1)).toContain("still here");
 });
