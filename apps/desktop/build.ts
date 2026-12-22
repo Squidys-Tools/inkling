@@ -3,8 +3,9 @@ import { rm } from "node:fs/promises";
 // `dependencies` stay external and ship in node_modules; native ones cannot be bundled. Everything
 // else is bundled, Effect and `@effect/*` included: loading Effect's thousand-plus files took
 // seconds before each process could start, and an external `@effect/*` would load a second Effect.
-const { dependencies } = (await Bun.file("package.json").json()) as {
+const { dependencies, version } = (await Bun.file("package.json").json()) as {
   dependencies: Record<string, string>;
+  version: string;
 };
 const external = ["electron", ...Object.keys(dependencies).flatMap((name) => [name, `${name}/*`])];
 const outdir = "dist/desktop";
@@ -18,6 +19,8 @@ const results = await Promise.all([
     main: "apps/desktop/src/main.ts",
     library: "packages/library/src/process.ts",
     worker: "packages/jobs/src/process.ts",
+    // `inkling triage`, which runs without the app: see build/bin/inkling.cmd.
+    cli: "apps/desktop/src/triage/cli.ts",
     // The packaged smokes in tools/smoke import these two; the app bundles them inline.
     updates: "apps/desktop/src/updates/controller.ts",
     "video-poster": "packages/jobs/src/video-poster.ts",
@@ -32,7 +35,10 @@ const results = await Promise.all([
       splitting: true,
       naming: { entry: `${name}.mjs`, chunk: `${name}-[name]-[hash].mjs` },
       external,
-      define: { "process.env.INKLING_COMMIT": JSON.stringify(commit || "unknown") },
+      define: {
+        "process.env.INKLING_COMMIT": JSON.stringify(commit || "unknown"),
+        "process.env.INKLING_VERSION": JSON.stringify(version),
+      },
     }),
   ),
   // Each process starts its threads beside its own bundle: export snapshots, text embeddings
@@ -64,3 +70,4 @@ for (const result of results) {
   for (const message of result.logs) console.error(message);
   process.exit(1);
 }
+await Bun.write(`${outdir}/triage-playbook.md`, Bun.file(".github/triage/PLAYBOOK.md"));

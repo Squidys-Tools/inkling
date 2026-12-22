@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./library-check": "./src/library-check.ts",
     "./process": "./src/process.ts",
     "./paths": "./src/paths.ts",
     "./asset-response": "./src/asset-response.ts",

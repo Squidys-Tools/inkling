@@ -1,0 +1,200 @@
+import { spawn } from "node:child_process";
+import { existsSync, openSync, readFileSync, readSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { isatty } from "node:tty";
+import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+import { libraryDirectory as resolveLibraryDirectory } from "../data-directory.ts";
+import { type Agent, agentCommand, agents, findCommand, isModelName } from "./agents.ts";
+import { writeTriageSession } from "./session.ts";
+
+// `inkling triage`: finds out what is wrong with this computer's inkling, with the user's own coding
+// agent. It ships in the app and runs on its runtime, but starts none of it, so it also works when
+// inkling does not open.
+
+const version = process.env.INKLING_VERSION ?? "development";
+const commit = process.env.INKLING_COMMIT ?? "unknown";
+const launchedAs = process.env.INKLING_LAUNCHED_AS || "inkling";
+const prompt = "Read PLAYBOOK.md in this folder and follow it.";
+
+const help = `inkling ${version}
+
+  inkling triage    Find out what is wrong with inkling, with your own coding agent,
+                    then fix it or write a good report.
+
+    --agent <name>              ${agents.map(({ id }) => id).join(", ")}. Asks when you have several.
+    --model <name>              A model for the agent. Its own default otherwise.
+    --library-directory <dir>   Another library than the one inkling opens.
+`;
+
+const say = (text: string) => process.stdout.write(`${text}\n`);
+function fail(message: string): never {
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+}
+
+function readArguments() {
+  try {
+    return parseArgs({
+      allowPositionals: true,
+      options: {
+        agent: { type: "string" },
+        model: { type: "string" },
+        "library-directory": { type: "string" },
+        help: { type: "boolean", short: "h" },
+        version: { type: "boolean", short: "v" },
+      },
+    });
+  } catch (error) {
+    return fail(`${error instanceof Error ? error.message : String(error)}\n\n${help}`);
+  }
+}
+
+function appDataDirectory() {
+  if (process.platform === "win32")
+    return process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
+  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
+  return process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+}
+
+/**
+ * The terminal to read answers from and hand to the agent, or null when there is none. Electron
+ * starts on Windows without its input, so there the console is opened by name.
+ */
+function openTerminal() {
+  if (!isatty(1)) return null;
+  if (process.platform !== "win32") return isatty(0) ? 0 : null;
+  try {
+    return openSync("\\\\.\\CONIN$", "r+");
+  } catch {
+    return null;
+  }
+}
+
+/** Waits for a line. Not through process.stdin: a read it left waiting would take the agent's input. */
+function readLine(terminal: number) {
+  const buffer = Buffer.alloc(256);
+  let line = "";
+  while (!line.includes("\n")) {
+    const read = readSync(terminal, buffer);
+    if (read === 0) return null;
+    line += buffer.toString("utf8", 0, read);
+  }
+  return line.trim();
+}
+
+function chooseAgent(installed: Agent[], terminal: number) {
+  say("Which one should look into it?");
+  installed.forEach(({ label }, index) => say(`  ${index + 1}. ${label}`));
+  for (;;) {
+    process.stdout.write("> ");
+    const answer = readLine(terminal);
+    if (answer === null) return null;
+    const chosen = installed.find(
+      ({ id }, index) => answer === String(index + 1) || answer.toLowerCase() === id,
+    );
+    if (chosen) return chosen;
+  }
+}
+
+/** Beside the bundled command, or in the repository when it runs from source. */
+function readPlaybook() {
+  const bundled = fileURLToPath(new URL("./triage-playbook.md", import.meta.url));
+  return readFileSync(
+    existsSync(bundled)
+      ? bundled
+      : fileURLToPath(new URL("../../../../.github/triage/PLAYBOOK.md", import.meta.url)),
+    "utf8",
+  );
+}
+
+function start(agent: Agent, path: string, cwd: string, terminal: number | null, model?: string) {
+  const { command, args, shell } = agentCommand(agent, path, prompt, model);
+  // The agent and what it runs must not mistake themselves for inkling's own runtime.
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => name !== "ELECTRON_RUN_AS_NODE" && !name.startsWith("INKLING_"),
+    ),
+  );
+  // Ctrl+C belongs to the agent while it runs.
+  process.on("SIGINT", () => {});
+  return new Promise<number>((resolve) => {
+    const child = spawn(command, args, {
+      cwd,
+      env,
+      shell,
+      stdio: [terminal ?? "inherit", "inherit", "inherit"],
+    });
+    child.once("error", () => resolve(1));
+    child.once("exit", (code) => resolve(code ?? 1));
+  });
+}
+
+async function triage(options: { agent?: string; model?: string; "library-directory"?: string }) {
+  const { agent: wanted, model } = options;
+  if (wanted !== undefined && !agents.some(({ id }) => id === wanted))
+    fail(`There is no agent called "${wanted}". Choose ${agents.map(({ id }) => id).join(", ")}.`);
+  if (model !== undefined && !isModelName(model)) fail("That is not a model name.");
+  const libraryDirectory = resolveLibraryDirectory({
+    executablePath: process.execPath,
+    appDataDirectory: appDataDirectory(),
+    portable: process.env.INKLING_PORTABLE === "1",
+    overrideDirectory: options["library-directory"],
+  });
+  if (!existsSync(libraryDirectory))
+    fail(
+      `inkling has no library in ${libraryDirectory}.\nPass --library-directory if yours is somewhere else.`,
+    );
+
+  say("Checking inkling on this computer…");
+  const folder = await writeTriageSession({
+    version,
+    commit,
+    launchedAs,
+    libraryDirectory,
+    playbook: readPlaybook(),
+  });
+  const byHand = `To do it by hand, start any coding agent in this folder and tell it:\n  ${prompt}\n\n  ${folder}`;
+
+  const installed = agents.filter(({ command }) => findCommand(command));
+  if (wanted && !installed.some(({ id }) => id === wanted))
+    fail(`${agents.find(({ id }) => id === wanted)?.label} is not installed.\n\n${byHand}`);
+  if (installed.length === 0) {
+    say(`\nNo coding agent was found (${agents.map(({ label }) => label).join(", ")}).\n${byHand}`);
+    return 0;
+  }
+
+  say(`
+Your own coding agent will now look into it, on your own account.
+
+  - It reads inkling's log and the check just made. Neither holds anything you saved.
+  - What it reads goes to its provider, as in any other conversation with it.
+  - It is told never to open your library, and to ask before it changes anything.
+  - Nothing is posted anywhere until you have read it and said yes.
+`);
+  const terminal = openTerminal();
+  if (terminal === null && !wanted) {
+    say(`There is no terminal to ask in. Add --agent ${installed[0].id} to start it.\n${byHand}`);
+    return 0;
+  }
+  let agent = installed.find(({ id }) => id === wanted);
+  if (!agent && terminal !== null) {
+    if (installed.length > 1) agent = chooseAgent(installed, terminal) ?? undefined;
+    else {
+      process.stdout.write(`Press Enter to start ${installed[0].label}, or Ctrl+C to stop. `);
+      if (readLine(terminal) !== null) agent = installed[0];
+    }
+  }
+  const path = agent && findCommand(agent.command);
+  if (!agent || !path) return 0;
+  const code = await start(agent, path, folder, terminal, model);
+  if (code !== 0) say(`\n${agent.label} stopped with code ${code}.\n${byHand}`);
+  return code;
+}
+
+const { values, positionals } = readArguments();
+if (values.version) say(`inkling ${version} (${commit})`);
+else if (values.help || positionals.length === 0) say(help);
+else if (positionals.length > 1 || positionals[0] !== "triage") fail(help);
+else process.exitCode = await triage(values);

@@ -17,3 +17,5 @@ apps/companion/Cargo.lock text eol=lf
 *.toml text eol=lf
 *.ts text eol=lf
 *.tsx text eol=lf
+# cmd.exe misreads labels in a script with bare line feeds.
+*.cmd text eol=crlf
