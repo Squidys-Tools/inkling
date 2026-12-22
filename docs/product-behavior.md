@@ -121,7 +121,7 @@ An empty Everything has its own empty state, distinct from a search with no resu
 
 ## Diagnostics
 
-In the desktop app, Settings → General says how long this launch took and where the time went, copies the end of the log as a report, and opens the folder that holds the log. The log holds launch times, errors and crashes, never what the user saved, searched for or named, so they can send it to someone. inkling itself never sends it.
+In the desktop app, Settings → General copies the end of the log as a report and opens the folder that holds the log. The log holds what the app did and what went wrong, never what the user saved, searched for or named, so they can send it to someone. inkling itself never sends it.
 
 ## Explicit non-goals
 

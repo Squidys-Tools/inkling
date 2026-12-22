@@ -83,7 +83,6 @@ const bridge: DesktopBridge = {
     onState: (listener) => subscribe(channels.remoteChanged, listener),
   },
   diagnostics: {
-    launch: () => invoke(channels.diagnosticsLaunch),
     report: () => invoke(channels.diagnosticsReport),
     showFolder: () => invoke(channels.diagnosticsShowFolder),
   },

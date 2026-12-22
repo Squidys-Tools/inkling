@@ -39,7 +39,6 @@ export const channels = {
   remoteState: "inkling:remote:state",
   remoteSet: "inkling:remote:set",
   remoteChanged: "inkling:remote:changed",
-  diagnosticsLaunch: "inkling:diagnostics:launch",
   diagnosticsReport: "inkling:diagnostics:report",
   diagnosticsShowFolder: "inkling:diagnostics:show-folder",
   captureReceiver: "inkling:capture:receiver",
