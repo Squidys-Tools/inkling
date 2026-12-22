@@ -203,13 +203,12 @@ export function registerNativeHandlers({
     onChange: (state) => {
       // Progress changes the state many times a second; its status changes a few times.
       if (state.status !== updateStatus) {
-        const fields = {
+        // An error's own reason is logged where it happens, in updates/controller.ts.
+        log("info", "update", {
           status: state.status,
           version: state.availableVersion ?? undefined,
           step: state.errorContext ?? undefined,
-        };
-        if (state.status === "error") log("warn", "update", fields, state.message ?? "");
-        else log("info", "update", fields);
+        });
       }
       updateStatus = state.status;
       remote.channelChanged(state.channel);
