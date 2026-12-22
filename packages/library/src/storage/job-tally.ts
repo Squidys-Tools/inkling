@@ -2,17 +2,24 @@ import { log } from "@inkling/rpc-electron/log";
 
 type JobOutcome = "done" | "failed";
 
+/** Runs `report` unless it is called off within ten seconds. */
+function afterQuiet(report: () => void) {
+  const timer = setTimeout(report, 10_000);
+  timer.unref?.();
+  return () => clearTimeout(timer);
+}
+
 /**
  * One line for each stretch of background work instead of one for each job: a large import runs
- * thousands. `quiet` is how long nothing may run before the stretch counts as over.
+ * thousands. A stretch is over once nothing has run for a while, which `whenQuiet` decides.
  */
-export function createJobTally({ quiet = 10_000 } = {}) {
+export function createJobTally({ whenQuiet = afterQuiet } = {}) {
   let running = 0;
   let started = 0;
   let ended = 0;
   let counts = { done: 0, failed: 0 };
   let slowest = { kind: "", took: 0 };
-  let timer: ReturnType<typeof setTimeout> | undefined;
+  let keepGoing = () => {};
 
   const report = () => {
     log("info", "background jobs finished", {
@@ -28,7 +35,7 @@ export function createJobTally({ quiet = 10_000 } = {}) {
   return {
     /** Marks a job as running, and returns what to call when it ends; without an outcome it goes back to the queue. */
     start(kind: string) {
-      clearTimeout(timer);
+      keepGoing();
       const began = performance.now();
       if (running === 0 && counts.done + counts.failed === 0) started = began;
       running++;
@@ -41,8 +48,7 @@ export function createJobTally({ quiet = 10_000 } = {}) {
           if (took > slowest.took) slowest = { kind, took };
         }
         if (running > 0 || counts.done + counts.failed === 0) return;
-        timer = setTimeout(report, quiet);
-        timer.unref?.();
+        keepGoing = whenQuiet(report);
       };
     },
   };
