@@ -9,8 +9,8 @@ const quoted = sampleSearches.map((query) => `“${query}”`).join(" or ");
 const searchKey = bindingsFor("search", platform)[0];
 
 /**
- * Sits above Everything while any sample is left, with the one way to take them all out.
- * It carries the search hint too, so the library shows one instruction at a time.
+ * Sits above Everything while any sample is left, with a search that finds one and the one
+ * way to take them all out.
  */
 export function SamplesBanner() {
   return (

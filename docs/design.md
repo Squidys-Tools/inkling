@@ -36,7 +36,7 @@ Every card shares one anatomy: the content or its artwork first, then one quiet 
 - An article leads with its picture when it has one, then its title and two lines of its summary. Its reading time follows the source, and Read ends the line when the article's text was saved. On a narrow card the date goes first, then the reading time, so the source stays readable.
 - A video with no poster draws its own dark media surface with a centered play glyph and its length, then its title, so it never looks like a note. A video's duration sits at the top left, clear of the meta line.
 - No card is laid out narrower than about 216px while a wider one fits, so card words never drop below 12px and the meta line never below 11px.
-- The add tile is a short dashed field at rest. It opens to a writing space only while it is in use, so it never takes the grid's attention from the cards.
+- The add tile is a short dashed field at rest. It keeps its size when it is clicked, and grows over the cards below only for a longer note while it is written, so the cards never move for it.
 
 ## Mascot
 
