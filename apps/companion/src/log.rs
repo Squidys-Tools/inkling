@@ -17,6 +17,15 @@ static LOG: OnceLock<Mutex<LogFile>> = OnceLock::new();
 /// written, the lines go nowhere and the companion runs the same.
 pub fn start(library_directory: &Path) {
     let _ = LOG.set(Mutex::new(LogFile::new(library_directory)));
+    // A panic ends this process at once, and nothing reads its stderr.
+    std::panic::set_hook(Box::new(|panic| {
+        let place = panic.location().map_or(0, |location| location.line());
+        write(
+            "error",
+            &format!("the companion crashed  line={place}"),
+            None,
+        );
+    }));
 }
 
 pub fn info(event: &str) {

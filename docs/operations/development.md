@@ -75,6 +75,12 @@ window (its kind, never what it is), refused requests to the capture receiver, t
 update, auto-import folder or screen capture failed, the capture companion's and remote access's
 status, sleep and wake, memory every 15 minutes, and a last run that ended without closing.
 
+Three parts keep notes of their own, because they run without the app:
+
+- The capture companion writes `logs/companion.log` beside it: starts, captures kept, and why it could not listen or open inkling.
+- The Windows installer writes `%TEMP%\inkling-setup.log`: what it ran and with what exit code.
+- The browser extension remembers why its last 20 failed saves failed, never what was being saved, and hands them to the app, which logs them.
+
 - Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only the process that starts the others writes the file (main, or the self-hosted library); the rest send it their records.
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
