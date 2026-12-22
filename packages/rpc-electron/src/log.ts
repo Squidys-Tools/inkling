@@ -1,8 +1,9 @@
 import { writeSync } from "node:fs";
 import { describeError, type ErrorSummary } from "./log-text.ts";
 
-// The desktop's one log. Main owns the file; the library and worker processes send it their
-// records as lines on stderr, where main also reads what a dying process prints.
+// inkling's one log. The process that starts the others owns the file: main on the desktop, the
+// library when it is self-hosted. The rest send it their records as lines on stderr, where the
+// owner also reads what a dying process prints.
 
 export type LogLevel = "info" | "warn" | "error";
 /** Numbers, flags and names from the code, such as a job's kind. Never a person's own words. */
@@ -16,11 +17,11 @@ export type LogRecord = {
   error?: ErrorSummary;
 };
 
-/** Main sets this for the processes it starts: when the app started, in ms since the epoch. */
+/** The owner sets this for the processes it starts: when inkling started, in ms since the epoch. */
 export const LOG_STARTED = "INKLING_LOG_STARTED";
 const linePrefix = "inkling-log ";
 
-// Unset in a self-hosted library, which has no main to read the records.
+// Unset where nothing reads the records, such as in tests and tools.
 let startedAt = Number(process.env[LOG_STARTED]) || undefined;
 let send: ((record: LogRecord) => void) | undefined = startedAt
   ? (record) => {
@@ -28,12 +29,12 @@ let send: ((record: LogRecord) => void) | undefined = startedAt
         // Straight to the descriptor: a record written just before a crash still arrives.
         writeSync(2, `${linePrefix}${JSON.stringify(record)}\n`);
       } catch {
-        // Main is gone, and with it the log.
+        // The owner is gone, and with it the log.
       }
     }
   : undefined;
 
-/** Main's side: every record from this process goes to `write`. */
+/** The owner's side: every record from this process goes to `write`. */
 export function sendLogTo(write: (record: LogRecord) => void, started: number) {
   send = write;
   startedAt = started;
@@ -57,10 +58,12 @@ export function launchStep(step: string, fields?: LogFields) {
 /** Records what would otherwise only reach stderr. What Node.js then does is unchanged. */
 export function logUncaughtErrors() {
   process.on("uncaughtExceptionMonitor", (error) => log("error", "uncaught error", {}, error));
-  process.on("unhandledRejection", (reason) => log("error", "unhandled rejection", {}, reason));
+  // Elsewhere an unhandled rejection is an uncaught error, unless something listens for it.
+  if (process.versions.electron)
+    process.on("unhandledRejection", (reason) => log("error", "unhandled rejection", {}, reason));
 }
 
-/** Reads a line one of main's processes printed, or null when it is not a record. */
+/** Reads a line another process printed, or null when it is not a record. */
 export function parseLogLine(line: string): LogRecord | null {
   if (!line.startsWith(linePrefix)) return null;
   try {

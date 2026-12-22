@@ -11,8 +11,10 @@
     "./client-websocket": "./src/client-websocket.ts",
     "./ipc-port": "./src/ipc-port.ts",
     "./log": "./src/log.ts",
+    "./log-file": "./src/log-file.ts",
     "./log-text": "./src/log-text.ts",
     "./logger": "./src/logger.ts",
+    "./stalls": "./src/stalls.ts",
     "./supervise": "./src/supervise.ts"
   }
 }

@@ -1,7 +1,6 @@
 import {
   type ItemDetail,
   type ItemRecord,
-  LibraryError,
   LibraryRpcs,
   type LibraryChange,
   WebLibraryRpcs,
@@ -24,7 +23,8 @@ import {
 import { makeSubjectVectors } from "./jobs/subject-vectors.ts";
 import { layerPorts } from "./jobs/worker-client.ts";
 import { createLibrarySizeCache } from "./library-size.ts";
-import { errorMessage, storageErrorCode } from "./storage/errors.ts";
+import { logLibraryHealth } from "./library-health.ts";
+import { layerRequestLog, requestFailure, RequestLog } from "./request-log.ts";
 import { JobQueue } from "./storage/jobs.ts";
 import { Library, libraryLayer } from "./storage/library.ts";
 import { cardItem } from "./storage/rows.ts";
@@ -66,14 +66,8 @@ export async function makeLibraryServer({
 
   const { loadSubjectVectors, loadPhotoSearchVectors } = makeSubjectVectors();
 
-  // Every failure reaches the renderer as one message it can show; a code is only for programs.
-  const failure = (cause: unknown) => {
-    log("warn", "a request failed", {}, cause);
-    const message = errorMessage(cause);
-    const code = storageErrorCode(cause);
-    return new LibraryError(code ? { message, code } : { message });
-  };
-  const answer = <A, E, R>(effect: Effect.Effect<A, E, R>) => Effect.mapError(effect, failure);
+  const answer = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+    Effect.mapError(effect, requestFailure);
   const itemChanged = (id: string) => publish({ _tag: "ItemsChanged", ids: [id] });
 
   // Small writes answer with the card, and the item view gets everything but the
@@ -283,9 +277,28 @@ export async function makeLibraryServer({
         retryJob: ({ jobId }) => answer(jobs.retry(jobId)),
         runOcr: ({ itemId }) => answer(jobs.enqueueOcr(itemId)),
         exportLibrary: ({ destination, timezoneOffsetMinutes }) =>
-          answer(library.exportLibrary(destination, timezoneOffsetMinutes)),
+          answer(library.exportLibrary(destination, timezoneOffsetMinutes)).pipe(
+            Effect.tap(({ items, assetFiles, skippedAssets }) =>
+              Effect.sync(() =>
+                log("info", "library exported", {
+                  items,
+                  files: assetFiles,
+                  skippedFiles: skippedAssets,
+                }),
+              ),
+            ),
+          ),
         importLibrary: ({ exportDirectory }) =>
           answer(library.importLibrary(exportDirectory)).pipe(
+            Effect.tap(({ importedItems, skippedDuplicateItems, assetFiles }) =>
+              Effect.sync(() =>
+                log("info", "library imported", {
+                  items: importedItems,
+                  alreadyHere: skippedDuplicateItems,
+                  files: assetFiles,
+                }),
+              ),
+            ),
             Effect.tap(() => publish({ _tag: "LibraryReplaced" })),
           ),
         lastExport: () => answer(library.getLastExport()),
@@ -325,18 +338,26 @@ export async function makeLibraryServer({
   const searchIndex = Layer.effectDiscard(
     Effect.gen(function* () {
       const library = yield* Library;
+      const started = performance.now();
       yield* Effect.forkScoped(
         library.buildSearchIndex().pipe(
-          Effect.tap((built) => (built ? publish({ _tag: "SearchIndexReady" }) : Effect.void)),
+          Effect.tap((built) => {
+            if (!built) return Effect.void;
+            log("info", "search index built", { took: Math.round(performance.now() - started) });
+            return publish({ _tag: "SearchIndexReady" });
+          }),
           Effect.catchCause((cause) => Effect.logError("search index build failed", cause)),
         ),
       );
     }),
   );
 
+  const health = Layer.effectDiscard(Effect.forkScoped(logLibraryHealth(libraryDirectory)));
+
   // Browsers get their own server, over the web host's sockets, for the calls they may make.
-  const webServer = RpcServer.layer(WebLibraryRpcs).pipe(
+  const webServer = RpcServer.layer(WebLibraryRpcs.middleware(RequestLog)).pipe(
     Layer.provide(handlers),
+    Layer.provide(layerRequestLog()),
     Layer.provide(RpcServer.layerProtocolSocketServer),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(Layer.succeed(SocketServer)(webHost.socketServer)),
@@ -346,7 +367,11 @@ export async function makeLibraryServer({
   );
 
   const desktopServer = desktopProtocol
-    ? RpcServer.layer(LibraryRpcs).pipe(Layer.provide(handlers), Layer.provide(desktopProtocol))
+    ? RpcServer.layer(LibraryRpcs.middleware(RequestLog)).pipe(
+        Layer.provide(handlers),
+        Layer.provide(layerRequestLog()),
+        Layer.provide(desktopProtocol),
+      )
     : Layer.empty;
 
   const server = Layer.mergeAll(
@@ -355,6 +380,7 @@ export async function makeLibraryServer({
     closeWebHost,
     jobLanesLayer(itemChanged),
     searchIndex,
+    health,
   ).pipe(Layer.provide(Layer.merge(storage, layerPorts(workerPorts))));
 
   return { webHost, server, changes };

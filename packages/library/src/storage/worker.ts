@@ -4,6 +4,7 @@ import type { Job } from "@inkling/contracts";
 import { log } from "@inkling/rpc-electron/log";
 import { WorkerError } from "@inkling/contracts/jobs";
 import { errorMessage } from "./errors.ts";
+import type { JobTally } from "./job-tally.ts";
 import { JOB_LEASE_MILLIS, JobQueue } from "./jobs.ts";
 
 /** A job that cannot run yet goes back to pending without spending one of its retries. */
@@ -27,6 +28,8 @@ export type WorkerOptions<R> = {
   onIdle?: () => Effect.Effect<unknown, unknown, R>;
   // Waited before each claim, so a postponed job is not claimed again until it can run.
   ready?: Effect.Effect<void, never, R>;
+  /** Hears of every job this worker runs, for the log. */
+  tally?: JobTally;
 };
 
 const defaultTimeout = Duration.minutes(30);
@@ -39,6 +42,7 @@ export const makeWorker = Effect.fnUntraced(function* <R>({
   workerId = randomUUID(),
   onIdle,
   ready = Effect.void,
+  tally,
 }: WorkerOptions<R>) {
   const jobs = yield* JobQueue;
   const kinds = Object.keys(processors);
@@ -95,15 +99,29 @@ export const makeWorker = Effect.fnUntraced(function* <R>({
       Effect.scoped(
         Effect.gen(function* () {
           yield* Effect.forkScoped(heartbeat(job));
+          const started = performance.now();
+          const ended = tally?.start(job.kind);
           const exit = yield* Effect.exit(restore(process(job)));
+          ended?.(
+            Exit.isSuccess(exit)
+              ? "done"
+              : isPostponed(exit.cause) || Cause.hasInterruptsOnly(exit.cause)
+                ? undefined
+                : "failed",
+          );
           if (Exit.isSuccess(exit)) yield* jobs.complete(job.id, workerId);
           else if (isPostponed(exit.cause)) yield* jobs.release(job.id, workerId);
           else if (!Cause.hasInterruptsOnly(exit.cause)) {
             const error = Cause.squash(exit.cause);
-            log("warn", "job failed", { kind: job.kind }, error);
-            yield* jobs.fail(job.id, workerId, errorMessage(error), {
-              permanent: error instanceof WorkerError && error.permanent === true,
-            });
+            const permanent = error instanceof WorkerError && error.permanent === true;
+            const fields = {
+              kind: job.kind,
+              attempt: job.retryCount + 1,
+              givenUp: permanent || job.retryCount >= job.maxRetries,
+              took: Math.round(performance.now() - started),
+            };
+            log("warn", "job failed", fields, error);
+            yield* jobs.fail(job.id, workerId, errorMessage(error), { permanent });
           }
         }),
       ),

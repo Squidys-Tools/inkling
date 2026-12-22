@@ -1,3 +1,4 @@
+import { log } from "@inkling/rpc-electron/log";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
@@ -26,6 +27,7 @@ export async function downloadModelAsset(path: string, { url, sha256: expectedHa
   await rm(path, { force: true });
   await mkdir(dirname(path), { recursive: true });
   const partialPath = `${path}.${process.pid}.part`;
+  const started = performance.now();
   try {
     const response = await fetch(url);
     if (!response.ok || !response.body) {
@@ -39,8 +41,10 @@ export async function downloadModelAsset(path: string, { url, sha256: expectedHa
       throw new Error("model asset failed its SHA-256 check");
     }
     await rename(partialPath, path);
+    log("info", "model downloaded", { took: Math.round(performance.now() - started) });
     return path;
   } catch (error) {
+    log("warn", "a model could not be downloaded", {}, error);
     await rm(partialPath, { force: true });
     throw error;
   }

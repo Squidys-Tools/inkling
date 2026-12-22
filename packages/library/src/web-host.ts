@@ -1,4 +1,5 @@
 import type { WebAccess } from "@inkling/contracts";
+import { log } from "@inkling/rpc-electron/log";
 import { Effect, Fiber } from "effect";
 import { inetAddressFromIpStringUnsafe } from "effect/net/NetAddress";
 import { Socket } from "effect/socket";
@@ -13,6 +14,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { appContentTypes } from "./app-content-types.ts";
 import { serveAssetFile } from "./asset-response.ts";
 import { contentSecurityPolicy } from "./content-security-policy.ts";
+import { isMissing } from "./storage/shared.ts";
 
 // Not an ESM import of node:http: its namespace object reads every lazy export,
 // which loads undici (fetch, WebSocket) at startup for nothing.
@@ -83,7 +85,11 @@ async function loadSettings(path: string): Promise<Settings> {
       parsed.token.length >= 32
     )
       return { enabled: parsed.enabled, port: parsed.port ?? 0, token: parsed.token };
-  } catch {}
+    log("warn", "the web access settings are not valid, so it starts turned off");
+  } catch (cause) {
+    if (!isMissing(cause))
+      log("warn", "the web access settings could not be read, so it starts turned off", {}, cause);
+  }
   return { enabled: false, port: 0, token: newToken() };
 }
 
@@ -166,10 +172,14 @@ export async function createWebHost({
   };
 
   async function pair(request: IncomingMessage, response: ServerResponse) {
-    if (!sameOrigin(request.headers)) return sendStatus(response, 403);
+    const refuse = (status: number, reason: string) => {
+      log("warn", "a browser could not sign in", { status, reason });
+      sendStatus(response, status);
+    };
+    if (!sameOrigin(request.headers)) return refuse(403, "another site asked");
     const now = Date.now();
     pairAttempts = pairAttempts.filter((time) => time > now - 60_000);
-    if (pairAttempts.length >= pairAttemptsPerMinute) return sendStatus(response, 429);
+    if (pairAttempts.length >= pairAttemptsPerMinute) return refuse(429, "too many attempts");
     pairAttempts.push(now);
     const body = await readSmallBody(request);
     let token: unknown;
@@ -177,7 +187,8 @@ export async function createWebHost({
       token = body === null ? undefined : (JSON.parse(body) as { token?: unknown }).token;
     } catch {}
     if (typeof token !== "string" || !tokensEqual(token, settings.token))
-      return sendStatus(response, 401);
+      return refuse(401, "the link is not the current one");
+    log("info", "a browser signed in");
     const secure = request.headers["x-forwarded-proto"] === "https" ? "; Secure" : "";
     sendStatus(response, 204, {
       "Set-Cookie": `${cookieName}=${settings.token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000${secure}`,
@@ -222,12 +233,20 @@ export async function createWebHost({
   function upgrade(request: IncomingMessage, socket: Duplex, head: Buffer) {
     const url = new URL(request.url ?? "/", "http://host");
     if (url.pathname !== "/rpc" || !sameOrigin(request.headers) || !paired(request)) {
+      log("warn", "a browser connection was refused", {
+        reason: paired(request) ? "another site asked" : "not signed in",
+      });
       socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\nContent-Length: 0\r\n\r\n");
       return;
     }
     upgrades.handleUpgrade(request, socket, head, (ws) => {
       sockets.add(ws);
-      ws.once("close", () => sockets.delete(ws));
+      log("info", "a browser connected", { open: sockets.size });
+      ws.on("error", (cause) => log("warn", "a browser connection failed", {}, cause));
+      ws.once("close", (code) => {
+        sockets.delete(ws);
+        log("info", "a browser disconnected", { code, open: sockets.size });
+      });
       if (onConnection) onConnection(ws);
       else ws.close(1013, "starting");
     });
@@ -236,7 +255,8 @@ export async function createWebHost({
   const listenOn = (port: number) =>
     new Promise<Server>((resolve, reject) => {
       const next = createServer((request, response) => {
-        handle(request, response).catch(() => {
+        handle(request, response).catch((cause: unknown) => {
+          log("warn", "web access could not answer a request", {}, cause);
           if (!response.headersSent) sendStatus(response, 500);
           else response.destroy();
         });
@@ -260,12 +280,17 @@ export async function createWebHost({
       });
       const address = server.address();
       const port = typeof address === "object" && address ? address.port : settings.port;
+      log("info", "web access opened", {
+        port,
+        moved: (settings.port !== 0 && port !== settings.port) || undefined,
+      });
       if (port !== settings.port) {
         settings = { ...settings, port };
         await saveSettings(settingsPath, settings);
       }
     } catch (cause) {
       server = undefined;
+      log("error", "web access could not open", { port: settings.port }, cause);
       error = `inkling could not open web access: ${cause instanceof Error ? cause.message : String(cause)}`;
     }
   }
@@ -274,7 +299,9 @@ export async function createWebHost({
     closeSockets();
     const closing = server;
     server = undefined;
-    if (closing) await new Promise<void>((resolve) => closing.close(() => resolve()));
+    if (!closing) return;
+    await new Promise<void>((resolve) => closing.close(() => resolve()));
+    log("info", "web access closed");
   }
 
   const origin = () => {

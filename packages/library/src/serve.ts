@@ -1,11 +1,22 @@
 import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { ipcPort } from "@inkling/rpc-electron/ipc-port";
+import {
+  launchStep,
+  log,
+  LOG_STARTED,
+  logUncaughtErrors,
+  sendLogTo,
+} from "@inkling/rpc-electron/log";
+import { openLog, readOutput } from "@inkling/rpc-electron/log-file";
+import { layerLog } from "@inkling/rpc-electron/logger";
 import { latestPort } from "@inkling/rpc-electron/server";
+import { watchStalls } from "@inkling/rpc-electron/stalls";
 import { supervise } from "@inkling/rpc-electron/supervise";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { fork } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
+import { arch, release } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -48,17 +59,41 @@ const { version: appVersion } = JSON.parse(
   await readFile(new URL("../../../package.json", import.meta.url), "utf8"),
 ) as { version: string };
 
+// The same log the desktop app keeps, and on the terminal too. Never the pairing link, which is a
+// secret: that is printed apart from it, below.
+const started = Math.round(performance.timeOrigin);
+const logFile = openLog({
+  directory: join(libraryDirectory, "logs"),
+  echo: (text) => process.stderr.write(text),
+});
+sendLogTo((record) => logFile.write("library", record), started);
+launchStep("inkling started", {
+  version: appVersion,
+  selfHosted: true,
+  system: `${process.platform}-${release()}-${arch()}`,
+});
+logUncaughtErrors();
+watchStalls();
+
 const worker = latestPort();
 const workerEntry = fileURLToPath(import.meta.resolve("@inkling/jobs/serve-worker"));
 const workers = supervise({
   spawn: () => {
     const child = fork(workerEntry, ["--model-cache-directory", join(libraryDirectory, "models")], {
-      env: { ...process.env, ...WORKER_ENVIRONMENT },
+      env: { ...process.env, ...WORKER_ENVIRONMENT, [LOG_STARTED]: String(started) },
+      stdio: ["inherit", "inherit", "pipe", "ipc"],
       // Advanced serialization keeps bytes as bytes across the channel.
       serialization: "advanced",
     });
     // A send racing the worker's death reports here; without a listener it would crash the library.
-    child.on("error", (cause) => console.error(`the worker's channel failed: ${cause.message}`));
+    child.on("error", (cause) => log("error", "the worker's channel failed", {}, cause));
+    child.once("exit", (code) => {
+      if (code !== 0) log("error", "worker process stopped", { code: code ?? undefined });
+    });
+    readOutput([child.stderr], {
+      onRecord: (record) => logFile.write("worker", record),
+      onLine: (line) => process.stderr.write(`${line}\n`),
+    });
     worker.offer(ipcPort(child));
     return {
       postMessage: (message: unknown) => {
@@ -72,9 +107,9 @@ const workers = supervise({
   },
   onRestart: () => {},
   onGiveUp: (code) =>
-    console.error(
-      `the worker keeps stopping (exit code ${code}); background jobs wait until inkling starts again`,
-    ),
+    log("error", "the worker keeps stopping; background jobs wait until inkling starts again", {
+      code,
+    }),
 });
 
 const { server, webHost } = await makeLibraryServer({
@@ -86,7 +121,7 @@ const { server, webHost } = await makeLibraryServer({
 });
 
 const launched: Effect.Effect<never, unknown> = Layer.launch(server);
-const fiber = Effect.runFork(launched);
+const fiber = Effect.runFork(launched.pipe(Effect.provide(layerLog)));
 let stopping = false;
 // The library goes first: it hands its running jobs back while the worker can still answer.
 const stop = (code: number) => {
@@ -98,7 +133,9 @@ const stop = (code: number) => {
 };
 fiber.addObserver((exit) => {
   if (stopping || Exit.isSuccess(exit)) return;
-  console.error(`inkling could not open the library: ${errorMessage(Cause.squash(exit.cause))}`);
+  const cause = Cause.squash(exit.cause);
+  log("error", "the library stopped", {}, cause);
+  console.error(`inkling could not open the library: ${errorMessage(cause)}`);
   stop(1);
 });
 process.once("SIGINT", () => stop(0));
