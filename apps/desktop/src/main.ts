@@ -2,6 +2,7 @@ import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
 import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
+import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { channels } from "./channels.ts";
@@ -23,6 +24,21 @@ import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
+const commandLine = process.argv.slice(app.isPackaged ? 1 : 2);
+const firstWord = commandLine.findIndex((argument) => !argument.startsWith("-"));
+// On macOS and Linux the app is its own terminal command. A Windows app has no terminal, so
+// `resources/bin/inkling.cmd` starts the same file there.
+if (process.platform !== "win32" && commandLine[firstWord] === "triage") {
+  const { status } = spawnSync(
+    process.execPath,
+    [join(bundleDirectory, "cli.mjs"), ...commandLine.slice(firstWord)],
+    {
+      stdio: "inherit",
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INKLING_LAUNCHED_AS: process.argv0 },
+    },
+  );
+  process.exit(status ?? 1);
+}
 app.setName("inkling");
 // Windows falls back to the exe icon on the taskbar for an unregistered AUMID;
 // unpackaged dev windows must inherit electron.exe's AUMID so the window icon shows.

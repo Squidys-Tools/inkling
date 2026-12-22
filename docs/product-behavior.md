@@ -123,6 +123,14 @@ An empty Everything has its own empty state, distinct from a search with no resu
 
 In the desktop app, Settings → General copies the end of the log as a report and opens the folder that holds the log. The log holds what the app did and what went wrong, never what the user saved, searched for or named, so they can send it to someone. inkling itself never sends it.
 
+## Triage
+
+`inkling triage` finds out what is wrong with someone's inkling using their own coding agent (Claude Code, Codex or Antigravity) on their own account. It ships in the app and also works when inkling does not open. It writes a folder outside the library with a guide, copies of the logs, and a check of the library in counts: schema, SQLite's own check, items by kind and failed jobs. Then it says what the agent will read and where that goes, asks before it starts, and hands over the terminal.
+
+It is a command for developers and other people used to a terminal, so no screen, message or button in the app offers it. On Windows it is `resources\bin\inkling.cmd` in the installed app's folder, and `inkling path add` makes plain `inkling` work in any new terminal; macOS and Linux run the app's own binary with `triage`.
+
+The guide tells the agent never to open the library, to ask before it changes anything, and to offer what fits: getting inkling working again on that computer, or an issue. It does not offer changes to inkling's code. An issue is public, so the agent shows its whole text and waits for a yes. inkling itself sends nothing. With no agent installed, the command says how to use the folder with any other.
+
 ## Explicit non-goals
 
 The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing. An optional hosted service with accounts is planned; the desktop app and a self-hosted library never need one.

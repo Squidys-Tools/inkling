@@ -85,6 +85,17 @@ Three parts keep notes of their own, because they run without the app:
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
 
+### Triage
+
+`inkling triage` is `apps/desktop/src/triage/cli.ts`, bundled as `dist/desktop/cli.mjs`. It runs on
+the packaged Electron as Node.js, through `resources/bin/inkling.cmd` on Windows and the app's own
+binary elsewhere; no screen of the app leads to it. On Windows `inkling.cmd path add` puts that
+folder on the user's own PATH, through `user-path.ps1`; `path remove` and the uninstaller take it
+off. From a clone, `bun run triage` runs it on the installed app's library, or on the one
+`--library-directory` names. What the agent does is in `.github/triage/PLAYBOOK.md`, which ships
+with the app and is read again from `main`, so a change there reaches older versions too. Its issues
+follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and the guide in step.
+
 The web preview serves the demo seed in `apps/renderer/src/library/preview/` from
 memory, only in `dev` and in `build:web`'s preview mode, which writes `dist/web`.
 The site's interactive library at `/demo/` is the same preview built in `site`

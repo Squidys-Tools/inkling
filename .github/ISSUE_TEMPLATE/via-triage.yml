@@ -1,0 +1,75 @@
+name: Triage report
+description: Written with `inkling triage`, where a coding agent looked into the problem on the computer it happened on. To write one by hand, use the bug report.
+labels:
+  - bug
+  - via-triage
+body:
+  - type: markdown
+    attributes:
+      value: |
+        One problem per issue. This page is public: leave out names, folder paths and anything saved in the library.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected.
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnosis
+    attributes:
+      label: Diagnosis
+      description: What is wrong, where in the code if that is known, how that was established, and how sure it is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: inkling version and commit
+      placeholder: 0.1.0-nightly.20261221.1, 4bfee76
+    validations:
+      required: true
+
+  - type: input
+    id: environment
+    attributes:
+      label: System
+      placeholder: Windows 11 (win32 10.0.26200 x64)
+    validations:
+      required: true
+
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Evidence
+      description: The log lines or stack that show it, and nothing else.
+      render: text
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround
+      description: What got inkling going again, if anything did.
+
+  - type: input
+    id: related
+    attributes:
+      label: Related issues
+      description: Similar issues, and why this is not one of them.
+
+  - type: input
+    id: agent
+    attributes:
+      label: Written by
+      description: The agent and model that wrote this.
+      placeholder: Claude Code (Opus), with inkling triage
