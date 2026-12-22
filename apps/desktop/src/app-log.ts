@@ -8,7 +8,8 @@ import {
 } from "@inkling/rpc-electron/log";
 import { lastRunClosed, type LogSource, openLog, readOutput } from "@inkling/rpc-electron/log-file";
 import { describePrintedError } from "@inkling/rpc-electron/log-text";
-import { app, type UtilityProcess, type WebContents } from "electron";
+import { app, shell, type UtilityProcess, type WebContents } from "electron";
+import { readFile } from "node:fs/promises";
 import { arch, cpus, release, totalmem } from "node:os";
 import { join } from "node:path";
 
@@ -101,6 +102,22 @@ function logPage(contents: WebContents, pageUrl: string) {
   contents.on("preload-error", (_event, _path, error) =>
     log("error", "the preload script failed", {}, error),
   );
+}
+
+const reportLines = 500;
+
+/** The end of the log, small enough to paste. */
+export async function logReport() {
+  const texts = await Promise.all(
+    (file?.paths ?? []).map((path) => readFile(path, "utf8").catch(() => "")),
+  );
+  const lines = texts.join("").split("\n");
+  return lines.slice(-reportLines - 1).join("\n");
+}
+
+export async function showLogFolder() {
+  const error = await shell.openPath(file?.directory ?? "");
+  if (error) throw new Error(error);
 }
 
 /** What a process needs in its environment for `log` to reach main. */

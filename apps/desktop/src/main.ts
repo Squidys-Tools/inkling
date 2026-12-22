@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { channels } from "./channels.ts";
-import { processCreatedAt, startAppLog } from "./app-log.ts";
+import { logReport, processCreatedAt, showLogFolder, startAppLog } from "./app-log.ts";
 import { bindMaximizedState } from "./window-state.ts";
 import { windowBackground, windowChrome } from "./chrome.ts";
 import { createAppLifecycle } from "./app-lifecycle.ts";
@@ -194,6 +194,8 @@ function registerIpc() {
     const error = await shell.openPath(libraryDirectory);
     if (error) throw new Error(error);
   });
+  ipcMain.handle(channels.diagnosticsReport, logReport);
+  ipcMain.handle(channels.diagnosticsShowFolder, showLogFolder);
   ipcMain.handle(channels.openExternal, (_event, url: string) => {
     if (!isWebUrl(url)) throw new Error("Only web links open in the browser.");
     return shell.openExternal(url);

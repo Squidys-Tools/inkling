@@ -185,6 +185,11 @@ export type DesktopBridge = {
     set: (change: { enabled: boolean; signalingUrl: string | null }) => Promise<RemoteAccess>;
     onState: (listener: (state: RemoteAccess) => void) => () => void;
   };
+  diagnostics: {
+    /** The newest part of the log, to paste somewhere: it holds nothing the user saved. */
+    report: () => Promise<string>;
+    showFolder: () => Promise<void>;
+  };
   capture: {
     receiver: () => Promise<CaptureReceiver>;
     /** Every paired browser must connect again afterwards. */
