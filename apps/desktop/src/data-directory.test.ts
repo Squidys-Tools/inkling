@@ -11,7 +11,7 @@ test("data directory keeps portable precedence and the product app-data identity
     libraryDirectory({ ...paths, portable: true, overrideDirectory: "/scratch/library" }),
   ).toBe(join("/apps/inkling", "data"));
   expect(libraryDirectory({ ...paths, portable: false, overrideDirectory: undefined })).toBe(
-    join("/users/test/AppData/Roaming", "com.inkling.library"),
+    join("/users/test/AppData/Roaming", "com.inkling.library-redesign-test"),
   );
   expect(
     libraryDirectory({ ...paths, portable: false, overrideDirectory: "/scratch/library" }),

@@ -18,5 +18,7 @@ export function libraryDirectory({
 }) {
   if (portable) return join(dirname(executablePath), "data");
   if (overrideDirectory) return resolve(overrideDirectory);
-  return join(appDataDirectory, "com.inkling.library");
+  // Test build only (branch redesign-test-build): never the installed app's library, which this
+  // build would upgrade past what the installed app can open.
+  return join(appDataDirectory, "com.inkling.library-redesign-test");
 }
