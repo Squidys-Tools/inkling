@@ -1,4 +1,6 @@
 import type { LibraryCannotOpen } from "@inkling/contracts";
+import { launchStep, log, logUncaughtErrors } from "@inkling/rpc-electron/log";
+import { layerLog } from "@inkling/rpc-electron/logger";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { makeLibraryServer } from "./library-server.ts";
@@ -6,6 +8,8 @@ import { errorMessage } from "./storage/errors.ts";
 
 // The desktop's library process. Main starts it with the library directory and
 // app version and hands it one port per client.
+logUncaughtErrors();
+launchStep("library code loaded");
 const flag = (name: string) => {
   const index = process.argv.indexOf(name);
   const value = index < 0 ? undefined : process.argv[index + 1];
@@ -32,13 +36,14 @@ const { server } = await makeLibraryServer({
 });
 
 const launched: Effect.Effect<never, unknown> = Layer.launch(server);
-const fiber = Effect.runFork(launched);
+const fiber = Effect.runFork(launched.pipe(Effect.provide(layerLog)));
 let stopping = false;
 // A library that fails to open, such as one from a newer schema, leaves this
 // process idle rather than crashing, so main shows why instead of restarting it.
 // A failed cleanup on quit is not one: the user already asked to stop.
 fiber.addObserver((exit) => {
   if (stopping || Exit.isSuccess(exit)) return;
+  log("error", "the library stopped", {}, Cause.squash(exit.cause));
   const report: LibraryCannotOpen = {
     type: "cannot-open",
     message: errorMessage(Cause.squash(exit.cause)),

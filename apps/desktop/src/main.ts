@@ -1,16 +1,17 @@
 import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
+import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { channels } from "./channels.ts";
+import { processCreatedAt, startAppLog } from "./app-log.ts";
 import { bindMaximizedState } from "./window-state.ts";
 import { windowBackground, windowChrome } from "./chrome.ts";
 import { createAppLifecycle } from "./app-lifecycle.ts";
 import { outsideCaptures } from "./capture/outside-captures.ts";
 import { libraryDirectory as resolveLibraryDirectory } from "./data-directory.ts";
 import { classifyLaunchInvocation } from "./launch-intent.ts";
-import { launchStep } from "@inkling/contracts/launch-timing";
 import { registerFrameReferer } from "./frame-referer.ts";
 import { mainLibraryClient } from "./library-client.ts";
 import { installMenu } from "./menu.ts";
@@ -48,7 +49,7 @@ const lifecycle = createAppLifecycle({
   waitForInboxIdle: () => captures.whenInboxIdle(),
   waitForJobsIdle: async () => (await libraryClient.client()).waitForIdleJobs({}),
   quit: () => app.quit(),
-  onError: (error) => console.error("inkling: the background idle check failed", error),
+  onError: (error) => log("error", "the background idle check failed", {}, error),
 });
 captures = outsideCaptures({
   libraryDirectory,
@@ -59,7 +60,7 @@ const quittingHandoffs = createQuittingHandoffRelay({
   baseArgv: process.argv.slice(1),
   relaunch: (args) =>
     app.relaunch(process.env.APPIMAGE ? { args, execPath: process.env.APPIMAGE } : { args }),
-  onError: (error) => console.error("inkling: the quitting handoff could not be relaunched", error),
+  onError: (error) => log("error", "the quitting handoff could not be relaunched", {}, error),
 });
 const backgroundQuitting = () => {
   const state = lifecycle.state();
@@ -70,6 +71,8 @@ let mainWindow: BrowserWindow | undefined;
 let library: ReturnType<typeof startProcesses> | undefined;
 
 function createWindow() {
+  const openedAt = Date.now();
+  const took = () => ({ took: Date.now() - openedAt });
   const { options } = windowChrome(platform);
   const window = new BrowserWindow({
     title: "inkling",
@@ -104,10 +107,12 @@ function createWindow() {
   window.once("ready-to-show", () => {
     setTimeout(() => {
       if (window.isDestroyed() || window.isVisible()) return;
-      launchStep("window shown by the fallback timer");
+      launchStep("window shown by the fallback timer", took());
       window.show();
     }, 3000);
   });
+  window.webContents.once("dom-ready", () => launchStep("page loaded", took()));
+  window.once("show", () => launchStep("window shown", took()));
   window.on("closed", () => {
     if (mainWindow === window) mainWindow = undefined;
     // Remote access keeps a hidden window, so "window-all-closed" never fires while it is on.
@@ -139,12 +144,10 @@ function registerIpc() {
   ipcMain.handle(channels.windowClose, (event) => windowOf(event)?.close());
   ipcMain.handle(channels.windowReady, (event) => {
     const window = windowOf(event);
-    if (window && !window.isVisible()) {
-      launchStep("window shown");
-      window.show();
-    }
+    if (window && !window.isVisible()) window.show();
     captures.windowReady(event.sender);
   });
+  ipcMain.once(channels.windowCardsShown, () => launchStep("first cards shown"));
   ipcMain.handle(
     channels.contextMenu,
     (event, items: ContextMenuItem[]) =>
@@ -180,10 +183,19 @@ function registerIpc() {
   });
 }
 
-if (!app.requestSingleInstanceLock()) {
+const createdAt = processCreatedAt();
+if (!app.requestSingleInstanceLock({ createdAt })) {
   app.quit();
 } else {
-  app.on("second-instance", (_event, argv) => {
+  startAppLog({
+    libraryDirectory,
+    createdAt,
+    pageUrl: appUrl,
+    background: !initialInvocation.opensWindow,
+  });
+  app.on("second-instance", (_event, argv, _directory, sent) => {
+    const opened = Number((sent as { createdAt?: unknown } | null)?.createdAt);
+    log("info", "opened again while running", { took: opened ? Date.now() - opened : undefined });
     if (backgroundQuitting()) {
       quittingHandoffs.recordArgv(argv);
       return;
@@ -220,10 +232,10 @@ if (!app.requestSingleInstanceLock()) {
       libraryDirectory,
       rendererDirectory,
       onCannotOpen: (reason) => {
+        log("error", "the library cannot open", {}, reason);
         if (lifecycle.state().mode === "foreground") {
           dialog.showErrorBox("inkling can't open your library", reason);
         } else {
-          console.error("inkling can't open your library", reason);
           app.quit();
         }
       },
@@ -239,7 +251,7 @@ if (!app.requestSingleInstanceLock()) {
       .start()
       // The capture server creates the pairing token the companion authenticates with.
       .then(() => native.startCompanion())
-      .catch((error) => console.error("inkling: capture startup did not finish", error));
+      .catch((error) => log("error", "capture startup did not finish", {}, error));
     captures.receive(process.argv);
     if (lifecycle.state().mode !== "background") createWindow();
     void lifecycle.start();
@@ -270,14 +282,13 @@ if (!app.requestSingleInstanceLock()) {
         app.quit();
       },
       (error) => {
+        log("error", "inkling could not close cleanly", {}, error);
         if (lifecycle.state().mode === "foreground") {
           native.cancelUpdatesQuit();
           dialog.showErrorBox(
             "inkling could not close",
             "Cleanup could not finish. Please try quitting again.",
           );
-        } else {
-          console.error("inkling could not close cleanly", error);
         }
       },
       () =>
@@ -287,10 +298,7 @@ if (!app.requestSingleInstanceLock()) {
               retryDelayMillis: 1_000,
               attemptTimeoutMillis: 30_000,
               exhausted: (exhaustion) => {
-                console.error(
-                  "inkling is exiting after background cleanup could not finish",
-                  exhaustion,
-                );
+                log("error", "exiting before background cleanup finished", {}, exhaustion);
                 // Cleanup may never have reached the storage processes; a hard exit must
                 // not leave them invisible and still holding the library.
                 library?.kill();
@@ -299,6 +307,7 @@ if (!app.requestSingleInstanceLock()) {
             }
           : undefined,
     );
+    app.once("before-quit", () => log("info", "inkling is closing"));
     app.on("before-quit", (event) => {
       native.beginUpdatesQuit();
       drain(event);

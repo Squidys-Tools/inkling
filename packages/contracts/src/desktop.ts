@@ -142,6 +142,8 @@ export type DesktopBridge = {
     close: () => Promise<void>;
     /** Shows the window once the first frame worth showing has painted. */
     ready: () => Promise<void>;
+    /** Says the first cards are on screen, the last step of a launch the log times. */
+    cardsShown: () => void;
   };
   onCommand: (listener: (command: Command) => void) => () => void;
   /** Actions a local program asked the window to take through the capture receiver. */

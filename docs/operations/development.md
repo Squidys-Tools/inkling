@@ -56,10 +56,18 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 | First-page benchmark | `bun run bench first-page` |
 | Extraction and OCR quality benchmark | `bun run bench quality` |
 
-To see where a slow launch goes on a real machine, start the app with
-`INKLING_LAUNCH_TIMING=1`, for example
-`INKLING_LAUNCH_TIMING=1 /Applications/inkling.app/Contents/MacOS/inkling` on macOS.
-Each process prints its launch steps on stderr, in ms since the app started.
+### The log
+
+The desktop app keeps a log at `logs/inkling.log` in the library folder
+(`%APPDATA%\com.inkling.library` on Windows, `~/Library/Application Support/com.inkling.library`
+on macOS, `~/.config/com.inkling.library` on Linux; `.dev-library/` under `dev:app`, which prints
+it too). It holds the version and commit of each launch, every launch step in ms since the process
+was created (`at`), and the errors and crashes of the app, library, worker and page. At 2 MB it
+becomes `inkling.1.log`; two old files stay. Nothing sends it anywhere.
+
+- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only main writes the file; the others send it their records.
+- The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
+- What the library or worker prints outside the log is kept only if that process dies.
 
 The web preview serves the demo seed in `apps/renderer/src/library/preview/` from
 memory, only in `dev` and in `build:web`'s preview mode, which writes `dist/web`.

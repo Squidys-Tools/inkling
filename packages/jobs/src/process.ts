@@ -3,6 +3,8 @@ import {
   type ShellThumbnailRequest,
   WorkerRpcs,
 } from "@inkling/contracts/jobs";
+import { launchStep, logUncaughtErrors } from "@inkling/rpc-electron/log";
+import { layerLog } from "@inkling/rpc-electron/logger";
 import { layerProtocol } from "@inkling/rpc-electron/server";
 import { Effect, Fiber, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
@@ -12,6 +14,8 @@ import type { ShellThumbnail } from "./video-poster.ts";
 
 // The worker process: OCR, embeddings, thumbnails, PDF and URL extraction. Main
 // starts it and hands it one port per client, which today is the library process.
+logUncaughtErrors();
+launchStep("worker code loaded");
 const flag = (name: string) => {
   const index = process.argv.indexOf(name);
   return index < 0 ? undefined : process.argv[index + 1];
@@ -44,7 +48,7 @@ const server = RpcServer.layer(WorkerRpcs).pipe(
 );
 
 const launched: Effect.Effect<never, unknown> = Layer.launch(server);
-const fiber = Effect.runFork(launched);
+const fiber = Effect.runFork(launched.pipe(Effect.provide(layerLog)));
 
 process.parentPort.on("message", ({ data }) => {
   const message = data as { type?: unknown } | null;

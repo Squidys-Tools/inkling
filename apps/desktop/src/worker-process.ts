@@ -35,12 +35,10 @@ export function startWorkerProcess({
     entry,
     args,
     env: { ...process.env, ...WORKER_ENVIRONMENT },
-    serviceName: "inkling worker",
+    name: "worker",
     onRestart,
-    onGiveUp: (code) =>
-      console.error(
-        `the worker process keeps stopping (exit code ${code}); background jobs wait until inkling starts again`,
-      ),
+    // Background jobs wait until inkling starts again.
+    onGiveUp: () => {},
   });
   // Utility processes cannot reach nativeImage, so Windows and macOS posters come through here.
   child.onMessage((message, reply) => {

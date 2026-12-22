@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { Cause, Data, Duration, Effect, Exit, Option, PubSub, Schedule } from "effect";
 import type { Job } from "@inkling/contracts";
+import { log } from "@inkling/rpc-electron/log";
 import { WorkerError } from "@inkling/contracts/jobs";
 import { errorMessage } from "./errors.ts";
 import { JOB_LEASE_MILLIS, JobQueue } from "./jobs.ts";
@@ -99,6 +100,7 @@ export const makeWorker = Effect.fnUntraced(function* <R>({
           else if (isPostponed(exit.cause)) yield* jobs.release(job.id, workerId);
           else if (!Cause.hasInterruptsOnly(exit.cause)) {
             const error = Cause.squash(exit.cause);
+            log("warn", "job failed", { kind: job.kind }, error);
             yield* jobs.fail(job.id, workerId, errorMessage(error), {
               permanent: error instanceof WorkerError && error.permanent === true,
             });

@@ -40,7 +40,7 @@ export function startLibraryProcess({
   const child = superviseUtilityProcess({
     entry,
     args,
-    serviceName: "inkling library",
+    name: "library",
     onRestart: () => {
       for (const contents of clients) if (!contents.isDestroyed()) connect(contents);
       connectMain();

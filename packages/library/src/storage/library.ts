@@ -1,4 +1,4 @@
-import { launchStep } from "@inkling/contracts/launch-timing";
+import { launchStep } from "@inkling/rpc-electron/log";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { SqliteClient } from "@effect/sql-sqlite-node";
