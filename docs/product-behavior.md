@@ -60,7 +60,7 @@ Every card ends on the same meta line: its kind's glyph, where the item came fro
 
 The grid's column count follows the window. Settings > Appearance > Card size picks Small, Medium or Large, the width each card aims at, and a row holds as many as fit; Medium fits four beside the sidebar in a 1440-wide window. No card is laid out narrower than 216px while a wider one fits. Larger cards (Ctrl or Cmd with = or +), Smaller cards (with -) and Default card size (with 0) step the size, as does Ctrl with the wheel or a trackpad pinch, while the grid is showing. A fixed column count chosen in an earlier version becomes the size nearest it.
 
-Everything opens with the add tile in its first cell: a short field for typing a note or pasting a link, which opens up while it is in use.
+Everything opens with the add tile in its first cell: a short field for typing a note or pasting a link. Clicking into it moves nothing; a longer note grows it over the cards below while it is written.
 
 The grid is one stop for Tab. Inside it the arrow keys move between cards by where they sit: Up and Down within a column, Left and Right to the card beside the current one in the next column, Home and End to the first and last card. A card the keys reach scrolls into view at once, without animation. Enter opens the focused card. Space opens a quick preview over the grid with the card's picture large, its title and its source; Left and Right step to the previous and next item in the grid's order, Enter or Open opens the item, and Space or Escape closes the preview with the last item's card focused.
 
@@ -117,7 +117,7 @@ The desktop app's first launch opens one welcome screen inside the app frame, an
 
 The samples are eight items that ship with the app: four public-domain pictures, a screenshot, a short PDF essay, a note and a quote. They are saved through the same capture calls as anything else, so their cards appear at once and they are read and indexed in the background, with no network. Each is marked as a sample when it is created, and a capture that answers an item the user already has never marks it. While any sample is left, a quiet banner above Everything gives the search shortcut and a search that finds one, and offers Remove samples, which deletes every item still marked, archived ones too. A sample the user saves again or writes in (a new title, description or note) is theirs from then on, so Remove samples keeps it.
 
-An empty Everything has its own empty state, distinct from a search with no results: it repeats the three ways to save and offers the samples again. Until the user's first search, one line under the search pill shows the search shortcut and "Describe something to find it", unless the samples banner is already giving it; the first search retires it for good.
+An empty Everything has its own empty state, distinct from a search with no results: it repeats the three ways to save and offers the samples again.
 
 ## Diagnostics
 

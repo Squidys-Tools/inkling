@@ -20,7 +20,6 @@ import { Grid } from "./Grid.tsx";
 import { SamplesBanner } from "./SamplesBanner.tsx";
 import { SearchBar } from "./SearchBar.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
-import { SearchHint, useRetireSearchHint } from "./SearchHint.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
 /**
@@ -65,7 +64,6 @@ export function LibraryHost({
   const ran = useSearch((search) => search.ran);
   const focused = useViewState((view) => view.searchFocused);
   const samples = useQuery(sampleCountQuery).data ?? 0;
-  useRetireSearchHint();
 
   const archive = scope._tag === "Archived";
   const searching = query !== "" && !archive;
@@ -171,10 +169,6 @@ export function LibraryHost({
           </button>
         )}
         <SearchBar viewName={viewName} inLibrary={routeScope?._tag === "Active"} />
-        {/* With samples left, their banner carries the hint. */}
-        {scope._tag === "Active" && !searching && !focused && ids.length > 0 && samples === 0 && (
-          <SearchHint />
-        )}
       </div>
 
       {/* No count on zero results: the empty state already says so. */}
