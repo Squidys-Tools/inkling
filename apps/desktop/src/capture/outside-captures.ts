@@ -247,8 +247,10 @@ export function outsideCaptures({
       pendingOpen = null;
     },
     async start() {
-      // An unpackaged build must not take `inkling://` from the installed app.
-      if (app.isPackaged) app.setAsDefaultProtocolClient("inkling");
+      // An unpackaged build must not take `inkling://` from the installed app, and a portable one
+      // registers nothing outside its own folder.
+      if (app.isPackaged && process.env.INKLING_PORTABLE !== "1")
+        app.setAsDefaultProtocolClient("inkling");
       ipcMain.on(channels.windowStateReply, (event, id: unknown, state: WindowState | null) => {
         const known = readyWindows.has(event.sender) || event.sender === panel();
         if (!known || typeof id !== "string") return;
