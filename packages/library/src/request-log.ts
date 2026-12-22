@@ -4,7 +4,6 @@ import { Cause, Effect, Exit, Layer } from "effect";
 import { RpcMiddleware } from "effect/rpc";
 import { errorMessage, storageErrorCode } from "./storage/errors.ts";
 
-const slowMillis = 1_000;
 // These last as long as the background work or the window does.
 const lasting = new Set(["waitForIdleJobs", "changes"]);
 
@@ -26,22 +25,23 @@ export class RequestLog extends RpcMiddleware.Service<RequestLog>()("inkling/lib
  * Logs each request that fails, or takes long enough for the user to notice, by its name. What it
  * asked for never reaches the log.
  */
-export const layerRequestLog = Layer.succeed(RequestLog)((effect, { rpc }) =>
-  Effect.suspend(() => {
-    const started = performance.now();
-    return Effect.onExit(effect, (exit) =>
-      Effect.sync(() => {
-        const request = rpc._tag;
-        const took = Math.round(performance.now() - started);
-        if (Exit.isSuccess(exit)) {
-          if (took >= slowMillis && !lasting.has(request))
-            log("warn", "slow request", { request, took });
-        } else if (!Cause.hasInterruptsOnly(exit.cause)) {
-          const error = Cause.squash(exit.cause);
-          const reason = error instanceof LibraryError ? (reasons.get(error) ?? error) : error;
-          log("warn", "a request failed", { request, took }, reason);
-        }
-      }),
-    );
-  }),
-);
+export const layerRequestLog = ({ slowMillis = 1_000 } = {}) =>
+  Layer.succeed(RequestLog)((effect, { rpc }) =>
+    Effect.suspend(() => {
+      const started = performance.now();
+      return Effect.onExit(effect, (exit) =>
+        Effect.sync(() => {
+          const request = rpc._tag;
+          const took = Math.round(performance.now() - started);
+          if (Exit.isSuccess(exit)) {
+            if (took >= slowMillis && !lasting.has(request))
+              log("warn", "slow request", { request, took });
+          } else if (!Cause.hasInterruptsOnly(exit.cause)) {
+            const error = Cause.squash(exit.cause);
+            const reason = error instanceof LibraryError ? (reasons.get(error) ?? error) : error;
+            log("warn", "a request failed", { request, took }, reason);
+          }
+        }),
+      );
+    }),
+  );

@@ -357,7 +357,7 @@ export async function makeLibraryServer({
   // Browsers get their own server, over the web host's sockets, for the calls they may make.
   const webServer = RpcServer.layer(WebLibraryRpcs.middleware(RequestLog)).pipe(
     Layer.provide(handlers),
-    Layer.provide(layerRequestLog),
+    Layer.provide(layerRequestLog()),
     Layer.provide(RpcServer.layerProtocolSocketServer),
     Layer.provide(RpcSerialization.layerJson),
     Layer.provide(Layer.succeed(SocketServer)(webHost.socketServer)),
@@ -369,7 +369,7 @@ export async function makeLibraryServer({
   const desktopServer = desktopProtocol
     ? RpcServer.layer(LibraryRpcs.middleware(RequestLog)).pipe(
         Layer.provide(handlers),
-        Layer.provide(layerRequestLog),
+        Layer.provide(layerRequestLog()),
         Layer.provide(desktopProtocol),
       )
     : Layer.empty;
