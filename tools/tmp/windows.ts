@@ -63,18 +63,30 @@ await attempt("settings", async () => {
   await until(page, `!!document.querySelector('[data-control="settings"]')`);
   await Bun.sleep(3000);
   await click(page, "settings");
-  await until(page, `!!document.querySelector('[data-control="terminal-command"]')`);
+  await until(page, `!!document.querySelector('[data-control="copy-report"]')`);
   await Bun.sleep(800);
   await page.evaluate(`document.querySelector('[data-control="copy-report"]').scrollIntoView({ block: "end" })`);
   await Bun.sleep(500);
   await shoot(page, "settings.png");
-  await click(page, "terminal-command");
-  await until(page, `document.querySelector('[data-control="terminal-command"]').textContent.includes("Remove")`);
-  await Bun.sleep(400);
-  await shoot(page, "settings-added.png");
-  const after = await userPath();
-  step("user PATH after Add", after);
-  await click(page, "start-triage");
+  step("page text", await page.evaluate(`document.body.innerText`));
+  if (await page.evaluate(`/triage/i.test(document.documentElement.outerHTML)`)) throw new Error("triage on the page");
+  await click(page, "copy-report");
+  await Bun.sleep(1000);
+  await shoot(page, "settings-copied.png");
+  await page.evaluate(`window.inkling.window.close()`);
+  await first.app.exited;
+});
+const byPath = join(installed, "resources/bin/inkling.cmd");
+await attempt("help and path add", async () => {
+  const help = await run(["cmd.exe", "/d", "/c", byPath]);
+  const add = await run(["powershell.exe", "-NoProfile", "-Command", '& "$env:LOCALAPPDATA\\Programs\\inkling\\resources\\bin\\inkling.cmd" path add']);
+  const again = await run(["cmd.exe", "/d", "/c", byPath, "path", "add"]);
+  return [help.text, add.code, add.text, again.text, await userPath()].join("\n---\n");
+});
+await attempt("triage in a terminal window", async () => {
+  const value = /REG_\w+\s+(.*)$/mu.exec(await userPath())![1].trim();
+  const folder = value.split(";").find((entry) => entry.toLowerCase().includes("inkling"))!;
+  Bun.spawn(["cmd.exe", "/d", "/c", "start", "inkling triage", "cmd.exe", "/d", "/k", "inkling", "triage", "--library-directory", library], { env: { ...process.env, PATH: `${folder};${process.env.PATH}` } });
   await Bun.sleep(9000);
   await screen("terminal.png");
   step("enter", (await ps("tools/tmp/enter.ps1", "inkling triage", "{ENTER}")).text);
@@ -82,10 +94,7 @@ await attempt("settings", async () => {
   step("type", (await ps("tools/tmp/enter.ps1", "inkling triage", "hello{ENTER}")).text);
   await Bun.sleep(2500);
   await screen("terminal-agent.png");
-  await shoot(page, "settings-started.png");
-  step("the agent saw", existsSync(join(fake, "seen.txt")) ? await readFile(join(fake, "seen.txt"), "utf8") : "nothing");
-  await page.evaluate(`window.inkling.window.close()`);
-  await first.app.exited;
+  return existsSync(join(fake, "seen.txt")) ? await readFile(join(fake, "seen.txt"), "utf8") : "nothing";
 });
 await attempt("command in a new terminal", async () => {
   const value = /REG_\w+\s+(.*)$/mu.exec(await userPath())![1].trim();

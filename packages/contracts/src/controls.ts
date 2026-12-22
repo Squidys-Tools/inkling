@@ -87,8 +87,6 @@ export const namedControls = [
   "show-welcome",
   "show-licenses",
   "licenses-back",
-  "start-triage",
-  "terminal-command",
   "copy-report",
   "show-log-folder",
   "clear-license-filter",

@@ -1,5 +1,5 @@
 # Puts this folder, which holds inkling.cmd, on the user's own PATH, takes it off, or says whether it is
-# there. The app and the uninstaller run it. The rest of the PATH stays exactly as it was: entries such as
+# there. `inkling path add` and the uninstaller run it. The rest of the PATH stays exactly as it was: entries such as
 # %USERPROFILE%\bin keep their variables, and the value keeps its registry type.
 param([Parameter(Mandatory)][ValidateSet('add', 'remove', 'check')][string]$Action)
 $ErrorActionPreference = 'Stop'

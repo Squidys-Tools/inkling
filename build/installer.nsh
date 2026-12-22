@@ -143,7 +143,7 @@ Var inklingCompanionRestored
   ; Update runs the uninstaller too, but only a real uninstall removes the user's login entry.
   ${IfNot} ${isUpdated}
     DeleteRegValue HKEY_CURRENT_USER "${INKLING_COMPANION_RUN_KEY}" "${INKLING_COMPANION_RUN_VALUE}"
-    ; Settings can put the `inkling` command on the user's PATH; nothing of it may outlive the app.
+    ; `inkling path add` can put the `inkling` command on the user's PATH; nothing of it may outlive the app.
     ${If} ${FileExists} "$INSTDIR\resources\bin\user-path.ps1"
       nsExec::Exec '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\resources\bin\user-path.ps1" remove'
       Pop $R9

@@ -22,7 +22,6 @@ import { startProcesses } from "./processes.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
-import { openTriage, setTerminalCommand, terminalCommand } from "./triage/open.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
 const commandLine = process.argv.slice(app.isPackaged ? 1 : 2);
@@ -146,30 +145,6 @@ function showMainWindow() {
   mainWindow.focus();
 }
 
-/** The library cannot open, so Settings and its triage button cannot either: this offers it here. */
-async function offerTriage(reason: string) {
-  const options = {
-    type: "error" as const,
-    message: "inkling can't open your library",
-    detail: `${reason}\n\nYour own coding agent can find out why. It reads inkling's log, never your library.`,
-    buttons: ["Start triage", "Close"],
-    defaultId: 1,
-    cancelId: 1,
-  };
-  // The window can show after this message, and would cover one that does not belong to it.
-  const { response } = await (mainWindow
-    ? dialog.showMessageBox(mainWindow, options)
-    : dialog.showMessageBox(options));
-  if (response !== 0) return;
-  await openTriage(libraryDirectory).catch((error: unknown) => {
-    log("error", "triage could not open", {}, error);
-    dialog.showErrorBox(
-      "inkling could not open a terminal",
-      "Run `inkling triage` in one yourself.",
-    );
-  });
-}
-
 const windowOf = (event: Electron.IpcMainInvokeEvent) =>
   BrowserWindow.fromWebContents(event.sender);
 
@@ -221,12 +196,6 @@ function registerIpc() {
   });
   ipcMain.handle(channels.diagnosticsReport, logReport);
   ipcMain.handle(channels.diagnosticsShowFolder, showLogFolder);
-  ipcMain.handle(channels.diagnosticsTriage, () => openTriage(libraryDirectory));
-  ipcMain.handle(channels.diagnosticsCommand, terminalCommand);
-  ipcMain.handle(channels.diagnosticsSetCommand, (_event, on: unknown) => {
-    if (typeof on !== "boolean") throw new Error("Invalid request.");
-    return setTerminalCommand(on);
-  });
   ipcMain.handle(channels.openExternal, (_event, url: string) => {
     if (!isWebUrl(url)) throw new Error("Only web links open in the browser.");
     return shell.openExternal(url);
@@ -285,7 +254,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       onCannotOpen: (reason) => {
         log("error", "the library cannot open", {}, reason);
         if (lifecycle.state().mode === "foreground") {
-          void offerTriage(reason);
+          dialog.showErrorBox("inkling can't open your library", reason);
         } else {
           app.quit();
         }

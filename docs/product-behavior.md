@@ -119,15 +119,19 @@ The samples are eight items that ship with the app: four public-domain pictures,
 
 An empty Everything has its own empty state, distinct from a search with no results: it repeats the three ways to save and offers the samples again. Until the user's first search, one line under the search pill shows the search shortcut and "Describe something to find it", unless the samples banner is already giving it; the first search retires it for good.
 
-## Diagnostics
-
-In the desktop app, Settings → General copies the end of the log as a report and opens the folder that holds the log. The log holds what the app did and what went wrong, never what the user saved, searched for or named, so they can send it to someone. inkling itself never sends it. When something is wrong, **Start triage** opens a terminal with `inkling triage`, described below, and so does the message that says inkling cannot open the library. On Windows a third row puts the `inkling` command on the user's own PATH, for when inkling does not open at all; the same row and the uninstaller take it off.
-
+<<<<<<< HEAD
 ## Triage
 
 `inkling triage` finds out what is wrong with someone's inkling using their own coding agent (Claude Code, Codex or Antigravity) on their own account. It ships in the app and also works when inkling does not open. It writes a folder outside the library with a guide, copies of the logs, and a check of the library in counts: schema, SQLite's own check, items by kind and failed jobs. Then it says what the agent will read and where that goes, asks before it starts, and hands over the terminal.
 
+It is a command for developers and other people used to a terminal, so no screen, message or button in the app offers it. On Windows it is `resources\bin\inkling.cmd` in the installed app's folder, and `inkling path add` makes plain `inkling` work in any new terminal; macOS and Linux run the app's own binary with `triage`.
+
 The guide tells the agent never to open the library, to ask before it changes anything, and to offer what fits: a fix on that computer, an issue, or a small pull request. An issue or pull request is public, so the agent shows its whole text and waits for a yes. inkling itself sends nothing. With no agent installed, the command says how to use the folder with any other.
+=======
+## Diagnostics
+
+In the desktop app, Settings → General copies the end of the log as a report and opens the folder that holds the log. The log holds what the app did and what went wrong, never what the user saved, searched for or named, so they can send it to someone. inkling itself never sends it.
+>>>>>>> feat/diagnostics-settings
 
 ## Explicit non-goals
 

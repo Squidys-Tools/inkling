@@ -74,5 +74,17 @@ const context = await readFile(join(folder, "context.md"), "utf8");
 expected(/inkling: \d+\.\d+\.\d+\S*, commit \w+/u.test(context), "no version");
 expected(!context.includes("a-secret"), "a secret in the facts");
 console.log(context);
+// The user's real PATH, so only on a CI runner.
+if (windows && process.env.CI) {
+  const powershell = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File"];
+  const userPath = () => Bun.$`reg query HKCU\\Environment /v Path`.nothrow().text();
+  const isOnPath = async () =>
+    (await Bun.$`${powershell} ${join(app, "resources/bin/user-path.ps1")} check`.text()).trim();
+  const before = await userPath();
+  await Bun.$`cmd.exe /d /c ${executable} path add`;
+  expected((await isOnPath()) === "True", "the command was not put on the PATH");
+  await Bun.$`cmd.exe /d /c ${executable} path remove`;
+  expected((await userPath()) === before, "the PATH is not as it was");
+}
 console.log("smoke: inkling triage gave the agent its guide, facts and log");
 await Promise.all([root, folder].map((path) => rm(path, { recursive: true, force: true })));
