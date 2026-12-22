@@ -2,6 +2,7 @@ import type { LibraryCannotOpen } from "@inkling/contracts";
 import { launchStep, log, logUncaughtErrors } from "@inkling/rpc-electron/log";
 import { layerLog } from "@inkling/rpc-electron/logger";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
+import { watchStalls } from "@inkling/rpc-electron/stalls";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { makeLibraryServer } from "./library-server.ts";
 import { errorMessage } from "./storage/errors.ts";
@@ -9,6 +10,7 @@ import { errorMessage } from "./storage/errors.ts";
 // The desktop's library process. Main starts it with the library directory and
 // app version and hands it one port per client.
 logUncaughtErrors();
+watchStalls();
 launchStep("library code loaded");
 const flag = (name: string) => {
   const index = process.argv.indexOf(name);

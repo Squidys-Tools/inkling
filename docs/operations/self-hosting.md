@@ -11,12 +11,14 @@ bun run serve -- --library-directory /srv/inkling
 
 | Flag | Default | |
 | --- | --- | --- |
-| `--library-directory` | required | Holds `library.sqlite3`, `assets/`, `models/` and `web-access.json`. |
+| `--library-directory` | required | Holds `library.sqlite3`, `assets/`, `models/`, `logs/` and `web-access.json`. |
 | `--host` | `127.0.0.1` | The address to listen on. Use `0.0.0.0` only inside a container or behind a firewall. |
 | `--port` | the last one, or any free port | A port given here is used or the server fails; it never moves. |
 | `--public-url` | | The address browsers use through your proxy, so the printed link points there. |
 | `--new-link` | | Makes a new pairing link and signs every browser out. |
 
 The server speaks plain HTTP. Put TLS in front of it with Tailscale Serve or a reverse proxy that sets `X-Forwarded-Host` and `X-Forwarded-Proto`; the cookie is marked `Secure` when the proxy says the request came over HTTPS. Without TLS, the pairing cookie crosses the network in the clear.
+
+The server keeps the same log as the desktop app, in `<library-directory>/logs/inkling.log`, and prints it to stderr. It never holds the pairing link or anything saved in the library.
 
 `Ctrl+C` or `SIGTERM` stops it cleanly: running jobs go back on the queue and resume on the next start. Back the library up by stopping the server and copying the directory.

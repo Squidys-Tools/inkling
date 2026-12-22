@@ -1,4 +1,5 @@
 import { Effect, Layer } from "effect";
+import { createJobTally } from "../storage/job-tally.ts";
 import { JobQueue, URL_ENRICHMENT_JOB } from "../storage/jobs.ts";
 import { type Library } from "../storage/library.ts";
 import { makeWorker, type Processor } from "../storage/worker.ts";
@@ -33,6 +34,8 @@ export const jobLanesLayer = (onItemChanged: (itemId: string) => Effect.Effect<u
       yield* enqueueStaleImageEmbeddings;
       yield* enqueueLongTextEmbeddings;
       const { processors, thumbnailProcessors, onIdle } = createJobProcessors();
+      // One for all lanes, so a stretch of work reads as one line whichever lanes ran it.
+      const tally = createJobTally();
       // Every job needs the worker process, so neither lane claims while it is gone.
       const ready = JobsWorker.use((worker) => worker.connected);
       // Only the first lane runs the backfill, so it never queues the same work twice at once.
@@ -44,12 +47,14 @@ export const jobLanesLayer = (onItemChanged: (itemId: string) => Effect.Effect<u
             onIdle: lane === 0 ? onIdle : undefined,
             timeouts: jobTimeouts,
             ready,
+            tally,
           }),
       );
       const thumbnails = yield* makeWorker<Services>({
         processors: announced(thumbnailProcessors),
         timeouts: jobTimeouts,
         ready,
+        tally,
       });
       // A saved page shows only its domain until this runs, and OCR and embeddings of a large
       // import can hold every main lane for many minutes. It keeps the main lanes' per-item order:
@@ -59,6 +64,7 @@ export const jobLanesLayer = (onItemChanged: (itemId: string) => Effect.Effect<u
         itemKinds: Object.keys(processors),
         timeouts: jobTimeouts,
         ready,
+        tally,
       });
       for (const lane of main) yield* Effect.forkScoped(lane.run);
       yield* Effect.forkScoped(thumbnails.run);

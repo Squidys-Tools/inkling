@@ -1,4 +1,4 @@
-import { launchStep } from "@inkling/rpc-electron/log";
+import { launchStep, log } from "@inkling/rpc-electron/log";
 import { mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { SqliteClient } from "@effect/sql-sqlite-node";
@@ -146,9 +146,16 @@ export function libraryLayer({
     Effect.try({
       try: () => {
         mkdirSync(dirname(databasePath), { recursive: true });
-        const { db, fts5Enabled } = openDatabase(databasePath, { syncToDisk });
+        const started = performance.now();
+        const { db, fts5Enabled, from } = openDatabase(databasePath, { syncToDisk });
         db.close();
-        launchStep("library database open");
+        if (from !== 0 && from < SCHEMA_VERSION)
+          log("info", "library upgraded", {
+            from,
+            to: SCHEMA_VERSION,
+            took: Math.round(performance.now() - started),
+          });
+        launchStep("library database open", { created: from === 0 || undefined });
         return fts5Enabled;
       },
       catch: (cause) => cause,

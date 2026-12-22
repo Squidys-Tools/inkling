@@ -378,7 +378,10 @@ function removeTags(db: DatabaseSync, ftsEnabled: boolean) {
   }
 }
 
-/** `syncToDisk: false` skips each commit's disk sync, for files that need not survive a power cut. */
+/**
+ * `from` is the schema the file had, 0 for a new one. `syncToDisk: false` skips each commit's disk
+ * sync, for files that need not survive a power cut.
+ */
 export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   const db = new DatabaseSync(databasePath);
   db.exec("PRAGMA busy_timeout = 5000");
@@ -427,5 +430,5 @@ export function openDatabase(databasePath: string, { syncToDisk = true } = {}) {
   // After the FTS triggers exist, so the new titles are searchable.
   tidyImportedScreenshots(db);
   db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
-  return { db, fts5Enabled };
+  return { db, fts5Enabled, from: version };
 }

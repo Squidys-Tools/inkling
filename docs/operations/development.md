@@ -63,10 +63,17 @@ The desktop app keeps a log at `logs/inkling.log` in the library folder
 on macOS, `~/.config/com.inkling.library` on Linux; `.dev-library/` under `dev:app`, which prints
 it too). It holds the version and commit of each launch, every launch step in ms since the process
 was created (`at`), and the errors and crashes of the app, library, worker and page. At 2 MB it
-becomes `inkling.1.log`; two old files stay. Nothing sends it anywhere.
+becomes `inkling.1.log`; two old files stay. Nothing sends it anywhere. A self-hosted library
+writes the same file.
 
-- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only main writes the file; the others send it their records.
-- The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
+Besides failures it records what says how inkling was doing: requests slower than a second (by
+name), one line for each stretch of background jobs, a process that stopped answering for a
+second, upgrades of the library's schema, exports and imports, model downloads, browsers that
+connect through web access, and a minute after launch the number of items, the size of the
+database and the disk space left.
+
+- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only the process that starts the others writes the file (main, or the self-hosted library); the rest send it their records.
+- The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
 
 The web preview serves the demo seed in `apps/renderer/src/library/preview/` from

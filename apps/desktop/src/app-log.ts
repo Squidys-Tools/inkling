@@ -4,18 +4,13 @@ import {
   LOG_STARTED,
   type LogRecord,
   logUncaughtErrors,
-  parseLogLine,
   sendLogTo,
 } from "@inkling/rpc-electron/log";
+import { type LogSource, openLog, readOutput } from "@inkling/rpc-electron/log-file";
 import { describePrintedError } from "@inkling/rpc-electron/log-text";
 import { app, type UtilityProcess, type WebContents } from "electron";
 import { arch, cpus, release, totalmem } from "node:os";
 import { join } from "node:path";
-import { createInterface } from "node:readline";
-import { formatRecord, type LogSource, openLogFile } from "./log-file.ts";
-
-// A loop that fails on every turn must not push the launch out of the log.
-const recordsPerMinute = 300;
 
 /**
  * When Windows, macOS or Linux created this process. The time from here to the first line of
@@ -28,23 +23,9 @@ export function processCreatedAt() {
 }
 
 let startedAt: number | undefined;
-let file: ReturnType<typeof openLogFile> | undefined;
-const recent = new Map<LogSource, { since: number; count: number }>();
+let file: ReturnType<typeof openLog> | undefined;
 
-function write(source: LogSource, record: LogRecord) {
-  if (!file) return;
-  const now = Date.now();
-  let window = recent.get(source);
-  if (!window || now - window.since >= 60_000) {
-    const skipped = (window?.count ?? 0) - recordsPerMinute;
-    recent.set(source, (window = { since: now, count: 0 }));
-    if (skipped > 0) write(source, { level: "warn", event: "skipped", fields: { skipped } });
-  }
-  if (++window.count > recordsPerMinute) return;
-  const text = formatRecord(source, record, new Date(record.time ?? now));
-  file.write(text);
-  if (!app.isPackaged) process.stderr.write(text);
-}
+const write = (source: LogSource, record: LogRecord) => file?.write(source, record);
 
 /**
  * Opens the log in the library's folder. Only the app that holds the single-instance lock may
@@ -63,7 +44,10 @@ export function startAppLog({
   background: boolean;
 }) {
   startedAt = createdAt;
-  file = openLogFile({ directory: join(libraryDirectory, "logs") });
+  file = openLog({
+    directory: join(libraryDirectory, "logs"),
+    echo: app.isPackaged ? undefined : (text) => process.stderr.write(text),
+  });
   sendLogTo((record) => write("app", record), startedAt);
   const zone = -new Date().getTimezoneOffset() / 60;
   launchStep("inkling started", {
@@ -128,17 +112,14 @@ const saysWhy = /error|fatal|abort|exception|cannot|failed|memory|^\s*at /iu;
  */
 export function logProcess(child: UtilityProcess, source: "library" | "worker") {
   const printed: string[] = [];
-  for (const stream of [child.stdout, child.stderr]) {
-    if (!stream) continue;
-    stream.on("error", () => {});
-    createInterface({ input: stream }).on("line", (line) => {
-      const record = parseLogLine(line);
-      if (record) return write(source, record);
+  readOutput([child.stdout, child.stderr], {
+    onRecord: (record) => write(source, record),
+    onLine: (line) => {
       if (!app.isPackaged) process.stderr.write(`${line}\n`);
       if (saysWhy.test(line)) printed.push(line);
       if (printed.length > tailLines) printed.shift();
-    });
-  }
+    },
+  });
   child.once("spawn", () => launchStep(`${source} process started`, { pid: child.pid }));
   child.once("exit", (code) => {
     if (code === 0) return log("info", `${source} process closed`);

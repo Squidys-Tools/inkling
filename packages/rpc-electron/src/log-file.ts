@@ -1,6 +1,8 @@
-import type { LogRecord } from "@inkling/rpc-electron/log";
 import { closeSync, fstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
 import { join } from "node:path";
+import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+import { type LogRecord, parseLogLine } from "./log.ts";
 
 export type LogSource = "app" | "library" | "worker" | "page";
 
@@ -15,7 +17,9 @@ export function formatRecord(source: LogSource, record: LogRecord, date: Date) {
   const fields = Object.entries(record.fields ?? {})
     .filter(([, value]) => value !== undefined)
     .map(([name, value]) =>
-      name === "at" || name === "took" ? `${name}=${value}ms` : `${name}=${value}`,
+      name === "at" || name === "took" || name === "cpu"
+        ? `${name}=${value}ms`
+        : `${name}=${value}`,
     );
   const lines = [
     [clock(date), record.level.padEnd(5), source.padEnd(7), record.event, ...fields].join("  "),
@@ -30,7 +34,7 @@ export function formatRecord(source: LogSource, record: LogRecord, date: Date) {
 }
 
 /**
- * The log on disk, which only main writes. Each write goes straight to the file, so the last lines
+ * The log on disk, which only one process writes. Each write goes straight to the file, so the last lines
  * before a crash are there. At `maxBytes` the file becomes `inkling.1.log`, and `kept` old ones
  * stay. The app runs the same when the log cannot be written.
  */
@@ -93,4 +97,50 @@ export function openLogFile({
       file = undefined;
     },
   };
+}
+
+// A loop that fails on every turn must not push everything else out of the log.
+const recordsPerMinute = 300;
+
+/** The log as its owner writes it: records from every process, each source held to a rate. */
+export function openLog({
+  directory,
+  echo,
+}: {
+  directory: string;
+  /** Also gets each line, for a terminal. */
+  echo?: (text: string) => void;
+}) {
+  const file = openLogFile({ directory });
+  const recent = new Map<LogSource, { since: number; count: number }>();
+  const write = (source: LogSource, record: LogRecord) => {
+    const now = Date.now();
+    let window = recent.get(source);
+    if (!window || now - window.since >= 60_000) {
+      const skipped = (window?.count ?? 0) - recordsPerMinute;
+      recent.set(source, (window = { since: now, count: 0 }));
+      if (skipped > 0) write(source, { level: "warn", event: "skipped", fields: { skipped } });
+    }
+    if (++window.count > recordsPerMinute) return;
+    const text = formatRecord(source, record, new Date(record.time ?? now));
+    file.write(text);
+    echo?.(text);
+  };
+  return { directory, paths: file.paths, write };
+}
+
+/** Reads what a process prints: its log records apart from everything else. */
+export function readOutput(
+  streams: (Readable | null)[],
+  { onRecord, onLine }: { onRecord: (record: LogRecord) => void; onLine: (line: string) => void },
+) {
+  for (const stream of streams) {
+    if (!stream) continue;
+    stream.on("error", () => {});
+    createInterface({ input: stream }).on("line", (line) => {
+      const record = parseLogLine(line);
+      if (record) onRecord(record);
+      else onLine(line);
+    });
+  }
 }
