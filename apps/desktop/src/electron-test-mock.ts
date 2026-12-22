@@ -19,6 +19,7 @@ export const electronMock = {
     relaunch: () => {},
     quit: () => {},
   },
+  shell: { openPath: () => Promise.resolve("") },
   utilityProcess: {
     fork: () => {
       const child = new FakeElectronUtilityProcess();
