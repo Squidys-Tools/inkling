@@ -7,7 +7,7 @@ import {
   logUncaughtErrors,
   sendLogTo,
 } from "@inkling/rpc-electron/log";
-import { openLog, readOutput } from "@inkling/rpc-electron/log-file";
+import { lastRunClosed, openLog, readOutput } from "@inkling/rpc-electron/log-file";
 import { layerLog } from "@inkling/rpc-electron/logger";
 import { latestPort } from "@inkling/rpc-electron/server";
 import { watchStalls } from "@inkling/rpc-electron/stalls";
@@ -62,8 +62,10 @@ const { version: appVersion } = JSON.parse(
 // The same log the desktop app keeps, and on the terminal too. Never the pairing link, which is a
 // secret: that is printed apart from it, below.
 const started = Math.round(performance.timeOrigin);
+const logDirectory = join(libraryDirectory, "logs");
+const closed = lastRunClosed(logDirectory);
 const logFile = openLog({
-  directory: join(libraryDirectory, "logs"),
+  directory: logDirectory,
   echo: (text) => process.stderr.write(text),
 });
 sendLogTo((record) => logFile.write("library", record), started);
@@ -72,6 +74,8 @@ launchStep("inkling started", {
   selfHosted: true,
   system: `${process.platform}-${release()}-${arch()}`,
 });
+if (closed === false) log("warn", "the last run ended without closing");
+process.on("exit", (code) => log("info", "inkling closed", { code }));
 logUncaughtErrors();
 watchStalls();
 
