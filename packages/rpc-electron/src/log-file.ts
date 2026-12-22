@@ -10,7 +10,6 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { Readable } from "node:stream";
 import { type LogRecord, parseLogLine } from "./log.ts";
 
 export type LogSource = "app" | "library" | "worker" | "page";
@@ -164,7 +163,7 @@ export function openLog({
 
 /** Reads what a process prints: its log records apart from everything else. */
 export function readOutput(
-  streams: (Readable | null)[],
+  streams: (NodeJS.ReadableStream | null)[],
   { onRecord, onLine }: { onRecord: (record: LogRecord) => void; onLine: (line: string) => void },
 ) {
   for (const stream of streams) {
