@@ -179,7 +179,10 @@ export function createUpdateController({
         });
         installRecord = undefined;
       }
-      if (installRecord) state.installFailureTarget = installRecord.target;
+      if (installRecord) {
+        log("warn", "the last update did not install", { version: installRecord.target });
+        state.installFailureTarget = installRecord.target;
+      }
       applyChannel();
     })
     .catch((error: unknown) => {
