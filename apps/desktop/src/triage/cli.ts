@@ -1,7 +1,7 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, openSync, readFileSync, readSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -18,6 +18,11 @@ const commit = process.env.INKLING_COMMIT ?? "unknown";
 const launchedAs = process.env.INKLING_LAUNCHED_AS || "inkling";
 const prompt = "Read PLAYBOOK.md in this folder and follow it.";
 
+/** Only the installed Windows app has it: elsewhere the app's own binary is the command. */
+const pathScript = join(dirname(process.execPath), "resources", "bin", "user-path.ps1");
+const canChangePath =
+  process.platform === "win32" && process.env.INKLING_PORTABLE !== "1" && existsSync(pathScript);
+
 const help = `inkling ${version}
 
   inkling triage    Find out what is wrong with inkling, with your own coding agent,
@@ -26,7 +31,14 @@ const help = `inkling ${version}
     --agent <name>              ${agents.map(({ id }) => id).join(", ")}. Asks when you have several.
     --model <name>              A model for the agent. Its own default otherwise.
     --library-directory <dir>   Another library than the one inkling opens.
-`;
+${
+  canChangePath
+    ? `
+  inkling path add       Make "inkling" work in any new terminal, by adding its folder to your PATH.
+  inkling path remove    Take it off again. Uninstalling inkling does too.
+`
+    : ""
+}`;
 
 const say = (text: string) => process.stdout.write(`${text}\n`);
 function fail(message: string): never {
@@ -193,8 +205,26 @@ Your own coding agent will now look into it, on your own account.
   return code;
 }
 
+function changePath(action: string) {
+  if (!canChangePath) fail("Only the installed Windows app can change your PATH.");
+  const { status } = spawnSync(
+    join(process.env.SystemRoot ?? "C:\\Windows", "System32/WindowsPowerShell/v1.0/powershell.exe"),
+    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", pathScript, action],
+    { stdio: ["ignore", "ignore", "inherit"], windowsHide: true, timeout: 30_000 },
+  );
+  if (status !== 0) fail("Could not change your PATH.");
+  say(
+    action === "add"
+      ? 'Done. "inkling triage" now works in any new terminal.'
+      : "Done. inkling is no longer on your PATH.",
+  );
+}
+
 const { values, positionals } = readArguments();
+const [command, action] = positionals;
 if (values.version) say(`inkling ${version} (${commit})`);
-else if (values.help || positionals.length === 0) say(help);
-else if (positionals.length > 1 || positionals[0] !== "triage") fail(help);
-else process.exitCode = await triage(values);
+else if (values.help || !command) say(help);
+else if (command === "triage" && positionals.length === 1) process.exitCode = await triage(values);
+else if (command === "path" && positionals.length === 2 && ["add", "remove"].includes(action))
+  changePath(action);
+else fail(help);
