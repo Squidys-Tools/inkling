@@ -202,8 +202,8 @@
       "icon": "build/icon.ico",
       "extraResources": [
         {
-          "from": "build/bin/inkling.cmd",
-          "to": "bin/inkling.cmd"
+          "from": "build/bin",
+          "to": "bin"
         }
       ],
       "target": [

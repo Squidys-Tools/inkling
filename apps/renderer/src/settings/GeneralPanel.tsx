@@ -1,6 +1,8 @@
 import { ChevronRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, space } from "@inkling/ui/tokens.stylex";
+import { desktop } from "../desktop.ts";
+import { DiagnosticsSection } from "./DiagnosticsSection.tsx";
 import { ActionButton, CardRow, Panel, PanelBody, Section } from "./parts.tsx";
 import { channelName } from "./updateModel.ts";
 import { useAppUpdate } from "./useAppUpdate.ts";
@@ -53,6 +55,7 @@ export function GeneralPanel({
             </span>
           </button>
         </Section>
+        {desktop && <DiagnosticsSection diagnostics={desktop.diagnostics} />}
       </PanelBody>
     </Panel>
   );

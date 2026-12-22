@@ -82,6 +82,13 @@ const bridge: DesktopBridge = {
     set: (change) => invoke(channels.remoteSet, change),
     onState: (listener) => subscribe(channels.remoteChanged, listener),
   },
+  diagnostics: {
+    report: () => invoke(channels.diagnosticsReport),
+    showFolder: () => invoke(channels.diagnosticsShowFolder),
+    triage: () => invoke(channels.diagnosticsTriage),
+    terminalCommand: () => invoke(channels.diagnosticsCommand),
+    setTerminalCommand: (on) => invoke(channels.diagnosticsSetCommand, on),
+  },
   capture: {
     receiver: () => invoke(channels.captureReceiver),
     regeneratePairingToken: () => invoke(channels.captureRegenerateToken),

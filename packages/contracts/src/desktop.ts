@@ -185,6 +185,16 @@ export type DesktopBridge = {
     set: (change: { enabled: boolean; signalingUrl: string | null }) => Promise<RemoteAccess>;
     onState: (listener: (state: RemoteAccess) => void) => () => void;
   };
+  diagnostics: {
+    /** The newest part of the log, to paste somewhere: it holds nothing the user saved. */
+    report: () => Promise<string>;
+    showFolder: () => Promise<void>;
+    /** Opens a terminal where the user's own coding agent looks into a problem with inkling. */
+    triage: () => Promise<void>;
+    /** Whether `inkling` works in a terminal, or null where this app cannot add it. */
+    terminalCommand: () => Promise<boolean | null>;
+    setTerminalCommand: (on: boolean) => Promise<boolean>;
+  };
   capture: {
     receiver: () => Promise<CaptureReceiver>;
     /** Every paired browser must connect again afterwards. */
