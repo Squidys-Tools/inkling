@@ -9,7 +9,11 @@ import { useMascotCanvas } from "./useMascotCanvas.ts";
 
 // One engine for the sidebar figure and the search field's eyes, so the two
 // show the same moment and the mascot keeps its clock as it moves between them.
-const live = new MascotPlayer(browserMotion, { state: "inkling-drift", expression: "neutre" });
+const live = new MascotPlayer(
+  browserMotion,
+  { state: "inkling-drift", expression: "neutre" },
+  { alive: import.meta.env.VITE_INKLING_MASCOT_ALIVE === "1" },
+);
 const paint = { ink: mascotColor.body, paper: null, notification: mascotColor.notification };
 
 /**
@@ -76,14 +80,15 @@ export function MascotStill({ size }: { size: number }) {
 export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobbing?: boolean }) {
   const height = (size * EYES_VIEW.height) / EYES_VIEW.width;
   // The eyes show only while search has focus: the user is interacting, so
-  // they keep moving for as long as they are on screen.
+  // they keep moving for as long as they are on screen — at their own budget,
+  // because a commit here re-rasterises the grid behind the top bar.
   const ref = useMascotCanvas(
     live,
     size,
     height,
     true,
     (ctx, frame) => drawEyes(ctx, frame, mascotColor.body),
-    { live: true },
+    { live: true, eyes: true },
   );
   return (
     <canvas

@@ -1,4 +1,5 @@
 import { FACE_OFFSETS } from "./faceOffsets";
+import { inkContours } from "./field";
 import {
   COS,
   R,
@@ -43,6 +44,8 @@ export interface FrameEye {
 export interface Frame {
   /** The outline: SAMPLES points, x then y, joined by a smooth closed curve. */
   body: Float64Array;
+  /** The field's traced loops, when the state draws through the ink field instead. */
+  ink: Float32Array[] | null;
   eyes: FrameEye[];
   notif: Disc | null;
   /** The hole cut in the body around the dot. */
@@ -102,6 +105,8 @@ function blendPose(a: Pose, b: Pose, t: number): Pose {
     eyes: lerpEyes(a.eyes, b.eyes, t),
     // The dot belongs to one state; it switches halfway rather than blending.
     notif: t < 0.5 ? a.notif : b.notif,
+    // The field traces a union of bodies, so it cannot be half-blended either.
+    ink: t < 0.5 ? a.ink : b.ink,
   };
 }
 
@@ -326,7 +331,12 @@ export class FigureEngine {
       notif = { x, y, r: pose.notif.r * R };
       notch = { x, y, r: pose.notif.notch * R };
     }
-    return { body: ring, eyes, notif, notch };
+    // The extremes draw the ring united with their blobs, traced on the grid; the
+    // ring itself still places the eyes.
+    const ink = pose.ink
+      ? inkContours(ring, SAMPLES, pose.ink.blobs, { neck: pose.ink.neck })
+      : null;
+    return { body: ring, ink, eyes, notif, notch };
   }
 
   private def(id: StateId): StateDef {

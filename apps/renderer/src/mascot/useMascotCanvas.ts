@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { Frame } from "./figure/engine";
-import { skipStillFrames } from "./draw.ts";
+import { skipEyesFrames, skipStillFrames } from "./draw.ts";
 import type { MascotPlayer } from "./player.ts";
 
 // A resolution query matches one ratio only, so each change re-arms it for the new one.
@@ -20,10 +20,8 @@ function subscribePixelRatio(listener: () => void) {
 }
 
 /**
- * A ref for a canvas that `player` paints while it is on screen and `visible`,
- * in CSS pixels at the display's pixel ratio. An IntersectionObserver spares the
- * frame loop from reading layout. `skipStill`, for a canvas showing the whole
- * figure, skips frames whose step is too small to see.
+ * A ref for a canvas that `player` paints while it is on screen and `visible`;
+ * `skipStill` drops steps too small to see, `eyes` paints at their own budget.
  */
 export function useMascotCanvas(
   player: MascotPlayer,
@@ -31,7 +29,11 @@ export function useMascotCanvas(
   height: number,
   visible: boolean,
   paint: (ctx: CanvasRenderingContext2D, frame: Frame) => void,
-  { live = false, skipStill = false }: { live?: boolean; skipStill?: boolean } = {},
+  {
+    live = false,
+    skipStill = false,
+    eyes = false,
+  }: { live?: boolean; skipStill?: boolean; eyes?: boolean } = {},
 ) {
   const ratio = useSyncExternalStore(
     subscribePixelRatio,
@@ -48,9 +50,12 @@ export function useMascotCanvas(
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const draw = (frame: Frame) => paint(ctx, frame);
-    const attachment = player.attach(skipStill ? skipStillFrames(draw, pixelWidth, ratio) : draw, {
-      live,
-    });
+    const budget = eyes
+      ? skipEyesFrames(draw, pixelWidth, ratio)
+      : skipStill
+        ? skipStillFrames(draw, pixelWidth, ratio)
+        : draw;
+    const attachment = player.attach(budget, { live });
     const observer = new IntersectionObserver(([entry]) => {
       if (entry) attachment.setVisible(entry.isIntersecting);
     });
