@@ -19,7 +19,11 @@ async function noted(): Promise<ExtensionFailure[]> {
  * into its log. A save goes on whether or not this works.
  */
 export async function noteFailure(reason: ExtensionFailure["reason"], status?: number) {
-  const failure: ExtensionFailure = { at: Date.now(), reason, ...(status !== undefined && { status }) };
+  const failure: ExtensionFailure = {
+    at: Date.now(),
+    reason,
+    ...(status !== undefined && { status }),
+  };
   try {
     const failures = [...(await noted()), failure].slice(-maxExtensionFailures);
     await browser.storage.local.set({ [FAILURES_KEY]: failures });
