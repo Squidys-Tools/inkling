@@ -1,6 +1,6 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
-import { type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
+import { type Action, type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
 import {
   app,
   BrowserWindow,
@@ -50,10 +50,16 @@ export function outsideCaptures({
   libraryDirectory,
   library,
   onUserVisibleIntent = () => {},
+  overlay,
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
   onUserVisibleIntent?: () => void;
+  /** The screenshot overlay, which takes its own controls while it is up. */
+  overlay?: {
+    run: (action: Action) => boolean;
+    describe: (state: WindowState | null) => WindowState | null;
+  };
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -144,6 +150,7 @@ export function outsideCaptures({
   >();
   const driver: WindowDriver = {
     run(action) {
+      if (overlay?.run(action)) return true;
       const contents = liveWindows()[0];
       if (!contents) return false;
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
@@ -160,7 +167,7 @@ export function outsideCaptures({
       const timer = setTimeout(() => stateReplies.delete(id) && resolve(null), 5_000);
       stateReplies.set(id, { resolve, timer });
       contents.send(channels.windowStateRequest, id);
-      return promise;
+      return overlay ? promise.then(overlay.describe) : promise;
     },
     async screenshot() {
       const contents = liveWindows()[0];
