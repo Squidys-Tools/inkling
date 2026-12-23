@@ -104,6 +104,8 @@ export const namedControls = [
   "show-library-folder",
   "export-copy",
   "restore-copy",
+  "import-links",
+  "undo-link-import",
   "test-extension",
   "companion-background",
   "companion-wake",
