@@ -154,7 +154,8 @@ fn switch(installer: &Path, root: &Path, start: bool) -> Code {
         }
     }
     if let Code::Done = code {
-        if let Err(error) = windows::start(installer, &["--updated", "/S"]) {
+        // The download was verified, and NSIS shows a window over inkling while it checks itself again.
+        if let Err(error) = windows::start(installer, &["--updated", "/S", "/NCRC"]) {
             log::error("the new version could not be registered", &error);
         }
     }
