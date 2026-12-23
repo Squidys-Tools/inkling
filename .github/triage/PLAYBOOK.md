@@ -32,8 +32,9 @@ says what the Windows installer did, and reinstalling is usually the fix.
 
 - `inkling.log`, then `inkling.1.log` and `inkling.2.log` for older days. Each line has a time, a level
   (`info`, `warn`, `error`), a source (`app`, `library`, `worker`, `page`) and an event. Its error, if any, is indented below. Every launch starts with `inkling started`, with its version, commit and time zone.
-- `companion.log` is from the capture companion, which takes saves from the browser while inkling is
-  closed. `inkling-setup.log` is from the Windows installer. Both use UTC.
+- With "Keep running after quit" on, a background service (`service.mjs`) holds the library after the
+  app quits and writes `inkling.log` itself until the app is back. `companion.log` is from the tray
+  icon beside it. `inkling-setup.log` is from the Windows installer. Both use UTC.
 - `…` stands for something removed on purpose, because it could have been private. Do not try to recover it.
 
 Useful things to look for: `error` and `warn` lines near the time they named; `stopped answering` with a
@@ -57,7 +58,7 @@ Get the code for the version the problem happened on, in a new folder inside thi
 
 With only a version, check out its tag, `v` and the version. If neither is there, stay on `main` and treat line numbers as approximate. Use it to turn log
 lines and stacks into real code: search it for an event's text to find what wrote it. Stacks name the
-bundled files (`main.mjs`, `library.mjs`, `worker.mjs`), so go by the function names. Start with
+bundled files (`main.mjs`, `service.mjs`, `worker.mjs`), so go by the function names. Start with
 `docs/product-behavior.md` for what inkling should do, and `docs/operations/development.md` for where
 things are.
 

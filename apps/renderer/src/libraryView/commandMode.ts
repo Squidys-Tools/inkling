@@ -54,6 +54,7 @@ const offered: Record<Command, (context: CommandContext) => boolean> = {
   selectAll: () => false,
   clearSelection: () => false,
   moveToTrash: () => false,
+  shuffle: always,
 };
 
 /** Every row the context offers, in the order an empty filter lists them. */

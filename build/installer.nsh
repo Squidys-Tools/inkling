@@ -12,8 +12,8 @@
 !macro customCheckAppRunning
 !macroend
 
-; The login entry carries the exact companion binary, library and wake/defer arguments, so an
-; update can start it again without inkling. A second companion finds the first and leaves.
+; The login entry of "Keep running after quit" carries the exact program and library, so an update
+; can put inkling's background service back. An inkling that is already open keeps its window.
 !macro inklingRestoreCompanion
   ${If} ${isUpdated}
     ReadRegStr $R9 HKEY_CURRENT_USER "${INKLING_COMPANION_RUN_KEY}" "${INKLING_COMPANION_RUN_VALUE}"

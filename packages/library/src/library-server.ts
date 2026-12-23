@@ -196,6 +196,24 @@ export async function makeLibraryServer({
           );
         },
         similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
+        shuffle: ({ spaceId, limit }) =>
+          answer(
+            Effect.gen(function* () {
+              const space = spaceId == null ? null : yield* library.getSpace(spaceId);
+              if (space?.kind !== "smart")
+                return yield* library.shuffleCards(spaceId ?? null, limit);
+              // A Smart Space draws from the same matches it shows when opened.
+              if (smartSpaceSubjects(space))
+                return yield* library.shuffleCards(
+                  space.id,
+                  limit,
+                  null,
+                  yield* loadSubjectVectors,
+                );
+              const vector = yield* queryVector(space.query.text ?? "");
+              return yield* library.shuffleCards(space.id, limit, vector);
+            }),
+          ),
         createNote: (input) => captured(library.createNote(input)),
         createQuote: (input) => captured(library.createQuote(input)),
         captureUrl: (input) => captured(library.captureUrl(input)),
@@ -309,6 +327,18 @@ export async function makeLibraryServer({
             ),
             Effect.tap(() => publish({ _tag: "LibraryReplaced" })),
           ),
+        importLinks: (input) =>
+          answer(library.importLinks(input)).pipe(
+            Effect.tap((report) =>
+              report.added > 0 ? publish({ _tag: "LibraryReplaced" }) : Effect.void,
+            ),
+          ),
+        undoLinkImport: ({ batch }) =>
+          answer(library.undoLinkImport(batch)).pipe(
+            Effect.tap(({ removed }) => publish({ _tag: "ItemsRemoved", ids: removed })),
+            Effect.tap(() => publish({ _tag: "SpacesChanged" })),
+          ),
+        lastLinkImport: () => answer(library.lastLinkImport()),
         lastExport: () => answer(library.getLastExport()),
         librarySize: ({ refresh }) =>
           answer(Effect.tryPromise(() => librarySize.get({ refresh }))).pipe(

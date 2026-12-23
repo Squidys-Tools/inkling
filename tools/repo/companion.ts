@@ -1,5 +1,5 @@
 // Builds the packaged Rust programs and stages them where electron-builder takes them from: the
-// capture companion on every OS, and on Windows the installer's inkling-install.exe.
+// tray helper on every OS, and on Windows the installer's inkling-install.exe.
 
 import { chmod, copyFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";

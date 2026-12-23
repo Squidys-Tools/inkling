@@ -10,26 +10,28 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 ## Layout
 
 - `apps/desktop`: Electron main process and preload. Windows, menus, dialogs,
-  the `app://` protocol, capture intake, updates, companion lifecycle, and the
-  two processes below.
-- `apps/companion`: the optional Rust capture companion. It owns only the tray,
-  its fixed loopback receiver and atomic inbox writes, never the SQLite library.
+  the `app://` protocol, deep links and updates, and in `src/service` the
+  library service that owns captures from outside and runs the two packages
+  below.
+- `apps/companion`: the Rust tray helper of a service that keeps running after
+  the app quits. It owns only the tray icon and starting inkling.
 - `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer
   runs to put a new version in place. `apps/setup` is the window around it.
 - `apps/renderer`: the React app. Routes, pages and stores.
 - `apps/site`: the marketing site, a TanStack Start app prerendered to static
   HTML. It imports the renderer's cards, mascot, welcome-screen demos and demo
   seed instead of copying them.
-- `packages/library`: the library process, the only owner of the SQLite file.
+- `packages/library`: the library server, the only owner of the SQLite file.
   It runs the job queue and writes every job's result.
 - `packages/jobs`: the worker process. OCR, embeddings, thumbnails, PDF and URL
-  extraction as stateless calls the library process makes over Effect RPC.
+  extraction as stateless calls the library makes over Effect RPC.
 - `packages/ingestion`: URL extraction, HTML sanitizing and the embed allowlist,
   shared by the worker and the renderer.
 - `packages/contracts`: the Effect RPC groups the renderer and the library
-  process call, the preload bridge type, the shortcut table, and the capture
+  call, the preload bridge type, the shortcut table, and the capture
   payloads the browser extension sends.
-- `packages/rpc-electron`: Effect RPC over Electron message ports.
+- `packages/rpc-electron`: Effect RPC over Electron message ports and local
+  sockets.
 - `packages/ui`: design tokens (`tokens.stylex.ts`) and shared components.
 - `tools/`: CI scripts (`ci/`), the packaged and launch smokes (`smoke/`), the frame and first-page
   benchmarks (`bench/`), the `dev:app` launcher and its seeded library (`dev/`),
@@ -74,16 +76,16 @@ second, upgrades of the library's schema, exports and imports, model downloads, 
 connect through web access, and a minute after launch the number of items, the size of the
 database and the disk space left. From the desktop app it records what arrives from outside the
 window (its kind, never what it is), refused requests to the capture receiver, the real reason an
-update, auto-import folder or screen capture failed, the capture companion's and remote access's
+update, auto-import folder or screen capture failed, the keep-running setting and remote access's
 status, sleep and wake, memory every 15 minutes, and a last run that ended without closing.
 
 Three parts keep notes of their own, because they run without the app:
 
-- The capture companion writes `logs/companion.log` beside it: starts, captures kept, and why it could not listen or open inkling.
+- The tray helper writes `logs/companion.log` beside it: starts, stops, and why it could not open inkling.
 - The Windows installer writes `%TEMP%\inkling-setup.log`: how many files an install or update replaced, how long each part took, and why it failed, with the name of a program that kept a file in use. Updates from inside inkling write it too.
 - The browser extension remembers why its last 20 failed saves failed, never what was being saved, and hands them to the app, which logs them.
 
-- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only the process that starts the others writes the file (main, or the self-hosted library); the rest send it their records.
+- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. One process at a time writes the file: main while the app runs, the library service while it does not, or the self-hosted library. The rest send it their records.
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
 
