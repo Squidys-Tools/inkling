@@ -113,6 +113,8 @@ mod tests {
             words(folder.join("backups/before-rust.sqlite3")),
             vec!["first"]
         );
+        // Windows won't delete a file that is still open.
+        drop(writer);
         std::fs::remove_dir_all(folder).unwrap();
     }
 
