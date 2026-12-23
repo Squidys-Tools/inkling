@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor as c } from "@inkling/ui/tokens.stylex";
+import { paintColor as c } from "../tokens.stylex.ts";
 import { ArrowUpRightIcon, DownloadIcon, Icon } from "@inkling/ui/icons";
 import { useState } from "react";
 import { usePlatform } from "../parts/platform.ts";

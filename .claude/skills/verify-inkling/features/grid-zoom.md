@@ -13,7 +13,7 @@ The library grid sizes its cards by the `Card size` choice in Settings > Appeara
 
 ## How to get to it (user POV)
 
-- On a grid view (Everything, search results, a Space or Archive), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The same value shows under Settings > Appearance > **Card size**.
+- On a grid view (Everything, search results, a Space or the Trash), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The card size steps between `small`, `medium` and `large`; the same value shows under Settings > Appearance > **Card size**.
 
 ## Driving it through the app
 

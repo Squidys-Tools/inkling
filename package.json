@@ -25,6 +25,7 @@
     "build:hosted": "vite build --config apps/renderer/vite.config.ts --mode hosted",
     "dev:signal": "bun packages/signal/src/serve.ts",
     "build:site": "bun run --cwd apps/site build",
+    "build:triage": "bun apps/desktop/build-triage.ts",
     "build:extension": "bun run --cwd extension build",
     "package:extension": "bun tools/repo/package-extension.ts",
     "triage": "bun apps/desktop/src/triage/cli.ts triage",

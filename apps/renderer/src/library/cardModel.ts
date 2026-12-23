@@ -95,7 +95,7 @@ export type CardView = {
   /** A managed original exists to reveal; a thumbnail alone is not the saved file. */
   hasLocalFile: boolean;
   archived: boolean;
-  /** "Archived today", from the last write, which for an archived item is archiving it. */
+  /** "Trashed today", from the last write, which for an item in the Trash is moving it there. */
   archivedLabel?: string;
   treatment: Treatment;
   media: MediaKind;
@@ -264,7 +264,7 @@ function xPost(value: unknown, now: number) {
 }
 
 /** What a card says when its item has no words of its own; the item view leaves it out. */
-export const noDescription = "Saved to your mind.";
+export const noDescription = "Saved to your library.";
 
 function excerptOf(title: string, words: string) {
   const text = words.replace(/\s+/gu, " ").trim();
@@ -312,7 +312,7 @@ function itemDateLabel(timestamp: number, now: number) {
 function archivedLabel(timestamp: number, now: number) {
   const { label, until } = itemDateLabel(timestamp, now);
   return {
-    label: `Archived ${until === Number.POSITIVE_INFINITY ? label : label.toLowerCase()}`,
+    label: `Trashed ${until === Number.POSITIVE_INFINITY ? label : label.toLowerCase()}`,
     until,
   };
 }

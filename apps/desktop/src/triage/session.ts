@@ -1,5 +1,6 @@
-import { appSchema, checkLibrary, type LibraryCheck } from "@inkling/library/library-check";
+import type { LibraryCheck } from "@inkling/library/library-check";
 import { captureCompanionPort, captureReceiverPorts } from "@inkling/contracts/capture";
+import { existsSync } from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -10,16 +11,20 @@ import {
   statfs,
   writeFile,
 } from "node:fs/promises";
-import { arch, release, tmpdir, totalmem } from "node:os";
+import { arch, homedir, release, tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
+import { findInstalledApp, lastStart } from "./installed-app.ts";
 
 const repository = "https://github.com/Squidys-Tools/inkling";
 const megabytes = (bytes: number) =>
   bytes < 1024 ** 2 ? "less than 1 MB" : `${Math.round(bytes / 1024 ** 2)} MB`;
 
 export type TriageSource = {
+  /** This command's own build. */
   version: string;
   commit: string;
+  /** Whether that build is the installed app too, or a copy from npm that only looks at it. */
+  isApp: boolean;
   /** What the user typed to get here, so the guide can tell them how to come back. */
   launchedAs: string;
   libraryDirectory: string;
@@ -73,28 +78,70 @@ async function copyLogs(libraryDirectory: string, target: string) {
   return copied.sort();
 }
 
-function describeLibrary(check: LibraryCheck) {
+function describeLibrary(check: LibraryCheck, appSchema: number, isApp: boolean) {
   if (!check.opened) return [`- The database cannot be opened: ${check.reason}`];
   const list = (counts: { name: string; count: number }[]) =>
     counts.map(({ name, count }) => `${name} ${count}`).join(", ") || "none";
+  const { schema, integrity, contents } = check;
   return [
-    `- Schema: ${check.schema} (this version of inkling writes ${appSchema})`,
-    `- SQLite's quick check: ${check.integrity}`,
-    `- Items by kind: ${list(check.items)}; archived: ${check.archived}`,
-    `- Background jobs by state: ${list(check.jobs)}`,
-    `- Search index: ${check.searchIndexPending ? "still being built" : "complete"}`,
-    ...(check.failures.length > 0
+    isApp
+      ? `- Schema: ${schema} (this version of inkling writes ${appSchema})`
+      : `- Schema: ${schema}${schema === appSchema ? "" : `. This command knows ${appSchema}, which only means that it and the installed inkling are different versions`}`,
+    `- SQLite's quick check: ${integrity}`,
+    ...("reason" in contents
       ? [
-          "- Failed jobs, most common first:",
-          ...check.failures.map(({ name, count }) => `  - ${count} × ${name}`),
+          `- Its items and jobs could not be counted${schema === appSchema ? "" : ", which the other schema can explain"}: ${contents.reason}`,
         ]
-      : []),
+      : [
+          `- Items by kind: ${list(contents.items)}; archived: ${contents.archived}`,
+          `- Background jobs by state: ${list(contents.jobs)}`,
+          `- Search index: ${contents.searchIndexPending ? "still being built" : "complete"}`,
+          ...(contents.failures.length > 0
+            ? [
+                "- Failed jobs, most common first:",
+                ...contents.failures.map(({ name, count }) => `  - ${count} × ${name}`),
+              ]
+            : []),
+        ]),
   ];
+}
+
+async function readLibrary(path: string, isApp: boolean) {
+  try {
+    // Loaded here because an older Node.js than inkling's own has no SQLite.
+    const { appSchema, checkLibrary } = await import("@inkling/library/library-check");
+    return describeLibrary(checkLibrary(path), appSchema, isApp);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ERR_UNKNOWN_BUILTIN_MODULE") throw error;
+    return [
+      `- The database was not checked: that needs Node.js 22.13 or later, and this is ${process.version}. It says nothing about the library.`,
+    ];
+  }
+}
+
+/** Which inkling this is about, and where it is. Apart from the app itself, only its files can say. */
+function describeApp({ version, commit, isApp, libraryDirectory }: TriageSource) {
+  if (isApp) return { lines: [`- inkling: ${version}, commit ${commit}`], directory: null };
+  const app = findInstalledApp();
+  const start = lastStart(join(libraryDirectory, "logs"));
+  const found = app
+    ? `${app.version ?? "found, version unknown"}${app.problem ? `. **Its files are not as they should be:** ${app.problem}` : ""}`
+    : "not found where its installers put it. It may be an AppImage or in another folder: ask";
+  return {
+    lines: [
+      `- Installed inkling: ${found}`,
+      `- Last start in its log: ${start ? `${start.version}, commit ${start.commit ?? "unknown"}, at ${start.at}` : "none"}`,
+      `- This command: a separate copy, version ${version}, commit ${commit}. It is not the inkling with the problem.`,
+    ],
+    directory: app?.directory ?? null,
+  };
 }
 
 /** What the guide needs to know of this computer. Apart from the folders at the end, it can be shared. */
 async function describeMachine(source: TriageSource, logs: string[]) {
   const { libraryDirectory } = source;
+  const hasLibrary = existsSync(libraryDirectory);
+  const installed = describeApp(source);
   const file = (name: string) => join(libraryDirectory, name);
   const size = (name: string) =>
     stat(file(name)).then(
@@ -112,7 +159,7 @@ async function describeMachine(source: TriageSource, logs: string[]) {
     readSettings(file("screenshot-import.json")),
     readSettings(file("companion.json")),
   ]);
-  const disk = await statfs(libraryDirectory).then(
+  const disk = await statfs(hasLibrary ? libraryDirectory : homedir()).then(
     ({ bavail, bsize }) => megabytes(bavail * bsize),
     () => "unknown",
   );
@@ -121,7 +168,7 @@ async function describeMachine(source: TriageSource, logs: string[]) {
     "",
     "Written by `inkling triage`. It holds counts and settings, nothing the user saved. The folder names at the end can hold the user's name, so keep those out of anything public.",
     "",
-    `- inkling: ${source.version}, commit ${source.commit}`,
+    ...installed.lines,
     `- Update channel: ${updateChannel(updates)}`,
     `- System: ${process.platform} ${release()} ${arch()}, ${megabytes(totalmem())} of memory`,
     `- Free disk space: ${disk}`,
@@ -133,14 +180,21 @@ async function describeMachine(source: TriageSource, logs: string[]) {
     "",
     "## Library",
     "",
-    `- Database: ${await size("library.sqlite3")}, not yet merged into it: ${await size("library.sqlite3-wal")}`,
-    ...describeLibrary(checkLibrary(file("library.sqlite3"))),
+    ...(hasLibrary
+      ? [
+          `- Database: ${await size("library.sqlite3")}, not yet merged into it: ${await size("library.sqlite3-wal")}`,
+          ...(await readLibrary(file("library.sqlite3"), source.isApp)),
+        ]
+      : [
+          "- There is no library folder. Either inkling has never started on this account, or its library is somewhere else.",
+        ]),
     "",
     "## Files",
     "",
     `- Logs, copied beside this file into \`logs/\`: ${logs.length > 0 ? logs.join(", ") : "none were found"}`,
     `- The live logs, to read again after the user repeats the problem: \`${join(libraryDirectory, "logs")}\``,
     `- The library folder. **Never open anything in it but \`logs\`:** \`${libraryDirectory}\``,
+    ...(installed.directory ? [`- The installed app: \`${installed.directory}\``] : []),
     "",
   ].join("\n");
 }

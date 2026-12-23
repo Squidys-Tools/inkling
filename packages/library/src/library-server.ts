@@ -5,6 +5,7 @@ import {
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { log } from "@inkling/rpc-electron/log";
 import { colorQuery } from "@inkling/ingestion/colors";
 import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
@@ -140,12 +141,19 @@ export async function makeLibraryServer({
         item: ({ id }) => answer(Effect.map(library.getItem(id), itemRecord)),
         articleHtml: ({ id }) => answer(Effect.map(library.getItem(id), articleHtml)),
         itemContent: ({ id }) => answer(library.getItemContent(id)),
-        search: ({ query, limit, semantic }) => {
-          const visual = photoSearchSubjects(query).length > 0;
+        search: ({ query, limit, semantic, instant }) => {
           // "red car" searches its text for "car" and ranks red cars first; the embeddings
           // and photo prompts still read the whole query.
           const { families, rest } = colorQuery(query);
           const words = rest || query;
+          // Sent per keystroke: the FTS tier only. No embedding, photo prompt or color pass.
+          if (instant)
+            return answer(
+              families.length
+                ? Effect.succeed([])
+                : library.searchItems(words, Math.min(limit, instantSearchLimit), null),
+            );
+          const visual = photoSearchSubjects(query).length > 0;
           const ranked = queryVector(query).pipe(
             Effect.flatMap((vector) => library.searchItems(words, limit, vector)),
           );
@@ -188,6 +196,24 @@ export async function makeLibraryServer({
           );
         },
         similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
+        shuffle: ({ spaceId, limit }) =>
+          answer(
+            Effect.gen(function* () {
+              const space = spaceId == null ? null : yield* library.getSpace(spaceId);
+              if (space?.kind !== "smart")
+                return yield* library.shuffleCards(spaceId ?? null, limit);
+              // A Smart Space draws from the same matches it shows when opened.
+              if (smartSpaceSubjects(space))
+                return yield* library.shuffleCards(
+                  space.id,
+                  limit,
+                  null,
+                  yield* loadSubjectVectors,
+                );
+              const vector = yield* queryVector(space.query.text ?? "");
+              return yield* library.shuffleCards(space.id, limit, vector);
+            }),
+          ),
         createNote: (input) => captured(library.createNote(input)),
         createQuote: (input) => captured(library.createQuote(input)),
         captureUrl: (input) => captured(library.captureUrl(input)),
@@ -301,6 +327,18 @@ export async function makeLibraryServer({
             ),
             Effect.tap(() => publish({ _tag: "LibraryReplaced" })),
           ),
+        importLinks: (input) =>
+          answer(library.importLinks(input)).pipe(
+            Effect.tap((report) =>
+              report.added > 0 ? publish({ _tag: "LibraryReplaced" }) : Effect.void,
+            ),
+          ),
+        undoLinkImport: ({ batch }) =>
+          answer(library.undoLinkImport(batch)).pipe(
+            Effect.tap(({ removed }) => publish({ _tag: "ItemsRemoved", ids: removed })),
+            Effect.tap(() => publish({ _tag: "SpacesChanged" })),
+          ),
+        lastLinkImport: () => answer(library.lastLinkImport()),
         lastExport: () => answer(library.getLastExport()),
         librarySize: ({ refresh }) =>
           answer(Effect.tryPromise(() => librarySize.get({ refresh }))).pipe(

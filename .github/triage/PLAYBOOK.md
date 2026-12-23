@@ -24,6 +24,12 @@ answer would change where you look. Exact steps are the most valuable thing you 
 
 Read `context.md` and the files in `logs/`, both in this folder.
 
+If `context.md` has a line for "Installed inkling", it was written by a copy of this command
+that is not the app and can be newer or older. Go by the installed inkling's version, here and in a
+report, never by the command's. A library schema other than the one the command knows is not a fault.
+When inkling is not installed, or its files are not as they should be, start there: `inkling-setup.log`
+says what the Windows installer did, and reinstalling is usually the fix.
+
 - `inkling.log`, then `inkling.1.log` and `inkling.2.log` for older days. Each line has a time, a level
   (`info`, `warn`, `error`), a source (`app`, `library`, `worker`, `page`) and an event. Its error, if any, is indented below. Every launch starts with `inkling started`, with its version, commit and time zone.
 - `companion.log` is from the capture companion, which takes saves from the browser while inkling is
@@ -49,7 +55,7 @@ Get the code for the version the problem happened on, in a new folder inside thi
     git clone --filter=blob:none https://github.com/Squidys-Tools/inkling source
     git -C source checkout <commit from context.md>
 
-If that commit is not there, stay on `main` and treat line numbers as approximate. Use it to turn log
+With only a version, check out its tag, `v` and the version. If neither is there, stay on `main` and treat line numbers as approximate. Use it to turn log
 lines and stacks into real code: search it for an event's text to find what wrote it. Stacks name the
 bundled files (`main.mjs`, `library.mjs`, `worker.mjs`), so go by the function names. Start with
 `docs/product-behavior.md` for what inkling should do, and `docs/operations/development.md` for where
@@ -68,7 +74,7 @@ to update in Settings → Updates, or from the latest release.
 Tell them in a few plain sentences what is wrong, how sure you are, and what you would do. Then offer
 what fits, and let them choose:
 
-- **Fix it here.** A setting, an update, a reinstall, a port another program holds, a full disk. Prefer
+- **Fix it here.** A setting, an update, a reinstall from https://github.com/Squidys-Tools/inkling/releases, a port another program holds, a full disk. Prefer
   the smallest step that can be undone. Reinstalling keeps the library. If a fix would touch the library
   folder at all, first have them quit inkling and copy the whole folder somewhere safe, and then let
   them make the change.

@@ -1,6 +1,6 @@
 ---
 name: verify-inkling
-description: Drive the real inkling Electron desktop app as a user would (through the app's own command, control and state API, agent-desktop only for what that cannot reach, no CDP) on a throwaway seeded library under the worktree's .dev/, and prove a feature with screenshots plus read-only database rows. Use for any change the user can see or operate, including visual-only ones (layout, styling, card treatment, controls) that no feature file names, and for flows such as capture, note editing, search, Spaces or archive. Needs launch, doctor, drive, evidence and cleanup.
+description: Drive the real inkling Electron desktop app as a user would (through the app's own command, control and state API, agent-desktop only for what that cannot reach, no CDP) on a throwaway seeded library under the worktree's .dev/, and prove a feature with screenshots plus read-only database rows. Use for any change the user can see or operate, including visual-only ones (layout, styling, card treatment, controls) that no feature file names, and for flows such as capture, note editing, search, Spaces or the Trash. Needs launch, doctor, drive, evidence and cleanup.
 ---
 
 # verify-inkling
@@ -30,7 +30,7 @@ Launches `bun run dev:app`'s app (build + Electron) against a scratch library, d
 ## Launch
 
 ```sh
-bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (99 active items, 9 Spaces, 8 archived)
+bun .claude/skills/verify-inkling/scripts/instance.ts launch            # seeded demo library (99 active items, 9 Spaces, 8 in the Trash)
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --empty    # empty library: opens on Welcome, no seed
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --screenshots   # seeded, watching the run's scratch screenshots folder
 bun .claude/skills/verify-inkling/scripts/instance.ts launch --pdf          # seeded, with a generated three-page PDF attached to item 10
@@ -69,7 +69,7 @@ Drive through the app's own API: it acts by name and reads the app's state, not 
 export MSYS2_ARG_CONV_EXCL='*'
 I="bun .claude/skills/verify-inkling/scripts/instance.ts"
 $I command openSettings                  # runs a command from packages/contracts/src/shortcuts.ts through the receiver (202 = handed to the window)
-$I command navigate to=/item/12           # any route: /space/<id>, /archive, /item/<id>/read, /item/<id>/write, /?settings=library
+$I command navigate to=/item/12           # any route: /space/<id>, /trash, /item/<id>/read, /item/<id>/write, /?settings=library
 $I command openMenu item=12               # the card's right-click menu (space=<id> for a Space row); the target must be reachable
 $I command choose id=archive              # picks an item of the open menu by the id `state` lists
 $I command answer confirm=true            # settles the open confirm dialog (false cancels)
@@ -138,6 +138,7 @@ The settle action (`tools/repo/clean-worktree.ts`, see the operational requireme
 |---|---|
 | `scripts/instance.ts` | `launch [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling:// link>]`, `launch --installer [--fail]`, `progress`, `doctor`, `window`, `windows`, `ref <role> <name> [--contains] [--in <ref>]`, `tree [snapshot args]`, `ad <agent-desktop args>`, `press <combo>` (Windows SendKeys fallback for punctuation keys), `shot <name>`, `click-await control=<id>` / `click-await control-prefix=<prefix>`, `command <name> [field=value ...]`, `state`, `snap <name>`, `db "<SELECT>"`, `capture <url>`, `drop-inbox note <text> [source]`, `drop-inbox fixture <fixture file name>`, `import-inbox`, `inbox-files`, `screenshot-folder`, `drop-screenshot <source-path|probe> [file name]`, `cleanup` |
 | `scripts/web-access-probe.ts` | Probes the live run's loopback web access host without printing its pairing token: auth, Origin, page, asset and WebSocket gates |
+| `scripts/library-rpc.ts` | `import-links <input.json>` / `last-link-import` / `undo-link-import <batch>` — calls the live run's library through the paired loopback web RPC (Web access must be on), for the named library APIs no window control reaches; see [features/link-import.md](features/link-import.md) |
 | `scripts/clean-dev.ts` | Library, no CLI: stop the run's recorded processes, keep their logs, delete `.dev`; shared guards and process logic for `cleanup` and the settle action |
 | `../../../tools/repo/clean-worktree.ts` | The worktree settle action (`Clean up worktree` in `t3.json`): the `.dev` cleanup, then `.dev-library/`, `dist/` and every `node_modules` |
 

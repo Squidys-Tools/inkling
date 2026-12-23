@@ -6,12 +6,13 @@ import type {
   LibraryChange,
   Space,
 } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
 import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
 import { nearestTerms } from "@inkling/ingestion/typos";
-import { urlKey } from "@inkling/ingestion/url";
+import { normalizeHttpUrl, urlKey } from "@inkling/ingestion/url";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
 import {
@@ -30,7 +31,9 @@ import type { SeedJob } from "./seed-data.ts";
 // from memory, seeded with the demo library, and pushes the same change events,
 // so every store and screen runs unchanged. Nothing persists across reloads.
 
-type Entry = { card: LibraryCard; body: string };
+// `note` is the user's note on an item that is not a note; a card does not carry it. `words` is
+// what search also matches that the card does not show: an imported link's tags and note.
+type Entry = { card: LibraryCard; body: string; note: string; words?: string };
 
 const measuredColors = new Map(
   Object.entries(seedColors).map(([id, families]) => [id, new Set(families)]),
@@ -38,7 +41,7 @@ const measuredColors = new Map(
 
 const unavailable = (what: string) => Promise.reject(new Error(`${what} needs the desktop app.`));
 
-function matchesSmart(card: LibraryCard, space: Space) {
+function matchesSmart(card: LibraryCard, space: Space, note: string) {
   const { query } = space;
   // The preview has no vision vectors, so a photo-subject Space ("Cats") matches
   // images by their words, as the full app does for images it has not analyzed.
@@ -49,26 +52,31 @@ function matchesSmart(card: LibraryCard, space: Space) {
       mentionsSubject([card.title, card.description, card.ocrText].join(" "), subjects)
     );
   if (query.kind && displayKind(card.kind) !== displayKind(query.kind)) return false;
-  return !query.text || haystack(card).includes(query.text.toLowerCase());
+  return !query.text || haystack(card, "", note).includes(query.text.toLowerCase());
 }
 
-function haystack(card: LibraryCard, body = "") {
-  return [card.title, card.description, card.sourceLabel, card.sourceUrl, card.ocrText, body]
+function haystack(card: LibraryCard, body = "", note = "") {
+  return [card.title, card.description, card.sourceLabel, card.sourceUrl, card.ocrText, body, note]
     .join(" ")
     .toLowerCase();
 }
 
 // Plain text, as in the full app: every word, or one of its corrections, must appear, and
 // `kind:` is a word too.
-function matchesSearch({ card, body }: Entry, words: ReadonlyArray<ReadonlyArray<string>>) {
-  const text = haystack(card, body);
+function matchesSearch(
+  { card, body, note, words: extra = "" }: Entry,
+  words: ReadonlyArray<ReadonlyArray<string>>,
+) {
+  const text = haystack(card, `${body} ${extra}`, note);
   return words.every((choices) => choices.some((word) => text.includes(word)));
 }
 
 // As in the full app, a word no card contains stands for its nearest words, and only
 // when the exact words matched nothing.
 function correctTypos(entries: ReadonlyArray<Entry>, words: ReadonlyArray<string>) {
-  const texts = entries.map(({ card, body }) => haystack(card, body));
+  const texts = entries.map(({ card, body, note, words = "" }) =>
+    haystack(card, `${body} ${words}`, note),
+  );
   const docs = new Map<string, number>();
   for (const text of texts)
     for (const term of new Set(text.split(/[^\p{L}]+/u))) docs.set(term, (docs.get(term) ?? 0) + 1);
@@ -105,7 +113,7 @@ export function createPreviewClient(): LibraryClient {
   const items = new Map<string, Entry>();
   if (!startEmpty)
     for (const card of [...seedCards, ...seedArchived])
-      items.set(card.id, { card, body: seedBodies[card.id] ?? "" });
+      items.set(card.id, { card, body: seedBodies[card.id] ?? "", note: "" });
   let spaces: Space[] = startEmpty ? [] : seedSpaces.map((space) => ({ ...space }));
   const membership = new Map(
     startEmpty ? [] : Object.entries(seedMembership).map(([id, ids]) => [id, new Set(ids)]),
@@ -136,11 +144,30 @@ export function createPreviewClient(): LibraryClient {
       .filter((entry) => entry.card.archived === archived)
       .sort((a, b) => b.card.updatedAt - a.card.updatedAt || b.card.createdAt - a.card.createdAt);
 
-  const detail = ({ card, body }: Entry): ItemRecord => ({
+  // What an imported link's item carries beyond its card: where it came from, its tags and note.
+  const importedLinks = new Map<string, Record<string, unknown>>();
+  let lastImport: { batch: string; from: string; at: number } | null = null;
+  const importedBatch = (batch: string) => {
+    const untouched: string[] = [];
+    let kept = 0;
+    for (const [id, imported] of importedLinks) {
+      if (imported.batch !== batch) continue;
+      const card = items.get(id)?.card;
+      if (!card) continue;
+      const filed = [...membership.values()].some((members) => members.has(id));
+      if (card.archived || filed || card.updatedAt > Number(imported.at)) kept++;
+      else untouched.push(id);
+    }
+    return { untouched, kept };
+  };
+  const detail = ({ card, body, note }: Entry): ItemRecord => ({
     ...card,
     body,
     bodyFormat: "md",
-    metadata: { ...card.metadata },
+    note,
+    metadata: importedLinks.has(card.id)
+      ? { ...card.metadata, imported: importedLinks.get(card.id) }
+      : { ...card.metadata },
     hasArticleContent: card.id in seedArticles,
   });
 
@@ -153,7 +180,9 @@ export function createPreviewClient(): LibraryClient {
       return active.filter((card) => ids.has(card.id));
     }
     return active.filter(
-      (card) => !exclusions.get(spaceId)?.has(card.id) && matchesSmart(card, space),
+      (card) =>
+        !exclusions.get(spaceId)?.has(card.id) &&
+        matchesSmart(card, space, items.get(card.id)?.note ?? ""),
     );
   };
 
@@ -164,8 +193,13 @@ export function createPreviewClient(): LibraryClient {
         : space,
     );
 
-  const write = (card: LibraryCard, body = "") => {
-    const entry = { card: { ...card, updatedAt: Date.now() }, body };
+  const write = (card: LibraryCard, body = "", note = items.get(card.id)?.note ?? "") => {
+    const entry = {
+      card: { ...card, updatedAt: Date.now() },
+      body,
+      note,
+      words: items.get(card.id)?.words,
+    };
     items.set(card.id, entry);
     emit({ _tag: "ItemsChanged", ids: [card.id] });
     return entry;
@@ -279,8 +313,11 @@ export function createPreviewClient(): LibraryClient {
     },
     itemContent: async ({ id }) => ({ id, body: entry(id).body, bodyFormat: "md" }),
     articleHtml: async ({ id }) => seedArticles[id] ?? null,
-    search: async ({ query, limit }) => {
+    search: async ({ query, limit, instant }) => {
       const { families, rest } = colorQuery(query);
+      // As in the full app, a keystroke's search skips color queries and stops at a screenful.
+      if (instant && families.length) return [];
+      const cap = instant ? Math.min(limit, instantSearchLimit) : limit;
       const entries = ordered(false);
       const words = (rest || query).toLowerCase().split(/\s+/u).filter(Boolean);
       let found = entries.filter((found) =>
@@ -295,16 +332,24 @@ export function createPreviewClient(): LibraryClient {
       const phrase = words.join(" ");
       const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
       found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
-      if (!families.length) return found.map((found) => found.card).slice(0, limit);
+      if (!families.length) return found.map((found) => found.card).slice(0, cap);
       const shown = rest
         ? []
         : entries.filter(({ card }) =>
             families.some((family) => measuredColors.get(card.id)?.has(family)),
           );
       const cards = new Set([...found, ...shown].map((found) => found.card));
-      return rankByColor([...cards], families, measuredColors).slice(0, limit);
+      return rankByColor([...cards], families, measuredColors).slice(0, cap);
     },
     similar: async () => [],
+    shuffle: async ({ spaceId, limit }) => {
+      const pool = spaceId ? spaceMembers(spaceId) : ordered(false).map((entry) => entry.card);
+      for (let index = pool.length - 1; index > 0; index--) {
+        const other = Math.floor(Math.random() * (index + 1));
+        [pool[index], pool[other]] = [pool[other], pool[index]];
+      }
+      return pool.slice(0, Math.max(0, Math.min(100, Math.trunc(limit) || 20)));
+    },
 
     createNote: async ({ title, body, metadata, sample }) => {
       if (!body.trim()) throw new Error("note body cannot be empty");
@@ -434,9 +479,11 @@ export function createPreviewClient(): LibraryClient {
       fileHashes.set(hash, saved.id);
       return { ...markSample(sample, saved), existing: false };
     },
-    updateItem: async ({ id, title, description, body, sourceUrl, metadataPatch }) => {
+    updateItem: async ({ id, title, description, body, note, sourceUrl, metadataPatch }) => {
       const found = entry(id);
       if (title != null || description != null || body != null) samples.delete(id);
+      if (note != null && found.card.kind === "note")
+        throw new Error("a note keeps its words in its body");
       const card: LibraryCard = {
         ...found.card,
         title: title ?? found.card.title,
@@ -445,7 +492,7 @@ export function createPreviewClient(): LibraryClient {
         sourceUrl: sourceUrl ?? found.card.sourceUrl,
         metadata: { ...found.card.metadata, ...metadataPatch },
       };
-      return write(card, body ?? found.body).card;
+      return write(card, body ?? found.body, note ?? found.note).card;
     },
     setArchived: async ({ id, archived }) =>
       write({ ...entry(id).card, archived }, entry(id).body).card,
@@ -454,7 +501,7 @@ export function createPreviewClient(): LibraryClient {
         const found = items.get(id);
         if (!found || found.card.archived === archived) return [];
         const card = { ...found.card, archived, updatedAt: Date.now() };
-        items.set(id, { card, body: found.body });
+        items.set(id, { card, body: found.body, note: found.note });
         return [card];
       });
       if (moved.length > 0) emit({ _tag: "ItemsChanged", ids: moved.map((card) => card.id) });
@@ -613,6 +660,73 @@ export function createPreviewClient(): LibraryClient {
     runOcr: () => unavailable("Reading text from images"),
     exportLibrary: () => unavailable("Exporting the library"),
     importLibrary: () => unavailable("Importing a library"),
+    // Like the library: one link card per new page, dated when it was saved, at the top now.
+    importLinks: async ({ from, links, dryRun }) => {
+      const held = new Set(
+        [...items.values()].flatMap(({ card }) =>
+          card.kind === "note" || card.kind === "quote" ? [] : (urlKey(card.sourceUrl ?? "") ?? []),
+        ),
+      );
+      const now = Date.now();
+      const batch = crypto.randomUUID();
+      let existing = 0;
+      let rejected = 0;
+      const added: (Entry & { imported: Record<string, unknown> })[] = [];
+      for (const link of links) {
+        const url = normalizeHttpUrl(link.url);
+        const key = url && urlKey(url);
+        if (!url || !key) rejected++;
+        else if (held.has(key)) existing++;
+        else {
+          held.add(key);
+          const host = new URL(url).hostname;
+          const card = fresh("url", {
+            title: link.title ?? host,
+            sourceUrl: url,
+            sourceLabel: host.replace(/^www\./u, ""),
+            createdAt: link.savedAt && link.savedAt <= now ? link.savedAt : now,
+            updatedAt: now,
+          });
+          const { tags = [], folder = [], note } = link;
+          added.push({
+            card,
+            body: "",
+            note: "",
+            words: [...tags, ...folder, note ?? ""].join(" "),
+            imported: { from, batch, at: now, tags, folder, note },
+          });
+        }
+      }
+      if (!dryRun && added.length > 0) {
+        for (const { card, words, imported } of added) {
+          items.set(card.id, { card, body: "", note: "", words });
+          importedLinks.set(card.id, imported);
+        }
+        lastImport = { batch, from, at: now };
+        emit({ _tag: "LibraryReplaced" });
+      }
+      const batchId = dryRun || added.length === 0 ? null : batch;
+      return { batch: batchId, added: added.length, existing, rejected };
+    },
+    // As the library does: links the user renamed, archived or filed since the import stay.
+    undoLinkImport: async ({ batch }) => {
+      const { untouched, kept } = importedBatch(batch);
+      for (const id of untouched) {
+        items.delete(id);
+        importedLinks.delete(id);
+      }
+      for (const members of membership.values()) for (const id of untouched) members.delete(id);
+      if (lastImport?.batch === batch) lastImport = null;
+      emit({ _tag: "ItemsRemoved", ids: untouched });
+      return { removed: untouched, kept };
+    },
+    lastLinkImport: async () => {
+      if (!lastImport) return null;
+      const { untouched, kept } = importedBatch(lastImport.batch);
+      return untouched.length === 0
+        ? null
+        : { ...lastImport, importedAt: lastImport.at, count: untouched.length, kept };
+    },
     lastExport: async () => null,
     librarySize: async () => 0,
     onboardingCompleted: async () => true,

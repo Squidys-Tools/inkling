@@ -31,6 +31,7 @@ export function ZoomableMedia({
   alt,
   itemId,
   video,
+  still = false,
 }: {
   itemId?: string;
   /** The image, or a video's poster. */
@@ -40,6 +41,8 @@ export function ZoomableMedia({
   alt: string;
   /** The video file to play in place of the image. */
   video?: string;
+  /** Shown at fit only, with no zoom controls, as Shuffle shows it. */
+  still?: boolean;
 }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
@@ -104,7 +107,7 @@ export function ZoomableMedia({
   // Scales by `factor`, keeping the image point under `anchor` (frame-centre
   // coordinates) still. Back at fit, zoom follows the frame again.
   function zoomBy(factor: number, anchor: Offset = { x: 0, y: 0 }) {
-    if (!ready) return;
+    if (!ready || still) return;
     const next = clampZoom(zoom * factor, fit);
     if (next === zoom) return;
     const moved = panAround(offset, anchor, zoom, next);
@@ -282,7 +285,7 @@ export function ZoomableMedia({
           />
         )}
       </div>
-      {ready && (
+      {ready && !still && (
         <Glass style={styles.pill}>
           <SizeStepper
             label="Zoom"
@@ -323,7 +326,7 @@ const styles = stylex.create({
     transitionTimingFunction: motion.enter,
   },
   direct: { transitionDuration: "0s" },
-  shadow: { boxShadow: `0 24px 60px ${color.shadow}` },
+  shadow: { boxShadow: color.mediaLift },
   box: (width: number, height: number) => ({ width: `${width}px`, height: `${height}px` }),
   transform: (x: number, y: number, scale: number) => ({
     transform: `translate(${x}px, ${y}px) scale(${scale})`,

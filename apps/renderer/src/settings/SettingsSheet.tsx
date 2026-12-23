@@ -102,6 +102,8 @@ export function SettingsSheet() {
           {section === "general" && (
             <GeneralPanel
               version={version}
+              transfer={transfer}
+              onShowBackups={() => show("library")}
               onShowLicenses={() => show("licenses")}
               onShowWelcome={() => void navigate({ to: "/welcome", replace: true })}
               onClose={close}

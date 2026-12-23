@@ -24,6 +24,6 @@ const styles = stylex.create({
     borderStyle: "solid",
     borderColor: color.glassRim,
     borderRadius: radius.panel,
-    boxShadow: `inset 0 1px 0 ${color.glassSheen}, 0 10px 30px ${color.shadow}`,
+    boxShadow: `inset 0 1px 0 ${color.glassSheen}, ${color.glassLift}`,
   },
 });

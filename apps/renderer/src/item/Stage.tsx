@@ -37,12 +37,15 @@ export function Stage({
   pdfOpen,
   onClosePdf,
   onOpenFull,
+  still = false,
 }: {
   item: DescribedItem;
   pdfOpen: boolean;
   onClosePdf: () => void;
   /** Opens the whole of a text the reading page cut short: the note's page, or the reader. */
   onOpenFull?: () => void;
+  /** Media at fit, without zoom controls. */
+  still?: boolean;
 }) {
   const processing = useProcessing(item.id);
   // flightMedia in flightGeometry.ts mirrors this branch order.
@@ -61,7 +64,15 @@ export function Stage({
       />
     );
   if (item.kind === "Video" && item.file && !item.video)
-    return <ZoomableMedia key={item.id} src={item.image} video={item.file} alt={item.title} />;
+    return (
+      <ZoomableMedia
+        key={item.id}
+        src={item.image}
+        video={item.file}
+        alt={item.title}
+        still={still}
+      />
+    );
   if (item.kind === "Video")
     return (
       <ArtBox>
@@ -83,6 +94,7 @@ export function Stage({
         itemId={item.hasFile ? item.id : undefined}
         originalSrc={item.kind === "Image" ? item.file : undefined}
         alt={item.imageAlt || item.title}
+        still={still}
       />
     );
   if (item.post) return <XPostFrame fallback={<PostArtwork post={item.post} layout="stage" />} />;

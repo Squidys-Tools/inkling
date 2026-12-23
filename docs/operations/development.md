@@ -91,8 +91,17 @@ Three parts keep notes of their own, because they run without the app:
 the packaged Electron as Node.js, through `resources/bin/inkling.cmd` on Windows and the app's own
 binary elsewhere; no screen of the app leads to it. On Windows `inkling.cmd path add` puts that
 folder on the user's own PATH, through `user-path.ps1`; `path remove` and the uninstaller take it
-off. From a clone, `bun run triage` runs it on the installed app's library, or on the one
-`--library-directory` names. What the agent does is in `.github/triage/PLAYBOOK.md`, which ships
+off.
+
+`npx inkling-app@latest triage` is the same file, bundled by `bun run build:triage` into
+`.artifacts/inkling-app` to run on the user's own Node.js (20 or later; the library check needs
+22.13). It works when inkling is damaged or was never installed: it reads the installed app's version
+from its files and its last launch from the log (`installed-app.ts`), and goes on without a library.
+It can be newer or older than the app, so it never reports its own version or schema as the app's.
+The package holds only inkling's own code, which the build checks. From a clone, `bun run triage` does
+the same, on the installed app's library or on the one `--library-directory` names.
+
+What the agent does is in `.github/triage/PLAYBOOK.md`, which ships
 with the app and is read again from `main`, so a change there reaches older versions too. Its issues
 follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and the guide in step.
 
@@ -210,6 +219,17 @@ To cut a release:
 2. The workflow runs the same typecheck, lint, unit-test and web-build gates as CI, builds the Windows installer, the Linux `.deb` and AppImage, and the macOS disk image, runs the packaged smoke checks and launches each build, creates the release tag at the built commit, then a draft GitHub release. Nothing is published unless every gate passes. A nightly publishes itself once every asset is attached; a stable release stays a draft, with its tag already in place. If you discard a stable draft, delete its tag too.
 3. For stable, review the draft, which holds notes generated from the PR titles merged since the previous stable, and publish it. A nightly's notes start at the previous nightly (`tools/release/notes.ts`). The GitHub release is the record of what shipped. Until a channel has a published release, update checks on it show an error.
 
+Each nightly also publishes `inkling-app` to npm as `latest` (`tools/release/npm.ts`), so `npx inkling-app@latest triage` is always the newest. npm trusts `release.yml` itself, so there is no token to keep; renaming that file breaks it. The job publishes nothing until the package exists, which takes a maintainer once, signed in to an npm account with two-factor authentication, with npm 11.15 or later:
+
+```sh
+bun run build:triage
+npm login
+npm publish ./.artifacts/inkling-app --access public
+npm trust github inkling-app --file release.yml --repo Squidys-Tools/inkling --allow-publish
+```
+
+npm drops that last setting if no nightly publishes within two days; run `npm trust list inkling-app`, then `npm trust revoke` with its id, and set it again.
+
 A nightly install finds its update the way electron-updater's GitHub provider does: it reads `releases.atom`, which lists only the 10 newest tags of any kind, and takes the first nightly there. Ten other tags pushed after a nightly hide it, and installs then stop updating without an error. The `Check the nightly update feed` job runs on every unpaused tick and after every nightly, and fails when the feed's first nightly is not the newest published one (`tools/release/nightly-feed.ts`). To fix it, delete the tags that pushed the nightly out with `git push origin :refs/tags/<tag>`; turning a release into a draft keeps its tag. Never publish a preview or push a test tag. To pull a bad nightly, delete its release and its tag: the feed then offers the nightly before it, and installs already on the bad one wait for the next.
 
 To test the updater locally, run `bun tools/smoke/update-feed.ts`, or pass `.artifacts/electron/linux-unpacked` to run it on the packaged runtime. It downloads from loopback feeds, verifies SHA512, replaces a scratch AppImage and checks Debian metadata, and never installs as root.
@@ -228,6 +248,7 @@ Never add signing secrets. Nightlies publish themselves; a stable release is pub
 | Lint and format | `bun run lint` (`bun run lint:fix` to apply) | oxlint, with inkling rules in `tools/oxlint-plugin/`, then oxfmt |
 | Bun pin | `bun tools/repo/check-bun-version.ts` | running Bun must match `.bun-version` |
 | Documented commands | `bun tools/repo/command-refs.ts` | every `bun run` in the docs and `t3.json` exists |
+| Triage package for npm | `bun run build:triage` | Writes `.artifacts/inkling-app` |
 | Extension build | `bun run build:extension` | |
 
 ## CI

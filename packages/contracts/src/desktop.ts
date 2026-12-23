@@ -1,4 +1,5 @@
 import type { Command, PageAction, Platform } from "./shortcuts.ts";
+import type { ScreenCaptureResult } from "./screenshot.ts";
 
 export type { Platform } from "./shortcuts.ts";
 
@@ -14,8 +15,19 @@ export type WindowChrome = {
   controlsInset: number;
 };
 
+/** The Appearance theme: System follows the operating system's light or dark setting. */
+export type ThemeSource = "system" | "light" | "dark";
+
 export type ContextMenuItem =
-  | { type: "item"; id: string; label: string; enabled?: boolean; destructive?: boolean }
+  | {
+      type: "item";
+      id: string;
+      label: string;
+      enabled?: boolean;
+      destructive?: boolean;
+      /** Marks the current choice among siblings, such as a Space's color. */
+      checked?: boolean;
+    }
   | { type: "separator" };
 
 export type UpdateChannel = "latest" | "nightly";
@@ -115,7 +127,10 @@ export type WindowState = {
    * The open context menu, or else the search field's command list (typed after `>`):
    * `choose` takes one of its item ids.
    */
-  menu: { label: string; items: { id: string; label: string; enabled: boolean }[] } | null;
+  menu: {
+    label: string;
+    items: { id: string; label: string; enabled: boolean; checked?: boolean }[];
+  } | null;
   /** The open confirm dialog, which `answer` settles. */
   confirm: { message: string; detail: string | null; confirmLabel: string } | null;
   /** Titles of the toasts on screen, errors included. */
@@ -144,6 +159,8 @@ export type DesktopBridge = {
     ready: () => Promise<void>;
     /** Says the first cards are on screen, the last step of a launch the log times. */
     cardsShown: () => void;
+    /** Matches the title bar, native dialogs and the next launch's first frame to the theme. */
+    setTheme: (theme: ThemeSource) => Promise<void>;
   };
   onCommand: (listener: (command: Command) => void) => () => void;
   /** Actions a local program asked the window to take through the capture receiver. */
@@ -159,6 +176,8 @@ export type DesktopBridge = {
   copyItemImage: (itemId: string) => Promise<{ scaled: boolean }>;
   startItemDrag: (itemId: string) => Promise<void>;
   showLibraryFolder: () => Promise<void>;
+  /** Hides inkling, lets the person drag a region over a frozen screen, and answers its PNG. */
+  captureScreen: () => Promise<ScreenCaptureResult>;
   openExternal: (url: string) => Promise<void>;
   updates: {
     state: () => Promise<UpdateState>;
