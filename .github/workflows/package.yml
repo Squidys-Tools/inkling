@@ -110,6 +110,9 @@ jobs:
           bun tools/smoke/media.ts ${{ matrix.app }}
       - name: Launch the packaged app and reach the library process
         run: ${{ matrix.launch }}
+      - name: Probe launch timing (scratch)
+        continue-on-error: true
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun tools/smoke/launch-probe.ts ${{ matrix.app }}/${{ runner.os == 'Windows' && 'inkling.exe' || 'inkling' }} 4
       - name: Check the packaged capture companion
         run: ${{ matrix.companionSmoke }}
       - name: Check inkling triage on the packaged runtime
