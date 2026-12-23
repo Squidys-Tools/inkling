@@ -19,6 +19,24 @@ export type SocketPort = Port & {
 };
 
 /**
+ * Ends each connection and settles once the other ends have closed too, or after
+ * `waitMillis` for one that hangs. A process that exits sooner can lose what it
+ * just sent: a reply written to a process that has gone fails, and the failure
+ * throws away whatever its reader had not read yet.
+ */
+export async function hangUp(sockets: Iterable<Socket>, waitMillis: number) {
+  const closed = Array.from(sockets, (socket) => {
+    const gone = new Promise<void>((resolve) => socket.once("close", () => resolve()));
+    socket.end();
+    return gone;
+  });
+  await Promise.race([
+    Promise.all(closed),
+    new Promise<void>((resolve) => setTimeout(resolve, waitMillis).unref()),
+  ]);
+}
+
+/**
  * A `Port` over a local socket, so two processes that did not start each other can
  * speak the same RPC as Electron message ports. Each message is a length (four
  * bytes, little endian) and that much JSON, so an end need not be JavaScript.
