@@ -14,6 +14,7 @@ export type ItemRow = {
   description: string | null;
   body: string | null;
   body_format: string | null;
+  note: string | null;
   source_url: string | null;
   source_label: string | null;
   local_asset_path: string | null;
@@ -27,11 +28,14 @@ export type ItemRow = {
 
 export const itemColumns = `id, kind, title, description, source_url, source_label,
   local_asset_path, thumbnail_path, ocr_text, metadata, created_at, updated_at,
-  archived, NULL AS body, 'md' AS body_format`;
-const detailColumns = itemColumns.replace("NULL AS body, 'md' AS body_format", "body, body_format");
+  archived, NULL AS body, 'md' AS body_format, NULL AS note`;
+const detailColumns = itemColumns.replace(
+  "NULL AS body, 'md' AS body_format, NULL AS note",
+  "body, body_format, note",
+);
 export const qualifiedItemColumns = `i.id, i.kind, i.title, i.description, i.source_url, i.source_label,
   i.local_asset_path, i.thumbnail_path, i.ocr_text, i.metadata, i.created_at, i.updated_at,
-  i.archived, NULL AS body, 'md' AS body_format`;
+  i.archived, NULL AS body, 'md' AS body_format, NULL AS note`;
 const cardMetadataFields = [
   "social",
   "imageUrls",
@@ -58,6 +62,7 @@ export function itemFromRow(row: ItemRow): ItemDetail {
     description: row.description,
     body: row.body ?? "",
     bodyFormat: row.body_format ?? "md",
+    note: row.note ?? "",
     sourceUrl: row.source_url,
     sourceLabel: row.source_label,
     localAssetPath: row.local_asset_path,

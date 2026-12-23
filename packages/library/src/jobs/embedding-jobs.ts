@@ -10,7 +10,10 @@ import { assetPath, reportProgress, requireItem } from "./job-items.ts";
 import { JobsWorker, workerClient } from "./worker-client.ts";
 
 export function embeddingText(
-  item: Pick<ItemDetail, "title" | "description" | "body" | "bodyFormat" | "ocrText" | "metadata">,
+  item: Pick<
+    ItemDetail,
+    "title" | "description" | "body" | "bodyFormat" | "note" | "ocrText" | "metadata"
+  >,
 ) {
   const bodyValue = item.body.trim();
   const body = bodyValue
@@ -18,7 +21,7 @@ export function embeddingText(
       ? markdownToPlainText(bodyValue)
       : bodyValue
     : null;
-  const parts = [item.title, body ?? item.description, item.ocrText]
+  const parts = [item.title, item.note, body ?? item.description, item.ocrText]
     .map((value) => value?.trim())
     .filter(Boolean);
 

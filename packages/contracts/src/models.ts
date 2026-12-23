@@ -53,6 +53,8 @@ export const ItemDetail = Schema.Struct({
   ...itemFields,
   body: Text,
   bodyFormat: Text,
+  // The user's own words on an item that is not a note, verbatim. Nothing but the user writes it.
+  note: Text,
   metadata: Metadata,
   updatedAt: Millis,
 });
