@@ -1,5 +1,5 @@
 import type { LibraryCheck } from "@inkling/library/library-check";
-import { captureCompanionPort, captureReceiverPorts } from "@inkling/contracts/capture";
+import { captureReceiverPorts } from "@inkling/contracts/capture";
 import { existsSync } from "node:fs";
 import {
   copyFile,
@@ -148,16 +148,15 @@ async function describeMachine(source: TriageSource, logs: string[]) {
       (info) => megabytes(info.size),
       () => "missing",
     );
-  const [app, companion, updates, web, remote, autoImport, companionSettings] = await Promise.all([
+  const [app, updates, web, remote, autoImport, background] = await Promise.all([
     Promise.all(captureReceiverPorts.map(answers)).then((found) =>
       captureReceiverPorts.filter((_, index) => found[index]),
     ),
-    answers(captureCompanionPort),
     readSettings(file("updates.json")),
     readSettings(file("web-access.json")),
     readSettings(file("remote-access.json")),
     readSettings(file("screenshot-import.json")),
-    readSettings(file("companion.json")),
+    readSettings(file("background.json")),
   ]);
   const disk = await statfs(hasLibrary ? libraryDirectory : homedir()).then(
     ({ bavail, bsize }) => megabytes(bavail * bsize),
@@ -172,8 +171,8 @@ async function describeMachine(source: TriageSource, logs: string[]) {
     `- Update channel: ${updateChannel(updates)}`,
     `- System: ${process.platform} ${release()} ${arch()}, ${megabytes(totalmem())} of memory`,
     `- Free disk space: ${disk}`,
-    `- Something answers on inkling's port: ${app.length > 0 ? `yes, ${app.join(" and ")}, so inkling is probably running` : "no, so inkling is probably closed"}`,
-    `- Capture companion: ${onOff(companionSettings)}, ${companion ? "answering" : "not answering"}`,
+    `- Something answers on inkling's port: ${app.length > 0 ? `yes, ${app.join(" and ")}, so inkling or its background service is running` : "no, so inkling is probably closed"}`,
+    `- Keep running after quit: ${onOff(background)}`,
     `- Web access: ${onOff(web)}; Reach from anywhere: ${onOff(remote)}; auto-import: ${onOff(autoImport)}`,
     `- Started with: \`${source.launchedAs} triage\``,
     `- Source: ${repository}`,

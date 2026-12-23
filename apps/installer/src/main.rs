@@ -158,6 +158,11 @@ fn switch(installer: &Path, root: &Path, start: bool) -> Code {
         if let Err(error) = windows::start(installer, &["--updated", "/S", "/NCRC"]) {
             log::error("the new version could not be registered", &error);
         }
+    } else if !start {
+        // Otherwise the installer does this once it has registered the new version.
+        if let Err(error) = windows::start_in_background(root) {
+            log::error("inkling could not be started in the background", &error);
+        }
     }
     code
 }

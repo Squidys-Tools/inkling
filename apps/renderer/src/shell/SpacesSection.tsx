@@ -1,8 +1,16 @@
-import { Icon, PlusIcon, XIcon } from "@inkling/ui/icons";
+import { Icon, PlusIcon, SearchIcon, XIcon } from "@inkling/ui/icons";
 import { Button, srOnly } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import { type DragEvent, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { setManyInSpace } from "../cards/cardActions.ts";
 import { carriedItems } from "../cards/itemDrag.ts";
 import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
@@ -12,6 +20,7 @@ import { rememberSpaceCount, useSpaceCounts } from "../library/spaceCounts.ts";
 import { rememberSpaceThumbs } from "../library/spaceThumbs.ts";
 import { createSpace, dismissSpaceError, useSpaceError, useSpaces } from "../library/spaces.ts";
 import { useSelector } from "@tanstack/react-store";
+import { useShuffling } from "../shuffle/session.ts";
 import { SpaceRow } from "./SpaceRow.tsx";
 import { useReorderGlide } from "./useReorderGlide.ts";
 import {
@@ -58,6 +67,8 @@ export function SpacesSection({
   const error = useSpaceError();
   const remembered = useSpaceCounts();
   const shownSpace = shown._tag === "Space" ? shown.spaceId : null;
+  // Shuffle's own row is the selected one while it runs, over whatever the grid shows.
+  const shuffling = useShuffling();
   const shownTotal = shownState?.status === "ready" ? shownState.total : undefined;
   const shownSmart = spaces.some((space) => space.id === shownSpace && space.kind === "smart");
   useEffect(() => {
@@ -170,7 +181,7 @@ export function SpacesSection({
             <SpaceRow
               key={space.id}
               space={space}
-              selected={selected}
+              selected={selected && !shuffling}
               count={count}
               compact={compact}
               rail={rail}
@@ -208,6 +219,10 @@ function SpaceDraftForm() {
   const draft = useSpaceDraft();
   const hint = useId();
   const query = draft.query.trim();
+  const smart = draft.kind === "smart";
+  const closeOnEscape = (event: KeyboardEvent) => {
+    if (event.key === "Escape") closeSpaceDraft();
+  };
 
   return (
     <form
@@ -225,18 +240,16 @@ function SpaceDraftForm() {
         autoFocus
         value={draft.name}
         onChange={(event) => updateSpaceDraft({ name: event.target.value })}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") closeSpaceDraft();
-        }}
-        placeholder={draft.kind === "smart" && query ? `Save “${query}” as…` : "Name this space"}
+        onKeyDown={closeOnEscape}
+        placeholder={smart && query ? `Save “${query}” as…` : "Name this Space"}
         aria-label="Space name"
         maxLength={80}
         {...stylex.props(styles.input)}
       />
       {/* Native radios: arrow keys, one tab stop and group semantics come from the platform. */}
-      <fieldset {...stylex.props(styles.kinds)}>
+      <fieldset data-control="space-kind" {...stylex.props(styles.kinds)}>
         <legend {...stylex.props(srOnly)}>How this Space fills</legend>
-        {(["smart", "regular"] as const).map((kind) => (
+        {(["regular", "smart"] as const).map((kind) => (
           <label
             key={kind}
             {...stylex.props(styles.kind, draft.kind === kind && styles.kindSelected)}
@@ -254,12 +267,31 @@ function SpaceDraftForm() {
           </label>
         ))}
       </fieldset>
+      {/* The search stays in the draft while it is Regular, so switching back brings it back. */}
+      {smart && (
+        <label {...stylex.props(styles.input, styles.searchField)}>
+          <Icon icon={SearchIcon} size={13} />
+          <input
+            data-control="space-draft-search"
+            value={draft.query}
+            onChange={(event) => updateSpaceDraft({ query: event.target.value })}
+            onKeyDown={closeOnEscape}
+            placeholder="Search to save"
+            aria-label="Search this Space saves"
+            spellCheck={false}
+            maxLength={512}
+            {...stylex.props(styles.searchInput)}
+          />
+        </label>
+      )}
       <p id={hint} {...stylex.props(styles.hint)}>
-        {draft.kind === "regular"
-          ? "Holds only the items you file into it. Right-click a card and pick a Space to add it."
+        {!smart
+          ? query
+            ? `Starts empty; “${query}” won’t be saved.`
+            : "Holds only what you add. Right-click a card and choose Add to Space."
           : query
-            ? "A Smart Space that updates automatically as items match this search."
-            : "An empty Smart Space matches everything you have saved."}
+            ? "Fills itself with everything that matches this search, now and later."
+            : "With no search, it shows everything you have saved."}
       </p>
       <div {...stylex.props(styles.actions)}>
         <Button data-control="cancel-space" onClick={closeSpaceDraft}>
@@ -341,6 +373,26 @@ const styles = stylex.create({
     borderColor: { default: color.border, ":focus": color.accent },
     borderRadius: "8px",
     backgroundColor: color.surface,
+    color: color.ink,
+    fontFamily: font.body,
+    fontSize: text.md,
+    outline: "none",
+    "::placeholder": { color: color.faint },
+  },
+  searchField: {
+    display: "flex",
+    alignItems: "center",
+    gap: "7px",
+    color: color.muted,
+    cursor: "text",
+    borderColor: { default: color.border, ":focus-within": color.accent },
+  },
+  searchInput: {
+    flexGrow: 1,
+    minWidth: 0,
+    padding: 0,
+    borderWidth: 0,
+    backgroundColor: "transparent",
     color: color.ink,
     fontFamily: font.body,
     fontSize: text.md,

@@ -1,14 +1,14 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
-use inkling_companion::cli::{parse_args, usage, CliParse};
+use inkling_companion::cli::{parse_args, usage, CliOptions, CliParse};
 use inkling_companion::hotkeys::prove_registration;
-use inkling_companion::http::{start, ServerConfig};
-use inkling_companion::launcher::{CommandInklingLauncher, InklingLauncher};
+use inkling_companion::launcher::InklingLauncher;
 use inkling_companion::log;
 use inkling_companion::tray::{action_for_menu_id, build_tray, TrayAction};
-use inkling_companion::COMPANION_PORT;
+use std::io::{self, Read};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::thread;
 use tao::event::{Event, StartCause};
 use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::platform::run_return::EventLoopExtRunReturn;
@@ -16,7 +16,8 @@ use tray_icon::menu::MenuEvent;
 
 enum CompanionEvent {
     Menu(MenuEvent),
-    Quit,
+    /// The library service let go of the tray, or is gone.
+    Released,
 }
 
 fn main() -> ExitCode {
@@ -41,38 +42,48 @@ fn run() -> Result<(), String> {
     };
 
     log::start(&options.library_directory);
-    log::info(if options.wake {
-        "companion started, opens inkling for each capture"
-    } else {
-        "companion started, keeps captures until inkling opens"
-    });
+    if options.tray {
+        return show_tray(options);
+    }
+    // A sign-in entry or an installer from an earlier version starts this program, and
+    // expects saves to be caught from then on: inkling does that itself now.
+    log::info("starting inkling in the background");
+    InklingLauncher::new(options.inkling_executable, options.library_directory)
+        .launch(true)
+        .map_err(|error| {
+            log::warn("inkling could not start", Some(&error));
+            format!("inkling could not start: {error}")
+        })
+}
 
+/// The tray icon of the library service, which started this and holds its input open.
+/// It exits cleanly when the user chooses Quit, and when that input closes.
+fn show_tray(options: CliOptions) -> Result<(), String> {
+    log::info("tray started");
     let mut event_loop = EventLoopBuilder::<CompanionEvent>::with_user_event().build();
-    let proxy = event_loop.create_proxy();
-    let menu_proxy = proxy.clone();
+    let menu_proxy = event_loop.create_proxy();
     MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         let _ = menu_proxy.send_event(CompanionEvent::Menu(event));
     })));
+    let released = event_loop.create_proxy();
+    thread::Builder::new()
+        .name("inkling-service-watch".to_string())
+        .spawn(move || {
+            let mut input = io::stdin().lock();
+            let mut buffer = [0; 64];
+            loop {
+                match input.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(_) => {}
+                    Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+                    Err(_) => break,
+                }
+            }
+            let _ = released.send_event(CompanionEvent::Released);
+        })
+        .map_err(|error| format!("the service could not be watched: {error}"))?;
 
-    let launcher: Arc<dyn InklingLauncher> = Arc::new(CommandInklingLauncher::new(
-        options.inkling_executable,
-        options.library_directory.clone(),
-    ));
-    let quit_proxy = proxy.clone();
-    let mut server = start(ServerConfig {
-        library_directory: options.library_directory,
-        launcher: Arc::clone(&launcher),
-        wake: options.wake,
-        port: COMPANION_PORT,
-        quit: Arc::new(move || {
-            let _ = quit_proxy.send_event(CompanionEvent::Quit);
-        }),
-    })
-    .map_err(|error| {
-        log::warn("the capture receiver could not start", Some(&error));
-        format!("the capture receiver could not start on 127.0.0.1:{COMPANION_PORT}: {error}")
-    })?;
-
+    let launcher = InklingLauncher::new(options.inkling_executable, options.library_directory);
     let mut tray = None;
     let mut hotkeys_proved = false;
     let exit_code = event_loop.run_return(|event, _, control_flow| {
@@ -107,13 +118,12 @@ fn run() -> Result<(), String> {
                     None => {}
                 }
             }
-            Event::UserEvent(CompanionEvent::Quit) => *control_flow = ControlFlow::Exit,
+            Event::UserEvent(CompanionEvent::Released) => *control_flow = ControlFlow::Exit,
             _ => {}
         }
     });
-    server.stop();
     if exit_code == 0 {
-        log::info("companion closed");
+        log::info("tray closed");
         Ok(())
     } else {
         log::warn("the tray stopped unexpectedly", None);

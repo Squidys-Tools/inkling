@@ -12,6 +12,9 @@ import {
   LibraryCard,
   LibraryChange,
   LibraryStatus,
+  LastLinkImport,
+  LinkImportReport,
+  LinkImportUndo,
   Space,
   SpaceColor,
   SpaceKind,
@@ -68,6 +71,30 @@ export const CaptureUrlInput = Schema.Struct({
   title: OptionalText,
 });
 export type CaptureUrlInput = typeof CaptureUrlInput.Type;
+
+/** One link read from another app's export, as `@inkling/ingestion/link-import` reads it. */
+export const ImportedLink = Schema.Struct({
+  url: Text,
+  title: OptionalText,
+  savedAt: Schema.optional(Schema.Number),
+  tags: Schema.optional(Schema.Array(Text)),
+  /** The folder it was filed in, outermost first. */
+  folder: Schema.optional(Schema.Array(Text)),
+  note: OptionalText,
+});
+export type ImportedLink = typeof ImportedLink.Type;
+
+/**
+ * Saves links from another app. `from` names the app in the item view ("Pocket"). Each new
+ * page is a link card at once, dated when it was saved there; pages the library already
+ * holds are skipped. `dryRun` counts without saving, for the summary before an import.
+ */
+export const ImportLinksInput = Schema.Struct({
+  from: Text,
+  links: Schema.Array(ImportedLink),
+  dryRun: Schema.optional(Schema.Boolean),
+});
+export type ImportLinksInput = typeof ImportLinksInput.Type;
 
 export const SaveFileInput = Schema.Struct({
   fileName: Text,
@@ -173,6 +200,9 @@ export const LibraryRpcs = RpcGroup.make(
     Schema.Array(LibraryCard),
   ),
 
+  // Up to `limit` distinct unarchived items in random order, from a Space when one is named.
+  call("shuffle", { spaceId: OptionalText, limit: Schema.Number }, Schema.Array(LibraryCard)),
+
   call("createNote", CreateNoteInput.fields, CapturedItem),
   call("createQuote", CreateQuoteInput.fields, CapturedItem),
   call("captureUrl", CaptureUrlInput.fields, CapturedItem),
@@ -224,6 +254,10 @@ export const LibraryRpcs = RpcGroup.make(
 
   call("exportLibrary", { destination: Text, timezoneOffsetMinutes: Schema.Number }, ExportReport),
   call("importLibrary", { exportDirectory: Text }, ImportReport),
+  call("importLinks", ImportLinksInput.fields, LinkImportReport),
+  /** Deletes the items one importLinks call added, except those the user has touched since. */
+  call("undoLinkImport", { batch: Text }, LinkImportUndo),
+  call("lastLinkImport", {}, Schema.NullOr(LastLinkImport)),
   call("lastExport", {}, Schema.NullOr(LastExport)),
   call("librarySize", { refresh: Schema.Boolean }, Schema.Number),
   call("onboardingCompleted", {}, Schema.Boolean),

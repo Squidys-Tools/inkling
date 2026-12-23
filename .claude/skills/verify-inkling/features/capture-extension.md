@@ -11,7 +11,7 @@ The loopback receiver the browser extension posts to. `POST /v1/captures` with t
 
 ## How to get to it (user POV)
 
-- The capture post itself has no UI; Settings > **Browser extension** is the only surface (`Chrome, Edge, Arc or Brave`, `Press Connect in the extension, then allow it here`). The app starts the receiver with itself, on the first free `127.0.0.1` port of `captureReceiverPorts` (`packages/contracts/src/capture.ts`) or any free port when all are taken, and keeps its bearer token in `pairing_token` in the library directory. When background capture is enabled the extension tries the companion's fixed port first; that path is in [capture-companion](./capture-companion.md), while this file remains the app receiver's contract.
+- The capture post itself has no UI; Settings > **Browser extension** is the only surface (`Chrome, Edge, Arc or Brave`, `Press Connect in the extension, then allow it here`). The app starts the receiver with itself, on the first free `127.0.0.1` port of `captureReceiverPorts` (`packages/contracts/src/capture.ts`) or any free port when all are taken, and keeps its bearer token in `pairing_token` in the library directory. The extension still tries the fixed port of the earlier capture companion first, for inkling versions that have one; with keep running on, this same receiver stays up after the app quits ([keep-running](./keep-running.md)).
 
 ## Driving it through the app
 

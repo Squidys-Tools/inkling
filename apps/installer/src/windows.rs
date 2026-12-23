@@ -6,7 +6,7 @@ use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
 use std::ptr::null;
 use std::time::{Duration, Instant};
 use windows_sys::core::BOOL;
@@ -18,7 +18,7 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::RestartManager::{
     RmEndSession, RmGetList, RmRegisterResources, RmStartSession, CCH_RM_SESSION_KEY,
@@ -36,6 +36,8 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 const RUN_ONCE: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
 const RUN_ONCE_VALUE: &str = "inkling update recovery";
+const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const LOGIN_VALUE: &str = "inkling companion";
 
 struct Handle(HANDLE);
 
@@ -129,9 +131,9 @@ unsafe extern "system" fn close_window(window: HWND, pids: LPARAM) -> BOOL {
     1
 }
 
-/// Closes every program that runs from `root`. The app gets up to `patience` to finish its
-/// captures and close the library, the way it does when the user closes its window. Returns how
-/// many had to be stopped.
+/// Closes every program that runs from `root`. The app and the library service it may have left
+/// running get up to `patience` to finish captures and close the library, the way they do when the
+/// user quits. Returns how many had to be stopped.
 pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
     let until = Instant::now() + patience;
     let mut stopped = 0;
@@ -141,22 +143,21 @@ pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
         if processes.is_empty() {
             break;
         }
-        let apps: Vec<u32> = processes
-            .iter()
-            .filter(|process| process.app)
-            .map(|process| process.pid)
-            .collect();
-        unsafe { EnumWindows(Some(close_window), &apps as *const Vec<u32> as LPARAM) };
-        for process in &processes {
-            let wait = if process.app {
-                until.saturating_duration_since(Instant::now())
-            } else {
-                Duration::ZERO
-            };
-            if !exited(process, wait) {
+        let (apps, helpers): (Vec<_>, Vec<_>) =
+            processes.into_iter().partition(|process| process.app);
+        let pids: Vec<u32> = apps.iter().map(|process| process.pid).collect();
+        unsafe { EnumWindows(Some(close_window), &pids as *const Vec<u32> as LPARAM) };
+        for helper in &helpers {
+            // The service has no window to close. It quits when its tray icon ends with 0, which
+            // is how the user's own Quit there reaches it (apps/desktop/src/service/tray.ts).
+            unsafe { TerminateProcess(helper.handle.0, 0) };
+            exited(helper, Duration::from_secs(5));
+        }
+        for process in &apps {
+            if !exited(process, until.saturating_duration_since(Instant::now())) {
                 unsafe { TerminateProcess(process.handle.0, 1) };
                 exited(process, Duration::from_secs(5));
-                stopped += usize::from(process.app);
+                stopped += 1;
             }
         }
     }
@@ -165,17 +166,53 @@ pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
 
 /// Starts `program` on its own, outside the install folder so that it holds no part of it.
 pub fn start(program: &Path, args: &[&str]) -> io::Result<()> {
-    let child = Command::new(program)
-        .args(args)
+    let child = detached(Command::new(program).args(args))?;
+    // Without this the reopened window stays behind the others.
+    unsafe { AllowSetForegroundWindow(child.id()) };
+    Ok(())
+}
+
+fn detached(command: &mut Command) -> io::Result<Child> {
+    command
         .current_dir(std::env::temp_dir())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .creation_flags(DETACHED_PROCESS)
-        .spawn()?;
-    // Without this the reopened window stays behind the others.
-    unsafe { AllowSetForegroundWindow(child.id()) };
-    Ok(())
+        .spawn()
+}
+
+/// Starts inkling's background service again the way signing in does, when the user keeps one
+/// (apps/desktop/src/login-entry.ts). An entry of another install is left alone.
+pub fn start_in_background(root: &Path) -> io::Result<()> {
+    let mut buffer = vec![0u16; 32 * 1024];
+    let mut size = (buffer.len() * size_of::<u16>()) as u32;
+    let found = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            wide(RUN).as_ptr(),
+            wide(LOGIN_VALUE).as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if found != ERROR_SUCCESS {
+        return Ok(());
+    }
+    let command = text(&buffer);
+    let Some((program, args)) = command
+        .strip_prefix('"')
+        .and_then(|rest| rest.split_once('"'))
+    else {
+        return Ok(());
+    };
+    let program = Path::new(program);
+    if !lower(program).starts_with(lower(root)) {
+        return Ok(());
+    }
+    detached(Command::new(program).raw_arg(args.trim_start())).map(drop)
 }
 
 /// The names of the programs that have `path` open, as Windows shows them.

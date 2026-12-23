@@ -1,3 +1,4 @@
+import { peek } from "bun";
 import { afterAll, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -53,4 +54,21 @@ test("the installer does the work when the helper failed or could not start", as
     expect(await handOver("new.exe", "restart")).toBe(false);
     expect(runs).toHaveLength(1);
   }
+});
+
+test("an update still being unpacked is waited for, and another one is not", async () => {
+  let finish = (_code: number) => {};
+  const { prepare, ready } = createWindowsSwap({
+    resourcesPath,
+    run: () => ({
+      started: Promise.resolve(),
+      exited: new Promise((resolve) => (finish = resolve)),
+    }),
+  });
+  prepare("new.exe");
+  await ready("older.exe");
+  const waiting = ready("new.exe");
+  expect(peek.status(waiting)).toBe("pending");
+  finish(6);
+  await waiting;
 });

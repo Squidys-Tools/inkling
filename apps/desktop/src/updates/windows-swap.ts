@@ -62,6 +62,10 @@ export function createWindowsSwap({
       }, failed);
       prepared = { file, ready };
     },
+    /** Settles once `prepare` is done with this file, whether or not it worked. */
+    ready: async (file: string) => {
+      if (prepared?.file === file) await prepared.ready;
+    },
     /** True once a process that outlives inkling has taken over; inkling must then close. */
     handOver: async (file: string, mode: "restart" | "quit") => {
       if (prepared?.file !== file || !(await prepared.ready)) return false;

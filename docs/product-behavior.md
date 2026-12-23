@@ -27,13 +27,25 @@ If extraction fails, retain the URL, title, domain, and any metadata that was su
 
 Images can be added by file picker, drag-and-drop into the main library grid view, clipboard, screenshot capture, or the Chrome extension.
 
+Add → Screen in the desktop app first makes inkling's windows invisible, so they stay out of the shot, then freezes every display at its native resolution and covers each with a calm overlay: the frozen screen, dimmed, under a crosshair, with a small toolbar at the top. Dragging clears a region at full brightness, framed so it reads on light and dark screens, and its size in pixels follows the corner being dragged; releasing the button, or pressing Enter mid-drag, saves that region. A click, or a drag a few pixels across, saves nothing and leaves the overlay ready, and Enter without a region does nothing. Only Space or the toolbar's Whole screen button save the display under the pointer, and Escape or Cancel saves nothing. inkling then comes back in front, and the card appears at once in the Space that was open, like any other image. Programs settle the overlay with the `screenshot-save` and `screenshot-cancel` controls, which the window's state lists while it is up. On macOS the first screenshot asks for screen recording; while it is refused, Add → Screen says where in System Settings to allow it instead of saving the wallpaper. The web app uses the browser's own screen picker and saves the whole screen or window it shares.
+
 [extension/README.md](../extension/README.md) describes the Chrome extension's popup and right-click menu. The popup draws its preview with the library's own card components, and a title left blank there lets the app take the page's own. The app downloads a saved image itself; if that fails, it keeps the page instead.
+
+Saves from the extension reach a running inkling. **Keep running in the tray** (Settings → Browser extension, off by default) lets them arrive after the user quits: the window and everything it holds in memory go, while saves are still taken in and processed, and inkling starts that way at sign-in. The tray icon opens inkling again or quits it altogether.
 
 Background jobs read an image's text with OCR, measure its colors for the item view's palette and for search by color, and embed it for semantic and similar-image search. None of this is shown as AI output.
 
 ### Saving something again
 
 Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. A match in the Trash counts too: capturing it again restores it from the Trash and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
+
+### Importing from another app
+
+Settings → Library → Import from another app reads links saved elsewhere: bookmarks exported from any browser (Netscape bookmark HTML, which Raindrop and Pinboard also write), Pocket's CSV export and its older HTML one, Raindrop and Instapaper CSV, any CSV with a `url` column, and a text file with one link per line. Dropping a browser, Pocket, Raindrop or Instapaper export onto the library imports it too; any other dropped file, a plain list of links included, is saved as a file. Only http and https links are read, never `javascript:` or other schemes, and a link filed twice in the export is one link.
+
+Before anything is saved, a summary says how many links the file holds and how many are already in the library ("412 links from Pocket, 3 already in your library"), that tags, folders and notes come along and stay searchable, that no Spaces are created, and that cards already in the library stay as they are. On Import every new link becomes a link card at once, at the top of the library, and pages the library already has are skipped as in [Saving something again](#saving-something-again), though an archived one stays archived. A card keeps the title it had in the other app, which the page's own title never replaces, and is dated when it was saved there. Its tags, its folder and any note or highlights the export carries are kept with the item and search matches them: the item view's Details show Imported from, the Folder as a path ("Reading › Design"), and the Tags as chips that each run a search for that tag; the note appears as an Imported note, apart from anything the user writes in inkling. They make no Spaces. Each page is then read by the same background job as a saved URL, through the job lanes every capture shares, so an import queues its pages instead of fetching them all at once; a card stays a title and domain until its page is read, and keeps them if the page cannot be read. Reading a page never moves its card.
+
+The notice after an import offers Undo, and Settings → Library keeps a Last import row (where from, when, how many links) with Undo import until it is used or nothing is left to undo. Undo asks first, then removes the import's links except those the user has renamed, archived or added to a Space since, which stay as ordinary items. The `importLinks`, `lastLinkImport` and `undoLinkImport` calls do the same for a program.
 
 ### Notes and quotes
 
@@ -83,19 +95,35 @@ Typing `>` as the first character turns the search field into a list of commands
 
 ## Spaces
 
-A Space is a collection in the sidebar. Users can create, rename, reorder, recolor and delete Spaces, and deleting a Space never deletes its items. Whether a Space is Smart or Regular is chosen when it is created and does not change afterwards.
+A Space is a collection in the sidebar. Users can create, rename, reorder, recolor and delete Spaces, and deleting a Space never deletes its items. Whether a Space is Smart or Regular is chosen when it is created and does not change afterwards. The sidebar's + starts a Regular Space; the form can switch to Smart, which then asks for the search to save. A Space's menu picks its color from the six swatches, the current one marked.
+
+Every surface uses one verb pair for filing: Add to Space and Remove from Space, with each menu item naming its Space.
 
 ### Smart Spaces
 
-A Smart Space saves the search that was in the field when Save as Space was chosen, and runs it each time it loads, matching items the way search does. Its stored query can also hold an item kind, which no control in the app sets yet. Removing an item from a Smart Space excludes it there; the item's right-click menu then offers to allow it back in.
+A Smart Space saves the search that was in the field when Save as Space was chosen, and runs it each time it loads, matching items the way search does. The new-Space form shows that search and keeps it if the user switches the form to Regular and back; while it is Regular, the form says the search will not be saved. Its stored query can also hold an item kind, which no control in the app sets yet. Removing an item from a Smart Space excludes it there; the item's right-click menu then offers to add it back.
 
-A Smart Space with no item kind filter whose search text names only photo subjects, or with no filters at all whose name does ("Cats", "Photos of dogs and horses"), shows images of those subjects instead of everything. The subjects are cat, dog, bird, horse, car, bicycle, flower, tree, mountain and beach, in English, with their plurals and a few synonyms (kitten, puppy, bike, pony). Each analyzed image is labelled by the nearest of these, a screenshot, or about ninety other common subjects, so a lion or a screenshot of a chat about cats stays out; close look-alikes such as a truck for a car can still get in. An image that is not analyzed yet, or every image while the search model cannot answer (not downloaded yet, or the worker busy), counts when its title, description or OCR text name a subject; the preview, which has no image model, always works this way. Any other name leaves an unfiltered Smart Space listing everything, and the saved query never changes.
+A Smart Space shows its search in one line under the search bar. Clicking it edits the search in place: Enter or clicking away saves it and the Space runs again, and Escape cancels. Saving an empty field keeps the saved search, since an empty Smart Space would only repeat Everything; to start over, delete the Space. Editing keeps the stored item kind. A Smart Space with no search text of its own says plainly what it matches instead (pictures of what its name names, every item of its kind, or everything), beside Add a search.
+
+A Smart Space with no item kind filter whose search text names only photo subjects, or with no filters at all whose name does ("Cats", "Photos of dogs and horses"), shows images of those subjects instead of everything. The subjects are cat, dog, bird, horse, car, bicycle, flower, tree, mountain and beach, in English, with their plurals and a few synonyms (kitten, puppy, bike, pony). Each analyzed image is labelled by the nearest of these, a screenshot, or about ninety other common subjects, so a lion or a screenshot of a chat about cats stays out; close look-alikes such as a truck for a car can still get in. An image that is not analyzed yet, or every image while the search model cannot answer (not downloaded yet, or the worker busy), counts when its title, description or OCR text name a subject; the preview, which has no image model, always works this way. Any other name leaves an unfiltered Smart Space listing everything. Renaming never changes the saved query; only editing the search does.
 
 ### Regular Spaces
 
-Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
+Regular Spaces hold items the user adds by hand, from the item view's Add to Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
 
 Moving an item to the Trash hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
+
+## Shuffle
+
+Shuffle is how the library brings back what the user saved and forgot. The user starts it from Shuffle in the sidebar, Ctrl+Shift+S (⌘⇧S on macOS), or Shuffle this Space in a Space's menu; nothing ever starts it for them. It draws up to 20 unarchived items at random, each once, from the library or the Space (a Smart Space draws from the matches it shows), and shows them one at a time on the dotted stage with the title, kind, source and date, and its place in the run ("3 of 20"). Pictures show at fit, with no zoom controls. A note, or an article with no picture, shows its own words on a page instead of a card.
+
+- Next (→ or K) moves on; Previous (←) steps back within the run.
+- Add to Space (S) opens the Regular Spaces to file the item in, or take it out of.
+- Move to Trash (A or Backspace) moves the item to the Trash and moves on; the toast's Undo restores it, and so does Restore when Previous comes back to it.
+- Open (Enter) opens the item view; closing it returns to the same place in the run.
+- Done (Escape) goes back to where Shuffle started.
+
+The run ends on a closing card ("That’s 20.") with Back to library and Shuffle again. Items change with a short fade, none under reduced motion. Selection is random, not AI, and Shuffle has no notifications, streaks or counts of unseen items.
 
 ## Item view
 
