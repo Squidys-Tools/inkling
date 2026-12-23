@@ -1,5 +1,5 @@
 import { Icon, MoreHorizontalIcon } from "@inkling/ui/icons";
-import type { Space } from "@inkling/contracts";
+import type { Space, SpaceColor } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type PointerEvent, useRef, useState } from "react";
@@ -91,7 +91,7 @@ export function SpaceRow({
   const actions = {
     up: () => void moveSpace(space, -1),
     down: () => void moveSpace(space, 1),
-    color: () => void recolorSpace(space),
+    color: (choice: SpaceColor) => void recolorSpace(space, choice),
     rename: () => startRename(false),
     delete: () => void remove(),
   };
@@ -165,7 +165,7 @@ export function SpaceRow({
         event.stopPropagation();
       }}
       onContextMenu={(event) => {
-        if (renaming === null) void openSpaceMenu(event, space.name, can, actions);
+        if (renaming === null) void openSpaceMenu(event, space, can, actions);
       }}
       data-space-id={space.id}
       data-glide={`space ${space.id}`}
@@ -232,7 +232,7 @@ export function SpaceRow({
             startRename(true);
           }}
           onKeyDown={(event) => {
-            if (opensMenu(event)) void openSpaceMenu(event, space.name, can, actions);
+            if (opensMenu(event)) void openSpaceMenu(event, space, can, actions);
           }}
           aria-current={selected ? "page" : undefined}
           data-sidebar-nav
@@ -259,7 +259,7 @@ export function SpaceRow({
           aria-label={`Actions for ${space.name}`}
           title="Rename, color, move, delete"
           aria-haspopup="menu"
-          onClick={(event) => void openSpaceMenu(event, space.name, can, actions)}
+          onClick={(event) => void openSpaceMenu(event, space, can, actions)}
           {...stylex.props(styles.more, strip && styles.stripMore)}
         >
           <Icon icon={MoreHorizontalIcon} size={16} />
