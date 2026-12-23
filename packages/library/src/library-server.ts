@@ -196,6 +196,24 @@ export async function makeLibraryServer({
           );
         },
         similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
+        shuffle: ({ spaceId, limit }) =>
+          answer(
+            Effect.gen(function* () {
+              const space = spaceId == null ? null : yield* library.getSpace(spaceId);
+              if (space?.kind !== "smart")
+                return yield* library.shuffleCards(spaceId ?? null, limit);
+              // A Smart Space draws from the same matches it shows when opened.
+              if (smartSpaceSubjects(space))
+                return yield* library.shuffleCards(
+                  space.id,
+                  limit,
+                  null,
+                  yield* loadSubjectVectors,
+                );
+              const vector = yield* queryVector(space.query.text ?? "");
+              return yield* library.shuffleCards(space.id, limit, vector);
+            }),
+          ),
         createNote: (input) => captured(library.createNote(input)),
         createQuote: (input) => captured(library.createQuote(input)),
         captureUrl: (input) => captured(library.captureUrl(input)),

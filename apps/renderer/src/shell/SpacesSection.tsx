@@ -20,6 +20,7 @@ import { rememberSpaceCount, useSpaceCounts } from "../library/spaceCounts.ts";
 import { rememberSpaceThumbs } from "../library/spaceThumbs.ts";
 import { createSpace, dismissSpaceError, useSpaceError, useSpaces } from "../library/spaces.ts";
 import { useSelector } from "@tanstack/react-store";
+import { useShuffling } from "../shuffle/session.ts";
 import { SpaceRow } from "./SpaceRow.tsx";
 import { useReorderGlide } from "./useReorderGlide.ts";
 import {
@@ -66,6 +67,8 @@ export function SpacesSection({
   const error = useSpaceError();
   const remembered = useSpaceCounts();
   const shownSpace = shown._tag === "Space" ? shown.spaceId : null;
+  // Shuffle's own row is the selected one while it runs, over whatever the grid shows.
+  const shuffling = useShuffling();
   const shownTotal = shownState?.status === "ready" ? shownState.total : undefined;
   const shownSmart = spaces.some((space) => space.id === shownSpace && space.kind === "smart");
   useEffect(() => {
@@ -178,7 +181,7 @@ export function SpacesSection({
             <SpaceRow
               key={space.id}
               space={space}
-              selected={selected}
+              selected={selected && !shuffling}
               count={count}
               compact={compact}
               rail={rail}
