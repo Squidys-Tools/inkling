@@ -102,6 +102,7 @@ export function createUpdateController({
   preferences,
   install,
   onChange = () => {},
+  onDownloaded = () => {},
 }: {
   autoUpdater: UpdaterLike;
   currentVersion: string;
@@ -116,6 +117,8 @@ export function createUpdateController({
     mode: "restart" | "quit",
   ) => Promise<void>;
   onChange?: (state: UpdateState) => void;
+  /** Gets each verified download, to make ready what installing it will need. */
+  onDownloaded?: (file: string) => void;
 }) {
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
@@ -348,6 +351,7 @@ export function createUpdateController({
         if (token.cancelled) throw new Error("cancelled");
         download = { file: files[0], version: expectedVersion, hash: expectedHash };
         set({ status: "downloaded", downloadedVersion: expectedVersion, progress: 100 });
+        onDownloaded(download.file);
       } catch (error) {
         if (!token.cancelled) log("warn", "the update download failed", {}, error);
         if (token.cancelled)

@@ -22,7 +22,7 @@ async function main() {
     process.exit(1);
   }
   await buildCompanion();
-  if (target === "win") await buildInstallHelper();
+  if (process.platform === "win32") await buildInstallHelper();
   const proc = Bun.spawn(["bun", "x", "electron-builder", "--publish", "never", ...args], {
     stdio: ["inherit", "inherit", "inherit"],
   });

@@ -14,6 +14,9 @@ pub const WORK: &str = ".update";
 const NEXT: &str = "next";
 const PREVIOUS: &str = "previous";
 const JOURNAL: &str = "journal";
+const LOCK: &str = "lock";
+/// This program's own copy, which outlives the version it replaces.
+pub const PROGRAM: &str = "inkling-install.exe";
 
 pub fn work(root: &Path) -> PathBuf {
     root.join(WORK)
@@ -21,6 +24,19 @@ pub fn work(root: &Path) -> PathBuf {
 
 pub fn next(root: &Path) -> PathBuf {
     work(root).join(NEXT)
+}
+
+/// Held by the one run that may change the work folder; gone with the process that holds it.
+pub fn lock(root: &Path, patience: Duration) -> io::Result<File> {
+    fs::create_dir_all(work(root))?;
+    let file = File::create(work(root).join(LOCK))?;
+    retry(Instant::now() + patience, || {
+        file.try_lock().map_err(|error| match error {
+            fs::TryLockError::Error(error) => error,
+            fs::TryLockError::WouldBlock => io::ErrorKind::WouldBlock.into(),
+        })
+    })?;
+    Ok(file)
 }
 
 /// An earlier swap was cut short and still has to be undone.
@@ -89,6 +105,8 @@ pub fn swap(
             let (live, backup) = (root.join(path), previous.join(path));
             parent(&backup)
                 .and_then(|()| {
+                    // A finished swap may have left its backups behind.
+                    let _ = fs::remove_file(&backup);
                     fs::hard_link(&live, &backup).or_else(|_| fs::copy(&live, &backup).map(drop))
                 })
                 .map_err(|error| undone(path, error))?;
@@ -196,12 +214,9 @@ pub fn recover(root: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
-/// Clears what an earlier run left. Call it only after `recover`.
-pub fn clean(root: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(work(root)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
+/// Clears the work folder. Best effort: what stays is replaced or removed by the next run.
+pub fn clean(root: &Path) {
+    let _ = fs::remove_dir_all(work(root));
 }
 
 #[cfg(test)]
@@ -245,7 +260,7 @@ mod tests {
         assert!(!root.join("resources/old").exists());
         assert!(!recover(&root).unwrap());
         assert_eq!(read(&root, "app.exe").as_deref(), Some("new app"));
-        clean(&root).unwrap();
+        clean(&root);
         assert!(!work(&root).exists());
     }
 
