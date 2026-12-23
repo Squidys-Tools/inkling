@@ -199,8 +199,12 @@ fn prepare_recovery(root: &Path) {
     }
 }
 
-/// Installed files that the new version does not have.
+/// Installed files that the new version does not have. In a folder without inkling, chosen for a
+/// first install, every other file is the user's.
 fn leftovers(root: &Path, package: &Package) -> io::Result<Vec<PathBuf>> {
+    if !root.join(APP).exists() {
+        return Ok(Vec::new());
+    }
     let packed: std::collections::HashSet<String> = package
         .files
         .iter()
@@ -318,6 +322,17 @@ mod tests {
         package::tests::installer(&setup, &[(APP, b"new")]);
         assert!(matches!(apply(&setup, &root), Code::Done));
         assert_eq!(fs::read(root.join(APP)).unwrap(), b"new");
+    }
+
+    #[test]
+    fn a_first_install_leaves_the_files_of_the_user() {
+        let dir = scratch("apply-shared");
+        let (setup, root) = (dir.join("setup.exe"), dir.join("Tools"));
+        package::tests::installer(&setup, &[(APP, b"new")]);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("notes.txt"), "mine").unwrap();
+        assert!(matches!(apply(&setup, &root), Code::Done));
+        assert_eq!(fs::read(root.join("notes.txt")).unwrap(), b"mine");
     }
 
     #[test]
