@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { createUpdateController } from "./controller.ts";
 import { installDebianUpdate, updateDisabledReason } from "./install.ts";
 import { installWithCompanionStopped } from "./install-with-companion.ts";
+import { createWindowsSwap } from "./windows-swap.ts";
 
 type QuitInstaller = {
   install: (isSilent: boolean, isForceRunAfter: boolean) => boolean;
@@ -28,6 +29,7 @@ export function appUpdates({
   companion,
   platform = process.platform,
   resourcesPath = process.resourcesPath,
+  windowsSwap = platform === "win32" ? createWindowsSwap({ resourcesPath }) : undefined,
 }: {
   libraryDirectory: string;
   onChange: (state: UpdateState) => void;
@@ -37,6 +39,7 @@ export function appUpdates({
   };
   platform?: NodeJS.Platform;
   resourcesPath?: string;
+  windowsSwap?: ReturnType<typeof createWindowsSwap>;
 }) {
   let controller: Promise<ReturnType<typeof createUpdateController>> | undefined;
   let instance: ReturnType<typeof createUpdateController> | undefined;
@@ -68,9 +71,14 @@ export function appUpdates({
       }),
       preferences: createUpdatePreferences(join(libraryDirectory, "updates.json")),
       onChange,
+      onDownloaded: windowsSwap?.prepare,
       install: async (file, version, sha512, mode) => {
         if (platform === "win32") {
-          // The NSIS installer closes and restores the companion itself. Never stop it here:
+          if (await windowsSwap?.handOver(file, mode)) {
+            if (mode === "restart") app.quit();
+            return;
+          }
+          // The installer closes and restores the companion itself. Never stop it here:
           // until the installer process starts, the running companion is still owned by the user session.
           if (mode === "quit") {
             // The app is already quitting; electron-updater must not call app.quit again itself.

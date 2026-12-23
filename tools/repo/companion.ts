@@ -92,7 +92,7 @@ async function build(name: RustCrate) {
 }
 
 export const buildCompanion = () => build("companion");
-/** build/installer.nsh packs it into the NSIS installer. */
+/** build/installer.nsh packs it into the NSIS installer, and package.json into the app. */
 export const buildInstallHelper = () => build("installer");
 
 if (import.meta.main) await buildCompanion();

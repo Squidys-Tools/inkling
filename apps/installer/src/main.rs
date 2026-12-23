@@ -3,6 +3,10 @@
 //! `apply` compares the app packed in the installer with the installed one and unpacks only the
 //! files that differ, beside the running app. Then it closes the app and swaps those files in.
 //! Until the last one is in, any failure leaves or brings back the old version.
+//!
+//! inkling itself runs `prepare` once it has downloaded an update, which does the comparing and
+//! unpacking ahead, and `switch` when it closes for the update: `apply` without the installer in
+//! front. Then the installer runs behind the new version, only to register it.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod log;
@@ -26,6 +30,8 @@ const APP: &str = "inkling.exe";
 const FROM_NSIS: [&str; 2] = ["Uninstall inkling.exe", "uninstallerIcon.ico"];
 /// How long the app may take to finish its captures and close the library.
 const CLOSE_PATIENCE: Duration = Duration::from_secs(15);
+/// How long an update waits for one that is being prepared.
+const PREPARE_PATIENCE: Duration = Duration::from_secs(60);
 /// How long another program may hold a file before the update gives up.
 const SWAP_PATIENCE: Duration = Duration::from_secs(10);
 
@@ -47,18 +53,21 @@ fn main() {
         let at = args.iter().position(|arg| arg == name)?;
         args.get(at + 1).map(PathBuf::from)
     };
-    let code = match (args.first().and_then(|arg| arg.to_str()), option("--to")) {
-        (Some("apply"), Some(root)) => match option("--from") {
-            Some(installer) => {
-                let code = apply(&installer, &root);
-                if let (Code::Done, Some(cache)) = (code, option("--cache")) {
-                    keep_installer(&installer, &cache);
-                }
-                code
+    let command = args.first().and_then(|arg| arg.to_str());
+    let code = match (command, option("--to"), option("--from")) {
+        (Some("apply"), Some(root), Some(installer)) => {
+            let code = apply(&installer, &root);
+            if let (Code::Done, Some(cache)) = (code, option("--cache")) {
+                keep_installer(&installer, &cache);
             }
-            None => Code::Unpack,
-        },
-        (Some("recover"), Some(root)) => recover(&root),
+            code
+        }
+        (Some("prepare"), Some(root), Some(installer)) => prepare(&installer, &root),
+        #[cfg(windows)]
+        (Some("switch"), Some(root), Some(installer)) => {
+            switch(&installer, &root, args.iter().any(|arg| arg == "--start"))
+        }
+        (Some("recover"), Some(root), _) => recover(&root),
         _ => Code::Unpack,
     };
     exit(code as i32);
@@ -106,34 +115,96 @@ fn recover(root: &Path) -> Code {
     }
 }
 
+/// Unpacks ahead what `apply` will need. The running app is left alone.
+fn prepare(installer: &Path, root: &Path) -> Code {
+    let started = Instant::now();
+    let ready = swap::lock(root, Duration::ZERO).and_then(|_lock| {
+        // Undoing a swap that was cut short takes closing the app, which is for `apply`.
+        if swap::pending(root) {
+            return Err(io::ErrorKind::ResourceBusy.into());
+        }
+        fs::copy(env::current_exe()?, swap::work(root).join(swap::PROGRAM))?;
+        let package = Package::open(installer)?;
+        let next = swap::next(root);
+        let missing = package.missing(&package.changed(root), &next);
+        package.unpack(&missing, &next, &|_| {})?;
+        Ok(missing.len())
+    });
+    match ready {
+        Ok(files) => {
+            log::info(&format!(
+                "an update is ready  files={files}  took={}ms",
+                started.elapsed().as_millis()
+            ));
+            Code::Done
+        }
+        Err(error) => unpack_failure("an update could not be made ready", &error),
+    }
+}
+
+/// `apply` for an app that is closing for its update, which it starts again on `--start`.
+#[cfg(windows)]
+fn switch(installer: &Path, root: &Path, start: bool) -> Code {
+    let code = apply(installer, root);
+    if start {
+        if let Err(error) = windows::start(&root.join(APP), &["--updated"]) {
+            log::error("inkling could not be started", &error);
+        }
+    }
+    if let Code::Done = code {
+        if let Err(error) = windows::start(installer, &["--updated", "/S"]) {
+            log::error("the new version could not be registered", &error);
+        }
+    }
+    code
+}
+
 fn apply(installer: &Path, root: &Path) -> Code {
     let started = Instant::now();
+    let lock = match swap::lock(root, PREPARE_PATIENCE) {
+        Ok(lock) => lock,
+        Err(error) => return unpack_failure("the install folder cannot be used", &error),
+    };
     if swap::pending(root) {
         close_app(root);
         if let failed @ Code::Stuck = recover(root) {
             return failed;
         }
     }
+    let code = replace(installer, root, started);
+    // `recover` needs the work folder of a swap that is stuck.
+    drop(lock);
+    if !matches!(code, Code::Stuck) {
+        swap::clean(root);
+    }
+    code
+}
+
+fn replace(installer: &Path, root: &Path, started: Instant) -> Code {
     let progress = Progress::start();
-    let (package, stale) = match swap::clean(root).and_then(|()| {
-        let package = Package::open(installer)?;
-        let stale = leftovers(root, &package)?;
-        Ok((package, stale))
-    }) {
+    let read = Package::open(installer)
+        .and_then(|package| leftovers(root, &package).map(|stale| (package, stale)));
+    let (package, stale) = match read {
         Ok(read) => read,
         Err(error) => return unpack_failure("the new version could not be read", &error),
     };
     let changed = package.changed(root);
-    let bytes: u64 = changed.iter().map(|file| file.size).sum();
+    if changed.is_empty() && stale.is_empty() {
+        log::info("this version is already in place");
+        return Code::Done;
+    }
+    let next = swap::next(root);
+    let missing = package.missing(&changed, &next);
+    let bytes: u64 = missing.iter().map(|file| file.size).sum();
     progress.expect(bytes);
     let compared = started.elapsed();
-    if let Err(error) = package.unpack(&changed, &swap::next(root), &|count| progress.add(count)) {
-        let _ = swap::clean(root);
+    if let Err(error) = package.unpack(&missing, &next, &|count| progress.add(count)) {
         return unpack_failure("the new version could not be unpacked", &error);
     }
     log::info(&format!(
-        "the new version is unpacked  files={}  of={}  megabytes={}  compare={}ms  took={}ms",
+        "the new version is unpacked  files={}  ready={}  of={}  megabytes={}  compare={}ms  took={}ms",
         changed.len(),
+        changed.len() - missing.len(),
         package.files.len(),
         bytes / 1_000_000,
         compared.as_millis(),
@@ -154,7 +225,6 @@ fn apply(installer: &Path, root: &Path) -> Code {
     }
     match outcome {
         Ok(()) => {
-            let _ = swap::clean(root);
             log::info(&format!(
                 "the new version is in place  swap={}ms  took={}ms",
                 swapping.elapsed().as_millis(),
@@ -173,7 +243,6 @@ fn apply(installer: &Path, root: &Path) -> Code {
             }
             #[cfg(not(windows))]
             let _ = path;
-            let _ = swap::clean(root);
             match unpack_failure("the update was undone", &error) {
                 Code::Unpack => Code::InUse,
                 other => other,
@@ -188,10 +257,12 @@ fn apply(installer: &Path, root: &Path) -> Code {
 
 #[cfg(windows)]
 fn prepare_recovery(root: &Path) {
-    let program = swap::work(root).join("inkling-install.exe");
+    let program = swap::work(root).join(swap::PROGRAM);
     let ready = env::current_exe()
-        .and_then(|exe| fs::create_dir_all(swap::work(root)).map(|()| exe))
-        .and_then(|exe| fs::copy(exe, &program))
+        .and_then(|exe| match exe == program {
+            true => Ok(0),
+            false => fs::copy(exe, &program),
+        })
         .and_then(|_| windows::recover_at_login(&program, root));
     // Only a power cut in the moment of the swap needs it, so an update goes on without.
     if let Err(error) = ready {
@@ -309,6 +380,27 @@ mod tests {
         assert!(!root.join("resources/gone").exists());
         assert!(root.join(FROM_NSIS[0]).exists());
         assert!(!swap::work(&root).exists());
+    }
+
+    #[test]
+    fn a_prepared_update_unpacks_nothing_more() {
+        let dir = scratch("prepare");
+        let (setup, root) = (dir.join("setup.exe"), dir.join("inkling"));
+        package::tests::installer(&setup, &[(APP, b"new"), ("same", b"same")]);
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join(APP), "old").unwrap();
+        fs::write(root.join("same"), "same").unwrap();
+        assert!(matches!(prepare(&setup, &root), Code::Done));
+        assert_eq!(fs::read(root.join(APP)).unwrap(), b"old");
+        assert_eq!(fs::read(swap::next(&root).join(APP)).unwrap(), b"new");
+        let package = Package::open(&setup).unwrap();
+        let next = swap::next(&root);
+        assert!(package.missing(&package.changed(&root), &next).is_empty());
+        assert!(matches!(apply(&setup, &root), Code::Done));
+        assert_eq!(fs::read(root.join(APP)).unwrap(), b"new");
+        assert!(!swap::work(&root).exists());
+        // The installer that registers the version finds nothing left to do.
+        assert!(matches!(apply(&setup, &root), Code::Done));
     }
 
     #[test]

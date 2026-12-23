@@ -4,7 +4,9 @@
 use std::ffi::{c_void, OsStr, OsString};
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::ptr::null;
 use std::time::{Duration, Instant};
 use windows_sys::core::BOOL;
@@ -24,10 +26,12 @@ use windows_sys::Win32::System::RestartManager::{
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
-    WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    WaitForSingleObject, DETACHED_PROCESS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
+    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW,
+    WM_CLOSE,
 };
 
 const RUN_ONCE: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
@@ -157,6 +161,21 @@ pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
         }
     }
     stopped
+}
+
+/// Starts `program` on its own, outside the install folder so that it holds no part of it.
+pub fn start(program: &Path, args: &[&str]) -> io::Result<()> {
+    let child = Command::new(program)
+        .args(args)
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(DETACHED_PROCESS)
+        .spawn()?;
+    // Without this the reopened window stays behind the others.
+    unsafe { AllowSetForegroundWindow(child.id()) };
+    Ok(())
 }
 
 /// The names of the programs that have `path` open, as Windows shows them.
