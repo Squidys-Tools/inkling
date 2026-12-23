@@ -6,9 +6,9 @@ import {
   logUncaughtErrors,
   sendLogTo,
 } from "@inkling/rpc-electron/log";
-import { lastRunClosed, type LogSource, openLog, readOutput } from "@inkling/rpc-electron/log-file";
+import { lastRunClosed, type LogSource, openLog } from "@inkling/rpc-electron/log-file";
 import { describePrintedError } from "@inkling/rpc-electron/log-text";
-import { app, shell, type UtilityProcess, type WebContents } from "electron";
+import { app, shell, type WebContents } from "electron";
 import { readFile } from "node:fs/promises";
 import { arch, cpus, release, totalmem } from "node:os";
 import { join } from "node:path";
@@ -120,34 +120,8 @@ export async function showLogFolder() {
   if (error) throw new Error(error);
 }
 
-/** What a process needs in its environment for `log` to reach main. */
+/** What the library service needs in its environment to time its records from this launch. */
 export const logEnvironment = () => (startedAt ? { [LOG_STARTED]: String(startedAt) } : {});
 
-const tailLines = 40;
-const saysWhy = /error|fatal|abort|exception|cannot|failed|memory|^\s*at /iu;
-
-/**
- * Follows a library or worker process: its records go to the log as they come. Anything else it
- * prints waits, and reaches the log only when the process dies, to say why.
- */
-export function logProcess(child: UtilityProcess, source: "library" | "worker") {
-  const printed: string[] = [];
-  readOutput([child.stdout, child.stderr], {
-    onRecord: (record) => write(source, record),
-    onLine: (line) => {
-      if (!app.isPackaged) process.stderr.write(`${line}\n`);
-      if (saysWhy.test(line)) printed.push(line);
-      if (printed.length > tailLines) printed.shift();
-    },
-  });
-  child.once("spawn", () => launchStep(`${source} process started`, { pid: child.pid }));
-  child.once("exit", (code) => {
-    if (code === 0) return log("info", `${source} process closed`);
-    log("error", `${source} process stopped`, { code });
-    // Its last words can still be in the pipe.
-    setTimeout(() => {
-      for (const line of printed)
-        write(source, { level: "error", event: "printed", error: describePrintedError(line) });
-    }, 250).unref();
-  });
-}
+/** A record the library service sent, for itself or its worker. */
+export const writeLog = write;

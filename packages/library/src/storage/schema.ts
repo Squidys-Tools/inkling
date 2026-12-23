@@ -184,13 +184,17 @@ function migrateItemColumns(db: DatabaseSync, migrationNeeded: boolean) {
 }
 
 // The metadata words search matches: what the user wrote or saved, never JSON keys, HTML tags or
-// bookkeeping. metadata.html is the markup of metadata.text. Unparseable legacy metadata is
-// indexed as it is, because a JSON error here would fail the write that fired the trigger.
+// bookkeeping. An imported link's tags, folders and note from the other app are the user's words.
+// metadata.html is the markup of metadata.text. Unparseable legacy metadata is indexed as it is,
+// because a JSON error here would fail the write that fired the trigger.
 export const searchableMetadata = (column: string) => `CASE WHEN json_valid(${column}) THEN (
   SELECT group_concat(atom, ' ') FROM json_tree(${column})
   WHERE fullkey IN ('$.text', '$.quoteText', '$.attribution', '$.author', '$.publishedDate',
-      '$.fileName', '$.sourceUrl', '$.social.authorName', '$.social.authorHandle', '$.social.text')
+      '$.fileName', '$.sourceUrl', '$.social.authorName', '$.social.authorHandle', '$.social.text',
+      '$.imported.note')
     OR (fullkey = '$.extractedText' AND atom IS NOT json_extract(${column}, '$.text'))
+    OR ((fullkey LIKE '$.imported.tags[%' OR fullkey LIKE '$.imported.folder[%')
+      AND type = 'text')
 ) ELSE ${column} END`;
 
 function dropFts(db: DatabaseSync) {

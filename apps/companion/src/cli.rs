@@ -5,7 +5,8 @@ use std::path::PathBuf;
 pub struct CliOptions {
     pub library_directory: PathBuf,
     pub inkling_executable: OsString,
-    pub wake: bool,
+    /// Show the tray icon for a running library service, instead of starting inkling.
+    pub tray: bool,
 }
 
 pub enum CliParse {
@@ -25,20 +26,24 @@ impl fmt::Display for CliError {
 impl std::error::Error for CliError {}
 
 pub fn usage() -> &'static str {
-    "Usage: inkling-companion --library-directory <dir> [--inkling-executable <path>] [--no-wake]"
+    "Usage: inkling-companion [--tray] --library-directory <dir> [--inkling-executable <path>]"
 }
 
 pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<CliParse, CliError> {
     let mut library_directory = None;
     let mut inkling_executable = OsString::from("inkling");
-    let mut wake = true;
+    let mut tray = false;
     let mut arguments = args.into_iter();
     while let Some(argument) = arguments.next() {
         if argument == "--help" || argument == "-h" {
             return Ok(CliParse::Help);
         }
+        if argument == "--tray" {
+            tray = true;
+            continue;
+        }
+        // In sign-in entries written by earlier versions.
         if argument == "--no-wake" {
-            wake = false;
             continue;
         }
         if argument == "--library-directory" {
@@ -78,7 +83,7 @@ pub fn parse_args(args: impl IntoIterator<Item = OsString>) -> Result<CliParse, 
     Ok(CliParse::Run(CliOptions {
         library_directory,
         inkling_executable,
-        wake,
+        tray,
     }))
 }
 
@@ -97,36 +102,42 @@ mod tests {
         parse_args(arguments.iter().map(OsString::from))
     }
 
-    #[test]
-    fn the_library_directory_is_required_and_never_guessed() {
-        assert!(parse(&[]).is_err());
-        assert!(parse(&["--no-wake"]).is_err());
+    fn options(arguments: &[&str]) -> CliOptions {
+        match parse(arguments) {
+            Ok(CliParse::Run(options)) => options,
+            _ => panic!("expected run options"),
+        }
     }
 
     #[test]
-    fn explicit_arguments_form_the_smallest_configuration_surface() {
-        let CliParse::Run(options) = parse(&[
+    fn the_library_directory_is_required_and_never_guessed() {
+        assert!(parse(&[]).is_err());
+        assert!(parse(&["--tray"]).is_err());
+    }
+
+    #[test]
+    fn the_service_asks_for_the_tray() {
+        let tray = options(&[
+            "--tray",
             "--library-directory",
             "library",
             "--inkling-executable",
             "inkling-binary",
-        ])
-        .unwrap() else {
-            panic!("expected run options");
-        };
-        assert_eq!(options.library_directory, PathBuf::from("library"));
-        assert_eq!(options.inkling_executable, OsString::from("inkling-binary"));
-        assert!(options.wake);
+        ]);
+        assert_eq!(tray.library_directory, PathBuf::from("library"));
+        assert_eq!(tray.inkling_executable, OsString::from("inkling-binary"));
+        assert!(tray.tray);
+    }
 
-        let CliParse::Run(options) = parse(&[
+    #[test]
+    fn a_sign_in_entry_from_an_earlier_version_still_starts_inkling() {
+        let old = options(&[
             "--library-directory=library",
             "--inkling-executable=inkling-binary",
             "--no-wake",
-        ])
-        .unwrap() else {
-            panic!("expected run options");
-        };
-        assert!(!options.wake);
+        ]);
+        assert!(!old.tray);
+        assert_eq!(old.library_directory, PathBuf::from("library"));
     }
 
     #[test]

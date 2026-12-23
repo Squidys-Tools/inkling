@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import type { ContextMenuItem } from "@inkling/contracts/desktop";
-import { presentMenu } from "./presentation.ts";
+import { type MenuAction, presentMenu } from "./presentation.ts";
 
 describe("Space context menu presentation", () => {
   it("groups regular and excluded Smart Space actions without changing their IDs or availability", () => {
@@ -8,7 +8,7 @@ describe("Space context menu presentation", () => {
       { type: "item", id: "open", label: "Open" },
       { type: "separator" },
       { type: "item", id: "remove-here", label: "Remove from Current" },
-      { type: "item", id: "allow:smart-id", label: "Allow in Research", enabled: false },
+      { type: "item", id: "allow:smart-id", label: "Add to Research", enabled: false },
       { type: "separator" },
       { type: "item", id: "space:one", label: "Add to Ideas" },
       { type: "item", id: "space:two", label: "Remove from Reading" },
@@ -51,5 +51,18 @@ describe("Space context menu presentation", () => {
     ).toEqual([restore, { type: "separator" }, deletion]);
     expect(presentMenu([])).toEqual([]);
     expect(presentMenu([{ type: "separator" }])).toEqual([]);
+  });
+  it("draws a Space's colors as one group where the first one stood, keeping which is current", () => {
+    const colors: MenuAction[] = [
+      { type: "item", id: "color:blue", label: "Blue", checked: false },
+      { type: "item", id: "color:green", label: "Green", checked: true },
+    ];
+    const rename: ContextMenuItem = { type: "item", id: "rename", label: "Rename" };
+    const up: ContextMenuItem = { type: "item", id: "up", label: "Move up" };
+    expect(presentMenu([rename, ...colors, up])).toEqual([
+      rename,
+      { type: "colors", items: colors },
+      up,
+    ]);
   });
 });

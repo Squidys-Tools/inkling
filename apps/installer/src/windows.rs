@@ -125,9 +125,9 @@ unsafe extern "system" fn close_window(window: HWND, pids: LPARAM) -> BOOL {
     1
 }
 
-/// Closes every program that runs from `root`. The app gets up to `patience` to finish its
-/// captures and close the library, the way it does when the user closes its window. Returns how
-/// many had to be stopped.
+/// Closes every program that runs from `root`. The app and the library service it may have left
+/// running get up to `patience` to finish captures and close the library, the way they do when the
+/// user quits. Returns how many had to be stopped.
 pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
     let until = Instant::now() + patience;
     let mut stopped = 0;
@@ -137,22 +137,21 @@ pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
         if processes.is_empty() {
             break;
         }
-        let apps: Vec<u32> = processes
-            .iter()
-            .filter(|process| process.app)
-            .map(|process| process.pid)
-            .collect();
-        unsafe { EnumWindows(Some(close_window), &apps as *const Vec<u32> as LPARAM) };
-        for process in &processes {
-            let wait = if process.app {
-                until.saturating_duration_since(Instant::now())
-            } else {
-                Duration::ZERO
-            };
-            if !exited(process, wait) {
+        let (apps, helpers): (Vec<_>, Vec<_>) =
+            processes.into_iter().partition(|process| process.app);
+        let pids: Vec<u32> = apps.iter().map(|process| process.pid).collect();
+        unsafe { EnumWindows(Some(close_window), &pids as *const Vec<u32> as LPARAM) };
+        for helper in &helpers {
+            // The service has no window to close. It quits when its tray icon ends with 0, which
+            // is how the user's own Quit there reaches it (apps/desktop/src/service/tray.ts).
+            unsafe { TerminateProcess(helper.handle.0, 0) };
+            exited(helper, Duration::from_secs(5));
+        }
+        for process in &apps {
+            if !exited(process, until.saturating_duration_since(Instant::now())) {
                 unsafe { TerminateProcess(process.handle.0, 1) };
                 exited(process, Duration::from_secs(5));
-                stopped += usize::from(process.app);
+                stopped += 1;
             }
         }
     }

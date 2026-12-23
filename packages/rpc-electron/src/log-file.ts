@@ -158,7 +158,7 @@ export function openLog({
     file.write(text);
     echo?.(text);
   };
-  return { directory, paths: file.paths, write };
+  return { directory, paths: file.paths, write, close: file.close };
 }
 
 /** Reads what a process prints: its log records apart from everything else. */
