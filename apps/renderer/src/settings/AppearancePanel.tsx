@@ -6,11 +6,43 @@ import { appearanceOptions } from "./appearanceModel.ts";
 import { CardRow, inset, Panel, PanelBody, Section } from "./parts.tsx";
 
 export function AppearancePanel({ onClose }: { onClose: () => void }) {
-  const { sidebar, cardSize, windowControlsAtRest } = useAppearance();
+  const { theme, contrast, sidebar, cardSize, windowControlsAtRest } = useAppearance();
   const capsule = [inset.capsule, inset.onCard, styles.segmented];
   return (
     <Panel title="Appearance" note="How the library and the window look." onClose={onClose}>
       <PanelBody>
+        <Section label="Theme">
+          <CardRow
+            title="Theme"
+            description="System follows your computer's light or dark setting as it changes."
+            action={
+              <SegmentedControl
+                name="appearance-theme"
+                control="appearance-theme"
+                label="Theme"
+                options={appearanceOptions.theme}
+                value={theme}
+                onChange={(value) => setAppearance("theme", value)}
+                style={capsule}
+              />
+            }
+          />
+          <CardRow
+            title="Contrast"
+            description="High draws text, edges and focus rings darker on light and brighter on dark."
+            action={
+              <SegmentedControl
+                name="appearance-contrast"
+                control="appearance-contrast"
+                label="Contrast"
+                options={appearanceOptions.contrast}
+                value={contrast}
+                onChange={(value) => setAppearance("contrast", value)}
+                style={capsule}
+              />
+            }
+          />
+        </Section>
         <Section label="Library">
           <CardRow
             title="Sidebar"

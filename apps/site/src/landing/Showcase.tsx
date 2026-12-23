@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { Inspection } from "./Inspection.tsx";
-import { galleryColor, paintColor } from "@inkling/ui/tokens.stylex";
+import { galleryColor, paintColor } from "../tokens.stylex.ts";
 import { reveal, useReveal, useScrollProgress } from "./scrollMotion.ts";
 import { site, media } from "./site.stylex.ts";
 import { column, type } from "./type.ts";

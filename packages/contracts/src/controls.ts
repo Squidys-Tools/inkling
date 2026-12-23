@@ -90,6 +90,8 @@ export const namedControls = [
   "copy-report",
   "show-log-folder",
   "clear-license-filter",
+  "appearance-theme",
+  "appearance-contrast",
   "appearance-sidebar",
   "appearance-card-size",
   "appearance-window-controls-at-rest",

@@ -1,7 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 
-// The only file allowed to hold color values. Components pick a role, never a hex.
-// Roles are named for what they mark, so a surface never borrows an ink color.
+// With themes.ts, the only app files allowed to hold color values; the defaults here are the
+// dark palette and themes.ts overrides them for light and high contrast. Components pick a
+// role, never a hex. Roles are named for what they mark, so a surface never borrows an ink color.
 export const color = stylex.defineVars({
   // Also apps/desktop/src/chrome.ts, which paints it before the first frame.
   window: "#000000",
@@ -51,127 +52,15 @@ export const color = stylex.defineVars({
   // The settings sheet dims the library under it harder than a small dialog does.
   modalScrim: "rgba(8, 8, 7, 0.74)",
   shadow: "rgba(0, 0, 0, 0.55)",
-});
-
-// The marketing site's <meta name="theme-color">, which takes a concrete color: color.window.
-export const siteColor = stylex.defineConsts({
-  browserChrome: "#000000",
-});
-
-// The marketing landing page keeps its own neutral palette, apart from the app's warm one.
-// The privacy section is a light sheet inside the dark page.
-export const landingColor = stylex.defineVars({
-  paper: "#141414",
-  ink: "#f4f2ed",
-  surface: "#292929",
-  surfaceAlt: "#1c1c1c",
-  muted: "#b0aeaa",
-  mutedDeep: "#8a8883",
-  edgeSoft: "rgba(244, 242, 237, 0.07)",
-  demo: "#121212",
-  controlHover: "#3b3b3b",
-  closeHover: "rgba(0, 0, 0, 0.1)",
-  sheet: "#f4f2ed",
-  sheetInk: "#1b1b1b",
-  sheetMuted: "#56534f",
-  sheetDisc: "#e4e1db",
-  sheetRule: "rgba(27, 27, 27, 0.12)",
-});
-
-// The marketing site's painted palette: a cobalt sky over a peach horizon, warm paper and ink.
-// A translucent step is named by its opacity, so cream12 is cream at 12%.
-export const paintColor = stylex.defineVars({
-  ink: "#14110f",
-  paper: "#f6f1e8",
-  paperDeep: "#ede5d6",
-  cream: "#fbf6ec",
-  night: "#050505",
-  frame: "#0c0b0a",
-  cobalt: "#2c3bc4",
-  lavender: "#b3adee",
-  peach: "#f4a77f",
-  ochre: "#dba642",
-  copper: "#d9784a",
-  blot: "#e5ddd2",
-  blotEye: "#fffaf0",
-  white: "#ffffff",
-  black: "#000000",
-
-  cream03: "rgba(251, 246, 236, 0.03)",
-  cream05: "rgba(251, 246, 236, 0.05)",
-  cream07: "rgba(251, 246, 236, 0.07)",
-  cream09: "rgba(251, 246, 236, 0.09)",
-  cream10: "rgba(251, 246, 236, 0.1)",
-  cream12: "rgba(251, 246, 236, 0.12)",
-  cream18: "rgba(251, 246, 236, 0.18)",
-  cream20: "rgba(251, 246, 236, 0.2)",
-  cream30: "rgba(251, 246, 236, 0.3)",
-  cream50: "rgba(251, 246, 236, 0.5)",
-  cream55: "rgba(251, 246, 236, 0.55)",
-  cream62: "rgba(251, 246, 236, 0.62)",
-  cream72: "rgba(251, 246, 236, 0.72)",
-  cream78: "rgba(251, 246, 236, 0.78)",
-  cream84: "rgba(251, 246, 236, 0.84)",
-  cream94: "rgba(251, 246, 236, 0.94)",
-  paper86: "rgba(246, 241, 232, 0.86)",
-
-  ink07: "rgba(20, 17, 15, 0.07)",
-  ink12: "rgba(20, 17, 15, 0.12)",
-  ink22: "rgba(20, 17, 15, 0.22)",
-  ink60: "rgba(20, 17, 15, 0.6)",
-  ink64: "rgba(20, 17, 15, 0.64)",
-  ink76: "rgba(20, 17, 15, 0.76)",
-
-  // The deep indigo that sits behind words on the painted sky.
-  dusk40: "rgba(22, 18, 66, 0.4)",
-  dusk46: "rgba(22, 18, 66, 0.46)",
-  dusk80: "rgba(22, 18, 66, 0.8)",
-  dusk82: "rgba(22, 18, 66, 0.82)",
-  pool34: "rgba(26, 20, 84, 0.34)",
-  pool66: "rgba(26, 20, 84, 0.66)",
-  haze40: "rgba(24, 20, 90, 0.4)",
-  haze70: "rgba(24, 20, 90, 0.7)",
-  indigo55: "rgba(44, 30, 120, 0.55)",
-
-  shadow30: "rgba(20, 10, 40, 0.3)",
-  shadow45: "rgba(20, 10, 40, 0.45)",
-  shadow50: "rgba(20, 10, 40, 0.5)",
-  shadow60: "rgba(20, 10, 40, 0.6)",
-  shadow65: "rgba(20, 10, 40, 0.65)",
-  shadow75: "rgba(20, 10, 40, 0.75)",
-  umber50: "rgba(60, 40, 20, 0.5)",
-  umber70: "rgba(60, 40, 20, 0.7)",
-
-  cobalt50: "rgba(44, 59, 196, 0.5)",
-  lavender13: "rgba(179, 173, 238, 0.13)",
-  lavender24: "rgba(179, 173, 238, 0.24)",
-
-  black35: "rgba(0, 0, 0, 0.35)",
-  black50: "rgba(0, 0, 0, 0.5)",
-  black72: "rgba(0, 0, 0, 0.72)",
-  black80: "rgba(0, 0, 0, 0.8)",
-  black85: "rgba(0, 0, 0, 0.85)",
-  white05: "rgba(255, 255, 255, 0.05)",
-  white06: "rgba(255, 255, 255, 0.06)",
-  white07: "rgba(255, 255, 255, 0.07)",
-  white55: "rgba(255, 255, 255, 0.55)",
-
-  // The navigation's frosted dark paper: the bar once the page scrolls, and its dropdowns.
-  bar: "rgba(27, 25, 22, 0.78)",
-  sheet: "rgba(27, 25, 22, 0.92)",
-  dim: "rgba(12, 10, 9, 0.62)",
-
-  // The two shades that break up the black of the page-change pixels.
-  pixelLift: "#0e0e0e",
-  pixelDeep: "#070707",
-});
-
-// The paper of a quote, a PDF and a screenshot on the marketing site's cards.
-export const siteCardColor = stylex.defineVars({
-  quote: "#f1e9fb",
-  pdf: "#fdf0e6",
-  screenshot: "#12141f",
-  check: "#8be0a4",
+  // Whole shadows, so light can lift with a softer, closer one: glass controls, and the
+  // picture on the item stage.
+  glassLift: "0 10px 30px rgba(0, 0, 0, 0.55)",
+  mediaLift: "0 24px 60px rgba(0, 0, 0, 0.55)",
+  // The chosen option of a segmented control. Dark lifts it with a tint and a top sheen;
+  // light draws a raised pill with an edge.
+  selectedFill: "rgba(255, 255, 255, 0.08)",
+  selectedSheen: "rgba(255, 255, 255, 0.08)",
+  selectedEdge: "transparent",
 });
 
 export const spaceColor = stylex.defineVars({
@@ -284,8 +173,10 @@ export const layout = stylex.defineVars({
 
 // The mascot draws on a canvas, which takes concrete colors, not CSS variables,
 // so these are constants. `body` is color.ink: the sidebar mascot is ink on the dark window.
+// On the light window it takes the dark body of its portrait, so it stays an ink blot.
 export const mascotColor = stylex.defineConsts({
   body: "#e5ddd2",
+  bodyLight: "#2b2623",
   notification: "#3b93f0",
   // The marketing site's blot tones: an ink body with paper eyes, and a cream one with ink eyes.
   siteInk: "#14110f",
@@ -328,6 +219,8 @@ export const cardColor = stylex.defineVars({
   // The paper of X's dark embed, its blue "Dim" theme; XPostFrame blends it out to postPaper.
   xDimPaper: "#15202b",
   hoverShadow: "rgba(0, 0, 0, 0.4)",
+  // A fine line round every card where the ground is as pale as the card; dark needs none.
+  edge: "transparent",
   controlEdge: "#4a4842",
   tileButton: "rgba(12, 12, 11, 0.72)",
   deleteHover: "#3a251d",
@@ -340,11 +233,17 @@ export const cardColor = stylex.defineVars({
   dropWash: "rgba(176, 113, 79, 0.1)",
 });
 
-// A card's loading states. The ring and mosaic draw on a canvas and the beam's
-// gradients mix these in CSS, so both take constants rather than variables.
-export const loadingColor = stylex.defineConsts({
+// The parts of a card's loading states that follow the theme. The ring and mosaic draw on a
+// canvas, which reads the first two from the variables once when it starts.
+export const loadingTone = stylex.defineVars({
   ringInk: "#dad1c4",
   mosaicBase: "#161412",
+  waitingVeil: "rgba(18, 17, 16, 0.34)",
+});
+
+// The rest of a card's loading states. The beam's gradients mix these in CSS, so they
+// take constants rather than variables.
+export const loadingColor = stylex.defineConsts({
   ringEdge: "rgba(218, 209, 196, 0.3)",
   ringGlow: "rgba(218, 209, 196, 0.1)",
   beamTint: "#b4b4b4",
@@ -357,7 +256,6 @@ export const loadingColor = stylex.defineConsts({
   beamLightStrong: "rgba(255, 255, 255, 0.85)",
   beamMask: "#000000",
   failedGrey: "#808080",
-  waitingVeil: "rgba(18, 17, 16, 0.34)",
   failedVeil: "rgba(18, 17, 16, 0.52)",
   failedEdge: "#34302d",
 });

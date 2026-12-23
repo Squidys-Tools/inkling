@@ -6,6 +6,7 @@ import {
   color,
   font,
   loadingColor,
+  loadingTone,
   motion,
   radius,
   text,
@@ -22,6 +23,7 @@ import {
   type Mosaic,
   mosaicPhases,
   revealSeconds,
+  rgb,
   ringGrowAt,
   sampleCells,
   stringSeed,
@@ -86,6 +88,12 @@ const canvasSize = (width: number, height: number, revealing: boolean) => {
   };
 };
 
+/** A canvas takes concrete colours, so this reads a theme variable's value where it draws. */
+const toneOf = (element: Element, token: string) => {
+  const name = /^var\((--[^,)]+)/.exec(token)?.[1];
+  return rgb(name ? getComputedStyle(element).getPropertyValue(name).trim() : token);
+};
+
 const newMosaic = (
   canvas: HTMLCanvasElement,
   context: CanvasRenderingContext2D,
@@ -98,6 +106,7 @@ const newMosaic = (
   phases: mosaicPhases(seed),
   image: context.createImageData(canvas.width, canvas.height),
   base,
+  ink: { base: toneOf(canvas, loadingTone.mosaicBase), ring: toneOf(canvas, loadingTone.ringInk) },
 });
 
 /** A dark cover with a breathing ring of blobs, drawn while a card's jobs run. */
@@ -362,7 +371,7 @@ const styles = stylex.create({
   },
   drain: { backgroundColor: loadingColor.failedGrey, mixBlendMode: "saturation" },
   half: { opacity: 0.55 },
-  dimVeil: { backgroundColor: loadingColor.waitingVeil },
+  dimVeil: { backgroundColor: loadingTone.waitingVeil },
   center: { display: "grid", placeItems: "center" },
   retry: {
     display: "inline-flex",

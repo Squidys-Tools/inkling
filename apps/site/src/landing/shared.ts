@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor } from "@inkling/ui/tokens.stylex";
+import { paintColor } from "../tokens.stylex.ts";
 
 // What every element of the landing starts from.
 export const base = stylex.create({
