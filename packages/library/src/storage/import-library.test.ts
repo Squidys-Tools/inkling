@@ -226,6 +226,22 @@ test("restore removes staged assets when the active library rejects its transact
   expect(existsSync(join(root, "restored", "assets", "items", item.id))).toBe(false);
 });
 
+test("restore carries the user's note on an item, searchable", async () => {
+  const { root, library } = await temporaryLibrary();
+  const page = await library.captureUrl({ sourceUrl: "https://example.com/recipe" });
+  const words = "Grandma's version, half the sugar\n";
+  await library.updateItem({ id: page.id, note: words });
+  const destination = join(root, "exports");
+  mkdirSync(destination);
+  const report = await library.exportLibrary(destination, 0);
+
+  const restored = await trackedLibrary(join(root, "restored", "library.sqlite3"));
+  await restored.importLibrary(report.directory);
+
+  expect((await restored.getItem(page.id))?.note).toBe(words);
+  expect((await restored.searchItems("grandma's")).map((item) => item.id)).toEqual([page.id]);
+});
+
 test("restore carries note and quote capture fingerprints", async () => {
   const { root, library } = await temporaryLibrary();
   const note = await library.createNote({ body: "exactly this imported note" });
