@@ -74,8 +74,10 @@ export function LibraryHost({
     : state?.status === "ready";
   const pinned = searching && !focused;
   const viewName = archive ? "Trash" : (space?.name ?? "Everything");
-  // A new scope or search starts a new grid at the top; anything else keeps the scroll.
-  const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
+  // A new scope or search starts a new grid at the top; anything else keeps the scroll. Typing
+  // keeps the search's grid, so the cards still matching stay mounted between keystrokes, and
+  // only scrolls it back to the top.
+  const gridKey = searching ? `search:${results === null ? "" : "results"}` : scopeKey(scope);
 
   let empty: ComponentProps<typeof EmptyState> | null = null;
   if (ready && ids.length === 0) {
@@ -135,6 +137,7 @@ export function LibraryHost({
         <Grid
           key={gridKey}
           ids={ids}
+          top={searching ? ran : undefined}
           header={
             archive && ready ? (
               <TrashHeader count={count} />
