@@ -57,7 +57,7 @@ export function createWindowsSwap({
       const { started, exited } = run(helper, ["prepare", "--from", file, "--to", root], false);
       const ready = started.then(async () => {
         const code = await exited;
-        log(code === 0 ? "info" : "warn", "the update was prepared", { code });
+        log(code === 0 ? "info" : "warn", "the update was prepared", { code: code ?? "none" });
         return code === 0;
       }, failed);
       prepared = { file, ready };
