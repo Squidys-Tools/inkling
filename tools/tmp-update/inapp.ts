@@ -63,7 +63,7 @@ for (const step of ["n1", "n2"] as const) {
   }
   const i = T0(); page.evaluate(`void window.inkling.updates.install(${JSON.stringify(v[step])})`).catch(() => {});
   const want = `version=${v[step]}`; let shown = false;
-  while (T0() - i < 45_000) { const text = existsSync(appLog) ? readFileSync(appLog, "utf8") : ""; const at = text.lastIndexOf(want); if (at > 0 && text.indexOf("inkling", at) > 0 && text.lastIndexOf("started  at=") > 0 && text.indexOf("window shown", at) > 0) { shown = true; break; } await Bun.sleep(50); }
+  while (T0() - i < 45_000) { const text = existsSync(appLog) ? readFileSync(appLog, "utf8") : ""; const at = text.lastIndexOf(want); if (at > 0 && text.indexOf("window shown", at) > 0) { shown = true; break; } await Bun.sleep(50); }
   console.log(step, "install to window", ((T0() - i) / 1000).toFixed(2), "s", shown);
   await Bun.sleep(8000);
   console.log(await Bun.$`powershell -NoProfile -Command "Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | ? DisplayName -like '*inkling*' | % DisplayVersion; Get-Process inkling* | select Name,Id,StartTime,MainWindowTitle | ft; Test-Path '${INST}\.update'"`.text());
