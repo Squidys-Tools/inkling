@@ -32,7 +32,7 @@ Background jobs read an image's text with OCR, measure its colors for the item v
 
 ### Saving something again
 
-Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. An archived match counts too: capturing it again restores it from the archive and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
+Capturing a page the library already has, the same file, or a near-identical image (a re-encoded or resized copy, not an edited or recolored one) saves nothing new: the existing item opens, untouched, and a regular Space the capture was aimed at gains it. Pages match on the URL without its scheme, default port, trailing slash, fragment, parameter order or tracking parameters. A match in the Trash counts too: capturing it again restores it from the Trash and opens it. Notes and quotes never match. Files and images saved before this behavior existed are matched only by their URL, never by their contents.
 
 ### Notes and quotes
 
@@ -68,7 +68,7 @@ The grid is one stop for Tab. Inside it the arrow keys move between cards by whe
 
 Ctrl-click (Cmd-click on macOS) picks a card without opening it, and again puts it back. Shift-click picks every card from the last one picked to the one clicked, in the grid's order; Shift with an arrow key, Home or End does the same from the focused card. Ctrl+A (Cmd+A) picks every card in the view, reading the rest of Everything, a Space or the archive first, and Escape clears the selection. A plain click still opens the item. Hovering or focusing a card shows an empty circle straddling its top-left corner, and clicking the circle picks or unpicks the card without a modifier; a picked card has a copper ring and keeps the circle, filled with a check. A new scope or search starts with nothing picked, and a card that leaves the view leaves the selection.
 
-While cards are picked, a glass bar at the bottom of the grid says how many and acts on all of them at once: Add to Space opens a menu of the Regular Spaces, Remove from Space appears inside a Space, Archive (Restore in the archive) applies at once, and Copy links copies each web link on its own line. Archive, Add to Space and Remove from Space each answer with one notice whose Undo reverses exactly the items it changed, leaving alone any that were already archived or already filed. Copy links names how many it copies when only some of the picked items have a link, and is unavailable when none do. Dragging a picked card carries the whole selection, and any other card carries itself; the cards in flight fade, and in a browser the pointer carries a small tile with the grabbed card's thumbnail and how many items it carries; on the desktop it carries the dragged card's file icon. Dropping on a Regular Space in the sidebar, which lights up under the drag, files them there. On the desktop the same drag still leaves the window as the dragged card's file, and a card dropped back on the window is never saved again.
+While cards are picked, a glass bar at the bottom of the grid says how many and acts on all of them at once: Add to Space opens a menu of the Regular Spaces, Remove from Space appears inside a Space, Move to Trash (Restore in the Trash) applies at once, and Copy links copies each web link on its own line. Archive, Add to Space and Remove from Space each answer with one notice whose Undo reverses exactly the items it changed, leaving alone any that were already archived or already filed. Copy links names how many it copies when only some of the picked items have a link, and is unavailable when none do. Dragging a picked card carries the whole selection, and any other card carries itself; the cards in flight fade, and in a browser the pointer carries a small tile with the grabbed card's thumbnail and how many items it carries; on the desktop it carries the dragged card's file icon. Dropping on a Regular Space in the sidebar, which lights up under the drag, files them there. On the desktop the same drag still leaves the window as the dragged card's file, and a card dropped back on the window is never saved again.
 
 ## Search
 
@@ -94,7 +94,7 @@ A Smart Space with no item kind filter whose search text names only photo subjec
 
 Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
 
-Archiving an item hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
+Moving an item to the Trash hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
 
 ## Item view
 
@@ -103,9 +103,17 @@ Opening a card grows it into the library frame, and the item view replaces the l
 - The item's media sits on a dotted stage. Images zoom and pan, and show their pixels when zoomed far in.
 - A note, an article with no picture, or a file with a description has its own words on the stage instead: a page of them in the writing face, as wide as they need, that scrolls by wheel or keyboard and fades only where more follows. A note keeps its headings, lists, to-dos and their done state, quotes and code, without the Markdown markers or a second copy of the title; an article's page is labelled with its site. A very long text stops after its first pages and ends with a way to the rest: the note's page or the reader. The stored text is unchanged. An item with neither a picture nor words shows its card's sheet, standing whole on the stage.
 - An inspector on the right holds the title, the user's note, Spaces and details. It is one page: Info fills the first screen and Similar follows below it, reached by scrolling or from the Info and Similar buttons above. An image's color palette stays pinned while the page scrolls.
-- An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and archives it. An archived item can be restored or deleted for good.
+- An action bar files the item in a Regular Space, opens the original, shows a file in its folder, and moves it to the Trash. An item in the Trash can be restored or deleted for good.
 - The view closes only from Close or Escape, which focuses the item's card in the grid and scrolls it into view. Mouse side buttons and Alt+Left/Right step back and forward through opened items.
 - Left and Right, outside a text field and with no PDF open, step to the previous and next item of the grid underneath (Everything, a Space or search results) in its order. A step replaces the open item instead of adding to history, so Close and Back still return to the grid in one step.
+
+## Trash
+
+Move to Trash, from a card's right-click menu or the item view, takes an item out of the library at once. There is no confirm: the toast's Undo brings it back. Delete or Backspace does the same on a focused card or an open item, and on macOS so do ⌘⌫ and ⌫; in a text field these keys still edit the text.
+
+The Trash, at the bottom of the sidebar, shows each item faded, with when it was moved there, Restore, and Delete permanently. Empty Trash… deletes every item in it. These two are the only ways an item is deleted, and both ask first, because they cannot be undone. Nothing leaves the Trash on its own: items stay until the user restores them or empties it. Search and Spaces leave items in the Trash out.
+
+The Trash's route is `/trash`. `/archive`, from when it was called the Archive, leads there.
 
 ## Reading and writing
 

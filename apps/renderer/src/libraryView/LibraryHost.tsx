@@ -13,7 +13,7 @@ import { spacesStore, useSpace } from "../library/spaces.ts";
 import { addSamples, sampleCountQuery } from "../onboarding/samples.ts";
 import { WaysToSave } from "../onboarding/WaysToSave.tsx";
 import { useSelector } from "@tanstack/react-store";
-import { ArchiveHeader } from "./ArchiveHeader.tsx";
+import { TrashHeader } from "./TrashHeader.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { FilterRow } from "./FilterRow.tsx";
 import { Grid } from "./Grid.tsx";
@@ -73,7 +73,7 @@ export function LibraryHost({
     ? results !== null || state?.status === "ready"
     : state?.status === "ready";
   const pinned = searching && !focused;
-  const viewName = archive ? "Archive" : (space?.name ?? "Everything");
+  const viewName = archive ? "Trash" : (space?.name ?? "Everything");
   // A new scope or search starts a new grid at the top; anything else keeps the scroll.
   const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
 
@@ -93,8 +93,9 @@ export function LibraryHost({
       };
     else if (archive)
       empty = {
-        title: "Nothing archived.",
-        detail: "Archived items wait here until you restore them or delete them for good.",
+        title: "Trash is empty.",
+        detail:
+          "Items you move to the Trash wait here until you restore them or delete them for good.",
       };
     else if (space?.kind === "regular")
       empty = {
@@ -136,7 +137,7 @@ export function LibraryHost({
           ids={ids}
           header={
             archive && ready ? (
-              <ArchiveHeader count={count} />
+              <TrashHeader count={count} />
             ) : scope._tag === "Active" && !searching && ready && samples > 0 ? (
               <SamplesBanner />
             ) : undefined
