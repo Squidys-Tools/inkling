@@ -8,7 +8,7 @@ import { connect } from "@inkling/rpc-electron/promise-client";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
 import { socketPort } from "@inkling/rpc-electron/socket-port";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Effect, Fiber, Layer } from "effect";
+import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { cp, mkdtemp, rm } from "node:fs/promises";
@@ -21,6 +21,19 @@ import { makeLibraryServer } from "../../packages/library/src/library-server.ts"
 import { seedLibrary } from "../dev/seeded-library.ts";
 
 const binary = process.env.INKLING_RUST_LIBRARY && resolve(process.env.INKLING_RUST_LIBRARY);
+
+/** Fails naming the part of the setup that hung, which the hook's own timeout does not. */
+async function step<T>(name: string, work: Promise<T>) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${name} did not finish`)), 20_000);
+  });
+  try {
+    return await Promise.race([work, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A connected client, once something answers at the library's address. */
 async function open(libraryDirectory: string) {
@@ -53,9 +66,10 @@ async function serveTypeScript(libraryDirectory: string) {
       if (role === "library") clients.offer(port);
     });
   });
-  await new Promise<void>((listening) =>
-    server.listen(serviceAddress(libraryDirectory), listening),
-  );
+  await new Promise<void>((listening, failed) => {
+    server.once("error", failed);
+    server.listen(serviceAddress(libraryDirectory), listening);
+  });
   const { server: layer } = await makeLibraryServer({
     libraryDirectory,
     appVersion: "0.0.0",
@@ -65,6 +79,11 @@ async function serveTypeScript(libraryDirectory: string) {
   });
   const launched: Effect.Effect<never, unknown> = Layer.launch(layer);
   const fiber = Effect.runFork(launched);
+  // A library that fails to open would otherwise leave every call unanswered.
+  fiber.addObserver((exit) => {
+    if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
+      console.error(Cause.pretty(exit.cause));
+  });
   return async () => {
     await Effect.runPromise(Fiber.interrupt(fiber));
     server.close();
@@ -143,27 +162,32 @@ describe.skipIf(!binary)("the Rust library service", () => {
     const typescriptDirectory = join(root, "typescript");
     // A path too long for a Unix socket beside the library, so both find the other place.
     rustDirectory = join(root, `rust-${"x".repeat(90)}`);
-    await seedLibrary(typescriptDirectory);
+    await step("seeding", seedLibrary(typescriptDirectory));
     addAwkwardItems(typescriptDirectory);
     // The first start builds the search index; the copy is taken once it is done.
-    const stopFirst = await serveTypeScript(typescriptDirectory);
-    const first = await open(typescriptDirectory);
-    while ((await first.client.status({})).searchIndexing)
-      await new Promise((retry) => setTimeout(retry, 20));
-    await first.close();
-    await stopFirst();
+    const stopFirst = await step("the first start", serveTypeScript(typescriptDirectory));
+    const first = await step("connecting to it", open(typescriptDirectory));
+    await step(
+      "indexing",
+      (async () => {
+        while ((await first.client.status({})).searchIndexing)
+          await new Promise((retry) => setTimeout(retry, 20));
+      })(),
+    );
+    await step("closing its client", first.close());
+    await step("stopping it", stopFirst());
     await cp(typescriptDirectory, rustDirectory, {
       recursive: true,
       filter: (source) => !source.endsWith(".sock"),
     });
 
-    stopTypeScript = await serveTypeScript(typescriptDirectory);
-    typescript = await open(typescriptDirectory);
+    stopTypeScript = await step("the second start", serveTypeScript(typescriptDirectory));
+    typescript = await step("connecting to TypeScript", open(typescriptDirectory));
     child = spawn(binary!, ["--library-directory", rustDirectory, "--build", "contract"], {
       stdio: ["ignore", "ignore", "inherit"],
     });
-    rust = await open(rustDirectory);
-  }, 60_000);
+    rust = await step("connecting to Rust", open(rustDirectory));
+  }, 90_000);
 
   afterAll(async () => {
     await typescript?.close();
