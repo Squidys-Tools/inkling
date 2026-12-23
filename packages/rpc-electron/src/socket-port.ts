@@ -6,12 +6,17 @@ import type { Port } from "./server.ts";
 const headerBytes = 4;
 // A 50 MB capture is the largest thing that crosses; this only refuses nonsense.
 const maxFrameBytes = 256 * 1024 * 1024;
-// Before `start` only a handshake is expected, from a peer that has proved nothing yet.
+// All a peer that has proved nothing yet needs to say.
 const maxHandshakeBytes = 64 * 1024;
 
 export type SocketPort = Port & {
   /** The next message, read before `start`. Rejects if the socket closes first. */
   receive(): Promise<unknown>;
+  /**
+   * The peer has proved who it is, so it may send large messages. One can arrive
+   * before `start`, while a library is still opening.
+   */
+  trust(): void;
 };
 
 /**
@@ -24,6 +29,7 @@ export function socketPort(socket: Socket): SocketPort {
   const queued: unknown[] = [];
   let waiting: ReturnType<typeof Promise.withResolvers<unknown>> | undefined;
   let started = false;
+  let trusted = false;
   let open = !socket.destroyed;
   let chunks: Buffer[] = [];
   let buffered = 0;
@@ -41,7 +47,7 @@ export function socketPort(socket: Socket): SocketPort {
     while (buffered >= headerBytes && !socket.destroyed) {
       if (chunks[0].length < headerBytes) chunks = [Buffer.concat(chunks)];
       const length = chunks[0].readUInt32LE(0);
-      if (length > (started ? maxFrameBytes : maxHandshakeBytes)) return void socket.destroy();
+      if (length > (trusted ? maxFrameBytes : maxHandshakeBytes)) return void socket.destroy();
       if (buffered < headerBytes + length) return;
       // Joined only once a whole frame is here, so a large one is not copied per chunk.
       const all = chunks.length === 1 ? chunks[0] : Buffer.concat(chunks);
@@ -85,6 +91,9 @@ export function socketPort(socket: Socket): SocketPort {
       waiting = Promise.withResolvers<unknown>();
       return waiting.promise;
     },
+    trust() {
+      trusted = true;
+    },
     start() {
       if (started) return;
       started = true;
@@ -94,7 +103,8 @@ export function socketPort(socket: Socket): SocketPort {
     close() {
       if (!open) return;
       open = false;
-      socket.end();
+      // A hung peer never ends its side, which would leave `close` unheard.
+      socket.destroySoon();
     },
   };
 }

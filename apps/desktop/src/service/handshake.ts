@@ -45,6 +45,7 @@ export async function acceptConnection(
   port.postMessage({ nonce: ours, proof: proof(token, "service", theirs, ours), ...identity });
   const answer = await receive(port);
   if (!matches(answer.proof, proof(token, "app", ours, theirs))) return null;
+  port.trust();
   port.postMessage({ welcome: true });
   return role;
 }
@@ -63,6 +64,7 @@ export async function greetService(
     !matches(challenge.proof, proof(token, "service", ours, theirs))
   )
     throw new Error("what answered is not this library's service");
+  port.trust();
   port.postMessage({ proof: proof(token, "app", theirs, ours) });
   if ((await receive(port)).welcome !== true) throw new Error("the service refused the app");
   return { build: String(challenge.build), pid: Number(challenge.pid) };
