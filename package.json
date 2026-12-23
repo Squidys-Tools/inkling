@@ -40,7 +40,7 @@
     "bench": "bun tools/bench/index.ts"
   },
   "dependencies": {
-    "@huggingface/tokenizers": "0.2.0",
+    "@huggingface/tokenizers": "0.3.0",
     "@img/sharp-wasm32": "0.35.6",
     "@napi-rs/canvas": "1.2.1",
     "@tesseract.js-data/eng": "1.0.0",

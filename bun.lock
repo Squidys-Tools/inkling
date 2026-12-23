@@ -5,7 +5,7 @@
     "": {
       "name": "inkling",
       "dependencies": {
-        "@huggingface/tokenizers": "0.2.0",
+        "@huggingface/tokenizers": "0.3.0",
         "@img/sharp-wasm32": "0.35.6",
         "@napi-rs/canvas": "1.2.1",
         "@tesseract.js-data/eng": "1.0.0",
@@ -402,7 +402,7 @@
 
     "@fontsource/zilla-slab": ["@fontsource/zilla-slab@5.3.1", "", {}, "sha512-RHiTkpkMUeO1wOKJdg6RyKcvHQdTsQoovzdnJFDTpJxmF8Qq7zmRgsEPkLAC39Ye7IASnqDckhLU41EZ3PdF0Q=="],
 
-    "@huggingface/tokenizers": ["@huggingface/tokenizers@0.2.0", "", {}, "sha512-LidMHe1FpcSYH4vcSjXooda34pC0M8m1gmDOv7SQi6Iv+ib1zX7J3sHBCC9/3FPCkn2k1b55FneVqMRxrr99pg=="],
+    "@huggingface/tokenizers": ["@huggingface/tokenizers@0.3.0", "", {}, "sha512-QcDF5ptcpX7hy2UBY2cMfNXnixwlvnIfEb8KQQU+UrrpPJZ9DCCuD5aBYfhrAQB0Q/IL7R3aOOXKoCWEUUJkUA=="],
 
     "@img/colour": ["@img/colour@1.1.0", "", {}, "sha512-Td76q7j57o/tLVdgS746cYARfSyxk8iEfRxewL9h4OMzYhbW4TAcppl0mT4eyqXddh6L/jwoM75mo7ixa/pCeQ=="],
 
