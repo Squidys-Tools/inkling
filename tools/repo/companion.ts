@@ -1,4 +1,4 @@
-// Builds the Rust capture companion and stages it where electron-builder copies it.
+// Builds the Rust tray helper and stages it where electron-builder copies it.
 
 import { chmod, copyFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";

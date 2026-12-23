@@ -8,22 +8,35 @@ import { writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { channels } from "./channels.ts";
-import { logReport, processCreatedAt, showLogFolder, startAppLog } from "./app-log.ts";
+import {
+  logEnvironment,
+  logReport,
+  processCreatedAt,
+  showLogFolder,
+  startAppLog,
+  writeLog,
+} from "./app-log.ts";
 import { bindMaximizedState } from "./window-state.ts";
 import { readThemeSource, themeSourceOf, windowBackground, windowChrome } from "./chrome.ts";
 import { createAppLifecycle } from "./app-lifecycle.ts";
+import {
+  backgroundDisabledReason,
+  createBackgroundSetting,
+  retireCaptureCompanion,
+} from "./background.ts";
 import { outsideCaptures } from "./capture/outside-captures.ts";
 import { libraryDirectory as resolveLibraryDirectory } from "./data-directory.ts";
 import { classifyLaunchInvocation } from "./launch-intent.ts";
 import { registerFrameReferer } from "./frame-referer.ts";
 import { watchHealth } from "./health-log.ts";
 import { mainLibraryClient } from "./library-client.ts";
+import { setLoginEntry } from "./login-entry.ts";
 import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
-import { startProcesses } from "./processes.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { createScreenCapture } from "./screen-capture.ts";
+import { createServiceClient, serviceBuild, serviceProgram } from "./service-client.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
@@ -72,21 +85,29 @@ const storedTheme = (() => {
 registerAppScheme();
 if (platform === "linux") app.commandLine.appendSwitch("enable-features", "WebRTCPipeWireCapturer");
 const libraryClient = mainLibraryClient();
-let captures: ReturnType<typeof outsideCaptures>;
+let service: ReturnType<typeof createServiceClient>;
+let background: ReturnType<typeof createBackgroundSetting>;
 const initialInvocation = classifyLaunchInvocation(process.argv);
 const lifecycle = createAppLifecycle({
   background: !initialInvocation.opensWindow,
-  waitForInboxIdle: () => captures.whenInboxIdle(),
-  waitForJobsIdle: async () => (await libraryClient.client()).waitForIdleJobs({}),
+  // A service that stays does the importing and the jobs itself, so the app only hands over.
+  waitForInboxIdle: async () => {
+    await background.ready;
+    const peer = await service.service();
+    if (!background.enabled()) await peer.call("inboxIdle");
+  },
+  waitForJobsIdle: async () => {
+    if (!background.enabled()) await (await libraryClient.client()).waitForIdleJobs({});
+  },
   quit: () => app.quit(),
   onError: (error) => log("error", "the background idle check failed", {}, error),
 });
 const screenCapture = createScreenCapture({
   preload: join(bundleDirectory, "screenshot-preload.cjs"),
 });
-captures = outsideCaptures({
-  libraryDirectory,
+const captures = outsideCaptures({
   library: libraryClient.client,
+  service: () => service.service(),
   onUserVisibleIntent: () => lifecycle.userWindowRequested(),
   overlay: screenCapture,
 });
@@ -102,7 +123,120 @@ const backgroundQuitting = () => {
 };
 
 let mainWindow: BrowserWindow | undefined;
-let library: ReturnType<typeof startProcesses> | undefined;
+// The tray's Quit, which ends the service with the app.
+let quitRequested = false;
+
+function cannotOpen(reason: string) {
+  log("error", "the library cannot open", {}, reason);
+  if (lifecycle.state().mode === "foreground") {
+    dialog.showErrorBox("inkling can't open your library", reason);
+  } else {
+    app.quit();
+  }
+}
+
+/** The service for this library, in this build of inkling. */
+function createService() {
+  // Read once: a rebuild under a running development app must not set it replacing services.
+  const build = serviceBuild(app.getVersion(), bundleDirectory);
+  return createServiceClient({
+    libraryDirectory,
+    build,
+    program: () => {
+      const { executable, args } = serviceProgram({
+        execPath: process.execPath,
+        appImage: process.env.APPIMAGE,
+        bundleDirectory,
+      });
+      // How the service opens inkling again, to ask the user something.
+      const reopen = [
+        ...(app.isPackaged ? [] : [app.getAppPath()]),
+        `--user-data-dir=${libraryDirectory}`,
+      ];
+      return {
+        executable,
+        args: [
+          ...args,
+          "--library-directory",
+          libraryDirectory,
+          "--app-version",
+          app.getVersion(),
+          "--build",
+          build,
+          "--pictures-directory",
+          app.getPath("pictures"),
+          "--app-executable",
+          process.env.APPIMAGE ?? process.execPath,
+          ...reopen.flatMap((argument) => ["--app-argument", argument]),
+          ...(app.isPackaged ? ["--packaged"] : []),
+        ],
+      };
+    },
+    environment: () => ({ ...process.env, ...logEnvironment() }),
+    handlers: {
+      ...captures.calls,
+      log: ({ source, record }) => writeLog(source, record),
+      cannotOpen,
+      quit: () => {
+        quitRequested = true;
+        setImmediate(() => app.quit());
+      },
+    },
+    onConnected: (peer) => {
+      void background.ready
+        .then(() => peer.call("setKeepRunning", background.enabled()))
+        .catch((error) => log("error", "the service did not take the setting", {}, error));
+    },
+    onCannotOpen: cannotOpen,
+  });
+}
+
+function createBackground() {
+  let status: string | undefined;
+  return createBackgroundSetting({
+    libraryDirectory,
+    disabledReason: backgroundDisabledReason({
+      isPackaged: app.isPackaged,
+      portable: app.isPackaged && process.env.INKLING_PORTABLE === "1",
+    }),
+    setLoginEntry: (enabled) =>
+      setLoginEntry({
+        platform,
+        enabled,
+        command: {
+          executable: process.env.APPIMAGE ?? app.getPath("exe"),
+          arguments: ["--background", `--user-data-dir=${libraryDirectory}`],
+        },
+        homeDirectory: app.getPath("home"),
+        xdgConfigHome: process.env.XDG_CONFIG_HOME,
+        setWindowsLoginItem: (settings) => app.setLoginItemSettings(settings),
+      }),
+    onMigrated: () => retireCaptureCompanion(libraryDirectory),
+    onChange: (state) => {
+      if (state.status !== status) log("info", "keep running after quit", { status: state.status });
+      status = state.status;
+      void service
+        .service()
+        .then((peer) => peer.call("setKeepRunning", background.enabled()))
+        .catch((error) => log("error", "the service did not take the setting", {}, error));
+      for (const window of BrowserWindow.getAllWindows())
+        if (!window.isDestroyed()) window.webContents.send(channels.backgroundChanged, state);
+    },
+  });
+}
+
+/** Leaves the service running if the user asked for that, and otherwise ends it. */
+async function leaveService() {
+  await background.ready;
+  // An update installing on quit has already stopped it.
+  if (service.closing()) return;
+  if (quitRequested || !background.enabled()) return service.stop();
+  await service
+    .service()
+    .then((peer) => peer.call("setKeepRunning", true))
+    .catch((error) => log("error", "the service did not take the setting", {}, error));
+  await service.detach();
+}
 
 function createWindow() {
   const openedAt = Date.now();
@@ -166,7 +300,7 @@ const windowOf = (event: Electron.IpcMainInvokeEvent) =>
   BrowserWindow.fromWebContents(event.sender);
 
 function registerIpc() {
-  ipcMain.on(channels.libraryConnect, (event) => library?.attach(event.sender));
+  ipcMain.on(channels.libraryConnect, (event) => service.attach(event.sender));
   ipcMain.handle(channels.appVersion, () => app.getVersion());
   ipcMain.handle(channels.windowMinimize, (event) => windowOf(event)?.minimize());
   ipcMain.handle(channels.windowIsMaximized, (event) => windowOf(event)?.isMaximized() ?? false);
@@ -237,6 +371,8 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
     pageUrl: appUrl,
     background: !initialInvocation.opensWindow,
   });
+  background = createBackground();
+  service = createService();
   app.on("second-instance", (_event, argv, _directory, sent) => {
     const opened = Number((sent as { createdAt?: unknown } | null)?.createdAt);
     log("info", "opened again while running", { took: opened ? Date.now() - opened : undefined });
@@ -277,32 +413,24 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
     const rendererDirectory = join(bundleDirectory, "..", "renderer");
     handleAppScheme({ rendererDirectory, assetsDirectory: assetsDirectoryOf(libraryDirectory) });
     registerFrameReferer(session.defaultSession.webRequest);
-    library = startProcesses({
-      bundleDirectory,
-      libraryDirectory,
-      rendererDirectory,
-      onCannotOpen: (reason) => {
-        log("error", "the library cannot open", {}, reason);
-        if (lifecycle.state().mode === "foreground") {
-          dialog.showErrorBox("inkling can't open your library", reason);
-        } else {
-          app.quit();
-        }
-      },
-    });
-    library.attachMain(libraryClient.onPort);
+    service.attachMain(libraryClient.onPort);
+    service.start();
     registerIpc();
     const native = registerNativeHandlers({
       libraryDirectory,
       library: libraryClient.client,
       mainWindow: () => mainWindow,
       screenCapture,
+      background,
+      service: {
+        stopBeforeInstall: () => service.stop(),
+        restore: async () => {
+          service.resume();
+          await service.service();
+        },
+      },
     });
-    void captures
-      .start()
-      // The capture server creates the pairing token the companion authenticates with.
-      .then(() => native.startCompanion())
-      .catch((error) => log("error", "capture startup did not finish", {}, error));
+    captures.start();
     captures.receive(process.argv);
     if (lifecycle.state().mode !== "background") createWindow();
     void lifecycle.start();
@@ -321,12 +449,11 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
     });
     const drain = createQuitDrain(
       async () => {
-        // Close admission first, then drain private exports and captures before storage;
-        // only once storage is idle may an opted-in update replace the app.
+        // Close admission first and drain private exports. An opted-in update stops the
+        // service itself, so storage is closed before the app is replaced.
         await native.stop();
-        await captures.stop();
-        await library?.stop();
         await native.installUpdatesOnQuit();
+        await leaveService();
       },
       () => {
         quittingHandoffs.schedule();
@@ -352,7 +479,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
                 log("error", "exiting before background cleanup finished", {}, exhaustion);
                 // Cleanup may never have reached the storage processes; a hard exit must
                 // not leave them invisible and still holding the library.
-                library?.kill();
+                service.kill();
                 app.exit(1);
               },
             }

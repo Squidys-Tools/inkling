@@ -1,13 +1,20 @@
 #!/bin/bash
 
 COMPANION='/opt/${sanitizedProductName}/resources/companion/inkling-companion'
+APP='/opt/${sanitizedProductName}/${executable}'
 AUTOSTART='.config/autostart/inkling-companion.desktop'
 
-companion_pids() {
+# The tray helper, and the library service that keeps running after inkling quits.
+background_pids() {
   for process in /proc/[0-9]*; do
     target=$(readlink "$process/exe" 2>/dev/null) || continue
     case "$target" in
       "$COMPANION"|"$COMPANION (deleted)") printf '%s\n' "${process##*/}" ;;
+      "$APP"|"$APP (deleted)")
+        if tr '\0' ' ' < "$process/cmdline" 2>/dev/null | grep -Fq '/dist/desktop/service.mjs'; then
+          printf '%s\n' "${process##*/}"
+        fi
+        ;;
     esac
   done
 }
@@ -15,12 +22,12 @@ companion_pids() {
 # Linux replaces a running executable by unlinking it, so an ordinary upgrade is not removal.
 case "${1:-}" in
   remove|purge|disappear)
-    pids=$(companion_pids)
+    pids=$(background_pids)
     if [ -n "$pids" ]; then
       kill $pids 2>/dev/null || true
       attempts=0
       while [ "$attempts" -lt 20 ]; do
-        pids=$(companion_pids)
+        pids=$(background_pids)
         [ -z "$pids" ] && break
         attempts=$((attempts + 1))
         sleep 0.1

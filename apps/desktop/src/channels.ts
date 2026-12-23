@@ -49,7 +49,7 @@ export const channels = {
   captureReceiver: "inkling:capture:receiver",
   captureRegenerateToken: "inkling:capture:regenerate-token",
   captureTestReceiver: "inkling:capture:test-receiver",
-  companionState: "inkling:companion:state",
-  companionSet: "inkling:companion:set",
-  companionChanged: "inkling:companion:changed",
+  backgroundState: "inkling:background:state",
+  backgroundSet: "inkling:background:set",
+  backgroundChanged: "inkling:background:changed",
 } as const;

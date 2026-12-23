@@ -31,6 +31,8 @@ Add → Screen in the desktop app first makes inkling's windows invisible, so th
 
 [extension/README.md](../extension/README.md) describes the Chrome extension's popup and right-click menu. The popup draws its preview with the library's own card components, and a title left blank there lets the app take the page's own. The app downloads a saved image itself; if that fails, it keeps the page instead.
 
+Saves from the extension reach a running inkling. **Keep running in the tray** (Settings → Browser extension, off by default) lets them arrive after the user quits: the window and everything it holds in memory go, while saves are still taken in and processed, and inkling starts that way at sign-in. The tray icon opens inkling again or quits it altogether.
+
 Background jobs read an image's text with OCR, measure its colors for the item view's palette and for search by color, and embed it for semantic and similar-image search. None of this is shown as AI output.
 
 ### Saving something again

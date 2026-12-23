@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { installWithCompanionStopped } from "./install-with-companion.ts";
+import { installWithServiceStopped } from "./install-with-service.ts";
 
-test("the companion stops before install, and failure before completion restores it", async () => {
+test("the service stops before install, and failure before completion restores it", async () => {
   const events: string[] = [];
   const stop = async () => {
     events.push("stop");
@@ -10,41 +10,41 @@ test("the companion stops before install, and failure before completion restores
     events.push("restore");
   };
 
-  await installWithCompanionStopped({
-    stopCompanion: stop,
+  await installWithServiceStopped({
+    stopService: stop,
     install: async () => {
       events.push("install");
     },
-    restoreCompanion: restore,
+    restoreService: restore,
   });
   expect(events).toEqual(["stop", "install"]);
 
   const failure = new Error("canceled");
   await expect(
-    installWithCompanionStopped({
-      stopCompanion: stop,
+    installWithServiceStopped({
+      stopService: stop,
       install: async () => {
         events.push("failed-install");
         throw failure;
       },
-      restoreCompanion: restore,
+      restoreService: restore,
     }),
   ).rejects.toBe(failure);
   expect(events).toEqual(["stop", "install", "stop", "failed-install", "restore"]);
 });
 
-test("a companion that will not stop prevents the installer handoff", async () => {
+test("a service that will not stop prevents the installer handoff", async () => {
   let installed = false;
   let restored = false;
   await expect(
-    installWithCompanionStopped({
-      stopCompanion: async () => {
+    installWithServiceStopped({
+      stopService: async () => {
         throw new Error("still running");
       },
       install: async () => {
         installed = true;
       },
-      restoreCompanion: async () => {
+      restoreService: async () => {
         restored = true;
       },
     }),

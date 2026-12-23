@@ -1,5 +1,4 @@
 import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
-import { ipcPort } from "@inkling/rpc-electron/ipc-port";
 import {
   launchStep,
   log,
@@ -7,19 +6,18 @@ import {
   logUncaughtErrors,
   sendLogTo,
 } from "@inkling/rpc-electron/log";
-import { lastRunClosed, openLog, readOutput } from "@inkling/rpc-electron/log-file";
+import { lastRunClosed, openLog } from "@inkling/rpc-electron/log-file";
 import { layerLog } from "@inkling/rpc-electron/logger";
 import { latestPort } from "@inkling/rpc-electron/server";
 import { watchStalls } from "@inkling/rpc-electron/stalls";
-import { supervise } from "@inkling/rpc-electron/supervise";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
-import { fork } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { arch, release } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { superviseForkedWorker } from "./forked-worker.ts";
 import { makeLibraryServer } from "./library-server.ts";
 import { errorMessage } from "./storage/errors.ts";
 
@@ -81,39 +79,12 @@ watchStalls();
 
 const worker = latestPort();
 const workerEntry = fileURLToPath(import.meta.resolve("@inkling/jobs/serve-worker"));
-const workers = supervise({
-  spawn: () => {
-    const child = fork(workerEntry, ["--model-cache-directory", join(libraryDirectory, "models")], {
-      env: { ...process.env, ...WORKER_ENVIRONMENT, [LOG_STARTED]: String(started) },
-      stdio: ["inherit", "inherit", "pipe", "ipc"],
-      // Advanced serialization keeps bytes as bytes across the channel.
-      serialization: "advanced",
-    });
-    // A send racing the worker's death reports here; without a listener it would crash the library.
-    child.on("error", (cause) => log("error", "the worker's channel failed", {}, cause));
-    child.once("exit", (code) => {
-      if (code !== 0) log("error", "worker process stopped", { code: code ?? undefined });
-    });
-    readOutput([child.stderr], {
-      onRecord: (record) => logFile.write("worker", record),
-      onLine: (line) => process.stderr.write(`${line}\n`),
-    });
-    worker.offer(ipcPort(child));
-    return {
-      postMessage: (message: unknown) => {
-        if (child.connected) child.send(message as object);
-      },
-      on: (event: "message", listener: (message: unknown) => void) => child.on(event, listener),
-      once: (event: "exit", listener: (code: number) => void) =>
-        child.once(event, (code) => listener(code ?? 1)),
-      kill: () => child.kill(),
-    };
-  },
-  onRestart: () => {},
-  onGiveUp: (code) =>
-    log("error", "the worker keeps stopping; background jobs wait until inkling starts again", {
-      code,
-    }),
+const workers = superviseForkedWorker({
+  entry: workerEntry,
+  args: ["--model-cache-directory", join(libraryDirectory, "models")],
+  env: { ...process.env, ...WORKER_ENVIRONMENT, [LOG_STARTED]: String(started) },
+  offer: worker.offer,
+  onRecord: (record) => logFile.write("worker", record),
 });
 
 const { server, webHost } = await makeLibraryServer({

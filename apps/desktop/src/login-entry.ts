@@ -1,12 +1,18 @@
 import type { Platform } from "@inkling/contracts/desktop";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join } from "node:path";
-import type { CompanionCommand } from "./companion.ts";
 
-const windowsCompanionRunValue = "inkling companion";
-const macCompanionLaunchAgentLabel = "com.inkling.library.companion";
-const linuxCompanionAutostartFile = "inkling-companion.desktop";
-const linuxCompanionMarker = "X-Inkling-Companion=true";
+// The names the capture companion used, kept so this entry replaces that one and
+// the Windows installer's restart of it after an update starts inkling.
+const windowsRunValue = "inkling companion";
+const macLaunchAgentLabel = "com.inkling.library.companion";
+const linuxAutostartFile = "inkling-companion.desktop";
+const linuxMarker = "X-Inkling-Companion=true";
+
+export type LoginCommand = {
+  executable: string;
+  arguments: string[];
+};
 
 export type WindowsLoginItemSettings = {
   openAtLogin: boolean;
@@ -16,13 +22,13 @@ export type WindowsLoginItemSettings = {
   enabled: boolean;
 };
 
-export function windowsCompanionLoginItem(command: CompanionCommand): WindowsLoginItemSettings {
+export function windowsLoginItem(command: LoginCommand): WindowsLoginItemSettings {
   return {
     openAtLogin: true,
     path: command.executable,
     // Electron applies CreateProcess quoting to each argument; pre-quoting reaches the child as literal quotes.
     args: [...command.arguments],
-    name: windowsCompanionRunValue,
+    name: windowsRunValue,
     enabled: true,
   };
 }
@@ -39,7 +45,7 @@ const xmlText = (value: string) =>
  * its absolute packaged path: if the app moves, launchd fails rather than
  * resolving another `inkling` from PATH or a shell-interpreted command line.
  */
-export function macCompanionLaunchAgent(command: CompanionCommand) {
+export function macLaunchAgent(command: LoginCommand) {
   const argumentsXml = [command.executable, ...command.arguments]
     .map((argument) => `    <string>${xmlText(argument)}</string>`)
     .join("\n");
@@ -48,7 +54,7 @@ export function macCompanionLaunchAgent(command: CompanionCommand) {
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>${macCompanionLaunchAgentLabel}</string>
+  <string>${macLaunchAgentLabel}</string>
   <key>ProgramArguments</key>
   <array>
 ${argumentsXml}
@@ -76,31 +82,27 @@ const desktopEntryArgument = (value: string) => {
   return desktopEntryString(execQuoted);
 };
 /** XDG autostart receives a desktop-entry command line; quoting follows its specification. */
-export function linuxCompanionAutostart(command: CompanionCommand) {
+export function linuxAutostart(command: LoginCommand) {
   const exec = [command.executable, ...command.arguments].map(desktopEntryArgument).join(" ");
   return `[Desktop Entry]
 Type=Application
 Version=1.0
-Name=inkling companion
-Comment=Accepts captures while inkling is closed
+Name=inkling
+Comment=Keeps your library running in the background
 Exec=${exec}
 Terminal=false
 X-GNOME-Autostart-enabled=true
-${linuxCompanionMarker}
+${linuxMarker}
 `;
 }
 
-export function companionLoginFile(
-  platform: Platform,
-  homeDirectory: string,
-  xdgConfigHome?: string,
-) {
+export function loginFile(platform: Platform, homeDirectory: string, xdgConfigHome?: string) {
   if (platform === "darwin")
-    return join(homeDirectory, "Library", "LaunchAgents", `${macCompanionLaunchAgentLabel}.plist`);
+    return join(homeDirectory, "Library", "LaunchAgents", `${macLaunchAgentLabel}.plist`);
   if (platform === "linux") {
     const configHome =
       xdgConfigHome && isAbsolute(xdgConfigHome) ? xdgConfigHome : join(homeDirectory, ".config");
-    return join(configHome, "autostart", linuxCompanionAutostartFile);
+    return join(configHome, "autostart", linuxAutostartFile);
   }
   return null;
 }
@@ -117,7 +119,7 @@ async function writeAtomically(path: string, contents: string) {
 }
 
 /** Writes or removes the platform login entry. Windows uses Electron's registry API. */
-export async function setCompanionLoginEntry({
+export async function setLoginEntry({
   platform,
   enabled,
   command,
@@ -127,24 +129,24 @@ export async function setCompanionLoginEntry({
 }: {
   platform: Platform;
   enabled: boolean;
-  command: CompanionCommand;
+  command: LoginCommand;
   homeDirectory: string;
   xdgConfigHome?: string;
   setWindowsLoginItem: (settings: WindowsLoginItemSettings) => void;
 }) {
   if (platform === "win32") {
-    const item = windowsCompanionLoginItem(command);
+    const item = windowsLoginItem(command);
     setWindowsLoginItem(enabled ? item : { ...item, openAtLogin: false });
     return;
   }
-  const file = companionLoginFile(platform, homeDirectory, xdgConfigHome);
-  if (!file) throw new Error("This platform has no capture companion login entry.");
+  const file = loginFile(platform, homeDirectory, xdgConfigHome);
+  if (!file) throw new Error("This platform has no login entry.");
   if (!enabled) {
     await rm(file, { force: true });
     return;
   }
   await writeAtomically(
     file,
-    platform === "darwin" ? macCompanionLaunchAgent(command) : linuxCompanionAutostart(command),
+    platform === "darwin" ? macLaunchAgent(command) : linuxAutostart(command),
   );
 }
