@@ -377,6 +377,51 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     return (yield* smartMatches(space, cap, queryVector, subjectVectors)).cards;
   });
 
+  // Picks ids first, so the random sort never carries whole rows.
+  const cardsInOrder = Effect.fnUntraced(function* (ids: readonly string[]) {
+    if (!ids.length) return [];
+    const rows = yield* sql<ItemRow>`SELECT ${sql.literal(qualifiedItemColumns)} FROM items i
+      WHERE i.id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))`;
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [cardFromRow(row)] : [];
+    });
+  });
+
+  /**
+   * Up to `limit` distinct unarchived items in random order, from the whole library or
+   * from one Space. A Smart Space draws from the matches it shows.
+   */
+  const shuffleCards = Effect.fnUntraced(function* (
+    spaceId: string | null,
+    limit: number,
+    queryVector: QueryVector = null,
+    subjectVectors: SubjectVectors | null = null,
+  ) {
+    const cap = clampLimit(limit, 20, 100);
+    if (spaceId == null) {
+      const rows = yield* sql<{ id: string }>`SELECT id FROM items WHERE archived = 0
+        ORDER BY random() LIMIT ${cap}`;
+      return yield* cardsInOrder(rows.map((row) => row.id));
+    }
+    const space = yield* getSpace(spaceId);
+    if (!space) return yield* spaceNotFound(spaceId);
+    if (space.kind === "regular") {
+      const rows = yield* sql<{ id: string }>`SELECT i.id FROM space_items s
+        JOIN items i ON i.id = s.item_id WHERE s.space_id = ${spaceId} AND i.archived = 0
+        ORDER BY random() LIMIT ${cap}`;
+      return yield* cardsInOrder(rows.map((row) => row.id));
+    }
+    const { cards } = yield* smartMatches(space, SMART_SPACE_CAP, queryVector, subjectVectors);
+    const pool = [...cards];
+    for (let index = pool.length - 1; index > 0; index--) {
+      const other = Math.floor(Math.random() * (index + 1));
+      [pool[index], pool[other]] = [pool[other], pool[index]];
+    }
+    return pool.slice(0, cap);
+  });
+
   const addSpaceItem = Effect.fnUntraced(function* (spaceId: string, itemId: string) {
     const space = yield* getSpace(spaceId);
     if (!space) return yield* spaceNotFound(spaceId);
@@ -469,6 +514,7 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     swapSpacePositions,
     spaceCardsPage,
     listSpaceItems,
+    shuffleCards,
     addSpaceItem,
     removeSpaceItem,
     addSpaceItems,
