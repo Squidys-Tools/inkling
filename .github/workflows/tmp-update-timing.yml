@@ -6,13 +6,51 @@ permissions:
   contents: read
   actions: read
 jobs:
-  inapp:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: .bun-version }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .artifacts/electron-model-cache/models
+          key: inkling-models-windows-${{ hashFiles('packages/jobs/src/model-manifest.json') }}
+          restore-keys: inkling-models-windows-
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+      - run: |
+          RELEASE_CHANNEL=nightly RELEASE_VERSION=0.1.1-nightly.20261224.1 bun tools/release/prepare.ts
+          bun run dist win
+          mkdir -p "$RUNNER_TEMP/out"; mv .artifacts/electron/inkling-0*.exe "$RUNNER_TEMP/out/n1.exe"; mv .artifacts/electron/inkling-setup*.exe "$RUNNER_TEMP/out/setup.exe"
+          git checkout package.json
+          RELEASE_CHANNEL=nightly RELEASE_VERSION=0.1.1-nightly.20261224.2 bun tools/release/prepare.ts
+          sed -i 's/inkling started/inkling  started/' dist/desktop/*.mjs || true
+          bun x electron-builder --publish never --win nsis
+          mv .artifacts/electron/inkling-0*.exe "$RUNNER_TEMP/out/n2.exe"; ls -la "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/out", retention-days: 1, compression-level: 0 }
+  edges:
+    needs: build
     runs-on: windows-2025
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: tmp-installers, path: "${{ runner.temp }}/new", run-id: 51257757503, github-token: "${{ github.token }}" }
+        with: { name: tmp-installers, path: "${{ runner.temp }}/new" }
+      - shell: bash
+        run: curl -sSfL -o "$RUNNER_TEMP/old.exe" https://github.com/Squidys-Tools/inkling/releases/download/v0.1.1-nightly.20261222.130/inkling-0.1.1-nightly.20261222.130-win-x64.exe
+      - run: python tools/tmp-update/edges.py "$env:RUNNER_TEMP\old.exe" "$env:RUNNER_TEMP\new\n1.exe" "$env:RUNNER_TEMP\new\n2.exe"
+  inapp:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/new" }
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with: { bun-version-file: .bun-version }
       - shell: bash
@@ -21,3 +59,14 @@ jobs:
           bun install --frozen-lockfile --ignore-scripts
           ls -la "$RUNNER_TEMP/new"
       - run: bun tools/tmp-update/inapp.ts "$env:RUNNER_TEMP\new\old.exe" "$env:RUNNER_TEMP\new"
+  window:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/new" }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: .bun-version }
+      - run: bun tools/tmp-update/window.ts "$env:RUNNER_TEMP\new\setup.exe"
