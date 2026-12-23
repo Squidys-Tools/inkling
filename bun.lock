@@ -1706,7 +1706,7 @@
 
     "truncate-utf8-bytes": ["truncate-utf8-bytes@1.0.2", "", { "dependencies": { "utf8-byte-length": "^1.0.1" } }, "sha512-95Pu1QXQvruGEhv62XCMO3Mm90GscOCClvrIUwCM0PYOXK3kaF3l3sIHxx71ThJfcbM2O5Au6SO3AWCSEfW4mQ=="],
 
-    "tsc-rs": ["tsc-rs@0.9.0", "", { "optionalDependencies": { "@tsc-rs/darwin-arm64": "0.9.0", "@tsc-rs/darwin-x64": "0.9.0", "@tsc-rs/linux-arm64": "0.9.0", "@tsc-rs/linux-x64": "0.9.0", "@tsc-rs/win32-arm64": "0.9.0", "@tsc-rs/win32-x64": "0.9.0" }, "bin": { "tsc-rs": "bin/tsc-rs.js" } }, "sha512-dGasxEYUIZyGJTVdx2dK0Lds9qQcuL1PgBOrW/BdVraz+6huc7V+0PGBExGxPTvU54VQaJfwRCAw4DvMYMsThA=="],
+    "tsc-rs": ["tsc-rs@0.9.0", "", { "optionalDependencies": { "@tsc-rs/darwin-arm64": "0.9.0", "@tsc-rs/darwin-x64": "0.9.0", "@tsc-rs/linux-arm64": "0.9.0", "@tsc-rs/linux-x64": "0.9.0", "@tsc-rs/win32-arm64": "0.9.0", "@tsc-rs/win32-x64": "0.9.0" }, "hasInstallScript": true, "bin": { "tsc-rs": "bin/tsc-rs.js" } }, "sha512-dGasxEYUIZyGJTVdx2dK0Lds9qQcuL1PgBOrW/BdVraz+6huc7V+0PGBExGxPTvU54VQaJfwRCAw4DvMYMsThA=="],
 
     "tslib": ["tslib@2.9.1", "", {}, "sha512-a4Ux9VKuIMHsOS7ENbEq6hK2ZGYIT27Rtl0E4eD9KqwxhKiQeMZE/9xb3IdYwWaSOyIBQLExhQgXDTYoiCxnWA=="],
 
