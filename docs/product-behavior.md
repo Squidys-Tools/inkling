@@ -127,9 +127,9 @@ In the desktop app, Settings → General copies the end of the log as a report a
 
 ## Triage
 
-`inkling triage` finds out what is wrong with someone's inkling using their own coding agent (Claude Code, Codex or Antigravity) on their own account. It ships in the app and also works when inkling does not open. It writes a folder outside the library with a guide, copies of the logs, and a check of the library in counts: schema, SQLite's own check, items by kind and failed jobs. Then it says what the agent will read and where that goes, asks before it starts, and hands over the terminal.
+`inkling triage` finds out what is wrong with someone's inkling using their own coding agent (Claude Code, Codex or Antigravity) on their own account. It runs with `npx inkling-app@latest triage` on any computer with Node.js, even when inkling is damaged or did not install, and it also ships in the app, where it works when inkling does not open. It writes a folder outside the library with a guide, copies of the logs, and a check of the library in counts: schema, SQLite's own check, items by kind and failed jobs. Then it says what the agent will read and where that goes, asks before it starts, and hands over the terminal.
 
-It is a command for developers and other people used to a terminal, so no screen, message or button in the app offers it. On Windows it is `resources\bin\inkling.cmd` in the installed app's folder, and `inkling path add` makes plain `inkling` work in any new terminal; macOS and Linux run the app's own binary with `triage`.
+It is a command for developers and other people used to a terminal, so no screen, message or button in the app offers it. In the app, on Windows it is `resources\bin\inkling.cmd` in the installed app's folder, and `inkling path add` makes plain `inkling` work in any new terminal; macOS and Linux run the app's own binary with `triage`.
 
 The guide tells the agent never to open the library, to ask before it changes anything, and to offer what fits: getting inkling working again on that computer, or an issue. It does not offer changes to inkling's code. An issue is public, so the agent shows its whole text and waits for a yes. inkling itself sends nothing. With no agent installed, the command says how to use the folder with any other.
 

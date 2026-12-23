@@ -4,6 +4,7 @@
   "include": [
     "src",
     "build.ts",
+    "build-triage.ts",
     "after-pack.ts",
     "../../packages/contracts/src",
     "../../packages/rpc-electron/src/server.ts",
