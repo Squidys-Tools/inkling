@@ -36,11 +36,10 @@ test("a large first request waits for a library that is still opening", async ()
   const { accepted, greeted, port } = connect(token);
   expect(await greeted).toEqual({ build: "1", pid: 1 });
   // The app sends as soon as it is welcomed; the service reads only once the database is open.
-  port.postMessage(new Uint8Array(1024 * 1024));
+  port.postMessage("x".repeat(1024 * 1024));
   const service = (await accepted).port;
   // `receive` reads as the service does before `start`.
-  const received = (await service.receive()) as Uint8Array;
-  expect(received.byteLength).toBe(1024 * 1024);
+  expect(await service.receive()).toHaveLength(1024 * 1024);
   port.close();
 });
 

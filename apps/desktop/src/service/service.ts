@@ -168,9 +168,10 @@ workers.onMessage((message, reply) => {
   const answer = (png: Uint8Array | null) =>
     reply({ type: "shell-thumbnail", id: request.id, png } satisfies ShellThumbnailReply);
   if (!app) return answer(null);
-  void app
-    .call("shellThumbnail", { path: request.path, edge: request.edge })
-    .then(answer, () => answer(null));
+  void app.call("shellThumbnail", { path: request.path, edge: request.edge }).then(
+    (png) => answer(png === null ? null : Buffer.from(png, "base64")),
+    () => answer(null),
+  );
 });
 
 const { server: libraryServer } = await makeLibraryServer({

@@ -68,6 +68,41 @@ jobs:
       - run: cargo +stable-${{ matrix.target }} clippy --locked --manifest-path apps/companion/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/companion-target --all-targets -- -D warnings
       - run: cargo +stable-${{ matrix.target }} test --locked --manifest-path apps/companion/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/companion-target
 
+  library-service:
+    name: Rust library service on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            name: windows
+            target: x86_64-pc-windows-gnu
+          - os: ubuntu-latest
+            name: linux
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            name: mac-arm64
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable-${{ matrix.target }} --profile minimal
+          rustup component add rustfmt clippy --toolchain stable-${{ matrix.target }}
+      - name: Check the service and hold it to the TypeScript one's answers
+        run: bun tools/repo/library-service.ts
+
   test:
     name: Unit tests on ${{ matrix.name }}
     strategy:

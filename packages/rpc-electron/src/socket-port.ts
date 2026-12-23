@@ -1,6 +1,5 @@
 import { EventEmitter } from "node:events";
 import type { Socket } from "node:net";
-import { deserialize, serialize } from "node:v8";
 import type { Port } from "./server.ts";
 
 const headerBytes = 4;
@@ -21,8 +20,9 @@ export type SocketPort = Port & {
 
 /**
  * A `Port` over a local socket, so two processes that did not start each other can
- * speak the same RPC as Electron message ports. Each message is a length and its
- * structured clone, so bytes stay bytes. Both ends must run the same V8.
+ * speak the same RPC as Electron message ports. Each message is a length (four
+ * bytes, little endian) and that much JSON, so an end need not be JavaScript.
+ * Effect's RPC is already JSON on a port; other messages carry bytes as base64.
  */
 export function socketPort(socket: Socket): SocketPort {
   const events = new EventEmitter();
@@ -55,7 +55,7 @@ export function socketPort(socket: Socket): SocketPort {
       buffered -= headerBytes + length;
       let data: unknown;
       try {
-        data = deserialize(all.subarray(headerBytes, headerBytes + length));
+        data = JSON.parse(all.toString("utf8", headerBytes, headerBytes + length));
       } catch {
         return void socket.destroy();
       }
@@ -74,7 +74,7 @@ export function socketPort(socket: Socket): SocketPort {
   return {
     postMessage(data) {
       if (!open) return;
-      const body = serialize(data);
+      const body = Buffer.from(JSON.stringify(data));
       const header = Buffer.allocUnsafe(headerBytes);
       header.writeUInt32LE(body.length);
       socket.cork();

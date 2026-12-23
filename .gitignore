@@ -4,6 +4,7 @@ dist
 *.local
 .artifacts/
 apps/companion/target/
+apps/library-service/target/
 
 # Chrome Web Store upload from `bun run package:extension`
 extension/*.zip
