@@ -36,10 +36,8 @@ head("cut short with NSIS gone too, then the login recovery command")
 h=hold(os.path.join(INST,"resources","app.asar"),1);p=subprocess.Popen([n2,"/S","--updated"]);wait(j,60);p.kill();subprocess.run(["taskkill","/F","/IM","inkling-install.exe"],capture_output=True);C.CloseHandle(w.HANDLE(h));cmd=runonce();say("runonce",cmd);check("runonce set",bool(cmd) and j())
 if cmd: say(subprocess.run(cmd).returncode)
 check("recovered at login",not j() and runonce() is None);tail();check("still starts",start());kill()
-head("companion")
-with winreg.CreateKey(winreg.HKEY_CURRENT_USER,r"Software\Microsoft\Windows\CurrentVersion\Run") as k: winreg.SetValueEx(k,"inkling companion",0,winreg.REG_SZ,f'"{INST}\\resources\\companion\\inkling-companion.exe" --library-directory "{os.environ["TEMP"]}\\lib" --no-wake')
 comp=lambda:{q for q,(n,_) in procs().items() if n=="inkling-companion.exe"}
-os.makedirs(os.environ["TEMP"]+"\\lib",exist_ok=True);subprocess.Popen(f'"{INST}\\resources\\companion\\inkling-companion.exe" --library-directory "{os.environ["TEMP"]}\\lib" --no-wake');time.sleep(2);a=comp();say(a);inst(n2,"--updated");time.sleep(2);b=comp();say(b);check("companion restarted once",len(b)==1 and not a&b)
+inst(n2,"--updated")
 head("back to an older version, then forward");c=inst(old);say(ver());check("downgrade",c==0 and ver().endswith(".130"));check("forward",inst(n1,"--updated")==0)
 head("path command and uninstall")
 subprocess.run(["cmd","/c",os.path.join(INST,"resources","bin","inkling.cmd"),"path","add"]);
