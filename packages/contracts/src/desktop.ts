@@ -210,12 +210,24 @@ export type DesktopBridge = {
     /** Main asks the receiver's health URL itself: the page's CSP blocks loopback requests. */
     testReceiver: () => Promise<boolean>;
   };
+  agents: {
+    /** How to start inkling for an AI app or a terminal, to copy from Settings. */
+    setup: () => Promise<AgentSetup>;
+  };
   background: {
     state: () => Promise<BackgroundState>;
     /** Starts inkling at sign-in too, so saves are caught without opening it. */
     set: (enabled: boolean) => Promise<BackgroundState>;
     onState: (listener: (state: BackgroundState) => void) => () => void;
   };
+};
+
+/** The program an AI app runs to use this library over MCP, and the one a terminal runs. */
+export type AgentSetup = {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
+  terminal: string;
 };
 
 /** The window message that carries the library port from the preload to the page. */

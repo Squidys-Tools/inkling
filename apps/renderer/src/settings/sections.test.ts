@@ -8,6 +8,7 @@ test("the Settings sheet keeps Appearance and auto-import reachable", () => {
     "library",
     "extension",
     "web",
+    "ai",
     "auto-import",
     "updates",
   ]);

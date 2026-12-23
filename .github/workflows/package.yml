@@ -112,6 +112,8 @@ jobs:
         run: ${{ matrix.launch }}
       - name: Check the packaged background service
         run: ${{ matrix.companionSmoke }}
+      - name: Check the inkling commands and MCP server on the packaged runtime
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun tools/smoke/agent.ts ${{ matrix.app }}
       - name: Pack inkling triage for npm
         run: |
           bun run build:triage

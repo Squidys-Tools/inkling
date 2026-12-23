@@ -3,44 +3,14 @@ import { createPeer, type Peer } from "@inkling/rpc-electron/peer";
 import type { Port } from "@inkling/rpc-electron/server";
 import { socketPort } from "@inkling/rpc-electron/socket-port";
 import { MessageChannelMain, type WebContents } from "electron";
-import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
 import { createConnection } from "node:net";
-import { join } from "node:path";
 import { channels } from "./channels.ts";
 import { prepareSocketDirectory, serviceAddress, serviceToken } from "./service/address.ts";
 import { greetService, type Role } from "./service/handshake.ts";
+import { startService } from "./service/launch.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "./service/protocol.ts";
 import { reachService } from "./service/reach.ts";
-
-/** Tells a service left by another build of inkling apart, so it is replaced. */
-export function serviceBuild(version: string, bundleDirectory: string) {
-  const hash = createHash("sha256");
-  for (const file of ["service.mjs", "worker.mjs"])
-    hash.update(readFileSync(join(bundleDirectory, file)));
-  return `${version}:${hash.digest("hex").slice(0, 16)}`;
-}
-
-/** The program that runs the service: inkling's own, acting as Node. */
-export function serviceProgram({
-  execPath,
-  appImage,
-  bundleDirectory,
-}: {
-  execPath: string;
-  appImage: string | undefined;
-  bundleDirectory: string;
-}) {
-  if (!appImage) return { executable: execPath, args: [join(bundleDirectory, "service.mjs")] };
-  // An AppImage's files go when it exits, so the service is a run of its own, which finds its
-  // script in its own mount. `--no-sandbox` keeps the launcher from adding it before `-e`.
-  const script =
-    "import(require('node:url').pathToFileURL(require('node:path')" +
-    ".join(process.resourcesPath,'app.asar/dist/desktop/service.mjs')))";
-  return { executable: appImage, args: ["-e", script, "--", "--no-sandbox"] };
-}
 
 const restartsPerMinute = 3;
 
@@ -87,19 +57,7 @@ export function createServiceClient({
     }
   };
 
-  const start = () => {
-    const { executable, args } = program();
-    const child = spawn(executable, args, {
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-      cwd: libraryDirectory,
-      env: { ...environment(), ELECTRON_RUN_AS_NODE: "1" },
-    });
-    child.on("error", (cause) => log("error", "the library service could not start", {}, cause));
-    child.unref();
-    return child;
-  };
+  const start = () => startService({ ...program(), libraryDirectory, environment: environment() });
 
   const reach = async () => {
     await serviceToken(libraryDirectory);

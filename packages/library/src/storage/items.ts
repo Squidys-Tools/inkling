@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { rename, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { Effect } from "effect";
+import { Effect, Schema } from "effect";
 import type {
   CaptureUrlInput,
   CreateNoteInput,
@@ -12,7 +12,7 @@ import { ITEM_KINDS, itemKind } from "@inkling/ingestion/item-kind";
 import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
 import type { StorageContext } from "./context.ts";
 import { createdCapture, existingCapture, restoredCapture } from "./capture-outcome.ts";
-import { pageCards, readItem, selectCards, writtenItem } from "./rows.ts";
+import { pageCards, readCursor, readItem, selectCards, writtenItem } from "./rows.ts";
 import {
   adoptSample,
   changes,
@@ -29,6 +29,20 @@ import {
 } from "./shared.ts";
 import { attempt, invalidInput, itemNotFound } from "./errors.ts";
 import { URL_ENRICHMENT_JOB } from "./jobs.ts";
+
+/** 1 for an X post, which shows as a Post card whatever its stored kind. */
+const isXPostSql = `CASE
+  WHEN NOT json_valid(metadata) THEN 0
+  WHEN json_extract(metadata, '$.social.provider') = 'x'
+    AND json_type(metadata, '$.social.postUrl') = 'text'
+    AND json_extract(metadata, '$.social.postUrl') <> ''
+    AND json_type(metadata, '$.social.postId') = 'text'
+    AND json_extract(metadata, '$.social.postId') <> '' THEN 1
+  ELSE 0
+END`;
+
+const BrowseCursor = Schema.Tuple([Schema.Finite, Schema.String]);
+const decodeBrowseCursor = Schema.decodeUnknownOption(Schema.fromJsonString(BrowseCursor));
 
 export function makeItems(ctx: StorageContext) {
   const { sql, jobs } = ctx;
@@ -307,6 +321,65 @@ export function makeItems(ctx: StorageContext) {
       Effect.map(([row]) => row?.n ?? 0),
     );
 
+  type Narrowing = {
+    kind?: (typeof ITEM_KINDS)[number];
+    ids?: ReadonlyArray<string> | null;
+    since?: number;
+    until?: number;
+  };
+
+  // The kind a card shows is not a column, so it is sorted out here, from light rows.
+  const narrowed = Effect.fnUntraced(function* (
+    { kind, ids, since, until }: Narrowing,
+    after: typeof BrowseCursor.Type | null,
+  ) {
+    const rows = yield* sql<{
+      id: string;
+      kind: string;
+      source_url: string | null;
+      is_post: number;
+      created_at: number;
+    }>`SELECT id, kind,
+      CASE WHEN lower(kind) IN ('article', 'url') THEN source_url END AS source_url,
+      ${sql.literal(isXPostSql)} AS is_post, created_at
+      FROM items WHERE ${sql.and([
+        sql`archived = 0`,
+        ids ? sql`id IN (SELECT value FROM json_each(${JSON.stringify(ids)}))` : sql.literal("1"),
+        since == null ? sql.literal("1") : sql`created_at >= ${since}`,
+        until == null ? sql.literal("1") : sql`created_at <= ${until}`,
+        after ? sql`(created_at, id) < (${after[0]}, ${after[1]})` : sql.literal("1"),
+      ])} ORDER BY created_at DESC, id DESC`;
+    return kind
+      ? rows.filter((row) => itemKind(row.kind, row.source_url, row.is_post === 1) === kind)
+      : rows;
+  });
+
+  /** The ids of the unarchived items of one card kind and save time, among `ids` when given. */
+  const narrowIds = (narrowing: Narrowing) =>
+    Effect.map(narrowed(narrowing, null), (rows) => rows.map((row) => row.id));
+
+  /** One page of those, newest saved first. Only the page's cards are read whole. */
+  const browseCards = Effect.fnUntraced(function* ({
+    cursor,
+    limit,
+    ...narrowing
+  }: Narrowing & { cursor?: string | null; limit: number }) {
+    const after = yield* readCursor(decodeBrowseCursor, cursor ?? null);
+    const matching = yield* narrowed(narrowing, after);
+    const page = matching.slice(0, limit);
+    const last = page.at(-1);
+    const cards = new Map(
+      (yield* getItemCards(page.map((row) => row.id))).map((card) => [card.id, card]),
+    );
+    return {
+      cards: page.flatMap((row) => cards.get(row.id) ?? []),
+      next:
+        matching.length > limit && last
+          ? JSON.stringify([last.created_at, last.id] satisfies typeof BrowseCursor.Type)
+          : null,
+    };
+  });
+
   // Only articles can turn out to be video links, so only they keep their URL in the grouping.
   const kindCounts = Effect.fnUntraced(function* () {
     const rows = yield* sql<{
@@ -317,15 +390,7 @@ export function makeItems(ctx: StorageContext) {
     }>`
       SELECT kind,
         CASE WHEN lower(kind) IN ('article', 'url') THEN source_url END AS source_url,
-        CASE
-          WHEN NOT json_valid(metadata) THEN 0
-          WHEN json_extract(metadata, '$.social.provider') = 'x'
-            AND json_type(metadata, '$.social.postUrl') = 'text'
-            AND json_extract(metadata, '$.social.postUrl') <> ''
-            AND json_type(metadata, '$.social.postId') = 'text'
-            AND json_extract(metadata, '$.social.postId') <> '' THEN 1
-          ELSE 0
-        END AS is_post,
+        ${sql.literal(isXPostSql)} AS is_post,
         COUNT(*) AS n
       FROM items WHERE archived = 0 GROUP BY 1, 2, 3`;
     const totals = new Map<(typeof ITEM_KINDS)[number], number>();
@@ -341,6 +406,8 @@ export function makeItems(ctx: StorageContext) {
 
   return {
     kindCounts,
+    browseCards,
+    narrowIds,
     listActiveItems: () => selectCards(ctx, sql`archived = 0`),
     listArchivedItems: () => selectCards(ctx, sql`archived = 1`),
     cardsPage: (archived: boolean, cursor: string | null, limit: number) =>

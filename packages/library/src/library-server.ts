@@ -5,6 +5,8 @@ import {
   type LibraryChange,
   WebLibraryRpcs,
 } from "@inkling/contracts";
+import type { AgentAccess } from "@inkling/contracts/agent";
+import { AgentRpcs } from "@inkling/contracts/agent";
 import { instantSearchLimit } from "@inkling/contracts/search";
 import { log } from "@inkling/rpc-electron/log";
 import { colorQuery } from "@inkling/ingestion/colors";
@@ -14,6 +16,8 @@ import { Effect, Layer, PubSub, Stream } from "effect";
 import { RpcSerialization, RpcServer } from "effect/rpc";
 import { SocketServer } from "effect/socket/SocketServer";
 import { join } from "node:path";
+import { createAgentAccess } from "./agent-access.ts";
+import { agentHandlers } from "./agent-server.ts";
 import { prefetchQueryVector, queryVector, warmQueryModel } from "./jobs/query-vector.ts";
 import { jobLanesLayer } from "./jobs/runtime.ts";
 import {
@@ -44,6 +48,7 @@ export async function makeLibraryServer({
   rendererDirectory,
   workerPorts,
   desktopProtocol,
+  agentProtocol,
   listen,
 }: {
   libraryDirectory: string;
@@ -51,6 +56,8 @@ export async function makeLibraryServer({
   rendererDirectory: string;
   workerPorts: PortSource;
   desktopProtocol?: Layer.Layer<RpcServer.Protocol, unknown>;
+  /** Where the user's AI tools and the `inkling` command connect. They reach `AgentRpcs` alone. */
+  agentProtocol?: Layer.Layer<RpcServer.Protocol, unknown>;
   listen?: WebHostListen;
 }) {
   const databasePath = join(libraryDirectory, "library.sqlite3");
@@ -61,6 +68,7 @@ export async function makeLibraryServer({
     assetsDirectory: join(libraryDirectory, "assets"),
     listen,
   });
+  const agentAccess = await createAgentAccess(join(libraryDirectory, "agent-access.json"));
   const librarySize = createLibrarySizeCache(databasePath, join(libraryDirectory, "assets"));
   const changes = Effect.runSync(PubSub.unbounded<LibraryChange>());
   const publish = (change: LibraryChange) => PubSub.publish(changes, change);
@@ -83,6 +91,64 @@ export async function makeLibraryServer({
       metadata: Object.fromEntries(Object.entries(item.metadata).filter(([key]) => key !== "html")),
       hasArticleContent: articleHtml(item) !== null,
     };
+
+  // "red car" searches its text for "car" and ranks red cars first; the embeddings and photo
+  // prompts still read the whole query.
+  const searchCards = (
+    library: Library["Service"],
+    query: string,
+    limit: number,
+    {
+      semantic = true,
+      only = null,
+    }: { semantic?: boolean; only?: ReadonlyArray<string> | null } = {},
+  ) => {
+    const { families, rest } = colorQuery(query);
+    const words = rest || query;
+    const visual = photoSearchSubjects(query).length > 0;
+    const ranked = queryVector(query).pipe(
+      Effect.flatMap((vector) => library.searchItems(words, limit, vector, [], only)),
+    );
+    const results = !semantic
+      ? Effect.forkDetach(
+          Effect.all(
+            [prefetchQueryVector(query), visual ? loadPhotoSearchVectors(query) : Effect.void],
+            { concurrency: 2 },
+          ),
+        ).pipe(Effect.andThen(library.searchItems(words, limit, null, [], only)))
+      : !visual
+        ? ranked
+        : Effect.all(
+            {
+              ranked,
+              photos: loadPhotoSearchVectors(query).pipe(
+                Effect.flatMap((prompts) => library.searchPhotoSubjects(query, limit, prompts)),
+              ),
+            },
+            { concurrency: 2 },
+          ).pipe(Effect.map(({ ranked, photos }) => supplementPhotoMatches(ranked, photos, limit)));
+    return families.length
+      ? results.pipe(
+          Effect.flatMap((cards) =>
+            library.searchByColor(cards, families, { limit, onlyColors: !rest }),
+          ),
+        )
+      : results;
+  };
+
+  const agentServerHandlers = agentHandlers({
+    access: agentAccess,
+    search: (library, query, limit, only) => searchCards(library, query, limit, { only }),
+    spaceItemIds: (library, spaceId) =>
+      Effect.gen(function* () {
+        const space = yield* library.getSpace(spaceId);
+        if (space && smartSpaceSubjects(space))
+          return yield* library.spaceItemIds(spaceId, null, yield* loadSubjectVectors);
+        const vector = yield* queryVector(space?.kind === "smart" ? (space.query.text ?? "") : "");
+        return yield* library.spaceItemIds(spaceId, vector);
+      }),
+    publish,
+  });
 
   const handlers = LibraryRpcs.toLayer(
     Effect.gen(function* () {
@@ -142,58 +208,16 @@ export async function makeLibraryServer({
         articleHtml: ({ id }) => answer(Effect.map(library.getItem(id), articleHtml)),
         itemContent: ({ id }) => answer(library.getItemContent(id)),
         search: ({ query, limit, semantic, instant }) => {
-          // "red car" searches its text for "car" and ranks red cars first; the embeddings
-          // and photo prompts still read the whole query.
-          const { families, rest } = colorQuery(query);
-          const words = rest || query;
           // Sent per keystroke: the FTS tier only. No embedding, photo prompt or color pass.
-          if (instant)
+          if (instant) {
+            const { families, rest } = colorQuery(query);
             return answer(
               families.length
                 ? Effect.succeed([])
-                : library.searchItems(words, Math.min(limit, instantSearchLimit), null),
+                : library.searchItems(rest || query, Math.min(limit, instantSearchLimit), null),
             );
-          const visual = photoSearchSubjects(query).length > 0;
-          const ranked = queryVector(query).pipe(
-            Effect.flatMap((vector) => library.searchItems(words, limit, vector)),
-          );
-          const results =
-            semantic === false
-              ? Effect.forkDetach(
-                  Effect.all(
-                    [
-                      prefetchQueryVector(query),
-                      visual ? loadPhotoSearchVectors(query) : Effect.void,
-                    ],
-                    { concurrency: 2 },
-                  ),
-                ).pipe(Effect.andThen(library.searchItems(words, limit, null)))
-              : !visual
-                ? ranked
-                : Effect.all(
-                    {
-                      ranked,
-                      photos: loadPhotoSearchVectors(query).pipe(
-                        Effect.flatMap((prompts) =>
-                          library.searchPhotoSubjects(query, limit, prompts),
-                        ),
-                      ),
-                    },
-                    { concurrency: 2 },
-                  ).pipe(
-                    Effect.map(({ ranked, photos }) =>
-                      supplementPhotoMatches(ranked, photos, limit),
-                    ),
-                  );
-          return answer(
-            families.length
-              ? results.pipe(
-                  Effect.flatMap((cards) =>
-                    library.searchByColor(cards, families, { limit, onlyColors: !rest }),
-                  ),
-                )
-              : results,
-          );
+          }
+          return answer(searchCards(library, query, limit, { semantic: semantic !== false }));
         },
         similar: ({ id, by, limit }) => answer(library.searchSimilar(id, by, limit)),
         shuffle: ({ spaceId, limit }) =>
@@ -349,6 +373,9 @@ export async function makeLibraryServer({
         webAccess: () => answer(Effect.promise(webHost.status)),
         setWebAccess: ({ enabled }) => answer(Effect.promise(() => webHost.setEnabled(enabled))),
         resetWebAccess: () => answer(Effect.promise(webHost.reset)),
+        agentAccess: () => answer(Effect.sync(agentAccess.current)),
+        setAgentAccess: (next: AgentAccess) =>
+          answer(Effect.tryPromise(() => agentAccess.set(next))),
         changes: () => Stream.fromPubSub(changes),
       };
     }),
@@ -412,8 +439,19 @@ export async function makeLibraryServer({
       )
     : Layer.empty;
 
+  // Fresh, or the two servers over ports would share one protocol, and an AI tool's connection
+  // would answer to the whole of `LibraryRpcs`.
+  const agentServer = agentProtocol
+    ? RpcServer.layer(AgentRpcs.middleware(RequestLog)).pipe(
+        Layer.provide(agentServerHandlers),
+        Layer.provide(layerRequestLog()),
+        Layer.provide(Layer.fresh(agentProtocol)),
+      )
+    : Layer.empty;
+
   const server = Layer.mergeAll(
     desktopServer,
+    agentServer,
     webServer,
     closeWebHost,
     jobLanesLayer(itemChanged),

@@ -19,8 +19,8 @@ export async function reachService<S extends Reached>({
   start,
   timeoutMillis = 15_000,
 }: {
-  /** The build of the app asking. */
-  build: string;
+  /** The build of the app asking, or null to take whichever service runs, as a command does. */
+  build: string | null;
   dial: () => Promise<S>;
   /** Starts a service process; `running` turns false once it has exited. */
   start: () => { running: () => boolean };
@@ -35,7 +35,7 @@ export async function reachService<S extends Reached>({
       // One this call started is whatever is installed now, which differs from the
       // app's own build once an update has replaced the files. Replacing it would
       // start the same one again, for ever.
-      if (service.build === build || child) return service;
+      if (build === null || service.build === build || child) return service;
       log("info", "replacing the library service of another version");
       await service.stop();
       deadline = Date.now() + timeoutMillis;

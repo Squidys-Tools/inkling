@@ -36,7 +36,10 @@ import { registerNativeHandlers } from "./native-handlers.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { createScreenCapture } from "./screen-capture.ts";
-import { createServiceClient, serviceBuild, serviceProgram } from "./service-client.ts";
+import { isTerminalCommand } from "./agent/commands.ts";
+import { agentSetup } from "./agent/setup.ts";
+import { createServiceClient } from "./service-client.ts";
+import { serviceArguments, serviceBuild, serviceProgram } from "./service/launch.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
@@ -44,7 +47,7 @@ const commandLine = process.argv.slice(app.isPackaged ? 1 : 2);
 const firstWord = commandLine.findIndex((argument) => !argument.startsWith("-"));
 // On macOS and Linux the app is its own terminal command. A Windows app has no terminal, so
 // `resources/bin/inkling.cmd` starts the same file there.
-if (process.platform !== "win32" && commandLine[firstWord] === "triage") {
+if (process.platform !== "win32" && isTerminalCommand(commandLine[firstWord])) {
   const { status } = spawnSync(
     process.execPath,
     [join(bundleDirectory, "cli.mjs"), ...commandLine.slice(firstWord)],
@@ -157,18 +160,17 @@ function createService() {
         executable,
         args: [
           ...args,
-          "--library-directory",
-          libraryDirectory,
-          "--app-version",
-          app.getVersion(),
-          "--build",
-          build,
-          "--pictures-directory",
-          app.getPath("pictures"),
-          "--app-executable",
-          process.env.APPIMAGE ?? process.execPath,
-          ...reopen.flatMap((argument) => ["--app-argument", argument]),
-          ...(app.isPackaged ? ["--packaged"] : []),
+          ...serviceArguments({
+            libraryDirectory,
+            version: app.getVersion(),
+            build,
+            launch: {
+              appExecutable: process.env.APPIMAGE ?? process.execPath,
+              appArguments: reopen,
+              picturesDirectory: app.getPath("pictures"),
+              packaged: app.isPackaged,
+            },
+          }),
         ],
       };
     },
@@ -422,6 +424,18 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       mainWindow: () => mainWindow,
       screenCapture,
       background,
+      agentSetup: () =>
+        agentSetup({
+          platform,
+          execPath: process.execPath,
+          appImage: process.env.APPIMAGE,
+          bundleDirectory,
+          resourcesPath: process.resourcesPath,
+          libraryDirectory,
+          namedLibrary:
+            app.commandLine.hasSwitch("user-data-dir") ||
+            (app.isPackaged && process.env.INKLING_PORTABLE === "1"),
+        }),
       service: {
         stopBeforeInstall: () => service.stop(),
         restore: async () => {

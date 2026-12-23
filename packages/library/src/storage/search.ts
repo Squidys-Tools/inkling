@@ -250,12 +250,21 @@ export function makeSearch(ctx: StorageContext) {
     limit = 100,
     queryVector: QueryVector = null,
     excludedIds: ReadonlyArray<string> = [],
+    /** When given, the only items that may match. */
+    onlyIds: ReadonlyArray<string> | null = null,
   ) {
     const excluded = new Set(excludedIds);
+    const only = onlyIds && new Set(onlyIds);
+    if (only && !only.size) return [] as LibraryCard[];
     const allowed = (column: string) =>
-      excluded.size
-        ? sql`${sql.literal(column)} NOT IN (SELECT value FROM json_each(${JSON.stringify(excludedIds)}))`
-        : sql.literal("1");
+      sql.and([
+        excluded.size
+          ? sql`${sql.literal(column)} NOT IN (SELECT value FROM json_each(${JSON.stringify(excludedIds)}))`
+          : sql.literal("1"),
+        onlyIds
+          ? sql`${sql.literal(column)} IN (SELECT value FROM json_each(${JSON.stringify(onlyIds)}))`
+          : sql.literal("1"),
+      ]);
     const search = query.trim();
     const cap = clampLimit(limit, 100, 200);
     if (!search) return yield* selectCards(ctx, sql`archived = 0 AND ${allowed("id")}`, cap);
@@ -305,6 +314,7 @@ export function makeSearch(ctx: StorageContext) {
         scores[row] >= semanticMatchFloor &&
         !lexical.has(group.ids[row]) &&
         !excluded.has(group.ids[row]) &&
+        (!only || only.has(group.ids[row])) &&
         (row >= group.textRows ||
           !group.photoIds.has(group.ids[row]) ||
           visualMatches.has(group.ids[row]));
