@@ -8,10 +8,23 @@ test("embedding text keeps the shared document inputs and markdown projection", 
       description: "ignored description",
       body: "## Nomic\n\nA **local** snake_case model &amp; more.",
       bodyFormat: "md",
+      note: "",
       ocrText: "Cover text",
       metadata: { text: "ignored metadata" },
     }),
   ).toBe("Reading list\n\nNomic A local snake_case model & more.\n\nCover text");
+  // The user's note sits beside the title, ahead of anything extracted.
+  expect(
+    embeddingText({
+      title: "IMG_2041.png",
+      description: "",
+      body: "",
+      bodyFormat: "md",
+      note: "  the cabin where we stayed in March  ",
+      ocrText: "Check-in 3pm",
+      metadata: { text: "Page text" },
+    }),
+  ).toBe("IMG_2041.png\n\nthe cabin where we stayed in March\n\nCheck-in 3pm\n\nPage text");
   for (const [metadata, expected] of [
     [{ text: "Article", extractedText: "Article" }, "Article"],
     [{ text: "Summary", extractedText: "Article" }, "Summary\n\nArticle"],
@@ -25,6 +38,7 @@ test("embedding text keeps the shared document inputs and markdown projection", 
         description: "",
         body: "",
         bodyFormat: "md",
+        note: "",
         ocrText: "",
         metadata,
       }),

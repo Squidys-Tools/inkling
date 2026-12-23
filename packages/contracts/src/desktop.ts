@@ -14,6 +14,9 @@ export type WindowChrome = {
   controlsInset: number;
 };
 
+/** The Appearance theme: System follows the operating system's light or dark setting. */
+export type ThemeSource = "system" | "light" | "dark";
+
 export type ContextMenuItem =
   | { type: "item"; id: string; label: string; enabled?: boolean; destructive?: boolean }
   | { type: "separator" };
@@ -144,6 +147,8 @@ export type DesktopBridge = {
     ready: () => Promise<void>;
     /** Says the first cards are on screen, the last step of a launch the log times. */
     cardsShown: () => void;
+    /** Matches the title bar, native dialogs and the next launch's first frame to the theme. */
+    setTheme: (theme: ThemeSource) => Promise<void>;
   };
   onCommand: (listener: (command: Command) => void) => () => void;
   /** Actions a local program asked the window to take through the capture receiver. */

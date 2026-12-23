@@ -87,7 +87,7 @@ const styles = stylex.create({
   },
   checked: {
     color: { default: color.ink, ":hover": color.ink },
-    backgroundColor: color.overlayActive,
-    boxShadow: `inset 0 1px 0 ${color.glassEdge}, 0 1px 3px ${color.shadow}`,
+    backgroundColor: color.selectedFill,
+    boxShadow: `inset 0 1px 0 ${color.selectedSheen}, inset 0 0 0 1px ${color.selectedEdge}, 0 1px 3px ${color.shadow}`,
   },
 });

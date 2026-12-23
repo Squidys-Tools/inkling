@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens.stylex": "./src/tokens.stylex.ts",
+    "./themes": "./src/themes.ts",
     "./icons": "./src/icons/index.ts"
   }
 }

@@ -16,6 +16,7 @@ export const channels = {
   windowClose: "inkling:window:close",
   windowReady: "inkling:window:ready",
   windowCardsShown: "inkling:window:cards-shown",
+  windowTheme: "inkling:window:theme",
   appVersion: "inkling:app-version",
   contextMenu: "inkling:context-menu",
   chooseDirectory: "inkling:choose-directory",

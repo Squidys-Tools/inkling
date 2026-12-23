@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor, pageColor } from "@inkling/ui/tokens.stylex";
+import { paintColor, pageColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
 import { LiveBlot } from "./LiveBlot.tsx";
