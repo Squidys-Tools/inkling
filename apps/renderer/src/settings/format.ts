@@ -38,3 +38,7 @@ export function formatImportSummary(report: ImportReport) {
   }
   return summary.join(" · ");
 }
+
+/** The folder that holds the library's database, which is the library folder itself. */
+export const libraryFolder = (databasePath: string) =>
+  databasePath.replace(/[\\/]+[^\\/]*$/u, "") || databasePath;

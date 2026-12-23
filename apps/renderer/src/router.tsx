@@ -48,7 +48,10 @@ const routes = [
   page("/add/note", () => import("./pages/AddNotePage.tsx"), "AddNotePage"),
   page("/add/quote", () => import("./pages/AddQuotePage.tsx"), "AddQuotePage"),
   page("/welcome", () => import("./pages/WelcomePage.tsx"), "WelcomePage"),
-  page("/dev/design", () => import("./pages/DesignPage.tsx"), "DesignPage"),
+  // A design sheet for development; builds drop it, and its chunk with it.
+  ...(import.meta.env.DEV
+    ? [page("/dev/design", () => import("./pages/DesignPage.tsx"), "DesignPage")]
+    : []),
 ] as const;
 
 // Hash history works on app://local/index.html and on the web preview alike.

@@ -13,6 +13,7 @@
 - When AI processing fails, search falls back to metadata and text.
 - Processing runs after capture, and the app stays usable while it is incomplete.
 - The library should encourage rediscovery, not only storage.
+- The interface calls what the user keeps their library, everywhere, and says what a setting gets them rather than how it works.
 
 ## Capture behavior
 
@@ -145,13 +146,19 @@ The guide tells the agent never to open the library, to ask before it changes an
 
 inkling comes in light and dark, and follows the computer's setting by default, changing as it changes. Settings → Appearance → Theme can hold it to Light or Dark instead. Contrast follows the computer's request for more contrast, or can be held to Standard or High. High darkens text, edges and focus rings on light and brightens them on dark, without changing the surfaces. In the desktop app the title bar and the system's own dialogs and menus follow the theme, and the window opens in the last theme without a flash. An article keeps its light paper in either theme, and a post follows X's own dark or light look, as does the post X shows in the item view.
 
+## Settings
+
+Settings → General leads with the library itself: how many things it holds and, in the desktop app, the folder it lives in, with Show in folder. The browser preview says that nothing is saved there. Its Storage & backups link opens the section of that name, which exports a copy and restores one.
+
+Settings few people need wait under an Advanced disclosure at the end of their panel: Window buttons in Appearance, the update channel in Updates, and the signaling server in Web access. Each Advanced summary has a control id, as every control in it does, so a program can open it and reach them.
+
 ## Explicit non-goals
 
 The first releases should not include social feeds, likes, public profiles, collaboration, complex project-management features, mobile applications, mandatory cloud accounts, or cloud-only processing. An optional hosted service with accounts is planned; the desktop app and a self-hosted library never need one.
 
 ## Web access
 
-Settings → Web access lets a browser open the library while inkling runs on the computer that keeps it. It is off until the user turns it on, and it listens only on that computer (`127.0.0.1`). Turning it on gives a pairing link; opening the link signs that browser in, and Sign out browsers replaces the link and signs every browser out. To reach it from another device, the user turns on Reach from anywhere. That gives a link to the hosted app, app.getinkling.dev (nightly.getinkling.dev on the nightly channel). A browser signed in to an inkling account opens the link and connects straight to the computer, encrypted. Our signaling server only introduces the two, and the library never leaves the computer, which must stay on with inkling open. Turning it on also turns web access on, and turning web access off turns it off. Under Advanced, the user can name their own signaling server, which must use `wss://`. To skip ours altogether, they can serve web access through Tailscale Serve or an HTTPS reverse proxy.
+Settings → Web access lets a browser open the library while inkling runs on the computer that keeps it. It is off until the user turns it on, and it listens only on that computer (`127.0.0.1`). Turning it on gives a sign-in link; opening the link signs that browser in, and Sign out browsers replaces the link and signs every browser out. To reach it from another device, the user turns on Access from other devices. That gives a link to the hosted app, app.getinkling.dev (nightly.getinkling.dev on the nightly channel). A browser signed in to an inkling account opens the link and connects straight to the computer, encrypted. Our signaling server only introduces the two, and the library never leaves the computer, which must stay on with inkling open. Turning it on also turns web access on, and turning web access off turns it off. Under Advanced, the user can name their own signaling server, which must use `wss://`. To skip ours altogether, they can serve web access through Tailscale Serve or an HTTPS reverse proxy.
 
 A browser can do what the app does with the library, except what needs the computer itself: exporting or importing a library, auto-import, and changing web access. Search, reading text in images and embeddings still run on the computer.
 
