@@ -112,8 +112,12 @@ jobs:
         run: ${{ matrix.launch }}
       - name: Check the packaged capture companion
         run: ${{ matrix.companionSmoke }}
-      - name: Check inkling triage on the packaged runtime
-        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun tools/smoke/triage.ts ${{ matrix.app }}
+      - name: Pack inkling triage for npm
+        run: |
+          bun run build:triage
+          npm pack ./.artifacts/inkling-app --pack-destination .artifacts
+      - name: Check inkling triage on the packaged runtime and through npx
+        run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun tools/smoke/triage.ts ${{ matrix.app }} .artifacts/inkling-app-*.tgz
 
       - name: Upload the unpacked app
         if: >-
@@ -125,6 +129,14 @@ jobs:
           path: ${{ matrix.app }}
           if-no-files-found: error
           retention-days: 3
+      # Not a `release-*` artifact: it goes to npm, not on the GitHub release.
+      - name: Upload the npm package
+        if: inputs.channel == 'nightly' && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: npm-package
+          path: .artifacts/inkling-app-*.tgz
+          if-no-files-found: error
       - name: Upload the installers
         if: inputs.channel != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

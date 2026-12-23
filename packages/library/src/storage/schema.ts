@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { storageFailure } from "./errors.ts";
+import { SCHEMA_VERSION, searchIndexPendingKey } from "./schema-version.ts";
 import { tidyImportedScreenshots } from "./screenshot-title.ts";
 import {
   isSampleSql,
@@ -9,7 +10,7 @@ import {
   textCaptureFingerprint,
 } from "./shared.ts";
 
-export const SCHEMA_VERSION = 14;
+export { SCHEMA_VERSION, searchIndexPendingKey };
 
 const itemsSchema = `
 CREATE TABLE IF NOT EXISTS items (
@@ -205,10 +206,6 @@ const indexedValues = (
 ) => `SELECT rowid, id, title, description, source_label, ocr_text,
   ${searchableMetadata("metadata")}, body FROM items i WHERE ${where}
   AND NOT EXISTS (SELECT 1 FROM items_fts f WHERE f.rowid = i.rowid)`;
-
-// While this setting exists the index is partial: the triggers keep every item they touch
-// indexed, and Library.buildSearchIndex adds the rest, so a library opens without waiting for it.
-export const searchIndexPendingKey = "search_index_pending";
 
 export const searchIndexBatch = (rowids: string) =>
   `INSERT INTO items_fts(${indexColumns}) ${indexedValues(`i.rowid IN (${rowids})`)}`;
