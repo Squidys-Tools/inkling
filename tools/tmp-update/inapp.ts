@@ -38,7 +38,7 @@ await Bun.spawn([oldExe, "/S"]).exited;
 for (const step of ["n1", "n2"] as const) {
   offered = step; sent = 0;
   writeFileSync(join(INST, "resources", "app-update.yml"), `provider: generic\nurl: http://127.0.0.1:${server.port}\nchannel: nightly\nuseMultipleRangeRequest: false\nupdaterCacheDirName: inkling-updater\n`);
-  const page = await start(9400 + (step === "n1" ? 1 : 2));
+  let page = await start(9400 + (step === "n1" ? 1 : 2));
   await Bun.sleep(5000);
   const state = async () => page.evaluate<any>(`window.inkling.updates.state()`);
   await page.evaluate(`window.inkling.updates.setChannel("nightly").then(()=>1)`);
@@ -46,13 +46,29 @@ for (const step of ["n1", "n2"] as const) {
   console.log(step, "check", JSON.stringify(await state()));
   await page.evaluate(`window.inkling.updates.download().then(()=>1)`);
   console.log(step, "downloaded", ((T0() - t) / 1000).toFixed(1), "s", (sent / 1e6).toFixed(1), "MB sent", JSON.stringify(await state()));
-  const i = T0(); page.evaluate(`void window.inkling.updates.install(${JSON.stringify(v[step])})`).catch(() => {});
   const appLog = join(process.env.APPDATA!, "com.inkling.library", "logs", "inkling.log");
+  await Bun.sleep(step === "n2" ? 6000 : 0);
+  if (step === "n2") {
+    const asar = join(INST, "resources", "app.asar");
+    const holder = Bun.spawn(["python", "-c", `import ctypes,time;k=ctypes.WinDLL('kernel32');k.CreateFileW.restype=ctypes.c_void_p;print(k.CreateFileW(r'${asar}',0x80000000,1,None,3,0,None),flush=True);time.sleep(25)`], { stdout: "inherit" });
+    await Bun.sleep(1500); const f = T0(); const before = existsSync(appLog) ? readFileSync(appLog, "utf8").length : 0;
+    page.evaluate(`void window.inkling.updates.install(${JSON.stringify(v[step])})`).catch(() => {});
+    let back = false; while (T0() - f < 60_000) { if (/window shown/.test(readFileSync(appLog, "utf8").slice(before))) { back = true; break; } await Bun.sleep(100); }
+    console.log("blocked update: old version back", back, ((T0() - f) / 1000).toFixed(1), "s"); if (!back) process.exitCode = 1;
+    console.log(readFileSync(appLog, "utf8").slice(before)); console.log(readFileSync(LOG, "utf8"));
+    await holder.exited; await kill();
+    const again = await start(9410); page.close(); page = again; await Bun.sleep(4000);
+    await page.evaluate(`window.inkling.updates.check().then(()=>1)`); console.log("state", JSON.stringify(await state()));
+    await page.evaluate(`window.inkling.updates.download().then(()=>1)`); await Bun.sleep(5000);
+  }
+  const i = T0(); page.evaluate(`void window.inkling.updates.install(${JSON.stringify(v[step])})`).catch(() => {});
   const want = `version=${v[step]}`; let shown = false;
-  while (T0() - i < 120_000) { const text = existsSync(appLog) ? readFileSync(appLog, "utf8") : ""; const at = text.lastIndexOf(want); if (at > 0 && text.indexOf("window shown", at) > 0) { shown = true; break; } await Bun.sleep(50); }
+  while (T0() - i < 120_000) { const text = existsSync(appLog) ? readFileSync(appLog, "utf8") : ""; const at = text.lastIndexOf(want); if (at > 0 && text.indexOf("inkling", at) > 0 && text.lastIndexOf("started  at=") > 0 && text.indexOf("window shown", at) > 0) { shown = true; break; } await Bun.sleep(50); }
   console.log(step, "install to window", ((T0() - i) / 1000).toFixed(2), "s", shown);
+  await Bun.sleep(8000);
+  console.log(await Bun.$`powershell -NoProfile -Command "Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Get-ItemProperty | ? DisplayName -like '*inkling*' | % DisplayVersion; Get-Process inkling* | select Name,Id,StartTime,MainWindowTitle | ft; Test-Path '${INST}\.update'"`.text());
   console.log(existsSync(LOG) ? readFileSync(LOG, "utf8") : "no setup log");
-  if (existsSync(appLog)) console.log(readFileSync(appLog, "utf8").split("\n").slice(-25).join("\n"));
+  if (existsSync(appLog)) console.log(readFileSync(appLog, "utf8").split("\n").slice(-32).join("\n"));
   if (!shown) process.exitCode = 1;
   await Bun.sleep(4000); await kill();
 }
