@@ -1,4 +1,5 @@
 import type { Command, PageAction, Platform } from "./shortcuts.ts";
+import type { ScreenCaptureResult } from "./screenshot.ts";
 
 export type { Platform } from "./shortcuts.ts";
 
@@ -164,6 +165,8 @@ export type DesktopBridge = {
   copyItemImage: (itemId: string) => Promise<{ scaled: boolean }>;
   startItemDrag: (itemId: string) => Promise<void>;
   showLibraryFolder: () => Promise<void>;
+  /** Hides inkling, lets the person drag a region over a frozen screen, and answers its PNG. */
+  captureScreen: () => Promise<ScreenCaptureResult>;
   openExternal: (url: string) => Promise<void>;
   updates: {
     state: () => Promise<UpdateState>;

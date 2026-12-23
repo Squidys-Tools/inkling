@@ -23,6 +23,7 @@ import { registerNativeHandlers } from "./native-handlers.ts";
 import { startProcesses } from "./processes.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
+import { createScreenCapture } from "./screen-capture.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
@@ -80,10 +81,14 @@ const lifecycle = createAppLifecycle({
   quit: () => app.quit(),
   onError: (error) => log("error", "the background idle check failed", {}, error),
 });
+const screenCapture = createScreenCapture({
+  preload: join(bundleDirectory, "screenshot-preload.cjs"),
+});
 captures = outsideCaptures({
   libraryDirectory,
   library: libraryClient.client,
   onUserVisibleIntent: () => lifecycle.userWindowRequested(),
+  overlay: screenCapture,
 });
 const quittingHandoffs = createQuittingHandoffRelay({
   baseArgv: process.argv.slice(1),
@@ -291,6 +296,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       libraryDirectory,
       library: libraryClient.client,
       mainWindow: () => mainWindow,
+      screenCapture,
     });
     void captures
       .start()

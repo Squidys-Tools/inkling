@@ -18,6 +18,9 @@ export const namedControls = [
   "minimize-window",
   "maximize-window",
   "close-window",
+  // Screenshot overlay; main takes these itself while it is up
+  "screenshot-save",
+  "screenshot-cancel",
   // Library view
   "clear-search",
   "retry-search",
