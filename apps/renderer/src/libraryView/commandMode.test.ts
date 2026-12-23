@@ -69,7 +69,7 @@ test("a run of letters at a word start ranks above scattered letters", () => {
   expect(ids(rankRows(rows, "tras"))[0]).toBe("go:trash");
   // The full phrase matches, though the row shows only the name.
   expect(ids(rankRows(rows, "go to space recipes"))).toEqual(["space:s2"]);
-  expect(ids(rankRows(rows, "open settings library"))).toEqual(["settings:library"]);
+  expect(ids(rankRows(rows, "open settings storage"))).toEqual(["settings:library"]);
   // With no close match, letters in order across words still find a row.
   expect(ids(rankRows(rows, "go dsg"))).toEqual(["space:s1"]);
   expect(rankRows(rows, "zzz")).toEqual([]);

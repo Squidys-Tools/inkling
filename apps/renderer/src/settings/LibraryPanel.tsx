@@ -27,7 +27,7 @@ export function LibraryPanel({
 
   return (
     <Panel
-      title="Your library"
+      title="Storage & backups"
       note="It lives in one folder on this computer. Back it up by exporting a copy, or bring an old copy back in."
       onClose={onClose}
     >
@@ -52,7 +52,7 @@ export function LibraryPanel({
                 data-control="show-library-folder"
                 onClick={showFolder}
               >
-                Show folder
+                Show in folder
               </ActionButton>
             )}
           </div>
@@ -76,7 +76,7 @@ export function LibraryPanel({
           >
             {lastCopy && <p {...stylex.props(styles.lastCopy)}>{formatLastCopy(lastCopy)}</p>}
             {!desktop && (
-              <p {...stylex.props(settingsText.hint)}>Export runs in the desktop app.</p>
+              <p {...stylex.props(settingsText.hint)}>Export from inkling on your computer.</p>
             )}
             {outcome?.action === "export" && "report" in outcome && (
               <Result>
@@ -101,7 +101,7 @@ export function LibraryPanel({
             }
           >
             {!desktop && (
-              <p {...stylex.props(settingsText.hint)}>Restore runs in the desktop app.</p>
+              <p {...stylex.props(settingsText.hint)}>Restore from inkling on your computer.</p>
             )}
             {outcome?.action === "import" && "report" in outcome && (
               <Result>
