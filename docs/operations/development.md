@@ -14,6 +14,8 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   two processes below.
 - `apps/companion`: the optional Rust capture companion. It owns only the tray,
   its fixed loopback receiver and atomic inbox writes, never the SQLite library.
+- `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer
+  runs to put a new version in place. `apps/setup` is the window around it.
 - `apps/renderer`: the React app. Routes, pages and stores.
 - `apps/site`: the marketing site, a TanStack Start app prerendered to static
   HTML. It imports the renderer's cards, mascot, welcome-screen demos and demo
@@ -78,7 +80,7 @@ status, sleep and wake, memory every 15 minutes, and a last run that ended witho
 Three parts keep notes of their own, because they run without the app:
 
 - The capture companion writes `logs/companion.log` beside it: starts, captures kept, and why it could not listen or open inkling.
-- The Windows installer writes `%TEMP%\inkling-setup.log`: what it ran and with what exit code.
+- The Windows installer writes `%TEMP%\inkling-setup.log`: how many files an install or update replaced, how long each part took, and why it failed, with the name of a program that kept a file in use. Updates from inside inkling write it too.
 - The browser extension remembers why its last 20 failed saves failed, never what was being saved, and hands them to the app, which logs them.
 
 - Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only the process that starts the others writes the file (main, or the self-hosted library); the rest send it their records.
