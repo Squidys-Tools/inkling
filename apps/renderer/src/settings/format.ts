@@ -1,4 +1,4 @@
-import type { ExportReport, ImportReport, LastExport } from "@inkling/contracts";
+import type { ExportReport, ImportReport, LastExport, LastLinkImport } from "@inkling/contracts";
 import { dayAndMonth, formatByteSize } from "../format.ts";
 
 // "1 item", "3 items". Every noun counted in Settings takes a plain -s.
@@ -15,6 +15,11 @@ export function formatExportSummary(report: ExportReport) {
 export function formatLastCopy(copy: LastExport) {
   const date = dayAndMonth(copy.exportedAt);
   return `last copy ${date} · ${copy.items.toLocaleString()} ${copy.items === 1 ? "item" : "items"}`;
+}
+
+/** "Pocket · 18 Dec · 8 links": the import undo can still take back. */
+export function formatLastLinkImport(last: LastLinkImport) {
+  return `${last.from} · ${dayAndMonth(last.importedAt)} · ${countOf(last.count + last.kept, "link")}`;
 }
 
 export function formatImportSummary(report: ImportReport) {
