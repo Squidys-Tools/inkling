@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { formatExportSummary, formatImportSummary } from "./format.ts";
+import { formatExportSummary, formatImportSummary, libraryFolder } from "./format.ts";
 
 test.each([
   { items: 1, assetFiles: 1, skippedAssets: 0, text: "1 item · 1 file · 2.0 KB" },
@@ -43,4 +43,14 @@ test.each([
   ],
 ])("the import summary for %o", (counts, text) => {
   expect(formatImportSummary({ ...nothingImported, ...counts })).toBe(text);
+});
+
+test.each([
+  [
+    "C:\\Users\\ada\\AppData\\Roaming\\inkling\\library.sqlite3",
+    "C:\\Users\\ada\\AppData\\Roaming\\inkling",
+  ],
+  ["/home/ada/.config/inkling/library.sqlite3", "/home/ada/.config/inkling"],
+])("the library folder of %s is %s", (databasePath, folder) => {
+  expect(libraryFolder(databasePath)).toBe(folder);
 });

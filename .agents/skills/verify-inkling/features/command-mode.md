@@ -12,11 +12,11 @@ Typing `>` at the start of the search field switches it from library search to a
 
 ## How to get to it (user POV)
 
-- Focus **Search your mind** and type **>** first. The field shows the `>` as a separate mark, the prompt becomes `Type a command…`, and the hint reads `↑↓ Enter esc`. Type part of a name, move with **↑**/**↓**, and press **Enter** or choose a row.
+- Focus **Search your library** and type **>** first. The field shows the `>` as a separate mark, the prompt becomes `Type a command…`, and the hint reads `↑↓ Enter esc`. Type part of a name, move with **↑**/**↓**, and press **Enter** or choose a row.
 
 ## Driving it through the app
 
-Preconditions: seeded library. Use `$I command search` first and read `state` until `focus` is `{textbox, Search your mind}`.
+Preconditions: seeded library. Use `$I command search` first and read `state` until `focus` is `{textbox, Search your library}`.
 
 - **Open.** `$I command type 'text=>'` enters the leading `>`. `state.focus` stays on the search field, `state.menu` is `Commands` with row ids such as `openSettings`, `go:everything`, `space:<spaceId>`, `go:archive` and `settings:appearance`, and `state.controls` carries the same rows as `command-openSettings`, `command-go:everything`, `command-space:<spaceId>`, `command-go:archive` and `command-settings:appearance`. Their state labels are the full phrases (`Go to Space: Kyoto`, `Open Settings: Appearance`) even when the visible row label is shorter. `$I snap <name>`.
 - **Filter and run by keys.** Type the filter without another `>`: the mark owns it, so after the step above `$I command type text=kyo` filters to the Kyoto destination. `$I command press key=Enter` runs the highlighted row; `state.route` is `/space/seed-smart-kyoto`. `$I snap <name>`.

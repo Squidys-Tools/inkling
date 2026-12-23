@@ -264,7 +264,7 @@ function xPost(value: unknown, now: number) {
 }
 
 /** What a card says when its item has no words of its own; the item view leaves it out. */
-export const noDescription = "Saved to your mind.";
+export const noDescription = "Saved to your library.";
 
 function excerptOf(title: string, words: string) {
   const text = words.replace(/\s+/gu, " ").trim();
