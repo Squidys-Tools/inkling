@@ -1,4 +1,4 @@
-import { ArchiveIcon, Icon, SettingsIcon, SidebarIcon } from "@inkling/ui/icons";
+import { Icon, SettingsIcon, SidebarIcon, TrashIcon } from "@inkling/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
@@ -277,16 +277,16 @@ export function Sidebar({
         </div>
         <div {...stylex.props(styles.footer, rail && styles.railFooter)}>
           <UpdateRow compact={compact} />
-          {/* oxlint-disable-next-line inkling/named-control -- Archive opens a route, which the `navigate` command reaches at /archive. */}
+          {/* oxlint-disable-next-line inkling/named-control -- Trash opens a route, which the `navigate` command reaches at /trash. */}
           <NavLink
-            to="/archive"
+            to="/trash"
             tone="footer"
             glide="archive"
             compact={compact}
             rail={rail}
             active={shown === "Archived"}
-            icon={<Icon icon={ArchiveIcon} size={compact ? 18 : 16} />}
-            label="Archive"
+            icon={<Icon icon={TrashIcon} size={compact ? 18 : 16} />}
+            label="Trash"
             onClick={() => search.clear()}
           />
           <div data-glide="settings">

@@ -7,13 +7,14 @@ import { cardMarker } from "../markers.stylex.ts";
 import { deleteForever, setArchived } from "./cardActions.ts";
 import { CardTabIndex } from "./cardKeys.ts";
 
-/** When an archived card was put away, with Restore and Delete, shown on hover or focus. */
+/** When a card in the Trash was put there, with Restore and Delete, shown on hover or focus. */
 export function ArchivedControls({ view }: { view: CardView }) {
   const tabIndex = use(CardTabIndex);
   return (
     <div {...stylex.props(styles.layer)}>
-      {view.archivedLabel && <span {...stylex.props(styles.when)}>{view.archivedLabel}</span>}
+      {/* One opaque bar along the bottom edge on every kind, so it never mixes with the card's own text. */}
       <div {...stylex.props(styles.actions)}>
+        {view.archivedLabel && <span {...stylex.props(styles.when)}>{view.archivedLabel}</span>}
         <button
           data-control={`restore-${view.id}`}
           type="button"
@@ -65,17 +66,12 @@ const styles = stylex.create({
     transitionTimingFunction: motion.standard,
   },
   when: {
-    position: "absolute",
-    top: "8px",
-    left: "8px",
-    maxWidth: "calc(100% - 16px)",
+    minWidth: 0,
+    marginRight: "auto",
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    paddingBlock: "4px",
     paddingInline: "8px",
-    borderRadius: radius.round,
-    backgroundColor: cardColor.tileButton,
     color: color.ink,
     fontFamily: font.mono,
     fontSize: text.xs,
@@ -83,11 +79,18 @@ const styles = stylex.create({
   },
   actions: {
     position: "absolute",
+    left: "8px",
     right: "8px",
     bottom: "8px",
     display: "flex",
     alignItems: "center",
     gap: "6px",
+    padding: "4px",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.border,
+    borderRadius: radius.round,
+    backgroundColor: color.surface,
     pointerEvents: "auto",
   },
   restore: {

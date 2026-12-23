@@ -1053,7 +1053,7 @@ switch (command) {
     const [command, ...args] = rest;
     if (!command)
       fail(
-        "usage: command <name> [field=value ...]  e.g. command openSettings / command navigate to=/archive / command type text='Verify Smart' / command press key=Enter mod=true",
+        "usage: command <name> [field=value ...]  e.g. command openSettings / command navigate to=/trash / command type text='Verify Smart' / command press key=Enter mod=true",
       );
     const fields = Object.fromEntries(
       args.map((arg) => {

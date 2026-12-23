@@ -1,6 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
 import {
-  ArchiveIcon,
   ArrowUpRightIcon,
   BookmarkIcon,
   ChevronDownIcon,
@@ -15,6 +14,7 @@ import {
   LinkIcon,
   PaletteIcon,
   TrashIcon,
+  UndoIcon,
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
@@ -25,9 +25,9 @@ import { presentMenu, type MenuAction } from "./presentation.ts";
 function actionIcon(id: string) {
   if (/^(space:|allow:|add:)|^remove-here$/.test(id)) return BookmarkIcon;
   switch (id) {
-    case "archive":
     case "restore":
-      return ArchiveIcon;
+      return UndoIcon;
+    case "archive":
     case "delete":
       return TrashIcon;
     case "folder":

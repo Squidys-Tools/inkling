@@ -5,7 +5,7 @@ import { prepareItemOpen } from "../item/itemFlight.ts";
 import { hostname } from "../library/assets.ts";
 import { type CardView, toCardView } from "../library/cardModel.ts";
 import { libraryClient } from "../library/connection.ts";
-import { cardFor, loadScope, shownScope } from "../library/cards.ts";
+import { cardById, cardFor, loadScope, shownScope } from "../library/cards.ts";
 import { retryJob } from "../library/jobs.ts";
 import { errorMessage } from "../library/errors.ts";
 import { setInSpace, spacesStore } from "../library/spaces.ts";
@@ -50,12 +50,13 @@ async function run(failure: string, action: () => Promise<unknown>) {
   }
 }
 
+/** Moves an item to the Trash (the library's `archived` flag) or back, with Undo in the toast. */
 export const setArchived = (id: string, archived: boolean) =>
-  run(archived ? "Couldn’t archive this" : "Couldn’t restore this", async () => {
+  run(archived ? "Couldn’t move this to the Trash" : "Couldn’t restore this", async () => {
     const written = await (await libraryClient()).setArchived({ id, archived });
     showWrittenCard(written);
     const view = toCardView(written);
-    notify(archived ? "Archived" : "Restored to library", {
+    notify(archived ? "Moved to Trash" : "Restored to library", {
       id: `archive:${id}`,
       description: view.title,
       subject: itemSubject(view),
@@ -72,25 +73,31 @@ const counted = (count: number) => `${count.toLocaleString()} ${count === 1 ? "i
 
 /** Archives or restores many items at once, with one Undo that moves back all it moved. */
 export const setManyArchived = (ids: readonly string[], archived: boolean) =>
-  run(archived ? "Couldn’t archive these" : "Couldn’t restore these", async () => {
+  run(archived ? "Couldn’t move these to the Trash" : "Couldn’t restore these", async () => {
     const client = await libraryClient();
     const moved = await client.setArchivedMany({ ids, archived });
     const [first] = moved;
     if (!first) return;
     showWrittenCards(moved);
     const view = toCardView(first);
-    notify(archived ? `Archived ${counted(moved.length)}` : `Restored ${counted(moved.length)}`, {
-      id: `archive-many:${first.id}`,
-      description: moved.length === 1 ? view.title : `“${view.title}” and ${moved.length - 1} more`,
-      subject: itemSubject(view),
-      action: {
-        label: "Undo",
-        run: async () => {
-          const back = moved.map((card) => card.id);
-          showWrittenCards(await client.setArchivedMany({ ids: back, archived: !archived }));
+    notify(
+      archived
+        ? `Moved ${counted(moved.length)} to the Trash`
+        : `Restored ${counted(moved.length)}`,
+      {
+        id: `archive-many:${first.id}`,
+        description:
+          moved.length === 1 ? view.title : `“${view.title}” and ${moved.length - 1} more`,
+        subject: itemSubject(view),
+        action: {
+          label: "Undo",
+          run: async () => {
+            const back = moved.map((card) => card.id);
+            showWrittenCards(await client.setArchivedMany({ ids: back, archived: !archived }));
+          },
         },
       },
-    });
+    );
   });
 
 /** Files many items in a Space or takes them out, with one Undo that reverses what it changed. */
@@ -147,6 +154,15 @@ export const linksOf = (ids: readonly string[]) =>
     return url ? [url] : [];
   });
 
+/** Delete or Backspace on a card moves it to the Trash; false when no card in the library has focus. */
+export function trashFocusedCard() {
+  const focused = document.activeElement;
+  const id = focused instanceof HTMLElement ? focused.dataset.itemId : undefined;
+  if (!id || cardById(id)?.archived !== false) return false;
+  void setArchived(id, true);
+  return true;
+}
+
 /** Deleting is the one action that cannot be undone, so the card menu and the item view ask first. */
 export function confirmDeleteForever(title: string) {
   return confirm({
@@ -165,18 +181,18 @@ export async function deleteForever(view: CardView) {
     });
 }
 
-export async function deleteArchive(count: number) {
+export async function emptyTrash(count: number) {
   const confirmed = await confirm({
     message:
       count === 1
-        ? "Delete the archived item for good?"
-        : `Delete all ${count.toLocaleString()} archived items for good?`,
+        ? "Delete the item in the Trash for good?"
+        : `Delete all ${count.toLocaleString()} items in the Trash for good?`,
     detail: "They leave every Space, and their files are removed from the library.",
-    confirmLabel: "Delete all",
+    confirmLabel: "Empty Trash",
     destructive: true,
   });
   if (confirmed)
-    await run("Couldn’t empty the archive", async () => {
+    await run("Couldn’t empty the Trash", async () => {
       const deleted = await (await libraryClient()).deleteArchived({});
       notify(
         deleted.length === 1
@@ -286,7 +302,7 @@ export async function openCardMenu(
       }
     }
     separate();
-    add("archive", "Archive", () => setArchived(view.id, true));
+    add("archive", "Move to Trash", () => setArchived(view.id, true));
   }
 
   const chosen = await showContextMenu(items, at);
