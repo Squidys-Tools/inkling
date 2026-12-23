@@ -147,6 +147,8 @@ fn prepare(installer: &Path, root: &Path) -> Code {
 fn switch(installer: &Path, root: &Path, start: bool) -> Code {
     let code = apply(installer, root);
     if start {
+        // An update that failed early did not wait for inkling, which a new one would hand over to.
+        close_app(root);
         if let Err(error) = windows::start(&root.join(APP), &["--updated"]) {
             log::error("inkling could not be started", &error);
         }
