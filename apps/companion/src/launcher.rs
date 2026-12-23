@@ -6,29 +6,24 @@ use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 
-pub trait InklingLauncher: Send + Sync {
-    fn launch(&self, import_inbox: bool) -> io::Result<()>;
-}
-
-pub struct CommandInklingLauncher {
+pub struct InklingLauncher {
     executable: OsString,
     library_directory: PathBuf,
 }
 
-impl CommandInklingLauncher {
+impl InklingLauncher {
     pub fn new(executable: impl Into<OsString>, library_directory: impl Into<PathBuf>) -> Self {
         Self {
             executable: executable.into(),
             library_directory: library_directory.into(),
         }
     }
-}
 
-impl InklingLauncher for CommandInklingLauncher {
-    fn launch(&self, import_inbox: bool) -> io::Result<()> {
+    /// Opens inkling, or in the background starts it with no window.
+    pub fn launch(&self, background: bool) -> io::Result<()> {
         spawn_and_reap(
             Command::new(&self.executable)
-                .args(inkling_args(&self.library_directory, import_inbox))
+                .args(inkling_args(&self.library_directory, background))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null()),
@@ -61,10 +56,10 @@ fn spawn_and_reap(command: &mut Command) -> io::Result<()> {
     Ok(())
 }
 
-pub fn inkling_args(library_directory: &Path, import_inbox: bool) -> Vec<OsString> {
+pub fn inkling_args(library_directory: &Path, background: bool) -> Vec<OsString> {
     let mut args = vec![user_data_argument(library_directory)];
-    if import_inbox {
-        args.push(OsString::from("--import-inbox"));
+    if background {
+        args.push(OsString::from("--background"));
     }
     args
 }
@@ -78,7 +73,6 @@ fn user_data_argument(library_directory: &Path) -> OsString {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::Mutex;
     #[cfg(target_os = "linux")]
     use std::time::Duration;
 
@@ -86,7 +80,7 @@ mod tests {
     fn inkling_is_started_against_the_same_library() {
         let args = inkling_args(Path::new("scratch-library"), true);
         assert_eq!(args[0], OsString::from("--user-data-dir=scratch-library"));
-        assert_eq!(args[1], OsString::from("--import-inbox"));
+        assert_eq!(args[1], OsString::from("--background"));
         assert_eq!(args.len(), 2);
 
         let args = inkling_args(Path::new("scratch-library"), false);
@@ -94,27 +88,6 @@ mod tests {
             args,
             vec![OsString::from("--user-data-dir=scratch-library")]
         );
-    }
-
-    struct RecordingLauncher {
-        calls: Mutex<Vec<bool>>,
-    }
-
-    impl InklingLauncher for RecordingLauncher {
-        fn launch(&self, import_inbox: bool) -> io::Result<()> {
-            self.calls.lock().unwrap().push(import_inbox);
-            Ok(())
-        }
-    }
-
-    #[test]
-    fn launchers_distinguish_opening_from_inbox_imports() {
-        let launcher = RecordingLauncher {
-            calls: Mutex::new(Vec::new()),
-        };
-        launcher.launch(false).unwrap();
-        launcher.launch(true).unwrap();
-        assert_eq!(*launcher.calls.lock().unwrap(), vec![false, true]);
     }
 
     #[cfg(target_os = "linux")]
@@ -179,7 +152,7 @@ mod tests {
         .unwrap();
         std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
 
-        let launcher = CommandInklingLauncher::new(script.as_os_str(), directory.clone());
+        let launcher = InklingLauncher::new(script.as_os_str(), directory.clone());
         let started = Instant::now();
         launcher.launch(false).unwrap();
         let launch_elapsed = started.elapsed();

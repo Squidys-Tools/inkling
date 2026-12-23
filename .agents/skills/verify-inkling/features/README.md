@@ -34,8 +34,8 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Capture a link](./capture-link.md): a URL in the add tile (uses the network for the URL you type).
 - [Capture by deep link](./capture-deep-link.md): `inkling://capture?url=...` as a launch argument, no GUI.
 - [Capture by the extension receiver](./capture-extension.md): POST to the loopback receiver, no GUI.
-- [Capture through the companion inbox](./capture-inbox.md): durable inbox files imported at startup or through the running app's second-instance handoff.
-- [Background capture companion](./capture-companion.md): Settings > Browser extension > While inkling is closed; packaged companion smoke.
+- [Capture through the inbox](./capture-inbox.md): durable inbox files imported at startup or through the running app's second-instance handoff.
+- [Keep running in the tray](./keep-running.md): Settings > Browser extension > After you quit; the background service and its packaged smoke.
 - [Search](./search.md): `Search your library`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
 - [Search command mode](./command-mode.md): a leading `>` filters commands, Spaces, Archive and Settings sections.
 - [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
@@ -63,5 +63,5 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - Item-view media wheel zoom and pan (`ZoomableMedia`): needs `--headed` wheel input.
 - The Post item view's `Load post from X` (`XPostFrame`; reloads the embed from x.com over the network): not driven.
 - Real update check/download/install and the sidebar update row (`apps/renderer/src/shell/UpdateRow.tsx`): they need an installed supported build with a configured update feed and a test release; see [updates](./updates.md).
-- The background companion's real login registration, tray process and outliving lifecycle: they require a non-portable installed build and machine-level login/tray side effects. The installer harness uses a test companion login value in its generated installer script rather than production registration; the packaged capture path is covered by smoke in [capture-companion](./capture-companion.md).
+- Keeping inkling running: its real login registration, tray icon and outliving lifecycle: they require a non-portable installed build and machine-level login/tray side effects. The installer harness uses a test companion login value in its generated installer script rather than production registration; the packaged capture path is covered by smoke in [keep-running](./keep-running.md).
 - Custom window controls (`Minimize`, `Maximize window`, `Close window` buttons): visible in the tree, not driven. A toast's `Undo` and `Dismiss notification` are the controls `toast-<id>` and `dismiss-<id>`.

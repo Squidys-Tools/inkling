@@ -61,18 +61,12 @@ export type UpdateState = {
 
 export type CaptureReceiver = { running: boolean; port: number | null };
 
-/** Whether the companion opens inkling when a capture arrives, or leaves it in the inbox. */
-export type CaptureCompanionWake = "wake" | "defer";
-export type CaptureCompanionState = {
+/** Whether inkling keeps its library service running, with a tray icon, after it quits. */
+export type BackgroundState = {
   enabled: boolean;
-  wake: CaptureCompanionWake;
-  status: "unsupported" | "off" | "starting" | "running" | "stopping" | "error";
-  /** The concise user-facing reason a state is unavailable, degraded or failed. */
+  status: "unsupported" | "off" | "on" | "error";
+  /** Why it is unavailable or degraded, for the user. */
   message: string | null;
-};
-export type CaptureCompanionChange = {
-  enabled?: boolean;
-  wake?: CaptureCompanionWake;
 };
 export type ScreenshotFolder = {
   directory: string;
@@ -215,11 +209,12 @@ export type DesktopBridge = {
     regeneratePairingToken: () => Promise<void>;
     /** Main asks the receiver's health URL itself: the page's CSP blocks loopback requests. */
     testReceiver: () => Promise<boolean>;
-    companion: {
-      state: () => Promise<CaptureCompanionState>;
-      set: (change: CaptureCompanionChange) => Promise<CaptureCompanionState>;
-      onState: (listener: (state: CaptureCompanionState) => void) => () => void;
-    };
+  };
+  background: {
+    state: () => Promise<BackgroundState>;
+    /** Starts inkling at sign-in too, so saves are caught without opening it. */
+    set: (enabled: boolean) => Promise<BackgroundState>;
+    onState: (listener: (state: BackgroundState) => void) => () => void;
   };
 };
 

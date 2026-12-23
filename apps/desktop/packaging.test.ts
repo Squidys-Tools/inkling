@@ -18,7 +18,7 @@ test("Desktop packaging preserves platform identity and distribution targets", a
   expect(dist).toContain('"--linux", "deb", "AppImage"');
 });
 
-test("the capture companion ships in packaged resources with its Linux tray runtime", async () => {
+test("the tray helper ships in packaged resources with its Linux tray runtime", async () => {
   expect(pkg.build.extraResources).toContainEqual({
     from: ".artifacts/electron-resources/companion",
     to: "companion",
@@ -116,13 +116,15 @@ test("the patched Windows process check sees one install process and excludes th
   expect(patch.split("$$_.ProcessId -ne $pid")).toHaveLength(3);
 });
 
-test("Debian removal stops the packaged companion only when the package is removed", async () => {
+test("Debian removal stops the tray and the library service only when the package is removed", async () => {
   const script = await readFile(
     new URL("../../build/linux/after-remove.tpl", import.meta.url),
     "utf8",
   );
   expect(script).toContain("/opt/${sanitizedProductName}/resources/companion/inkling-companion");
   expect(script).toContain('"$COMPANION (deleted)"');
+  expect(script).toContain("/opt/${sanitizedProductName}/${executable}");
+  expect(script).toContain("/dist/desktop/service.mjs");
   const firstCaseEnd = script.indexOf("esac", script.indexOf('case "${1:-}" in'));
   const stopCase = script.slice(script.indexOf('case "${1:-}" in'), firstCaseEnd);
   expect(stopCase).toContain("remove|purge|disappear");
