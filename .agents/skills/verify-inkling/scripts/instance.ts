@@ -615,6 +615,8 @@ const launch = async (flags: string[]) => {
           mentionsDev(p) &&
           // Off Windows the regex sees the launcher's whole command line, which can name electron.
           !p.command.includes("dev-app.ts") &&
+          // The library service is the same binary, run as Node.
+          !p.command.includes("service.mjs") &&
           !p.command.includes("--type="),
       );
       if (!main) continue;

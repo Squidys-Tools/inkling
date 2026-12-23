@@ -5,13 +5,12 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Database } from "bun:sqlite";
-import { captureCompanionPort } from "@inkling/contracts/capture";
 import { Schema } from "effect";
-import { pageTarget } from "./cdp.ts";
 
-// Starts the packaged app and companion against one scratch library. The companion's capture
-// must appear in inbox/, wake the already-running app through --import-inbox, become a note,
-// and prove the token-authenticated quit endpoint exits the companion.
+// The packaged app's background parts against one scratch library: its service takes a save from
+// the receiver, the tray helper runs until the service lets go of it, and a sign-in entry written
+// by an earlier version of the helper still has inkling take in what is waiting. Keeping inkling
+// running is never turned on here, so nothing is registered to start at sign-in.
 const root = resolve(import.meta.dirname, "../..");
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -45,185 +44,145 @@ assert(existsSync(inkling), `packaged inkling is missing at ${inkling}`);
 assert(existsSync(companionExecutable), `packaged companion is missing at ${companionExecutable}`);
 
 // The Linux packaging container cannot run Chromium's sandbox. The first launch carries
-// --no-sandbox itself; the companion's wake needs the same CI-only flag without making it a
+// --no-sandbox itself; the helper's launch needs the same CI-only flag without making it a
 // production launcher behavior.
 const shellQuote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
-const wakeExecutable = process.platform === "linux" ? join(scratch, "inkling-no-sandbox") : inkling;
+const launcher = process.platform === "linux" ? join(scratch, "inkling-no-sandbox") : inkling;
 if (process.platform === "linux") {
-  await writeFile(wakeExecutable, `#!/bin/sh\nexec ${shellQuote(inkling)} --no-sandbox "$@"\n`, {
+  await writeFile(launcher, `#!/bin/sh\nexec ${shellQuote(inkling)} --no-sandbox "$@"\n`, {
     mode: 0o755,
   });
 }
 
 const token = randomBytes(32).toString("hex");
 await writeFile(join(libraryDirectory, "pairing_token"), token, { mode: 0o600 });
-const port = captureCompanionPort;
-const debugPort = 9800 + Math.floor(Math.random() * 500);
-const note = `packaged companion smoke ${randomBytes(4).toString("hex")}`;
-const inboxDirectory = join(libraryDirectory, "inbox");
-await mkdir(inboxDirectory, { recursive: true });
-// Importing this capture first proves the launch-time inbox scan is over; without that
-// ordering the scan, rather than the companion's wake, could pass the check below.
-const startupNote = `packaged companion startup ${randomBytes(4).toString("hex")}`;
-const startupName = `${randomBytes(32).toString("hex")}.json`;
-await writeFile(
-  join(inboxDirectory, startupName),
-  JSON.stringify({
-    version: 1,
-    receivedAt: new Date().toISOString(),
-    source: "browser extension",
-    payload: { version: 1, kind: "note", text: startupNote },
-  }),
-);
+const savedNote = `packaged service smoke ${randomBytes(4).toString("hex")}`;
+const waitingNote = `packaged sign-in smoke ${randomBytes(4).toString("hex")}`;
 
-const withoutHarnessElectronMode = { ...process.env, ELECTRON_RUN_AS_NODE: undefined };
-const app = Bun.spawn(
-  [
-    inkling,
-    `--user-data-dir=${libraryDirectory}`,
-    `--remote-debugging-port=${debugPort}`,
-    ...(process.platform === "linux" ? ["--no-sandbox"] : []),
-  ],
-  { stdout: "inherit", stderr: "inherit", env: withoutHarnessElectronMode },
-);
-let companion: Bun.Subprocess | undefined;
+const env = { ...process.env, ELECTRON_RUN_AS_NODE: undefined };
+const readLog = (name: string) =>
+  readFile(join(libraryDirectory, "logs", name), "utf8").catch(() => "");
 
-async function waitFor(what: string, check: () => Promise<boolean>, timeout = 30_000) {
+async function waitFor<T>(what: string, check: () => Promise<T | undefined>, timeout = 45_000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
-    if (companion && companion.exitCode !== null) {
-      throw new Error(`the companion exited with ${companion.exitCode} while waiting for ${what}`);
-    }
-    if (await check()) return;
+    const found = await check();
+    if (found !== undefined && found !== false) return found;
     await Bun.sleep(100);
   }
-  throw new Error(`${what} never happened`);
-}
-
-async function captureNames() {
-  try {
-    return (await readdir(join(libraryDirectory, "inbox"))).filter((name) =>
-      /^[0-9a-f]{64}\.json$/u.test(name),
-    );
-  } catch {
-    return [];
-  }
-}
-
-async function stopCompanion() {
-  if (!companion) return true;
-  if (companion.exitCode !== null) return false;
-  try {
-    await fetch(`http://127.0.0.1:${port}/v1/quit`, {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}` },
-    });
-  } catch {}
-  const exited = await Promise.race([
-    companion.exited.then(() => true),
-    Bun.sleep(5_000).then(() => false),
-  ]);
-  if (!exited && companion.exitCode === null) {
-    companion.kill();
-    await companion.exited;
-    return false;
-  }
-  return true;
+  throw new Error(`${what} never happened:\n${await readLog("inkling.log")}`);
 }
 
 const decodeNoteRow = Schema.decodeUnknownSync(
-  Schema.Struct({ kind: Schema.Literal("note"), body: Schema.String, metadata: Schema.String }),
+  Schema.Struct({ kind: Schema.Literal("note"), metadata: Schema.String }),
 );
 const decodeCaptureMetadata = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Struct({ captureSource: Schema.Literal("browser extension") })),
 );
 
-function readNoteRow(text: string) {
+function assertSaved(text: string) {
   const database = new Database(join(libraryDirectory, "library.sqlite3"), { readonly: true });
   try {
-    return decodeNoteRow(
-      database.query("SELECT kind, body, metadata FROM items WHERE body = ?").get(text),
+    const row = decodeNoteRow(
+      database.query("SELECT kind, metadata FROM items WHERE body = ?").get(text),
     );
+    decodeCaptureMetadata(row.metadata);
   } finally {
     database.close();
   }
 }
 
-try {
-  await pageTarget(debugPort);
-  await waitFor("the launch-time inbox scan", async () => {
-    const names = await captureNames();
-    return !names.includes(startupName);
-  });
-  decodeCaptureMetadata(readNoteRow(startupNote).metadata);
+/** How many times the log has said the library was closed. */
+const closes = async () =>
+  (await readLog("inkling.log")).split("library process closed").length - 1;
 
-  companion = Bun.spawn(
+const app = Bun.spawn(
+  [
+    inkling,
+    `--user-data-dir=${libraryDirectory}`,
+    ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+  ],
+  { stdout: "inherit", stderr: "inherit", env },
+);
+let tray: Bun.Subprocess<"pipe", "inherit", "inherit"> | undefined;
+
+try {
+  const port = await waitFor(
+    "the service's receiver starting",
+    async () =>
+      /the browser extension receiver started {2}port=(\d+)/u.exec(
+        await readLog("inkling.log"),
+      )?.[1],
+  );
+  const accepted = await fetch(`http://127.0.0.1:${port}/v1/captures`, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+    body: JSON.stringify({ version: 1, kind: "note", text: savedNote }),
+  });
+  assert.equal(accepted.status, 201, "the service saves the capture");
+  assertSaved(savedNote);
+
+  // With keeping it running off, the service ends once its app is gone.
+  app.kill();
+  await app.exited;
+  await waitFor("the service stopping after its app", async () => (await closes()) > 0);
+
+  tray = Bun.spawn(
+    [
+      companionExecutable,
+      "--tray",
+      "--library-directory",
+      libraryDirectory,
+      "--inkling-executable",
+      launcher,
+    ],
+    { stdin: "pipe", stdout: "inherit", stderr: "inherit", env },
+  );
+  await waitFor("the tray starting", async () =>
+    /Z {2}info {3}tray started/u.test(await readLog("companion.log")),
+  );
+  tray.stdin.end();
+  const code = await Promise.race([tray.exited, Bun.sleep(10_000).then(() => "running")]);
+  assert.equal(code, 0, "the tray helper exits when the service lets go of it");
+
+  const inbox = join(libraryDirectory, "inbox");
+  await mkdir(inbox, { recursive: true });
+  await writeFile(
+    join(inbox, `${randomBytes(32).toString("hex")}.json`),
+    JSON.stringify({
+      version: 1,
+      receivedAt: new Date().toISOString(),
+      source: "browser extension",
+      payload: { version: 1, kind: "note", text: waitingNote },
+    }),
+  );
+  const closedBefore = await closes();
+  const launched = Bun.spawn(
     [
       companionExecutable,
       "--library-directory",
       libraryDirectory,
       "--inkling-executable",
-      wakeExecutable,
+      launcher,
+      "--no-wake",
     ],
-    { stdout: "inherit", stderr: "inherit", env: withoutHarnessElectronMode },
+    { stdout: "inherit", stderr: "inherit", env },
   );
+  assert.equal(await launched.exited, 0, "an earlier version's sign-in entry starts inkling");
+  await waitFor("inkling importing the waiting capture", async () =>
+    (await readdir(inbox)).every((name) => !name.endsWith(".json")),
+  );
+  assertSaved(waitingNote);
+  // It opened no window, so it quits by itself and its service goes with it.
+  await waitFor("the background launch finishing", async () => (await closes()) > closedBefore);
 
-  await waitFor("the companion health endpoint", async () => {
-    try {
-      const response = await fetch(`http://127.0.0.1:${port}/v1/health`, {
-        headers: { authorization: `Bearer ${token}` },
-        signal: AbortSignal.timeout(500),
-      });
-      return response.ok;
-    } catch {
-      return false;
-    }
-  });
-
-  let captureName = "";
-  const captureWatcher = (async () => {
-    const deadline = Date.now() + 30_000;
-    while (!captureName && Date.now() < deadline) {
-      const names = await captureNames();
-      if (names.length > 0) captureName = names[0];
-      else await Bun.sleep(2);
-    }
-  })();
-
-  const accepted = await fetch(`http://127.0.0.1:${port}/v1/captures`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      "content-type": "application/json",
-    },
-    body: JSON.stringify({ version: 1, kind: "note", text: note }),
-  });
-  assert.equal(accepted.status, 202, "the companion accepts the capture for the inbox");
-
-  await waitFor("the inbox capture file", async () => captureName !== "");
-  await captureWatcher;
-  assert.match(captureName, /^[0-9a-f]{64}\.json$/u);
-
-  await waitFor("inkling importing the inbox capture", async () => {
-    const names = await captureNames();
-    return !names.includes(captureName);
-  });
-
-  const row = readNoteRow(note);
-  assert.equal(row.body, note);
-  decodeCaptureMetadata(row.metadata);
-  const readLog = (name: string) => readFile(join(libraryDirectory, "logs", name), "utf8");
-  const companionLog = await readLog("companion.log");
-  assert.match(companionLog, /Z {2}info {3}companion started/u);
-  assert.match(companionLog, /Z {2}info {3}capture kept for inkling\n/u);
-  const logs = companionLog + (await readLog("inkling.log"));
-  for (const kept of [note, startupNote, token])
+  const logs = (await readLog("companion.log")) + (await readLog("inkling.log"));
+  for (const kept of [savedNote, waitingNote, token])
     assert(!logs.includes(kept), "the logs hold nothing the user saved, and no pairing token");
-  assert.equal(await stopCompanion(), true, "the token-authenticated quit exits the companion");
 
-  console.log("smoke: packaged companion wrote the inbox capture and inkling imported it");
+  console.log("smoke: the packaged service and tray helper work");
 } finally {
-  await stopCompanion();
+  tray?.kill();
   if (app.exitCode === null) app.kill();
   await app.exited;
   await rm(scratch, { recursive: true, force: true }).catch((error: unknown) =>

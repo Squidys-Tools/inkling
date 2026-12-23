@@ -34,7 +34,7 @@ mock.module("electron-updater", () => ({
 
 const { appUpdates } = await import("./app-updates.ts");
 
-test("the Windows installer owns the companion once an update handoff begins", async () => {
+test("the service is stopped for the Windows installer and left to it", async () => {
   const root = await mkdtemp(join(tmpdir(), "inkling-windows-update-test-"));
   const resourcesPath = join(root, "resources");
   await mkdir(resourcesPath, { recursive: true });
@@ -71,7 +71,7 @@ test("the Windows installer owns the companion once an update handoff begins", a
       onChange: () => {},
       platform: "win32",
       resourcesPath,
-      companion: {
+      service: {
         stopBeforeInstall: async () => {
           stopped += 1;
         },
@@ -84,7 +84,7 @@ test("the Windows installer owns the companion once an update handoff begins", a
     await updates.download();
     await updates.install("0.1.1");
     expect(installerHandoffs).toBe(1);
-    expect({ stopped, restored }).toEqual({ stopped: 0, restored: 0 });
+    expect({ stopped, restored }).toEqual({ stopped: 1, restored: 0 });
   } finally {
     checkResult = null;
     downloadFiles = [];
@@ -93,7 +93,7 @@ test("the Windows installer owns the companion once an update handoff begins", a
   }
 });
 
-test("a Windows handoff that throws before the installer starts leaves the companion running", async () => {
+test("a Windows handoff that throws before the installer starts restores the service", async () => {
   const root = await mkdtemp(join(tmpdir(), "inkling-windows-update-failure-test-"));
   const resourcesPath = join(root, "resources");
   await mkdir(resourcesPath, { recursive: true });
@@ -129,7 +129,7 @@ test("a Windows handoff that throws before the installer starts leaves the compa
       onChange: () => {},
       platform: "win32",
       resourcesPath,
-      companion: {
+      service: {
         stopBeforeInstall: async () => {
           stopped += 1;
         },
@@ -142,7 +142,7 @@ test("a Windows handoff that throws before the installer starts leaves the compa
     await updates.download();
     const state = await updates.install("0.1.1");
     expect(state.status).toBe("error");
-    expect({ stopped, restored }).toEqual({ stopped: 0, restored: 0 });
+    expect({ stopped, restored }).toEqual({ stopped: 1, restored: 1 });
   } finally {
     checkResult = null;
     downloadFiles = [];
@@ -151,7 +151,7 @@ test("a Windows handoff that throws before the installer starts leaves the compa
   }
 });
 
-test("an AppImage replacement updates the executable path used to restore the companion", async () => {
+test("an AppImage replacement updates the executable path used to restore the service", async () => {
   const root = await mkdtemp(join(tmpdir(), "inkling-app-updates-test-"));
   const previousImage = process.env.APPIMAGE;
   const resourcesPath = join(root, "resources");
@@ -167,7 +167,7 @@ test("an AppImage replacement updates the executable path used to restore the co
       onChange: () => {},
       platform: "linux",
       resourcesPath,
-      companion: {
+      service: {
         stopBeforeInstall: async () => {},
         restore: async () => {},
       },

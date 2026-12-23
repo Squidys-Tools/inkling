@@ -4,7 +4,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { createUpdateController } from "./controller.ts";
 import { installDebianUpdate, updateDisabledReason } from "./install.ts";
-import { installWithCompanionStopped } from "./install-with-companion.ts";
+import { installWithServiceStopped } from "./install-with-service.ts";
 
 type QuitInstaller = {
   install: (isSilent: boolean, isForceRunAfter: boolean) => boolean;
@@ -25,13 +25,13 @@ const hasQuitInstaller = (updater: unknown): updater is QuitInstaller =>
 export function appUpdates({
   libraryDirectory,
   onChange,
-  companion,
+  service,
   platform = process.platform,
   resourcesPath = process.resourcesPath,
 }: {
   libraryDirectory: string;
   onChange: (state: UpdateState) => void;
-  companion: {
+  service: {
     stopBeforeInstall: () => Promise<void>;
     restore: () => Promise<void>;
   };
@@ -48,7 +48,7 @@ export function appUpdates({
         import("./controller.ts"),
       ]);
     autoUpdater.on("appimage-filename-updated", (path) => {
-      // The old versioned filename has been unlinked; later companion launches need this one.
+      // The old versioned filename has been unlinked; later launches need this one.
       process.env.APPIMAGE = path;
     });
     const packageTypePath = join(resourcesPath, "package-type");
@@ -69,22 +69,9 @@ export function appUpdates({
       preferences: createUpdatePreferences(join(libraryDirectory, "updates.json")),
       onChange,
       install: async (file, version, sha512, mode) => {
-        if (platform === "win32") {
-          // The NSIS installer closes and restores the companion itself. Never stop it here:
-          // until the installer process starts, the running companion is still owned by the user session.
-          if (mode === "quit") {
-            // The app is already quitting; electron-updater must not call app.quit again itself.
-            if (!hasQuitInstaller(autoUpdater) || !autoUpdater.install(true, false))
-              throw new Error("The downloaded update could not be installed.");
-          } else {
-            // Silent, so updates never flash the installer's progress window.
-            autoUpdater.quitAndInstall(true, true);
-          }
-          return;
-        }
-        await installWithCompanionStopped({
-          stopCompanion: companion.stopBeforeInstall,
-          restoreCompanion: companion.restore,
+        await installWithServiceStopped({
+          stopService: service.stopBeforeInstall,
+          restoreService: service.restore,
           install: async () => {
             if (platform === "linux" && packageType === "deb") {
               await installDebianUpdate(file, version, sha512);
@@ -92,14 +79,14 @@ export function appUpdates({
                 app.relaunch();
                 app.quit();
               } else {
-                await companion.restore();
+                await service.restore();
               }
             } else if (mode === "quit") {
               // The app is already quitting; electron-updater must not call app.quit again itself.
               if (!hasQuitInstaller(autoUpdater) || !autoUpdater.install(true, false))
                 throw new Error("The downloaded update could not be installed.");
-              // Linux has no installer script to restart the companion after a quit install.
-              if (platform === "linux") await companion.restore();
+              // The Windows installer starts inkling in the background itself; nothing else does.
+              if (platform !== "win32") await service.restore();
             } else {
               // Silent, so updates never flash the installer's progress window.
               autoUpdater.quitAndInstall(true, true);

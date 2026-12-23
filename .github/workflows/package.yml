@@ -110,7 +110,7 @@ jobs:
           bun tools/smoke/media.ts ${{ matrix.app }}
       - name: Launch the packaged app and reach the library process
         run: ${{ matrix.launch }}
-      - name: Check the packaged capture companion
+      - name: Check the packaged background service
         run: ${{ matrix.companionSmoke }}
       - name: Pack inkling triage for npm
         run: |

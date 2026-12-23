@@ -89,25 +89,25 @@
             "paths": [
               {
                 "name": "@effect/sql-sqlite-node",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               },
               {
                 "name": "@effect/sql",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               },
               {
                 "name": "node:sqlite",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               },
               {
                 "name": "better-sqlite3",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               }
             ],
             "patterns": [
               {
                 "group": ["@effect/sql-sqlite-node/*", "@effect/sql/*", "better-sqlite3/*"],
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               }
             ]
           }

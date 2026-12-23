@@ -1,13 +1,13 @@
 # Welcome
 
-The first launch over an unfinished library opens one welcome screen (`#/welcome`) inside the app frame, with the sidebar still live: the three ways to save (paste, drop, Add), where the library lives (the real folder, from `status.databasePath`, in the desktop app), and two actions, `Add a few samples` and `Start empty`. Showing it writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library however the user leaves. Status: **driven** on 2026-12-21 on Windows 11 in the full app: first launch on `/welcome` wrote `onboarding_completed`, Start empty landed on `/` with zero items, Settings replay returned to `/welcome`, Add samples saved the eight sample rows (five images, one note, one PDF and one quote) and showed `remove-samples`, and Remove samples left zero sample rows with its `Samples removed` toast.
+The first launch over an unfinished library opens one welcome screen (`#/welcome`) inside the app frame, with the sidebar still live: the three ways to save (paste, drop, Add), where the library lives (the real folder, from `status.databasePath`, in the desktop app), and two actions, `Add a few samples` and `Start empty`. Showing it writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library however the user leaves. Status: **driven** on 2026-12-21 on Windows 11 in the full app: first launch on `/welcome` wrote `onboarding_completed`, Start empty landed on `/` with zero items, Settings replay returned to `/welcome`, Add samples saved the eight sample rows (five images, one note, one PDF and one quote) and showed `remove-samples`, and Remove samples left zero sample rows with its `Samples removed` toast. Redriven on 2026-12-23 on Windows 11: Start empty wrote `onboarding_completed` and landed on `/` with zero cards, Settings replay returned to `/welcome`, Add samples saved the same eight rows, and Remove samples left zero sample rows while a hand-saved inbox note survived.
 
 ## Sub-features
 
 - `welcome-start-empty` `Start empty` or Escape lands on `#/` (an empty library shows its own empty state with the ways to save).
 - `welcome-add-samples` `Add a few samples` lands on `#/` and saves eight samples through `saveFile`, `createNote` and `createQuote` with `sample: true`; their cards appear as each save lands, and a banner above Everything offers `Remove samples` while any is left.
 - `welcome-capture` a paste or a drop on the welcome saves as it would in the library and lands on `#/`.
-- `welcome-replay` Settings > General > "Welcome" > `Show again` shows it again.
+- `welcome-replay` Settings > General > About inkling > `Show welcome` shows it again.
 
 ## How to get to it (user POV)
 
