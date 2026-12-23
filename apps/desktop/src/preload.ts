@@ -42,6 +42,7 @@ const bridge: DesktopBridge = {
     close: () => invoke(channels.windowClose),
     ready: () => invoke(channels.windowReady),
     cardsShown: () => ipcRenderer.send(channels.windowCardsShown),
+    setTheme: (theme) => invoke(channels.windowTheme, theme),
   },
   onCommand: (listener) => subscribe(channels.command, listener),
   onAction: (listener) => subscribe(channels.action, listener),

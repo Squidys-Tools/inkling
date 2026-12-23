@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { galleryColor, paintColor } from "@inkling/ui/tokens.stylex";
+import { galleryColor, paintColor } from "../tokens.stylex.ts";
 import { useLayoutEffect, useRef } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { gsap } from "gsap";

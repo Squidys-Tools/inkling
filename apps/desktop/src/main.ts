@@ -1,14 +1,16 @@
 import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
 import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from "electron";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { channels } from "./channels.ts";
 import { logReport, processCreatedAt, showLogFolder, startAppLog } from "./app-log.ts";
 import { bindMaximizedState } from "./window-state.ts";
-import { windowBackground, windowChrome } from "./chrome.ts";
+import { readThemeSource, themeSourceOf, windowBackground, windowChrome } from "./chrome.ts";
 import { createAppLifecycle } from "./app-lifecycle.ts";
 import { outsideCaptures } from "./capture/outside-captures.ts";
 import { libraryDirectory as resolveLibraryDirectory } from "./data-directory.ts";
@@ -56,6 +58,16 @@ const libraryDirectory = resolveLibraryDirectory({
   overrideDirectory: app.commandLine.getSwitchValue("user-data-dir") || undefined,
 });
 app.setPath("userData", libraryDirectory);
+// The renderer keeps the Appearance theme in its own storage, which main cannot read before
+// the window opens, so it also sends each choice here for the next launch's first frame.
+const themeFile = join(libraryDirectory, "appearance.json");
+const storedTheme = (() => {
+  try {
+    return readThemeSource(readFileSync(themeFile, "utf8"));
+  } catch {
+    return readThemeSource(null);
+  }
+})();
 registerAppScheme();
 if (platform === "linux") app.commandLine.appendSwitch("enable-features", "WebRTCPipeWireCapturer");
 const libraryClient = mainLibraryClient();
@@ -99,7 +111,7 @@ function createWindow() {
     minWidth: 360,
     minHeight: 400,
     ...options,
-    backgroundColor: windowBackground,
+    backgroundColor: windowBackground(nativeTheme.shouldUseDarkColors),
     show: false,
     webPreferences: {
       preload: join(bundleDirectory, "preload.cjs"),
@@ -159,6 +171,14 @@ function registerIpc() {
     else window?.maximize();
   });
   ipcMain.handle(channels.windowClose, (event) => windowOf(event)?.close());
+  ipcMain.handle(channels.windowTheme, async (_event, theme: unknown) => {
+    const source = themeSourceOf(theme);
+    if (source === nativeTheme.themeSource) return;
+    nativeTheme.themeSource = source;
+    await writeFile(themeFile, JSON.stringify({ theme: source }) + "\n").catch((error: unknown) =>
+      console.error("inkling: the theme could not be saved for the next launch", error),
+    );
+  });
   ipcMain.handle(channels.windowReady, (event) => {
     const window = windowOf(event);
     if (window && !window.isVisible()) window.show();
@@ -243,6 +263,11 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
     launchStep("Electron ready");
     watchHealth();
     installMenu((command) => mainWindow?.webContents.send(channels.command, command));
+    nativeTheme.themeSource = storedTheme;
+    // Resizing uncovers the window's own ground for a frame, so it follows the theme too.
+    nativeTheme.on("updated", () =>
+      mainWindow?.setBackgroundColor(windowBackground(nativeTheme.shouldUseDarkColors)),
+    );
     if (platform === "darwin") app.dock?.setIcon(applicationIcon);
     const rendererDirectory = join(bundleDirectory, "..", "renderer");
     handleAppScheme({ rendererDirectory, assetsDirectory: assetsDirectoryOf(libraryDirectory) });

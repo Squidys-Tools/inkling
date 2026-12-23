@@ -182,6 +182,8 @@
     {
       "files": [
         "packages/ui/src/tokens.stylex.ts",
+        "packages/ui/src/themes.ts",
+        "apps/site/src/tokens.stylex.ts",
         "apps/desktop/src/chrome.ts",
         "packages/jobs/**",
         "**/*.test.ts",
