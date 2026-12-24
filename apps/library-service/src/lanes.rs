@@ -419,8 +419,15 @@ static READING: Semaphore = Semaphore::const_new(2);
 async fn off_thread<T: Send + 'static>(
     make: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> Option<T> {
-    let _turn = READING.acquire().await.ok()?;
-    tokio::task::spawn_blocking(make).await.ok().flatten()
+    let turn = READING.acquire().await.ok()?;
+    tokio::task::spawn_blocking(move || {
+        // Kept to the end of the work, which outlasts a job that is given up.
+        let _turn = turn;
+        make()
+    })
+    .await
+    .ok()
+    .flatten()
 }
 
 fn small_picture(bytes: &[u8]) -> Option<Value> {
