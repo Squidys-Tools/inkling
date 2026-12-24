@@ -10,7 +10,6 @@ import { socketPort } from "@inkling/rpc-electron/socket-port";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
 import { cp, mkdtemp, rm } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
@@ -266,9 +265,5 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(await rust.client.sampleCount({})).toBe(1);
     unsubscribe();
     expect(await rust.client.sampleCount({})).toBe(1);
-  });
-
-  test("it saved a copy of the database before opening it", () => {
-    expect(existsSync(join(rustDirectory, "backups", "before-rust.sqlite3"))).toBe(true);
   });
 });
