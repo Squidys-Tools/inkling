@@ -1,5 +1,6 @@
 // Builds the packaged Rust programs and stages them where electron-builder takes them from: the
-// tray helper on every OS, and on Windows the installer's inkling-install.exe.
+// tray helper and the library service on every OS, and on Windows the installer's
+// inkling-install.exe.
 
 import { chmod, copyFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -7,6 +8,11 @@ import { join, resolve } from "node:path";
 const workspace = resolve(import.meta.dir, "../..");
 const crates = {
   companion: { folder: "companion", binary: "inkling-companion", stage: "electron-resources" },
+  library: {
+    folder: "library-service",
+    binary: "inkling-library",
+    stage: "electron-resources",
+  },
   installer: { folder: "installer", binary: "inkling-install", stage: "" },
 } as const;
 type RustCrate = keyof typeof crates;
@@ -95,4 +101,10 @@ export const buildCompanion = () => build("companion");
 /** build/installer.nsh packs it into the NSIS installer, and package.json into the app. */
 export const buildInstallHelper = () => build("installer");
 
-if (import.meta.main) await buildCompanion();
+/** Beside the TypeScript service: the user chooses in Settings which one runs. */
+export const buildLibraryService = () => build("library");
+
+if (import.meta.main) {
+  await buildCompanion();
+  await buildLibraryService();
+}

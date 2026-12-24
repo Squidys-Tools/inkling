@@ -100,7 +100,7 @@ Var pid
   ${If} $CmdPath == ""
     StrCpy $CmdPath "$SYSDIR\cmd.exe"
   ${EndIf}
-  DetailPrint `Closing inkling capture companion.`
+  DetailPrint `Closing inkling's background service.`
   StrLen $R6 $INSTDIR
   StrCpy $R7 ""
   StrCpy $R5 0
@@ -114,12 +114,12 @@ Var pid
     IntOp $R5 $R5 + 1
   ${LoopUntil} $R5 >= $R6
   ${If} $IsPowerShellAvailable == 0
-    nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$companion = Join-Path '$R7' 'resources\companion\inkling-companion.exe'; Get-CimInstance -ClassName Win32_Process | ? {$$_.Name -eq 'inkling-companion.exe' -and $$_.Path -and $$_.Path.Equals($$companion, 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
+    nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$resources = Join-Path '$R7' 'resources\'; Get-CimInstance -ClassName Win32_Process | ? {$$_.Name -in 'inkling-companion.exe','inkling-library.exe' -and $$_.Path -and $$_.Path.StartsWith($$resources, 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
   ${Else}
     !ifdef INSTALL_MODE_PER_ALL_USERS
-      nsExec::Exec `taskkill /F /IM "inkling-companion.exe"`
+      nsExec::Exec `taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe"`
     !else
-      nsExec::Exec `"$CmdPath" /C taskkill /F /IM "inkling-companion.exe" /FI "USERNAME eq %USERNAME%"`
+      nsExec::Exec `"$CmdPath" /C taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe" /FI "USERNAME eq %USERNAME%"`
     !endif
   ${EndIf}
   Pop $R8
@@ -128,6 +128,8 @@ Var pid
 
 !macro customCheckAppRunning
   !insertmacro IS_POWERSHELL_AVAILABLE
+  ; The Rust library service starts its worker, an inkling.exe, again when that is closed first.
+  !insertmacro inklingCloseCompanion
   !insertmacro _CHECK_APP_RUNNING
   !insertmacro inklingCloseCompanion
 !macroend

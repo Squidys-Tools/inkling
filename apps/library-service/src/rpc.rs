@@ -4,14 +4,14 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::{export, files, import, jobs, kinds, links, queue, search, spaces, writes};
+use crate::{export, files, import, jobs, kinds, links, queue, search, spaces, web, writes};
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io;
 use std::rc::Rc;
 use tokio::io::{AsyncRead, AsyncWrite};
-use tokio::sync::mpsc::unbounded_channel;
+use tokio::sync::mpsc::{unbounded_channel, UnboundedSender};
 use tokio::task::{AbortHandle, JoinSet};
 
 /// Why a call failed: words for the user, and a code where a program needs to know.
@@ -75,17 +75,20 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
 }
 
 /// Calls that wait, for the worker, the queue or the disk, while others are answered.
-const WAITING: [&str; 10] = [
+const WAITING: [&str; 13] = [
     "cards",
     "exportLibrary",
     "importLibrary",
     "importLinks",
     "librarySize",
+    "resetWebAccess",
     "saveFile",
     "saveScreenshot",
     "search",
+    "setWebAccess",
     "shuffle",
     "waitForIdleJobs",
+    "webAccess",
 ];
 
 async fn answer_later(
@@ -104,11 +107,14 @@ async fn answer_later(
         "importLibrary" => import::import(library, payload).await,
         "importLinks" => links::import(library, payload).await,
         "librarySize" => export::library_size(library, payload).await,
+        "resetWebAccess" => web::reset(library).await,
         "search" => search::search(library, payload).await,
+        "setWebAccess" => web::set_enabled(library, payload["enabled"] == true).await,
         "shuffle" => {
             let meaning = spaces::meaning(library, payload["spaceId"].as_str()).await?;
             spaces::shuffle(library, payload, &meaning)
         }
+        "webAccess" => Ok(web::status(library).await),
         _ => queue::idle(library).await.map(|()| Value::Null),
     };
     Ok(reply?)
@@ -132,14 +138,102 @@ fn exit(request: &Value, reply: Result<Value, Failure>) -> Value {
     json!({ "_tag": "Exit", "requestId": request, "exit": exit })
 }
 
+/// Calls that name a path on this computer or change who may reach it, which a browser does not
+/// get: `desktopOnlyRpcs` in `packages/contracts/src/library.ts`.
+const DESKTOP_ONLY: [&str; 7] = [
+    "saveScreenshot",
+    "waitForIdleJobs",
+    "exportLibrary",
+    "importLibrary",
+    "webAccess",
+    "setWebAccess",
+    "resetWebAccess",
+];
+
+/// One client's calls. Dropped, it ends them and the client's `changes`.
+pub struct Session {
+    library: Rc<Library>,
+    /// Answers and changes share the way out, so a change made by a call arrives before its
+    /// answer, and reading never waits for a slow reader.
+    sender: UnboundedSender<Value>,
+    /// Calls that wait for something.
+    calls: JoinSet<()>,
+    running: HashMap<String, AbortHandle>,
+    is_browser: bool,
+}
+
+impl Session {
+    pub fn new(library: Rc<Library>, sender: UnboundedSender<Value>, is_browser: bool) -> Self {
+        Session {
+            library,
+            sender,
+            calls: JoinSet::new(),
+            running: HashMap::new(),
+            is_browser,
+        }
+    }
+
+    pub fn receive(&mut self, mut message: Value) {
+        let response = match message["_tag"].as_str() {
+            Some("Ping") => json!({ "_tag": "Pong" }),
+            Some("Request") if self.is_browser && DESKTOP_ONLY.contains(&tag(&message)) => {
+                let defect = format!("Unknown request tag: {}", tag(&message));
+                json!({
+                    "_tag": "Exit",
+                    "requestId": message["id"],
+                    "exit": { "_tag": "Failure", "cause": [{ "_tag": "Die", "defect": defect }] },
+                })
+            }
+            Some("Request") if message["tag"] == "changes" => {
+                self.library.subscribe(&self.sender, message["id"].clone());
+                return;
+            }
+            Some("Request") if WAITING.contains(&tag(&message)) => {
+                let (library, sender) = (self.library.clone(), self.sender.clone());
+                let id = message["id"].to_string();
+                let call = self.calls.spawn_local(async move {
+                    let mut payload = message["payload"].take();
+                    let reply = answer_later(&library, tag(&message), &mut payload).await;
+                    let _ = sender.send(exit(&message["id"], reply));
+                });
+                while self.calls.try_join_next().is_some() {}
+                self.running.retain(|_, call| !call.is_finished());
+                self.running.insert(id, call);
+                return;
+            }
+            Some("Request") => {
+                let reply = answer(&self.library, tag(&message), &message["payload"]);
+                exit(&message["id"], reply.map_err(Failure::from))
+            }
+            Some("Interrupt") => {
+                if let Some(call) = self.running.remove(&message["requestId"].to_string()) {
+                    call.abort();
+                }
+                self.library
+                    .unsubscribe(&self.sender, &message["requestId"]);
+                return;
+            }
+            // Acknowledgements of changes sent.
+            _ => return,
+        };
+        // It fails only once the way out has ended, and that ends this too.
+        let _ = self.sender.send(response);
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        self.library.unsubscribe_all(&self.sender);
+    }
+}
+
 pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     library: Rc<Library>,
 ) -> io::Result<()> {
     let (mut input, mut output) = tokio::io::split(stream);
-    // Answers and changes share the way out, so a change made by a call arrives before its
-    // answer, and reading never waits for a slow reader.
     let (sender, mut outgoing) = unbounded_channel::<Value>();
+    let mut session = Session::new(library, sender, false);
     let write = async {
         write_frame(&mut output, &json!([0])).await?;
         while let Some(response) = outgoing.recv().await {
@@ -147,58 +241,17 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         }
         Ok(())
     };
-    // Calls that wait for something. They end with the connection.
-    let mut calls = JoinSet::new();
-    let mut running = HashMap::new();
     let read = async {
         loop {
             let mut envelope = read_frame(&mut input, MAX_FRAME_BYTES).await?;
             if envelope[0] == 1 {
                 return Ok(());
             }
-            let message = &mut envelope[1];
-            let response = match message["_tag"].as_str() {
-                Some("Ping") => json!({ "_tag": "Pong" }),
-                Some("Request") if message["tag"] == "changes" => {
-                    library.subscribe(&sender, message["id"].clone());
-                    continue;
-                }
-                Some("Request") if WAITING.contains(&tag(message)) => {
-                    let (library, sender) = (library.clone(), sender.clone());
-                    let mut message = message.take();
-                    let id = message["id"].to_string();
-                    let call = calls.spawn_local(async move {
-                        let mut payload = message["payload"].take();
-                        let reply = answer_later(&library, tag(&message), &mut payload).await;
-                        let _ = sender.send(exit(&message["id"], reply));
-                    });
-                    while calls.try_join_next().is_some() {}
-                    running.retain(|_, call: &mut AbortHandle| !call.is_finished());
-                    running.insert(id, call);
-                    continue;
-                }
-                Some("Request") => {
-                    let reply = answer(&library, tag(message), &message["payload"]);
-                    exit(&message["id"], reply.map_err(Failure::from))
-                }
-                Some("Interrupt") => {
-                    if let Some(call) = running.remove(&message["requestId"].to_string()) {
-                        call.abort();
-                    }
-                    library.unsubscribe(&sender, &message["requestId"]);
-                    continue;
-                }
-                // Acknowledgements of changes sent.
-                _ => continue,
-            };
-            // It fails only once the other half has ended, and that ends this one too.
-            let _ = sender.send(response);
+            session.receive(envelope[1].take());
         }
     };
-    let ended = tokio::select! {
+    tokio::select! {
         ended = read => ended,
         ended = write => ended,
-    };
-    library.unsubscribe_all(&sender);
-    ended
+    }
 }
