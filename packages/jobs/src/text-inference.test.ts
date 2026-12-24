@@ -75,11 +75,13 @@ test("a process that closes a lane in the middle of a window exits cleanly", () 
     const { status, signal, stdout, stderr } = spawnSync("node", ["--no-warnings", script], {
       encoding: "utf8",
     });
-    expect({ status, signal, stdout, stderr }).toEqual({
+    // onnxruntime warns here about hardware it cannot identify, as on GitHub's Linux runners.
+    const errors = stderr.replace(/^.*\[W:onnxruntime:.*\n/gmu, "");
+    expect({ status, signal, stdout, errors }).toEqual({
       status: 0,
       signal: null,
       stdout: "text inference closed\n",
-      stderr: "",
+      errors: "",
     });
   } finally {
     rmSync(directory, { recursive: true, force: true });
