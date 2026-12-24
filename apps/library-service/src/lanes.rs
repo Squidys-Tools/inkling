@@ -3,6 +3,7 @@
 
 use crate::cards::{detail, failed};
 use crate::database::Library;
+use crate::download::{self, Purpose};
 use crate::jobs::enqueue;
 use crate::log;
 use crate::pictures;
@@ -11,7 +12,7 @@ use crate::results::{self, Picture};
 use crate::search::IMAGE_MODEL;
 use crate::text::{markdown_to_plain_text, non_empty, trim};
 use crate::thumbnail;
-use crate::worker::{Answer, Stopped, Worker};
+use crate::worker::{Answer, Stopped};
 use crate::writes::{begin, invalid, items_changed, new_id};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde_json::{json, Value};
@@ -463,23 +464,24 @@ async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
     Ok(results::store_palette(library, id(item), &colors)?)
 }
 
-/// What the worker fetched, or null when the answer was no picture or a lasting refusal. Only a
+/// A picture's bytes, or `None` when the answer was no picture or a lasting refusal. Only a
 /// failure that may pass counts as `missed`: the job stores what arrived and then fails, so its
 /// retry fetches only the rest.
 async fn fetch(
-    worker: &Worker,
-    how: &str,
+    library: &Library,
     url: &str,
+    purpose: &Purpose,
     missed: &Cell<u32>,
-) -> Result<Value, Stopped> {
-    match worker.ask(how, json!({ "url": url })).await {
-        Err(Stopped::Failed { permanent, .. }) => {
-            if !permanent {
-                missed.set(missed.get() + 1);
-            }
-            Ok(Value::Null)
+) -> Option<Vec<u8>> {
+    match library.internet.picture(url, purpose).await {
+        Ok(found) => found,
+        Err(Stopped::Failed {
+            permanent: true, ..
+        }) => None,
+        Err(_) => {
+            missed.set(missed.get() + 1);
+            None
         }
-        answered => answered,
     }
 }
 
@@ -490,9 +492,7 @@ async fn post_pictures(library: &Library, item: &Value) -> Result<(), Stopped> {
     let missed = Cell::new(0);
     let mut arrived = Vec::new();
     for (slot, url) in pictures::of_post(&post) {
-        let answer = fetch(&library.worker, "downloadXMedia", &url, &missed).await?;
-        if !answer.is_null() {
-            let bytes = pictures::bytes(&answer)?;
+        if let Some(bytes) = fetch(library, &url, &download::POST, &missed).await {
             let slot = Some(slot);
             arrived.push(Picture { slot, url, bytes });
         }
@@ -512,18 +512,18 @@ async fn page_pictures(library: &Library, item: &Value) -> Result<(), Stopped> {
     let pending = pictures::missing_from_page(&item["metadata"]);
     let missed = Cell::new(0);
     let next = Cell::new(0);
-    let answers = RefCell::new(vec![Value::Null; pending.len()]);
+    let answers = RefCell::new(vec![None; pending.len()]);
     let some = || async {
         loop {
             let index = next.replace(next.get() + 1);
             let Some(url) = pending.get(index) else {
-                return Ok::<_, Stopped>(());
+                return;
             };
-            let answer = fetch(&library.worker, "downloadArticleImage", url, &missed).await?;
+            let answer = fetch(library, url, &download::PAGE, &missed).await;
             answers.borrow_mut()[index] = answer;
         }
     };
-    tokio::try_join!(some(), some(), some(), some())?;
+    tokio::join!(some(), some(), some(), some());
     // One that does not fit the item's share keeps its remote address.
     let used = item["metadata"]["localImageBytes"]
         .as_u64()
@@ -531,10 +531,9 @@ async fn page_pictures(library: &Library, item: &Value) -> Result<(), Stopped> {
     let mut room = MOST_PAGE_PICTURE_BYTES.saturating_sub(used);
     let mut arrived = Vec::new();
     for (url, answer) in pending.into_iter().zip(answers.into_inner()) {
-        if answer.is_null() {
+        let Some(bytes) = answer else {
             continue;
-        }
-        let bytes = pictures::bytes(&answer)?;
+        };
         if bytes.len() as u64 <= room {
             room -= bytes.len() as u64;
             arrived.push(Picture {
@@ -584,7 +583,17 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
         .filter_map(|url| url.as_str().map(String::from))
         .chain(known)
     {
-        let cover = fetch(&library.worker, "bookCover", &url, &missed).await?;
+        let Some(bytes) = fetch(library, &url, &download::COVER, &missed).await else {
+            continue;
+        };
+        let cover = match off_thread(move || small_picture(&bytes)).await {
+            Some(cover) => cover,
+            // It fetches the picture again, but few covers are of a kind only it can read.
+            None => match library.worker.ask("bookCover", json!({ "url": url })).await {
+                Err(Stopped::Failed { .. }) => continue,
+                asked => asked?,
+            },
+        };
         let side = |name: &str| cover[name].as_f64().unwrap_or_default();
         // Anything wider is a banner.
         if side("width") > 0.0 && side("height") / side("width") >= 1.2 {

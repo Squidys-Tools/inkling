@@ -16,8 +16,8 @@ import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { request } from "node:http";
-import { createConnection, createServer } from "node:net";
+import { createServer as createHttpServer, request } from "node:http";
+import { createConnection, createServer, type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
@@ -187,10 +187,6 @@ export const madeUp: WorkerOptions = {
   downloadXMedia: picture,
   downloadArticleImage: picture,
   downloadBookCover: picture,
-  downloadImage: async (url) => {
-    if (!url.includes("photo")) throw new Error(`nothing at ${url}`);
-    return { fileName: "photo.png", mimeType: "image/png", bytes: fixture("image-meme-01.png") };
-  },
   videoDecoderPath: null,
 };
 
@@ -257,6 +253,21 @@ export function ask(origin: string, path: string, headers: Record<string, string
   );
 }
 
+/**
+ * The web as the Rust service sees it, with the same pictures `madeUp` answers with. The inbox's
+ * own fixtures name a host that is on neither side's web.
+ */
+const web = createHttpServer((asked, answer) => {
+  const url = new URL(asked.url!, "http://stand-in").searchParams.get("url")!;
+  const found = url.includes("//images.example.com/") ? Promise.resolve(null) : picture(url);
+  void found.then(
+    (bytes) => answer.writeHead(bytes ? 200 : 404, { "content-type": "image/png" }).end(bytes),
+    () => answer.writeHead(403).end(),
+  );
+});
+await new Promise<void>((listening) => web.listen(0, "127.0.0.1", listening));
+web.unref();
+
 const migrate = [process.execPath, resolve("packages/library/src/migrate.ts")];
 /** The Rust service on a library of its own. */
 export const startRustIn = (directory: string, ...more: string[]) =>
@@ -271,6 +282,8 @@ export const startRustIn = (directory: string, ...more: string[]) =>
       "0.0.0",
       "--renderer-directory",
       join(directory, "renderer"),
+      "--web-stand-in",
+      `http://127.0.0.1:${(web.address() as AddressInfo).port}/`,
       ...migrate.flatMap((part) => ["--migrate", part]),
       ...more,
     ],

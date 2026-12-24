@@ -109,11 +109,6 @@ impl Worker {
         self.changed.send_replace(());
     }
 
-    pub async fn connected(&self) {
-        self.need();
-        self.arrived().await;
-    }
-
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Call, Stopped> {
         if self.link.borrow().is_none() && self.is_available() {
             self.need();

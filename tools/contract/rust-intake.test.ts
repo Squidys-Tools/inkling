@@ -25,7 +25,7 @@ import { join, resolve } from "node:path";
 import { createIntake } from "../../apps/desktop/src/service/intake.ts";
 import { serviceAddress } from "../../apps/desktop/src/service/address.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../../apps/desktop/src/service/protocol.ts";
-import { ask, binary, dial, open, serveTypeScript, startRustIn, step, work } from "./services.ts";
+import { ask, binary, dial, open, serveTypeScript, startRustIn, step } from "./services.ts";
 
 /** An app that answers what it is asked, and remembers it. */
 function madeUpApp() {
@@ -499,16 +499,15 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     await same(cards);
   }, 60_000);
 
-  test("an image is saved through the worker, and one that is none keeps its page", async () => {
+  test("an image is saved without a worker, and one that is none keeps its page", async () => {
     const [, rust] = sides;
-    const worker = await work(rust.directory);
     const token = readFileSync(join(rust.directory, "pairing_token"), "utf8");
     // The other tests used up this service's minute, so the inbox takes these.
     expect(token).toMatch(/^[0-9a-f]{64}$/u);
     const before = (await cards(rust)).length;
     for (const [name, imageUrl] of [
       ["8", "https://example.com/photo.png"],
-      ["9", "https://example.com/missing.png"],
+      ["9", "https://example.com/nothing.png"],
     ])
       writeFileSync(
         join(rust.directory, "inbox", `${name!.repeat(64)}.json`),
@@ -525,7 +524,6 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     expect(after).toHaveLength(before + 2);
     expect(after.map(({ title }) => title)).toContain("photo.png");
     expect(after.map(({ sourceUrl }) => sourceUrl)).toContain("https://example.com/9");
-    await worker.stop();
   }, 20_000);
 
   test("it stops when the app asks, and leaves nothing behind", async () => {

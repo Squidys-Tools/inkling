@@ -2,7 +2,7 @@
 //! `isPublicIpAddress` and `parseHttpUrl` in `packages/ingestion/src/url.ts`.
 
 use crate::text::trim;
-use std::net::{Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use url::{Host, Url};
 
 const MAX_URL_LENGTH: usize = 8_192;
@@ -69,6 +69,13 @@ fn is_public_v6(address: Ipv6Addr) -> bool {
     !SPECIAL_V6
         .iter()
         .any(|(range, prefix)| (bits ^ range.to_bits()) >> (128 - prefix) == 0)
+}
+
+pub fn is_public(address: IpAddr) -> bool {
+    match address {
+        IpAddr::V4(address) => is_public_v4(address),
+        IpAddr::V6(address) => is_public_v6(address),
+    }
 }
 
 /// Text alone cannot tell where a name resolves; whoever fetches it checks the addresses too. A

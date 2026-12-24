@@ -7,6 +7,7 @@ mod capture;
 mod cards;
 mod colors;
 mod database;
+mod download;
 mod export;
 mod files;
 mod fingerprint;
@@ -84,6 +85,7 @@ fn options() -> Result<Options, String> {
             Some("--migrate") => programs.migrate.push(value),
             Some("--app") => helpers.app.push(value),
             Some("--tray") => helpers.tray.push(value),
+            Some("--web-stand-in") => programs.web_stand_in = value.into_string().ok(),
             Some("--app-version") => {
                 programs.app_version = value.to_string_lossy().into_owned();
             }

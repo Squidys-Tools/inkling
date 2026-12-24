@@ -2,6 +2,7 @@
 //! code makes the schema and updates it; this port asks it to, and works on what it made.
 
 use crate::app::App;
+use crate::download::Web;
 use crate::inbox::Inbox;
 use crate::meaning::Memory;
 use crate::receiver::Receiver;
@@ -48,6 +49,8 @@ pub struct Programs {
     pub renderer_directory: Option<PathBuf>,
     /// Where screenshots usually go. Without it, nothing is taken in from outside the app.
     pub pictures_directory: Option<PathBuf>,
+    /// The contract tests' own server, asked instead of the web.
+    pub web_stand_in: Option<String>,
 }
 
 impl Programs {
@@ -82,6 +85,7 @@ pub struct Library {
     subscribers: RefCell<Vec<Subscriber>>,
     pub worker: Worker,
     pub web: web::Host,
+    pub internet: Web,
     pub app: Rc<App>,
     pub inbox: Inbox,
     pub receiver: Receiver,
@@ -174,6 +178,7 @@ pub fn open(library_directory: &Path, programs: Programs, app: Rc<App>) -> Resul
         subscribers: RefCell::default(),
         worker: Worker::default(),
         web: web::Host::new(library_directory, programs.renderer_directory.clone()),
+        internet: Web::new(programs.web_stand_in.clone()),
         app,
         inbox: Inbox::default(),
         receiver: Receiver::new(library_directory),
