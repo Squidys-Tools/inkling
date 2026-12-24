@@ -6,6 +6,17 @@ import type { AgentSession } from "./connect.ts";
 
 export class BadInput extends Error {}
 
+/** Refuses a detail that what is being saved has no place for, rather than dropping it. */
+export function checkDetails(
+  saving: "link" | "file" | "note" | "quote",
+  { title, attribution, source }: { title?: string; attribution?: string; source?: string },
+) {
+  if (saving !== "quote" && (attribution !== undefined || source !== undefined))
+    throw new BadInput("Only a quote takes who said it and where it is from.");
+  if (title !== undefined && (saving === "quote" || saving === "file"))
+    throw new BadInput(`A ${saving} takes no title.`);
+}
+
 const parseKind = (value: string) => {
   const kind = ITEM_KINDS.find((name) => name.toLowerCase() === value.trim().toLowerCase());
   if (kind) return kind;

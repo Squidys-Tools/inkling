@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { type AgentSession, createAgentSession } from "./connect.ts";
 import { commandLibraryDirectory } from "./library-directory.ts";
 import { shellWord } from "./shell-word.ts";
-import { BadInput, dated, toFilters } from "./view.ts";
+import { BadInput, checkDetails, dated, toFilters } from "./view.ts";
 
 // inkling from a terminal, and as an MCP server for AI tools. It runs on the app's own runtime
 // as Node, asks the library's background service, and never opens the database itself.
@@ -76,6 +76,19 @@ type Values = ReturnType<
   typeof parseArgs<{ options: typeof options; allowPositionals: true }>
 >["values"];
 
+// What each command reads besides `--json` and `--library-directory`. Another option is a
+// mistake, and a command that ran without it would look as if it had done what was asked.
+const narrows = ["kind", "space", "since", "until", "limit"] as const;
+const takes: Record<string, ReadonlyArray<string>> = {
+  search: narrows,
+  list: [...narrows, "cursor"],
+  get: ["offset"],
+  file: ["out"],
+  spaces: [],
+  add: ["title", "note", "quote", "attribution", "url"],
+  mcp: [],
+};
+
 function count(value: string | undefined, name: string) {
   if (value === undefined) return undefined;
   if (!/^\d+$/u.test(value)) throw new BadInput(`${name} takes a number.`);
@@ -104,19 +117,23 @@ async function add(session: AgentSession, values: Values, positionals: string[])
     for await (const chunk of process.stdin.setEncoding("utf8")) text += chunk;
     return text;
   };
-  const { title } = values;
+  const { title, attribution, url } = values;
+  const details = { title, attribution, source: url };
+  if (values.note !== undefined || values.quote !== undefined)
+    checkDetails(values.note !== undefined ? "note" : "quote", details);
   if (values.note !== undefined)
     return session.call("agentSaveNote", { text: await words(values.note), title });
   if (values.quote !== undefined)
     return session.call("agentSaveQuote", {
       text: await words(values.quote),
-      attribution: values.attribution,
-      url: values.url,
+      attribution,
+      url,
     });
   const [target] = positionals;
   if (!/^https?:\/\//iu.test(target)) {
     const file = statSync(target, { throwIfNoEntry: false });
     if (file?.isFile()) {
+      checkDetails("file", details);
       if (file.size > maxFileBytes) throw new BadInput("That file is over the 50 MB limit.");
       return session.call("agentSaveFile", {
         fileName: basename(target),
@@ -125,10 +142,18 @@ async function add(session: AgentSession, values: Values, positionals: string[])
     }
     if (file || /^[.~/\\]/u.test(target)) throw new BadInput(`There is no file ${target}.`);
   }
+  checkDetails("link", details);
   return session.call("agentSaveLink", { url: target, title });
 }
 
-async function run(session: AgentSession, command: string, positionals: string[], values: Values) {
+async function run(
+  session: AgentSession,
+  command: string,
+  positionals: string[],
+  values: Values,
+  /** What a command printed for the user to run next needs, to ask the same library. */
+  library: string,
+) {
   const limit = count(values.limit, "--limit");
   const [id] = positionals;
   const needsId = () => {
@@ -153,10 +178,10 @@ async function run(session: AgentSession, command: string, positionals: string[]
     if (values.json) return sayJson({ items: page.items.map(dated), next: page.next });
     printList(page.items);
     // The next page is of the same list only when it is narrowed the same way.
-    const narrowing = (["kind", "space", "since", "until", "limit"] as const)
+    const narrowing = narrows
       .map((name) => (values[name] === undefined ? "" : ` --${name} ${shellWord(values[name])}`))
       .join("");
-    if (page.next) say(`\nMore: inkling list${narrowing} --cursor ${page.next}`);
+    if (page.next) say(`\nMore: inkling list${narrowing} --cursor ${page.next}${library}`);
     return;
   }
   if (command === "get") {
@@ -171,11 +196,11 @@ async function run(session: AgentSession, command: string, positionals: string[]
     if (item.url) say(item.url);
     if (item.attribution) say(`By ${item.attribution}`);
     if (item.spaces.length) say(`In ${item.spaces.join(", ")}`);
-    if (item.file) say(`File: ${item.file.name} (copy it with: inkling file ${item.id})`);
+    if (item.file) say(`File: ${item.file.name} (copy it with: inkling file ${item.id}${library})`);
     if (item.note) say(`\nYour note:\n${item.note}`);
     if (item.text) say(`\n${item.text}`);
     if (item.nextTextOffset !== null)
-      say(`\nMore: inkling get ${item.id} --offset ${item.nextTextOffset}`);
+      say(`\nMore: inkling get ${item.id} --offset ${item.nextTextOffset}${library}`);
     return;
   }
   if (command === "file") {
@@ -216,6 +241,10 @@ async function main(argv: string[]) {
   const [command, ...rest] = positionals;
   if (values.version) return say(`inkling ${version}`);
   if (values.help || !command || command === "help") return say(help);
+  const stray = Object.keys(values).find(
+    (name) => name !== "json" && name !== "library-directory" && !takes[command]?.includes(name),
+  );
+  if (stray && takes[command]) throw new BadInput(`inkling ${command} does not take --${stray}.`);
   const connection = {
     libraryDirectory: commandLibraryDirectory(values["library-directory"]),
     bundleDirectory: fileURLToPath(new URL(".", import.meta.url)),
@@ -226,9 +255,12 @@ async function main(argv: string[]) {
     const { serveMcp } = await import("./mcp.ts");
     return serveMcp({ session: createAgentSession(connection), version });
   }
+  const library = values["library-directory"]
+    ? ` --library-directory ${shellWord(connection.libraryDirectory)}`
+    : "";
   const session = createAgentSession(connection);
   try {
-    await run(session, command, rest, values);
+    await run(session, command, rest, values, library);
   } finally {
     await session.close();
   }

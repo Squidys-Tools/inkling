@@ -12,7 +12,7 @@ import { ITEM_KINDS } from "@inkling/contracts/item-kinds";
 import { Cause, Effect, Layer, Logger, Schema, Struct } from "effect";
 import { McpProtocol, McpServer, Tool, Toolkit } from "effect/ai";
 import { type AgentSession, AgentUnavailable } from "./connect.ts";
-import { BadInput, dated, toFilters } from "./view.ts";
+import { BadInput, checkDetails, dated, toFilters } from "./view.ts";
 
 // inkling as an MCP server over stdio, for the user's own AI tools. Every tool is always listed:
 // one whose switch is off answers with the setting to turn on, so the list never changes. Tools
@@ -157,6 +157,8 @@ function inklingToolHandlers(session: AgentSession) {
       run(async () => {
         if ([url, note, quote].filter((value) => value !== undefined).length !== 1)
           throw new BadInput("Give exactly one of url, note or quote.");
+        const saving = url !== undefined ? "link" : note !== undefined ? "note" : "quote";
+        checkDetails(saving, { title, attribution, source: quoteUrl });
         if (url !== undefined) return session.call("agentSaveLink", { url, title });
         if (note !== undefined) return session.call("agentSaveNote", { text: note, title });
         return session.call("agentSaveQuote", { text: quote!, attribution, url: quoteUrl });
