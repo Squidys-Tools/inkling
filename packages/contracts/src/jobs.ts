@@ -230,6 +230,12 @@ export const WorkerRpcs = RpcGroup.make(
   call("downloadXMedia", { url: Text }, Schema.NullOr(Schema.Uint8Array)),
   // Any public host, for a saved page's own pictures; null as for downloadXMedia.
   call("downloadArticleImage", { url: Text }, Schema.NullOr(Schema.Uint8Array)),
+  // Any public host, for an image a person saves from a page.
+  call(
+    "downloadImage",
+    { url: Text },
+    Schema.Struct({ fileName: Text, mimeType: Text, bytes: Schema.Uint8Array }),
+  ),
   call("readEpub", Path, EpubBook),
   // Null when the URL answers without an image, so the job moves on to the next candidate.
   call("bookCover", { url: Text }, Schema.NullOr(Thumbnail)),

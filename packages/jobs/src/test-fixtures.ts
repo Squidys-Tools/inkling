@@ -53,3 +53,52 @@ export const opf = (metadata: string, manifest: string, guide = "") => `<?xml ve
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">${metadata}</metadata>
   <manifest>${manifest}</manifest>${guide}
 </package>`;
+
+/**
+ * An ONNX model that takes a text model's inputs, ignores them, and holds its thread for some
+ * hundreds of milliseconds multiplying one random matrix, written as the protobuf it is.
+ */
+export function slowTextModel({ size = 1500, rounds = 12 } = {}) {
+  const varint = (value: number) => {
+    const bytes: number[] = [];
+    for (; value > 127; value = Math.floor(value / 128)) bytes.push((value % 128) | 128);
+    return Buffer.from([...bytes, value]);
+  };
+  const number = (field: number, value: number) =>
+    Buffer.concat([varint(field * 8), varint(value)]);
+  const message = (field: number, ...parts: (string | Buffer)[]) => {
+    const body = Buffer.concat(parts.map((part) => Buffer.from(part)));
+    return Buffer.concat([varint(field * 8 + 2), varint(body.length), body]);
+  };
+  const [float, int64, integers] = [1, 7, 7];
+  const node = (type: string, inputs: string[], output: string, ...attributes: Buffer[]) =>
+    message(
+      1,
+      ...inputs.map((input) => message(1, input)),
+      message(2, output),
+      message(4, type),
+      ...attributes,
+    );
+  const value = (field: number, name: string, type: number) =>
+    message(field, message(1, name), message(2, message(1, number(1, type))));
+  const output = "last_hidden_state";
+  const step = (round: number) => (round === rounds ? output : `product${round}`);
+  const shape = message(
+    5,
+    message(1, "shape"),
+    number(8, size),
+    number(8, size),
+    number(20, integers),
+  );
+  const graph = [
+    node("RandomUniform", [], step(0), shape),
+    ...Array.from({ length: rounds }, (_, round) =>
+      node("MatMul", [step(round), step(round)], step(round + 1)),
+    ),
+    message(2, "slow"),
+    ...["input_ids", "token_type_ids", "attention_mask"].map((name) => value(11, name, int64)),
+    value(12, output, float),
+  ];
+  const [irVersion, opset] = [8, 17];
+  return Buffer.concat([number(1, irVersion), message(7, ...graph), message(8, number(2, opset))]);
+}

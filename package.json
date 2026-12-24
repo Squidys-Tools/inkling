@@ -156,6 +156,7 @@
       "!**/node_modules/@img/sharp-{linux,linuxmusl,libvips-linux,libvips-linuxmusl}-*/**"
     ],
     "asarUnpack": [
+      "dist/renderer/**/*",
       "**/tesseract.js/**/*",
       "**/tesseract.js-core/**/*",
       "**/node_modules/regenerator-runtime/**/*",
@@ -186,6 +187,13 @@
       {
         "from": ".artifacts/electron-resources/companion",
         "to": "companion",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": ".artifacts/electron-resources/library-service",
+        "to": "library-service",
         "filter": [
           "**/*"
         ]

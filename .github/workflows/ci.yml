@@ -72,6 +72,7 @@ jobs:
               - 'build/**'
               - 'apps/desktop/**'
               - 'apps/companion/**'
+              - 'apps/library-service/**'
               - 'packages/jobs/**'
               - 'tools/models/**'
               - 'tools/repo/companion.ts'
