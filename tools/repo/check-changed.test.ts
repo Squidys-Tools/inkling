@@ -45,6 +45,11 @@ describe("planChecks", () => {
     }
   });
 
+  test("a workflow change includes the workflow tests", () => {
+    const file = ".github/workflows/package.yml";
+    expect(testCommand(planChecks([file], [file]))).toContain("./tools/repo/workflows.test.ts");
+  });
+
   test("a source change asks bun for its sibling test without requiring it to exist", () => {
     const file = "tools/repo/check-changed.ts";
     const command = testCommand(planChecks([file], [file]));
