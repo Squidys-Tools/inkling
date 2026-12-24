@@ -44,7 +44,7 @@ where
     if let Ok(Some(role)) = wire::accept(&mut stream, &identity).await {
         if role == "library" {
             // However it ends, the connection is finished.
-            let _ = crate::rpc::serve(&mut stream, &library).await;
+            let _ = crate::rpc::serve(stream, &library).await;
         }
     }
 }

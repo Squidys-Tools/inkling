@@ -1,10 +1,11 @@
 //! The library's reads, answering as `packages/library/src/storage` does.
 
 use crate::database::Library;
+use crate::text::trim;
 use rusqlite::{params_from_iter, types::Value as Sql, OptionalExtension, Row};
 use serde_json::{json, Map, Value};
 
-type Reply = Result<Value, String>;
+pub type Reply = Result<Value, String>;
 
 const ITEM_COLUMNS: &str = "id, kind, title, description, source_url, source_label,
   local_asset_path, thumbnail_path, ocr_text, metadata, created_at, updated_at, archived";
@@ -21,16 +22,11 @@ const CARD_METADATA_FIELDS: [&str; 8] = [
 ];
 
 /// `isSampleSql` in `storage/shared.ts`, which a partial index repeats.
-const IS_SAMPLE: &str =
+pub const IS_SAMPLE: &str =
     "(CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.sample') END) = 1";
 
-fn failed(error: rusqlite::Error) -> String {
+pub fn failed(error: rusqlite::Error) -> String {
     error.to_string()
-}
-
-/// What JavaScript's `String.prototype.trim` takes off.
-fn trim(text: &str) -> &str {
-    text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
 }
 
 /// The first `length` UTF-16 units, the unit JavaScript counts in, never half a character.
@@ -432,6 +428,73 @@ pub fn by_id(library: &Library, payload: &Value) -> Reply {
     );
     let ids = Sql::Text(payload["ids"].to_string());
     Ok(Value::Array(select(library, &sql, vec![ids])?))
+}
+
+/// The one card a write answers with.
+pub fn one(library: &Library, id: &str) -> Reply {
+    let sql = format!("SELECT {ITEM_COLUMNS} FROM items WHERE id = ?1");
+    select(library, &sql, vec![Sql::Text(id.to_string())])?
+        .pop()
+        .ok_or_else(|| format!("item not found: {id}"))
+}
+
+/// `readItem` in `storage/rows.ts`: everything there is on one item.
+pub fn detail(library: &Library, id: &str) -> Result<Option<Value>, String> {
+    let sql = format!("SELECT {ITEM_COLUMNS}, body, body_format, note FROM items WHERE id = ?1");
+    library
+        .connection
+        .query_row(&sql, [id], |row| {
+            let text = |name: &str| row.get::<_, Option<String>>(name);
+            let metadata = serde_json::from_str::<Value>(&row.get::<_, String>("metadata")?)
+                .ok()
+                .filter(Value::is_object)
+                .unwrap_or_else(|| json!({}));
+            Ok(json!({
+                "id": text("id")?,
+                "kind": text("kind")?,
+                "title": text("title")?,
+                "description": text("description")?,
+                "body": text("body")?.unwrap_or_default(),
+                "bodyFormat": text("body_format")?.unwrap_or_else(|| "md".into()),
+                "note": text("note")?.unwrap_or_default(),
+                "sourceUrl": text("source_url")?,
+                "sourceLabel": text("source_label")?,
+                "localAssetPath": text("local_asset_path")?,
+                "thumbnailPath": text("thumbnail_path")?,
+                "ocrText": text("ocr_text")?,
+                "palette": metadata["palette"].as_array(),
+                "metadata": metadata,
+                "createdAt": row.get::<_, i64>("created_at")?,
+                "updatedAt": row.get::<_, i64>("updated_at")?,
+                "archived": row.get::<_, i64>("archived")? != 0,
+            }))
+        })
+        .optional()
+        .map_err(failed)
+}
+
+/// The item's article HTML, taken out of its metadata; null when it has none.
+fn take_html(item: &mut Value) -> Value {
+    let html = item["metadata"]
+        .as_object_mut()
+        .and_then(|metadata| metadata.shift_remove("html"));
+    html.filter(|html| html.as_str().is_some_and(|html| !trim(html).is_empty()))
+        .unwrap_or(Value::Null)
+}
+
+/// The item view's record: everything but the article HTML, which only the reader asks for.
+pub fn item(library: &Library, payload: &Value) -> Reply {
+    let Some(mut item) = detail(library, payload["id"].as_str().unwrap_or_default())? else {
+        return Ok(Value::Null);
+    };
+    let html = take_html(&mut item);
+    item["hasArticleContent"] = json!(!html.is_null());
+    Ok(item)
+}
+
+pub fn article_html(library: &Library, payload: &Value) -> Reply {
+    let item = detail(library, payload["id"].as_str().unwrap_or_default())?;
+    Ok(item.map_or(Value::Null, |mut item| take_html(&mut item)))
 }
 
 pub fn content(library: &Library, payload: &Value) -> Reply {

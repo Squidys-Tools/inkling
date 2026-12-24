@@ -1,60 +1,97 @@
 //! Effect RPC's worker protocol, as `packages/rpc-electron/src/server.ts` serves it:
 //! `[0]` when ready, `[0, message]` or `[1]` (gone) from the client, `[1, response]` back.
 
-use crate::cards;
+use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
+use crate::writes;
 use serde_json::{json, Value};
 use std::io;
 use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::sync::mpsc::unbounded_channel;
 
-/// The answer to a request, or `None` for one that stays open.
-fn answer(library: &Library, tag: &str, payload: &Value) -> Option<Result<Value, String>> {
-    Some(match tag {
+fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
+    match tag {
         "status" => cards::status(library),
         "cards" => cards::page(library, payload),
         "cardsById" => cards::by_id(library, payload),
+        "item" => cards::item(library, payload),
         "itemContent" => cards::content(library, payload),
+        "articleHtml" => cards::article_html(library, payload),
         "spaces" => cards::spaces(library),
         "sampleCount" => cards::sample_count(library),
         "onboardingCompleted" => cards::onboarding_completed(library),
-        // Nothing writes through this service yet, so there is no change to tell of.
-        "changes" => return None,
+        "createNote" => writes::create_note(library, payload),
+        "createQuote" => writes::create_quote(library, payload),
+        "captureUrl" => writes::capture_url(library, payload),
+        "updateItem" => writes::update_item(library, payload),
+        "setArchived" => writes::set_archived(library, payload),
+        "setArchivedMany" => writes::set_archived_many(library, payload),
+        "deleteItem" => writes::delete_item(library, payload),
+        "deleteArchived" => writes::delete_archived(library),
+        "removeSamples" => writes::remove_samples(library),
+        "completeOnboarding" => writes::complete_onboarding(library),
         _ => Err(format!("{tag} is not available in this service yet")),
-    })
+    }
 }
 
 pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
-    stream: &mut S,
+    stream: S,
     library: &Library,
 ) -> io::Result<()> {
-    write_frame(stream, &json!([0])).await?;
-    loop {
-        let envelope = read_frame(stream, MAX_FRAME_BYTES).await?;
-        if envelope[0] == 1 {
-            return Ok(());
+    let (mut input, mut output) = tokio::io::split(stream);
+    // Answers and changes share the way out, so a change made by a call arrives before its
+    // answer, and reading never waits for a slow reader.
+    let (sender, mut outgoing) = unbounded_channel::<Value>();
+    let write = async {
+        write_frame(&mut output, &json!([0])).await?;
+        while let Some(response) = outgoing.recv().await {
+            write_frame(&mut output, &json!([1, response])).await?;
         }
-        let message = &envelope[1];
-        let response = match message["_tag"].as_str() {
-            Some("Ping") => json!({ "_tag": "Pong" }),
-            Some("Request") => {
-                let tag = message["tag"].as_str().unwrap_or_default();
-                let exit = match answer(library, tag, &message["payload"]) {
-                    Some(Ok(value)) => json!({ "_tag": "Success", "value": value }),
-                    Some(Err(reason)) => json!({
-                        "_tag": "Failure",
-                        "cause": [{
-                            "_tag": "Fail",
-                            "error": { "_tag": "LibraryError", "message": reason },
-                        }],
-                    }),
-                    None => continue,
-                };
-                json!({ "_tag": "Exit", "requestId": message["id"], "exit": exit })
+        Ok(())
+    };
+    let read = async {
+        loop {
+            let envelope = read_frame(&mut input, MAX_FRAME_BYTES).await?;
+            if envelope[0] == 1 {
+                return Ok(());
             }
-            // Acknowledgements and interrupts of the stream that never sends.
-            _ => continue,
-        };
-        write_frame(stream, &json!([1, response])).await?;
-    }
+            let message = &envelope[1];
+            let response = match message["_tag"].as_str() {
+                Some("Ping") => json!({ "_tag": "Pong" }),
+                Some("Request") if message["tag"] == "changes" => {
+                    library.subscribe(&sender, message["id"].clone());
+                    continue;
+                }
+                Some("Request") => {
+                    let tag = message["tag"].as_str().unwrap_or_default();
+                    let exit = match answer(library, tag, &message["payload"]) {
+                        Ok(value) => json!({ "_tag": "Success", "value": value }),
+                        Err(reason) => json!({
+                            "_tag": "Failure",
+                            "cause": [{
+                                "_tag": "Fail",
+                                "error": { "_tag": "LibraryError", "message": reason },
+                            }],
+                        }),
+                    };
+                    json!({ "_tag": "Exit", "requestId": message["id"], "exit": exit })
+                }
+                Some("Interrupt") => {
+                    library.unsubscribe(&sender, &message["requestId"]);
+                    continue;
+                }
+                // Acknowledgements of changes sent.
+                _ => continue,
+            };
+            // It fails only once the other half has ended, and that ends this one too.
+            let _ = sender.send(response);
+        }
+    };
+    let ended = tokio::select! {
+        ended = read => ended,
+        ended = write => ended,
+    };
+    library.unsubscribe_all(&sender);
+    ended
 }

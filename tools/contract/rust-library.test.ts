@@ -10,7 +10,8 @@ import { socketPort } from "@inkling/rpc-electron/socket-port";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { type ChildProcess, spawn } from "node:child_process";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -255,8 +256,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
         client.cards({ scope: { _tag: "Active" }, cursor: "[1]", limit: 5 }),
     ])
       expect(await message(call(rust.client))).toBe(await message(call(typescript.client)));
-    expect(await message(rust.client.deleteItem({ id: "sample" }))).toBe(
-      "LibraryError: deleteItem is not available in this service yet",
+    expect(await message(rust.client.kindCounts({}))).toBe(
+      "LibraryError: kindCounts is not available in this service yet",
     );
   });
 
@@ -265,5 +266,274 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(await rust.client.sampleCount({})).toBe(1);
     unsubscribe();
     expect(await rust.client.sampleCount({})).toBe(1);
+  });
+
+  // From here on the two libraries change, by the same calls in the same order.
+  type Client = typeof rust.client;
+  const outcome = async (call: Promise<unknown>) =>
+    call.catch((error: { _tag?: string; message: string }) => `${error._tag}: ${error.message}`);
+  /** What both answer, with what each makes up for itself, ids and times, checked and left out. */
+  const bothAnswer = async (call: (client: Client) => Promise<unknown>) => {
+    const started = Date.now();
+    const [ours, theirs] = [
+      await outcome(call(rust.client)),
+      await outcome(call(typescript.client)),
+    ];
+    const plain = (answer: unknown) => {
+      if (typeof answer !== "object" || answer === null || !("updatedAt" in answer)) return answer;
+      const { id: _, createdAt: _at, updatedAt, ...rest } = answer as Record<string, unknown>;
+      return {
+        ...rest,
+        isTouched: Number(updatedAt) >= started,
+      };
+    };
+    expect(plain(ours)).toStrictEqual(plain(theirs));
+    return { ours, theirs } as { ours: { id: string }; theirs: { id: string } };
+  };
+  /** The columns no call answers with, and the jobs a write queued. */
+  const stored = (directory: string, id: string) => {
+    const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+    try {
+      return {
+        item: db
+          .query("SELECT content_fingerprint, url_key, metadata FROM items WHERE id = ?")
+          .get(id),
+        jobs: db.query("SELECT DISTINCT kind FROM jobs WHERE item_id = ? ORDER BY kind").all(id),
+        found: db
+          .query(
+            "SELECT COUNT(*) AS n FROM items_fts WHERE rowid = (SELECT rowid FROM items WHERE id = ?)",
+          )
+          .get(id),
+      };
+    } finally {
+      db.close();
+    }
+  };
+  const bothStore = ({ ours, theirs }: Awaited<ReturnType<typeof bothAnswer>>) => {
+    const kept = stored(rustDirectory, ours.id);
+    expect(kept.item).not.toBeNull();
+    expect(kept).toStrictEqual(stored(join(root, "typescript"), theirs.id));
+  };
+
+  test("captures match, new and repeated", async () => {
+    const captures: ((client: Client) => Promise<unknown>)[] = [
+      (client) =>
+        client.createNote({
+          title: "  A title  ",
+          body: " # Kept *as* typed \n",
+          metadata: { b: 1, sample: true, a: [null, 1.5], c: {} },
+        }),
+      (client) => client.createNote({ body: "a sample", sample: true }),
+      // The same words again, now the user's own.
+      (client) => client.createNote({ body: "a sample" }),
+      (client) => client.createQuote({ body: " Said. ", attribution: " B. Speaker, A Book " }),
+      (client) =>
+        client.createQuote({
+          body: 'Read \u2028 \b\u001f\u007f "here"',
+          sourceUrl: "https://Example.com/a#b",
+        }),
+      ...[
+        "https://EXAMPLE.com:443/a//?utm_source=x&b=2&a=%20+é&fbclid=1#part",
+        "http://example.com/a?a=++%C3%A9&b=2",
+        "https://bücher.example.:8080/%7Euser/ü/?q=a'b(c)*~",
+        " https://user@example.com/ ",
+      ].map((sourceUrl) => (client: Client) => client.captureUrl({ sourceUrl })),
+      (client) =>
+        client.captureUrl({ sourceUrl: "https://example.com/t", title: " T ", captureSource: "x" }),
+    ];
+    for (const capture of [...captures, ...captures]) bothStore(await bothAnswer(capture));
+  });
+
+  test("captures that cannot be saved are refused in the same words", async () => {
+    await bothAnswer((client) => client.createNote({ body: " \ufeff\n" }));
+    await bothAnswer((client) => client.createQuote({ body: " " }));
+    await bothAnswer((client) => client.createQuote({ body: "😀".repeat(1001) }));
+    await bothAnswer((client) => client.createQuote({ body: "a", attribution: "b".repeat(241) }));
+    for (const sourceUrl of ["", "example.com", "ftp://example.com", "https://", "javascript:1"]) {
+      await bothAnswer((client) => client.captureUrl({ sourceUrl }));
+      await bothAnswer((client) => client.createQuote({ body: "a", sourceUrl }));
+    }
+  });
+
+  test("a note's plain text matches, whatever is typed", async () => {
+    const parts = [
+      "*",
+      "**",
+      "***",
+      "_",
+      "__",
+      "___",
+      "~~",
+      "`",
+      "```",
+      "```js\n",
+      "\n",
+      "\r\n",
+      "\u2028",
+      " ",
+      "\u00a0",
+      "\u0085",
+      "\ufeff",
+      "# ",
+      "> ",
+      "- ",
+      "1. ",
+      "[ ] ",
+      "[x](y)",
+      "![z](w)",
+      "[",
+      "](",
+      ")",
+      "<br>",
+      "<em>",
+      "</p>",
+      "<!-- c -->",
+      "<!--",
+      "<",
+      ">",
+      "<https://e.com/a_b>",
+      "<a@b.c>",
+      "&amp;",
+      "&lt;b&gt;",
+      "&#0;",
+      "&#x80;",
+      "&#xd800;",
+      "&#99999999999;",
+      "&nope;",
+      "&amp",
+      "&nbsp;",
+      "&NotEqualTilde;",
+      "a",
+      "word",
+      "é",
+      "𝐀",
+      "😀",
+      "9",
+      ".",
+      "!",
+      "\0",
+      "\u00000\u0000",
+    ];
+    let seed = 7;
+    const next = (below: number) => {
+      seed = (seed * 48271) % 2147483647;
+      return seed % below;
+    };
+    for (let round = 0; round < 400; round++) {
+      const body = `n${round} ${Array.from({ length: 1 + next(14) }, () => parts[next(parts.length)]).join("")}`;
+      await bothAnswer((client) => client.createNote({ body }));
+    }
+  }, 60_000);
+
+  test("edits match", async () => {
+    const note = await bothAnswer((client) => client.createNote({ body: "to edit", sample: true }));
+    const quote = await bothAnswer((client) => client.createQuote({ body: "to cite" }));
+    const edit = async (
+      item: Awaited<ReturnType<typeof bothAnswer>>,
+      input: Omit<Parameters<Client["updateItem"]>[0], "id">,
+    ) => {
+      await bothAnswer((client) =>
+        client.updateItem({ ...input, id: (client === rust.client ? item.ours : item.theirs).id }),
+      );
+      bothStore(item);
+      await bothAnswer((client) =>
+        client.item({ id: (client === rust.client ? item.ours : item.theirs).id }),
+      );
+    };
+    await edit(note, { metadataPatch: { sample: false, z: 1 } });
+    await edit(note, { body: " **new** words " });
+    await edit(note, { note: "refused" });
+    await edit(note, { body: " " });
+    await edit(note, { title: " t ", description: " d ", bodyFormat: "MD" });
+    await edit(note, { bodyFormat: "html" });
+    await edit(quote, { sourceUrl: "https://example.com/cited#x", sourceLabel: "Cited" });
+    await edit(quote, { sourceUrl: "nowhere" });
+    await edit(quote, {
+      note: "",
+      metadata: { quoteText: " other ", sample: true, html: "<p>x</p>" },
+    });
+    await edit(quote, { sourceUrl: "https://example.com/again" });
+    await bothAnswer((client) =>
+      client.articleHtml({ id: (client === rust.client ? quote.ours : quote.theirs).id }),
+    );
+    await bothAnswer((client) => client.updateItem({ id: "not-there", title: "x" }));
+    await bothAnswer((client) => client.updateItem({ id: "not-there", body: "x" }));
+    await bothAnswer((client) => client.item({ id: "not-there" }));
+  });
+
+  test("archiving and deleting match, and windows hear of the same changes", async () => {
+    const listen = (client: Client) => {
+      const heard: { _tag: string }[] = [];
+      const last = Promise.withResolvers<void>();
+      let lastId: string | undefined;
+      const check = (change: { _tag: string; ids?: ReadonlyArray<string> }) => {
+        if (lastId && change._tag === "ItemsChanged" && change.ids?.includes(lastId))
+          last.resolve();
+      };
+      return {
+        heard,
+        /** Settles once it has heard of this item, and so of everything before it. */
+        until: (id: string) => {
+          lastId = id;
+          heard.forEach(check);
+          return last.promise;
+        },
+        stop: client.changes((change) => {
+          heard.push(change);
+          check(change);
+        }),
+      };
+    };
+    const [ours, theirs] = [listen(rust.client), listen(typescript.client)];
+    const files = (directory: string, id: string) => join(directory, "assets", "items", id);
+    for (const directory of [rustDirectory, join(root, "typescript")])
+      await mkdir(files(directory, "a-book"), { recursive: true });
+
+    await bothAnswer((client) => client.setArchived({ id: "not-there", archived: true }));
+    await bothAnswer((client) => client.setArchived({ id: "a-book", archived: true }));
+    const ids = ["a-book", "damaged", "not-there"];
+    const moved = async (client: Client) =>
+      (await client.setArchivedMany({ ids, archived: true })).map((card) => card.id);
+    expect(await moved(rust.client)).toEqual(["damaged"]);
+    expect(await moved(typescript.client)).toEqual(["damaged"]);
+    expect(await moved(rust.client)).toEqual([]);
+    expect(await moved(typescript.client)).toEqual([]);
+    await bothAnswer((client) => client.deleteItem({ id: "long-post" }));
+    await bothAnswer((client) => client.deleteItem({ id: "a-book" }));
+    for (const directory of [rustDirectory, join(root, "typescript")])
+      expect(existsSync(files(directory, "a-book"))).toBe(false);
+    expect(stored(rustDirectory, "a-book").jobs).toEqual([]);
+    const deleted = async (call: (client: Client) => Promise<ReadonlyArray<string>>) => {
+      const removed = [...(await call(rust.client))].sort();
+      expect(removed.length).toBeGreaterThan(0);
+      expect(removed).toEqual([...(await call(typescript.client))].sort());
+    };
+    await deleted((client) => client.deleteArchived({}));
+    await bothAnswer((client) => client.createNote({ body: "heard", sample: false }));
+    const archivedNote = await bothAnswer((client) => client.createNote({ body: "saved again" }));
+    await bothAnswer((client) =>
+      client.setArchived({
+        id: (client === rust.client ? archivedNote.ours : archivedNote.theirs).id,
+        archived: true,
+      }),
+    );
+    // Saving it again takes it back out of the archive.
+    await bothAnswer((client) => client.createNote({ body: "saved again" }));
+    const last = await bothAnswer((client) => client.createNote({ body: "the last change" }));
+    await Promise.all([ours.until(last.ours.id), theirs.until(last.theirs.id)]);
+    ours.stop();
+    theirs.stop();
+    // Jobs also change as the TypeScript service's own lanes look for work.
+    const told = (heard: { _tag: string }[]) =>
+      heard.map((change) => change._tag).filter((tag) => tag !== "JobsChanged");
+    expect(told(ours.heard)).toEqual(told(theirs.heard));
+    expect(ours.heard.map((change) => change._tag)).toContain("JobsChanged");
+  });
+
+  test("removing the samples leaves the user's own", async () => {
+    const samples = async (client: Client) => (await client.removeSamples({})).length;
+    expect(await samples(rust.client)).toBe(await samples(typescript.client));
+    await bothAnswer((client) => client.sampleCount({}));
+    await bothAnswer((client) => client.completeOnboarding({}));
   });
 });

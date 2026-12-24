@@ -1,37 +1,88 @@
-//! Opening the library's SQLite file. This port reads the schema the app already made, and
-//! opens it read-only: nothing here writes yet.
+//! Opening the library's SQLite file, and telling the windows what changed in it. This port
+//! works on the schema the app already made; it does not migrate.
 
 use rusqlite::{Connection, OpenFlags};
+use serde_json::{json, Value};
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use tokio::sync::mpsc::UnboundedSender;
 
 /// `SCHEMA_VERSION` in `packages/library/src/storage/schema-version.ts`.
 const SCHEMA_VERSION: i64 = 15;
 
+/// An open `changes` stream: the connection it goes out on, and the request it answers.
+struct Subscriber {
+    sender: UnboundedSender<Value>,
+    request: Value,
+}
+
 pub struct Library {
     pub connection: Connection,
     pub database_path: PathBuf,
+    subscribers: RefCell<Vec<Subscriber>>,
+}
+
+impl Library {
+    pub fn subscribe(&self, sender: &UnboundedSender<Value>, request: Value) {
+        self.subscribers.borrow_mut().push(Subscriber {
+            sender: sender.clone(),
+            request,
+        });
+    }
+
+    pub fn unsubscribe(&self, sender: &UnboundedSender<Value>, request: &Value) {
+        self.subscribers
+            .borrow_mut()
+            .retain(|one| !(one.sender.same_channel(sender) && one.request == *request));
+    }
+
+    pub fn unsubscribe_all(&self, sender: &UnboundedSender<Value>) {
+        self.subscribers
+            .borrow_mut()
+            .retain(|one| !one.sender.same_channel(sender));
+    }
+
+    /// Sends a `LibraryChange` to every window listening. Only for what has been committed.
+    pub fn publish(&self, change: Value) {
+        for one in self.subscribers.borrow().iter() {
+            let _ = one.sender.send(json!({
+                "_tag": "Chunk",
+                "requestId": one.request,
+                "values": [change],
+            }));
+        }
+    }
 }
 
 pub fn open(library_directory: &Path) -> Result<Library, String> {
     let database_path = library_directory.join("library.sqlite3");
     let failed = |error: rusqlite::Error| format!("the library could not be opened: {error}");
-    let connection = Connection::open_with_flags(&database_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-        .map_err(failed)?;
-    connection
-        .busy_timeout(Duration::from_secs(5))
-        .map_err(failed)?;
-    let version: i64 = connection
+    // Read-only until the schema is known to be one this port may write to.
+    let connect = |flags| {
+        let connection = Connection::open_with_flags(&database_path, flags).map_err(failed)?;
+        connection
+            .busy_timeout(Duration::from_secs(5))
+            .map_err(failed)?;
+        Ok::<_, String>(connection)
+    };
+    let version: i64 = connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?
         .query_row("PRAGMA user_version", [], |row| row.get(0))
         .map_err(failed)?;
     if version != SCHEMA_VERSION {
         return Err(format!(
-            "the library has schema {version} and this service reads schema {SCHEMA_VERSION}; it is unchanged"
+            "the library has schema {version} and this service knows schema {SCHEMA_VERSION}; it is unchanged"
         ));
     }
+    let connection = connect(OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    // Deleting an item takes its jobs and search data with it.
+    connection
+        .pragma_update(None, "foreign_keys", true)
+        .map_err(failed)?;
     Ok(Library {
         connection,
         database_path,
+        subscribers: RefCell::default(),
     })
 }
 
@@ -39,36 +90,19 @@ pub fn open(library_directory: &Path) -> Result<Library, String> {
 mod tests {
     use super::*;
 
-    fn library(name: &str, version: i64) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("inkling-{name}-{}", std::process::id()));
+    #[test]
+    fn another_schema_is_refused_and_left_alone() {
+        let folder = std::env::temp_dir().join(format!("inkling-schema-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&folder);
         std::fs::create_dir_all(&folder).unwrap();
-        Connection::open(folder.join("library.sqlite3"))
+        let path = folder.join("library.sqlite3");
+        Connection::open(&path)
             .unwrap()
-            .execute_batch(&format!(
-                "PRAGMA journal_mode = WAL; CREATE TABLE kept (word TEXT);
-                 PRAGMA user_version = {version};"
-            ))
+            .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .unwrap();
-        folder
-    }
-
-    #[test]
-    fn a_library_is_opened_without_the_means_to_change_it() {
-        let folder = library("read-only", SCHEMA_VERSION);
-        let opened = open(&folder).unwrap();
-        assert!(opened
-            .connection
-            .execute("INSERT INTO kept VALUES ('x')", [])
-            .is_err());
-        drop(opened);
-        std::fs::remove_dir_all(folder).unwrap();
-    }
-
-    #[test]
-    fn another_schema_is_refused() {
-        let folder = library("schema", SCHEMA_VERSION + 1);
+        let before = std::fs::read(&path).unwrap();
         assert!(open(&folder).is_err());
+        assert_eq!(std::fs::read(&path).unwrap(), before);
         std::fs::remove_dir_all(folder).unwrap();
     }
 }
