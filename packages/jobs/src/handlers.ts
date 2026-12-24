@@ -16,7 +16,7 @@ export type Ocr = {
 export type Embeddings = Pick<
   ReturnType<typeof createEmbeddingEngine>,
   "embedText" | "embedQuery" | "embedImage"
->;
+> & { close?: () => unknown };
 
 export type WorkerOptions = {
   modelCacheDirectory: string;
@@ -73,8 +73,11 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
   shell,
   videoDecoderPath,
 }: WorkerOptions) {
+  // The process exits once these have closed.
   yield* Effect.addFinalizer(() =>
-    Effect.tryPromise(async () => ocr.close?.()).pipe(Effect.ignore),
+    Effect.promise(() =>
+      Promise.allSettled([(async () => ocr.close?.())(), (async () => embeddings.close?.())()]),
+    ),
   );
 
   return WorkerRpcs.of({
