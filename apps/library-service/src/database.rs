@@ -17,9 +17,20 @@ struct Subscriber {
     request: Value,
 }
 
+/// A Space taken out of the library, kept in memory for an undo. Its row and what it held are
+/// JSON that SQLite wrote and reads back.
+pub struct DeletedSpace {
+    pub id: String,
+    pub row: String,
+    pub members: String,
+    pub excluded: String,
+}
+
 pub struct Library {
     pub connection: Connection,
     pub database_path: PathBuf,
+    /// The newest few, oldest first.
+    pub deleted_spaces: RefCell<Vec<DeletedSpace>>,
     subscribers: RefCell<Vec<Subscriber>>,
 }
 
@@ -82,6 +93,7 @@ pub fn open(library_directory: &Path) -> Result<Library, String> {
     Ok(Library {
         connection,
         database_path,
+        deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
     })
 }

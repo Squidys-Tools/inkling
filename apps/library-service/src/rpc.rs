@@ -4,7 +4,7 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::writes;
+use crate::{jobs, kinds, spaces, writes};
 use serde_json::{json, Value};
 use std::io;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -31,6 +31,22 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
         "deleteArchived" => writes::delete_archived(library),
         "removeSamples" => writes::remove_samples(library),
         "completeOnboarding" => writes::complete_onboarding(library),
+        "kindCounts" => kinds::counts(library),
+        "createSpace" => spaces::create(library, payload),
+        "updateSpace" => spaces::update(library, payload),
+        "deleteSpace" => spaces::delete(library, payload),
+        "restoreSpace" => spaces::restore(library, payload),
+        "swapSpaces" => spaces::swap(library, payload),
+        "addToSpace" => spaces::add_item(library, payload),
+        "removeFromSpace" => spaces::remove_item(library, payload),
+        "addManyToSpace" => spaces::add_items(library, payload),
+        "removeManyFromSpace" => spaces::remove_items(library, payload),
+        "itemSpaces" => spaces::of_item(library, payload),
+        "itemSpaceExclusions" => spaces::excluding_item(library, payload),
+        "jobsFor" => jobs::of_items(library, payload),
+        "activeJobs" => jobs::active(library),
+        "retryJob" => jobs::retry(library, payload),
+        "runOcr" => jobs::run_ocr(library, payload),
         _ => Err(format!("{tag} is not available in this service yet")),
     }
 }

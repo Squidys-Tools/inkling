@@ -3,6 +3,7 @@
 
 use crate::cards::{self, failed, Reply, IS_SAMPLE};
 use crate::database::Library;
+use crate::jobs::{enqueue, jobs_changed};
 use crate::text::{http_url, markdown_to_plain_text, non_empty, trim, url_key};
 use rusqlite::{params, OptionalExtension, Transaction, TransactionBehavior};
 use serde_json::{json, Map, Value};
@@ -10,13 +11,13 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-fn now() -> i64 {
+pub fn now() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_millis() as i64)
 }
 
-fn new_id() -> Result<String, String> {
+pub fn new_id() -> Result<String, String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).map_err(|error| error.to_string())?;
     bytes[6] = bytes[6] & 0x0f | 0x40;
@@ -32,19 +33,19 @@ fn new_id() -> Result<String, String> {
     ))
 }
 
-fn invalid(detail: &str) -> String {
+pub fn invalid(detail: &str) -> String {
     format!("invalid storage input: {detail}")
 }
 
-fn not_found(id: &str) -> String {
+pub fn not_found(id: &str) -> String {
     format!("item not found: {id}")
 }
 
-fn text<'a>(input: &'a Value, name: &str) -> Option<&'a str> {
+pub fn text<'a>(input: &'a Value, name: &str) -> Option<&'a str> {
     input[name].as_str()
 }
 
-fn begin(library: &Library) -> Result<Transaction<'_>, String> {
+pub fn begin(library: &Library) -> Result<Transaction<'_>, String> {
     Transaction::new_unchecked(&library.connection, TransactionBehavior::Immediate).map_err(failed)
 }
 
@@ -89,49 +90,12 @@ fn adopt(library: &Library, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Queues a job unless one like it is waiting or running. Says whether it queued one, which
-/// the caller announces once its transaction has committed.
-fn enqueue(library: &Library, item_id: &str, kind: &str) -> Result<bool, String> {
-    let database = &library.connection;
-    let waiting = database
-        .query_row(
-            "SELECT 1 FROM jobs WHERE item_id = ?1 AND kind = ?2
-             AND status IN ('pending', 'processing') LIMIT 1",
-            [item_id, kind],
-            |_| Ok(()),
-        )
-        .optional()
-        .map_err(failed)?;
-    if waiting.is_some() {
-        return Ok(false);
-    }
-    database
-        .execute(
-            "INSERT INTO jobs (id, item_id, kind, status, created_at)
-             VALUES (?1, ?2, ?3, 'pending', ?4)",
-            params![new_id()?, item_id, kind, now()],
-        )
-        .map_err(failed)?;
-    database
-        .execute(
-            "INSERT INTO app_settings (key, value) VALUES ('job_queue_revision', '1')
-             ON CONFLICT(key) DO UPDATE SET value = CAST(app_settings.value AS INTEGER) + 1",
-            [],
-        )
-        .map_err(failed)?;
-    Ok(true)
-}
-
 fn items_changed(library: &Library, ids: &[&str]) {
     library.publish(json!({ "_tag": "ItemsChanged", "ids": ids }));
 }
 
-fn spaces_changed(library: &Library) {
+pub fn spaces_changed(library: &Library) {
     library.publish(json!({ "_tag": "SpacesChanged" }));
-}
-
-fn jobs_changed(library: &Library, id: &str) {
-    library.publish(json!({ "_tag": "JobsChanged", "itemIds": [id] }));
 }
 
 /// How a capture finds the item it repeats: a column and the value it holds.
@@ -411,7 +375,8 @@ pub fn update_item(library: &Library, input: &Value) -> Reply {
         "metadataPatch",
         "localAssetPath",
     ];
-    let queued = searched.into_iter().any(given) && enqueue(library, id, "generate_embedding")?;
+    let queued =
+        searched.into_iter().any(given) && enqueue(library, id, "generate_embedding")?.created;
     let card = cards::one(library, id)?;
     transaction.commit().map_err(failed)?;
     if queued {

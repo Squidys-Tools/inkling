@@ -145,6 +145,37 @@ function addAwkwardItems(libraryDirectory: string) {
   );
   add("damaged", "image", `\uFEFF  ${"ø".repeat(200)}  `, "{not json", 13);
   add("sample", "note", "", JSON.stringify({ sample: true, html: "  ", palette: ["#000000"] }), 14);
+  // One saved link for each way a link is, or only looks like, a video's own page.
+  const links = [
+    "https://youtu.be/abc_DEF-1",
+    "https://www.youtube.com./watch?t=1&v=abcdef",
+    "https://m.youtube.com/shorts/abcdef/more",
+    "https://youtube.com/@channel",
+    "https://youtube.com/watch/?v=abcdef",
+    "http://youtu.be/abcdef",
+    "https://youtu.be:444/abcdef",
+    "https://me@youtu.be/abcdef",
+    "https://vimeo.com/123",
+    "https://vimeo.com/channels/staff/123",
+    "https://vimeo.com/someone/123",
+    "https://vimeo.com/about",
+  ];
+  links.forEach((link, index) => {
+    add(`link-${index}`, index % 2 ? "article" : "URL", "", "{}", 20 + index);
+    db.run("UPDATE items SET source_url = ? WHERE id = ?", [link, `link-${index}`]);
+  });
+  add("a-tweet", "tweet", "", "{}", 40);
+  add("an-image", "image", "", "{}", 41);
+  add("a-pdf", "pdf", "", "{}", 42);
+  const queue = db.prepare(
+    `INSERT INTO jobs (id, item_id, kind, status, error_message, retry_count, created_at,
+     started_at, completed_at, progress_current, progress_total, progress_message)
+     VALUES (?, 'a-book', ?, ?, ?, 3, ?, 2, 3, 1, 2, 'said')`,
+  );
+  queue.run("replaced", "enrich_url", "failed", "no answer", 1);
+  queue.run("done", "enrich_url", "completed", null, 2);
+  queue.run("broken", "generate_embedding", "failed", "no model", 3);
+  queue.run("silent", "book_cover", "failed", "no cover", 4);
   db.run("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('onboarding_completed', '1')");
   db.close();
 }
@@ -212,6 +243,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(databasePath).toBe(join(rustDirectory, "library.sqlite3"));
     expect(await rust.client.sampleCount({})).toBe(await typescript.client.sampleCount({}));
     expect(await rust.client.onboardingCompleted({})).toBe(true);
+    const kinds = await rust.client.kindCounts({});
+    expect(kinds).toStrictEqual(await typescript.client.kindCounts({}));
+    expect(kinds.find(({ kind }) => kind === "Video")!.count).toBeGreaterThan(4);
   });
 
   test("every page of cards matches", async () => {
@@ -256,8 +290,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
         client.cards({ scope: { _tag: "Active" }, cursor: "[1]", limit: 5 }),
     ])
       expect(await message(call(rust.client))).toBe(await message(call(typescript.client)));
-    expect(await message(rust.client.kindCounts({}))).toBe(
-      "LibraryError: kindCounts is not available in this service yet",
+    expect(await message(rust.client.lastExport({}))).toBe(
+      "LibraryError: lastExport is not available in this service yet",
     );
   });
 
@@ -459,6 +493,184 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await bothAnswer((client) => client.updateItem({ id: "not-there", title: "x" }));
     await bothAnswer((client) => client.updateItem({ id: "not-there", body: "x" }));
     await bothAnswer((client) => client.item({ id: "not-there" }));
+  });
+
+  test("jobs are listed, retried and queued alike", async () => {
+    // The TypeScript service runs its jobs, so only those it leaves alone are compared whole.
+    const settled = async (client: Client) =>
+      (await client.jobsFor({ itemIds: ["a-book", "not-there"] })).filter(
+        (job) => job.status === "failed" || job.status === "completed",
+      );
+    expect(await settled(rust.client)).toStrictEqual(await settled(typescript.client));
+    expect((await settled(rust.client)).map((job) => job.id)).toEqual(["broken", "done"]);
+    const before = await rust.client.activeJobs({});
+    for (const jobId of ["replaced", "done", "not-there", "silent", "broken", "broken"])
+      await bothAnswer((client) => client.retryJob({ jobId }));
+    expect(await rust.client.activeJobs({})).toBe(before + 1);
+    const [retried] = await rust.client.jobsFor({ itemIds: ["a-book"] });
+    expect(retried).toMatchObject({
+      id: "broken",
+      status: "pending",
+      retryCount: 0,
+      errorMessage: null,
+      progressCurrent: 0,
+    });
+    for (const itemId of ["a-book", "not-there"])
+      await bothAnswer((client) => client.runOcr({ itemId }));
+    for (const [itemId, kind] of [
+      ["an-image", "ocr_image"],
+      ["a-pdf", "ocr_pdf_page"],
+    ] as const) {
+      const id = await rust.client.runOcr({ itemId });
+      expect(await rust.client.runOcr({ itemId })).toBe(id);
+      expect(await rust.client.jobsFor({ itemIds: [itemId] })).toContainEqual(
+        expect.objectContaining({ id, kind, status: "pending" }),
+      );
+    }
+  });
+
+  test("Spaces match through every change", async () => {
+    type Both = Awaited<ReturnType<typeof bothAnswer>>;
+    const of = (client: Client, both: Both) =>
+      client === rust.client ? both.ours.id : both.theirs.id;
+    // Ids and times are each library's own, so Spaces are compared by the rest, in order.
+    const spaces = async (client: Client, call: Promise<unknown> = client.spaces({})) => {
+      const answer = await outcome(call);
+      return Array.isArray(answer)
+        ? answer.map(({ id: _, createdAt: _at, updatedAt: _when, ...rest }) => rest)
+        : answer;
+    };
+    const sameSpaces = (call?: (client: Client) => Promise<unknown>) =>
+      bothAnswer((client) => spaces(client, call?.(client)));
+    const members = ["a-book", "long-post", "damaged", "half-post", "sample"];
+
+    const regular = await bothAnswer((client) =>
+      client.createSpace({ name: " Shelf ", kind: "regular", color: "pink", query: { text: "x" } }),
+    );
+    const smart = await bothAnswer((client) =>
+      client.createSpace({ name: "Found", query: { text: " book ", kind: null } }),
+    );
+    for (const name of [" ", "é".repeat(41)])
+      await bothAnswer((client) => client.createSpace({ name }));
+    await bothAnswer((client) =>
+      client.createSpace({ name: "long", query: { text: "a".repeat(513) } }),
+    );
+    await sameSpaces();
+
+    const update = (both: Both, input: Omit<Parameters<Client["updateSpace"]>[0], "id">) =>
+      bothAnswer((client) => client.updateSpace({ ...input, id: of(client, both) }));
+    await update(regular, { name: "Books", color: "green" });
+    await update(regular, { query: { text: "y" } });
+    await update(smart, { query: { kind: "book" }, position: 0.5 });
+    await update(smart, { name: "" });
+    await bothAnswer((client) => client.updateSpace({ id: "not-there", name: "x" }));
+    await bothAnswer((client) => client.updateSpace({ id: "not-there", query: {} }));
+    await sameSpaces();
+
+    for (const both of [regular, smart]) {
+      for (const itemIds of [[...members, "not-there"], ["a-book"], []]) {
+        await bothAnswer(async (client) =>
+          [
+            ...(await client.removeManyFromSpace({ spaceId: of(client, both), itemIds })),
+            "then",
+            ...(await client.addManyToSpace({ spaceId: of(client, both), itemIds })),
+          ].sort(),
+        );
+      }
+      for (const itemId of ["a-book", "not-there"]) {
+        const place = (client: Client) => ({ spaceId: of(client, both), itemId });
+        const where = async (client: Client) => ({
+          in: (await client.itemSpaces({ itemId })).length,
+          keptOut: (await client.itemSpaceExclusions({ itemId })).length,
+        });
+        await bothAnswer((client) => client.removeFromSpace(place(client)));
+        await bothAnswer(where);
+        await bothAnswer((client) => client.addToSpace(place(client)));
+        await bothAnswer(where);
+      }
+    }
+    await bothAnswer((client) => client.addToSpace({ spaceId: "not-there", itemId: "a-book" }));
+    await bothAnswer((client) => client.addManyToSpace({ spaceId: "not-there", itemIds: [] }));
+
+    // Each time an item was added is its place, so both get the same times, two of them equal.
+    for (const [directory, id] of [
+      [rustDirectory, regular.ours.id],
+      [join(root, "typescript"), regular.theirs.id],
+    ]) {
+      const db = new Database(join(directory, "library.sqlite3"));
+      members.forEach((item, index) =>
+        db.run("UPDATE space_items SET added_at = ? WHERE space_id = ? AND item_id = ?", [
+          index >> 1,
+          id,
+          item,
+        ]),
+      );
+      db.close();
+    }
+    const pages = async (client: Client, limit: number) => {
+      const scope = { _tag: "Space", spaceId: of(client, regular) } as const;
+      const seen: unknown[] = [];
+      let cursor: string | null = null;
+      do {
+        const page: Awaited<ReturnType<Client["cards"]>> = await client.cards({
+          scope,
+          cursor,
+          limit,
+        });
+        seen.push({
+          ids: page.cards.map((card) => card.id),
+          next: page.next,
+          total: page.total,
+        });
+        cursor = page.next;
+      } while (cursor !== null);
+      return seen;
+    };
+    for (const limit of [0, 2, 5, 1000]) await bothAnswer((client) => pages(client, limit));
+    expect(await pages(rust.client, 2)).toHaveLength(3);
+    await bothAnswer((client) =>
+      client.cards({
+        scope: { _tag: "Space", spaceId: of(client, regular) },
+        cursor: "[1,2,3]",
+        limit: 5,
+      }),
+    );
+    await bothAnswer((client) =>
+      client.cards({ scope: { _tag: "Space", spaceId: "not-there" }, cursor: null, limit: 5 }),
+    );
+
+    await sameSpaces((client) =>
+      client.swapSpaces({ firstId: of(client, regular), secondId: of(client, smart) }),
+    );
+    await sameSpaces((client) =>
+      client.swapSpaces({ firstId: of(client, regular), secondId: of(client, regular) }),
+    );
+    await sameSpaces((client) =>
+      client.swapSpaces({ firstId: of(client, regular), secondId: "not-there" }),
+    );
+
+    // Deleting keeps the items, and undo brings back what each Space held.
+    for (const both of [regular, smart])
+      await bothAnswer((client) => client.deleteSpace({ id: of(client, both) }));
+    await sameSpaces();
+    await bothAnswer((client) => client.item({ id: "a-book" }));
+    await bothAnswer((client) => client.createSpace({ name: "In the old place" }));
+    for (const both of [regular, smart])
+      await sameSpaces((client) => client.restoreSpace({ id: of(client, both) }));
+    const again = await outcome(rust.client.restoreSpace({ id: regular.ours.id }));
+    expect(again).toBe(`LibraryError: space not found: ${regular.ours.id}`);
+    await bothAnswer((client) => pages(client, 5));
+    await bothAnswer((client) => client.deleteSpace({ id: "not-there" }));
+    // Only the newest five deletes can be undone.
+    const first = await bothAnswer((client) => client.createSpace({ name: "gone for good" }));
+    await bothAnswer((client) => client.deleteSpace({ id: of(client, first) }));
+    for (let index = 0; index < 5; index++) {
+      const space = await bothAnswer((client) => client.createSpace({ name: `${index}` }));
+      await bothAnswer((client) => client.deleteSpace({ id: of(client, space) }));
+    }
+    const restored = await outcome(rust.client.restoreSpace({ id: first.ours.id }));
+    expect(restored).toBe(`LibraryError: space not found: ${first.ours.id}`);
+    await sameSpaces();
   });
 
   test("archiving and deleting match, and windows hear of the same changes", async () => {

@@ -1,11 +1,15 @@
 //! The library service in Rust: the first piece of the port of `apps/desktop/src/service`.
-//! It speaks the same socket protocol, and answers the calls that read and write items. The app
-//! does not start it yet; `tools/contract` holds it to the TypeScript service's answers.
+//! It speaks the same socket protocol, and answers the calls about items, Spaces and queued
+//! jobs. The app does not start it yet; `tools/contract` holds it to the TypeScript service's
+//! answers.
 
 mod cards;
 mod database;
+mod jobs;
+mod kinds;
 mod rpc;
 mod socket;
+mod spaces;
 mod text;
 mod wire;
 mod writes;

@@ -7,7 +7,7 @@ use serde_json::{json, Map, Value};
 
 pub type Reply = Result<Value, String>;
 
-const ITEM_COLUMNS: &str = "id, kind, title, description, source_url, source_label,
+pub const ITEM_COLUMNS: &str = "id, kind, title, description, source_url, source_label,
   local_asset_path, thumbnail_path, ocr_text, metadata, created_at, updated_at, archived";
 
 const CARD_METADATA_FIELDS: [&str; 8] = [
@@ -292,7 +292,7 @@ fn x_post_card(post: &Value) -> Value {
 }
 
 /// `itemFromRow` and `cardItem` in `storage/rows.ts`.
-fn card(row: &Row) -> rusqlite::Result<Value> {
+pub fn card(row: &Row) -> rusqlite::Result<Value> {
     let kind: String = row.get("kind")?;
     let metadata: Value =
         serde_json::from_str(&row.get::<_, String>("metadata")?).unwrap_or(Value::Null);
@@ -364,55 +364,73 @@ pub fn status(library: &Library) -> Reply {
     }))
 }
 
-/// A cursor is the last card's sort key, `[updatedAt, createdAt, id]`.
-fn read_cursor(cursor: &str) -> Option<Vec<Sql>> {
-    let number = |value: &Value| match value.as_i64() {
-        Some(whole) => Some(Sql::Integer(whole)),
-        None => value.as_f64().map(Sql::Real),
+/// What the last page's cursor says to start after: numbers and then an id, `length` in all, or
+/// nothing on the first page.
+pub fn read_cursor(payload: &Value, length: usize) -> Result<Vec<Sql>, String> {
+    let Some(cursor) = payload["cursor"].as_str() else {
+        return Ok(Vec::new());
     };
-    match serde_json::from_str::<Vec<Value>>(cursor).ok()?.as_slice() {
-        [updated, created, id] => Some(vec![
-            number(updated)?,
-            number(created)?,
-            Sql::Text(id.as_str()?.to_string()),
-        ]),
-        _ => None,
-    }
+    let read = || {
+        let parts = serde_json::from_str::<Vec<Value>>(cursor).ok()?;
+        let (id, numbers) = parts.split_last()?;
+        let mut after: Vec<Sql> = numbers
+            .iter()
+            .map(|value| match value.as_i64() {
+                Some(whole) => Some(Sql::Integer(whole)),
+                None => value.as_f64().map(Sql::Real),
+            })
+            .collect::<Option<_>>()?;
+        after.push(Sql::Text(id.as_str()?.to_string()));
+        (after.len() == length).then_some(after)
+    };
+    read().ok_or_else(|| {
+        "invalid storage input: the page cursor is not valid; load the list from the top".into()
+    })
+}
+
+/// The next page's cursor, which is the sort key of this one's last row.
+pub fn next_cursor<T>(more: bool, last: Option<&T>, key: impl Fn(&T) -> Value) -> Option<String> {
+    last.filter(|_| more).map(|last| key(last).to_string())
+}
+
+/// `clampLimit` in `storage/shared.ts`.
+pub fn clamp_limit(limit: &Value, fallback: i64, most: i64) -> i64 {
+    limit
+        .as_f64()
+        .map_or(fallback, |limit| (limit as i64).clamp(1, most))
 }
 
 pub fn page(library: &Library, payload: &Value) -> Reply {
     let archived = match payload["scope"]["_tag"].as_str() {
         Some("Active") => 0,
         Some("Archived") => 1,
-        _ => return Err("Spaces are not available in this service yet".into()),
+        _ => {
+            let id = payload["scope"]["spaceId"].as_str().unwrap_or_default();
+            return crate::spaces::page(library, id, payload);
+        }
     };
     let limit = payload["limit"]
-        .as_u64()
-        .ok_or("the page size is not valid")? as usize;
-    let after = match payload["cursor"].as_str() {
-        Some(cursor) => Some(read_cursor(cursor).ok_or(
-            "invalid storage input: the page cursor is not valid; load the list from the top",
-        )?),
-        None => None,
-    };
-    let keyset = if after.is_some() {
-        "AND (updated_at, created_at, id) < (?2, ?3, ?4)"
-    } else {
+        .as_i64()
+        .filter(|limit| (0..i64::MAX).contains(limit))
+        .ok_or("the page size is not valid")?;
+    let after = read_cursor(payload, 3)?;
+    let keyset = if after.is_empty() {
         ""
+    } else {
+        "AND (updated_at, created_at, id) < (?2, ?3, ?4)"
     };
     let sql = format!(
         "SELECT {ITEM_COLUMNS} FROM items WHERE archived = {archived} {keyset}
          ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT ?1"
     );
-    let mut values = vec![Sql::Integer(limit as i64 + 1)];
-    values.extend(after.into_iter().flatten());
+    let mut values = vec![Sql::Integer(limit + 1)];
+    values.extend(after);
     let mut cards = select(library, &sql, values)?;
-    let more = cards.len() > limit;
-    cards.truncate(limit);
-    let next = cards
-        .last()
-        .filter(|_| more)
-        .map(|last| json!([last["updatedAt"], last["createdAt"], last["id"]]).to_string());
+    let more = cards.len() as i64 > limit;
+    cards.truncate(limit as usize);
+    let next = next_cursor(more, cards.last(), |last| {
+        json!([last["updatedAt"], last["createdAt"], last["id"]])
+    });
     let total = count(
         library,
         &format!("SELECT COUNT(*) FROM items WHERE archived = {archived}"),
@@ -517,7 +535,7 @@ pub fn content(library: &Library, payload: &Value) -> Reply {
         .ok_or_else(|| format!("item not found: {id}"))
 }
 
-fn space(row: &Row) -> rusqlite::Result<Value> {
+pub fn space(row: &Row) -> rusqlite::Result<Value> {
     let kind: String = row.get("kind")?;
     let query: Value = serde_json::from_str(&row.get::<_, String>("query")?).unwrap_or(Value::Null);
     let mut space = json!({
@@ -531,7 +549,9 @@ fn space(row: &Row) -> rusqlite::Result<Value> {
         "updatedAt": row.get::<_, i64>("updated_at")?,
     });
     if kind == "regular" {
-        space["itemCount"] = json!(row.get::<_, i64>("item_count")?);
+        if let Some(count) = row.get::<_, Option<i64>>("item_count")? {
+            space["itemCount"] = json!(count);
+        }
     }
     Ok(space)
 }
