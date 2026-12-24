@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
-import { type AiAppHost, connectAiApp } from "./ai-apps.ts";
+import { type AiAppHost, connectAiApp, connectedAiApps, disconnectAiApp } from "./ai-apps.ts";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -136,4 +136,32 @@ test("Claude Code gets the command to paste when its program cannot be run", asy
   expect(copied).toEqual([
     'claude mcp add --scope user --env ELECTRON_RUN_AS_NODE=1 --transport stdio inkling -- "/Apps/My Apps/inkling" "/Apps/My Apps/agent.mjs" mcp',
   ]);
+});
+
+test("disconnecting takes out only inkling, and the switches follow the files", async () => {
+  const { host, write, read } = computer();
+  const json = ".cursor/mcp.json";
+  write(
+    json,
+    '{\n\t"mcpServers": { "inkling": { "command": "x" }, "other": { "command": "y" } }\n}',
+  );
+  const toml = ".grok/config.toml";
+  write(toml, '# mine\n[mcp_servers.inkling]\ncommand = "x"\n\n[ui]\ntheme = "dark"\n');
+  expect(await connectedAiApps(host)).toEqual(["grok", "cursor"]);
+
+  expect(await disconnectAiApp("cursor", host)).toBe("removed");
+  expect(await disconnectAiApp("grok", host)).toBe("removed");
+  expect(JSON.parse(read(json))).toEqual({ mcpServers: { other: { command: "y" } } });
+  expect(read(toml)).toBe('# mine\n[ui]\ntheme = "dark"\n');
+  expect(await connectedAiApps(host)).toEqual([]);
+});
+
+test("disconnecting Claude Code asks its command, or gives the user the line", async () => {
+  const ran: string[][] = [];
+  const { host, copied, write } = computer({ run: async (_, args) => void ran.push(args) });
+  expect(await disconnectAiApp("claude-code", host)).toBe("copied");
+  expect(copied).toEqual(["claude mcp remove --scope user inkling"]);
+  write(".local/bin/claude", "");
+  expect(await disconnectAiApp("claude-code", host)).toBe("removed");
+  expect(ran).toEqual([["mcp", "remove", "--scope", "user", "inkling"]]);
 });

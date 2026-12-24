@@ -4,14 +4,14 @@ Settings > AI tools lets the user's own AI apps and a terminal use this library.
 
 ## Sub-features
 
-- `ai-tools-panel` the Settings rail has an **AI tools** section with the two switches, then **Connect** with one button per AI app, then **MCP config** with a Copy button.
+- `ai-tools-panel` the Settings rail has an **AI tools** section with the two switches, then **Connect** with a switch for each AI app, then **MCP config** with a Copy button. Turning a switch off asks in a dialog that the `answer` command settles.
 - `ai-tools-off` with a switch off, its commands fail and name the setting; nothing is read or saved.
 - `ai-tools-commands` `add` shows the new card in the open window without a reload; `search` and `get` find it; the Trash is never listed.
 - `ai-tools-mcp` `inkling mcp` lists six tools and answers over standard input and output.
 
 ## How to get to it (user POV)
 
-- Choose **Settings**, then **AI tools**. Turn a switch on, then press an AI app's button, or copy the config into any other app.
+- Choose **Settings**, then **AI tools**. Turn a switch on, then turn on an AI app's switch, or copy the config into any other app.
 
 ## Driving it through the app
 
@@ -25,5 +25,5 @@ Preconditions: seeded desktop run, `doctor` all PASS.
 ## Gotchas
 
 - Both switches live in `agent-access.json` beside the database. The service reads it at start and writes it from Settings, so editing it by hand under a running service does nothing.
-- A `connect-…` button edits the real settings of that AI app under the home folder of the run. Press one only when the app was launched with a scratch `HOME`.
+- A `connect-…` switch reads and edits the real settings of that AI app under the home folder of the run. Turn one only when the app was launched with a scratch `HOME`.
 - The config and the copied command hold paths under the user's home folder: keep them out of evidence.

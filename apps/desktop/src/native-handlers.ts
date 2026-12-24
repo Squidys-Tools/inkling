@@ -7,7 +7,7 @@ import {
 import { log } from "@inkling/rpc-electron/log";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { connectAiApp } from "./agent/ai-apps.ts";
+import { type AiAppHost, connectAiApp, connectedAiApps, disconnectAiApp } from "./agent/ai-apps.ts";
 import {
   app,
   BrowserWindow,
@@ -142,21 +142,25 @@ export function registerNativeHandlers({
     },
   });
   ipcMain.handle(channels.agentSetup, () => agentSetup());
-  ipcMain.handle(channels.agentConnect, (_event, id: unknown) => {
+  const aiAppHost = (): AiAppHost => ({
+    platform: process.platform,
+    home: app.getPath("home"),
+    appData: app.getPath("appData"),
+    env: process.env,
+    hasLinkHandler: (url) => app.getApplicationNameForProtocol(url) !== "",
+    openLink: (url) => shell.openExternal(url),
+    run: async (file, args) => {
+      await promisify(execFile)(file, args, { timeout: 30_000, windowsHide: true });
+    },
+    copy: (command) => clipboard.writeText(command),
+  });
+  ipcMain.handle(channels.agentConnected, () => connectedAiApps(aiAppHost()));
+  ipcMain.handle(channels.agentSet, (_event, id: unknown, connected: unknown) => {
     const name = aiApps.find((known) => known === id);
     if (!name) throw new Error("That AI app is not one inkling knows.");
-    return connectAiApp(name, agentSetup(), {
-      platform: process.platform,
-      home: app.getPath("home"),
-      appData: app.getPath("appData"),
-      env: process.env,
-      hasLinkHandler: (url) => app.getApplicationNameForProtocol(url) !== "",
-      openLink: (url) => shell.openExternal(url),
-      run: async (file, args) => {
-        await promisify(execFile)(file, args, { timeout: 30_000, windowsHide: true });
-      },
-      copy: (command) => clipboard.writeText(command),
-    });
+    return booleanValue(connected)
+      ? connectAiApp(name, agentSetup(), aiAppHost())
+      : disconnectAiApp(name, aiAppHost());
   });
   ipcMain.handle(channels.backgroundState, () => background.state());
   ipcMain.handle(channels.backgroundSet, (_event, enabled: unknown) =>

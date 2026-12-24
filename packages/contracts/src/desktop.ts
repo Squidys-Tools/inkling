@@ -213,8 +213,10 @@ export type DesktopBridge = {
   agents: {
     /** How to start inkling for an AI app, to copy from Settings. */
     setup: () => Promise<AgentSetup>;
-    /** Adds inkling to one AI app for the user. */
-    connect: (app: AiApp) => Promise<AiConnection>;
+    /** The AI apps that have inkling now. */
+    connected: () => Promise<AiApp[]>;
+    /** Adds inkling to one AI app, or takes it out again. */
+    set: (app: AiApp, connected: boolean) => Promise<AiConnection>;
   };
   background: {
     state: () => Promise<BackgroundState>;
@@ -239,10 +241,11 @@ export const aiApps = [
 export type AiApp = (typeof aiApps)[number];
 
 /**
- * What connecting an AI app did. `opened`: the app is asking the user to confirm. `copied`: the
- * command is on the clipboard to run by hand. `unreadable`: its settings file was left alone.
+ * What connecting or disconnecting an AI app did. `opened`: the app is asking the user to
+ * confirm. `copied`: the command is on the clipboard to run by hand. `unreadable`: its settings
+ * file was left alone.
  */
-export type AiConnection = "added" | "opened" | "copied" | "missing" | "unreadable";
+export type AiConnection = "added" | "removed" | "opened" | "copied" | "missing" | "unreadable";
 
 export type AgentSetup = {
   command: string;

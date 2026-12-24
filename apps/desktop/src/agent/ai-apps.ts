@@ -1,4 +1,4 @@
-import { type AiApp, type AiConnection, type AgentSetup } from "@inkling/contracts/desktop";
+import { type AgentSetup, type AiApp, aiApps, type AiConnection } from "@inkling/contracts/desktop";
 import { existsSync } from "node:fs";
 import {
   chmod,
@@ -27,6 +27,59 @@ export type AiAppHost = {
   copy: (text: string) => Promise<void> | void;
 };
 
+type Entry = { command: string; args: string[]; env?: Record<string, string> };
+
+/** Where one app keeps its MCP servers. Also how to tell whether inkling is among them. */
+type Settings =
+  | { format: "json"; file: string; key: "mcpServers" | "servers" }
+  | { format: "toml"; file: string };
+
+async function settingsOf(app: AiApp, host: AiAppHost): Promise<Settings> {
+  const { home, env, appData } = host;
+  const json = (file: string, key: "mcpServers" | "servers" = "mcpServers") =>
+    ({ format: "json", file, key }) as const;
+  const toml = (file: string) => ({ format: "toml", file }) as const;
+  switch (app) {
+    case "claude":
+      return json(join(await claudeDirectory(host), "claude_desktop_config.json"));
+    case "claude-code":
+      return json(join(env.CLAUDE_CONFIG_DIR || home, ".claude.json"));
+    case "codex":
+      return toml(join(env.CODEX_HOME || join(home, ".codex"), "config.toml"));
+    case "grok":
+      return toml(join(home, ".grok", "config.toml"));
+    case "antigravity":
+      return json(join(home, ".gemini", "config", "mcp_config.json"));
+    case "cursor":
+      return json(join(home, ".cursor", "mcp.json"));
+    case "vscode":
+      return json(join(appData, "Code", "User", "mcp.json"), "servers");
+    case "lmstudio":
+      return json(join(home, ".lmstudio", "mcp.json"));
+  }
+}
+
+/** The apps that have an `inkling` server now. One whose settings do not read counts as not. */
+export async function connectedAiApps(host: AiAppHost): Promise<AiApp[]> {
+  const found = await Promise.all(
+    aiApps.map(async (app) => {
+      try {
+        const settings = await settingsOf(app, host);
+        const text = await textOf(settings.file);
+        if (!text.trim()) return false;
+        const servers =
+          settings.format === "toml"
+            ? parse(text).mcp_servers
+            : (JSON.parse(text) as Record<string, unknown>)[settings.key];
+        return isRecord(servers) && servers.inkling !== undefined;
+      } catch {
+        return false;
+      }
+    }),
+  );
+  return aiApps.filter((_, index) => found[index]);
+}
+
 /**
  * Adds inkling to one AI app, the way that app documents it: its own install link, its own
  * command, or its settings file. Adding again replaces the entry, so a moved inkling is fixed
@@ -37,7 +90,7 @@ export async function connectAiApp(
   setup: AgentSetup,
   host: AiAppHost,
 ): Promise<AiConnection> {
-  const entry = {
+  const entry: Entry = {
     command: setup.command,
     args: setup.args,
     ...(Object.keys(setup.env).length > 0 && { env: setup.env }),
@@ -63,21 +116,23 @@ export async function connectAiApp(
       );
     case "claude-code":
       return addWithClaudeCode(setup, host);
-    case "claude": {
-      const directory = await claudeDirectory(host);
-      if (!existsSync(directory)) return "missing";
-      return addToJson(join(directory, "claude_desktop_config.json"), entry);
+    default: {
+      // The app's own folder says it is there. Antigravity's `config` may not exist yet.
+      const settings = await settingsOf(app, host);
+      const folder = app === "antigravity" ? join(host.home, ".gemini") : dirname(settings.file);
+      if (!existsSync(folder)) return "missing";
+      return (await write(settings, entry)) ? "added" : "unreadable";
     }
-    case "antigravity": {
-      const directory = join(host.home, ".gemini");
-      if (!existsSync(directory)) return "missing";
-      return addToJson(join(directory, "config", "mcp_config.json"), entry);
-    }
-    case "codex":
-      return addToToml(host.env.CODEX_HOME || join(host.home, ".codex"), entry);
-    case "grok":
-      return addToToml(join(host.home, ".grok"), entry);
   }
+}
+
+/** Takes inkling's entry out of one AI app, and leaves the rest of its settings as they were. */
+export async function disconnectAiApp(app: AiApp, host: AiAppHost): Promise<AiConnection> {
+  if (app === "claude-code") {
+    const args = ["mcp", "remove", "--scope", "user", "inkling"];
+    return runClaudeCode(host, args, "removed");
+  }
+  return (await write(await settingsOf(app, host), undefined)) ? "removed" : "unreadable";
 }
 
 async function openInstallLink(
@@ -90,24 +145,14 @@ async function openInstallLink(
   return "opened";
 }
 
-// Claude Code's settings file is its own to write, so this goes through its command. An app
+// Claude Code's settings file is its own to write, so changes go through its command. An app
 // opened from the dock has a short PATH, so where the installers put it is checked too, and
 // when it still cannot be run the user gets the command to paste.
-async function addWithClaudeCode(setup: AgentSetup, host: AiAppHost): Promise<AiConnection> {
-  const args = [
-    "mcp",
-    "add",
-    "--scope",
-    "user",
-    ...Object.entries(setup.env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
-    // Claude Code reads a name right after `--env` as another variable, so an option sits between.
-    "--transport",
-    "stdio",
-    "inkling",
-    "--",
-    setup.command,
-    ...setup.args,
-  ];
+async function runClaudeCode(
+  host: AiAppHost,
+  args: string[],
+  done: "added" | "removed",
+): Promise<AiConnection> {
   // A `.cmd` shim would need a shell, which the paths here cannot be passed through safely.
   const name = host.platform === "win32" ? "claude.exe" : "claude";
   const claude = [
@@ -120,16 +165,37 @@ async function addWithClaudeCode(setup: AgentSetup, host: AiAppHost): Promise<Ai
     .find((file) => existsSync(file));
   if (claude) {
     // Adding over an entry is an error, and there is none to remove the first time.
-    await host.run(claude, ["mcp", "remove", "--scope", "user", "inkling"]).catch(() => {});
-    const added = await host.run(claude, args).then(
+    if (done === "added")
+      await host.run(claude, ["mcp", "remove", "--scope", "user", "inkling"]).catch(() => {});
+    const ran = await host.run(claude, args).then(
       () => true,
       () => false,
     );
-    if (added) return "added";
+    if (ran) return done;
   }
   await host.copy(["claude", ...args].map(quoted).join(" "));
   return "copied";
 }
+
+const addWithClaudeCode = (setup: AgentSetup, host: AiAppHost) =>
+  runClaudeCode(
+    host,
+    [
+      "mcp",
+      "add",
+      "--scope",
+      "user",
+      ...Object.entries(setup.env).flatMap(([name, value]) => ["--env", `${name}=${value}`]),
+      // Claude Code reads a name right after `--env` as another variable, so an option sits between.
+      "--transport",
+      "stdio",
+      "inkling",
+      "--",
+      setup.command,
+      ...setup.args,
+    ],
+    "added",
+  );
 
 // Quoted for the shell the user pastes into: the paths hold spaces on most computers.
 const quoted = (value: string) =>
@@ -147,8 +213,6 @@ async function claudeDirectory({ platform, env, appData }: AiAppHost) {
   }
   return join(appData, "Claude");
 }
-
-type Entry = { command: string; args: string[]; env?: Record<string, string> };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
@@ -177,37 +241,44 @@ async function replaceFile(file: string, text: string) {
   await rename(next, target);
 }
 
-async function addToJson(file: string, entry: Entry): Promise<AiConnection> {
-  const text = await textOf(file);
+/** Puts `entry` under `inkling`, or takes it out. False when the file was left alone. */
+async function write(settings: Settings, entry: Entry | undefined) {
+  const text = await textOf(settings.file);
+  if (!text && !entry) return true;
+  const next =
+    settings.format === "toml" ? nextToml(text, entry) : nextJson(text, settings.key, entry);
+  if (next === null) return false;
+  await replaceFile(settings.file, next);
+  return true;
+}
+
+function nextJson(text: string, key: string, entry: Entry | undefined) {
   let settings: unknown = {};
   try {
     if (text.trim()) settings = JSON.parse(text);
   } catch {
-    return "unreadable";
+    return null;
   }
-  if (!isRecord(settings)) return "unreadable";
-  const servers = settings.mcpServers ?? {};
-  if (!isRecord(servers)) return "unreadable";
-  const next = { ...settings, mcpServers: { ...servers, inkling: entry } };
-  await replaceFile(file, `${JSON.stringify(next, null, 2)}\n`);
-  return "added";
+  if (!isRecord(settings)) return null;
+  const servers = settings[key] ?? {};
+  if (!isRecord(servers)) return null;
+  const { inkling: _, ...others } = servers;
+  const next = { ...settings, [key]: entry ? { ...servers, inkling: entry } : others };
+  return `${JSON.stringify(next, null, /^[ \t]+/mu.exec(text)?.[0] ?? 2)}\n`;
 }
 
 const ourTable = /^\s*\[\s*mcp_servers\s*\.\s*(?:inkling|"inkling"|'inkling')\s*[.\]]/u;
 
-/** Everything in a settings file that is not inkling's entry, to compare before and after. */
-function others(toml: string) {
+/** A TOML file's settings, with inkling's entry apart from everything else in it. */
+function split(toml: string) {
   const { mcp_servers: servers = {}, ...rest } = parse(toml);
   if (!isRecord(servers)) throw new Error("mcp_servers is not a table");
-  const { inkling: _, ...kept } = servers;
-  return { rest, kept };
+  const { inkling, ...kept } = servers;
+  return { inkling, others: { rest, kept } };
 }
 
 // Edits the text rather than writing the parsed file back, which would drop the user's comments.
-async function addToToml(directory: string, entry: Entry): Promise<AiConnection> {
-  if (!existsSync(directory)) return "missing";
-  const file = join(directory, "config.toml");
-  const text = await textOf(file);
+function nextToml(text: string, entry: Entry | undefined) {
   let inside = false;
   const kept = text
     .split("\n")
@@ -217,13 +288,16 @@ async function addToToml(directory: string, entry: Entry): Promise<AiConnection>
     })
     .join("\n")
     .trimEnd();
-  const next = `${kept && `${kept}\n\n`}${stringify({ mcp_servers: { inkling: entry } })}\n`;
+  const added = entry ? stringify({ mcp_servers: { inkling: entry } }) : "";
+  const next = `${[kept, added.trimEnd()].filter(Boolean).join("\n\n")}\n`;
   try {
     // Catches what the line filter cannot, such as an entry written inline.
-    if (!isDeepStrictEqual(others(text), others(next))) return "unreadable";
+    const before = split(text);
+    const after = split(next);
+    if (!isDeepStrictEqual(before.others, after.others)) return null;
+    // The parser's tables have no prototype; a clone does, as `entry` has.
+    return isDeepStrictEqual(structuredClone(after.inkling), entry) ? next : null;
   } catch {
-    return "unreadable";
+    return null;
   }
-  await replaceFile(file, next);
-  return "added";
 }

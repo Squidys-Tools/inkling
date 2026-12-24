@@ -95,7 +95,8 @@ const bridge: DesktopBridge = {
   },
   agents: {
     setup: () => invoke(channels.agentSetup),
-    connect: (app) => invoke(channels.agentConnect, app),
+    connected: () => invoke(channels.agentConnected),
+    set: (app, connected) => invoke(channels.agentSet, app, connected),
   },
   background: {
     state: () => invoke(channels.backgroundState),
