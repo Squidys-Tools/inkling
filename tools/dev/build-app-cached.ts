@@ -84,16 +84,30 @@ export function outputFiles(root: string) {
   return files.sort();
 }
 
-function sourceFiles() {
-  const files = execFileSync("git", ["ls-files", "-coz", "--exclude-standard", "--", ...inputs], {
+function gitOutput(args: string[]) {
+  return execFileSync("git", args, {
     cwd: workspace,
     encoding: "utf8",
     maxBuffer: 1 << 26,
   });
-  return [
-    ...files.split("\0").filter(Boolean),
+}
+
+function nulSeparated(output: string) {
+  return output.split("\0").filter(Boolean);
+}
+
+function sourceFiles() {
+  const tracked = gitOutput(["ls-files", "-sz", "--", ...inputs]);
+  const changed = nulSeparated(gitOutput(["diff", "--name-only", "-z", "HEAD", "--", ...inputs]));
+  const untracked = nulSeparated(
+    gitOutput(["ls-files", "-oz", "--exclude-standard", "--", ...inputs]),
+  );
+  const dirty = [
+    ...changed,
+    ...untracked,
     ...dotenvInputs.filter((file) => existsSync(join(workspace, file))),
   ];
+  return { dirty, tracked };
 }
 
 export function fingerprintSources({
@@ -124,12 +138,14 @@ export function fingerprintSources({
 }
 
 function sourceHash() {
-  const head = execFileSync("git", ["rev-parse", "HEAD"], {
-    cwd: workspace,
-    encoding: "utf8",
-  }).trim();
+  const head = gitOutput(["rev-parse", "HEAD"]).trim();
+  const sources = sourceFiles();
+  const fileHash = createHash("sha256");
+  fileHash.update(sources.tracked);
+  fileHash.update("\0dirty\0");
+  fileHash.update(hashFiles(workspace, sources.dirty));
   return fingerprintSources({
-    fileHash: hashFiles(workspace, sourceFiles()),
+    fileHash: fileHash.digest("hex"),
     bunVersion: Bun.version,
     head,
     environment: process.env,
