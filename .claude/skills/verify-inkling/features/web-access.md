@@ -1,6 +1,6 @@
 # Web access
 
-Settings > Web access serves this library from the desktop app to browsers on the same computer. **Turn on** starts a loopback-only host; its pairing link signs one browser in with an HttpOnly cookie, the host serves the renderer, library assets and library RPC only to paired browsers, **Sign out browsers** rotates the key, and **Turn off** closes the listener. Status: **driven** on 2026-12-04 on Windows 11 (panel open, enable, HTTP/WebSocket probes, reset, off, custom loopback signaling connect/disconnect), and on 2026-12-05 on the Linux box through named controls (open, enable, reset, off). Not driven: the hosted app/account browser end of an "Access from other devices" WebRTC connection, and the self-hosted `bun run serve` mode, which is outside this desktop-app harness. Redriven end to end on 2026-12-24 on the Linux instabox: Turn on, the loopback auth/page/asset/WebSocket probe gates, sign-out inline confirmation and token rotation, Turn off, and post-off connection failure.
+Settings > Web access serves this library from the desktop app to browsers on the same computer. **Turn on** starts a loopback-only host; its pairing link signs one browser in with an HttpOnly cookie, the host serves the renderer, library assets and library RPC only to paired browsers, **Sign out browsers** rotates the key, and **Turn off** closes the listener. Status: **driven** on Linux and Windows. Not driven: the hosted app/account browser end of an "Access from other devices" WebRTC connection, and the self-hosted `bun run serve` mode, which is outside this desktop-app harness.
 
 ## Sub-features
 
@@ -18,7 +18,7 @@ Settings > Web access serves this library from the desktop app to browsers on th
 
 ## Driving it through the app
 
-Preconditions: seeded desktop run, `doctor` all PASS.
+Preconditions: seeded desktop run, `doctor` shows no FAIL.
 
 - **Open.** `$I command openSettings`, then `$I command click control=settings-web`. Before enabling, `state.controls` lists `web-access` (`Turn on`) and the separate `remote-access` (`Turn on access from other devices`); do not confuse them.
 - **Enable.** `$I command click control=web-access`. Its label becomes `Turn off`, and `copy-pairing-link`, `open-pairing-link` and `sign-out-browsers` join. `$I snap <name>`.

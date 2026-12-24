@@ -1,6 +1,6 @@
 # PDF viewer
 
-A saved PDF keeps its own card, and **Open PDF** replaces the item's stage with a dark reader for the file itself: every page in one scrolling column, a page rail when there is more than one page, arrow-key paging, manual zoom with Fit, and a way back to the item's ordinary artwork. The sidebar and Info panel stay visible around the stage. Status: **driven** on 2026-12-14 on the Linux instabox with the harness's generated three-page PDF (open, rail page 2, ArrowRight to page 3, zoom 92%→117%, Fit back to 92%, Escape close and Close PDF close). Redriven end to end on 2026-12-24 on the Linux instabox: Open PDF, rail/keyboard page changes, zoom and fit controls, and close.
+A saved PDF keeps its own card, and **Open PDF** replaces the item's stage with a dark reader for the file itself: every page in one scrolling column, a page rail when there is more than one page, arrow-key paging, manual zoom with Fit, and a way back to the item's ordinary artwork. The sidebar and Info panel stay visible around the stage. Status: **driven** on Linux and Windows, with the harness's generated three-page PDF.
 
 ## Sub-features
 

@@ -1,6 +1,6 @@
 # Shuffle
 
-Shuffle is a calm, user-started rediscovery session: up to 20 random untrashed items (`SHUFFLE_SIZE` in `shuffle/session.ts`), one at a time on `/shuffle`, each with ways to file, trash, open or step past it, ending on a closing card. The sidebar's **Shuffle** link sits between **Everything** and the Spaces and starts a new session every time it is clicked; a Space row's menu opens a shuffle of just that Space at `/shuffle?space=<id>`. Status: **driven** on 2026-12-23 on Windows 11 (library shuffle, next/previous, open and resume, trash then restore, the Space menu's shuffle, the closing card and Done back to the library). Redriven end to end on 2026-12-24 on the Linux instabox: sidebar Shuffle and Ctrl+Shift+S, resume, closing-card return, and Space-scoped shuffle returning to its Space after entering the Space first.
+Shuffle is a calm, user-started rediscovery session: up to 20 random untrashed items (`SHUFFLE_SIZE` in `shuffle/session.ts`), one at a time on `/shuffle`, each with ways to file, trash, open or step past it, ending on a closing card. The sidebar's **Shuffle** link sits between **Everything** and the Spaces and starts a new session every time it is clicked; a Space row's menu opens a shuffle of just that Space at `/shuffle?space=<id>`. Status: **driven** on Linux and Windows.
 
 ## Sub-features
 

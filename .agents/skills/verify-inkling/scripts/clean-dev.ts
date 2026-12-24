@@ -203,6 +203,9 @@ export const cleanDev = async () => {
   if (!existsSync(devDir)) return { removed: false, note: "no .dev directory; nothing to clean" };
   await stopOwned();
   uninstallTestApp();
+  // The app's children and its library service close the library and leave by themselves after it.
+  const leaving = Date.now() + 15_000;
+  while (strays().length > 0 && Date.now() < leaving) await Bun.sleep(250);
   const blocking = strays();
   if (blocking.length > 0) {
     const list = blocking.map((p) => `${p.pid} (${p.name || p.command.slice(0, 60)})`).join(", ");

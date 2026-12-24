@@ -169,6 +169,17 @@ test("the agents skills tree matches the Claude skills tree", async () => {
   expect(agents).toEqual(claude);
 });
 
+test("the feature map dates its last pass once, in the README", () => {
+  const features = join(root, ".agents", "skills", "verify-inkling", "features");
+  const dated = readdirSync(features).flatMap((name) => {
+    const status = /Status: .*/u.exec(readFileSync(join(features, name), "utf8"))?.[0] ?? "";
+    return /\b20\d\d-\d\d-\d\d\b/u.test(status)
+      ? [`${name}: drop the date from its Status line and update "Last full pass" in README.md`]
+      : [];
+  });
+  expect(dated).toEqual([]);
+});
+
 test("verification features name only commands the app defines", () => {
   const defined = new Set([...Object.keys(shortcuts), ...parseActionCommands()]);
   const missing = verificationReferences.commands.flatMap(({ name, file, line }) =>

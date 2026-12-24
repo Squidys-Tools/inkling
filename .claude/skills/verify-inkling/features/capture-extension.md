@@ -1,6 +1,6 @@
 # Capture by the extension receiver
 
-The loopback receiver the browser extension posts to. `POST /v1/captures` with the pairing token saves a capture through the same intake the extension uses. Status: **driven** on 2026-11-19 on the Linux box (`instance.ts capture` → 201, card, `browser extension` row) and earlier on Windows with raw HTTP and the pairing flow; the auth-gated body checks (415/413/422) were probed with a valid token on 2026-11-16. Page capture and repeat were redriven on the Linux instabox on 2026-12-14. Not driven: the Chrome extension itself (it runs in a real browser). Redriven end to end on 2026-12-24 on the Linux instabox: `$I capture https://example.org/` answered 201 through the service-owned receiver, saved a `url` row titled `Example Domain` with `captureSource` `browser extension` as the first card, and re-proved the repaired port discovery.
+The loopback receiver the browser extension posts to. `POST /v1/captures` with the pairing token saves a capture through the same intake the extension uses. Status: **driven** on Linux and Windows; the pairing flow on Windows only. Not driven: the Chrome extension itself (it runs in a real browser).
 
 ## Sub-features
 

@@ -68,6 +68,10 @@ type SnapshotNode = {
 };
 type Reply<T> = { ok: boolean; data: T; error?: { disposition?: { retry?: string } } };
 
+// Only the surfaces with no command or control id need agent-desktop; launch, doctor and the
+// app's own API work without it.
+const hasAgentDesktop = () => Bun.which("agent-desktop") !== null;
+
 const agentDesktop = (run: RunState, args: string[], options: { stdio?: StdioOptions } = {}) =>
   spawnSync("agent-desktop", args, {
     encoding: "utf8",
@@ -107,6 +111,7 @@ foreach ($account in @([Security.Principal.WindowsIdentity]::GetCurrent().Name, 
 
 // The app's window id comes from list-windows, because several windows can identify as electron.exe.
 const ourWindows = (run: RunState): Window[] => {
+  if (!hasAgentDesktop()) return [];
   const listed = agentDesktop(run, ["list-windows"]);
   if (listed.status !== 0) return [];
   try {
@@ -125,6 +130,14 @@ const findWindowId = (run: RunState) => {
   if (run.windowId) return windows.some((w) => w.id === run.windowId) ? run.windowId : undefined;
   return windows[0]?.id;
 };
+
+const needWindowId = (run: RunState) =>
+  findWindowId(run) ??
+  fail(
+    hasAgentDesktop()
+      ? "agent-desktop sees no window for this run's electron pid; `command`, `state` and `snap` work without it"
+      : "this needs agent-desktop, which is not on PATH; `command`, `state` and `snap` work without it",
+  );
 
 // WebView2 nests the setup page past agent-desktop's default depth of 10.
 const depth = (run: RunState) => (run.installDir ? ["--max-depth", "25"] : []);
@@ -148,14 +161,14 @@ const snapshotText = (run: RunState, windowId: string) => {
   return "";
 };
 
-const readyMarker = (run: RunState) => (run.seeded ? "Everything" : "Start empty");
-
 // A launch argument reaches Windows through cmd.exe, so only plain link characters pass.
 const SAFE_LINK = /^inkling:\/\/capture\?url=[\w.~:/=+-]*$/u;
 
 // Returns the pid of the launcher this run owns (cmd.exe on Windows, bun elsewhere); its tree is the app.
 const startDetached = (library: string, logPath: string, extraArgs: string[] = []) => {
-  const app = ["tools/dev/dev-app.ts", `--user-data-dir=${library}`, ...extraArgs];
+  // Linux containers and CI runners refuse Electron's sandbox; the smokes pass the same flag.
+  const sandbox = process.platform === "linux" ? ["--no-sandbox"] : [];
+  const app = ["tools/dev/dev-app.ts", `--user-data-dir=${library}`, ...sandbox, ...extraArgs];
   if (process.platform !== "win32") {
     const log = openSync(logPath, "w");
     const child = spawn(process.execPath, app, {
@@ -510,7 +523,12 @@ const writeInboxNote = (library: string, text: string, source: string) => {
 const requestInboxImport = async (run: RunState) => {
   const child = spawn(
     process.execPath,
-    ["tools/dev/dev-app.ts", `--user-data-dir=${run.library}`, "--import-inbox"],
+    [
+      "tools/dev/dev-app.ts",
+      `--user-data-dir=${run.library}`,
+      ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+      "--import-inbox",
+    ],
     {
       cwd: root,
       detached: process.platform !== "win32",
@@ -613,6 +631,7 @@ const launch = async (flags: string[]) => {
     writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
 
     const deadline = Date.now() + 120_000;
+    let windowDeadline = 0;
     while (Date.now() < deadline) {
       await Bun.sleep(1000);
       const table = listProcesses();
@@ -631,19 +650,22 @@ const launch = async (flags: string[]) => {
       if (!main) continue;
       run.electronPid = main.pid;
       writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
+      const route = await windowRoute(run);
+      // The window answers `state` before its first paint, and `snap` only after it.
+      if (route === undefined || (await driverRequest(run, "screenshot"))?.status !== 200) continue;
+      windowDeadline ||= Date.now() + 15_000;
       const windowId = findWindowId(run);
-      if (
-        windowId &&
-        existsSync(join(library, "library.sqlite3")) &&
-        snapshotText(run, windowId).includes(readyMarker(run))
-      ) {
-        run.windowId = windowId;
-        writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
-        console.log(JSON.stringify({ ready: true, ...run, windowId }, null, 2));
-        return;
-      }
+      if (!windowId && hasAgentDesktop() && Date.now() < windowDeadline) continue;
+      if (!windowId)
+        console.error(
+          `launch: ${hasAgentDesktop() ? "agent-desktop sees no window" : "agent-desktop is not on PATH"}; the steps that need it cannot run, everything else can`,
+        );
+      run.windowId = windowId;
+      writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
+      console.log(JSON.stringify({ ready: true, ...run, route }, null, 2));
+      return;
     }
-    throw new Error("app did not reach a usable window within 120s");
+    throw new Error("the app's window did not answer `state` within 120s");
   } catch (error) {
     console.error(`verify-inkling: ${(error as Error).message}; cleaning up the failed launch`);
     await cleanDev().catch((cleanError: Error) =>
@@ -727,7 +749,11 @@ const driverRequest = async (run: RunState, path: string, init: RequestInit = {}
   const headers = { Authorization: `Bearer ${token}` };
   for (const port of receiverPorts(run)) {
     const base = `http://127.0.0.1:${port}/v1`;
-    const probe = await fetch(`${base}/state`, { headers }).catch(() => null);
+    // A hung service must fail the probe, not hang the harness.
+    const probe = await fetch(`${base}/state`, {
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
     if (!probe || (probe.status !== 200 && probe.status !== 409)) continue;
     if (path === "state") return probe;
     return fetch(`${base}/${path}`, { ...init, headers: { ...headers, ...init.headers } });
@@ -741,7 +767,16 @@ const liveRun = () => {
   return run;
 };
 
-const doctor = () => {
+// The window's route as its own driver reports it; undefined while no window answers.
+const windowRoute = async (run: RunState): Promise<string | undefined> => {
+  if (!existsSync(join(run.library, "pairing_token"))) return undefined;
+  const answered = await driverRequest(run, "state");
+  if (answered?.status !== 200) return undefined;
+  const { route } = (await answered.json()) as { route?: unknown };
+  return typeof route === "string" ? route : undefined;
+};
+
+const doctor = async () => {
   const run = currentRun();
   const table = new Map(listProcesses().map((p) => [p.pid, p]));
   const checks: { label: string; ok: boolean; detail: string }[] = [];
@@ -799,17 +834,21 @@ const doctor = () => {
     existsSync(built),
     existsSync(built) ? `built ${statSync(built).mtime.toISOString()}` : built,
   );
+  // Every `command`, `state` and `snap` goes through the driver, so a run that does not answer
+  // cannot be driven, however healthy its processes look.
+  const route = await windowRoute(run);
+  check("the app's driver answers `state`", route !== undefined, route ?? "no window answered");
   const windowId = findWindowId(run);
-  check("window found via agent-desktop list-windows", Boolean(windowId), String(windowId ?? ""));
-  if (windowId) {
-    const text = snapshotText(run, windowId);
-    // `--empty` starts on the welcome but a completed drive leaves it; doctor is a health check, not a route assertion.
-    const markers = run.seeded ? [readyMarker(run)] : [readyMarker(run), "Everything"];
+  if (windowId || run.windowId)
     check(
-      `window snapshot shows ${markers.map((marker) => `"${marker}"`).join(" or ")}`,
-      markers.some((marker) => text.includes(marker)),
+      "window found via agent-desktop",
+      Boolean(windowId) && snapshotText(run, windowId!).includes('"ok":true'),
+      windowId ?? `${run.windowId} is gone`,
     );
-  }
+  else
+    console.log(
+      `SKIP  ${hasAgentDesktop() ? "agent-desktop sees no window" : "agent-desktop is not on PATH"}: the steps that need it cannot run`,
+    );
   for (const c of checks)
     console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.label}${c.detail ? `  (${c.detail})` : ""}`);
   console.log(`run ${run.runId}\nlibrary ${run.library}\nevidence ${run.evidenceDir}`);
@@ -838,15 +877,13 @@ switch (command) {
     await launch(rest);
     break;
   case "doctor":
-    doctor();
+    await doctor();
     break;
   case "progress":
     progressReport();
     break;
   case "window": {
-    const id = findWindowId(currentRun());
-    if (!id) fail("no window for this run's electron pid");
-    console.log(id);
+    console.log(needWindowId(currentRun()));
     break;
   }
   case "windows": {
@@ -860,11 +897,8 @@ switch (command) {
   }
   case "ad": {
     const run = currentRun();
-    const args = rest.map((arg) =>
-      arg === "{window}"
-        ? (findWindowId(run) ?? fail("no window for this run's electron pid"))
-        : arg,
-    );
+    const args = rest.map((arg) => (arg === "{window}" ? needWindowId(run) : arg));
+    if (!hasAgentDesktop()) needWindowId(run);
     const out = agentDesktop(run, args, { stdio: "inherit" });
     process.exit(out.status ?? 1);
     break;
@@ -882,8 +916,7 @@ switch (command) {
         'usage: ref <role> <accessible name> [--contains] [--in <ref>] [--window <id>]  e.g. ref button "Save to library"',
       );
     const run = currentRun();
-    const id = windowOverride ?? findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
+    const id = windowOverride ?? needWindowId(run);
     let last = "";
     for (let attempt = 0; attempt < 4; attempt++) {
       const found = agentDesktop(run, [
@@ -919,8 +952,7 @@ switch (command) {
     // Flat, greppable view of one snapshot: ref, role, name, value, actions. Extra args pass to `snapshot` (e.g. --surface menu).
     const run = currentRun();
     const args = [...rest];
-    const id = takeOption(args, "--window") ?? findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
+    const id = takeOption(args, "--window") ?? needWindowId(run);
     type Snapshot = Reply<{ snapshot_id: string; tree: SnapshotNode }>;
     let parsed: Snapshot | undefined;
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -968,8 +1000,7 @@ switch (command) {
     const run = currentRun();
     const name = rest[0];
     if (!name || !/^[\w.-]+$/.test(name)) fail("usage: shot <name> (letters, digits, dot, dash)");
-    const id = findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
+    const id = needWindowId(run);
     const file = join(run.evidenceDir, name.endsWith(".png") ? name : `${name}.png`);
     const out = agentDesktop(run, ["screenshot", "--window-id", id, file]);
     if (out.status !== 0 || !existsSync(file))
@@ -1213,8 +1244,7 @@ switch (command) {
       body;
     if (!liveOwned().some((p) => p.pid === run.electronPid))
       fail("this run's app is not running; press would type into the foreground window");
-    const id = findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
+    const id = needWindowId(run);
     const focused = agentDesktop(run, ["focus-window", "--window-id", id]);
     if (focused.status !== 0)
       fail(`press: focus-window failed: ${focused.stdout}${focused.stderr}`);

@@ -5,7 +5,7 @@ description: Drive the real inkling Electron desktop app as a user would (throug
 
 # verify-inkling
 
-Launches `bun run dev:app`'s app (build + Electron) against a scratch library, drives it through the app's own API (the commands, named controls and window state of the loopback receiver), with the `agent-desktop` CLI only for what that cannot reach, and records evidence. Start at [features/README.md](features/README.md) and drive one feature per run. If no feature file covers the surface you changed, drive that surface with the same launch, drive, evidence and cleanup steps, and record its entry point in `PROOF.md` where a feature ID would go. Written and proven on Windows 11; Linux is proven through the inkling-instabox-verify wrapper's platform patch, and macOS remains untested.
+Launches `bun run dev:app`'s app (build + Electron) against a scratch library, drives it through the app's own API (the commands, named controls and window state of the loopback receiver), with the `agent-desktop` CLI only for what that cannot reach, and records evidence. Start at [features/README.md](features/README.md) and drive one feature per run. If no feature file covers the surface you changed, drive that surface with the same launch, drive, evidence and cleanup steps, and record its entry point in `PROOF.md` where a feature ID would go. Proven on Windows 11 and on Linux, including a headless container with no agent-desktop; macOS remains untested.
 
 ## Rules
 
@@ -24,8 +24,9 @@ Launches `bun run dev:app`'s app (build + Electron) against a scratch library, d
 
 ## Prerequisites
 
-- Bun per `.bun-version` (`bun tools/repo/check-bun-version.ts`), `bun install` done, `node_modules/electron/dist` present. `agent-desktop` on PATH (`agent-desktop --version`; verified with 1.1.0 — do not take 1.2.0: headless it reads popup menuitems as offscreen and `press` demands OS-focus the window never has).
-- An interactive, unlocked desktop session. The app window may be behind others but not minimized (minimized windows are not drivable).
+- Bun per `.bun-version` (`bun tools/repo/check-bun-version.ts`), `bun install` done, `node_modules/electron/dist` present (the first launch downloads it).
+- A display. On a desktop, an interactive, unlocked session: the app window may be behind others but not minimized (minimized windows are not drivable). On Linux with none, start one that outlives `launch` and point every command at it: `Xvfb :99 -screen 0 1600x1000x24 &`, then `export DISPLAY=:99`.
+- Optional: `agent-desktop` on PATH, for the few surfaces listed under "What still needs agent-desktop" (`agent-desktop --version`; verified with 1.1.0 — do not take 1.2.0: headless it reads popup menuitems as offscreen and `press` demands OS-focus the window never has). A missing agent-desktop is no reason to skip a run: `launch`, `doctor`, `command`, `state`, `snap`, `db` and `capture` never use it. Report only the steps that need it as not driven.
 
 ## Launch
 
@@ -45,7 +46,7 @@ bun .claude/skills/verify-inkling/scripts/instance.ts launch --link "inkling://c
 
 (All commands below take the same `bun .claude/skills/verify-inkling/scripts/instance.ts` prefix.) Run from inside the worktree.
 
-It clears stale `.dev`, creates `.dev/verify-inkling/<run>/{library,agent-desktop}`, seeds the library with `seedLibrary` from `tools/dev/seeded-library.ts` (the same seed `dev:app` uses; it marks onboarding complete), backfills the seed rows' schema-14 note/quote content fingerprints before launch, runs `bun run build:app` (about 10 s warm), then starts `bun tools/dev/dev-app.ts --user-data-dir=<run>/library` detached (this is `dev:app` with an explicit, un-seeded data dir that we seeded ourselves). Ready means: Electron main found, its window listed by `agent-desktop list-windows`, `library.sqlite3` present, and the window snapshot shows the sidebar link "Everything" (or "Start empty" with `--empty`). It prints a JSON object with `windowId`, `library`, `evidenceDir`, pids. Launch progress lines go to stderr, so stdout is the JSON object alone. About 15 s total. Logs: `.dev/verify-inkling/<run>/build.log`, `electron.log`. Cleanup copies both into the run's evidence folder before it deletes `.dev`, failed launches included.
+It clears stale `.dev`, creates `.dev/verify-inkling/<run>/{library,agent-desktop}`, seeds the library with `seedLibrary` from `tools/dev/seeded-library.ts` (the same seed `dev:app` uses; it marks onboarding complete), backfills the seed rows' schema-14 note/quote content fingerprints before launch, runs `bun run build:app` (about 10 s warm), then starts `bun tools/dev/dev-app.ts --user-data-dir=<run>/library` detached (this is `dev:app` with an explicit, un-seeded data dir that we seeded ourselves). Ready means: Electron main found, and the app's own driver answers `state` and `snap`. It prints a JSON object with `route` (`/`, or `/welcome` with `--empty`), `library`, `evidenceDir`, pids, and `windowId` when agent-desktop sees the window. Launch progress lines go to stderr, so stdout is the JSON object alone. About 10 s total. Logs: `.dev/verify-inkling/<run>/build.log`, `electron.log`. Cleanup copies both into the run's evidence folder before it deletes `.dev`, failed launches included.
 
 `--empty` opens on the Welcome screen, which marks onboarding complete in the scratch library; leave it once (`$I command click control=welcome-start-empty`, then read `state` until `route` is `/`) to reach an empty Everything.
 
@@ -57,7 +58,7 @@ Read-only. Run it first whenever anything looks off:
 bun .claude/skills/verify-inkling/scripts/instance.ts doctor
 ```
 
-Every line must be PASS (exit 0): launcher pid alive and owning our `.dev` path, Electron main pid alive and owning it, library opens read-only with an item count, `dist/desktop` built (shows when), window found for our Electron pid, snapshot shows the ready marker (or the library after an unseeded run leaves its welcome). FAIL means relaunch (`cleanup`, then `launch`).
+No line may be FAIL (exit 0): launcher pid alive and owning our `.dev` path, Electron main pid alive and owning it, library opens read-only with an item count, `dist/desktop` built (shows when), the app's driver answers `state` (shows the route), and, where agent-desktop sees the window, that it still does. SKIP means only the agent-desktop steps are out of reach. FAIL means relaunch (`cleanup`, then `launch`); a driver that never answers after a relaunch is a harness gap, since the receiver has moved, not a reason to report the app undriveable.
 
 ## Drive
 
@@ -104,7 +105,7 @@ $I press ctrl+comma                       # SendKeys fallback for punctuation co
 ```
 
 - Refs are valid for one snapshot: re-resolve after every UI change. `--contains` matches part of a name (`ref link Everything --contains`); `--in <ref>` searches inside an element. Quote refs in PowerShell (`'@s…:e1'`): a bare `@token` is the splatting operator.
-- A snapshot can fail with `os error 1175` and `retry: safe`: `ref` and `tree` retry a few times, so re-run the command, and read `db` or `state` before repeating an action that may have gone through. Never repeat an action whose `disposition.retry` is `unsafe`. `doctor`'s snapshot check does not retry, so re-run `doctor` before relaunching. With several `electron.exe` windows only the id from `$I window` is ours.
+- A snapshot can fail with `os error 1175` and `retry: safe`: `ref` and `tree` retry a few times, so re-run the command, and read `db` or `state` before repeating an action that may have gone through. Never repeat an action whose `disposition.retry` is `unsafe`. With several `electron.exe` windows only the id from `$I window` is ours.
 
 ## Evidence
 
@@ -128,7 +129,7 @@ Run after every run, including failed ones and before you finish:
 bun .claude/skills/verify-inkling/scripts/instance.ts cleanup
 ```
 
-It stops the recorded pids (graceful `taskkill /T`, then `/F /T` after 4 s; only pids from `run.json` whose command line still names our `.dev`), uninstalls an installer run's test install (refusing if its registry entry survives), verifies nothing referencing `.dev` remains, then deletes the whole `.dev` directory. If something unrecorded still references `.dev` it refuses and lists the pids: close those yourself. It takes about 15 s. Afterwards confirm: `.dev` gone, `ls .artifacts/verify-inkling/<run>/` still lists your evidence, other inkling windows untouched. Idempotent: with no `.dev` it says so and exits 0.
+It stops the recorded pids (graceful `taskkill /T`, then `/F /T` after 4 s; only pids from `run.json` whose command line still names our `.dev`), uninstalls an installer run's test install (refusing if its registry entry survives), waits up to 15 s for the app's children and its library service to leave, then deletes the whole `.dev` directory. If something unrecorded still references `.dev` after that it refuses and lists the pids: close those yourself. Afterwards confirm: `.dev` gone, `ls .artifacts/verify-inkling/<run>/` still lists your evidence, other inkling windows untouched. Idempotent: with no `.dev` it says so and exits 0.
 
 The settle action (`tools/repo/clean-worktree.ts`, see the operational requirement above) does this same `.dev` cleanup, then removes `.dev-library/`, `dist/` and the `node_modules` folders. Both refuse unless run with cwd inside this worktree, and operate only on the exact `<worktree>/.dev` (refused if it is a symlink).
 
@@ -146,4 +147,4 @@ Run with bun (they import `tools/dev/seeded-library.ts` and use `bun:sqlite`). S
 
 ## Keeping the map current
 
-When a control's accessible name or flow changes, update its file in `features/`. `/maintain-verification-skill` is the loop for keeping the map honest.
+When a control's accessible name or flow changes, update its file in `features/`. A Status line says on which systems a feature was driven and what a drive leaves out, never when: the last pass is dated once, in [features/README.md](features/README.md). `/maintain-verification-skill` is the loop for keeping the map honest.
