@@ -330,7 +330,7 @@ export async function makeLibraryServer({
         importLinks: (input) =>
           answer(library.importLinks(input)).pipe(
             Effect.tap((report) =>
-              report.added > 0 ? publish({ _tag: "LibraryReplaced" }) : Effect.void,
+              report.batch ? publish({ _tag: "LibraryReplaced" }) : Effect.void,
             ),
           ),
         undoLinkImport: ({ batch }) =>

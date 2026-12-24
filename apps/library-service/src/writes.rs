@@ -437,7 +437,7 @@ pub fn set_archived_many(library: &Library, input: &Value) -> Reply {
 }
 
 /// Deleting is only for what the user archived and for samples.
-const ARCHIVED: &str = "archived = 1";
+pub const ARCHIVED: &str = "archived = 1";
 
 pub fn is_safe_item_id(id: &str) -> bool {
     (1..=128).contains(&id.len())
@@ -448,7 +448,7 @@ pub fn is_safe_item_id(id: &str) -> bool {
 
 /// `which` is checked again as the row is deleted, so an item that changed since it was listed
 /// stays. The files step aside first, and come back if the row does.
-fn remove(library: &Library, id: &str, which: &str) -> Result<(), String> {
+pub fn remove(library: &Library, id: &str, which: &str) -> Result<(), String> {
     let database = &library.connection;
     let listed = database
         .query_row(

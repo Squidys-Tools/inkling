@@ -100,10 +100,19 @@ fn kind(asked: Option<&str>, mime: Option<&str>, name: &str) -> Result<&'static 
     })
 }
 
-/// A folder made for an item. It goes again unless the item was saved, whatever stopped that.
-struct Folder {
-    path: PathBuf,
-    is_kept: bool,
+/// A folder that goes again unless what it was made for was saved, whatever stopped that.
+pub struct Folder {
+    pub path: PathBuf,
+    pub is_kept: bool,
+}
+
+impl Folder {
+    pub fn new(path: PathBuf) -> Self {
+        Folder {
+            path,
+            is_kept: false,
+        }
+    }
 }
 
 impl Drop for Folder {
@@ -160,10 +169,7 @@ fn write(input: &Value, bytes: &[u8], items: &Path) -> Result<Written, Failure> 
         metadata["sample"] = json!(true);
     }
     let id = new_id()?;
-    let folder = Folder {
-        path: items.join(&id),
-        is_kept: false,
-    };
+    let folder = Folder::new(items.join(&id));
     std::fs::create_dir_all(&folder.path)
         .and_then(|()| std::fs::write(folder.path.join(&name), bytes))
         .map_err(|error| error.to_string())?;

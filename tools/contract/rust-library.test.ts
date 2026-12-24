@@ -16,11 +16,20 @@ import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import sharp from "sharp";
 import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
 import { acceptConnection, greetService } from "../../apps/desktop/src/service/handshake.ts";
@@ -382,10 +391,23 @@ describe.skipIf(!binary)("the Rust library service", () => {
   let child: ChildProcess;
   let rustDirectory: string;
 
-  const startRust = (...more: string[]) =>
-    spawn(binary!, ["--library-directory", rustDirectory, "--build", "contract", ...more], {
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+  const migrate = [process.execPath, resolve("packages/library/src/migrate.ts")];
+  const startRustIn = (directory: string, ...more: string[]) =>
+    spawn(
+      binary!,
+      [
+        "--library-directory",
+        directory,
+        "--build",
+        "contract",
+        "--app-version",
+        "0.0.0",
+        ...migrate.flatMap((part) => ["--migrate", part]),
+        ...more,
+      ],
+      { stdio: ["ignore", "ignore", "inherit"] },
+    );
+  const startRust = (...more: string[]) => startRustIn(rustDirectory, ...more);
   const stopRust = async () => {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
     const gone = new Promise((exited) => child.once("exit", exited));
@@ -498,8 +520,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
         client.cards({ scope: { _tag: "Active" }, cursor: "[1]", limit: 5 }),
     ])
       expect(await message(call(rust.client))).toBe(await message(call(typescript.client)));
-    expect(await message(rust.client.lastExport({}))).toBe(
-      "LibraryError: lastExport is not available in this service yet",
+    expect(await message(rust.client.webAccess({}))).toBe(
+      "LibraryError: webAccess is not available in this service yet",
     );
   });
 
@@ -546,8 +568,339 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(await rust.client.sampleCount({})).toBe(1);
   });
 
-  // From here on the two libraries change, by the same calls in the same order.
   type Client = typeof rust.client;
+  /** A library of each service's own, and everything in it that an import or update makes. */
+  const another = async (name: string, prepare: (directory: string) => Promise<unknown>) => {
+    const directories = ["rust", "typescript"].map((by) => join(root, `${name}-${by}`));
+    await Promise.all(
+      directories.map(async (directory) => {
+        await mkdir(directory);
+        await prepare(directory);
+      }),
+    );
+    const process = startRustIn(directories[0]);
+    const stopServer = await serveTypeScript(directories[1]);
+    const [ours, theirs] = await Promise.all(directories.map(open));
+    const contents = (directory: string) => {
+      const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+      const all = (sql: string) => db.query(sql).all() as Record<string, unknown>[];
+      const rows = {
+        items: all("SELECT * FROM items ORDER BY id"),
+        spaces: all("SELECT * FROM spaces ORDER BY position"),
+        members: all("SELECT * FROM space_items ORDER BY space_id, item_id"),
+        excluded: all("SELECT * FROM space_exclusions ORDER BY space_id, item_id"),
+        prints: all("SELECT * FROM item_image_fingerprints ORDER BY item_id"),
+        jobs: all("SELECT item_id, kind, status FROM jobs ORDER BY item_id, kind"),
+        index: all("SELECT * FROM items_fts ORDER BY item_id"),
+        tables: all("SELECT name, sql FROM sqlite_schema ORDER BY name"),
+      };
+      db.close();
+      const assets = join(directory, "assets");
+      const files = existsSync(assets)
+        ? readdirSync(assets, { recursive: true, withFileTypes: true })
+            .filter((entry) => entry.isFile())
+            .map((entry) => {
+              const path = join(entry.parentPath, entry.name);
+              return [relative(assets, path), readFileSync(path, "utf8")];
+            })
+            .sort(([left], [right]) => left.localeCompare(right))
+        : [];
+      const left = readdirSync(directory).filter((name) => name.startsWith(".inkling"));
+      return { ...rows, files, left };
+    };
+    return {
+      ours: ours.client,
+      theirs: theirs.client,
+      same: () => {
+        const mine = contents(directories[0]);
+        expect(mine).toStrictEqual(contents(directories[1]));
+        expect(mine.left).toEqual([]);
+        return mine;
+      },
+      stop: async () => {
+        await Promise.all([ours.close(), theirs.close()]);
+        const gone = new Promise((exited) => process.once("exit", exited));
+        process.kill();
+        await Promise.all([gone, stopServer()]);
+      },
+    };
+  };
+
+  describe("export and import", () => {
+    type Asset = { path: string; byteLength: number; sha256: string };
+    type Manifest = {
+      format: string;
+      formatVersion: number;
+      schemaVersion: number;
+      counts: Record<string, number>;
+      skippedAssets: object[];
+      assetFiles: Asset[];
+    };
+    const exported: string[] = [];
+    /** One of the exports, changed: its database by SQL, its manifest and its files by hand. */
+    const altered = async (
+      name: string,
+      from: string,
+      change: {
+        sql?: string;
+        manifest?: (manifest: Manifest) => void;
+        files?: (directory: string) => void;
+      },
+    ) => {
+      const directory = join(root, `export-${name}`);
+      await cp(from, directory, { recursive: true });
+      if (change.sql) {
+        const db = new Database(join(directory, "library.sqlite3"));
+        db.run(change.sql);
+        db.close();
+      }
+      if (change.manifest) {
+        const path = join(directory, "manifest.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8"));
+        change.manifest(manifest);
+        writeFileSync(path, JSON.stringify(manifest));
+      }
+      change.files?.(directory);
+      return directory;
+    };
+
+    test("an export holds the same", async () => {
+      const [ours, theirs] = [rust.client, typescript.client];
+      expect(await ours.lastExport({})).toBeNull();
+      for (const directory of [rustDirectory, join(root, "typescript")]) {
+        const folder = join(directory, "assets", "items", "kyoto");
+        await mkdir(join(folder, "deeper"), { recursive: true });
+        writeFileSync(join(folder, "a photo.txt"), "one");
+        writeFileSync(join(folder, "deeper", "ü.txt"), "two");
+        // Not in the library, so not in its export.
+        await mkdir(join(directory, "assets", "items", "nobody"), { recursive: true });
+        writeFileSync(join(directory, "assets", "items", "nobody", "file"), "three");
+      }
+      const manifests = [];
+      const reports = [];
+      for (const client of [ours, theirs]) {
+        const destination = join(root, `exports-${exported.length}`);
+        await mkdir(destination);
+        const input = { destination, timezoneOffsetMinutes: -330 };
+        const { directory, databaseBytes, ...report } = await client.exportLibrary(input);
+        exported.push(directory);
+        expect(databaseBytes).toBe(statSync(join(directory, "library.sqlite3")).size);
+        const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
+        const { exportedAt, bytes, assetFiles, ...rest } = manifest;
+        const local = new Date(exportedAt + 330 * 60_000).toISOString();
+        expect(basename(directory)).toBe(
+          `inkling-export-${local.slice(0, 10)}-${local.slice(11, 19).replaceAll(":", "")}`,
+        );
+        expect(bytes.database).toBe(databaseBytes);
+        const byPath = (a: { path: string }, b: { path: string }) => (a.path < b.path ? -1 : 1);
+        manifests.push({ ...rest, assets: bytes.assets, assetFiles: assetFiles.toSorted(byPath) });
+        reports.push(report);
+        const last = { exportedAt, items: report.items };
+        expect(await client.lastExport({})).toEqual(last);
+        const again = await client.exportLibrary(input);
+        expect(again.directory).not.toBe(directory);
+      }
+      expect(manifests[0]).toStrictEqual(manifests[1]);
+      expect(reports[0]).toStrictEqual(reports[1]);
+      expect(reports[0].assetFiles).toBeGreaterThan(1);
+      for (const directory of exported) {
+        const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+        expect(db.query("PRAGMA journal_mode").get()).toEqual({ journal_mode: "delete" });
+        db.close();
+      }
+    }, 30_000);
+
+    test("an export that has nowhere to go is refused alike", async () => {
+      const message = (call: Promise<unknown>) => call.catch((error: Error) => error.message);
+      const [mine, others] = [rustDirectory, join(root, "typescript")];
+      for (const at of [
+        (directory: string) => join(directory, "not-there"),
+        (directory: string) => join(directory, "library.sqlite3"),
+        (directory: string) => join(directory, "assets", "items"),
+      ]) {
+        const input = { timezoneOffsetMinutes: 0 };
+        const ours = await message(rust.client.exportLibrary({ destination: at(mine), ...input }));
+        expect(ours).toBe(
+          (await message(
+            typescript.client.exportLibrary({ destination: at(others), ...input }),
+          )) as string,
+        );
+        expect(ours).toContain("choose");
+      }
+      const size = await rust.client.librarySize({ refresh: true });
+      expect(size).toBeGreaterThan((await typescript.client.librarySize({ refresh: true })) * 0.5);
+      expect(await rust.client.librarySize({ refresh: false })).toBe(size);
+    });
+
+    test("each takes in the other's export, and refuses the same ones", async () => {
+      // Rows whose metadata is damaged keep a whole export out, so most of these are without.
+      const broken = "SELECT id FROM items WHERE NOT json_valid(metadata)";
+      const db = new Database(join(exported[0], "library.sqlite3"), { readonly: true });
+      const { count } = db.query(`SELECT COUNT(*) AS count FROM (${broken})`).get() as {
+        count: number;
+      };
+      db.close();
+      expect(count).toBeGreaterThan(0);
+      const without = {
+        sql: `DELETE FROM space_items WHERE item_id IN (${broken});
+          DELETE FROM jobs WHERE item_id IN (${broken});
+          DELETE FROM items WHERE NOT json_valid(metadata);
+          UPDATE items SET source_url = 'javascript:alert(1)' WHERE id = 'cafe';
+          UPDATE items SET content_hash = 'nonsense', kind = 'image' WHERE id = 'kyoto-text';
+          UPDATE items SET url_key = 'forged' WHERE source_url IS NOT NULL;
+          INSERT OR IGNORE INTO item_image_fingerprints
+            VALUES ('kyoto', zeroblob(192), zeroblob(4096)), ('cafe', zeroblob(3), zeroblob(4096));`,
+        manifest: (manifest: Manifest) => void (manifest.counts.items -= count),
+      };
+      const whole = await altered("whole", exported[0], without);
+      const wholeOther = await altered("whole-other", exported[1], without);
+      const old = await altered("old", whole, {
+        sql: `INSERT INTO spaces (id, name, color, query, kind, position, created_at, updated_at)
+            VALUES ('pinned', 'Pinned', 'RED', '{"favorite":true,"tag":"japan"}', 'smart', 90, 1, 1);
+          UPDATE items SET metadata = json_set(metadata, '$.tags', json('["japan"]'))
+            WHERE id = 'kyoto';
+          DROP TRIGGER items_fts_after_insert; DROP TRIGGER items_fts_after_update;
+          DROP TRIGGER items_fts_after_delete; DROP TABLE items_fts_vocab; DROP TABLE items_fts;
+          PRAGMA user_version = 11;`,
+        manifest: (manifest) => {
+          manifest.schemaVersion = 11;
+          manifest.counts.spaces += 1;
+        },
+      });
+      const asset = (directory: string) => join(directory, "assets/items/kyoto/a photo.txt");
+      const file = (manifest: Manifest) =>
+        manifest.assetFiles.find(({ path }) => path.endsWith("a photo.txt"))!;
+      const refused: Parameters<typeof altered>[2][] = [
+        { files: (directory) => rmSync(join(directory, "manifest.json")) },
+        { files: (directory) => rmSync(join(directory, "library.sqlite3")) },
+        { files: (directory) => writeFileSync(asset(directory), "won") },
+        { files: (directory) => rmSync(asset(directory)) },
+        { files: (directory) => writeFileSync(`${asset(directory)}.more`, "") },
+        { manifest: (manifest) => void (manifest.format = "other") },
+        { manifest: (manifest) => void (manifest.formatVersion = 2) },
+        { manifest: (manifest) => void (manifest.schemaVersion = 99) },
+        { manifest: (manifest) => void (manifest.schemaVersion = 14) },
+        { manifest: (manifest) => void (manifest.counts.skippedAssets = 2) },
+        { manifest: (manifest) => void manifest.skippedAssets.push({}) },
+        { manifest: (manifest) => void (manifest.counts.items += 1) },
+        { manifest: (manifest) => void (manifest.counts.spaces += 1) },
+        { manifest: (manifest) => void (file(manifest).sha256 = "0".repeat(64)) },
+        { manifest: (manifest) => void (file(manifest).sha256 = "short") },
+        { manifest: (manifest) => void (file(manifest).byteLength = 4) },
+        { manifest: (manifest) => void (file(manifest).path = "assets/items/kyoto/../../x") },
+        { manifest: (manifest) => void (file(manifest).path = "assets/items/kyoto/none") },
+        {
+          manifest: (manifest) => {
+            const [first, ...rest] = manifest.assetFiles;
+            manifest.assetFiles = [first, first, ...rest.slice(1)];
+          },
+        },
+        { sql: "UPDATE items SET metadata = '{' WHERE id = 'cafe'" },
+        { sql: "PRAGMA foreign_keys = OFF; UPDATE items SET id = '../out' WHERE id = 'red-title'" },
+        { sql: "UPDATE items SET local_asset_path = 'assets/items/cafe/x' WHERE id = 'cafe'" },
+        { sql: "UPDATE items SET local_asset_path = 'assets/items/kyoto/a' WHERE id = 'cafe'" },
+        {
+          sql: `UPDATE items SET local_asset_path = 'assets/items/kyoto/a photo.txt',
+            metadata = json_set(metadata, '$.byteLength', 9) WHERE id = 'kyoto'`,
+        },
+        ...[
+          `query = '{"future":1}'`,
+          "query = '[]'",
+          "query = 'x'",
+          "name = ' '",
+          `name = '${"é".repeat(41)}'`,
+          "kind = 'other'",
+        ].map((set) => ({
+          sql: `UPDATE spaces SET ${set} WHERE id = (SELECT id FROM spaces LIMIT 1)`,
+        })),
+        {
+          sql: `PRAGMA foreign_keys = OFF; INSERT INTO space_items (space_id, item_id, added_at)
+            VALUES ((SELECT id FROM spaces LIMIT 1), 'nobody', 1)`,
+        },
+        {
+          sql: `INSERT INTO spaces (id, name, color, query, kind, position, created_at, updated_at)
+            VALUES ('by-hand', 'By hand', 'blue', '{}', 'regular', 91, 1, 1);
+            INSERT INTO space_exclusions (space_id, item_id, excluded_at)
+            VALUES ('by-hand', 'cafe', 1)`,
+          manifest: (manifest) => void (manifest.counts.spaces += 1),
+        },
+      ];
+      if (process.platform !== "win32")
+        refused.push({
+          files: (directory) => symlinkSync(asset(directory), `${asset(directory)}.link`),
+        });
+
+      const both = await another("imported", async () => {});
+      const answers = async (exportDirectory: string) => {
+        const [ours, theirs] = await Promise.all(
+          [both.ours, both.theirs].map((client) =>
+            client.importLibrary({ exportDirectory }).catch((error: Error) => error.message),
+          ),
+        );
+        expect(ours, exportDirectory).toEqual(theirs);
+        return ours;
+      };
+      try {
+        expect(both.same().items).toEqual([]);
+        expect(await answers(join(root, "not-there"))).toContain("choose an existing");
+        expect(await answers(exported[0])).toContain("invalid item metadata");
+        for (const [at, change] of refused.entries())
+          expect(await answers(await altered(`refused-${at}`, whole, change))).toBeString();
+        expect(both.same()).toMatchObject({ items: [], spaces: [], files: [] });
+
+        const heard: unknown[] = [];
+        const stop = both.ours.changes((change) => void heard.push(change));
+        const report = await answers(wholeOther);
+        expect(report).toMatchObject({ skippedDuplicateItems: 0, unverifiedAssetFiles: 0 });
+        const kept = both.same();
+        expect(kept.files.map(([, text]) => text)).toEqual(expect.arrayContaining(["one", "two"]));
+        expect(kept.jobs.length).toBeGreaterThan(kept.items.length);
+        expect(kept.members.length + kept.excluded.length).toBeGreaterThan(0);
+        while (!heard.some((change) => (change as { _tag: string })._tag === "LibraryReplaced"))
+          await new Promise((later) => setTimeout(later, 10));
+        stop();
+        // Again, and from an older inkling: what is here stays, and only the new Space comes.
+        expect(await answers(whole)).toMatchObject({ importedItems: 0, importedSpaces: 0 });
+        expect(await answers(old)).toMatchObject({ importedItems: 0, importedSpaces: 1 });
+        expect(both.same().spaces.at(-1)).toMatchObject({ id: "pinned", query: "{}" });
+      } finally {
+        await both.stop();
+      }
+    }, 120_000);
+
+    test("a library from an older inkling is updated and indexed", async () => {
+      const both = await another("updated", async (directory) => {
+        await cp(join(exported[0], "library.sqlite3"), join(directory, "library.sqlite3"));
+        const db = new Database(join(directory, "library.sqlite3"));
+        db.run(`DELETE FROM app_settings; DELETE FROM jobs;
+          DROP TRIGGER items_fts_after_insert; DROP TRIGGER items_fts_after_update;
+          DROP TRIGGER items_fts_after_delete; DROP TABLE items_fts_vocab; DROP TABLE items_fts;
+          UPDATE items SET url_key = NULL, content_fingerprint = NULL; PRAGMA user_version = 9;`);
+        db.run("UPDATE items SET metadata = ? WHERE id = 'cafe'", [
+          JSON.stringify({
+            text: "seen",
+            extractedText: "drawn",
+            html: "<p>unseen</p>",
+            social: { authorName: "Somebody", text: "said" },
+            imported: { tags: ["one", 2], folder: ["Reading"], note: "mine" },
+          }),
+        ]);
+        db.close();
+      });
+      try {
+        for (const client of [both.ours, both.theirs])
+          while ((await client.status({})).searchIndexing)
+            await new Promise((later) => setTimeout(later, 20));
+        const { index, items } = both.same();
+        expect(index).toHaveLength(items.length);
+        expect(items.length).toBeGreaterThan(20);
+      } finally {
+        await both.stop();
+      }
+    }, 60_000);
+  });
+
+  // From here on the two libraries change, by the same calls in the same order.
   const outcome = async (call: Promise<unknown>) =>
     call.catch((error: { _tag?: string; message: string }) => `${error._tag}: ${error.message}`);
   /** What both answer, with what each makes up for itself, ids and times, checked and left out. */
@@ -944,6 +1297,88 @@ describe.skipIf(!binary)("the Rust library service", () => {
       expect(folders(rustDirectory).filter((id) => known.has(id))).toEqual([]);
     }, 30_000);
   });
+
+  test("links from another app are saved, counted and taken back alike", async () => {
+    const links = [
+      { url: " https://links.example.com/a?utm_source=x#top ", title: "  Mine  ", savedAt: 1e12 },
+      { url: "https://links.example.com/a", title: "The same page" },
+      { url: "http://links.example.com/b", savedAt: 1e12 + 0.7, tags: [" one ", "", "two"] },
+      { url: "https://links.example.com/c", savedAt: -1, folder: ["Reading"], note: " kept " },
+      { url: "https://links.example.com/d", savedAt: 9e15, title: "é".repeat(1001) },
+      { url: "ftp://links.example.com/e" },
+      { url: "not a link" },
+      { url: "" },
+      ...Array.from({ length: 40 }, (_, at) => ({
+        url: `https://links.example.com/many/${at}`,
+        tags: Array.from({ length: at }, (_, tag) => `${tag} ${"t".repeat(at * 3)}`),
+      })),
+      ...Array.from({ length: 500 }, (_, at) => ({ url: `https://links.example.com/more/${at}` })),
+    ];
+    const sides = [
+      { client: rust.client, directory: rustDirectory },
+      { client: typescript.client, directory: join(root, "typescript") },
+    ];
+    const results = [];
+    for (const { client, directory } of sides) {
+      const heard: string[] = [];
+      const stop = client.changes((change) => void heard.push(change._tag));
+      const rows = (batch: string) => {
+        const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+        const items = db
+          .query(
+            `SELECT kind, title, description, body, body_format, source_url, source_label, metadata,
+             url_key, CASE WHEN created_at = updated_at THEN 'now' ELSE created_at END AS created,
+             (SELECT group_concat(kind || status) FROM jobs WHERE item_id = items.id) AS jobs
+             FROM items WHERE source_label = 'links.example.com' ORDER BY rowid`,
+          )
+          .all() as { metadata: string }[];
+        db.close();
+        return items.map(({ metadata, ...item }) => {
+          const { imported, ...rest } = JSON.parse(metadata);
+          expect(imported.batch).toBe(batch);
+          expect(imported.at).toBeGreaterThan(1.7e12);
+          return { ...item, metadata: rest, imported: { ...imported, batch: "", at: 0 } };
+        });
+      };
+      expect(await client.lastLinkImport({})).toBeNull();
+      const counted = await client.importLinks({ from: "Pocket", links, dryRun: true });
+      const { batch, ...first } = await client.importLinks({ from: "  Pocket ", links });
+      const saved = rows(batch!);
+      const second = await client.importLinks({ from: "", links });
+      // One the user archived and one they filed are theirs, and stay.
+      const { cards } = await client.cards({ scope: { _tag: "Active" }, cursor: null, limit: 9 });
+      const mine = cards.filter((card) => card.sourceUrl?.includes("links.example.com"));
+      await client.setArchived({ id: mine[0].id, archived: true });
+      const space = await client.createSpace({ name: "Filed", kind: "regular" });
+      await client.addToSpace({ spaceId: space.id, itemId: mine[1].id });
+      const last = await client.lastLinkImport({});
+      expect(last!.batch).toBe(batch!);
+      const undone = await client.undoLinkImport({ batch: batch! });
+      expect(new Set(undone.removed).size).toBe(undone.removed.length);
+      const after = await client.lastLinkImport({});
+      while (heard.filter((tag) => tag === "SpacesChanged").length < 4)
+        await new Promise((later) => setTimeout(later, 10));
+      stop();
+      results.push({
+        counted,
+        first,
+        saved,
+        second,
+        after,
+        heard,
+        last: { ...last, batch: "", importedAt: 0 },
+        undone: { kept: undone.kept, removed: undone.removed.length },
+      });
+      for (const { id } of mine.slice(0, 2)) {
+        await client.setArchived({ id, archived: true });
+        await client.deleteItem({ id });
+      }
+      await client.deleteSpace({ id: space.id });
+    }
+    expect(results[0]).toStrictEqual(results[1]);
+    expect(results[0].first).toEqual({ added: 544, existing: 1, rejected: 3 });
+    expect(results[0].undone).toEqual({ kept: 2, removed: 542 });
+  }, 60_000);
 
   test("a note's plain text matches, whatever is typed", async () => {
     const parts = [

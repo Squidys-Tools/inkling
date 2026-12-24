@@ -44,7 +44,7 @@ fn space_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
-fn smart_query(query: &Value) -> Result<Value, String> {
+pub fn smart_query(query: &Value) -> Result<Value, String> {
     let mut kept = Map::new();
     for (field, most) in [("text", 512), ("kind", 32)] {
         let Some(value) = query[field].as_str().map(trim) else {
@@ -62,7 +62,7 @@ fn smart_query(query: &Value) -> Result<Value, String> {
     Ok(Value::Object(kept))
 }
 
-fn space_color(color: Option<&str>) -> &'static str {
+pub fn space_color(color: Option<&str>) -> &'static str {
     let wanted = non_empty(color).unwrap_or_default().to_lowercase();
     ["blue", "orange", "green", "pink", "purple", "yellow"]
         .into_iter()

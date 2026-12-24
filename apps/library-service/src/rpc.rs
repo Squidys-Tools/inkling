@@ -4,7 +4,7 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::{files, jobs, kinds, queue, search, spaces, writes};
+use crate::{export, files, import, jobs, kinds, links, queue, search, spaces, writes};
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -67,13 +67,20 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
         "activeJobs" => jobs::active(library),
         "retryJob" => jobs::retry(library, payload),
         "runOcr" => jobs::run_ocr(library, payload),
+        "lastExport" => export::last(library),
+        "lastLinkImport" => links::last(library),
+        "undoLinkImport" => links::undo(library, payload),
         _ => Err(format!("{tag} is not available in this service yet")),
     }
 }
 
 /// Calls that wait, for the worker, the queue or the disk, while others are answered.
-const WAITING: [&str; 6] = [
+const WAITING: [&str; 10] = [
     "cards",
+    "exportLibrary",
+    "importLibrary",
+    "importLinks",
+    "librarySize",
     "saveFile",
     "saveScreenshot",
     "search",
@@ -93,6 +100,10 @@ async fn answer_later(
             let meaning = spaces::meaning(library, payload["scope"]["spaceId"].as_str()).await?;
             cards::page(library, payload, &meaning)
         }
+        "exportLibrary" => export::export(library, payload).await,
+        "importLibrary" => import::import(library, payload).await,
+        "importLinks" => links::import(library, payload).await,
+        "librarySize" => export::library_size(library, payload).await,
         "search" => search::search(library, payload).await,
         "shuffle" => {
             let meaning = spaces::meaning(library, payload["spaceId"].as_str()).await?;
