@@ -61,6 +61,14 @@ pub fn take_back() {
     with_log(|log| log.is_handed_over = false);
 }
 
+/// Ends the records handed to the app. Any later one is written here.
+pub fn finish() {
+    with_log(|log| {
+        log.is_handed_over = false;
+        log.app = unbounded_channel().0;
+    });
+}
+
 /// Milliseconds since inkling started, for the steps of starting up.
 pub fn since_start() -> Option<i64> {
     let started: i64 = std::env::var(STARTED).ok()?.parse().ok()?;

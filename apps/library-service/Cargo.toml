@@ -40,9 +40,7 @@ tokio = { version = "1.55.0", features = [
   "process",
   "signal",
 ] }
-tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
-  "handshake",
-] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 unicode-normalization = "0.1.26"
 url = "2.5.9"
 

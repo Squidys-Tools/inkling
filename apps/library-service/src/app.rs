@@ -270,17 +270,20 @@ fn helper(program: &OsString, arguments: &[OsString]) -> tokio::process::Command
 }
 
 /// Gives the log to the app while one is connected, which writes it then, and writes it here
-/// when that fails.
+/// when that fails. Settles once the log has ended and all of it is written.
 pub async fn forward_log(app: Rc<App>, mut records: UnboundedReceiver<(String, Value)>) {
+    let mut written = tokio::task::JoinSet::new();
     while let Some((source, record)) = records.recv().await {
+        while written.try_join_next().is_some() {}
         let app = app.clone();
-        tokio::task::spawn_local(async move {
+        written.spawn_local(async move {
             let input = json!({ "source": source, "record": record });
             if app.call("log", input).await.is_err() {
                 log::write_here(&source, &record);
             }
         });
     }
+    written.join_all().await;
 }
 
 async fn answer(

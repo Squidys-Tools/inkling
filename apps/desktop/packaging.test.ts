@@ -24,12 +24,20 @@ test("the tray helper ships in packaged resources with its Linux tray runtime", 
     to: "companion",
     filter: ["**/*"],
   });
+  expect(pkg.build.extraResources).toContainEqual({
+    from: ".artifacts/electron-resources/library-service",
+    to: "library-service",
+    filter: ["**/*"],
+  });
+  // The Rust library service serves these to browsers, and cannot read inside app.asar.
+  expect(pkg.build.asarUnpack).toContain("dist/renderer/**/*");
   const depends = pkg.build.deb.fpm.filter(
     (value: string, index: number) => index > 0 && pkg.build.deb.fpm[index - 1] === "--depends",
   );
   expect(depends).toContain("libayatana-appindicator3-1 | libappindicator3-1");
   const dist = await readFile(new URL("../../tools/repo/dist.ts", import.meta.url), "utf8");
   expect(dist).toContain("await buildCompanion()");
+  expect(dist).toContain("await buildLibraryService()");
 });
 
 const macro = (nsis: string, name: string) => {
@@ -65,12 +73,12 @@ test("a Windows update that fails registers nothing and gives the user inkling b
 test("the Windows uninstaller closes the companion and removes only what the user leaves", async () => {
   const nsis = await installerScript();
   const close = macro(nsis, "inklingCloseCompanion");
-  expect(close).toContain('taskkill /F /IM "inkling-companion.exe"');
-  expect(close).toContain("$$_.Name -eq 'inkling-companion.exe'");
+  expect(close).toContain('taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe"');
+  expect(close).toContain("$$_.Name -in 'inkling-companion.exe','inkling-library.exe'");
   // A quote in the install path is doubled before PowerShell reads it.
   expect(close).toContain("${If} $R4 == `'`");
   expect(close).toContain("StrCpy $R7 \"$R7''\"");
-  expect(close).toContain("$$_.Path.Equals($$companion, 'CurrentCultureIgnoreCase')");
+  expect(close).toContain("$$_.Path.StartsWith($$resources, 'CurrentCultureIgnoreCase')");
   const uninstall = macro(nsis, "customUnInstall");
   expect(uninstall).toContain("!insertmacro inklingCloseCompanion");
   expect(uninstall).toContain("${IfNot} ${isUpdated}");
@@ -101,6 +109,8 @@ test("Debian removal stops the tray and the library service only when the packag
   );
   expect(script).toContain("/opt/${sanitizedProductName}/resources/companion/inkling-companion");
   expect(script).toContain('"$COMPANION (deleted)"');
+  expect(script).toContain("/resources/library-service/inkling-library");
+  expect(script).toContain('"$LIBRARY (deleted)"');
   expect(script).toContain("/opt/${sanitizedProductName}/${executable}");
   expect(script).toContain("/dist/desktop/service.mjs");
   const firstCaseEnd = script.indexOf("esac", script.indexOf('case "${1:-}" in'));

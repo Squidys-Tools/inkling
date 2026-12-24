@@ -85,7 +85,9 @@ fn running(root: &Path, app: &str) -> Vec<Running> {
                     found.push(Running {
                         pid,
                         handle,
-                        app: path == root.join(app),
+                        // The library service finishes by itself too, once the app or its
+                        // tray icon has told it to.
+                        app: path == root.join(app) || path.ends_with("inkling-library.exe"),
                     });
                 }
             }

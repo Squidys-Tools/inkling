@@ -111,7 +111,9 @@ jobs:
       - name: Launch the packaged app and reach the library process
         run: ${{ matrix.launch }}
       - name: Check the packaged background service
-        run: ${{ matrix.companionSmoke }}
+        run: |
+          ${{ matrix.companionSmoke }}
+          ${{ matrix.companionSmoke }} --rust
       - name: Pack inkling triage for npm
         run: |
           bun run build:triage

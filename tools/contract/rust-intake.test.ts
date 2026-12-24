@@ -37,6 +37,7 @@ function madeUpApp() {
       asked.push({ name, input });
       return answer(input as Input);
     };
+  const logged: string[] = [];
   const handlers: Handlers<AppCalls> = {
     runAction: note("runAction", ({ command }: { command?: string }) =>
       command === "nonsense" || !command ? null : answers.hasWindow,
@@ -52,11 +53,11 @@ function madeUpApp() {
     shellThumbnail: note("shellThumbnail", () => null),
     captureFailed: note("captureFailed", () => {}),
     openItem: note("openItem", () => {}),
-    log: () => {},
+    log: ({ record }) => void logged.push(record.event),
     cannotOpen: note("cannotOpen", () => {}),
     quit: note("quit", () => {}),
   };
-  return { handlers, asked, answers };
+  return { handlers, asked, answers, logged };
 }
 
 type Service = Pick<Peer<ServiceCalls>, "call">;
@@ -519,6 +520,7 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     const gone = new Promise((exited) => child.once("exit", exited));
     await rust.service.call("stop").catch(() => {});
     expect(await gone).toBe(0);
+    expect(rust.app.logged.at(-1)).toBe("library process closed");
     if (process.platform !== "win32")
       expect(existsSync(serviceAddress(rust.directory))).toBe(false);
     expect(readdirSync(rust.directory).filter((name) => name.endsWith("-wal"))).toEqual([]);

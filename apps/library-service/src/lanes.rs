@@ -12,6 +12,7 @@ use crate::search::IMAGE_MODEL;
 use crate::text::{markdown_to_plain_text, non_empty, trim};
 use crate::worker::{Answer, Stopped, Worker};
 use crate::writes::{begin, invalid, items_changed, new_id};
+use base64::prelude::{Engine, BASE64_STANDARD};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -370,7 +371,13 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
         return Ok(());
     }
     let source = file(library, &item["localAssetPath"])?;
-    let drawn = library.worker.ask(how, source).await?;
+    let mut drawn = Value::Null;
+    if how == "videoPoster" {
+        drawn = system_poster(library, &source).await;
+    }
+    if drawn.is_null() {
+        drawn = library.worker.ask(how, source).await?;
+    }
     let id = id(item);
     if drawn.is_null() {
         return Err("no poster available for this video".to_string().into());
@@ -384,6 +391,36 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
         queue_one(library, id, "image_palette")?;
     }
     Ok(())
+}
+
+/// The system's own thumbnail of a video, which only the app can ask for, or null without one.
+async fn system_poster(library: &Library, video: &Value) -> Value {
+    // Linux has no system thumbnailer to borrow from the app.
+    if cfg!(target_os = "linux") {
+        return Value::Null;
+    }
+    let request = json!({ "path": video["path"], "edge": 512 });
+    let Ok(Value::String(png)) = library.app.call("shellThumbnail", request).await else {
+        return Value::Null;
+    };
+    card_picture(library, &png).await.unwrap_or_default()
+}
+
+/// A card's picture of a PNG given as base64. The worker reads pictures from files.
+async fn card_picture(library: &Library, png: &str) -> Option<Value> {
+    let bytes = BASE64_STANDARD.decode(png).ok()?;
+    let name = format!("inkling-{}.png", new_id().ok()?);
+    let path = std::env::temp_dir().join(name);
+    let drawn = match std::fs::write(&path, bytes) {
+        Ok(()) => library
+            .worker
+            .ask("imageThumbnail", json!({ "path": path }))
+            .await
+            .ok(),
+        Err(_) => None,
+    };
+    let _ = std::fs::remove_file(&path);
+    drawn
 }
 
 async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {

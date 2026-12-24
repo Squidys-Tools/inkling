@@ -102,6 +102,8 @@ fn options() -> Result<Options, String> {
 /// nobody can see holding the library.
 const STOP: Duration = Duration::from_secs(30);
 
+const LAST_RECORDS: Duration = Duration::from_secs(2);
+
 /// Serves one connection for as long as it lasts.
 async fn client(
     mut stream: Box<dyn socket::Stream>,
@@ -190,7 +192,7 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
     );
     let has_app = !options.helpers.app.is_empty();
     let app = App::new(options.helpers);
-    tokio::task::spawn_local(app::forward_log(app.clone(), records));
+    let forwarded = tokio::task::spawn_local(app::forward_log(app.clone(), records));
     let opened = database::open(directory, options.programs, app.clone())
         .map(Rc::new)
         .and_then(|library| start(&library, options.worker).map(|()| library));
@@ -229,6 +231,9 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         web::close(&library).await;
     }
     log::info("library process closed", json!({}));
+    // The app has the log until this process hangs up, and may be too busy closing to write it.
+    log::finish();
+    let _ = tokio::time::timeout(LAST_RECORDS, forwarded).await;
     served.map_err(cannot_run)
 }
 
