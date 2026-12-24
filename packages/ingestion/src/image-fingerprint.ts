@@ -37,15 +37,40 @@ function cellMeans(pixels: Uint8Array, width: number, height: number, channels: 
   const area = (width / FINGERPRINT_EDGE) * (height / FINGERPRINT_EDGE);
   for (let y = 0; y < height; y += 1) {
     row.fill(0);
-    for (let x = 0; x < width; x += 1) {
-      const pixel = (y * width + x) * channels;
-      for (let part = columns.offsets[x]; part < columns.offsets[x + 1]; part += 1) {
+    for (let x = 0; x < width;) {
+      const first = columns.offsets[x];
+      let pixel = (y * width + x) * channels;
+      // Most columns of a photo lie wholly inside one cell, with a weight of 1: each run of
+      // them is added up as whole numbers, which is more than twice as fast.
+      if (columns.offsets[x + 1] === first + 1) {
+        const cell = columns.cells[first];
+        let redSum = 0;
+        let greenSum = 0;
+        let blueSum = 0;
+        do {
+          redSum += pixels[pixel + red];
+          greenSum += pixels[pixel + green];
+          blueSum += pixels[pixel + blue];
+          pixel += channels;
+          x += 1;
+        } while (
+          x < width &&
+          columns.offsets[x + 1] === columns.offsets[x] + 1 &&
+          columns.cells[columns.offsets[x]] === cell
+        );
+        row[cell * 3] += redSum;
+        row[cell * 3 + 1] += greenSum;
+        row[cell * 3 + 2] += blueSum;
+        continue;
+      }
+      for (let part = first; part < columns.offsets[x + 1]; part += 1) {
         const at = columns.cells[part] * 3;
         const weight = columns.weights[part];
         row[at] += pixels[pixel + red] * weight;
         row[at + 1] += pixels[pixel + green] * weight;
         row[at + 2] += pixels[pixel + blue] * weight;
       }
+      x += 1;
     }
     for (let part = rows.offsets[y]; part < rows.offsets[y + 1]; part += 1) {
       const at = rows.cells[part] * FINGERPRINT_EDGE * 3;

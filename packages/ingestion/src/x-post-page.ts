@@ -45,30 +45,24 @@ export function xPostPageUrls(postId: string, handle: string | undefined) {
     : [canonical];
 }
 
-// The page embeds each payload as escaped JSON inside a JSON string.
+// The page embeds each payload as escaped JSON inside a JSON string. A page runs to megabytes,
+// so this jumps from quote to quote rather than reading it a character at a time.
 function quotedStringsContaining(html: string, needle: string) {
   const found: string[] = [];
-  let index = 0;
-  while (index < html.length) {
-    if (html[index] !== '"') {
-      index++;
-      continue;
+  let start = html.indexOf('"');
+  while (start !== -1) {
+    let end = html.indexOf('"', start + 1);
+    // A quote after an odd run of backslashes is escaped.
+    while (end !== -1) {
+      let backslashes = 0;
+      while (html[end - 1 - backslashes] === "\\") backslashes++;
+      if (backslashes % 2 === 0) break;
+      end = html.indexOf('"', end + 1);
     }
-    let end = index + 1;
-    let escaped = false;
-    for (; end < html.length; end++) {
-      const character = html[end];
-      if (character === "\\" && !escaped) {
-        escaped = true;
-        continue;
-      }
-      if (character === '"' && !escaped) break;
-      escaped = false;
-    }
-    if (end >= html.length) break;
-    const candidate = html.slice(index + 1, end);
+    if (end === -1) break;
+    const candidate = html.slice(start + 1, end);
     if (candidate.includes(needle)) found.push(candidate);
-    index = end + 1;
+    start = html.indexOf('"', end + 1);
   }
   return found;
 }
