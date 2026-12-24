@@ -1,5 +1,5 @@
 import type { WindowState } from "@inkling/contracts/desktop";
-import type { Action, InputAction } from "@inkling/contracts/shortcuts";
+import type { Action } from "@inkling/contracts/shortcuts";
 import { log } from "@inkling/rpc-electron/log";
 import { app, BrowserWindow, dialog, shell, type WebContents } from "electron";
 import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
@@ -94,6 +94,10 @@ export async function askOverWindow(
 }
 
 const COPIED = "inklingCopied";
+const CLIPBOARD = "inklingClipboard";
+
+/** The offscreen pages with a first frame. A picture asked for before it can wait forever. */
+export const painted = new WeakSet<WebContents>();
 
 /** Makes a page that is never shown behave as the focused window, with stand-ins of its own. */
 export function stage(window: BrowserWindow, size: { width: number; height: number }) {
@@ -102,6 +106,7 @@ export function stage(window: BrowserWindow, size: { width: number; height: numb
   // Without a display Electron fits the window to a screen of no size.
   window.setSize(size.width, size.height);
   contents.setAudioMuted(true);
+  contents.once("paint", () => painted.add(contents));
   page.attach();
   page.on("message", (_event, method, params) => {
     if (method === "Runtime.bindingCalled" && params.name === COPIED) keepCopy(params.payload);
@@ -128,39 +133,37 @@ export function stage(window: BrowserWindow, size: { width: number; height: numb
   send("Runtime.addBinding", { name: COPIED });
   contents.on("dom-ready", () => {
     void contents.executeJavaScript(
-      `Clipboard.prototype.writeText = async (text) => ${COPIED}(String(text)); 0`,
+      `Clipboard.prototype.writeText = async (text) => ${COPIED}(String(text)); ${clipboardKeys} 0`,
     );
   });
 }
 
-/** Copy, cut and paste against the stand-in clipboard; false for any other key. */
-export function pressedClipboardKey(contents: WebContents, action: InputAction) {
-  if (action.command !== "press" || !action.mod || action.alt) return false;
-  const key = action.key.toLowerCase();
-  if (key !== "c" && key !== "x" && key !== "v") return false;
-  const text = JSON.stringify(clipboard);
-  const script =
-    key === "v"
-      ? `{
-          const clipboardData = new DataTransfer();
-          clipboardData.setData("text/plain", ${text});
-          const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
-          if ((document.activeElement ?? document.body).dispatchEvent(paste))
-            document.execCommand("insertText", false, ${text});
-        }`
-      : `{
-          const field = document.activeElement;
-          const selected = typeof field?.selectionStart === "number"
-            ? field.value.slice(field.selectionStart, field.selectionEnd)
-            : String(getSelection());
-          if (selected) {
-            ${COPIED}(selected);
-            ${key === "x" ? `document.execCommand("delete");` : ""}
-          }
-        }`;
-  void contents.executeJavaScript(script, true).catch(() => {});
-  return true;
-}
+/** Ctrl+C, Ctrl+X and Ctrl+V against the stand-in clipboard, in the page so they keep their turn. */
+const clipboardKeys = `addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  if (!(event.ctrlKey || event.metaKey) || event.altKey || !"cxv".includes(key)) return;
+  if (event.defaultPrevented) return;
+  event.preventDefault();
+  const field = document.activeElement ?? document.body;
+  if (key === "v") {
+    const text = globalThis.${CLIPBOARD} ?? "";
+    const clipboardData = new DataTransfer();
+    clipboardData.setData("text/plain", text);
+    const paste = new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true });
+    if (field.dispatchEvent(paste)) document.execCommand("insertText", false, text);
+    return;
+  }
+  const selected = typeof field.selectionStart === "number"
+    ? field.value.slice(field.selectionStart, field.selectionEnd)
+    : String(getSelection());
+  if (!selected) return;
+  ${COPIED}(selected);
+  if (key === "x") document.execCommand("delete");
+});`;
+
+/** Puts the stand-in clipboard within the page's reach, ahead of a key that may paste it. */
+export const lendClipboard = (contents: WebContents) =>
+  contents.executeJavaScript(`globalThis.${CLIPBOARD} = ${JSON.stringify(clipboard)}; 0`);
 
 /** The driver's side of the stand-ins: it answers what the app asked and reads what it did. */
 export const standIns = {

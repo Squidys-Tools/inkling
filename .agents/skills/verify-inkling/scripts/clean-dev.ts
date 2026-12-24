@@ -10,6 +10,7 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmdirSync,
   rmSync,
 } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
@@ -54,8 +55,10 @@ export type RunState = {
   port?: number;
   /** Set by `launch --show`: a real window on the screen, for a person to watch. */
   shown?: boolean;
-  /** The `launch` that is building the app for this run, until the build is done. */
-  builderPid?: number;
+  /** The `launch` still setting this run up, until its app has started. */
+  launchingPid?: number;
+  /** That `launch` builds the app too, which the runs beside it wait for. */
+  building?: boolean;
   // Set by `launch --installer`: the setup window is the "electron" pid, and the
   // test-identity app installs here until cleanup uninstalls it.
   installDir?: string;
@@ -166,7 +169,8 @@ const liveOwned = (runs: RunState[]) => {
     table.filter((p) => pids.includes(p.pid) && mentions(p, runDirectory(run))),
   );
 };
-export const runIsLive = (run: RunState) => isAlive(run.builderPid) || liveOwned([run]).length > 0;
+export const runIsLive = (run: RunState) =>
+  isAlive(run.launchingPid) || liveOwned([run]).length > 0;
 
 // Detection only, never a kill list: anything else naming the directory blocks its removal.
 const strays = (directory: string) =>
@@ -253,8 +257,14 @@ const remove = async (directory: string, runs: RunState[]) => {
 /** Stops and removes one run, and leaves the worktree's other runs alone. */
 export const cleanRun = async (run: RunState) => {
   assertWorktree();
-  const others = runStates().filter((other) => other.runId !== run.runId);
-  return remove(others.length > 0 ? runDirectory(run) : devDir, [run]);
+  const directory = runDirectory(run);
+  const done = await remove(directory, [run]);
+  // Only when empty: another run may have started meanwhile.
+  try {
+    rmdirSync(dirname(directory));
+    rmdirSync(devDir);
+  } catch {}
+  return done;
 };
 
 // Shared by `cleanup --all` and the worktree's settle action.

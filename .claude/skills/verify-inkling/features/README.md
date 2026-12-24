@@ -74,5 +74,5 @@ Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window a
   - Sidebar: `add-space`, `cancel-space`, `dismiss-space-error` (recipes use the `newSpace` command).
   - Item view and reader: `close-item`, `close-reader` (recipes use `back` and Escape); `open-original`, `play-video`, `load-post` (`play-video` and `load-post` need the network); `show-in-folder`.
   - Note and quote editors: `note-back`, `note-details`, `discard-note`, `save-note`, `quote-back`, `discard-quote`, `save-quote` (recipes use the keys), and `format-bold`, `format-italic`, `format-link`, `format-heading`, `format-quote`, `apply-link`, `remove-link`.
-  - Settings: `restore-copy`; `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only).
+  - Settings: `restore-copy`; `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only); `rust-service` (only a copy that carries the Rust library service shows it).
 - A toast's `Undo` and `Dismiss notification` are the controls `toast-<id>` and `dismiss-<id>`.

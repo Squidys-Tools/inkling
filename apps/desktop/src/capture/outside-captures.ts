@@ -18,7 +18,7 @@ import {
 import { randomUUID } from "node:crypto";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
-import { askOverWindow, directoryPicker, offscreen, pressedClipboardKey } from "../offscreen.ts";
+import { askOverWindow, directoryPicker, lendClipboard, offscreen, painted } from "../offscreen.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../service/protocol.ts";
 import { downloadImage } from "@inkling/ingestion/image-download";
 import { deepLinkInbox } from "./save.ts";
@@ -28,11 +28,10 @@ import { deepLinkInbox } from "./save.ts";
  * Chromium drops input to an unfocused page, so this focuses it, which raises the window. An
  * offscreen page always counts as focused.
  */
-function sendInput(contents: WebContents, action: InputAction) {
-  if (offscreen) {
-    if (pressedClipboardKey(contents, action)) return;
-  } else if (!contents.isFocused()) contents.focus();
-  if (action.command === "type") return void contents.insertText(action.text).catch(() => {});
+async function sendInput(contents: WebContents, action: InputAction) {
+  if (!offscreen && !contents.isFocused()) contents.focus();
+  if (action.command === "type") return contents.insertText(action.text);
+  if (offscreen && action.mod && action.key.toLowerCase() === "v") await lendClipboard(contents);
   const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
   if (action.mod) modifiers.push(process.platform === "darwin" ? "meta" : "control");
   if (action.shift) modifiers.push("shift");
@@ -109,6 +108,8 @@ export function outsideCaptures({
   >();
   // The request arrives while the user is in the browser, so the app comes forward to ask.
   let pairing: AbortController | undefined;
+  // Typed text takes longer to land than a key, so each waits for the one before it.
+  let inputs = Promise.resolve();
   const calls: Handlers<WindowCalls> = {
     runAction(given) {
       const action = parseAction(given);
@@ -117,7 +118,8 @@ export function outsideCaptures({
       const contents = liveWindows()[0];
       if (!contents) return false;
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
-      else if (action.command === "type" || action.command === "press") sendInput(contents, action);
+      else if (action.command === "type" || action.command === "press")
+        inputs = inputs.then(() => sendInput(contents, action)).catch(() => {});
       else if (action.command === "pick" || action.command === "setClipboard") return false;
       else contents.send(channels.action, action);
       return true;
@@ -138,6 +140,10 @@ export function outsideCaptures({
     async windowScreenshot() {
       const contents = liveWindows()[0];
       if (!contents) return null;
+      if (offscreen && !painted.has(contents)) {
+        contents.invalidate();
+        return null;
+      }
       const image = await contents.capturePage();
       return image.isEmpty() ? null : image.toPNG().toString("base64");
     },

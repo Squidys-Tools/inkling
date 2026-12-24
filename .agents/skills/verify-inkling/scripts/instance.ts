@@ -69,7 +69,10 @@ const appArguments = (run: RunState, extra: string[]) => [
   ...(run.shown ? [] : ["--offscreen"]),
   // Linux containers and CI runners refuse Electron's sandbox; the smokes pass the same flag.
   ...(process.platform === "linux" ? ["--no-sandbox"] : []),
-  ...(process.platform === "linux" && !run.shown ? ["--ozone-platform=headless"] : []),
+  // The graphics process cannot start without a display, and a window it dies under never paints.
+  ...(process.platform === "linux" && !run.shown
+    ? ["--ozone-platform=headless", "--disable-gpu"]
+    : []),
   ...extra,
 ];
 
@@ -113,9 +116,16 @@ const createRun = (more: Partial<RunState>): RunState => {
     evidenceDir: join(root, ".artifacts", "verify-inkling", runId),
     seeded: false,
     startedAt: new Date().toISOString(),
+    launchingPid: process.pid,
     ...more,
   };
-  mkdirSync(runDirectory(run), { recursive: true });
+  // The last run's cleanup can take the parent folder away while this makes it.
+  for (let tries = 0; !existsSync(runDirectory(run)); tries++)
+    try {
+      mkdirSync(runDirectory(run), { recursive: true });
+    } catch (error) {
+      if (tries === 5) throw error;
+    }
   mkdirSync(run.evidenceDir, { recursive: true });
   saveRun(run);
   return run;
@@ -280,6 +290,7 @@ const launchInstaller = async (flags: string[]) => {
       throw new Error(`could not start the setup window: ${started.stderr}`);
     run.launcherPid = pid;
     run.electronPid = pid;
+    run.launchingPid = undefined;
     saveRun(run);
 
     // One that cannot open its window hands over to the plain installer, or exits at once.
@@ -483,7 +494,7 @@ const launch = async (flags: string[]) => {
   const run = createRun({
     seeded,
     shown: flags.includes("--show"),
-    builderPid: skipBuild ? undefined : process.pid,
+    building: !skipBuild,
   });
   const base = runDirectory(run);
   const { library } = run;
@@ -519,10 +530,10 @@ const launch = async (flags: string[]) => {
       if (built.status !== 0) throw new Error(`build:app failed; see ${join(base, "build.log")}`);
     }
     // One that started a moment earlier may still be building.
-    while (runStates().some((o) => o.runId !== run.runId && o.builderPid && isAlive(o.builderPid)))
+    while (runStates().some((o) => o.runId !== run.runId && o.building && isAlive(o.launchingPid)))
       await Bun.sleep(250);
-    run.builderPid = undefined;
     run.launcherPid = startDetached(run, link ? [link] : []);
+    run.launchingPid = undefined;
     saveRun(run);
 
     const deadline = Date.now() + 120_000;
@@ -603,8 +614,11 @@ const driverRequest = async (run: RunState, path: string, init: RequestInit = {}
   // The app closes idle connections, and a request on one it is closing fails with a reset.
   const keepalive = false;
   const at = (port: number) => `http://127.0.0.1:${port}/v1`;
+  // A hung service must fail the request, not hang the harness; a capture may take 45 s to save.
+  const patience = () => AbortSignal.timeout(init.method === "POST" ? 60_000 : 10_000);
   if (run.port) {
-    const answered = await fetch(`${at(run.port)}/${path}`, { ...init, headers, keepalive }).catch(
+    const request = { ...init, headers, keepalive, signal: patience() };
+    const answered = await fetch(`${at(run.port)}/${path}`, request).catch(
       (error: { code?: string }) => {
         // Never repeat an action that may have been delivered; refused says it was not.
         if (init.method === "POST" && error.code !== "ConnectionRefused") throw error;
@@ -614,7 +628,6 @@ const driverRequest = async (run: RunState, path: string, init: RequestInit = {}
     if (answered && answered.status !== 401 && answered.status !== 403) return answered;
   }
   for (const port of receiverPorts(run)) {
-    // A hung service must fail the probe, not hang the harness.
     const signal = AbortSignal.timeout(10_000);
     const probe = await fetch(`${at(port)}/state`, { headers, keepalive, signal }).catch(
       () => null,
@@ -622,7 +635,9 @@ const driverRequest = async (run: RunState, path: string, init: RequestInit = {}
     if (probe?.status !== 200 && probe?.status !== 409) continue;
     run.port = port;
     saveRun(run);
-    return path === "state" ? probe : fetch(`${at(port)}/${path}`, { ...init, headers, keepalive });
+    return path === "state"
+      ? probe
+      : fetch(`${at(port)}/${path}`, { ...init, headers, keepalive, signal: patience() });
   }
   return null;
 };
