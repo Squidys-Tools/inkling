@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { companionCheckCommand } from "./companion.ts";
 
 const CODE = /\.[cm]?[jt]sx?$/;
-const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|css|html)$/;
+const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|toml|css|html)$/;
 const TSCONFIG = /(?:^|\/)tsconfig[^/]*\.json$/;
 const TEST_FILE = /\.test\.[jt]sx?$/;
 const LINT_CONFIG = [".oxlintrc.json", ".oxfmtrc.json"];
@@ -55,6 +55,19 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file === "tools/repo/dist.ts",
   );
 
+  // The Rust port, and what it mirrors: the socket protocol and the reads it answers.
+  const libraryService = touched.some(
+    (file) =>
+      file.startsWith("apps/library-service/") ||
+      file.startsWith("tools/contract/") ||
+      file === "tools/repo/library-service.ts" ||
+      file === "packages/rpc-electron/src/socket-port.ts" ||
+      file === "apps/desktop/src/service/handshake.ts" ||
+      file === "apps/desktop/src/service/address.ts" ||
+      file.startsWith("packages/library/src/storage/") ||
+      file === "packages/ingestion/src/x-post-card.ts" ||
+      /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file),
+  );
   const installer = touched.some((file) => file.startsWith("apps/installer/"));
 
   const touches = (...names: string[]) =>
@@ -96,6 +109,8 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
         cmd: companionCheckCommand(command, process.platform, process.arch, crate),
       });
   }
+  if (libraryService)
+    steps.push({ name: "rust library service", cmd: ["bun", "tools/repo/library-service.ts"] });
   if (touched.some((file) => /\.md$/.test(file) || file === "t3.json" || file === "package.json"))
     steps.push({ name: "command-refs", cmd: ["bun", "tools/repo/command-refs.ts"] });
   if (codeTouched || touches("package.json", "knip.json")) {

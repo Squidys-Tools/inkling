@@ -20,7 +20,7 @@ import { layerLog } from "@inkling/rpc-electron/logger";
 import { createPeer, type Peer } from "@inkling/rpc-electron/peer";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
-import { socketPort, type SocketPort } from "@inkling/rpc-electron/socket-port";
+import { hangUp, socketPort, type SocketPort } from "@inkling/rpc-electron/socket-port";
 import { watchStalls } from "@inkling/rpc-electron/stalls";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { spawn } from "node:child_process";
@@ -69,6 +69,8 @@ const trayExecutable = join(
 const reconnectMillis = 10_000;
 const firstAppMillis = 30_000;
 const stopMillis = 30_000;
+// How long a connection has to close its side once the service has ended its own.
+const hangUpMillis = 2_000;
 
 // The app writes the log while it is connected; otherwise the service does.
 let app: Peer<AppCalls> | undefined;
@@ -168,9 +170,10 @@ workers.onMessage((message, reply) => {
   const answer = (png: Uint8Array | null) =>
     reply({ type: "shell-thumbnail", id: request.id, png } satisfies ShellThumbnailReply);
   if (!app) return answer(null);
-  void app
-    .call("shellThumbnail", { path: request.path, edge: request.edge })
-    .then(answer, () => answer(null));
+  void app.call("shellThumbnail", { path: request.path, edge: request.edge }).then(
+    (png) => answer(png === null ? null : Buffer.from(png, "base64")),
+    () => answer(null),
+  );
 });
 
 const { server: libraryServer } = await makeLibraryServer({
@@ -299,8 +302,8 @@ async function stop(code = 0) {
   log("info", "library process closed");
   // Closing every connection is how the app learns the library is closed.
   server.close();
-  for (const socket of sockets) socket.destroySoon();
-  setImmediate(() => process.exit(code));
+  await hangUp(sockets, hangUpMillis);
+  process.exit(code);
 }
 
 // A library that fails to open, such as one from a newer schema, leaves this process

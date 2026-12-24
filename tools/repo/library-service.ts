@@ -1,0 +1,46 @@
+// Checks the Rust library service: format, lints, its own tests, then the contract tests that
+// hold its answers to the TypeScript service's. CI and check:changed both run this.
+
+import { join, resolve } from "node:path";
+import { companionCargo, companionTarget } from "./companion.ts";
+
+const workspace = resolve(import.meta.dir, "../..");
+const manifest = join(workspace, "apps/library-service/Cargo.toml");
+const targetDirectory = join(workspace, ".artifacts/library-service-target");
+
+async function run(command: string[], env: Record<string, string> = {}) {
+  const code = await Bun.spawn(command, {
+    cwd: workspace,
+    env: { ...process.env, ...env },
+    stdio: ["inherit", "inherit", "inherit"],
+  }).exited;
+  if (code !== 0) process.exit(code);
+}
+
+async function main() {
+  const target = companionTarget();
+  const cargo = (command: string, ...args: string[]) =>
+    run(
+      companionCargo([
+        command,
+        "--locked",
+        "--manifest-path",
+        manifest,
+        "--target",
+        target,
+        "--target-dir",
+        targetDirectory,
+        ...args,
+      ]),
+    );
+  await run(companionCargo(["fmt", "--check", "--manifest-path", manifest]));
+  await cargo("clippy", "--all-targets", "--", "-D", "warnings");
+  await cargo("test");
+  await cargo("build", "--release");
+  const binary = process.platform === "win32" ? "inkling-library.exe" : "inkling-library";
+  await run([process.execPath, "test", "./tools/contract"], {
+    INKLING_RUST_LIBRARY: join(targetDirectory, target, "release", binary),
+  });
+}
+
+if (import.meta.main) await main();

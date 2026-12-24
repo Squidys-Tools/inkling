@@ -1,8 +1,12 @@
 import type { SocketPort } from "@inkling/rpc-electron/socket-port";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-/** What a connection is for: the app's own calls to the service, or the library's RPC. */
-export type Role = "host" | "library";
+const roles = ["host", "library", "worker"] as const;
+/**
+ * What a connection is for: the app's own calls to the service, the library's RPC, or a model
+ * worker that answers the library's calls. Only the Rust service takes workers this way.
+ */
+export type Role = (typeof roles)[number];
 
 export type ServiceIdentity = {
   /** Which build of inkling runs the service. An app from another build replaces it. */
@@ -39,8 +43,9 @@ export async function acceptConnection(
   identity: ServiceIdentity,
 ): Promise<Role | null> {
   const hello = await receive(port);
-  const { role, nonce: theirs } = hello;
-  if ((role !== "host" && role !== "library") || typeof theirs !== "string") return null;
+  const { nonce: theirs } = hello;
+  const role = roles.find((known) => known === hello.role);
+  if (!role || typeof theirs !== "string") return null;
   const ours = nonce();
   port.postMessage({ nonce: ours, proof: proof(token, "service", theirs, ours), ...identity });
   const answer = await receive(port);

@@ -30,10 +30,12 @@ export type AppCalls = {
   /** False when no window can take the action. */
   runAction: (action: Action) => boolean;
   windowState: () => WindowState | null;
-  windowScreenshot: () => Uint8Array | null;
+  /** A PNG as base64. */
+  windowScreenshot: () => string | null;
   approvePairing: () => boolean;
   cancelPairing: () => void;
-  shellThumbnail: (input: { path: string; edge: number }) => Uint8Array | null;
+  /** A PNG as base64. */
+  shellThumbnail: (input: { path: string; edge: number }) => string | null;
   captureFailed: (failures: FailedCapture[]) => void;
   /** A capture the library already had, to show instead. */
   openItem: (itemId: string) => void;
