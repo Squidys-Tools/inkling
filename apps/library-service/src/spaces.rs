@@ -1,8 +1,12 @@
-//! Spaces, as `packages/library/src/storage/spaces.ts` keeps them. A Smart Space's cards come
-//! with search.
+//! Spaces, as `packages/library/src/storage/spaces.ts` keeps them. A Smart Space matches by text
+//! and kind; matching by meaning, and by what a photo shows, waits for the models.
 
-use crate::cards::{self, clamp_limit, failed, next_cursor, read_cursor, Reply, ITEM_COLUMNS};
+use crate::cards::{
+    self, clamp_limit, failed, next_cursor, qualified_columns, read_cursor, strings, Reply,
+};
 use crate::database::{DeletedSpace, Library};
+use crate::search::fts_query;
+use crate::subjects::{mentions_subject, visual_subjects};
 use crate::text::{non_empty, trim};
 use crate::writes::{begin, invalid, new_id, not_found, now, spaces_changed, text};
 use rusqlite::{params, params_from_iter, types::Value as Sql, OptionalExtension, Params};
@@ -10,15 +14,6 @@ use serde_json::{json, Map, Value};
 
 fn no_space(id: &str) -> String {
     format!("space not found: {id}")
-}
-
-/// The first column of every row, as text.
-fn strings(library: &Library, sql: &str, values: impl Params) -> Result<Vec<String>, String> {
-    library
-        .connection
-        .prepare_cached(sql)
-        .and_then(|mut statement| statement.query_map(values, |row| row.get(0))?.collect())
-        .map_err(failed)
 }
 
 fn run(library: &Library, sql: &str, values: impl Params) -> Result<usize, String> {
@@ -355,8 +350,15 @@ pub fn excluding_item(library: &Library, input: &Value) -> Reply {
 
 /// A Regular Space pages by when each item was added, newest first.
 pub fn page(library: &Library, id: &str, payload: &Value) -> Reply {
-    if space_kind(library, id)? != "regular" {
-        return Err("Smart Spaces are not available in this service yet".into());
+    if space_kind(library, id)? == "smart" {
+        // A Smart Space is a ranked search: its best matches in one page, and how many there are.
+        let (found, total) = smart_matches(library, id)?;
+        let cards = if payload["cursor"].is_null() {
+            found
+        } else {
+            Vec::new()
+        };
+        return Ok(json!({ "cards": cards, "next": null, "total": total }));
     }
     let limit = clamp_limit(&payload["limit"], 100, 200);
     let after = read_cursor(payload, 2)?;
@@ -365,15 +367,11 @@ pub fn page(library: &Library, id: &str, payload: &Value) -> Reply {
     } else {
         "AND (s.added_at < ?3 OR (s.added_at = ?3 AND i.id > ?4))"
     };
-    let columns = ITEM_COLUMNS
-        .split(',')
-        .map(|column| format!("i.{}", column.trim()))
-        .collect::<Vec<_>>()
-        .join(", ");
     let sql = format!(
-        "SELECT {columns}, s.added_at FROM space_items s JOIN items i ON i.id = s.item_id
+        "SELECT {}, s.added_at FROM space_items s JOIN items i ON i.id = s.item_id
          WHERE s.space_id = ?1 AND i.archived = 0 {keyset}
-         ORDER BY s.added_at DESC, i.id LIMIT ?2"
+         ORDER BY s.added_at DESC, i.id LIMIT ?2",
+        qualified_columns()
     );
     let values = [Sql::Text(id.to_string()), Sql::Integer(limit + 1)];
     let mut rows = library
@@ -403,4 +401,104 @@ pub fn page(library: &Library, id: &str, payload: &Value) -> Reply {
         .map_err(failed)?;
     let cards: Vec<Value> = rows.into_iter().map(|(card, _)| card).collect();
     Ok(json!({ "cards": cards, "next": next, "total": total }))
+}
+
+const SMART_SPACE_CAP: i64 = 200;
+
+/// `smartMatches`: the cards a Smart Space shows, and how many items match.
+fn smart_matches(library: &Library, id: &str) -> Result<(Vec<Value>, usize), String> {
+    let space = written(library, id)?;
+    let text = non_empty(space["query"]["text"].as_str());
+    let kind = non_empty(space["query"]["kind"].as_str());
+    let named = text.or(space["name"].as_str()).unwrap_or_default();
+    let columns = qualified_columns();
+    let shown = "i.archived = 0 AND NOT EXISTS (
+        SELECT 1 FROM space_exclusions x WHERE x.space_id = ?1 AND x.item_id = i.id)";
+    let newest = "ORDER BY i.updated_at DESC, i.created_at DESC";
+    if let (None, Some(subjects)) = (kind, visual_subjects(named)) {
+        let sql =
+            format!("SELECT {columns} FROM items i WHERE {shown} AND i.kind = 'image' {newest}");
+        let mut statement = library.connection.prepare_cached(&sql).map_err(failed)?;
+        let mut rows = statement.query([id]).map_err(failed)?;
+        let (mut found, mut total) = (Vec::new(), 0);
+        while let Some(row) = rows.next().map_err(failed)? {
+            let words = ["title", "description", "ocr_text"]
+                .map(|column| row.get::<_, Option<String>>(column))
+                .into_iter()
+                .map(|words| words.map(Option::unwrap_or_default))
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .map_err(failed)?
+                .join(" ");
+            if mentions_subject(&words, &subjects) {
+                total += 1;
+                if total <= SMART_SPACE_CAP as usize {
+                    found.push(cards::card(row).map_err(failed)?);
+                }
+            }
+        }
+        return Ok((found, total));
+    }
+    let mut clauses = vec![shown];
+    let mut values = vec![Sql::Text(id.to_string())];
+    let words = text.map(fts_query);
+    if let Some(words) = words {
+        if words.is_empty() {
+            return Ok((Vec::new(), 0));
+        }
+        clauses.push("i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?2)");
+        values.push(Sql::Text(words));
+    }
+    let of_kind = format!("lower(i.kind) = lower(?{})", values.len() + 1);
+    if let Some(kind) = kind {
+        if kind.to_lowercase() == "article" {
+            clauses.push("i.kind IN ('url', 'article')");
+        } else {
+            clauses.push(&of_kind);
+            values.push(Sql::Text(kind.to_string()));
+        }
+    }
+    let matching = clauses.join(" AND ");
+    let total: i64 = library
+        .connection
+        .query_row(
+            &format!("SELECT COUNT(*) FROM items i WHERE {matching}"),
+            params_from_iter(values.iter()),
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    let sql =
+        format!("SELECT {columns} FROM items i WHERE {matching} {newest} LIMIT {SMART_SPACE_CAP}");
+    Ok((cards::select(library, &sql, values)?, total as usize))
+}
+
+/// Distinct cards in random order, from the library or from one Space. A Smart Space draws from
+/// the matches it shows.
+pub fn shuffle(library: &Library, input: &Value) -> Reply {
+    let limit = clamp_limit(&input["limit"], 20, 100);
+    let ids = match text(input, "spaceId") {
+        None => strings(
+            library,
+            "SELECT id FROM items WHERE archived = 0 ORDER BY random() LIMIT ?1",
+            [limit],
+        )?,
+        Some(id) if space_kind(library, id)? == "smart" => {
+            let ids: Vec<Value> = smart_matches(library, id)?
+                .0
+                .into_iter()
+                .map(|card| card["id"].clone())
+                .collect();
+            strings(
+                library,
+                "SELECT value FROM json_each(?1) ORDER BY random() LIMIT ?2",
+                params![json!(ids).to_string(), limit],
+            )?
+        }
+        Some(id) => strings(
+            library,
+            "SELECT i.id FROM space_items s JOIN items i ON i.id = s.item_id
+             WHERE s.space_id = ?1 AND i.archived = 0 ORDER BY random() LIMIT ?2",
+            params![id, limit],
+        )?,
+    };
+    Ok(json!(cards::in_order(library, &ids)?))
 }

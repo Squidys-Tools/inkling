@@ -4,7 +4,7 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::{jobs, kinds, spaces, writes};
+use crate::{jobs, kinds, search, spaces, writes};
 use serde_json::{json, Value};
 use std::io;
 use tokio::io::{AsyncRead, AsyncWrite};
@@ -32,6 +32,9 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
         "removeSamples" => writes::remove_samples(library),
         "completeOnboarding" => writes::complete_onboarding(library),
         "kindCounts" => kinds::counts(library),
+        "search" => search::search(library, payload),
+        "similar" => search::similar(library, payload),
+        "shuffle" => spaces::shuffle(library, payload),
         "createSpace" => spaces::create(library, payload),
         "updateSpace" => spaces::update(library, payload),
         "deleteSpace" => spaces::delete(library, payload),

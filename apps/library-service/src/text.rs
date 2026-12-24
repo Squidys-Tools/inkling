@@ -23,7 +23,16 @@ macro_rules! pattern {
 
 /// What JavaScript's `String.prototype.trim` takes off.
 pub fn trim(text: &str) -> &str {
-    text.trim_matches(|c: char| (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}')
+    text.trim_matches(is_space)
+}
+
+fn is_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+
+/// The text split where JavaScript's `\s+` matches, without empty words.
+pub fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(is_space).filter(|word| !word.is_empty())
 }
 
 /// The text trimmed, or `None` when nothing is left.

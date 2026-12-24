@@ -3,6 +3,7 @@
 
 import { Database } from "bun:sqlite";
 import { LibraryRpcs } from "@inkling/contracts";
+import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
@@ -167,6 +168,41 @@ function addAwkwardItems(libraryDirectory: string) {
   add("a-tweet", "tweet", "", "{}", 40);
   add("an-image", "image", "", "{}", 41);
   add("a-pdf", "pdf", "", "{}", 42);
+  const searched: [string, string, string, string][] = [
+    ["kyoto", "note", "Kyoto winter", ""],
+    ["kyoto-text", "article", "Old temples", "a walk through Kyoto in winter"],
+    ["cafe", "note", "Café Zürich", ""],
+    ["red-title", "note", "red bicycle ideas", ""],
+    ["red-photo", "image", "IMG 1", "bicycle"],
+    ["cat-photo", "image", "The cat’s nap", ""],
+    ["cat-scan", "image", "Category list", "concatenate"],
+  ];
+  searched.forEach(([id, kind, title, ocr], index) => {
+    add(id, kind, ocr, "{}", 50 + index);
+    db.run("UPDATE items SET title = ? WHERE id = ?", [title, id]);
+  });
+  const color = db.prepare("INSERT INTO item_colors (item_id, family, coverage) VALUES (?, ?, ?)");
+  color.run("red-photo", "red", 0.4);
+  color.run("red-photo", "blue", 0.2);
+  color.run("cat-photo", "blue", 0.6);
+  color.run("cat-scan", "red", 0.01);
+  const embedding = db.prepare(
+    `INSERT INTO item_embeddings (item_id, kind, model, dimension, vector, created_at)
+     VALUES (?, ?, ?, ?, ?, 1)`,
+  );
+  const vectors: [string, "text" | "image", string, number[]][] = [
+    ["kyoto", "text", TEXT_MODEL, [1, 0]],
+    ["kyoto-text", "text", TEXT_MODEL, [0.9, 0.1]],
+    ["cafe", "text", TEXT_MODEL, [0.2, 0.8]],
+    ["red-title", "text", "an-older-model", [1, 0]],
+    ["a-tweet", "text", TEXT_MODEL, [1, 0]],
+    ["red-photo", "text", TEXT_MODEL, [1, 0]],
+    ["red-photo", "image", IMAGE_MODEL, [1, 0]],
+    ["cat-photo", "image", IMAGE_MODEL, [0.5, 0.5]],
+    ["cat-scan", "image", IMAGE_MODEL, [0.7, 0.1, 0.1]],
+  ];
+  for (const [id, by, model, vector] of vectors)
+    embedding.run(id, by, model, vector.length, new Uint8Array(Float32Array.from(vector).buffer));
   const queue = db.prepare(
     `INSERT INTO jobs (id, item_id, kind, status, error_message, retry_count, created_at,
      started_at, completed_at, progress_current, progress_total, progress_message)
@@ -293,6 +329,70 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(await message(rust.client.lastExport({}))).toBe(
       "LibraryError: lastExport is not available in this service yet",
     );
+  });
+
+  test("search finds the same cards in the same order", async () => {
+    const found = async (input: Parameters<typeof rust.client.search>[0]) => {
+      const cards = await rust.client.search(input);
+      expect(cards, JSON.stringify(input)).toStrictEqual(await typescript.client.search(input));
+      return cards.map((card) => card.id);
+    };
+    const queries = [
+      "",
+      "  ",
+      '"',
+      "k",
+      "ky",
+      "kyoto winter",
+      "Kyoto\u00a0wint",
+      "winter kyoto",
+      'kyoto" OR (x*',
+      "NEAR(a b)",
+      "title:kyoto",
+      "zurich",
+      "kyotp",
+      "kyoot wintre",
+      "zürihc",
+      "kyotp kyoto",
+      "aaaa bbbb cccc dddd kyotp",
+      "nothingatall",
+      "red",
+      "red bicycle",
+      "Red, and blue",
+      "light blue nap",
+      "dark matter",
+      "the",
+      "red and the",
+      "🚲",
+    ];
+    for (const query of queries) {
+      for (const limit of [1, 100]) {
+        await found({ query, limit, semantic: false });
+        await found({ query, limit, instant: true });
+      }
+      await found({ query, limit: 5 });
+    }
+    // Several of those must have found something, or the two would agree on nothing.
+    expect(await found({ query: "kyoot wintre", limit: 5 })).toEqual(["kyoto-text", "kyoto"]);
+    expect((await found({ query: "kyoto winter", limit: 5 }))[0]).toBe("kyoto");
+    expect(await found({ query: "red", limit: 100 })).toEqual(
+      expect.arrayContaining(["red-photo", "red-title"]),
+    );
+  });
+
+  test("similar items match", async () => {
+    for (const by of ["text", "image"] as const) {
+      for (const id of ["kyoto", "red-photo", "cat-scan", "red-title", "not-there"]) {
+        for (const limit of [1, 10]) {
+          const input = { id, by, limit };
+          expect(await rust.client.similar(input)).toStrictEqual(
+            await typescript.client.similar(input),
+          );
+        }
+      }
+    }
+    const near = await rust.client.similar({ id: "kyoto", by: "text", limit: 10 });
+    expect(near.map((card) => card.id)).toEqual(["kyoto-text", "cafe"]);
   });
 
   test("a window's change stream does not hold up its other calls", async () => {
@@ -671,6 +771,47 @@ describe.skipIf(!binary)("the Rust library service", () => {
     const restored = await outcome(rust.client.restoreSpace({ id: first.ours.id }));
     expect(restored).toBe(`LibraryError: space not found: ${first.ours.id}`);
     await sameSpaces();
+  });
+
+  test("Smart Spaces show the same matches, and shuffling draws from what is shown", async () => {
+    const queries: [string, { text?: string; kind?: string }][] = [
+      ["Everything", {}],
+      ["Cats", {}],
+      ["Pets", { text: "photos of the cats" }],
+      ["Words", { text: "kyoto" }],
+      ["Articles", { text: "kyoto", kind: "Article" }],
+      ["Reading", { kind: "article" }],
+      ["Images", { kind: "IMAGE" }],
+      ["Quoted", { text: '"' }],
+    ];
+    for (const [name, query] of queries) {
+      const space = await bothAnswer((client) => client.createSpace({ name, query }));
+      const of = (client: Client) => (client === rust.client ? space.ours : space.theirs).id;
+      const shown = (client: Client, cursor: string | null = null) =>
+        client.cards({ scope: { _tag: "Space", spaceId: of(client) }, cursor, limit: 5 });
+      const page = async (client: Client, cursor?: string) => {
+        const { cards, ...rest } = await shown(client, cursor);
+        return { ...rest, ids: cards.map((card) => card.id).filter((id) => seeded.has(id)) };
+      };
+      const seeded = new Set(["kyoto", "kyoto-text", "cat-photo", "cat-scan", "red-photo"]);
+      await bothAnswer((client) => page(client));
+      await bothAnswer((client) => page(client, "[]"));
+      await bothAnswer((client) =>
+        client.removeFromSpace({ spaceId: of(client), itemId: "cat-photo" }),
+      );
+      await bothAnswer((client) => page(client));
+      const all = new Set((await shown(rust.client)).cards.map((card) => card.id));
+      const drawn = await rust.client.shuffle({ spaceId: of(rust.client), limit: 100 });
+      expect(drawn).toHaveLength(Math.min(100, all.size));
+      expect(drawn.every((card) => all.has(card.id))).toBe(true);
+    }
+    const first = await rust.client.shuffle({ limit: 100 });
+    expect(new Set(first.map((card) => card.id)).size).toBe(first.length);
+    expect((await rust.client.shuffle({ limit: 3 })).length).toBe(3);
+    expect(await rust.client.shuffle({ limit: 100 })).not.toEqual(first);
+    expect(await outcome(rust.client.shuffle({ spaceId: "not-there", limit: 3 }))).toBe(
+      "LibraryError: space not found: not-there",
+    );
   });
 
   test("archiving and deleting match, and windows hear of the same changes", async () => {

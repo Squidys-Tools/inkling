@@ -2,7 +2,7 @@
 
 use crate::database::Library;
 use crate::text::trim;
-use rusqlite::{params_from_iter, types::Value as Sql, OptionalExtension, Row};
+use rusqlite::{params_from_iter, types::Value as Sql, OptionalExtension, Params, Row};
 use serde_json::{json, Map, Value};
 
 pub type Reply = Result<Value, String>;
@@ -330,12 +330,21 @@ pub fn card(row: &Row) -> rusqlite::Result<Value> {
     }))
 }
 
-fn select(library: &Library, sql: &str, values: Vec<Sql>) -> Result<Vec<Value>, String> {
+pub fn select(library: &Library, sql: &str, values: Vec<Sql>) -> Result<Vec<Value>, String> {
     let mut statement = library.connection.prepare_cached(sql).map_err(failed)?;
     let rows = statement
         .query_map(params_from_iter(values), card)
         .map_err(failed)?;
     rows.collect::<rusqlite::Result<_>>().map_err(failed)
+}
+
+/// The first column of every row, as text.
+pub fn strings(library: &Library, sql: &str, values: impl Params) -> Result<Vec<String>, String> {
+    library
+        .connection
+        .prepare_cached(sql)
+        .and_then(|mut statement| statement.query_map(values, |row| row.get(0))?.collect())
+        .map_err(failed)
 }
 
 fn count(library: &Library, sql: &str, values: Vec<Sql>) -> Result<i64, String> {
@@ -446,6 +455,25 @@ pub fn by_id(library: &Library, payload: &Value) -> Reply {
     );
     let ids = Sql::Text(payload["ids"].to_string());
     Ok(Value::Array(select(library, &sql, vec![ids])?))
+}
+
+/// The columns of a card, for a query that calls `items` `i`.
+pub fn qualified_columns() -> String {
+    let columns: Vec<String> = ITEM_COLUMNS
+        .split(',')
+        .map(|column| format!("i.{}", column.trim()))
+        .collect();
+    columns.join(", ")
+}
+
+/// The cards of these items, in the order asked for.
+pub fn in_order(library: &Library, ids: &[String]) -> Result<Vec<Value>, String> {
+    let sql = format!(
+        "SELECT {} FROM json_each(?1) wanted JOIN items i ON i.id = wanted.value
+         ORDER BY wanted.key",
+        qualified_columns()
+    );
+    select(library, &sql, vec![Sql::Text(json!(ids).to_string())])
 }
 
 /// The one card a write answers with.
