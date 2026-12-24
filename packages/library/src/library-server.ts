@@ -122,7 +122,9 @@ export async function makeLibraryServer({
             {
               ranked,
               photos: loadPhotoSearchVectors(query).pipe(
-                Effect.flatMap((prompts) => library.searchPhotoSubjects(query, limit, prompts)),
+                Effect.flatMap((prompts) =>
+                  library.searchPhotoSubjects(query, limit, prompts, only),
+                ),
               ),
             },
             { concurrency: 2 },
@@ -130,7 +132,7 @@ export async function makeLibraryServer({
     return families.length
       ? results.pipe(
           Effect.flatMap((cards) =>
-            library.searchByColor(cards, families, { limit, onlyColors: !rest }),
+            library.searchByColor(cards, families, { limit, onlyColors: !rest, only }),
           ),
         )
       : results;

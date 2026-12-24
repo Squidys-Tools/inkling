@@ -13,6 +13,7 @@ import {
 import { delimiter, dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse, stringify } from "smol-toml";
+import { shellWord } from "./shell-word.ts";
 
 /** What connecting needs from the computer. */
 export type AiAppHost = {
@@ -173,7 +174,7 @@ async function runClaudeCode(
     );
     if (ran) return done;
   }
-  await host.copy(["claude", ...args].map(quoted).join(" "));
+  await host.copy(["claude", ...args].map((word) => shellWord(word, host.platform)).join(" "));
   return "copied";
 }
 
@@ -196,10 +197,6 @@ const addWithClaudeCode = (setup: AgentSetup, host: AiAppHost) =>
     ],
     "added",
   );
-
-// Quoted for the shell the user pastes into: the paths hold spaces on most computers.
-const quoted = (value: string) =>
-  /^[\w./:=\\-]+$/u.test(value) ? value : `"${value.replaceAll('"', '\\"')}"`;
 
 // The Microsoft Store kind of install on Windows reads a redirected folder, not %APPDATA%.
 async function claudeDirectory({ platform, env, appData }: AiAppHost) {

@@ -132,9 +132,12 @@ test("Claude Code gets the command to paste when its program cannot be run", asy
     },
   });
   write(".local/bin/claude", "");
-  expect(await connectAiApp("claude-code", setup, host)).toBe("copied");
+  // A path a shell would otherwise read into has to arrive as it is.
+  const awkward = { ...setup, args: ["/Apps/$HOME's `id`/agent.mjs", "mcp"] };
+  expect(await connectAiApp("claude-code", awkward, host)).toBe("copied");
   expect(copied).toEqual([
-    'claude mcp add --scope user --env ELECTRON_RUN_AS_NODE=1 --transport stdio inkling -- "/Apps/My Apps/inkling" "/Apps/My Apps/agent.mjs" mcp',
+    "claude mcp add --scope user --env ELECTRON_RUN_AS_NODE=1 --transport stdio inkling -- " +
+      "'/Apps/My Apps/inkling' '/Apps/$HOME'\\''s `id`/agent.mjs' mcp",
   ]);
 });
 

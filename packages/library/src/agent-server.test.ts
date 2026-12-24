@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test } from "bun:test";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -128,6 +129,26 @@ test("reads narrow by kind and Space, page newest first, and leave the Trash out
     { id: picked.id, name: "Birds", smart: false, itemCount: 1 },
     { id: smart.id, name: "Canals", smart: true, itemCount: null },
   ]);
+});
+
+test("a search by color picks its matches from inside the Space", async () => {
+  const { root, app, agent } = await library();
+  await app.setAgentAccess(allow);
+  const inside = await agent.agentSaveNote({ text: "one" });
+  const outside = await agent.agentSaveNote({ text: "two" });
+  const picked = await app.createSpace({ name: "Picked", kind: "regular" });
+  await app.addToSpace({ spaceId: picked.id, itemId: inside.id });
+  // As the palette job would have it, the item outside the Space showing more of the color.
+  const database = new Database(join(root, "library.sqlite3"));
+  const insert = database.prepare(
+    "INSERT INTO item_colors (item_id, family, coverage) VALUES (?, 'red', ?)",
+  );
+  insert.run(inside.id, 0.2);
+  insert.run(outside.id, 0.9);
+  database.close();
+
+  const found = await agent.agentSearch({ query: "red", spaceId: picked.id, limit: 1 });
+  expect(found.items.map((item) => item.id)).toEqual([inside.id]);
 });
 
 test("long text comes in parts that do not split a character", async () => {

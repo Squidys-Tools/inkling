@@ -42,7 +42,10 @@ const isXPostSql = `CASE
 END`;
 
 const BrowseCursor = Schema.Tuple([Schema.Finite, Schema.String]);
-const decodeBrowseCursor = Schema.decodeUnknownOption(Schema.fromJsonString(BrowseCursor));
+// Base64, so that `inkling list` can print one that needs no quoting in any shell.
+const decodeBrowseJson = Schema.decodeUnknownOption(Schema.fromJsonString(BrowseCursor));
+const decodeBrowseCursor = (cursor: unknown) =>
+  decodeBrowseJson(Buffer.from(String(cursor), "base64url").toString());
 
 export function makeItems(ctx: StorageContext) {
   const { sql, jobs } = ctx;
@@ -332,6 +335,7 @@ export function makeItems(ctx: StorageContext) {
   const narrowed = Effect.fnUntraced(function* (
     { kind, ids, since, until }: Narrowing,
     after: typeof BrowseCursor.Type | null,
+    limit?: number,
   ) {
     const rows = yield* sql<{
       id: string;
@@ -348,7 +352,8 @@ export function makeItems(ctx: StorageContext) {
         since == null ? sql.literal("1") : sql`created_at >= ${since}`,
         until == null ? sql.literal("1") : sql`created_at <= ${until}`,
         after ? sql`(created_at, id) < (${after[0]}, ${after[1]})` : sql.literal("1"),
-      ])} ORDER BY created_at DESC, id DESC`;
+      ])} ORDER BY created_at DESC, id DESC
+      ${limit && !kind ? sql`LIMIT ${limit}` : sql.literal("")}`;
     return kind
       ? rows.filter((row) => itemKind(row.kind, row.source_url, row.is_post === 1) === kind)
       : rows;
@@ -365,7 +370,8 @@ export function makeItems(ctx: StorageContext) {
     ...narrowing
   }: Narrowing & { cursor?: string | null; limit: number }) {
     const after = yield* readCursor(decodeBrowseCursor, cursor ?? null);
-    const matching = yield* narrowed(narrowing, after);
+    // One more than the page tells whether another follows.
+    const matching = yield* narrowed(narrowing, after, limit + 1);
     const page = matching.slice(0, limit);
     const last = page.at(-1);
     const cards = new Map(
@@ -375,7 +381,9 @@ export function makeItems(ctx: StorageContext) {
       cards: page.flatMap((row) => cards.get(row.id) ?? []),
       next:
         matching.length > limit && last
-          ? JSON.stringify([last.created_at, last.id] satisfies typeof BrowseCursor.Type)
+          ? Buffer.from(
+              JSON.stringify([last.created_at, last.id] satisfies typeof BrowseCursor.Type),
+            ).toString("base64url")
           : null,
     };
   });

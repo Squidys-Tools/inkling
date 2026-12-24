@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { type AgentSession, createAgentSession } from "./connect.ts";
 import { commandLibraryDirectory } from "./library-directory.ts";
+import { shellWord } from "./shell-word.ts";
 import { BadInput, dated, toFilters } from "./view.ts";
 
 // inkling from a terminal, and as an MCP server for AI tools. It runs on the app's own runtime
@@ -153,9 +154,9 @@ async function run(session: AgentSession, command: string, positionals: string[]
     printList(page.items);
     // The next page is of the same list only when it is narrowed the same way.
     const narrowing = (["kind", "space", "since", "until", "limit"] as const)
-      .map((name) => (values[name] === undefined ? "" : ` --${name} '${values[name]}'`))
+      .map((name) => (values[name] === undefined ? "" : ` --${name} ${shellWord(values[name])}`))
       .join("");
-    if (page.next) say(`\nMore: inkling list${narrowing} --cursor '${page.next}'`);
+    if (page.next) say(`\nMore: inkling list${narrowing} --cursor ${page.next}`);
     return;
   }
   if (command === "get") {

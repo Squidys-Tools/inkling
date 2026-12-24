@@ -216,11 +216,7 @@ export function agentHandlers<SearchError, SearchServices, IdsError, IdsServices
               if (!query.trim()) return { items: [] };
               const only = yield* filtered(filters);
               const cards = yield* search(library, query, pageSize(limit), only);
-              // Color and photo matches are found apart from the text, so are narrowed here.
-              const kept = only && new Set(only);
-              return {
-                items: cards.filter((card) => !kept || kept.has(card.id)).map(summary),
-              };
+              return { items: cards.map(summary) };
             }),
           ),
         agentList: ({ cursor, limit, kind, spaceId, since, until }) =>
