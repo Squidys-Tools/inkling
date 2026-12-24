@@ -4,7 +4,9 @@
 use std::ffi::{c_void, OsStr, OsString};
 use std::io;
 use std::os::windows::ffi::{OsStrExt, OsStringExt};
+use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
 use std::ptr::null;
 use std::time::{Duration, Instant};
 use windows_sys::core::BOOL;
@@ -16,7 +18,7 @@ use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
 };
 use windows_sys::Win32::System::Registry::{
-    RegDeleteKeyValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ,
+    RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW, HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ,
 };
 use windows_sys::Win32::System::RestartManager::{
     RmEndSession, RmGetList, RmRegisterResources, RmStartSession, CCH_RM_SESSION_KEY,
@@ -24,14 +26,18 @@ use windows_sys::Win32::System::RestartManager::{
 };
 use windows_sys::Win32::System::Threading::{
     GetCurrentProcessId, OpenProcess, QueryFullProcessImageNameW, TerminateProcess,
-    WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
+    WaitForSingleObject, DETACHED_PROCESS, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+    PROCESS_TERMINATE,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW, WM_CLOSE,
+    AllowSetForegroundWindow, EnumWindows, GetClassNameW, GetWindowThreadProcessId, PostMessageW,
+    WM_CLOSE,
 };
 
 const RUN_ONCE: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce";
 const RUN_ONCE_VALUE: &str = "inkling update recovery";
+const RUN: &str = "Software\\Microsoft\\Windows\\CurrentVersion\\Run";
+const LOGIN_VALUE: &str = "inkling companion";
 
 struct Handle(HANDLE);
 
@@ -156,6 +162,57 @@ pub fn close(root: &Path, app: &str, patience: Duration) -> usize {
         }
     }
     stopped
+}
+
+/// Starts `program` on its own, outside the install folder so that it holds no part of it.
+pub fn start(program: &Path, args: &[&str]) -> io::Result<()> {
+    let child = detached(Command::new(program).args(args))?;
+    // Without this the reopened window stays behind the others.
+    unsafe { AllowSetForegroundWindow(child.id()) };
+    Ok(())
+}
+
+fn detached(command: &mut Command) -> io::Result<Child> {
+    command
+        .current_dir(std::env::temp_dir())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(DETACHED_PROCESS)
+        .spawn()
+}
+
+/// Starts inkling's background service again the way signing in does, when the user keeps one
+/// (apps/desktop/src/login-entry.ts). An entry of another install is left alone.
+pub fn start_in_background(root: &Path) -> io::Result<()> {
+    let mut buffer = vec![0u16; 32 * 1024];
+    let mut size = (buffer.len() * size_of::<u16>()) as u32;
+    let found = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            wide(RUN).as_ptr(),
+            wide(LOGIN_VALUE).as_ptr(),
+            RRF_RT_REG_SZ,
+            std::ptr::null_mut(),
+            buffer.as_mut_ptr().cast(),
+            &mut size,
+        )
+    };
+    if found != ERROR_SUCCESS {
+        return Ok(());
+    }
+    let command = text(&buffer);
+    let Some((program, args)) = command
+        .strip_prefix('"')
+        .and_then(|rest| rest.split_once('"'))
+    else {
+        return Ok(());
+    };
+    let program = Path::new(program);
+    if !lower(program).starts_with(lower(root)) {
+        return Ok(());
+    }
+    detached(Command::new(program).raw_arg(args.trim_start())).map(drop)
 }
 
 /// The names of the programs that have `path` open, as Windows shows them.
