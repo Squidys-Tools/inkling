@@ -51,11 +51,14 @@ where
     }
 }
 
+/// Listens for as long as the service runs. `holds` runs once the address is this service's, and
+/// so the library is too: another service that has it is left alone.
 #[cfg(unix)]
 pub async fn serve(
     library_directory: &Path,
     library: Rc<Library>,
     identity: Rc<Identity>,
+    holds: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
     use tokio::net::{UnixListener, UnixStream};
@@ -92,6 +95,7 @@ pub async fn serve(
         bound => bound?,
     };
     std::fs::set_permissions(&address, std::fs::Permissions::from_mode(0o600))?;
+    holds()?;
     loop {
         let (stream, _) = listener.accept().await?;
         tokio::task::spawn_local(client(stream, library.clone(), identity.clone()));
@@ -103,6 +107,7 @@ pub async fn serve(
     library_directory: &Path,
     library: Rc<Library>,
     identity: Rc<Identity>,
+    holds: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
     use tokio::net::windows::named_pipe::ServerOptions;
 
@@ -111,6 +116,7 @@ pub async fn serve(
     let mut next = ServerOptions::new()
         .first_pipe_instance(true)
         .create(&address)?;
+    holds()?;
     loop {
         next.connect().await?;
         let connected = next;

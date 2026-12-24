@@ -349,6 +349,17 @@ describe.skipIf(!binary)("the Rust library service", () => {
   let child: ChildProcess;
   let rustDirectory: string;
 
+  const startRust = (...more: string[]) =>
+    spawn(binary!, ["--library-directory", rustDirectory, "--build", "contract", ...more], {
+      stdio: ["ignore", "ignore", "inherit"],
+    });
+  const stopRust = async () => {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    const gone = new Promise((exited) => child.once("exit", exited));
+    child.kill();
+    await gone;
+  };
+
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "inkling-contract-"));
     const typescriptDirectory = join(root, "typescript");
@@ -384,9 +395,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
 
     stopTypeScript = await step("the second start", serveTypeScript(typescriptDirectory));
     typescript = await step("connecting to TypeScript", open(typescriptDirectory));
-    child = spawn(binary!, ["--library-directory", rustDirectory, "--build", "contract"], {
-      stdio: ["ignore", "ignore", "inherit"],
-    });
+    child = startRust();
     rust = await step("connecting to Rust", open(rustDirectory));
   }, 90_000);
 
@@ -394,11 +403,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await typescript?.close();
     await rust?.close();
     await stopTypeScript?.();
-    if (child && child.exitCode === null) {
-      const gone = new Promise((exited) => child.once("exit", exited));
-      child.kill();
-      await gone;
-    }
+    await stopRust();
     await rm(root, { recursive: true, force: true });
   });
 
@@ -1287,6 +1292,11 @@ describe.skipIf(!binary)("the Rust library service", () => {
           },
         });
         await reading.promise;
+        if (directory === rustDirectory) {
+          // A second service finds this one, and leaves without touching the library.
+          const second = startRust();
+          expect(await new Promise((exited) => second.once("exit", exited))).toBe(0);
+        }
         expect(jobRow(directory, "interrupted").status).toBe("processing");
         worker.kill();
         while (jobRow(directory, "interrupted").status === "processing")
@@ -1303,5 +1313,45 @@ describe.skipIf(!binary)("the Rust library service", () => {
     );
     expect(rows[0]).toEqual({ status: "pending", retries: 1, worker: null });
     expect(rows[1]).toEqual(rows[0]);
+  }, 30_000);
+
+  test("it runs its own worker, again after a crash, and takes it along when it goes", async () => {
+    await rust.close();
+    await stopRust();
+    const db = new Database(join(rustDirectory, "library.sqlite3"));
+    db.run("DELETE FROM jobs WHERE status IN ('pending', 'processing')");
+    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-image'");
+    db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
+      VALUES ('drawn', 'w-image', 'image_thumbnail', 'pending', 7000000000000)`);
+    db.close();
+    const pids = join(root, "worker-pids");
+    const entry = join(root, "worker.ts");
+    // The first one dies as it starts.
+    writeFileSync(
+      entry,
+      `import { appendFileSync, readFileSync } from "node:fs";
+      appendFileSync(${JSON.stringify(pids)}, process.pid + "\\n");
+      if (readFileSync(${JSON.stringify(pids)}, "utf8").trim().split("\\n").length === 1)
+        process.exit(1);
+      await import(${JSON.stringify(resolve("apps/desktop/src/service/worker.ts"))});`,
+    );
+    const command = [process.execPath, entry, "--library-directory", rustDirectory];
+    command.push("--model-cache-directory", join(root, "models"));
+    child = startRust(...command.flatMap((part) => ["--worker", part]));
+    rust = await open(rustDirectory);
+    while (jobRow(rustDirectory, "drawn").status !== "completed")
+      await new Promise((retry) => setTimeout(retry, 20));
+    const started = readFileSync(pids, "utf8").trim().split("\n").map(Number);
+    expect(started).toHaveLength(2);
+    await rust.close();
+    await stopRust();
+    const runs = () => {
+      try {
+        return process.kill(started[1], 0);
+      } catch {
+        return false;
+      }
+    };
+    while (runs()) await new Promise((retry) => setTimeout(retry, 20));
   }, 30_000);
 });

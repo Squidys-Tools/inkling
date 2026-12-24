@@ -6,8 +6,11 @@ use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::ffi::OsString;
 use std::io;
+use std::process::Stdio;
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::Notify;
@@ -204,4 +207,31 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         .take_if(|now| Rc::ptr_eq(now, &link));
     link.calls.borrow_mut().clear();
     ended
+}
+
+const RESTART_WINDOW: Duration = Duration::from_secs(60);
+const MOST_RESTARTS: usize = 3;
+
+/// Runs the worker process, and starts it again when it stops, until it has stopped more than
+/// three times in a minute. It leaves by itself once this service's end of the socket closes.
+pub async fn keep_running(command: Vec<OsString>) {
+    let mut stops: Vec<Instant> = Vec::new();
+    loop {
+        let ended = tokio::process::Command::new(&command[0])
+            .args(&command[1..])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .status()
+            .await;
+        match ended {
+            Ok(status) => eprintln!("inkling library: the worker process stopped: {status}"),
+            Err(error) => eprintln!("inkling library: the worker could not start: {error}"),
+        }
+        stops.retain(|stop| stop.elapsed() < RESTART_WINDOW);
+        stops.push(Instant::now());
+        if stops.len() > MOST_RESTARTS {
+            eprintln!("inkling library: the worker keeps stopping; jobs wait for the next start");
+            return;
+        }
+    }
 }
