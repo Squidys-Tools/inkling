@@ -16,7 +16,7 @@ apps/site/public/demo/
 # dev:app's seeded scratch library
 .dev-library/
 
-# Verification-only app data and agent-desktop state (verify-inkling skill); deleted whole by its cleanup
+# Verification-only app data (verify-inkling skill); deleted by its cleanup
 .dev/
 
 # Benchmark run artifacts (only results-latest.json and summary.md are tracked)

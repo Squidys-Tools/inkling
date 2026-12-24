@@ -5,17 +5,15 @@ import {
   BrowserWindow,
   clipboard,
   ClipboardItem,
-  dialog,
   type IpcMainInvokeEvent,
   ipcMain,
-  shell,
 } from "electron";
 import { join } from "node:path";
 import { channels } from "./channels.ts";
 import type { createBackgroundSetting } from "./background.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
-import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
+import { directoryPicker, keepCopy, offscreen, showItemInFolder } from "./offscreen.ts";
 import { assetsDirectoryOf } from "./protocol.ts";
 import { createRemoteAccess } from "./remote-access.ts";
 import type { createScreenCapture } from "./screen-capture.ts";
@@ -52,9 +50,7 @@ export function registerNativeHandlers({
   /** Stops the library service for an installer, and starts it again if that fails. */
   service: { stopBeforeInstall: () => Promise<void>; restore: () => Promise<void> };
 }) {
-  const chooseDirectory = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
-    dialog.showOpenDialog(parent, options),
-  );
+  const chooseDirectory = directoryPicker();
   ipcMain.handle(channels.chooseDirectory, (event, title: unknown) =>
     chooseDirectory(windowOf(event), text(title)),
   );
@@ -66,7 +62,7 @@ export function registerNativeHandlers({
       item.localAssetPath,
     );
     if (!file) throw new Error("This item's file is missing from the library folder.");
-    shell.showItemInFolder(file);
+    showItemInFolder(file);
   });
 
   let transfers:
@@ -97,9 +93,11 @@ export function registerNativeHandlers({
     trustedTransfer(event);
     const { png, scaled } = await (await transfer()).image(text(id));
     trustedTransfer(event);
-    await clipboard.write([
-      new ClipboardItem({ "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }) }),
-    ]);
+    if (offscreen) keepCopy(`image/png, ${png.byteLength} bytes`);
+    else
+      await clipboard.write([
+        new ClipboardItem({ "image/png": new Blob([new Uint8Array(png)], { type: "image/png" }) }),
+      ]);
     return { scaled };
   });
   ipcMain.handle(channels.startItemDrag, async (event, id: unknown) => {

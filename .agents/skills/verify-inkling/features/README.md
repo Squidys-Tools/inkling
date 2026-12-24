@@ -11,11 +11,10 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 ## Driving conventions
 
 - Drive through the app's API first (SKILL.md, Drive). Name the route in the proof: `openMenu` dispatches a `contextmenu` event, `navigate` pushes a route and `newSpace` opens the form directly, so they prove the menu, page or form, not a right-click, card click or `+` button; `choose` and `answer` skip the click on the menu item or confirm button.
-- `$I command` acts by name, `$I command click control=<id>` and `select` work the named controls, `$I state` reads the route, focus, reachable card ids, open menu, confirm, toasts and named controls, and `$I snap <name>` records the window. Recipes headed "Driving it through the app" use it, with agent-desktop only for the steps they name; the rest still drive real controls through the accessibility tree.
+- `$I command` acts by name, `$I command click control=<id>` and `select` work the named controls, `$I state` reads the route, focus, reachable card ids, open menu, confirm, toasts and named controls, and `$I snap <name>` records the window. `state.desktop` holds what the run would have done on the desktop (SKILL.md, Drive).
 - In Git Bash on Windows, export `MSYS2_ARG_CONV_EXCL='*'` before using `$I`; otherwise Bash rewrites a route value that starts with `/` (as in `to=/item/12`) to a Windows path before Bun sees it, and `navigate` answers 422 `unknown-command`.
-- The grid is virtualized: `state.cards` and the tree list the rendered cards, not the library. Count items with `db`.
-- Cards are reachable only on a grid with no page over it: if `openMenu item=<id>` does nothing or `ref group '<Kind>: <title>'` finds nothing, close any dialog (`answer`, `back` for the settings sheet, `press key=Escape`), then `$I command navigate to=/`; `navigate` is declined while a dialog is open.
-- With agent-desktop, roles differ by platform: a card is `group` `<Kind>: <title>` on Windows (`article` on Linux), a confirm is an `alertdialog` (`alert` on Linux) named by its question with `Cancel` focused, and Escape cancels it. Look up controls by exact accessible name with `$I ref <role> "<name>"`, act with `$I ad click|set-value|expand '<ref>'`, and re-resolve after every UI change. Right after launch the `Add` menu mounts lazily, so `ref menubutton Add` can match 0 while its chunk loads; retry once. On Windows an open confirm wedges `ref`/`tree`: settle it with `$I command answer`.
+- The grid is virtualized: `state.cards` lists the rendered cards, not the library. Count items with `db`.
+- Cards are reachable only on a grid with no page over it: if `openMenu item=<id>` does nothing, close any dialog (`answer`, `back` for the settings sheet, `press key=Escape`), then `$I command navigate to=/`; `navigate` is declined while a dialog is open.
 - After every mutation read the stored row with `$I db "<SELECT>"` and record `$I snap <name>`.
 
 ## Proof and skip reporting
@@ -63,9 +62,9 @@ Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window a
 ## Not covered, with the reason
 
 - The OS-level deep link (a browser or the shell opening `inkling://`): only a packaged build registers the scheme, and that build opens the real library. The app's own intake is covered by [capture-deep-link](./capture-deep-link.md).
-- File and Screenshot capture pickers and drag and drop: OS input this driver does not reach. Paste is covered: `$I ad clipboard-set '<text>'`, then `$I command press key=v mod=true` with focus outside an editable field saves through the window's paste handler (`captureSource` `clipboard`); proven on Windows on 2026-12-12 and previously on the Linux instabox. See [capture-link](./capture-link.md).
-- The screenshot overlay's region drag: an OS pointer drag the harness does not inject; the crop geometry is unit-tested and the overlay's buttons/keys are driven in [screenshot-capture](./screenshot-capture.md).
-- Item-view media wheel zoom and pan (`ZoomableMedia`): needs `--headed` wheel input. Its buttons are `media-zoom-smaller` and `media-zoom-larger`.
+- Drag and drop, of files onto the window or of an item out of it: no command for it yet.
+- The screenshot overlay's region drag: no command for it yet; the crop geometry is unit-tested and the overlay's buttons/keys are driven in [screenshot-capture](./screenshot-capture.md).
+- Item-view media wheel zoom and pan (`ZoomableMedia`): no command for wheel or drag yet. Its buttons are `media-zoom-smaller` and `media-zoom-larger`.
 - The Post item view's `Load post from X` (`XPostFrame`; reloads the embed from x.com over the network): not driven.
 - Real update check/download/install and the sidebar update row (`update`, `apps/renderer/src/shell/UpdateRow.tsx`): they need an installed supported build with a configured update feed and a test release; see [updates](./updates.md).
 - Keeping inkling running: its real login registration, tray icon and outliving lifecycle: they require a non-portable installed build and machine-level login/tray side effects. The installer harness uses a test companion login value in its generated installer script rather than production registration; the packaged capture path is covered by smoke in [keep-running](./keep-running.md).
@@ -73,7 +72,7 @@ Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window a
 - Named controls no recipe clicks yet. A new id goes into a recipe, or into this list, and `tools/dev/verify-inkling.test.ts` fails until it does.
   - Window: `minimize-window`, `maximize-window`, `close-window`.
   - Sidebar: `add-space`, `cancel-space`, `dismiss-space-error` (recipes use the `newSpace` command).
-  - Item view and reader: `close-item`, `close-reader` (recipes use `back` and Escape); `open-original`, `play-video`, `load-post` (they leave the app or need the network); `show-in-folder` (opens the OS file manager).
+  - Item view and reader: `close-item`, `close-reader` (recipes use `back` and Escape); `open-original`, `play-video`, `load-post` (`play-video` and `load-post` need the network); `show-in-folder`.
   - Note and quote editors: `note-back`, `note-details`, `discard-note`, `save-note`, `quote-back`, `discard-quote`, `save-quote` (recipes use the keys), and `format-bold`, `format-italic`, `format-link`, `format-heading`, `format-quote`, `apply-link`, `remove-link`.
-  - Settings: `export-copy`, `restore-copy` (native pickers); `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only).
+  - Settings: `restore-copy`; `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only).
 - A toast's `Undo` and `Dismiss notification` are the controls `toast-<id>` and `dismiss-<id>`.

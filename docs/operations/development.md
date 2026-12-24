@@ -188,7 +188,9 @@ types by default.
 
 `bun tools/smoke/packaged-backend.ts` runs the unpacked build's PDF chunk, OCR worker, sharp and CPU models on Electron's Node runtime, with no GUI and no user library, on Windows, Linux or macOS. Run `bun run dist` first, or pass another unpacked app directory. It does not replace checking features in the installed app.
 
-`bun tools/smoke/launch.ts` launches the `build:app` output against a scratch library and checks the window reached the library process; pass a packaged executable to launch that instead. On Linux without a display, run it under `xvfb-run -a`.
+`bun tools/smoke/launch.ts` launches the `build:app` output against a scratch library and checks the window reached the library process; pass a packaged executable to launch that instead. It opens a real window, so leave it to CI while someone is using the computer. On Linux without a display, run it under `xvfb-run -a`.
+
+`bun tools/smoke/offscreen.ts` drives three offscreen runs of the app at once with the `verify-inkling` harness. On Windows it also watches the desktop and fails when a run opens a window or touches the foreground window, pointer, keyboard or clipboard, then opens one real window to prove it would notice. Using the computer meanwhile fails it, so leave it to CI there too. On Linux it needs no display.
 
 `bun tools/smoke/gl-paint.ts` runs the renderer's WebGL painters in Electron and fails when a frame differs from the CPU painter it replaces, or when WebGL was never used. It accepts software WebGL, which the app refuses, so CI checks the shaders without a GPU. On Linux without a display, run it under `xvfb-run -a`.
 

@@ -139,7 +139,14 @@ export type PageAction =
 /** Keyboard input, delivered as real key events to whatever has focus. */
 export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
 
-export type Action = { command: Command } | PageAction | InputAction;
+/** Only an app run with `--offscreen` takes these: they reach its stand-ins for the desktop. */
+export type DesktopAction =
+  /** Gives the open file or folder picker a path; `answer` with `confirm: false` cancels it. */
+  | { command: "pick"; path: string }
+  /** Fills the stand-in clipboard, for a `press` of Ctrl+V to paste. */
+  | { command: "setClipboard"; text: string };
+
+export type Action = { command: Command } | PageAction | InputAction | DesktopAction;
 
 export const isShortcutAction = (action: Action): action is { command: Command } =>
   isCommand(action.command);
@@ -215,6 +222,14 @@ export function parseAction(value: unknown): Action | null {
     case "type": {
       const typed = text("text");
       return typed && typed.length <= MAX_TYPED ? { command, text: typed } : null;
+    }
+    case "pick": {
+      const path = text("path");
+      return path ? { command, path } : null;
+    }
+    case "setClipboard": {
+      const copied = text("text");
+      return copied && copied.length <= MAX_TYPED ? { command, text: copied } : null;
     }
     case "press": {
       const key = text("key");

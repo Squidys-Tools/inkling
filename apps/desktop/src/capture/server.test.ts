@@ -197,6 +197,8 @@ test("only a local program holding the token can drive the window", async () => 
     { command: "answer", confirm: "yes" },
     { command: "press", key: "Enter", mod: 1 },
     { command: "type", text: "x".repeat(10_001) },
+    { command: "pick", path: "" },
+    { command: "setClipboard" },
     { command: "click", control: "a b" },
     { command: "click", control: "save-notes" },
     { command: "click", control: "restore-" },

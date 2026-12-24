@@ -140,3 +140,5 @@ jobs:
       - run: bun run test
       - name: Check the WebGL painters against their CPU painters
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}bun tools/smoke/gl-paint.ts
+      - name: Drive three offscreen runs of the app at once without touching the desktop
+        run: bun tools/smoke/offscreen.ts

@@ -5,26 +5,28 @@ import { type Action, type InputAction, isShortcutAction } from "@inkling/contra
 import {
   app,
   BrowserWindow,
-  dialog,
   ipcMain,
   type IpcMainInvokeEvent,
   nativeImage,
   type WebContents,
 } from "electron";
 import { randomUUID } from "node:crypto";
-import { createSingleFlightDirectoryPicker } from "../native-dialog.ts";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
+import { askOverWindow, directoryPicker, offscreen, pressedClipboardKey } from "../offscreen.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../service/protocol.ts";
 import { downloadImage } from "./image-download.ts";
 import { deepLinkInbox } from "./save.ts";
 
 /**
  * Types or presses keys in the page as real input, so the page cannot tell it from a person's.
- * Chromium drops input to an unfocused page, so this focuses it, which raises the window.
+ * Chromium drops input to an unfocused page, so this focuses it, which raises the window. An
+ * offscreen page always counts as focused.
  */
 function sendInput(contents: WebContents, action: InputAction) {
-  if (!contents.isFocused()) contents.focus();
+  if (offscreen) {
+    if (pressedClipboardKey(contents, action)) return;
+  } else if (!contents.isFocused()) contents.focus();
   if (action.command === "type") return void contents.insertText(action.text).catch(() => {});
   const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
   if (action.mod) modifiers.push(process.platform === "darwin" ? "meta" : "control");
@@ -52,16 +54,16 @@ export function outsideCaptures({
   library,
   service,
   onUserVisibleIntent = () => {},
-  overlay,
+  overlays = [],
 }: {
   library: () => Promise<LibraryClient>;
   service: () => Promise<Peer<ServiceCalls>>;
   onUserVisibleIntent?: () => void;
-  /** The screenshot overlay, which takes its own controls while it is up. */
-  overlay?: {
+  /** What stands over the page and takes its own actions: the screenshot overlay and the stand-ins. */
+  overlays?: {
     run: (action: Action) => boolean;
     describe: (state: WindowState | null) => WindowState | null;
-  };
+  }[];
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -104,11 +106,12 @@ export function outsideCaptures({
   let pairing: AbortController | undefined;
   const calls: Handlers<WindowCalls> = {
     runAction(action) {
-      if (overlay?.run(action)) return true;
+      if (overlays.some((overlay) => overlay.run(action))) return true;
       const contents = liveWindows()[0];
       if (!contents) return false;
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
       else if (action.command === "type" || action.command === "press") sendInput(contents, action);
+      else if (action.command === "pick" || action.command === "setClipboard") return false;
       else contents.send(channels.action, action);
       return true;
     },
@@ -121,7 +124,9 @@ export function outsideCaptures({
       const timer = setTimeout(() => stateReplies.delete(id) && resolve(null), 5_000);
       stateReplies.set(id, { resolve, timer });
       contents.send(channels.windowStateRequest, id);
-      return overlay ? promise.then(overlay.describe) : promise;
+      return promise.then((state) =>
+        overlays.reduce((described, overlay) => overlay.describe(described), state),
+      );
     },
     async windowScreenshot() {
       const contents = liveWindows()[0];
@@ -131,24 +136,18 @@ export function outsideCaptures({
     },
     async approvePairing() {
       onUserVisibleIntent();
-      app.focus({ steal: true });
       pairing = new AbortController();
-      const options = {
-        type: "question" as const,
-        message: "Connect the browser extension?",
-        detail:
-          "A browser extension asked to save to this library. Connect it only if you just pressed Connect in the inkling extension.",
-        buttons: ["Connect", "Cancel"],
-        defaultId: 1,
-        cancelId: 1,
-        signal: pairing.signal,
-      };
-      const parent = BrowserWindow.getAllWindows().find((window) => window.isVisible());
-      const { response } = await (parent
-        ? dialog.showMessageBox(parent, options)
-        : dialog.showMessageBox(options));
-      log("info", "the browser extension asked to connect", { approved: response === 0 });
-      return response === 0;
+      const approved = await askOverWindow(
+        {
+          message: "Connect the browser extension?",
+          detail:
+            "A browser extension asked to save to this library. Connect it only if you just pressed Connect in the inkling extension.",
+          confirm: "Connect",
+        },
+        pairing.signal,
+      );
+      log("info", "the browser extension asked to connect", { approved });
+      return approved;
     },
     cancelPairing: () => pairing?.abort(),
     // The worker cannot reach nativeImage, so Windows and macOS posters come through here.
@@ -210,9 +209,7 @@ export function outsideCaptures({
       ipcMain.handle(channels.captureReceiver, () => askService("captureReceiver"));
       ipcMain.handle(channels.captureRegenerateToken, () => askService("regeneratePairingToken"));
       ipcMain.handle(channels.captureTestReceiver, () => askService("testReceiver"));
-      const choose = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
-        dialog.showOpenDialog(parent, options),
-      );
+      const choose = directoryPicker();
       ipcMain.handle(channels.screenshotState, (event) => {
         trustedScreenshot(event);
         return askService("screenshotState");

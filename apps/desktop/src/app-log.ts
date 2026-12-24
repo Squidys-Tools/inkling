@@ -8,10 +8,11 @@ import {
 } from "@inkling/rpc-electron/log";
 import { lastRunClosed, type LogSource, openLog } from "@inkling/rpc-electron/log-file";
 import { describePrintedError } from "@inkling/rpc-electron/log-text";
-import { app, shell, type WebContents } from "electron";
+import { app, type WebContents } from "electron";
 import { readFile } from "node:fs/promises";
 import { arch, cpus, release, totalmem } from "node:os";
 import { join } from "node:path";
+import { openPath } from "./offscreen.ts";
 
 /**
  * When Windows, macOS or Linux created this process. The time from here to the first line of
@@ -116,7 +117,7 @@ export async function logReport() {
 }
 
 export async function showLogFolder() {
-  const error = await shell.openPath(file?.directory ?? "");
+  const error = await openPath(file?.directory ?? "");
   if (error) throw new Error(error);
 }
 

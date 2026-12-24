@@ -16,7 +16,7 @@ Settings > **Storage & backups** > **Other apps** > **Import from another app** 
 
 ## Driving it through the app
 
-The file picker is native and unreachable, so the programmatic path is the app's own `importLinks`/`lastLinkImport`/`undoLinkImport` RPCs, driven through the paired loopback web access host by the harness helper:
+To import a real export file, `click control=import-links`, `pick path=<file>`, then `answer confirm=true`. Without a file, use the app's own `importLinks`/`lastLinkImport`/`undoLinkImport` RPCs, driven through the paired loopback web access host by the harness helper:
 
 ```sh
 bun .claude/skills/verify-inkling/scripts/library-rpc.ts import-links <input.json>      # runs one import, prints the report
@@ -40,4 +40,4 @@ Preconditions: seeded desktop run with **Web access turned on** (the helper pair
 - The `importedAt` clock is the library's, not the export's: `savedAt` becomes `created_at`, but the undo row's date is when the import ran.
 - A URL already in the library — even in the Trash — counts as `existing`, not `added`, and so does a repeat inside the file itself (the first occurrence is the one kept); `rejected` is only for entries that are not web links at all.
 - `undoLinkImport` is not a time machine: it removes exactly the rows the batch added that are still untouched, so a second undo of the same batch removes nothing and the Last import row goes away.
-- `import-links` "Choose file…" opens the native picker, which this driver cannot reach — verified-unreachable, as with every native picker; the drop path is OS input for the same reason. The RPC path above is the same call the UI makes after the file is read, minus only the parsing of the export format.
+- `import-links` "Choose file…" opens the file picker, which `pick path=<export file>` answers; the drop path has no command. The RPC path is the same call the UI makes after it reads the file, minus the parsing of the export format.

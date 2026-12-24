@@ -1,6 +1,6 @@
 # Spaces
 
-Spaces are named collections in the sidebar: Smart (a saved search) or Regular (hand-filed). Status: **driven** on Linux and Windows. Not driven: dragging a row to reorder it (needs `--headed`), and a Smart Space's remembered count after a restart (`launch` reseeds). A card's or a row's right-click menu opens through `$I command openMenu`.
+Spaces are named collections in the sidebar: Smart (a saved search) or Regular (hand-filed). Status: **driven** on Linux and Windows. Not driven: dragging a row to reorder it (no command for it yet), and a Smart Space's remembered count after a restart (`launch` reseeds). A card's or a row's right-click menu opens through `$I command openMenu`.
 
 ## Sub-features
 
@@ -38,11 +38,10 @@ Preconditions: seeded library. Nine Spaces exist — six Regular (`Design refere
 
 - **From the item view.** `navigate to=/item/12`, `click control=keep-in-space` (the `Add to Space` button) → `state.menu` lists one item per Regular Space by its bare id (`seed-design-references`, `Add to Design references`), not `space:<id>`. `choose id=<space id>` → toasts include `Added to <name>`, and `space_items` gains the row. Driven on the Linux box on 2026-12-05.
 
-Not driven through the API: dragging a row to reorder (needs `--headed`) and double-click rename.
+Not driven through the API: dragging a row to reorder and double-click rename.
 
 ## Gotchas
 
 - An empty `Space name` keeps `Create Space` disabled, so `press key=Enter` does nothing.
 - `openMenu`, `navigate` and `newSpace` are declined while a dialog is open; `choose` and `answer` are what settle a menu or confirm. `openMenu item=<id>` does nothing for a card outside `state.cards` (scrolled away, or under the item view).
 - Only a populated Regular Space asks before delete; an empty Regular Space and every Smart Space delete at once, so `state.confirm` stays null. Rename commits on blur as well as Return.
-- With agent-desktop: the kind radios' inputs are visually hidden, so `click`/`set-value` on them time out on Windows (use `select control=space-kind`), and while the delete `alertdialog` is open the Windows accessibility channel wedges (`ref`/`tree` time out until it closes). The API route above has neither problem.
