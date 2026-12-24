@@ -24,6 +24,7 @@ export const namedControls = [
   "screenshot-save",
   "screenshot-cancel",
   // Library view
+  "add-tile",
   "clear-search",
   "retry-search",
   "save-as-space",
@@ -58,6 +59,10 @@ export const namedControls = [
   "delete",
   "play-video",
   "load-post",
+  "media-zoom-smaller",
+  "media-zoom-larger",
+  "pdf-zoom-smaller",
+  "pdf-zoom-larger",
   "pdf-fit",
   "close-pdf",
   // Shuffle
@@ -107,6 +112,8 @@ export const namedControls = [
   "licenses-back",
   "copy-report",
   "show-log-folder",
+  "license-search",
+  "license-filter",
   "clear-license-filter",
   "appearance-theme",
   "appearance-contrast",

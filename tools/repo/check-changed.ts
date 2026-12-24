@@ -35,8 +35,14 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   }
   if (touched.some((file) => file.startsWith("apps/") || file.startsWith("packages/")))
     tests.add("./tools/repo/boundaries.test.ts");
+  // The feature map names every command and control, so a new one fails until the map has it.
   if (
-    touched.some((file) => file.startsWith(".agents/skills/") || file.startsWith(".claude/skills/"))
+    touched.some(
+      (file) =>
+        file.startsWith(".agents/skills/") ||
+        file.startsWith(".claude/skills/") ||
+        /^packages\/contracts\/src\/(?:controls|shortcuts)\.ts$/.test(file),
+    )
   )
     tests.add("./tools/dev/verify-inkling.test.ts");
   const lintAll = touched.some(

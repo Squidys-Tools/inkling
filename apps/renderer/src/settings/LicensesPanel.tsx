@@ -66,6 +66,7 @@ export function LicensesPanel({ onBack, onClose }: { onBack: () => void; onClose
           <Icon icon={SearchIcon} size={14} />
           <input
             type="search"
+            data-control="license-search"
             placeholder="Name, version, or license"
             aria-label="Search licenses"
             value={query}

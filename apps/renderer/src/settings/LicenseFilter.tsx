@@ -27,6 +27,7 @@ export function LicenseFilter({
   return (
     <Menu.Root modal={false}>
       <Menu.Trigger
+        data-control="license-filter"
         disabled={disabled}
         className={(state) =>
           stylex.props(styles.trigger, state.open && styles.triggerOpen).className ?? ""

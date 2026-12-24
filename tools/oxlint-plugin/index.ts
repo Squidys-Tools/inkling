@@ -11,6 +11,7 @@ import noTestSleep from "./rules/no-test-sleep.ts";
 import oneGlass from "./rules/one-glass.ts";
 import requireSuppressionReason from "./rules/require-suppression-reason.ts";
 import typeScale from "./rules/type-scale.ts";
+import uniqueControl from "./rules/unique-control.ts";
 
 export default definePlugin({
   meta: { name: "inkling" },
@@ -26,5 +27,6 @@ export default definePlugin({
     "one-glass": oneGlass,
     "require-suppression-reason": requireSuppressionReason,
     "type-scale": typeScale,
+    "unique-control": uniqueControl,
   },
 });
