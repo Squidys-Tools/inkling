@@ -31,6 +31,7 @@ import {
   SETUP_VERIFY_NAME,
   type RunState,
 } from "./clean-dev.ts";
+import { captureReceiverPorts } from "../../../../packages/contracts/src/capture.ts";
 import { seedLibrary } from "../../../../tools/dev/seeded-library.ts";
 import { packSetup } from "../../../../tools/installer/pack.ts";
 import { buildInstallHelper } from "../../../../tools/repo/companion.ts";
@@ -118,9 +119,10 @@ const ourWindows = (run: RunState): Window[] => {
 };
 
 // The main window is recorded at launch: a native dialog (e.g. the screenshot screen picker) adds a second window with the same pid.
+// Linux hides the main window for screenshot capture; while it is absent, never mistake that dialog for it.
 const findWindowId = (run: RunState) => {
   const windows = ourWindows(run);
-  if (run.windowId && windows.some((w) => w.id === run.windowId)) return run.windowId;
+  if (run.windowId) return windows.some((w) => w.id === run.windowId) ? run.windowId : undefined;
   return windows[0]?.id;
 };
 
@@ -651,15 +653,54 @@ const launch = async (flags: string[]) => {
   }
 };
 
-// The receiver's port is random, so it is found from this run's Electron listening sockets (a listener has remote port 0).
-const receiverPorts = (run: RunState) => {
-  if (run.electronPid === undefined) return [];
-  const script = `Get-NetTCPConnection -OwningProcess ${run.electronPid} -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' -and $_.RemotePort -eq 0 } | Select-Object -ExpandProperty LocalPort`;
-  const found = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+// The receiver belongs to the library service, not the window process. Its port is one of
+// the extension's known ports when free, otherwise random, so find this run's service first
+// and probe the known ports as a fallback (a wrong inkling there refuses this run's token).
+const servicePids = (run: RunState) =>
+  listProcesses()
+    .filter(
+      (p) =>
+        mentionsDev(p) &&
+        /(?:^|[\\/])service\.mjs\b/u.test(p.command) &&
+        p.command.includes(run.library),
+    )
+    .map((p) => p.pid);
+
+const stdoutText = (result: { stdout: unknown }) =>
+  typeof result.stdout === "string" ? result.stdout : "";
+
+const listeningPorts = (pid: number) => {
+  if (process.platform === "win32") {
+    const script = `Get-NetTCPConnection -OwningProcess ${pid} -ErrorAction SilentlyContinue | Where-Object { $_.LocalAddress -eq '127.0.0.1' -and $_.RemotePort -eq 0 } | Select-Object -ExpandProperty LocalPort`;
+    const found = spawnSync(
+      "powershell.exe",
+      ["-NoProfile", "-NonInteractive", "-Command", script],
+      {
+        encoding: "utf8",
+      },
+    );
+    return found.stdout.split(/\s+/).filter(Boolean).map(Number);
+  }
+  const lsof = spawnSync("lsof", ["-nP", "-a", "-p", String(pid), "-iTCP", "-sTCP:LISTEN"], {
     encoding: "utf8",
   });
-  return found.stdout.split(/\s+/).filter(Boolean).map(Number);
+  const ports = Array.from(stdoutText(lsof).matchAll(/127\.0\.0\.1:(\d+)\b/gu), (match) =>
+    Number(match[1]),
+  );
+  if (ports.length > 0) return ports;
+  const ss = spawnSync("ss", ["-ltnp"], { encoding: "utf8" });
+  return stdoutText(ss)
+    .split("\n")
+    .flatMap((line) => {
+      if (!line.includes(`pid=${pid},`)) return [];
+      const match = /127\.0\.0\.1:(\d+)\b/u.exec(line);
+      return match ? [Number(match[1])] : [];
+    });
 };
+
+const receiverPorts = (run: RunState) => [
+  ...new Set([...servicePids(run).flatMap(listeningPorts), ...captureReceiverPorts]),
+];
 
 // Posts one URL capture the way the browser extension does. The token is read from this run's library and never printed.
 const postCapture = async (run: RunState, url: string) => {
@@ -762,7 +803,12 @@ const doctor = () => {
   check("window found via agent-desktop list-windows", Boolean(windowId), String(windowId ?? ""));
   if (windowId) {
     const text = snapshotText(run, windowId);
-    check(`window snapshot shows "${readyMarker(run)}"`, text.includes(readyMarker(run)));
+    // `--empty` starts on the welcome but a completed drive leaves it; doctor is a health check, not a route assertion.
+    const markers = run.seeded ? [readyMarker(run)] : [readyMarker(run), "Everything"];
+    check(
+      `window snapshot shows ${markers.map((marker) => `"${marker}"`).join(" or ")}`,
+      markers.some((marker) => text.includes(marker)),
+    );
   }
   for (const c of checks)
     console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.label}${c.detail ? `  (${c.detail})` : ""}`);
