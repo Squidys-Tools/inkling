@@ -38,7 +38,8 @@ async function main() {
   await cargo("test");
   await cargo("build", "--release");
   const binary = process.platform === "win32" ? "inkling-library.exe" : "inkling-library";
-  await run([process.execPath, "test", "./tools/contract"], {
+  // A Windows runner has needed over five seconds, bun's default, just to delete the two libraries.
+  await run([process.execPath, "test", "--timeout", "30000", "./tools/contract"], {
     INKLING_RUST_LIBRARY: join(targetDirectory, target, "release", binary),
   });
 }

@@ -305,8 +305,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await stopTypeScript?.();
     await stopRust();
     await rm(root, { recursive: true, force: true });
-    // Removing both libraries takes longer than a hook's five seconds on a busy Windows runner.
-  }, 30_000);
+  });
 
   test("the app reaches it where it looks, and it says which build it is", () => {
     expect(rust.identity).toEqual({ build: "contract", pid: child.pid! });
