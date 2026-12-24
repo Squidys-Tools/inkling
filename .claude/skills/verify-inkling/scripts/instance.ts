@@ -13,6 +13,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -469,6 +470,26 @@ const requestInboxImport = async (run: RunState) => {
   console.log("second instance exited 0; import requested");
 };
 
+// Held while a launch builds the app: only one may, and the runs beside it wait.
+const buildLock = join(devDir, "verify-inkling-build.pid");
+const building = () => {
+  if (!existsSync(buildLock)) return false;
+  const pid = Number(readFileSync(buildLock, "utf8"));
+  // Empty for the moment before its owner writes to it.
+  return pid === 0 || isAlive(pid);
+};
+const releaseBuild = () => rmSync(buildLock, { force: true });
+const claimBuild = () => {
+  mkdirSync(devDir, { recursive: true });
+  if (existsSync(buildLock) && !building()) releaseBuild();
+  try {
+    writeFileSync(buildLock, String(process.pid), { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const launch = async (flags: string[]) => {
   if (flags.includes("--installer")) return launchInstaller(flags);
   const withScreenshots = flags.includes("--screenshots");
@@ -484,17 +505,23 @@ const launch = async (flags: string[]) => {
   const skipBuild = flags.includes("--skip-build");
   for (const old of runStates()) if (!runIsLive(old)) await cleanRun(old);
   // A build replaces the files the other runs load their pages from.
-  if (!skipBuild && runStates().length > 0)
-    fail(
-      `another run is live in this worktree (${runStates()
-        .map((other) => other.runId)
-        .join(", ")}). Add --skip-build to run beside it on the same build, or clean it up first`,
-    );
+  if (!skipBuild) {
+    if (!claimBuild())
+      fail(
+        "another launch is building this worktree. Add --skip-build to wait for it and run beside",
+      );
+    const live = runStates().map(({ runId }) => runId);
+    if (live.length > 0) {
+      releaseBuild();
+      fail(
+        `another run is live in this worktree (${live.join(", ")}). Add --skip-build to run beside it on the same build, or clean it up first`,
+      );
+    }
+  }
   const seeded = !flags.includes("--empty");
   const run = createRun({
     seeded,
     shown: flags.includes("--show"),
-    building: !skipBuild,
   });
   const base = runDirectory(run);
   const { library } = run;
@@ -527,11 +554,11 @@ const launch = async (flags: string[]) => {
         ...hidden,
       });
       closeSync(log);
+      releaseBuild();
       if (built.status !== 0) throw new Error(`build:app failed; see ${join(base, "build.log")}`);
     }
     // One that started a moment earlier may still be building.
-    while (runStates().some((o) => o.runId !== run.runId && o.building && isAlive(o.launchingPid)))
-      await Bun.sleep(250);
+    while (building()) await Bun.sleep(250);
     run.launcherPid = startDetached(run, link ? [link] : []);
     run.launchingPid = undefined;
     saveRun(run);

@@ -57,8 +57,6 @@ export type RunState = {
   shown?: boolean;
   /** The `launch` still setting this run up, until its app has started. */
   launchingPid?: number;
-  /** That `launch` builds the app too, which the runs beside it wait for. */
-  building?: boolean;
   // Set by `launch --installer`: the setup window is the "electron" pid, and the
   // test-identity app installs here until cleanup uninstalls it.
   installDir?: string;

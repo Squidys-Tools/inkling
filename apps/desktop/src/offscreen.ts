@@ -138,11 +138,13 @@ export function stage(window: BrowserWindow, size: { width: number; height: numb
   });
 }
 
-/** Ctrl+C, Ctrl+X and Ctrl+V against the stand-in clipboard, in the page so they keep their turn. */
+/**
+ * Ctrl+C, Ctrl+X and Ctrl+V against the stand-in clipboard. They run in the page, so they keep
+ * their turn, and before its fields, which may stop a key that would then reach the real clipboard.
+ */
 const clipboardKeys = `addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   if (!(event.ctrlKey || event.metaKey) || event.altKey || !"cxv".includes(key)) return;
-  if (event.defaultPrevented) return;
   event.preventDefault();
   const field = document.activeElement ?? document.body;
   if (key === "v") {
@@ -159,7 +161,7 @@ const clipboardKeys = `addEventListener("keydown", (event) => {
   if (!selected) return;
   ${COPIED}(selected);
   if (key === "x") document.execCommand("delete");
-});`;
+}, true);`;
 
 /** Puts the stand-in clipboard within the page's reach, ahead of a key that may paste it. */
 export const lendClipboard = (contents: WebContents) =>
