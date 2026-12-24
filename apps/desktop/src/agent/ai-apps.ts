@@ -268,14 +268,17 @@ function nextJson(text: string, key: string, entry: Entry | undefined) {
   return `${JSON.stringify(next, null, /^[ \t]+/mu.exec(text)?.[0] ?? 2)}\n`;
 }
 
-const commentsAndTrailingCommas =
-  /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(?=(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*[}\]])/gu;
+const comments = /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//gu;
+const trailingCommas = /("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/gu;
 
-/** `text` with what JSON.parse refuses turned to spaces, so every other character keeps its place. */
-const asJson = (text: string) =>
-  text.replace(commentsAndTrailingCommas, (match, string?: string) =>
+/** Turns what `pattern` matches to spaces, apart from strings, so the rest keeps its place. */
+const blank = (text: string, pattern: RegExp) =>
+  text.replace(pattern, (match, string?: string) =>
     string === undefined ? match.replace(/[^\n]/gu, (char) => " ".repeat(char.length)) : string,
   );
+
+// Comments go first, so a comma's look ahead has only spaces to cross.
+const asJson = (text: string) => blank(blank(text, comments), trailingCommas);
 
 const parseJsonc = (text: string) => JSON.parse(asJson(text)) as Record<string, unknown>;
 
