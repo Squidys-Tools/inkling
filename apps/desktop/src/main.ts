@@ -426,11 +426,9 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       background,
       agentSetup: () =>
         agentSetup({
-          platform,
           execPath: process.execPath,
           appImage: process.env.APPIMAGE,
           bundleDirectory,
-          resourcesPath: process.resourcesPath,
           libraryDirectory,
           namedLibrary:
             app.commandLine.hasSwitch("user-data-dir") ||

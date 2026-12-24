@@ -4,20 +4,20 @@ Settings > AI tools lets the user's own AI apps and a terminal use this library.
 
 ## Sub-features
 
-- `ai-tools-panel` the Settings rail has an **AI tools** section with the two switches, then **Connect** with Copy buttons for Claude Code, other AI apps and the terminal.
+- `ai-tools-panel` the Settings rail has an **AI tools** section with the two switches, then **Connect** with one button per AI app, then **MCP config** with a Copy button.
 - `ai-tools-off` with a switch off, its commands fail and name the setting; nothing is read or saved.
 - `ai-tools-commands` `add` shows the new card in the open window without a reload; `search` and `get` find it; the Trash is never listed.
 - `ai-tools-mcp` `inkling mcp` lists six tools and answers over standard input and output.
 
 ## How to get to it (user POV)
 
-- Choose **Settings**, then **AI tools**. Turn a switch on, copy the line for an AI app, and paste it there.
+- Choose **Settings**, then **AI tools**. Turn a switch on, then press an AI app's button, or copy the config into any other app.
 
 ## Driving it through the app
 
 Preconditions: seeded desktop run, `doctor` all PASS.
 
-- **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save` and the three `copy-…` controls.
+- **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save` the eight `connect-…` controls and `copy-mcp-config`.
 - **Switches.** `$I command select control=agent-read value=on`, and the same for `agent-save`. `$I snap <name>`.
 - **Commands.** Run the built `dist/desktop/agent.mjs` on the worktree's Electron with `ELECTRON_RUN_AS_NODE=1` and `--library-directory <the run's library>`: `add --note …`, then `search …`. The card appears in the window.
 - **Off.** Select both switches `off`; `list` exits 1 and names the setting.
@@ -25,4 +25,5 @@ Preconditions: seeded desktop run, `doctor` all PASS.
 ## Gotchas
 
 - Both switches live in `agent-access.json` beside the database. The service reads it at start and writes it from Settings, so editing it by hand under a running service does nothing.
-- The Copy buttons put paths on the clipboard, which hold the user's home folder: keep them out of evidence.
+- A `connect-…` button edits the real settings of that AI app under the home folder of the run. Press one only when the app was launched with a scratch `HOME`.
+- The config and the copied command hold paths under the user's home folder: keep them out of evidence.

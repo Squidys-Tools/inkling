@@ -211,8 +211,10 @@ export type DesktopBridge = {
     testReceiver: () => Promise<boolean>;
   };
   agents: {
-    /** How to start inkling for an AI app or a terminal, to copy from Settings. */
+    /** How to start inkling for an AI app, to copy from Settings. */
     setup: () => Promise<AgentSetup>;
+    /** Adds inkling to one AI app for the user. */
+    connect: (app: AiApp) => Promise<AiConnection>;
   };
   background: {
     state: () => Promise<BackgroundState>;
@@ -223,11 +225,29 @@ export type DesktopBridge = {
 };
 
 /** The program an AI app runs to use this library over MCP, and the one a terminal runs. */
+export const aiApps = [
+  "claude",
+  "claude-code",
+  "codex",
+  "antigravity",
+  "grok",
+  "cursor",
+  "vscode",
+  "lmstudio",
+] as const;
+
+export type AiApp = (typeof aiApps)[number];
+
+/**
+ * What connecting an AI app did. `opened`: the app is asking the user to confirm. `copied`: the
+ * command is on the clipboard to run by hand. `unreadable`: its settings file was left alone.
+ */
+export type AiConnection = "added" | "opened" | "copied" | "missing" | "unreadable";
+
 export type AgentSetup = {
   command: string;
   args: string[];
   env: Record<string, string>;
-  terminal: string;
 };
 
 /** The window message that carries the library port from the preload to the page. */
