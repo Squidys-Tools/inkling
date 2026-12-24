@@ -473,10 +473,14 @@ const requestInboxImport = async (run: RunState) => {
 // Held while a launch builds the app: only one may, and the runs beside it wait.
 const buildLock = join(devDir, "verify-inkling-build.pid");
 const building = () => {
-  if (!existsSync(buildLock)) return false;
-  const pid = Number(readFileSync(buildLock, "utf8"));
+  let holder: string;
+  try {
+    holder = readFileSync(buildLock, "utf8");
+  } catch {
+    return false;
+  }
   // Empty for the moment before its owner writes to it.
-  return pid === 0 || isAlive(pid);
+  return holder === "" || isAlive(Number(holder));
 };
 const releaseBuild = () => rmSync(buildLock, { force: true });
 const claimBuild = () => {
