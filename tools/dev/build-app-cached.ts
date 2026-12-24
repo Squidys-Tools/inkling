@@ -3,8 +3,16 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join, relative, resolve } from "node:path";
+import {
+  existsSync,
+  lstatSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const workspace = fileURLToPath(new URL("../..", import.meta.url));
@@ -34,6 +42,8 @@ const requiredOutputs = [
   "dist/renderer/index.html",
   "dist/renderer/peer.html",
   "dist/renderer/screenshot.html",
+  "dist/renderer/assets/stylex.css",
+  "dist/renderer/third-party-licenses.json",
   "dist/desktop/main.mjs",
   "dist/desktop/service.mjs",
   "dist/desktop/worker.mjs",
@@ -42,6 +52,11 @@ const requiredOutputs = [
   "dist/desktop/cli.mjs",
   "dist/desktop/preload.cjs",
   "dist/desktop/screenshot-preload.cjs",
+  "dist/desktop/sqlite-snapshot-worker.mjs",
+  "dist/desktop/text-inference-thread.mjs",
+  "dist/desktop/extract-url-thread.mjs",
+  "dist/desktop/updates.mjs",
+  "dist/desktop/video-poster.mjs",
   "dist/desktop/triage-playbook.md",
 ];
 
@@ -94,12 +109,15 @@ function gitOutput(root: string, args: string[]) {
 
 export function hasGitMetadata(root: string) {
   try {
-    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: "pipe",
-    }).trim();
-    return resolve(top) === resolve(root);
+    // `--show-prefix` is empty only at the repository root. Unlike comparing it with
+    // `--show-toplevel`, this cannot be fooled by Windows short names, junctions or symlinks.
+    return (
+      execFileSync("git", ["rev-parse", "--show-prefix"], {
+        cwd: root,
+        encoding: "utf8",
+        stdio: "pipe",
+      }).trim() === ""
+    );
   } catch {
     return false;
   }
@@ -107,6 +125,39 @@ export function hasGitMetadata(root: string) {
 
 function nulSeparated(output: string) {
   return output.split("\0").filter(Boolean);
+}
+
+function installedPackageState(path: string) {
+  const stat = lstatSync(path);
+  if (stat.isSymbolicLink()) return `link:${readlinkSync(path).replaceAll("\\", "/")}`;
+  if (!stat.isDirectory()) return "other";
+  const packageJson = join(path, "package.json");
+  if (!existsSync(packageJson)) return "directory";
+  const bytes = readFileSync(packageJson);
+  return `directory:${bytes.byteLength}:${createHash("sha256").update(bytes).digest("hex")}`;
+}
+
+export function installFingerprint(root: string) {
+  const modules = join(root, "node_modules");
+  if (!existsSync(modules)) return "missing";
+  const lines: string[] = [];
+  const isolated = join(modules, ".bun");
+  for (const entry of existsSync(isolated) ? readdirSync(isolated).sort() : ["missing"])
+    lines.push(`.bun/${entry}`);
+  const topLevel = readdirSync(modules, { withFileTypes: true }).sort((a, b) =>
+    a.name.localeCompare(b.name),
+  );
+  for (const entry of topLevel) {
+    if (entry.name.startsWith(".")) continue;
+    const path = join(modules, entry.name);
+    if (entry.name.startsWith("@") && entry.isDirectory() && !entry.isSymbolicLink()) {
+      for (const child of readdirSync(path).sort())
+        lines.push(`${entry.name}/${child}\0${installedPackageState(join(path, child))}`);
+    } else {
+      lines.push(`${entry.name}\0${installedPackageState(path)}`);
+    }
+  }
+  return lines.join("\n");
 }
 
 function sourceFiles(root: string) {
@@ -123,11 +174,13 @@ export function fingerprintSources({
   fileHash,
   bunVersion,
   head,
+  installState,
   environment,
 }: {
   fileHash: string;
   bunVersion: string;
   head: string;
+  installState: string;
   environment: Record<string, string | undefined>;
 }) {
   const hash = createHash("sha256");
@@ -136,8 +189,10 @@ export function fingerprintSources({
   hash.update(bunVersion);
   hash.update("\0head\0");
   hash.update(head);
+  hash.update("\0install\0");
+  hash.update(installState);
   for (const [name, value] of Object.entries(environment).sort()) {
-    if (!name.startsWith("VITE_")) continue;
+    if (name !== "NODE_ENV" && !name.startsWith("VITE_")) continue;
     hash.update("\0");
     hash.update(name);
     hash.update("=");
@@ -156,6 +211,7 @@ export function sourceHash(
     fileHash,
     bunVersion: Bun.version,
     head,
+    installState: installFingerprint(root),
     environment,
   });
 }

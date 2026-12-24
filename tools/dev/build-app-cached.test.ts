@@ -7,6 +7,7 @@ import {
   fingerprintSources,
   hasGitMetadata,
   hashFiles,
+  installFingerprint,
   missingOutputs,
   outputFiles,
   sourceHash,
@@ -47,11 +48,45 @@ describe("hashFiles", () => {
 });
 
 describe("fingerprintSources", () => {
+  const input = {
+    fileHash: "files",
+    bunVersion: "1.5.0",
+    installState: "install",
+    environment: {},
+  };
+
   test("changes when the commit embedded in the desktop bundle changes", () => {
-    const input = { fileHash: "files", bunVersion: "1.5.0", environment: {} };
     expect(fingerprintSources({ ...input, head: "first" })).not.toBe(
       fingerprintSources({ ...input, head: "second" }),
     );
+  });
+
+  test("changes with NODE_ENV, Vite environment and dependency installation state", () => {
+    const clean = fingerprintSources({ ...input, head: "head" });
+    expect(
+      fingerprintSources({ ...input, head: "head", environment: { NODE_ENV: "development" } }),
+    ).not.toBe(clean);
+    expect(
+      fingerprintSources({ ...input, head: "head", environment: { VITE_EXAMPLE: "changed" } }),
+    ).not.toBe(clean);
+    expect(fingerprintSources({ ...input, head: "head", installState: "changed" })).not.toBe(clean);
+  });
+});
+
+describe("installFingerprint", () => {
+  test("changes when the isolated install entries or a real package version change", () => {
+    const directory = root();
+    const isolated = join(directory, "node_modules", ".bun", "react@1");
+    const installed = join(directory, "node_modules", "local-package");
+    mkdirSync(isolated, { recursive: true });
+    mkdirSync(installed, { recursive: true });
+    writeFileSync(join(installed, "package.json"), '{"name":"local-package","version":"1"}');
+    const first = installFingerprint(directory);
+    mkdirSync(join(directory, "node_modules", ".bun", "react@2"));
+    expect(installFingerprint(directory)).not.toBe(first);
+    const second = installFingerprint(directory);
+    writeFileSync(join(installed, "package.json"), '{"name":"local-package","version":"2"}');
+    expect(installFingerprint(directory)).not.toBe(second);
   });
 });
 
