@@ -177,6 +177,11 @@ try {
   await waitFor("the background launch finishing", async () => (await closes()) > closedBefore);
 
   const logs = (await readLog("companion.log")) + (await readLog("inkling.log"));
+  // Both runs quit while the worker was still loading or using its models.
+  assert(
+    !logs.includes("worker process stopped"),
+    `the worker leaves by itself when inkling quits:\n${logs}`,
+  );
   for (const kept of [savedNote, waitingNote, token])
     assert(!logs.includes(kept), "the logs hold nothing the user saved, and no pairing token");
 
