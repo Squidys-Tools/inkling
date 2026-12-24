@@ -4,7 +4,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const workspace = fileURLToPath(new URL("../..", import.meta.url));
@@ -84,30 +84,39 @@ export function outputFiles(root: string) {
   return files.sort();
 }
 
-function gitOutput(args: string[]) {
+function gitOutput(root: string, args: string[]) {
   return execFileSync("git", args, {
-    cwd: workspace,
+    cwd: root,
     encoding: "utf8",
     maxBuffer: 1 << 26,
   });
+}
+
+export function hasGitMetadata(root: string) {
+  try {
+    const top = execFileSync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: "pipe",
+    }).trim();
+    return resolve(top) === resolve(root);
+  } catch {
+    return false;
+  }
 }
 
 function nulSeparated(output: string) {
   return output.split("\0").filter(Boolean);
 }
 
-function sourceFiles() {
-  const tracked = gitOutput(["ls-files", "-sz", "--", ...inputs]);
-  const changed = nulSeparated(gitOutput(["diff", "--name-only", "-z", "HEAD", "--", ...inputs]));
-  const untracked = nulSeparated(
-    gitOutput(["ls-files", "-oz", "--exclude-standard", "--", ...inputs]),
+function sourceFiles(root: string) {
+  const changed = nulSeparated(
+    gitOutput(root, ["diff", "--name-only", "-z", "HEAD", "--", ...inputs]),
   );
-  const dirty = [
-    ...changed,
-    ...untracked,
-    ...dotenvInputs.filter((file) => existsSync(join(workspace, file))),
-  ];
-  return { dirty, tracked };
+  const untracked = nulSeparated(
+    gitOutput(root, ["ls-files", "-oz", "--exclude-standard", "--", ...inputs]),
+  );
+  return [...changed, ...untracked, ...dotenvInputs.filter((file) => existsSync(join(root, file)))];
 }
 
 export function fingerprintSources({
@@ -137,18 +146,17 @@ export function fingerprintSources({
   return hash.digest("hex");
 }
 
-function sourceHash() {
-  const head = gitOutput(["rev-parse", "HEAD"]).trim();
-  const sources = sourceFiles();
-  const fileHash = createHash("sha256");
-  fileHash.update(sources.tracked);
-  fileHash.update("\0dirty\0");
-  fileHash.update(hashFiles(workspace, sources.dirty));
+export function sourceHash(
+  root: string,
+  environment: Record<string, string | undefined> = process.env,
+) {
+  const head = gitOutput(root, ["rev-parse", "HEAD"]).trim();
+  const fileHash = hashFiles(root, sourceFiles(root));
   return fingerprintSources({
-    fileHash: fileHash.digest("hex"),
+    fileHash,
     bunVersion: Bun.version,
     head,
-    environment: process.env,
+    environment,
   });
 }
 
@@ -172,11 +180,13 @@ function writeStamp(current: string) {
 }
 
 function main() {
-  const current = sourceHash();
-  if (validCachedBuild(workspace, stamp, current)) {
+  const git = hasGitMetadata(workspace);
+  const current = git ? sourceHash(workspace) : "";
+  if (git && validCachedBuild(workspace, stamp, current)) {
     console.log("dev:app build inputs are unchanged; skipping build:app");
     return;
   }
+  if (!git) console.log("dev:app source has no git metadata; running build:app without a cache");
   const { status } = spawnSync("bun", ["run", "build:app"], { cwd: workspace, stdio: "inherit" });
   if (status !== 0) process.exit(status ?? 1);
   const missing = missingOutputs(workspace);
@@ -184,7 +194,7 @@ function main() {
     console.error(`build:app finished without ${missing.join(", ")}`);
     process.exit(1);
   }
-  writeStamp(current);
+  if (git) writeStamp(current);
 }
 
 if (import.meta.main) main();

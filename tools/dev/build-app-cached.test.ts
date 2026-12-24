@@ -1,12 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   fingerprintSources,
+  hasGitMetadata,
   hashFiles,
   missingOutputs,
   outputFiles,
+  sourceHash,
   validCachedBuild,
 } from "./build-app-cached.ts";
 
@@ -49,6 +52,76 @@ describe("fingerprintSources", () => {
     expect(fingerprintSources({ ...input, head: "first" })).not.toBe(
       fingerprintSources({ ...input, head: "second" }),
     );
+  });
+});
+
+describe("sourceHash", () => {
+  function git(directory: string, args: string[]) {
+    execFileSync("git", ["-c", "core.autocrlf=false", ...args], {
+      cwd: directory,
+      stdio: "ignore",
+    });
+  }
+
+  function commitAll(directory: string, message: string) {
+    git(directory, ["add", "-A"]);
+    git(directory, [
+      "-c",
+      "user.name=inkling test",
+      "-c",
+      "user.email=inkling-test@example.invalid",
+      "commit",
+      "-m",
+      message,
+    ]);
+  }
+
+  function repository() {
+    const directory = root();
+    git(directory, ["init", "-b", "main"]);
+    git(directory, ["config", "core.autocrlf", "false"]);
+    mkdirSync(join(directory, "apps", "renderer"), { recursive: true });
+    writeFileSync(join(directory, "apps", "renderer", "input.ts"), "export const value = 1;\n");
+    commitAll(directory, "initial");
+    return directory;
+  }
+
+  test("is stable for a clean tree and changes for unstaged, staged and deleted inputs", () => {
+    const directory = repository();
+    const input = join(directory, "apps", "renderer", "input.ts");
+    const clean = sourceHash(directory, {});
+    expect(sourceHash(directory, {})).toBe(clean);
+
+    writeFileSync(input, "export const value = 2;\n");
+    const unstaged = sourceHash(directory, {});
+    expect(unstaged).not.toBe(clean);
+
+    git(directory, ["add", "apps/renderer/input.ts"]);
+    const staged = sourceHash(directory, {});
+    expect(staged).not.toBe(clean);
+    expect(staged).toBe(unstaged);
+
+    rmSync(input);
+    expect(sourceHash(directory, {})).not.toBe(staged);
+  });
+
+  test("changes for an untracked input and for a commit", () => {
+    const directory = repository();
+    const clean = sourceHash(directory, {});
+    writeFileSync(join(directory, "apps", "renderer", "new.ts"), "export {};\n");
+    expect(sourceHash(directory, {})).not.toBe(clean);
+
+    commitAll(directory, "add input");
+    expect(sourceHash(directory, {})).not.toBe(clean);
+  });
+
+  test("a source archive has no git metadata, even inside another repository", () => {
+    expect(hasGitMetadata(root())).toBe(false);
+    const outer = repository();
+    const archive = join(outer, "archive");
+    mkdirSync(archive);
+    expect(hasGitMetadata(outer)).toBe(true);
+    expect(hasGitMetadata(archive)).toBe(false);
   });
 });
 
