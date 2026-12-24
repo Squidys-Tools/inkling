@@ -63,6 +63,7 @@ describe("planChecks", () => {
   test("companion crate, capture contract, receiver and packaging tool changes run the Rust checks", () => {
     for (const file of [
       "apps/companion/src/main.rs",
+      "build/icon.png",
       "apps/desktop/src/capture/payload.ts",
       "packages/contracts/src/capture.ts",
       "packages/contracts/fixtures/capture/utf16-truncation.json",

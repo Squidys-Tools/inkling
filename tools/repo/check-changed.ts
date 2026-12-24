@@ -47,6 +47,7 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   const companion = touched.some(
     (file) =>
       file.startsWith("apps/companion/") ||
+      file === "build/icon.png" ||
       file.startsWith("apps/desktop/src/capture/") ||
       file === "packages/contracts/src/capture.ts" ||
       file.startsWith("packages/contracts/fixtures/capture/") ||
