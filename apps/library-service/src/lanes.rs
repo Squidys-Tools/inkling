@@ -10,6 +10,7 @@ use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
 use crate::results::{self, Picture};
 use crate::search::IMAGE_MODEL;
 use crate::text::{markdown_to_plain_text, non_empty, trim};
+use crate::thumbnail;
 use crate::worker::{Answer, Stopped, Worker};
 use crate::writes::{begin, invalid, items_changed, new_id};
 use base64::prelude::{Engine, BASE64_STANDARD};
@@ -17,6 +18,7 @@ use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
+use tokio::sync::Semaphore;
 
 /// Main-lane jobs that run at once. Each item's own jobs still run one at a time, in order.
 const MAIN_LANES: usize = 4;
@@ -68,8 +70,8 @@ async fn run(
     mut backfill: Option<Backfill>,
 ) {
     loop {
-        // Every job needs the worker, so none is claimed while it is gone.
-        library.worker.connected().await;
+        // Most jobs need the worker, so none is claimed while there is none to start.
+        library.worker.available().await;
         let queued = library.queued.notified();
         let mut next = || {
             if let Some(job) = queue::claim(&library, &id, kinds, item_kinds)? {
@@ -275,7 +277,7 @@ async fn read_pdf(
     request: Value,
 ) -> Result<Value, Stopped> {
     let mut read = None;
-    let mut call = library.worker.call("readPdf", request)?;
+    let mut call = library.worker.call("readPdf", request).await?;
     while let Answer::Events(events) = call.next().await? {
         for event in events {
             match event["_tag"].as_str() {
@@ -371,10 +373,13 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
         return Ok(());
     }
     let source = file(library, &item["localAssetPath"])?;
-    let mut drawn = Value::Null;
-    if how == "videoPoster" {
-        drawn = system_poster(library, &source).await;
-    }
+    let mut drawn = match how {
+        "imageThumbnail" => from_picture(&source, small_picture)
+            .await
+            .unwrap_or_default(),
+        "videoPoster" => system_poster(library, &source).await,
+        _ => Value::Null,
+    };
     if drawn.is_null() {
         drawn = library.worker.ask(how, source).await?;
     }
@@ -403,24 +408,44 @@ async fn system_poster(library: &Library, video: &Value) -> Value {
     let Ok(Value::String(png)) = library.app.call("shellThumbnail", request).await else {
         return Value::Null;
     };
-    card_picture(library, &png).await.unwrap_or_default()
+    let small = off_thread(move || small_picture(&BASE64_STANDARD.decode(png).ok()?)).await;
+    small.unwrap_or_default()
 }
 
-/// A card's picture of a PNG given as base64. The worker reads pictures from files.
-async fn card_picture(library: &Library, png: &str) -> Option<Value> {
-    let bytes = BASE64_STANDARD.decode(png).ok()?;
-    let name = format!("inkling-{}.png", new_id().ok()?);
-    let path = std::env::temp_dir().join(name);
-    let drawn = match std::fs::write(&path, bytes) {
-        Ok(()) => library
-            .worker
-            .ask("imageThumbnail", json!({ "path": path }))
-            .await
-            .ok(),
-        Err(_) => None,
-    };
-    let _ = std::fs::remove_file(&path);
-    drawn
+/// Pictures read at once. Each is whole in memory while it is made smaller.
+static READING: Semaphore = Semaphore::const_new(2);
+
+/// Runs what would hold everything else up. A decoder that panics has made nothing.
+async fn off_thread<T: Send + 'static>(
+    make: impl FnOnce() -> Option<T> + Send + 'static,
+) -> Option<T> {
+    let turn = READING.acquire().await.ok()?;
+    tokio::task::spawn_blocking(move || {
+        // Kept to the end of the work, which outlasts a job that is given up.
+        let _turn = turn;
+        make()
+    })
+    .await
+    .ok()
+    .flatten()
+}
+
+fn small_picture(bytes: &[u8]) -> Option<Value> {
+    let small = thumbnail::thumbnail(bytes)?;
+    Some(json!({
+        "bytes": BASE64_STANDARD.encode(small.bytes),
+        "width": small.width,
+        "height": small.height,
+    }))
+}
+
+/// Makes something of a picture here, or `None` when only the worker might be able to read it.
+async fn from_picture(
+    source: &Value,
+    make: impl FnOnce(&[u8]) -> Option<Value> + Send + 'static,
+) -> Option<Value> {
+    let path = source["path"].as_str()?.to_string();
+    off_thread(move || make(&std::fs::read(path).ok()?)).await
 }
 
 async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
@@ -431,7 +456,10 @@ async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
         return Err("image thumbnail is not ready".to_string().into());
     }
     let thumbnail = file(library, &item["thumbnailPath"])?;
-    let colors = library.worker.ask("imagePalette", thumbnail).await?;
+    let colors = match from_picture(&thumbnail, thumbnail::colors).await {
+        Some(colors) => colors,
+        None => library.worker.ask("imagePalette", thumbnail).await?,
+    };
     Ok(results::store_palette(library, id(item), &colors)?)
 }
 

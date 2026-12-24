@@ -7,6 +7,7 @@ publish = false
 [dependencies]
 base64 = "0.23.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+fast_image_resize = { version = "6.2.0", features = ["image"] }
 fancy-regex = "0.22.0"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 getrandom = "0.4.4"
@@ -17,7 +18,9 @@ httpdate = "1.0.4"
 hyper = { version = "1.13.1", features = ["http1", "server"] }
 hyper-util = { version = "0.1.22", features = ["tokio"] }
 image = { version = "0.25.10", default-features = false, features = [
+  "bmp",
   "gif",
+  "ico",
   "jpeg",
   "png",
   "tiff",
@@ -43,6 +46,11 @@ tokio = { version = "1.55.0", features = [
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 unicode-normalization = "0.1.26"
 url = "2.5.9"
+webp = { version = "0.3.1", default-features = false }
+
+# Reading pictures takes a hundred times as long without it.
+[profile.dev.package."*"]
+opt-level = 2
 
 [profile.release]
 opt-level = 3

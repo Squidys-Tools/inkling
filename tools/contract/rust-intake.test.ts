@@ -376,14 +376,25 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
       });
       expect(started.answered.status).toBe(started.expected.status);
       const ids = [started.expected.id, started.answered.id];
+      const read = async (side: Side) => {
+        const at = sides.indexOf(side);
+        const { origin, token } = reach[at]!;
+        const answer = await ask(origin, `/v1/pair/${ids[at]}`, extension);
+        return { status: answer.status, body: answer.body.replace(token, "token") };
+      };
       return {
         status: started.answered.status,
-        read: () =>
+        read: () => same(read),
+        /** The answer once there is one, which each service has in its own time. */
+        decided: () =>
           same(async (side) => {
-            const at = sides.indexOf(side);
-            const { origin, token } = reach[at]!;
-            const answer = await ask(origin, `/v1/pair/${ids[at]}`, extension);
-            return { status: answer.status, body: answer.body.replace(token, "token") };
+            let answer = await read(side);
+            await until(async () => {
+              if (!answer.body.includes("pending")) return true;
+              answer = await read(side);
+              return false;
+            });
+            return answer;
           }),
       };
     };
@@ -391,7 +402,9 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     expect((await request("/v1/pair/unknown", extension)).status).toBe(404);
     const approved = await pair();
     expect(approved.status).toBe(202);
-    await until(async () => JSON.stringify(await approved.read()).includes("approved"));
+    expect(await approved.decided()).toMatchObject({
+      body: '{"status":"approved","token":"token"}',
+    });
     expect(await approved.read()).toMatchObject({ status: 404 });
     for (const { app } of sides) app.answers.pairing = new Promise(() => {});
     const waiting = await pair();

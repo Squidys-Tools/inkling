@@ -13,6 +13,69 @@ use std::sync::LazyLock;
 /// The share of an image's pixels a family must cover for the image to count as that color.
 const MATCH_COVERAGE: f64 = 0.05;
 
+pub const FAMILIES: [&str; 12] = [
+    "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "black",
+    "white", "gray",
+];
+
+/// Where in `FAMILIES` people would put an sRGB pixel, by its OKLCh lightness, chroma and hue.
+pub fn family_of_pixel(red: u8, green: u8, blue: u8) -> usize {
+    let [r, g, b] = [red, green, blue].map(|channel| {
+        let value = f64::from(channel) / 255.0;
+        if value <= 0.04045 {
+            value / 12.92
+        } else {
+            ((value + 0.055) / 1.055).powf(2.4)
+        }
+    });
+    let l = (0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b).cbrt();
+    let m = (0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b).cbrt();
+    let s = (0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b).cbrt();
+    let lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    let x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    let y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    let chroma = x.hypot(y);
+    let hue = (y.atan2(x).to_degrees() + 360.0) % 360.0;
+    let named = if lightness < 0.22 {
+        "black"
+    } else if chroma < 0.04 {
+        match lightness {
+            light if light > 0.9 => "white",
+            dark if dark < 0.35 => "black",
+            _ => "gray",
+        }
+    } else if (38.0..100.0).contains(&hue)
+        && ((lightness < 0.55 && chroma < 0.17) || (chroma < 0.08 && lightness < 0.85))
+    {
+        "brown"
+    } else {
+        match hue {
+            hue if !(15.0..345.0).contains(&hue) => {
+                if lightness >= 0.45 {
+                    "pink"
+                } else {
+                    "red"
+                }
+            }
+            hue if hue < 20.0 && lightness > 0.64 => "pink",
+            hue if hue < 38.0 => "red",
+            hue if hue < 85.0 => "orange",
+            hue if hue < 115.0 && lightness < 0.65 => "green",
+            hue if hue < 115.0 => "yellow",
+            hue if hue < 165.0 => "green",
+            hue if hue < 215.0 => "teal",
+            hue if hue < 275.0 => "blue",
+            hue if hue < 320.0 => "purple",
+            _ if lightness < 0.5 => "purple",
+            _ => "pink",
+        }
+    };
+    FAMILIES
+        .iter()
+        .position(|family| *family == named)
+        .unwrap_or_default()
+}
+
 /// Food and material words that only sometimes mean a color are left out.
 fn family(word: &str) -> Option<&'static str> {
     Some(match word {
