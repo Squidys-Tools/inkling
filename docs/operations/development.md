@@ -277,8 +277,8 @@ Dependabot updates the two together.
   cancelled job marks the commit failed. CI also runs CodeQL, and dependency review on PRs. A
   same-repository PR's Windows and Linux builds are uploaded as 3-day artifacts. `CI result`
   passes only when every job it needs passed or was skipped, so it is the check to require.
-- `release.yml` reuses the commit's passing main `checks.yml` result, falling back to running
-  those checks itself when there is none, and always runs `package.yml` on the commit it ships.
+- `release.yml` reuses the commit's passing main `CI` result, falling back to running the
+  `checks.yml` gates itself when that result cannot be reused, and always runs `package.yml` on the commit it ships.
   `nightly-follow-up.yml` checks again six hours after each nightly; see
   [Updates and releases](#updates-and-releases).
 - `pr-size.yml` labels each PR by its changed lines (`tools/ci/pr-size.ts`).
