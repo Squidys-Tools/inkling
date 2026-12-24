@@ -276,15 +276,25 @@ function split(toml: string) {
 
 // Edits the text rather than writing the parsed file back, which would drop the user's comments.
 function nextToml(text: string, entry: Entry | undefined) {
+  const lines: string[] = [];
   let inside = false;
-  const kept = text
-    .split("\n")
-    .filter((line) => {
-      if (/^\s*\[/u.test(line)) inside = ourTable.test(line);
-      return !inside;
-    })
-    .join("\n")
-    .trimEnd();
+  // Comments and blank lines at the end of inkling's table belong to what follows it.
+  let pending: string[] = [];
+  const keepComments = () => {
+    if (pending.some((line) => line.trim())) lines.push(...pending);
+    pending = [];
+  };
+  for (const line of text.split("\n")) {
+    if (/^\s*\[/u.test(line)) {
+      inside = ourTable.test(line);
+      if (!inside) keepComments();
+    }
+    if (!inside) lines.push(line);
+    else if (/^\s*(?:#|$)/u.test(line)) pending.push(line);
+    else pending = [];
+  }
+  keepComments();
+  const kept = lines.join("\n").trimEnd();
   const added = entry ? stringify({ mcp_servers: { inkling: entry } }) : "";
   const next = `${[kept, added.trimEnd()].filter(Boolean).join("\n\n")}\n`;
   try {

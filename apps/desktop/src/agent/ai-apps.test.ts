@@ -156,13 +156,16 @@ test("disconnecting takes out only inkling, and the switches follow the files", 
     '{\n\t"mcpServers": { "inkling": { "command": "x" }, "other": { "command": "y" } }\n}',
   );
   const toml = ".grok/config.toml";
-  write(toml, '# mine\n[mcp_servers.inkling]\ncommand = "x"\n\n[ui]\ntheme = "dark"\n');
+  write(
+    toml,
+    '# mine\n[mcp_servers.inkling]\ncommand = "x"\n\n# how it looks\n[ui]\ntheme = "dark"\n',
+  );
   expect(await connectedAiApps(host)).toEqual(["grok", "cursor"]);
 
   expect(await disconnectAiApp("cursor", host)).toBe("removed");
   expect(await disconnectAiApp("grok", host)).toBe("removed");
   expect(JSON.parse(read(json))).toEqual({ mcpServers: { other: { command: "y" } } });
-  expect(read(toml)).toBe('# mine\n[ui]\ntheme = "dark"\n');
+  expect(read(toml)).toBe('# mine\n\n# how it looks\n[ui]\ntheme = "dark"\n');
   expect(await connectedAiApps(host)).toEqual([]);
 });
 
