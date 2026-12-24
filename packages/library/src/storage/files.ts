@@ -28,7 +28,10 @@ const sanitizeFileName = Effect.fnUntraced(function* (value: string) {
   if (!name || name === "." || name === "..") {
     return yield* invalidInput("fileName must contain a usable file name");
   }
-  name = Array.from(name).slice(0, 128).join("");
+  const characters = Array.from(name).slice(0, 128);
+  // Linux and macOS allow a name 255 bytes, and a character can take four.
+  while (Buffer.byteLength(characters.join("")) > 250) characters.pop();
+  name = characters.join("");
   if (name.startsWith(".")) name = `_${name}`;
   const stem = name.split(".")[0].toUpperCase();
   if (/^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(stem)) name = `_${name}`;

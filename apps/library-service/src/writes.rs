@@ -76,7 +76,7 @@ fn mark_sample(metadata: Option<&Value>, sample: bool) -> Map<String, Value> {
 }
 
 /// A sample the user saves again, or writes in, is theirs from then on.
-fn adopt(library: &Library, id: &str) -> Result<(), String> {
+pub fn adopt(library: &Library, id: &str) -> Result<(), String> {
     library
         .connection
         .execute(

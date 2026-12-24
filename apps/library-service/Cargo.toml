@@ -6,9 +6,18 @@ publish = false
 
 [dependencies]
 base64 = "0.23.1"
+fancy-regex = "0.22.0"
 getrandom = "0.4.4"
 hmac = "0.13.0"
 html-escape = "0.3.1"
+image = { version = "0.25.10", default-features = false, features = [
+  "gif",
+  "jpeg",
+  "png",
+  "tiff",
+  "webp",
+] }
+moxcms = "0.8.0"
 regex = "1.13.2"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }

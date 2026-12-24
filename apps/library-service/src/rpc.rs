@@ -4,14 +4,31 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::{jobs, kinds, queue, search, spaces, writes};
+use crate::{files, jobs, kinds, queue, search, spaces, writes};
 use serde_json::{json, Value};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io;
 use std::rc::Rc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::task::{AbortHandle, JoinSet};
+
+/// Why a call failed: words for the user, and a code where a program needs to know.
+#[derive(Debug)]
+pub struct Failure {
+    pub message: Cow<'static, str>,
+    pub code: Option<&'static str>,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Failure {
+            message: message.into(),
+            code: None,
+        }
+    }
+}
 
 fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
     match tag {
@@ -54,11 +71,24 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
     }
 }
 
-/// Calls that wait, for the worker or for the queue, while others are answered.
-const WAITING: [&str; 4] = ["cards", "search", "shuffle", "waitForIdleJobs"];
+/// Calls that wait, for the worker, the queue or the disk, while others are answered.
+const WAITING: [&str; 6] = [
+    "cards",
+    "saveFile",
+    "saveScreenshot",
+    "search",
+    "shuffle",
+    "waitForIdleJobs",
+];
 
-async fn answer_later(library: &Rc<Library>, tag: &str, payload: &Value) -> Reply {
-    match tag {
+async fn answer_later(
+    library: &Rc<Library>,
+    tag: &str,
+    payload: &mut Value,
+) -> Result<Value, Failure> {
+    let reply = match tag {
+        "saveFile" => return files::save(library, payload).await,
+        "saveScreenshot" => return files::save_screenshot(library, payload).await,
         "cards" => {
             let meaning = spaces::meaning(library, payload["scope"]["spaceId"].as_str()).await?;
             cards::page(library, payload, &meaning)
@@ -69,23 +99,24 @@ async fn answer_later(library: &Rc<Library>, tag: &str, payload: &Value) -> Repl
             spaces::shuffle(library, payload, &meaning)
         }
         _ => queue::idle(library).await.map(|()| Value::Null),
-    }
+    };
+    Ok(reply?)
 }
 
 fn tag(message: &Value) -> &str {
     message["tag"].as_str().unwrap_or_default()
 }
 
-fn exit(request: &Value, reply: Reply) -> Value {
+fn exit(request: &Value, reply: Result<Value, Failure>) -> Value {
     let exit = match reply {
         Ok(value) => json!({ "_tag": "Success", "value": value }),
-        Err(reason) => json!({
-            "_tag": "Failure",
-            "cause": [{
-                "_tag": "Fail",
-                "error": { "_tag": "LibraryError", "message": reason },
-            }],
-        }),
+        Err(Failure { message, code }) => {
+            let mut error = json!({ "_tag": "LibraryError", "message": message });
+            if let Some(code) = code {
+                error["code"] = json!(code);
+            }
+            json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
+        }
     };
     json!({ "_tag": "Exit", "requestId": request, "exit": exit })
 }
@@ -110,11 +141,11 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     let mut running = HashMap::new();
     let read = async {
         loop {
-            let envelope = read_frame(&mut input, MAX_FRAME_BYTES).await?;
+            let mut envelope = read_frame(&mut input, MAX_FRAME_BYTES).await?;
             if envelope[0] == 1 {
                 return Ok(());
             }
-            let message = &envelope[1];
+            let message = &mut envelope[1];
             let response = match message["_tag"].as_str() {
                 Some("Ping") => json!({ "_tag": "Pong" }),
                 Some("Request") if message["tag"] == "changes" => {
@@ -123,11 +154,12 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
                 }
                 Some("Request") if WAITING.contains(&tag(message)) => {
                     let (library, sender) = (library.clone(), sender.clone());
-                    let message = message.clone();
+                    let mut message = message.take();
                     let id = message["id"].to_string();
                     let call = calls.spawn_local(async move {
-                        let reply = answer_later(&library, tag(&message), &message["payload"]);
-                        let _ = sender.send(exit(&message["id"], reply.await));
+                        let mut payload = message["payload"].take();
+                        let reply = answer_later(&library, tag(&message), &mut payload).await;
+                        let _ = sender.send(exit(&message["id"], reply));
                     });
                     while calls.try_join_next().is_some() {}
                     running.retain(|_, call: &mut AbortHandle| !call.is_finished());
@@ -136,7 +168,7 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
                 }
                 Some("Request") => {
                     let reply = answer(&library, tag(message), &message["payload"]);
-                    exit(&message["id"], reply)
+                    exit(&message["id"], reply.map_err(Failure::from))
                 }
                 Some("Interrupt") => {
                     if let Some(call) = running.remove(&message["requestId"].to_string()) {

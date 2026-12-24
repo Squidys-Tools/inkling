@@ -633,6 +633,318 @@ describe.skipIf(!binary)("the Rust library service", () => {
     }
   });
 
+  describe("files", () => {
+    const saved: { ours: string; theirs: string }[] = [];
+    type Card = { id: string; existing: boolean; metadata: Record<string, unknown> };
+    /** Everything a save leaves behind, with the item's id as "ID" wherever it is. */
+    const left = (directory: string, id: string) => {
+      const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+      const all = (sql: string) => db.query(sql).all(id) as Record<string, unknown>[];
+      const items = all(`SELECT kind, title, body, body_format, source_label, local_asset_path,
+        thumbnail_path, metadata, ocr_text, content_hash, archived FROM items WHERE id = ?`);
+      const jobs = all("SELECT kind, status FROM jobs WHERE item_id = ? ORDER BY kind");
+      const prints = all(
+        "SELECT coarse, fingerprint FROM item_image_fingerprints WHERE item_id = ?",
+      ) as { coarse: Uint8Array; fingerprint: Uint8Array }[];
+      db.close();
+      const folder = join(directory, "assets", "items", id);
+      const files = readdirSync(folder).map((name) => [
+        name,
+        createHash("sha256")
+          .update(readFileSync(join(folder, name)))
+          .digest("hex"),
+      ]);
+      const plain = JSON.parse(JSON.stringify({ items, jobs, files }).replaceAll(id, "ID"));
+      return { plain, prints };
+    };
+    /** Two decoders may round a pixel their own way; a match allows for 12. */
+    const furthest = (left: Uint8Array, right: Uint8Array) =>
+      left.length === right.length
+        ? left.reduce((most, value, at) => Math.max(most, Math.abs(value - right[at])), 0)
+        : Infinity;
+    const save = async (input: Parameters<Client["saveFile"]>[0]) => {
+      const answers = [];
+      for (const client of [rust.client, typescript.client]) {
+        const answer = (await outcome(client.saveFile(input))) as Card | string;
+        answers.push(answer);
+      }
+      const [ours, theirs] = answers;
+      if (typeof ours === "string" || typeof theirs === "string") {
+        expect(ours, input.fileName).toBe(theirs as string);
+        return null;
+      }
+      const plain = (card: Card) => {
+        const { createdAt: _, updatedAt: _at, ...rest } = card as Card & Record<string, unknown>;
+        return JSON.parse(JSON.stringify(rest).replaceAll(card.id, "ID"));
+      };
+      expect(plain(ours), input.fileName).toStrictEqual(plain(theirs));
+      const kept = left(rustDirectory, ours.id);
+      const expected = left(join(root, "typescript"), theirs.id);
+      expect(kept.plain, input.fileName).toStrictEqual(expected.plain);
+      expect(kept.prints.length, input.fileName).toBe(expected.prints.length);
+      kept.prints.forEach((print, at) => {
+        for (const grid of ["coarse", "fingerprint"] as const)
+          expect(
+            furthest(print[grid], expected.prints[at][grid]),
+            `${input.fileName} ${grid}`,
+          ).toBeLessThanOrEqual(2);
+      });
+      if (!ours.existing) saved.push({ ours: ours.id, theirs: theirs.id });
+      return { ...ours, prints: kept.prints.length };
+    };
+    /** A picture with soft and hard edges, unlike any other `seed`'s. */
+    const picture = (seed: number, width = 240, height = 160, channels: 3 | 4 = 3) => {
+      const pixels = Buffer.alloc(width * height * channels);
+      for (let y = 0; y < height; y += 1)
+        for (let x = 0; x < width; x += 1) {
+          const at = (y * width + x) * channels;
+          const block = (Math.floor((x * 6) / width) * 5 + Math.floor((y * 4) / height)) * seed;
+          pixels[at] = (block * 37) % 256;
+          pixels[at + 1] = Math.round((x / width) * 200) + ((seed * 13) % 50);
+          pixels[at + 2] = (block * 91 + Math.round((y / height) * 60)) % 256;
+          if (channels === 4) pixels[at + 3] = Math.round((x / width) * 255);
+        }
+      return sharp(pixels, { raw: { width, height, channels } });
+    };
+
+    test("every kind of image is saved with the same size and fingerprint", async () => {
+      const bmp = Buffer.alloc(58);
+      bmp.write("BM");
+      bmp.writeUInt32LE(58, 2);
+      bmp.writeUInt32LE(54, 10);
+      bmp.writeUInt32LE(40, 14);
+      bmp.writeInt32LE(1, 18);
+      bmp.writeInt32LE(1, 22);
+      bmp.writeUInt16LE(1, 26);
+      bmp.writeUInt16LE(24, 28);
+      const png = await picture(2).png().toBuffer();
+      const icon = Buffer.alloc(22);
+      icon.writeUInt16LE(1, 2);
+      icon.writeUInt16LE(1, 4);
+      icon.writeUInt32LE(png.length, 14);
+      icon.writeUInt32LE(22, 18);
+      const jpeg = await picture(3).jpeg({ quality: 90 }).toBuffer();
+      const images: Record<string, Uint8Array> = {
+        "plain.png": await picture(1).png().toBuffer(),
+        "clear.png": await picture(4, 240, 160, 4).png().toBuffer(),
+        "indexed.png": await picture(5).png({ palette: true, colours: 16 }).toBuffer(),
+        "deep.png": await picture(6).toColourspace("rgb16").png().toBuffer(),
+        "gray.png": await picture(7).grayscale().png().toBuffer(),
+        "tiny.png": await picture(8, 5, 3).png().toBuffer(),
+        "photo.jpg": jpeg,
+        "gray.jpg": await picture(9).grayscale().jpeg().toBuffer(),
+        "whole-color.jpg": await picture(10).jpeg({ chromaSubsampling: "4:4:4" }).toBuffer(),
+        "progressive.jpg": await picture(11).jpeg({ progressive: true }).toBuffer(),
+        "wide-color.jpg": await picture(12).withIccProfile("p3").jpeg({ quality: 95 }).toBuffer(),
+        "wide-color.png": await picture(13).withIccProfile("p3").png().toBuffer(),
+        "clear.webp": await picture(14, 240, 160, 4).webp().toBuffer(),
+        "exact.webp": await picture(15).webp({ lossless: true }).toBuffer(),
+        "still.gif": await picture(16).gif().toBuffer(),
+        "scan.tiff": await picture(17).tiff({ compression: "lzw" }).toBuffer(),
+        "dot.bmp": bmp,
+        "site.ico": Buffer.concat([icon, png]),
+        "real.png": fixture("image-rotated-01.png"),
+      };
+      for (let orientation = 2; orientation <= 8; orientation += 1)
+        images[`turned-${orientation}.jpg`] = await picture(20 + orientation)
+          .withMetadata({ orientation })
+          .jpeg()
+          .toBuffer();
+      const withPrint = [];
+      for (const [fileName, bytes] of Object.entries(images)) {
+        const card = await save({ fileName, mimeType: null, bytes });
+        expect(card, fileName).toMatchObject({ existing: false });
+        if (card?.prints) withPrint.push(fileName);
+      }
+      expect(withPrint).toEqual(
+        Object.keys(images).filter((name) => !["dot.bmp", "site.ico"].includes(name)),
+      );
+    }, 60_000);
+
+    test("a file saved again is found, in another size or format too", async () => {
+      const png = await picture(40).png().toBuffer();
+      const first = await save({ fileName: "first.png", bytes: png });
+      expect(first).toMatchObject({ existing: false });
+      const copies: Record<string, Uint8Array> = {
+        "same.png": png,
+        "half.jpg": await sharp(png).resize(120).jpeg({ quality: 80 }).toBuffer(),
+        "copy.webp": await sharp(png).webp({ quality: 85 }).toBuffer(),
+      };
+      for (const [fileName, bytes] of Object.entries(copies))
+        expect(await save({ fileName, bytes })).toMatchObject({ existing: true, id: first!.id });
+      // In color it is the same picture, and without it is not.
+      const gray = await sharp(png).grayscale().png().toBuffer();
+      expect(await save({ fileName: "gray.png", bytes: gray })).toMatchObject({ existing: false });
+
+      const { ours, theirs } = saved.find(({ ours }) => ours === first!.id)!;
+      await rust.client.setArchived({ id: ours, archived: true });
+      await typescript.client.setArchived({ id: theirs, archived: true });
+      expect(await save({ fileName: "back.png", bytes: png })).toMatchObject({
+        existing: true,
+        archived: false,
+      });
+
+      const sample = await picture(41).png().toBuffer();
+      const shown = await save({ fileName: "sample.png", bytes: sample, sample: true });
+      expect(shown!.metadata.sample).toBe(true);
+      const again = await save({ fileName: "mine.png", bytes: sample });
+      expect(again!.metadata.sample).toBeUndefined();
+
+      // What windows hear of a new file, a repeated one and one back from the Trash.
+      const heard = await Promise.all(
+        [rust.client, typescript.client].map(async (client) => {
+          const changes: string[] = [];
+          const stop = client.changes((change) => void changes.push(JSON.stringify(change)));
+          const file = { fileName: "heard.png", bytes: await picture(42).png().toBuffer() };
+          const { id } = await client.saveFile(file);
+          await client.saveFile(file);
+          await client.setArchived({ id, archived: true });
+          await client.saveFile(file);
+          while (changes.length < 7) await new Promise((heard) => setTimeout(heard, 10));
+          stop();
+          return { id, changes: changes.map((change) => change.replaceAll(id, "ID")) };
+        }),
+      );
+      expect(heard[0].changes).toEqual(heard[1].changes);
+      saved.push({ ours: heard[0].id, theirs: heard[1].id });
+
+      const text = Buffer.from("two at once");
+      const both = await Promise.all(
+        ["a.txt", "b.txt"].map((fileName) => rust.client.saveFile({ fileName, bytes: text })),
+      );
+      expect(both.map((card) => card.existing).sort()).toEqual([false, true]);
+      expect(both[0].id).toBe(both[1].id);
+      const their = await typescript.client.saveFile({ fileName: "a.txt", bytes: text });
+      saved.push({ ours: both[0].id, theirs: their.id });
+    }, 30_000);
+
+    test("names, kinds and refusals match", async () => {
+      const long = "é".repeat(200);
+      const names: [string, (string | null)?, (string | null)?][] = [
+        ["  a/b\\c:d*e?.txt . "],
+        [".hidden"],
+        ["con.txt"],
+        ["LPT9"],
+        ["com0.txt"],
+        [`${long}.pdf`],
+        ["tab\there\u0085.md"],
+        ["...", null, null],
+        ["", null, null],
+        ["paper", "Application/PDF"],
+        ["film.MOV"],
+        ["film", "video/mp4"],
+        ["novel.epub"],
+        ["novel", "application/epub+zip"],
+        ["photo.png", "image/png", "file"],
+        ["photo.png", null, " Other "],
+        ["notes.txt", " ", "pdf"],
+        ["notes.txt", null, "spreadsheet"],
+        ["fake.png"],
+        ["fake", "image/heic"],
+        ["fake.ico", null, "image"],
+      ];
+      let count = 0;
+      for (const [fileName, mimeType, kind] of names)
+        await save({ fileName, mimeType, kind, bytes: Buffer.from(`file ${(count += 1)}`) });
+      await save({ fileName: "empty.txt", bytes: new Uint8Array() });
+      await save({ fileName: "large.bin", bytes: new Uint8Array(50 * 1024 * 1024 + 1) });
+      for (const client of [rust.client, typescript.client])
+        for (const [fileName, bytes] of [
+          ["fake.png", Buffer.from("no")],
+          ["bad.ico", Buffer.from("000001000100ffff", "hex")],
+        ] as const)
+          expect(await client.saveFile({ fileName, bytes }).catch((error) => error)).toMatchObject({
+            code: "unsupported-image",
+          });
+    }, 30_000);
+
+    test("screenshots are named by their time, and imported once", async () => {
+      const names = [
+        "Screenshot 2026-11-15 114827.png",
+        "Screenshot 2026-11-15 at 1.48.27\u202fPM.png",
+        "Bildschirmfoto 2026-11-15 um 12.05.01 AM.PNG",
+        "Screenshot from 2026-11-15 11-48-27.png",
+        "Screenshot_20261115_114827.png",
+        "Screenshot_20261115-114827_Some App.jpg",
+        "Screenshot 2026-13-15 114827.png",
+        "Screenshot 2026-11-15 994827.png",
+        "Screenshot 2026-11-15 at 13.48 PM.png",
+        "120261115 2026-02-03.png",
+        "2026-11-15 1148271.png",
+        "20261115",
+      ];
+      let seed = 50;
+      for (const fileName of names) {
+        const bytes = await picture((seed += 1), 64, 48)
+          .png()
+          .toBuffer();
+        const import_ = (client: Client) => client.saveScreenshot({ fileName, bytes });
+        expect([await import_(rust.client), await import_(typescript.client)]).toEqual([
+          true,
+          true,
+        ]);
+        expect([await import_(rust.client), await import_(typescript.client)]).toEqual([
+          false,
+          false,
+        ]);
+        const [ours, theirs] = await Promise.all(
+          [rust, typescript].map(async ({ client }) => {
+            const input = { scope: { _tag: "Active" }, cursor: null, limit: 1 } as const;
+            return (await client.cards(input)).cards[0].id;
+          }),
+        );
+        const kept = left(rustDirectory, ours);
+        expect(kept.plain, fileName).toStrictEqual(left(join(root, "typescript"), theirs).plain);
+        expect(kept.plain.items[0].source_label).toBe("Screenshots");
+        saved.push({ ours, theirs });
+      }
+      // Named after nothing, so by the local time it was saved.
+      const bytes = await picture(80, 64, 48).png().toBuffer();
+      expect(await rust.client.saveScreenshot({ fileName: "shot.png", bytes })).toBe(true);
+      expect(await typescript.client.saveScreenshot({ fileName: "shot.png", bytes })).toBe(true);
+      const [ours, theirs] = await Promise.all(
+        [rust, typescript].map(async ({ client }) => {
+          const input = { scope: { _tag: "Active" }, cursor: null, limit: 1 } as const;
+          return (await client.cards(input)).cards[0];
+        }),
+      );
+      const time = (title: string | null) => {
+        const [, year, month, day, hour, minute, second] =
+          /^Screenshot - (\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.png$/
+            .exec(title!)!
+            .map(Number);
+        return new Date(year, month - 1, day, hour, minute, second).getTime();
+      };
+      expect(Math.abs(time(ours.title) - ours.createdAt)).toBeLessThan(1000);
+      expect(Math.abs(time(theirs.title) - theirs.createdAt)).toBeLessThan(1000);
+      saved.push({ ours: ours.id, theirs: theirs.id });
+    }, 30_000);
+
+    test("a save that is refused or repeated leaves no folder", async () => {
+      const folders = (directory: string) => readdirSync(join(directory, "assets", "items"));
+      const known = new Set(saved.map(({ ours }) => ours));
+      const db = new Database(join(rustDirectory, "library.sqlite3"), { readonly: true });
+      const paths = db.query("SELECT id FROM items").all() as { id: string }[];
+      db.close();
+      const items = new Set(paths.map(({ id }) => id));
+      expect(known.size).toBeGreaterThan(50);
+      expect(
+        folders(rustDirectory).filter((id) => /^[0-9a-f-]{36}$/.test(id) && !items.has(id)),
+      ).toEqual([]);
+      // The tests after this one count what is in the library.
+      for (const { ours, theirs } of saved) {
+        for (const [client, id] of [
+          [rust.client, ours],
+          [typescript.client, theirs],
+        ] as const) {
+          await client.setArchived({ id, archived: true });
+          await client.deleteItem({ id });
+        }
+      }
+      expect(folders(rustDirectory).filter((id) => known.has(id))).toEqual([]);
+    }, 30_000);
+  });
+
   test("a note's plain text matches, whatever is typed", async () => {
     const parts = [
       "*",
