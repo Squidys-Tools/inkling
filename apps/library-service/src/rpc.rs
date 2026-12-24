@@ -4,9 +4,10 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::{jobs, kinds, search, spaces, writes};
+use crate::{jobs, kinds, queue, search, spaces, writes};
 use serde_json::{json, Value};
 use std::io;
+use std::rc::Rc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc::unbounded_channel;
 
@@ -54,9 +55,23 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
     }
 }
 
+fn exit(request: &Value, reply: Reply) -> Value {
+    let exit = match reply {
+        Ok(value) => json!({ "_tag": "Success", "value": value }),
+        Err(reason) => json!({
+            "_tag": "Failure",
+            "cause": [{
+                "_tag": "Fail",
+                "error": { "_tag": "LibraryError", "message": reason },
+            }],
+        }),
+    };
+    json!({ "_tag": "Exit", "requestId": request, "exit": exit })
+}
+
 pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
-    library: &Library,
+    library: Rc<Library>,
 ) -> io::Result<()> {
     let (mut input, mut output) = tokio::io::split(stream);
     // Answers and changes share the way out, so a change made by a call arrives before its
@@ -82,19 +97,21 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
                     library.subscribe(&sender, message["id"].clone());
                     continue;
                 }
+                Some("Request") if message["tag"] == "waitForIdleJobs" => {
+                    let (library, sender) = (library.clone(), sender.clone());
+                    let id = message["id"].clone();
+                    tokio::task::spawn_local(async move {
+                        let idle = tokio::select! {
+                            idle = queue::idle(&library) => idle,
+                            () = sender.closed() => return,
+                        };
+                        let _ = sender.send(exit(&id, idle.map(|()| Value::Null)));
+                    });
+                    continue;
+                }
                 Some("Request") => {
                     let tag = message["tag"].as_str().unwrap_or_default();
-                    let exit = match answer(library, tag, &message["payload"]) {
-                        Ok(value) => json!({ "_tag": "Success", "value": value }),
-                        Err(reason) => json!({
-                            "_tag": "Failure",
-                            "cause": [{
-                                "_tag": "Fail",
-                                "error": { "_tag": "LibraryError", "message": reason },
-                            }],
-                        }),
-                    };
-                    json!({ "_tag": "Exit", "requestId": message["id"], "exit": exit })
+                    exit(&message["id"], answer(&library, tag, &message["payload"]))
                 }
                 Some("Interrupt") => {
                     library.unsubscribe(&sender, &message["requestId"]);

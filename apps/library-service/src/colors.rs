@@ -32,6 +32,10 @@ fn family(word: &str) -> Option<&'static str> {
     })
 }
 
+pub fn is_family(name: &str) -> bool {
+    family(name) == Some(name)
+}
+
 static NOT_IN_WORDS: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[^\p{L}&]").expect("a valid pattern"));
 

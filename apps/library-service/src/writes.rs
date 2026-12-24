@@ -90,7 +90,7 @@ fn adopt(library: &Library, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn items_changed(library: &Library, ids: &[&str]) {
+pub fn items_changed(library: &Library, ids: &[&str]) {
     library.publish(json!({ "_tag": "ItemsChanged", "ids": ids }));
 }
 
@@ -439,7 +439,7 @@ pub fn set_archived_many(library: &Library, input: &Value) -> Reply {
 /// Deleting is only for what the user archived and for samples.
 const ARCHIVED: &str = "archived = 1";
 
-fn is_safe_item_id(id: &str) -> bool {
+pub fn is_safe_item_id(id: &str) -> bool {
     (1..=128).contains(&id.len())
         && id
             .bytes()

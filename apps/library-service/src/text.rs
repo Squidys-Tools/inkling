@@ -233,7 +233,7 @@ const WINDOWS_1252: [u32; 32] = [
     8216, 8217, 8220, 8221, 8226, 8211, 8212, 732, 8482, 353, 8250, 339, 157, 382, 376,
 ];
 
-fn decode_entities(text: &str) -> Cow<'_, str> {
+pub fn decode_entities(text: &str) -> Cow<'_, str> {
     ENTITY.replace_all(text, |found: &Captures| {
         let code = match (found.get(1), found.get(2)) {
             (Some(hex), _) => u32::from_str_radix(hex.as_str(), 16),

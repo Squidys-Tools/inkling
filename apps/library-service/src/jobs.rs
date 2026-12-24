@@ -1,5 +1,5 @@
 //! What the app asks of the job queue, as `packages/library/src/storage/jobs.ts` answers it.
-//! Jobs are queued here and not yet run.
+//! `queue.rs` runs them.
 
 use crate::cards::{failed, Reply};
 use crate::database::Library;
@@ -8,7 +8,7 @@ use rusqlite::{params, OptionalExtension, Row};
 use serde_json::{json, Value};
 
 /// Kinds that come and go without the windows hearing of them.
-const SILENT: &str = "'book_cover', 'pdf_thumbnail', 'image_palette', 'image_thumbnail',
+pub const SILENT: &str = "'book_cover', 'pdf_thumbnail', 'image_palette', 'image_thumbnail',
   'video_poster', 'x_post_media', 'article_images'";
 
 pub struct Queued {
@@ -17,8 +17,9 @@ pub struct Queued {
     pub created: bool,
 }
 
-/// A change to the queue commits with the revision that says there was one.
-fn touch(library: &Library) -> Result<(), String> {
+/// A change to the queue commits with the revision that says there was one. The lanes hear of it
+/// now, and look once the caller, which holds the only thread, has committed.
+pub fn touch(library: &Library) -> Result<(), String> {
     library
         .connection
         .execute(
@@ -27,6 +28,7 @@ fn touch(library: &Library) -> Result<(), String> {
             [],
         )
         .map_err(failed)?;
+    library.queued.notify_waiters();
     Ok(())
 }
 

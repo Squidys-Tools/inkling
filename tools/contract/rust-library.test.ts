@@ -3,19 +3,25 @@
 
 import { Database } from "bun:sqlite";
 import { LibraryRpcs } from "@inkling/contracts";
-import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
+import { IMAGE_MODEL, TEXT_MODEL, WorkerRpcs } from "@inkling/contracts/jobs";
+import type { NormalizedArticle } from "@inkling/ingestion/types";
+import { workerHandlersLayer, type WorkerOptions } from "@inkling/jobs/handlers";
+import { container, fixture, opf, zip } from "@inkling/jobs/test-fixtures";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
 import { socketPort } from "@inkling/rpc-electron/socket-port";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
+import { RpcServer } from "effect/rpc";
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import sharp from "sharp";
 import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
 import { acceptConnection, greetService } from "../../apps/desktop/src/service/handshake.ts";
 import { makeLibraryServer } from "../../packages/library/src/library-server.ts";
@@ -57,14 +63,133 @@ async function open(libraryDirectory: string) {
   }
 }
 
+/** Joins a library as its model worker, with what it computes and fetches made up. */
+async function work(libraryDirectory: string, options: Partial<WorkerOptions> = {}) {
+  const socket = createConnection(serviceAddress(libraryDirectory));
+  const port = socketPort(socket);
+  await greetService(port, await serviceToken(libraryDirectory), "worker");
+  const server = RpcServer.layer(WorkerRpcs).pipe(
+    Layer.provide(workerHandlersLayer({ ...madeUp, ...options })),
+    Layer.provide(
+      layerProtocol((onPort) => {
+        onPort(port);
+        return () => {};
+      }),
+    ),
+  );
+  const launched: Effect.Effect<never, unknown> = Layer.launch(server);
+  const fiber = Effect.runFork(launched);
+  return {
+    stop: () => Effect.runPromise(Fiber.interrupt(fiber)),
+    /** As if the process died. */
+    kill: () => socket.destroy(),
+  };
+}
+
+const refused = () => Object.assign(new Error("refused"), { permanent: true });
+/** Says which text it was made from, so an embedding of the wrong words shows. */
+const vectorOf = (model: string, of: string | Buffer) => {
+  const vector = Float32Array.from(createHash("sha256").update(of).digest().subarray(0, 8));
+  return { model, vector, bytes: Buffer.from(vector.buffer) };
+};
+/** As tall as a book's cover; a wider picture is passed over. */
+const portrait = await sharp({
+  create: { width: 200, height: 300, channels: 3, background: "#aa3322" },
+})
+  .png()
+  .toBuffer();
+const picture = async (url: string) => {
+  if (url.includes("refused")) throw refused();
+  if (url.includes("cover")) return portrait;
+  return url.includes("nothing") ? null : fixture("image-meme-01.png");
+};
+const page = {
+  description: "",
+  author: "",
+  publishedDate: null,
+  html: "",
+  text: "",
+  imageUrls: [],
+  imageDimensions: [],
+  safeEmbeds: [],
+  extractor: "defuddle" as const,
+};
+const pages: Record<string, Partial<NormalizedArticle>> = {
+  "https://example.com/article": {
+    canonicalUrl: "https://example.com/article?canonical=1#part",
+    title: "  The page's title ",
+    author: "A. Writer",
+    // Cut between characters: TypeScript would store half of one it lands inside, and Rust none.
+    text: `${"é".repeat(178)}😀 and the rest`,
+    html: `<p>Read</p><img src="/one.png?a=1&amp;b=2"><img src="/one.png?a=1&amp;b=2">
+      <img src="/refused.png"><img src="/nothing.png"><img alt="none">`,
+    imageUrls: ["https://example.com/lead.png"],
+    imageDimensions: [{ url: "https://example.com/lead.png", width: 3, height: 2 }],
+  },
+  "https://example.com/post": {
+    title: "A post",
+    description: "What the post says",
+    social: {
+      provider: "x",
+      postUrl: "https://x.com/example/status/3",
+      postId: "3",
+      text: "What the post says",
+      avatarUrl: "https://pbs.twimg.com/avatar.png",
+      media: [
+        { kind: "photo", url: "https://pbs.twimg.com/refused.png", width: 1, height: 1 },
+        { kind: "photo", url: "https://pbs.twimg.com/two.png", width: 1, height: 1 },
+      ],
+      quote: {
+        postId: "4",
+        postUrl: "https://x.com/example/status/4",
+        text: "",
+        media: [{ kind: "photo", url: "https://pbs.twimg.com/four.png", width: 1, height: 1 }],
+      },
+      linkCard: {
+        url: "https://example.com",
+        imageUrl: "https://pbs.twimg.com/nothing.png",
+        large: true,
+      },
+    },
+  },
+  "https://example.com/book": {
+    title: "A book",
+    book: {
+      isbn: "9780000000000",
+      pages: 12,
+      coverUrls: ["https://example.com/wide.png", "https://example.com/cover.png"],
+    },
+  },
+};
+const madeUp: WorkerOptions = {
+  modelCacheDirectory: "unused",
+  ocr: { recognize: async (image) => (image.length % 2 ? "" : `  read ${image.length} bytes `) },
+  embeddings: {
+    embedText: async (text) => vectorOf(TEXT_MODEL, text),
+    embedQuery: async (text) => vectorOf(TEXT_MODEL, text),
+    embedImage: async (image) => vectorOf(IMAGE_MODEL, image),
+  },
+  extractUrl: async (url) => {
+    const found = pages[url];
+    if (!found) throw refused();
+    return { ...page, sourceUrl: url, fetchedUrl: url, canonicalUrl: url, title: "", ...found };
+  },
+  downloadXMedia: picture,
+  downloadArticleImage: picture,
+  downloadBookCover: picture,
+  videoDecoderPath: null,
+};
+
 /** The TypeScript library server, on the same address a service for this library would use. */
 async function serveTypeScript(libraryDirectory: string) {
   const clients = queuedPorts();
+  const worker = latestPort();
   const token = await serviceToken(libraryDirectory);
   const server = createServer((socket) => {
     const port = socketPort(socket);
     void acceptConnection(port, token, { build: "typescript", pid: process.pid }).then((role) => {
       if (role === "library") clients.offer(port);
+      if (role === "worker") worker.offer(port);
     });
   });
   await new Promise<void>((listening, failed) => {
@@ -75,7 +200,7 @@ async function serveTypeScript(libraryDirectory: string) {
     libraryDirectory,
     appVersion: "0.0.0",
     rendererDirectory: join(libraryDirectory, "no-renderer"),
-    workerPorts: latestPort().source,
+    workerPorts: worker.source,
     desktopProtocol: layerProtocol(clients.source),
   });
   const launched: Effect.Effect<never, unknown> = Layer.launch(layer);
@@ -247,6 +372,15 @@ describe.skipIf(!binary)("the Rust library service", () => {
       recursive: true,
       filter: (source) => !source.endsWith(".sock"),
     });
+
+    // A job that was running when its service was killed.
+    for (const directory of [typescriptDirectory, rustDirectory]) {
+      const db = new Database(join(directory, "library.sqlite3"));
+      db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at, started_at, worker_id,
+        lease_until, progress_current) VALUES ('stranded', 'kyoto', 'generate_embedding',
+        'processing', 5, 6, 'gone', 99999999999999, 1)`);
+      db.close();
+    }
 
     stopTypeScript = await step("the second start", serveTypeScript(typescriptDirectory));
     typescript = await step("connecting to TypeScript", open(typescriptDirectory));
@@ -889,4 +1023,285 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await bothAnswer((client) => client.sampleCount({}));
     await bothAnswer((client) => client.completeOnboarding({}));
   });
+
+  const directories = () => [rustDirectory, join(root, "typescript")];
+  const jobRow = (directory: string, id: string) => {
+    const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+    try {
+      return db.query("SELECT * FROM jobs WHERE id = ?").get(id) as Record<string, unknown>;
+    } finally {
+      db.close();
+    }
+  };
+
+  test("a job left running by a service that is gone waits to run again", () => {
+    for (const directory of directories())
+      expect(jobRow(directory, "stranded")).toMatchObject({
+        status: "pending",
+        retry_count: 0,
+        worker_id: null,
+        lease_until: null,
+        started_at: null,
+      });
+  });
+
+  test("every kind of job stores the same result", async () => {
+    const epub = zip({
+      "META-INF/container.xml": container("book.opf"),
+      "book.opf": opf("<dc:title>Its own title</dc:title><dc:creator>B. Writer</dc:creator>", ""),
+    });
+    type Saved = {
+      kind: string;
+      jobs: string[];
+      file?: [string, Buffer];
+      values?: Record<string, string>;
+    };
+    const saved: Record<string, Saved> = {
+      "w-image": {
+        kind: "image",
+        file: ["photo.png", fixture("image-rotated-01.png")],
+        jobs: ["ocr_image", "generate_embedding", "image_thumbnail"],
+      },
+      // Neither reads as a picture, so its text is found and its card image is not.
+      "w-torn": {
+        kind: "image",
+        file: ["torn.png", Buffer.from("not a picture!")],
+        jobs: ["image_thumbnail", "ocr_image", "generate_embedding"],
+      },
+      "w-gone": { kind: "image", jobs: ["image_thumbnail"] },
+      "w-outside": {
+        kind: "image",
+        jobs: ["image_thumbnail"],
+        values: { local_asset_path: "assets/../library.sqlite3" },
+      },
+      "w-pdf": {
+        kind: "pdf",
+        file: ["paper.pdf", fixture("pdf-native-text-01.pdf")],
+        jobs: ["ocr_pdf_page"],
+      },
+      // The backfill finds this one: nothing queued a card image for it.
+      "w-old-pdf": { kind: "pdf", file: ["old.pdf", fixture("pdf-tables-01.pdf")], jobs: [] },
+      "w-video": {
+        kind: "video",
+        file: ["clip.mp4", Buffer.from("no video")],
+        jobs: ["video_poster"],
+      },
+      "w-epub": {
+        kind: "book",
+        file: ["novel.epub", epub],
+        jobs: ["book_cover"],
+        values: { title: "novel.epub", metadata: JSON.stringify({ fileName: "novel.epub" }) },
+      },
+      "w-article": {
+        kind: "url",
+        jobs: ["enrich_url"],
+        values: {
+          source_url: "https://example.com/article",
+          title: "example.com",
+          metadata: JSON.stringify({ pendingUrlCapture: { initialTitle: "example.com" }, own: 1 }),
+        },
+      },
+      "w-post": {
+        kind: "url",
+        jobs: ["enrich_url"],
+        values: {
+          source_url: "https://example.com/post",
+          title: "Mine",
+          metadata: JSON.stringify({
+            pendingUrlCapture: { initialTitle: "Mine", preserveTitle: true },
+          }),
+        },
+      },
+      "w-book": {
+        kind: "url",
+        jobs: ["enrich_url"],
+        values: { source_url: "https://example.com/book", description: "My words" },
+      },
+      "w-refused": {
+        kind: "url",
+        jobs: ["enrich_url"],
+        values: { source_url: "https://example.com/refused" },
+      },
+      "w-note": {
+        kind: "note",
+        jobs: ["generate_embedding"],
+        values: {
+          body: "# Plan\n\n- **buy** [ink](https://example.com)\n",
+          note: " aside ",
+          metadata: JSON.stringify({ text: "left out", imported: { tags: ["a", 1, "b"] } }),
+        },
+      },
+      "w-link": {
+        kind: "url",
+        jobs: ["generate_embedding"],
+        values: {
+          description: "About it",
+          metadata: JSON.stringify({
+            text: " words ",
+            extractedText: "other words",
+            imported: { folder: ["x", "y"], note: " n " },
+          }),
+        },
+      },
+    };
+    for (const directory of directories()) {
+      const db = new Database(join(directory, "library.sqlite3"));
+      // What the other tests queued has its one try, so nothing here waits to be tried again.
+      db.run("UPDATE jobs SET max_retries = 0 WHERE status = 'pending'");
+      db.run("UPDATE items SET local_asset_path = NULL WHERE id = 'me-clip'");
+      let at = 1_000;
+      for (const [id, { kind, file, jobs, values }] of Object.entries(saved)) {
+        const path = file ? `assets/items/${id}/${file[0]}` : `assets/items/${id}/gone.png`;
+        const row = {
+          id,
+          kind,
+          title: id,
+          local_asset_path: file || kind === "image" ? path : null,
+          created_at: at,
+          updated_at: at,
+          ...values,
+        };
+        db.prepare(
+          `INSERT INTO items (${Object.keys(row).join()})
+           VALUES (${Object.keys(row)
+             .map(() => "?")
+             .join()})`,
+        ).run(...Object.values(row));
+        if (file) {
+          mkdirSync(join(directory, "assets", "items", id), { recursive: true });
+          writeFileSync(join(directory, path), file[1]);
+        }
+        for (const job of jobs)
+          db.prepare(
+            `INSERT INTO jobs (id, item_id, kind, status, max_retries, created_at)
+             VALUES (?, ?, ?, 'pending', 0, ?)`,
+          ).run(`${id}-${job}`, id, job, at++);
+      }
+      db.close();
+    }
+    const workers = await Promise.all(directories().map((directory) => work(directory)));
+    await Promise.all([rust.client.waitForIdleJobs({}), typescript.client.waitForIdleJobs({})]);
+
+    const made = (directory: string, id: string) => {
+      const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+      const all = (sql: string) => db.query(sql).all(id) as Record<string, unknown>[];
+      const [item] = all("SELECT * FROM items WHERE id = ?");
+      const metadata = JSON.parse(item.metadata as string);
+      if (metadata.ocrCompletedAt) metadata.ocrCompletedAt = "then";
+      const folder = join(directory, "assets", "items", id);
+      const result = {
+        item: { ...item, metadata: JSON.stringify(metadata) } as Record<string, unknown>,
+        colors: all("SELECT family, coverage FROM item_colors WHERE item_id = ? ORDER BY family"),
+        vectors: all(
+          `SELECT kind, model, dimension, hex(vector) AS vector FROM item_embeddings
+           WHERE item_id = ? ORDER BY kind`,
+        ),
+        jobs: all(
+          `SELECT kind, status, retry_count, worker_id, lease_until, progress_current,
+           progress_total, ${id === "w-gone" ? "" : "error_message, progress_message,"}
+           started_at IS NULL AS unstarted, completed_at IS NULL AS unfinished
+           FROM jobs WHERE item_id = ? ORDER BY kind, created_at`,
+        ),
+        files: existsSync(folder)
+          ? readdirSync(folder)
+              .sort()
+              .map((name) => [
+                name,
+                createHash("sha256")
+                  .update(readFileSync(join(folder, name)))
+                  .digest("hex"),
+              ])
+          : [],
+      };
+      db.close();
+      return result;
+    };
+    const results = Object.fromEntries(
+      Object.keys(saved).map((id) => {
+        const ours = made(rustDirectory, id);
+        expect(ours, id).toStrictEqual(made(join(root, "typescript"), id));
+        return [id, ours];
+      }),
+    );
+    // Enough of each to know that the two did not merely both do nothing.
+    const files = (id: string) => results[id].files.map(([name]) => name);
+    const failed = (id: string) =>
+      results[id].jobs.filter((job) => job.status === "failed").map((job) => job.kind);
+    expect(results["w-image"].item.thumbnail_path).toBe("assets/items/w-image/thumbnail.webp");
+    expect(results["w-image"].colors.length).toBeGreaterThan(0);
+    expect(results["w-image"].vectors).toHaveLength(2);
+    expect(failed("w-image")).toEqual([]);
+    expect(failed("w-torn")).toContain("image_thumbnail");
+    expect(failed("w-outside")).toEqual(["image_thumbnail"]);
+    expect(failed("w-gone")).toEqual(["image_thumbnail"]);
+    expect(failed("w-video")).toEqual(["video_poster"]);
+    expect(failed("w-refused")).toEqual(["enrich_url"]);
+    expect(files("w-pdf")).toContain("thumbnail.webp");
+    expect(files("w-old-pdf")).toContain("thumbnail.webp");
+    expect(results["w-epub"].item.title).toBe("Its own title");
+    expect(results["w-article"].item.title).toBe("The page's title");
+    expect(files("w-article")).toHaveLength(2);
+    expect(files("w-post")).toEqual(["x-avatar.png", "x-media-1.png", "x-quote-media-0.png"]);
+    expect(results["w-post"].item.title).toBe("Mine");
+    expect(results["w-book"].item.kind).toBe("book");
+    expect(files("w-book")).toEqual(["thumbnail.webp"]);
+    expect(results["w-book"].colors.length).toBeGreaterThan(0);
+    expect(readdirSync(rustDirectory).filter((name) => name.startsWith(".inkling-"))).toEqual([]);
+    await Promise.all(workers.map((worker) => worker.stop()));
+  }, 60_000);
+
+  test("a PDF read without its first page's picture gets one after", async () => {
+    await Promise.all(
+      directories().map(async (directory) => {
+        const db = new Database(join(directory, "library.sqlite3"));
+        db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-pdf'");
+        db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
+          VALUES ('read-again', 'w-pdf', 'ocr_pdf_page', 'pending', 8000000000000)`);
+        db.close();
+        const worker = await work(directory, {
+          extractPdf: async () => ({ text: "words", engine: "made up", pages: [], ocrPages: 0 }),
+        });
+        const client = directory === rustDirectory ? rust.client : typescript.client;
+        await client.waitForIdleJobs({});
+        const [card] = await client.cardsById({ ids: ["w-pdf"] });
+        expect(card.thumbnailPath).toBe("assets/items/w-pdf/thumbnail.webp");
+        await worker.stop();
+      }),
+    );
+  }, 30_000);
+
+  test("a job whose worker dies spends a retry, and one without a worker waits", async () => {
+    const rows = await Promise.all(
+      directories().map(async (directory) => {
+        const db = new Database(join(directory, "library.sqlite3"));
+        db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
+          VALUES ('interrupted', 'w-image', 'ocr_image', 'pending', 9000000000000)`);
+        db.close();
+        const reading = Promise.withResolvers<void>();
+        const worker = await work(directory, {
+          ocr: {
+            recognize: () => {
+              reading.resolve();
+              return new Promise(() => {});
+            },
+          },
+        });
+        await reading.promise;
+        expect(jobRow(directory, "interrupted").status).toBe("processing");
+        worker.kill();
+        while (jobRow(directory, "interrupted").status === "processing")
+          await new Promise((retry) => setTimeout(retry, 10));
+        const row = jobRow(directory, "interrupted");
+        expect(row.lease_until as number).toBeGreaterThan(Date.now());
+        await worker.stop();
+        const client = directory === rustDirectory ? rust.client : typescript.client;
+        await client.runOcr({ itemId: "a-pdf" });
+        const [waiting] = await client.jobsFor({ itemIds: ["a-pdf"] });
+        expect(waiting.status).toBe("pending");
+        return { status: row.status, retries: row.retry_count, worker: row.worker_id };
+      }),
+    );
+    expect(rows[0]).toEqual({ status: "pending", retries: 1, worker: null });
+    expect(rows[1]).toEqual(rows[0]);
+  }, 30_000);
 });

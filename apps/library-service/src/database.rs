@@ -1,12 +1,14 @@
 //! Opening the library's SQLite file, and telling the windows what changed in it. This port
 //! works on the schema the app already made; it does not migrate.
 
+use crate::worker::Worker;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
+use tokio::sync::Notify;
 
 /// `SCHEMA_VERSION` in `packages/library/src/storage/schema-version.ts`.
 const SCHEMA_VERSION: i64 = 15;
@@ -32,9 +34,21 @@ pub struct Library {
     /// The newest few, oldest first.
     pub deleted_spaces: RefCell<Vec<DeletedSpace>>,
     subscribers: RefCell<Vec<Subscriber>>,
+    pub worker: Worker,
+    /// The queue changed, so an idle lane may have something to do.
+    pub queued: Notify,
+    /// The first lane found nothing left to do, having seen this revision of the queue.
+    pub scanned: Cell<Option<i64>>,
+    pub settled: Notify,
+    /// A PDF was read and still has no card image, so the backfill looks again.
+    pub missing_pdf_page: Cell<bool>,
 }
 
 impl Library {
+    pub fn assets(&self) -> PathBuf {
+        self.database_path.with_file_name("assets")
+    }
+
     pub fn subscribe(&self, sender: &UnboundedSender<Value>, request: Value) {
         self.subscribers.borrow_mut().push(Subscriber {
             sender: sender.clone(),
@@ -95,6 +109,11 @@ pub fn open(library_directory: &Path) -> Result<Library, String> {
         database_path,
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
+        worker: Worker::default(),
+        queued: Notify::new(),
+        scanned: Cell::default(),
+        settled: Notify::new(),
+        missing_pdf_page: Cell::default(),
     })
 }
 

@@ -8,6 +8,10 @@ mod colors;
 mod database;
 mod jobs;
 mod kinds;
+mod lanes;
+mod pictures;
+mod queue;
+mod results;
 mod rpc;
 mod search;
 mod socket;
@@ -16,6 +20,7 @@ mod subjects;
 mod text;
 mod typos;
 mod wire;
+mod worker;
 mod writes;
 
 use std::path::PathBuf;
@@ -63,7 +68,9 @@ fn run() -> Result<(), String> {
         .enable_all()
         .build()
         .map_err(|error| error.to_string())?;
-    tokio::task::LocalSet::new()
+    let local = tokio::task::LocalSet::new();
+    local.block_on(&runtime, async { lanes::start(&library) })?;
+    local
         .block_on(&runtime, socket::serve(&directory, library, identity))
         .map_err(|error| format!("the library service cannot listen: {error}"))
 }

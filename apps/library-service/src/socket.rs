@@ -42,10 +42,12 @@ where
 {
     // The app's own calls to the service ("host") are not ported yet.
     if let Ok(Some(role)) = wire::accept(&mut stream, &identity).await {
-        if role == "library" {
-            // However it ends, the connection is finished.
-            let _ = crate::rpc::serve(stream, &library).await;
-        }
+        // However one ends, the connection is finished.
+        let _ = match role.as_str() {
+            "library" => crate::rpc::serve(stream, library).await,
+            "worker" => crate::worker::serve(stream, &library.worker).await,
+            _ => Ok(()),
+        };
     }
 }
 

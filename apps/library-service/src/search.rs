@@ -12,6 +12,10 @@ use rusqlite::{params, types::Value as Sql, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 
+pub const TEXT_MODEL: &str = "nomic-embed-text-v1.5";
+/// Vectors made another way carry another name, and are made again.
+pub const IMAGE_MODEL: &str = "nomic-embed-vision-v1.5-sharp";
+
 /// Unknown words of one query that are looked up for a correction.
 const MOST_SCANNED_WORDS: usize = 4;
 /// `instantSearchLimit` in `packages/contracts/src/search.ts`.
@@ -163,9 +167,10 @@ pub fn search(library: &Library, input: &Value) -> Reply {
 }
 
 fn numbers(vector: &[u8]) -> impl Iterator<Item = f64> + '_ {
-    vector
-        .chunks_exact(4)
-        .map(|four| f64::from(f32::from_le_bytes([four[0], four[1], four[2], four[3]])))
+    let (numbers, _) = vector.as_chunks::<4>();
+    numbers
+        .iter()
+        .map(|bytes| f64::from(f32::from_le_bytes(*bytes)))
 }
 
 /// The items whose stored vectors are nearest this one's. Vectors made by an older model are not
@@ -173,11 +178,11 @@ fn numbers(vector: &[u8]) -> impl Iterator<Item = f64> + '_ {
 pub fn similar(library: &Library, input: &Value) -> Reply {
     let id = text(input, "id").unwrap_or_default();
     let (by, model, kinds) = if input["by"] == "image" {
-        ("image", "nomic-embed-vision-v1.5-sharp", "'image'")
+        ("image", IMAGE_MODEL, "'image'")
     } else {
         (
             "text",
-            "nomic-embed-text-v1.5",
+            TEXT_MODEL,
             "'article', 'url', 'note', 'quote', 'book'",
         )
     };

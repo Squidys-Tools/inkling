@@ -1,0 +1,532 @@
+//! What runs the queued jobs, and what each job does, as `packages/library/src/jobs` has it. The
+//! computing is the worker's; the reading and writing of the library is here.
+
+use crate::cards::{detail, failed};
+use crate::database::Library;
+use crate::jobs::enqueue;
+use crate::pictures;
+use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
+use crate::results::{self, Picture};
+use crate::search::IMAGE_MODEL;
+use crate::text::{markdown_to_plain_text, non_empty, trim};
+use crate::worker::{Answer, Stopped, Worker};
+use crate::writes::{begin, invalid, items_changed, new_id};
+use serde_json::{json, Value};
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+/// Main-lane jobs that run at once. Each item's own jobs still run one at a time, in order.
+const MAIN_LANES: usize = 4;
+/// Finds the retries whose wait has ended, which nothing announces.
+const POLL: Duration = Duration::from_secs(5);
+const MOST_PAGE_PICTURE_BYTES: u64 = 40 * 1024 * 1024;
+
+const MAIN: &[&str] = &[
+    "enrich_url",
+    "ocr_image",
+    "ocr_pdf_page",
+    "pdf_thumbnail",
+    "image_palette",
+    "article_images",
+    "generate_embedding",
+];
+/// Apart from the rest because a new card waits on these, and reading a picture's text or
+/// loading a model can hold the main lanes for minutes.
+const THUMBNAILS: &[&str] = &[
+    "image_thumbnail",
+    "video_poster",
+    "x_post_media",
+    "book_cover",
+];
+/// A saved page shows only its domain until this runs. It keeps the main lanes' order for each
+/// item: a page's text landing mid-embedding would leave it out of the index.
+const PAGES: &[&str] = &["enrich_url"];
+
+/// Hands back what an earlier run left, then runs every lane for as long as the service does. A
+/// service that stops leaves its jobs marked as running, and the next one starts with this.
+pub fn start(library: &Rc<Library>) -> Result<(), String> {
+    queue::recover(library)?;
+    for lane in 0..MAIN_LANES {
+        // Only one runs the backfill, so it never queues the same work twice at once.
+        let backfill = (lane == 0).then(Backfill::new);
+        tokio::task::spawn_local(run(library.clone(), new_id()?, MAIN, MAIN, backfill));
+    }
+    for (kinds, item_kinds) in [(THUMBNAILS, THUMBNAILS), (PAGES, MAIN)] {
+        tokio::task::spawn_local(run(library.clone(), new_id()?, kinds, item_kinds, None));
+    }
+    Ok(())
+}
+
+async fn run(
+    library: Rc<Library>,
+    id: String,
+    kinds: &'static [&'static str],
+    item_kinds: &'static [&'static str],
+    mut backfill: Option<Backfill>,
+) {
+    loop {
+        // Every job needs the worker, so none is claimed while it is gone.
+        library.worker.connected().await;
+        let queued = library.queued.notified();
+        let mut next = || {
+            if let Some(job) = queue::claim(&library, &id, kinds, item_kinds)? {
+                return Ok(Some(job));
+            }
+            let Some(backfill) = &mut backfill else {
+                return Ok(None);
+            };
+            let seen = Backfill::start(&library)?;
+            backfill.next(&library)?;
+            let job = queue::claim(&library, &id, kinds, item_kinds)?;
+            if job.is_none() {
+                Backfill::finish(&library, seen);
+            }
+            Ok::<_, String>(job)
+        };
+        let ran = match next() {
+            Ok(Some(job)) => run_job(&library, &job).await.map(|()| true),
+            Ok(None) => Ok(false),
+            Err(error) => Err(error),
+        };
+        if let Err(error) = &ran {
+            eprintln!("inkling library: a job lane failed: {error}");
+        }
+        if ran != Ok(true) {
+            let _ = tokio::time::timeout(POLL, queued).await;
+        }
+    }
+}
+
+/// Ceilings only a hung decoder, model or fetch should reach. Four lanes can share two text
+/// readers, so those get three or four times what a lone job would.
+fn minutes(kind: &str) -> u64 {
+    match kind {
+        "ocr_image" => 40,
+        "ocr_pdf_page" => 90,
+        "generate_embedding" => 30,
+        "article_images" => 3,
+        _ => 2,
+    }
+}
+
+async fn run_job(library: &Library, job: &Job) -> Result<(), String> {
+    let limit = minutes(&job.kind);
+    let work = tokio::time::timeout(Duration::from_secs(limit * 60), process(library, job));
+    let renewed = async {
+        loop {
+            tokio::time::sleep(Duration::from_millis(LEASE_MILLIS as u64 / 2)).await;
+            let _ = job.renew(library);
+        }
+    };
+    let ended = tokio::select! {
+        ended = work => ended,
+        () = renewed => return Ok(()),
+    };
+    match ended {
+        Ok(Ok(())) => {
+            // Its result may be on the item's card.
+            items_changed(library, &[&job.item_id]);
+            job.complete(library)
+        }
+        Ok(Err(Stopped::Postponed)) => job.release(library),
+        Ok(Err(Stopped::Failed { reason, permanent })) => job.fail(library, &reason, permanent),
+        Err(_) => job.fail(
+            library,
+            &format!("{} timed out after {limit}m", job.kind),
+            false,
+        ),
+    }?;
+    Ok(())
+}
+
+async fn process(library: &Library, job: &Job) -> Result<(), Stopped> {
+    let item = item(library, job)?;
+    match job.kind.as_str() {
+        "enrich_url" => enrich_url(library, job, &item).await,
+        "ocr_image" => ocr_image(library, job, &item).await,
+        "ocr_pdf_page" => ocr_pdf(library, job, &item).await,
+        "generate_embedding" => embed(library, job, &item).await,
+        "image_thumbnail" => {
+            of_kind(&item, "image")?;
+            draw(library, &item, "imageThumbnail").await
+        }
+        "pdf_thumbnail" => draw(library, &item, "pdfThumbnail").await,
+        "video_poster" => {
+            of_kind(&item, "video")?;
+            draw(library, &item, "videoPoster").await
+        }
+        "image_palette" => palette(library, &item).await,
+        "x_post_media" => post_pictures(library, &item).await,
+        "article_images" => {
+            of_kind(&item, "url")?;
+            page_pictures(library, &item).await
+        }
+        "book_cover" => {
+            of_kind(&item, "book")?;
+            book_cover(library, job, item).await
+        }
+        other => Err(format!("{other} is not a job this service runs").into()),
+    }
+}
+
+fn item(library: &Library, job: &Job) -> Result<Value, String> {
+    detail(library, &job.item_id)?.ok_or_else(|| "item not found".into())
+}
+
+fn of_kind(item: &Value, kind: &str) -> Result<(), String> {
+    if item["kind"] == kind {
+        Ok(())
+    } else {
+        Err(format!("{kind} item not found"))
+    }
+}
+
+fn id(item: &Value) -> &str {
+    item["id"].as_str().unwrap_or_default()
+}
+
+/// The payload for a call about one of the item's files. The worker reads it by its absolute
+/// path, so it has to be inside the library's own folder, links followed.
+fn file(library: &Library, path: &Value) -> Result<Value, String> {
+    let path = path
+        .as_str()
+        .filter(|path| !path.is_empty())
+        .ok_or("item has no local asset path")?
+        .replace('\\', "/");
+    let inside = path
+        .strip_prefix("assets/")
+        .ok_or_else(|| invalid("asset path must be relative to the managed assets directory"))?;
+    let unsafe_part = |part: &str| matches!(part, "" | "." | "..") || part.contains(':');
+    if inside.split('/').any(unsafe_part) {
+        return Err(invalid("asset path contains an unsafe segment"));
+    }
+    let real = |path: std::path::PathBuf| {
+        std::fs::canonicalize(&path).map_err(|error| format!("{error}: {}", path.display()))
+    };
+    let found = real(library.assets().join(inside))?;
+    if !found.starts_with(real(library.assets())?) {
+        return Err(invalid("asset path escaped the managed assets directory"));
+    }
+    let found = found.to_string_lossy();
+    // Windows spells a canonical path in a form Node's file calls take only in part.
+    Ok(json!({ "path": found.strip_prefix(r"\\?\").unwrap_or(&found) }))
+}
+
+fn queue_one(library: &Library, id: &str, kind: &str) -> Result<(), String> {
+    let transaction = begin(library)?;
+    enqueue(library, id, kind)?;
+    transaction.commit().map_err(failed)
+}
+
+async fn enrich_url(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped> {
+    let url = item["sourceUrl"]
+        .as_str()
+        .filter(|url| !url.is_empty())
+        .ok_or_else(|| "URL item has no source URL".to_string())?;
+    let page = library
+        .worker
+        .ask("extractUrl", json!({ "url": url }))
+        .await?;
+    Ok(results::apply_page(library, job, &page)?)
+}
+
+async fn ocr_image(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped> {
+    job.progress(library, 0, 1, "Reading image")?;
+    let image = file(library, &item["localAssetPath"])?;
+    let text = library.worker.ask("recognizeImage", image).await?;
+    let text = text.as_str().unwrap_or_default();
+    if text.is_empty() {
+        job.progress(library, 1, 1, "No text found")?;
+    } else {
+        results::store_text(library, id(item), text, "tesseract.js")?;
+        job.progress(library, 1, 1, "Image text indexed")?;
+    }
+    Ok(())
+}
+
+async fn ocr_pdf(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped> {
+    let mut request = file(library, &item["localAssetPath"])?;
+    request["firstPageThumbnail"] = json!(item["thumbnailPath"].is_null());
+    // Whatever comes of the text, a PDF still without a card image gets another try at one.
+    let read = read_pdf(library, job, item, request).await;
+    if detail(library, id(item))?.is_some_and(|item| item["thumbnailPath"].is_null()) {
+        library.missing_pdf_page.set(true);
+    }
+    let read = read?;
+    let pages = read["pageCount"].as_i64().unwrap_or_default();
+    let text = read["text"].as_str().unwrap_or_default();
+    if text.is_empty() {
+        job.progress(library, pages, pages, "No text found")?;
+    } else {
+        let engine = read["engine"].as_str().unwrap_or_default();
+        results::store_text(library, id(item), text, engine)?;
+        job.progress(library, pages, pages, "PDF text indexed")?;
+    }
+    Ok(())
+}
+
+async fn read_pdf(
+    library: &Library,
+    job: &Job,
+    item: &Value,
+    request: Value,
+) -> Result<Value, Stopped> {
+    let mut read = None;
+    let mut call = library.worker.call("readPdf", request)?;
+    while let Answer::Events(events) = call.next().await? {
+        for event in events {
+            match event["_tag"].as_str() {
+                Some("Progress") => {
+                    let number = |name: &str| event[name].as_i64().unwrap_or_default();
+                    let message = event["message"].as_str().unwrap_or_default();
+                    let _ = job.progress(library, number("current"), number("total"), message);
+                }
+                // A card image that cannot be stored must not cost the PDF its text.
+                Some("FirstPage") => {
+                    let page = &event["thumbnail"];
+                    let _ = results::store_thumbnail(library, id(item), "pdf", page, false).await;
+                }
+                Some("Text") => read = Some(event),
+                _ => {}
+            }
+        }
+    }
+    Ok(read.ok_or_else(|| "the worker finished the PDF without its text".to_string())?)
+}
+
+/// The text an item is found by when searched for by meaning.
+fn embedding_text(item: &Value) -> String {
+    let field = |value: &Value| value.as_str().map(trim).unwrap_or_default().to_string();
+    let metadata = &item["metadata"];
+    let body = field(&item["body"]);
+    let has_body = !body.is_empty();
+    let mut parts = vec![field(&item["title"]), field(&item["note"])];
+    parts.push(if !has_body {
+        field(&item["description"])
+    } else if item["bodyFormat"] == "md" {
+        trim(&markdown_to_plain_text(&body)).to_string()
+    } else {
+        body
+    });
+    parts.push(field(&item["ocrText"]));
+    if !has_body {
+        parts.push(field(&metadata["text"]));
+        if metadata["extractedText"] != metadata["text"] {
+            parts.push(field(&metadata["extractedText"]));
+        }
+    }
+    // An imported link's tags, folder and note from the other app.
+    let imported = &metadata["imported"];
+    for (name, between) in [("tags", ", "), ("folder", " / ")] {
+        let values = imported[name].as_array().into_iter().flatten();
+        let values: Vec<&str> = values.filter_map(Value::as_str).collect();
+        parts.push(values.join(between));
+    }
+    parts.push(field(&imported["note"]));
+    parts.retain(|part| !part.is_empty());
+    parts.join("\n\n")
+}
+
+async fn embed(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped> {
+    let text = embedding_text(item);
+    let id = id(item);
+    // A new image is embedded before its text is read and again after. Its pixels are the same,
+    // so what they gave is kept.
+    let seen: i64 = library
+        .connection
+        .query_row(
+            "SELECT COUNT(*) FROM item_embeddings WHERE item_id = ?1 AND kind = 'image' AND model = ?2",
+            [id, IMAGE_MODEL],
+            |row| row.get(0),
+        )
+        .map_err(failed)?;
+    let pixels = item["kind"] == "image" && seen == 0;
+    let total = i64::from(!text.is_empty()) + i64::from(pixels);
+    job.progress(library, 0, total, "Loading local Nomic embedding models")?;
+    let mut done = 0;
+    if !text.is_empty() {
+        let embedding = library
+            .worker
+            .ask("embedText", json!({ "text": text }))
+            .await?;
+        results::store_embedding(library, id, "text", &embedding)?;
+        done += 1;
+        job.progress(library, done, total, "Text search index ready")?;
+    }
+    if pixels {
+        let image = file(library, &item["localAssetPath"])?;
+        let embedding = library.worker.ask("embedImage", image).await?;
+        results::store_embedding(library, id, "image", &embedding)?;
+        job.progress(library, done + 1, total, "Image similarity index ready")?;
+    }
+    Ok(())
+}
+
+/// The card image of an item saved as a file.
+async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped> {
+    if !item["thumbnailPath"].is_null() {
+        return Ok(());
+    }
+    let source = file(library, &item["localAssetPath"])?;
+    let drawn = library.worker.ask(how, source).await?;
+    let id = id(item);
+    if drawn.is_null() {
+        return Err("no poster available for this video".to_string().into());
+    }
+    let (kind, sized) = match how {
+        "imageThumbnail" => ("image", true),
+        "pdfThumbnail" => ("pdf", false),
+        _ => ("video", false),
+    };
+    if results::store_thumbnail(library, id, kind, &drawn, sized).await? && kind == "image" {
+        queue_one(library, id, "image_palette")?;
+    }
+    Ok(())
+}
+
+async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
+    if item["kind"] != "image" && item["kind"] != "book" {
+        return Ok(());
+    }
+    if item["thumbnailPath"].is_null() {
+        return Err("image thumbnail is not ready".to_string().into());
+    }
+    let thumbnail = file(library, &item["thumbnailPath"])?;
+    let colors = library.worker.ask("imagePalette", thumbnail).await?;
+    Ok(results::store_palette(library, id(item), &colors)?)
+}
+
+/// What the worker fetched, or null when the answer was no picture or a lasting refusal. Only a
+/// failure that may pass counts as `missed`: the job stores what arrived and then fails, so its
+/// retry fetches only the rest.
+async fn fetch(
+    worker: &Worker,
+    how: &str,
+    url: &str,
+    missed: &Cell<u32>,
+) -> Result<Value, Stopped> {
+    match worker.ask(how, json!({ "url": url })).await {
+        Err(Stopped::Failed { permanent, .. }) => {
+            if !permanent {
+                missed.set(missed.get() + 1);
+            }
+            Ok(Value::Null)
+        }
+        answered => answered,
+    }
+}
+
+async fn post_pictures(library: &Library, item: &Value) -> Result<(), Stopped> {
+    let Some(post) = crate::cards::x_post(&item["metadata"]) else {
+        return Ok(());
+    };
+    let missed = Cell::new(0);
+    let mut arrived = Vec::new();
+    for (slot, url) in pictures::of_post(&post) {
+        let answer = fetch(&library.worker, "downloadXMedia", &url, &missed).await?;
+        if !answer.is_null() {
+            let bytes = pictures::bytes(&answer)?;
+            let slot = Some(slot);
+            arrived.push(Picture { slot, url, bytes });
+        }
+    }
+    results::store_post_pictures(library, id(item), arrived).await?;
+    match missed.get() {
+        0 => Ok(()),
+        missed => Err(format!("{missed} post pictures could not be downloaded").into()),
+    }
+}
+
+/// A saved page's pictures, so its card and reader survive the page going away.
+async fn page_pictures(library: &Library, item: &Value) -> Result<(), Stopped> {
+    if crate::cards::x_post(&item["metadata"]).is_some() {
+        return Ok(());
+    }
+    let pending = pictures::missing_from_page(&item["metadata"]);
+    let missed = Cell::new(0);
+    let next = Cell::new(0);
+    let answers = RefCell::new(vec![Value::Null; pending.len()]);
+    let some = || async {
+        loop {
+            let index = next.replace(next.get() + 1);
+            let Some(url) = pending.get(index) else {
+                return Ok::<_, Stopped>(());
+            };
+            let answer = fetch(&library.worker, "downloadArticleImage", url, &missed).await?;
+            answers.borrow_mut()[index] = answer;
+        }
+    };
+    tokio::try_join!(some(), some(), some(), some())?;
+    // One that does not fit the item's share keeps its remote address.
+    let used = item["metadata"]["localImageBytes"]
+        .as_u64()
+        .unwrap_or_default();
+    let mut room = MOST_PAGE_PICTURE_BYTES.saturating_sub(used);
+    let mut arrived = Vec::new();
+    for (url, answer) in pending.into_iter().zip(answers.into_inner()) {
+        if answer.is_null() {
+            continue;
+        }
+        let bytes = pictures::bytes(&answer)?;
+        if bytes.len() as u64 <= room {
+            room -= bytes.len() as u64;
+            arrived.push(Picture {
+                slot: None,
+                url,
+                bytes,
+            });
+        }
+    }
+    results::store_page_pictures(library, id(item), arrived).await?;
+    match missed.get() {
+        0 => Ok(()),
+        missed => Err(format!("{missed} page pictures could not be downloaded").into()),
+    }
+}
+
+/// A book's cover: the one inside its EPUB, else the page's own pictures, else Open Library's for
+/// its ISBN. Finding none leaves the drawn one, quietly.
+async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(), Stopped> {
+    if !book["thumbnailPath"].is_null() {
+        return Ok(());
+    }
+    let keep = |cover: Value| async move {
+        if results::store_thumbnail(library, &job.item_id, "book", &cover, true).await? {
+            queue_one(library, &job.item_id, "image_palette")?;
+        }
+        Ok::<_, Stopped>(())
+    };
+    if non_empty(book["localAssetPath"].as_str()).is_some() {
+        let source = file(library, &book["localAssetPath"])?;
+        let mut epub = library.worker.ask("readEpub", source).await?;
+        results::apply_epub(library, &job.item_id, &epub)?;
+        let cover = epub["cover"].take();
+        if !cover.is_null() {
+            return keep(cover).await;
+        }
+        book = item(library, job)?;
+        of_kind(&book, "book")?;
+    }
+    let about = &book["metadata"]["book"];
+    let own = about["coverUrls"].as_array().into_iter().flatten();
+    let known = about["isbn"]
+        .as_str()
+        .map(|isbn| format!("https://covers.openlibrary.org/b/isbn/{isbn}-L.jpg?default=false"));
+    let missed = Cell::new(0);
+    for url in own
+        .filter_map(|url| url.as_str().map(String::from))
+        .chain(known)
+    {
+        let cover = fetch(&library.worker, "bookCover", &url, &missed).await?;
+        let side = |name: &str| cover[name].as_f64().unwrap_or_default();
+        // Anything wider is a banner.
+        if side("width") > 0.0 && side("height") / side("width") >= 1.2 {
+            return keep(cover).await;
+        }
+    }
+    match missed.get() {
+        0 => Ok(()),
+        _ => Err("the book cover could not be downloaded".to_string().into()),
+    }
+}

@@ -30,7 +30,7 @@ pub fn failed(error: rusqlite::Error) -> String {
 }
 
 /// The first `length` UTF-16 units, the unit JavaScript counts in, never half a character.
-fn utf16_prefix(text: &str, length: usize) -> &str {
+pub fn utf16_prefix(text: &str, length: usize) -> &str {
     let mut units = 0;
     for (at, c) in text.char_indices() {
         units += c.len_utf16();
@@ -181,6 +181,11 @@ const X_POST: &Shape = &Shape::Record(&[
     ),
 ]);
 
+/// A post item's X metadata, or `None` for anything else.
+pub fn x_post(metadata: &Value) -> Option<Value> {
+    decode(metadata.get("social")?, X_POST)
+}
+
 fn pick(from: &Value, names: &[&str]) -> Map<String, Value> {
     names
         .iter()
@@ -297,7 +302,7 @@ pub fn card(row: &Row) -> rusqlite::Result<Value> {
     let metadata: Value =
         serde_json::from_str(&row.get::<_, String>("metadata")?).unwrap_or(Value::Null);
     let mut fields = pick(&metadata, &CARD_METADATA_FIELDS);
-    if let Some(post) = metadata.get("social").and_then(|s| decode(s, X_POST)) {
+    if let Some(post) = x_post(&metadata) {
         fields.insert("social".into(), x_post_card(&post));
     }
     if kind == "book" {
