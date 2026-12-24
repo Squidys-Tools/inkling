@@ -2183,7 +2183,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
     for (const id of pictured) {
       const [ours, theirs] = await Promise.all(
         directories().map((directory) =>
-          sharp(join(directory, "assets", "items", id, "thumbnail.webp"))
+          // Given a path, it keeps the file open, and Windows then lets nothing replace it.
+          sharp(readFileSync(join(directory, "assets", "items", id, "thumbnail.webp")))
             .ensureAlpha()
             .raw()
             .toBuffer({ resolveWithObject: true }),
