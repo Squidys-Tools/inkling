@@ -16,7 +16,7 @@
   "main": "dist/desktop/main.mjs",
   "scripts": {
     "dev": "vite --config apps/renderer/vite.config.ts",
-    "dev:app": "bun run build:app && bun tools/dev/dev-app.ts",
+    "dev:app": "bun tools/dev/build-app-cached.ts && bun tools/dev/dev-app.ts",
     "dev:site": "bun run --cwd apps/site dev",
     "dev:site:tunnel": "INKLING_TUNNEL=1 bun run --cwd apps/site dev",
     "serve": "vite build --config apps/renderer/vite.config.ts && bun packages/library/src/serve.ts",

@@ -1,0 +1,151 @@
+// dev:app's build cache. `build:app` itself always rebuilds for packaging and CI; only the
+// desktop dev launcher reuses output whose source fingerprint is unchanged.
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const workspace = fileURLToPath(new URL("../..", import.meta.url));
+const inputs = [
+  "apps/desktop",
+  "apps/renderer",
+  "packages",
+  "patches",
+  ".bun-version",
+  ".github/triage/PLAYBOOK.md",
+  "bun.lock",
+  "bunfig.toml",
+  "lunicons.json",
+  "package.json",
+  "tools/dev/build-app-cached.ts",
+  "tools/repo/assert-no-demo-seed.ts",
+  "tsconfig.base.json",
+];
+const dotenvInputs = [
+  "apps/renderer/.env",
+  "apps/renderer/.env.local",
+  "apps/renderer/.env.production",
+  "apps/renderer/.env.production.local",
+];
+const stamp = join(workspace, "dist/.dev-app-build-hash");
+const requiredOutputs = [
+  "dist/renderer/index.html",
+  "dist/renderer/peer.html",
+  "dist/renderer/screenshot.html",
+  "dist/desktop/main.mjs",
+  "dist/desktop/service.mjs",
+  "dist/desktop/worker.mjs",
+  "dist/desktop/library-worker.mjs",
+  "dist/desktop/migrate.mjs",
+  "dist/desktop/cli.mjs",
+  "dist/desktop/preload.cjs",
+  "dist/desktop/screenshot-preload.cjs",
+  "dist/desktop/triage-playbook.md",
+];
+
+export function hashFiles(root: string, files: string[]) {
+  const hash = createHash("sha256");
+  for (const file of [...new Set(files)].sort()) {
+    const normalized = file.replaceAll("\\", "/");
+    hash.update(normalized);
+    hash.update("\0");
+    const path = join(root, normalized);
+    if (!existsSync(path)) {
+      hash.update("missing\0");
+      continue;
+    }
+    const bytes = readFileSync(path);
+    hash.update(String(bytes.byteLength));
+    hash.update("\0");
+    hash.update(bytes);
+  }
+  return hash.digest("hex");
+}
+
+export function missingOutputs(root: string, outputs = requiredOutputs) {
+  return outputs.filter((file) => !existsSync(join(root, file)));
+}
+
+export function outputFiles(root: string) {
+  const files: string[] = [];
+  const walk = (directory: string) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (entry.isFile()) files.push(relative(root, path).replaceAll("\\", "/"));
+    }
+  };
+  for (const directory of ["dist/renderer", "dist/desktop"]) {
+    const path = join(root, directory);
+    if (existsSync(path)) walk(path);
+  }
+  return files.sort();
+}
+
+function sourceFiles() {
+  const files = execFileSync("git", ["ls-files", "-coz", "--exclude-standard", "--", ...inputs], {
+    cwd: workspace,
+    encoding: "utf8",
+    maxBuffer: 1 << 26,
+  });
+  return [
+    ...files.split("\0").filter(Boolean),
+    ...dotenvInputs.filter((file) => existsSync(join(workspace, file))),
+  ];
+}
+
+function sourceHash() {
+  const hash = createHash("sha256");
+  hash.update(hashFiles(workspace, sourceFiles()));
+  hash.update("\0bun\0");
+  hash.update(Bun.version);
+  for (const [name, value] of Object.entries(process.env).sort()) {
+    if (!name.startsWith("VITE_")) continue;
+    hash.update("\0");
+    hash.update(name);
+    hash.update("=");
+    hash.update(value ?? "");
+  }
+  return hash.digest("hex");
+}
+
+export function validCachedBuild(
+  root: string,
+  stampPath: string,
+  current: string,
+  outputs = requiredOutputs,
+) {
+  if (!existsSync(stampPath)) return false;
+  const [inputHash, outputHash] = readFileSync(stampPath, "utf8").trimEnd().split("\n");
+  if (inputHash !== current || outputHash === undefined) return false;
+  if (missingOutputs(root, outputs).length > 0) return false;
+  return outputHash === hashFiles(root, outputFiles(root));
+}
+
+function writeStamp(current: string) {
+  const temporary = `${stamp}.tmp`;
+  writeFileSync(temporary, `${current}\n${hashFiles(workspace, outputFiles(workspace))}\n`);
+  renameSync(temporary, stamp);
+}
+
+function main() {
+  const current = sourceHash();
+  if (validCachedBuild(workspace, stamp, current)) {
+    console.log("dev:app build inputs are unchanged; skipping build:app");
+    return;
+  }
+  const { status } = spawnSync("bun", ["run", "build:app"], { cwd: workspace, stdio: "inherit" });
+  if (status !== 0) process.exit(status ?? 1);
+  const missing = missingOutputs(workspace);
+  if (missing.length > 0) {
+    console.error(`build:app finished without ${missing.join(", ")}`);
+    process.exit(1);
+  }
+  writeStamp(current);
+}
+
+if (import.meta.main) main();
+
+export const buildAppCache = { inputs, missingOutputs, requiredOutputs, stamp };
