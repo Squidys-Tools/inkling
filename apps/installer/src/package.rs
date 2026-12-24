@@ -4,7 +4,10 @@
 
 use rayon::prelude::*;
 use sevenz_rust2::{Archive, BlockDecoder, Password};
+<<<<<<< HEAD
 use std::collections::HashSet;
+=======
+>>>>>>> origin/main
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -176,6 +179,7 @@ impl Package {
             .collect()
     }
 
+<<<<<<< HEAD
     /// The `files` that `target` does not hold yet. Whatever else it holds, such as the files of a
     /// version that was never installed or one whose unpacking was cut short, is removed.
     pub fn missing<'a>(&self, files: &[&'a PackedFile], target: &Path) -> Vec<&'a PackedFile> {
@@ -187,6 +191,8 @@ impl Package {
         missing
     }
 
+=======
+>>>>>>> origin/main
     /// Unpacks `files` below `target`, each checked against the archive's checksum and flushed
     /// to disk before it counts. `written` is told about bytes as they land.
     pub fn unpack(
@@ -227,6 +233,7 @@ impl Package {
     }
 }
 
+<<<<<<< HEAD
 fn remove_others(folder: &Path, keep: &HashSet<PathBuf>) {
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let path = entry.path();
@@ -238,6 +245,8 @@ fn remove_others(folder: &Path, keep: &HashSet<PathBuf>) {
     }
 }
 
+=======
+>>>>>>> origin/main
 fn copy(
     reader: &mut dyn Read,
     output: &mut File,
@@ -327,6 +336,7 @@ pub mod tests {
     }
 
     #[test]
+<<<<<<< HEAD
     fn unpacking_goes_on_from_what_is_there_and_whole() {
         let dir = crate::scratch("package-missing");
         let (setup, next) = (dir.join("setup.exe"), dir.join("next"));
@@ -355,6 +365,8 @@ pub mod tests {
     }
 
     #[test]
+=======
+>>>>>>> origin/main
     fn damaged_bytes_are_refused() {
         let dir = crate::scratch("package-damaged");
         let setup = dir.join("setup.exe");

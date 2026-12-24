@@ -14,9 +14,12 @@ pub const WORK: &str = ".update";
 const NEXT: &str = "next";
 const PREVIOUS: &str = "previous";
 const JOURNAL: &str = "journal";
+<<<<<<< HEAD
 const LOCK: &str = "lock";
 /// This program's own copy, which outlives the version it replaces.
 pub const PROGRAM: &str = "inkling-install.exe";
+=======
+>>>>>>> origin/main
 
 pub fn work(root: &Path) -> PathBuf {
     root.join(WORK)
@@ -26,6 +29,7 @@ pub fn next(root: &Path) -> PathBuf {
     work(root).join(NEXT)
 }
 
+<<<<<<< HEAD
 /// Held by the one run that may change the work folder; gone with the process that holds it.
 pub fn lock(root: &Path, patience: Duration) -> io::Result<File> {
     fs::create_dir_all(work(root))?;
@@ -39,6 +43,8 @@ pub fn lock(root: &Path, patience: Duration) -> io::Result<File> {
     Ok(file)
 }
 
+=======
+>>>>>>> origin/main
 /// An earlier swap was cut short and still has to be undone.
 pub fn pending(root: &Path) -> bool {
     work(root).join(JOURNAL).exists()
@@ -105,8 +111,11 @@ pub fn swap(
             let (live, backup) = (root.join(path), previous.join(path));
             parent(&backup)
                 .and_then(|()| {
+<<<<<<< HEAD
                     // A finished swap may have left its backups behind.
                     let _ = fs::remove_file(&backup);
+=======
+>>>>>>> origin/main
                     fs::hard_link(&live, &backup).or_else(|_| fs::copy(&live, &backup).map(drop))
                 })
                 .map_err(|error| undone(path, error))?;
@@ -214,9 +223,18 @@ pub fn recover(root: &Path) -> io::Result<bool> {
     Ok(true)
 }
 
+<<<<<<< HEAD
 /// Clears the work folder. Best effort: what stays is replaced or removed by the next run.
 pub fn clean(root: &Path) {
     let _ = fs::remove_dir_all(work(root));
+=======
+/// Clears what an earlier run left. Call it only after `recover`.
+pub fn clean(root: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(work(root)) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+>>>>>>> origin/main
 }
 
 #[cfg(test)]
@@ -260,7 +278,11 @@ mod tests {
         assert!(!root.join("resources/old").exists());
         assert!(!recover(&root).unwrap());
         assert_eq!(read(&root, "app.exe").as_deref(), Some("new app"));
+<<<<<<< HEAD
         clean(&root);
+=======
+        clean(&root).unwrap();
+>>>>>>> origin/main
         assert!(!work(&root).exists());
     }
 
