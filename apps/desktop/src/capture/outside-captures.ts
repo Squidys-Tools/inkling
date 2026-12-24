@@ -127,7 +127,7 @@ export function outsideCaptures({
       const contents = liveWindows()[0];
       if (!contents) return null;
       const image = await contents.capturePage();
-      return image.isEmpty() ? null : image.toPNG();
+      return image.isEmpty() ? null : image.toPNG().toString("base64");
     },
     async approvePairing() {
       onUserVisibleIntent();
@@ -158,7 +158,7 @@ export function outsideCaptures({
           width: edge,
           height: edge,
         });
-        return image.isEmpty() ? null : image.toPNG();
+        return image.isEmpty() ? null : image.toPNG().toString("base64");
       } catch {
         return null;
       }

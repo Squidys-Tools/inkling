@@ -3,8 +3,11 @@ name: Release
 on:
   push:
     tags: ["v*.*.*", "!v*-nightly.*", "!v*-preview.*"]
-  # Every tick checks whether a nightly is due (tools/release/resolve.ts), so a dropped or late
-  # tick is caught by the next one. Off minute zero, when scheduled jobs are busiest.
+    # A merge checks whether a nightly is due, and so does the end of the gap after each nightly
+    # (nightly-follow-up.yml).
+    branches: [main]
+  # The fallback: GitHub drops most of these ticks. It also retries a nightly that failed. Off
+  # minute zero, when scheduled jobs are busiest.
   schedule:
     - cron: "8,38 * * * *"
   workflow_dispatch:
@@ -18,13 +21,14 @@ on:
         description: Stable version override; defaults to the version the latest nightly previewed
         type: string
 
-# Nightly, scheduled and preview runs share one group and stable gets its own, so a nightly never
-# blocks a stable. Publishers are never canceled, and `queue: max` keeps every pending run instead
-# of only the newest, so a queued stable tag cannot be dropped. A queued tick decides whether a
-# nightly is due only once it leaves the queue, so it sees the nightly that ran ahead of it.
+# Merges, scheduled runs, nightlies and previews share one group and stable gets its own, so a
+# nightly never blocks a stable. Publishers are never canceled, and `queue: max` keeps up to 100
+# pending runs instead of only the newest, so a queued stable tag cannot be dropped. A queued run
+# decides whether a nightly is due only once it leaves the queue, so it sees the nightly that ran
+# ahead of it.
 concurrency:
   group: >-
-    inkling-release-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
+    inkling-release-${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
   cancel-in-progress: false
   queue: max
 
@@ -57,7 +61,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
           DISPATCH_CHANNEL: ${{ inputs.channel }}
-          # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, scheduled or dispatched.
+          # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, however it starts.
           PAUSE_NIGHTLY: ${{ vars.PAUSE_NIGHTLY }}
         run: bun tools/release/resolve.ts
       - if: steps.resolve.outputs.due == 'true'
@@ -145,6 +149,9 @@ jobs:
       - name: Deploy the nightly web app
         if: needs.resolve.outputs.channel == 'nightly'
         run: gh workflow run web-app-deploy.yml --ref "$RELEASE_TAG" -f channel=nightly
+      - name: Check again when the gap ends
+        if: needs.resolve.outputs.channel == 'nightly'
+        run: gh workflow run nightly-follow-up.yml --ref main
 
   # What `npx inkling-app@latest triage` runs. Only nightlies publish it, so the newest is always
   # `latest`. npm knows this workflow by its file name and takes the package without a token.

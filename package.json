@@ -207,6 +207,10 @@
         {
           "from": "build/bin",
           "to": "bin"
+        },
+        {
+          "from": ".artifacts/installer",
+          "to": "bin"
         }
       ],
       "target": [

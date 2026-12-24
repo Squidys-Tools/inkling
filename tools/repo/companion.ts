@@ -1,12 +1,25 @@
-// Builds the Rust tray helper and stages it where electron-builder copies it.
+// Builds the packaged Rust programs and stages them where electron-builder takes them from: the
+// tray helper on every OS, and on Windows the installer's inkling-install.exe.
 
 import { chmod, copyFile, mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
 const workspace = resolve(import.meta.dir, "../..");
-const manifestPath = join(workspace, "apps/companion/Cargo.toml");
-const targetDirectory = join(workspace, ".artifacts/companion-target");
-const resourceDirectory = join(workspace, ".artifacts/electron-resources/companion");
+const crates = {
+  companion: { folder: "companion", binary: "inkling-companion", stage: "electron-resources" },
+  installer: { folder: "installer", binary: "inkling-install", stage: "" },
+} as const;
+type RustCrate = keyof typeof crates;
+
+function crate(name: RustCrate) {
+  const { folder, binary, stage } = crates[name];
+  return {
+    binary,
+    manifestPath: join(workspace, "apps", folder, "Cargo.toml"),
+    targetDirectory: join(workspace, `.artifacts/${folder}-target`),
+    outputDirectory: join(workspace, ".artifacts", stage, folder),
+  };
+}
 
 export function companionTarget(platform = process.platform, arch = process.arch) {
   if (platform === "win32" && arch === "x64") return "x86_64-pc-windows-gnu";
@@ -29,7 +42,9 @@ export function companionCheckCommand(
   command: "fmt" | "clippy" | "test",
   platform = process.platform,
   arch = process.arch,
+  name: RustCrate = "companion",
 ) {
+  const { manifestPath, targetDirectory } = crate(name);
   if (command === "fmt") {
     return companionCargo(["fmt", "--check", "--manifest-path", manifestPath], platform, arch);
   }
@@ -48,10 +63,11 @@ export function companionCheckCommand(
   return companionCargo(args, platform, arch);
 }
 
-export async function buildCompanion() {
+async function build(name: RustCrate) {
+  const { binary, manifestPath, targetDirectory, outputDirectory } = crate(name);
   const target = companionTarget();
-  const binaryName = companionBinaryName();
-  const build = companionCargo([
+  const file = process.platform === "win32" ? `${binary}.exe` : binary;
+  const command = companionCargo([
     "build",
     "--release",
     "--locked",
@@ -62,18 +78,21 @@ export async function buildCompanion() {
     "--target-dir",
     targetDirectory,
   ]);
-  const proc = Bun.spawn(build, { stdio: ["inherit", "inherit", "inherit"] });
+  const proc = Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] });
   const code = await proc.exited;
-  if (code !== 0) throw new Error(`companion cargo build failed with exit code ${code}`);
+  if (code !== 0) throw new Error(`${name} cargo build failed with exit code ${code}`);
 
-  await rm(resourceDirectory, { recursive: true, force: true });
-  await mkdir(resourceDirectory, { recursive: true });
-  const built = join(targetDirectory, target, "release", binaryName);
-  const output = join(resourceDirectory, binaryName);
-  await copyFile(built, output);
+  await rm(outputDirectory, { recursive: true, force: true });
+  await mkdir(outputDirectory, { recursive: true });
+  const output = join(outputDirectory, file);
+  await copyFile(join(targetDirectory, target, "release", file), output);
   await chmod(output, 0o755);
   console.log(`Staged ${output}`);
   return output;
 }
+
+export const buildCompanion = () => build("companion");
+/** build/installer.nsh packs it into the NSIS installer, and package.json into the app. */
+export const buildInstallHelper = () => build("installer");
 
 if (import.meta.main) await buildCompanion();

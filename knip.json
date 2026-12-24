@@ -14,6 +14,7 @@
         "src/screenshot-preload.ts",
         "src/service/service.ts",
         "src/agent/cli.ts",
+        "src/service/worker.ts",
         "build.ts",
         "after-pack.ts"
       ],
@@ -26,7 +27,7 @@
       "entry": ["src/routes/**/*.tsx"]
     },
     "packages/library": {
-      "entry": ["src/storage/sqlite-snapshot-worker.ts"]
+      "entry": ["src/migrate.ts", "src/storage/sqlite-snapshot-worker.ts"]
     },
     "packages/rpc-electron": {
       "entry": ["src/fixtures/ipc-echo.ts"]

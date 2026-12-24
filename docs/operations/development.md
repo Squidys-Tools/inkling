@@ -13,8 +13,13 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   the `app://` protocol, deep links and updates, and in `src/service` the
   library service that owns captures from outside and runs the two packages
   below.
+- `apps/library-service`: the library service being ported to Rust, a piece at a time.
+  The app does not start it yet. `bun tools/repo/library-service.ts` builds it and holds
+  its answers to the TypeScript service's (`tools/contract`).
 - `apps/companion`: the Rust tray helper of a service that keeps running after
   the app quits. It owns only the tray icon and starting inkling.
+- `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer
+  runs to put a new version in place. `apps/setup` is the window around it.
 - `apps/renderer`: the React app. Routes, pages and stores.
 - `apps/site`: the marketing site, a TanStack Start app prerendered to static
   HTML. It imports the renderer's cards, mascot, welcome-screen demos and demo
@@ -80,7 +85,7 @@ status, sleep and wake, memory every 15 minutes, and a last run that ended witho
 Three parts keep notes of their own, because they run without the app:
 
 - The tray helper writes `logs/companion.log` beside it: starts, stops, and why it could not open inkling.
-- The Windows installer writes `%TEMP%\inkling-setup.log`: what it ran and with what exit code.
+- The Windows installer writes `%TEMP%\inkling-setup.log`: how many files an install or update replaced, how long each part took, and why it failed, with the name of a program that kept a file in use. Updates from inside inkling write it too.
 - The browser extension remembers why its last 20 failed saves failed, never what was being saved, and hands them to the app, which logs them.
 
 - Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. One process at a time writes the file: main while the app runs, the library service while it does not, or the self-hosted library. The rest send it their records.
@@ -221,7 +226,7 @@ Checking, downloading, canceling and installing are separate user actions by def
 
 On Debian, PolicyKit runs the root-owned helper `apps/desktop/src/updates/update-helper.py`, installed as `update-helper.py` in the app's resources. It copies the downloaded `.deb` into private staging, verifies the feed's SHA512, package name, version and architecture on that copy, and only then runs `dpkg --install` on it, so a rewrite of the download cache during the authorization prompt cannot change what gets installed. Automatic installation uses the same helper and prompt at quit; canceling authorization stops the install, not the quit. Do not add silent dependency repair or a way around the authorization prompt. After a restart, the app compares its version with the one it tried to install; when neither that version nor a newer one is running, Settings → Updates reports that the installation did not apply. While automatic recovery checks, downloads or readies the replacement, the sidebar labels it as a retry and keeps the failed-install explanation in the row's description.
 
-Nightlies ship on their own. The Release workflow runs at :08 and :38 past every hour, and each run ships `main` as a nightly when two things hold: at least six hours have passed since the last published nightly, and `main` is ahead of that nightly's tag (`tools/release/resolve.ts`). There are no fixed slots, so a tick GitHub drops or runs late is caught by the next one. Running the workflow with the `nightly` channel from `main` passes through the same gate, so it ships nothing early and nothing unchanged. To pause nightlies, scheduled and dispatched, run `gh variable set PAUSE_NIGHTLY -b true`; `gh variable delete PAUSE_NIGHTLY` resumes them. A nightly's version is the next patch with a `-nightly.YYYYMMDD.<run>` suffix, and every tick counts as a run, so the run number climbs by about 48 a day.
+Nightlies ship on their own. Every merge to `main` runs the Release workflow, which ships that commit as a nightly when two things hold: at least six hours have passed since the last published nightly, and the commit is ahead of that nightly's tag (`tools/release/resolve.ts`). Merges inside those six hours ship together when they end: each nightly starts `nightly-follow-up.yml`, which waits on the `nightly-gap` environment's 360-minute wait timer, without a runner, and then checks again. A maintainer sets that timer once, under Settings → Environments; without it the follow-up checks at once and ships nothing. The workflow also runs at :08 and :38 past every hour as a fallback, which also retries a nightly that failed, but GitHub drops most of those ticks. Running the workflow with the `nightly` channel from `main` passes through the same gate, so it ships nothing early and nothing unchanged. To pause every nightly, run `gh variable set PAUSE_NIGHTLY -b true`; `gh variable delete PAUSE_NIGHTLY` resumes them. A nightly's version is the next patch with a `-nightly.YYYYMMDD.<run>` suffix, and every check counts as a run, so the run number skips.
 
 To cut a release:
 
@@ -277,7 +282,8 @@ Dependabot updates the two together.
   cancelled job marks the commit failed. CI also runs CodeQL, and dependency review on PRs. A
   same-repository PR's Windows and Linux builds are uploaded as 3-day artifacts. `CI result`
   passes only when every job it needs passed or was skipped, so it is the check to require.
-- `release.yml` runs the same `checks.yml` and `package.yml` on the commit it ships; see
+- `release.yml` runs the same `checks.yml` and `package.yml` on the commit it ships, and
+  `nightly-follow-up.yml` runs it again six hours after each nightly; see
   [Updates and releases](#updates-and-releases).
 - `pr-size.yml` labels each PR by its changed lines (`tools/ci/pr-size.ts`).
 - `knip.yml` runs `knip --fix` every other day and opens a cleanup PR. It strips unused exports and prunes dependencies but never deletes files; if its PRs get noisy, tune the patterns in `knip.json` rather than disabling it. GitHub starts no workflows for a PR the workflow token opens, so close and reopen it to run CI.

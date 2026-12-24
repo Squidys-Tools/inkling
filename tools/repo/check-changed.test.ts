@@ -81,6 +81,18 @@ describe("planChecks", () => {
     }
   });
 
+  test("the Rust library service is checked when it or what it mirrors changes", () => {
+    for (const file of [
+      "apps/library-service/src/cards.rs",
+      "packages/library/src/storage/rows.ts",
+      "packages/rpc-electron/src/socket-port.ts",
+      "packages/contracts/src/models.ts",
+    ])
+      expect(step(planChecks([file], [file]), "rust library service")).toBeDefined();
+    const file = "tools/repo/check-changed.ts";
+    expect(step(planChecks([file], [file]), "rust library service")).toBeUndefined();
+  });
+
   test("unrelated changes do not run the Rust checks", () => {
     const file = "tools/repo/check-changed.ts";
     const steps = planChecks([file], [file]);

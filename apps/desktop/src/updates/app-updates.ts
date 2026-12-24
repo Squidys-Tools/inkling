@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { createUpdateController } from "./controller.ts";
 import { installDebianUpdate, updateDisabledReason } from "./install.ts";
 import { installWithServiceStopped } from "./install-with-service.ts";
+import { createWindowsSwap } from "./windows-swap.ts";
 
 type QuitInstaller = {
   install: (isSilent: boolean, isForceRunAfter: boolean) => boolean;
@@ -28,6 +29,7 @@ export function appUpdates({
   service,
   platform = process.platform,
   resourcesPath = process.resourcesPath,
+  windowsSwap = platform === "win32" ? createWindowsSwap({ resourcesPath }) : undefined,
 }: {
   libraryDirectory: string;
   onChange: (state: UpdateState) => void;
@@ -37,6 +39,7 @@ export function appUpdates({
   };
   platform?: NodeJS.Platform;
   resourcesPath?: string;
+  windowsSwap?: ReturnType<typeof createWindowsSwap>;
 }) {
   let controller: Promise<ReturnType<typeof createUpdateController>> | undefined;
   let instance: ReturnType<typeof createUpdateController> | undefined;
@@ -68,7 +71,10 @@ export function appUpdates({
       }),
       preferences: createUpdatePreferences(join(libraryDirectory, "updates.json")),
       onChange,
+      onDownloaded: windowsSwap?.prepare,
       install: async (file, version, sha512, mode) => {
+        // Unpacking may still be under way, and the library can stay open until it is done.
+        await windowsSwap?.ready(file);
         await installWithServiceStopped({
           stopService: service.stopBeforeInstall,
           restoreService: service.restore,
@@ -81,6 +87,8 @@ export function appUpdates({
               } else {
                 await service.restore();
               }
+            } else if (await windowsSwap?.handOver(file, mode)) {
+              if (mode === "restart") app.quit();
             } else if (mode === "quit") {
               // The app is already quitting; electron-updater must not call app.quit again itself.
               if (!hasQuitInstaller(autoUpdater) || !autoUpdater.install(true, false))
