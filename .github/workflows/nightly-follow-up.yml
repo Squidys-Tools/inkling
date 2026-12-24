@@ -1,0 +1,26 @@
+name: Nightly follow-up
+
+# Merges inside the six-hour gap after a nightly ship nothing themselves, so each nightly starts
+# this to check once more when the gap ends. The `nightly-gap` environment's 360-minute wait timer
+# does the waiting, which holds no runner. It is a workflow of its own because a waiting Release
+# run would block every nightly queued behind it.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  check:
+    name: Check for a due nightly
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: nightly-gap
+      deployment: false
+    steps:
+      - run: gh workflow run release.yml --ref main -f channel=nightly
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
