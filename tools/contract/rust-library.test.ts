@@ -1959,6 +1959,18 @@ describe.skipIf(!binary)("the Rust library service", () => {
   });
 
   test("every kind of job stores the same result", async () => {
+    // Turned, seen through, in other colors, for print, and in the formats read elsewhere.
+    const photo = sharp(fixture("image-rotated-01.png")).resize(700);
+    const drawings: Record<string, Buffer> = {
+      "turned.jpg": await photo.clone().withMetadata({ orientation: 6 }).jpeg().toBuffer(),
+      "clear.png": await photo.clone().ensureAlpha(0.5).png().toBuffer(),
+      "wide.jpg": await photo.clone().withIccProfile("p3").jpeg().toBuffer(),
+      "ink.jpg": await photo.clone().toColourspace("cmyk").jpeg().toBuffer(),
+      "deep.png": await photo.clone().toColourspace("rgb16").png().toBuffer(),
+      "still.gif": await photo.clone().gif().toBuffer(),
+      "small.webp": await photo.clone().resize(90).webp().toBuffer(),
+      "other.avif": await photo.clone().avif().toBuffer(),
+    };
     const epub = zip({
       "META-INF/container.xml": container("book.opf"),
       "book.opf": opf("<dc:title>Its own title</dc:title><dc:creator>B. Writer</dc:creator>", ""),
@@ -1976,6 +1988,16 @@ describe.skipIf(!binary)("the Rust library service", () => {
         jobs: ["ocr_image", "generate_embedding", "image_thumbnail"],
       },
       // Neither reads as a picture, so its text is found and its card image is not.
+      ...Object.fromEntries(
+        Object.entries(drawings).map(([name, bytes]) => [
+          `w-${name.replace(".", "-")}`,
+          {
+            kind: "image",
+            file: [name, bytes] as [string, Buffer],
+            jobs: ["image_thumbnail"],
+          },
+        ]),
+      ),
       "w-torn": {
         kind: "image",
         file: ["torn.png", Buffer.from("not a picture!")],
@@ -2129,13 +2151,49 @@ describe.skipIf(!binary)("the Rust library service", () => {
       db.close();
       return result;
     };
+    const pictured: string[] = [];
     const results = Object.fromEntries(
       Object.keys(saved).map((id) => {
         const ours = made(rustDirectory, id);
-        expect(ours, id).toStrictEqual(made(join(root, "typescript"), id));
-        return [id, ours];
+        const theirs = made(join(root, "typescript"), id);
+        // Two programs make a picture smaller, so its bytes and colors differ a little.
+        const drawn = [ours, theirs].map((result) => {
+          const metadata = JSON.parse(result.item.metadata as string);
+          const { palette } = metadata;
+          if (palette) metadata.palette = palette.length;
+          result.item.metadata = JSON.stringify(metadata);
+          const colors = result.colors.splice(0) as { family: string; coverage: number }[];
+          const thumbnail = result.files.find(([name]) => name === "thumbnail.webp");
+          if (thumbnail) thumbnail[1] = "drawn";
+          return { palette: palette?.[0], colors, thumbnail };
+        });
+        expect(ours, id).toStrictEqual(theirs);
+        expect(drawn[0]!.palette, id).toBe(drawn[1]!.palette);
+        for (const [mine, other] of [drawn, drawn.toReversed()])
+          for (const { family, coverage } of mine!.colors) {
+            const same = other!.colors.find((color) => color.family === family);
+            expect(Math.abs(coverage - (same?.coverage ?? 0)), `${id} ${family}`).toBeLessThan(
+              0.03,
+            );
+          }
+        if (drawn[0]!.thumbnail) pictured.push(id);
+        return [id, { ...ours, colors: drawn[0]!.colors }];
       }),
     );
+    for (const id of pictured) {
+      const [ours, theirs] = await Promise.all(
+        directories().map((directory) =>
+          sharp(join(directory, "assets", "items", id, "thumbnail.webp"))
+            .ensureAlpha()
+            .raw()
+            .toBuffer({ resolveWithObject: true }),
+        ),
+      );
+      expect(ours!.info, id).toEqual(theirs!.info);
+      let apart = 0;
+      for (const [at, value] of ours!.data.entries()) apart += Math.abs(value - theirs!.data[at]!);
+      expect(apart / ours!.data.length, id).toBeLessThan(1.5);
+    }
     // Enough of each to know that the two did not merely both do nothing.
     const files = (id: string) => results[id].files.map(([name]) => name);
     const failed = (id: string) =>
@@ -2336,9 +2394,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await stopRust();
     const db = new Database(join(rustDirectory, "library.sqlite3"));
     db.run("DELETE FROM jobs WHERE status IN ('pending', 'processing')");
-    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-image'");
+    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-pdf'");
     db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
-      VALUES ('drawn', 'w-image', 'image_thumbnail', 'pending', 7000000000000)`);
+      VALUES ('drawn', 'w-pdf', 'pdf_thumbnail', 'pending', 7000000000000)`);
     db.close();
     const pids = join(root, "worker-pids");
     const entry = join(root, "worker.ts");

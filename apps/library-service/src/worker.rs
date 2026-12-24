@@ -15,7 +15,7 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
-use tokio::sync::Notify;
+use tokio::sync::{watch, Notify};
 
 /// Why a job did not finish.
 #[derive(Debug)]
@@ -48,10 +48,15 @@ struct Link {
 #[derive(Default)]
 pub struct Worker {
     link: RefCell<Option<Rc<Link>>>,
-    arrived: Notify,
-    /// When this worker last did anything for the library, if it has.
+    /// Whether this service starts it once something needs it. Otherwise it is there only when
+    /// something else has started it.
+    is_started_here: Cell<bool>,
+    /// Told when either of those changes.
+    changed: watch::Sender<()>,
+    is_needed: Cell<bool>,
+    /// When it arrived, or last did anything for the library.
     used: Cell<Option<Instant>>,
-    recycled: Notify,
+    closed: Notify,
 }
 
 /// One call to the worker. Dropped before its end, it is called off there too.
@@ -63,19 +68,58 @@ pub struct Call {
 }
 
 impl Worker {
-    pub fn is_connected(&self) -> bool {
-        self.link.borrow().is_some()
+    pub fn will_be_started(&self) {
+        self.is_started_here.set(true);
+        self.changed.send_replace(());
+    }
+
+    /// Whether a call gets an answer, if only after the worker has started.
+    pub fn is_available(&self) -> bool {
+        self.is_started_here.get() || self.link.borrow().is_some()
+    }
+
+    async fn until(&self, is_so: impl Fn(&Self) -> bool) {
+        let mut changed = self.changed.subscribe();
+        while !is_so(self) {
+            let _ = changed.changed().await;
+        }
+    }
+
+    pub async fn available(&self) {
+        self.until(Self::is_available).await;
+    }
+
+    /// Settles once a worker is here, without having one started.
+    pub async fn arrived(&self) {
+        self.until(|worker| worker.link.borrow().is_some()).await;
+    }
+
+    /// Settles once no worker is here.
+    pub async fn left(&self) {
+        self.until(|worker| worker.link.borrow().is_none()).await;
+    }
+
+    pub fn is_started_here(&self) -> bool {
+        self.is_started_here.get()
+    }
+
+    /// Has the worker started, for what is about to need it.
+    pub fn need(&self) {
+        self.is_needed.set(true);
+        self.changed.send_replace(());
     }
 
     pub async fn connected(&self) {
-        while self.link.borrow().is_none() {
-            self.arrived.notified().await;
-        }
-        // Every lane waits here, and each wake is one lane's.
-        self.arrived.notify_one();
+        self.need();
+        self.arrived().await;
     }
 
-    pub fn call(&self, tag: &str, payload: Value) -> Result<Call, Stopped> {
+    pub async fn call(&self, tag: &str, payload: Value) -> Result<Call, Stopped> {
+        if self.link.borrow().is_none() && self.is_available() {
+            self.need();
+            self.until(|worker| worker.link.borrow().is_some() || !worker.is_available())
+                .await;
+        }
         let link = self.link.borrow().clone().ok_or(Stopped::Postponed)?;
         self.used.set(Some(Instant::now()));
         link.called.set(link.called.get() + 1);
@@ -94,7 +138,7 @@ impl Worker {
     }
 
     pub async fn ask(&self, tag: &str, payload: Value) -> Result<Value, Stopped> {
-        let mut call = self.call(tag, payload)?;
+        let mut call = self.call(tag, payload).await?;
         loop {
             if let Answer::End(value) = call.next().await? {
                 return Ok(value);
@@ -180,7 +224,8 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         called: Cell::default(),
     });
     worker.link.replace(Some(link.clone()));
-    worker.arrived.notify_one();
+    worker.used.set(Some(Instant::now()));
+    worker.changed.send_replace(());
     let write = async {
         while let Some(message) = outgoing.recv().await {
             write_frame(&mut output, &json!([0, message])).await?;
@@ -216,6 +261,7 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         .link
         .borrow_mut()
         .take_if(|now| Rc::ptr_eq(now, &link));
+    worker.changed.send_replace(());
     link.calls.borrow_mut().clear();
     ended
 }
@@ -235,10 +281,13 @@ pub fn background(program: &OsString) -> tokio::process::Command {
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 const MOST_RESTARTS: usize = 3;
 
-/// Runs the worker process, and starts it again when it stops, until it has stopped more than
-/// three times in a minute. It leaves by itself once this service's end of the socket closes.
+/// Runs the worker process from when something first needs it, and starts it again when it stops,
+/// until it has stopped more than three times in a minute. It leaves by itself once this
+/// service's end of the socket closes.
 pub async fn keep_running(library: Rc<Library>, command: Vec<OsString>) {
     let mut stops: Vec<Instant> = Vec::new();
+    let is_needed = |worker: &Worker| worker.is_needed.get();
+    library.worker.until(is_needed).await;
     loop {
         let started = background(&command[0])
             .args(&command[1..])
@@ -261,8 +310,9 @@ pub async fn keep_running(library: Rc<Library>, command: Vec<OsString>) {
                         let code = ended.ok().and_then(|status| status.code());
                         log::warn("worker process stopped", json!({ "code": code }));
                     }
-                    () = library.worker.recycled.notified() => {
+                    () = library.worker.closed.notified() => {
                         let _ = child.kill().await;
+                        library.worker.until(is_needed).await;
                         continue;
                     }
                 }
@@ -276,6 +326,8 @@ pub async fn keep_running(library: Rc<Library>, command: Vec<OsString>) {
                 "the worker keeps stopping; background jobs wait until inkling starts again",
                 json!({}),
             );
+            library.worker.is_started_here.set(false);
+            library.worker.changed.send_replace(());
             return;
         }
     }
@@ -284,9 +336,9 @@ pub async fn keep_running(library: Rc<Library>, command: Vec<OsString>) {
 const IDLE: Duration = Duration::from_secs(60);
 const IDLE_CHECK: Duration = Duration::from_secs(15);
 
-/// Replaces the worker once it has sat idle with no app open. A worker holds the models it
-/// loaded, several times what a fresh one does, and nothing is waiting on it then.
-pub async fn recycle_when_idle(library: Rc<Library>) {
+/// Closes the worker once it has sat idle with no app open: it takes many times what the rest of
+/// this service does. The next job or search starts another.
+pub async fn close_when_idle(library: Rc<Library>) {
     let worker = &library.worker;
     let is_settled = || {
         !library.app.is_connected() && worker.used.get().is_some_and(|used| used.elapsed() >= IDLE)
@@ -300,9 +352,13 @@ pub async fn recycle_when_idle(library: Rc<Library>) {
         // A long job makes no calls while it runs, so the queue is asked too.
         let is_idle = crate::queue::idle(&library).await.is_ok();
         if is_idle && worker.used.get() == used && is_settled() {
-            log::info("restarting the idle worker to free its memory", json!({}));
+            log::info("closing the idle worker to free its memory", json!({}));
             worker.used.take();
-            worker.recycled.notify_waiters();
+            // Gone at once, so whatever comes next waits for the new one.
+            worker.link.take();
+            worker.is_needed.set(false);
+            worker.changed.send_replace(());
+            worker.closed.notify_waiters();
         }
     }
 }
