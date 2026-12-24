@@ -104,7 +104,7 @@ if (import.meta.main) {
   const { channel, ref, due, nightlyVersion } = await resolveRelease(gh, {
     event: env("GITHUB_EVENT_NAME"),
     ref: env("GITHUB_REF"),
-    sha: env("GITHUB_SHA"),
+    sha: env("TRIGGER_SHA"),
     defaultBranch: env("DEFAULT_BRANCH"),
     dispatchChannel: process.env.DISPATCH_CHANNEL,
     nightlyPaused: process.env.PAUSE_NIGHTLY === "true",

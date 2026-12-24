@@ -3,8 +3,11 @@ name: Release
 on:
   push:
     tags: ["v*.*.*", "!v*-nightly.*", "!v*-preview.*"]
-    # A merge checks whether a nightly is due, and so does the end of the gap after each nightly
-    # (nightly-follow-up.yml).
+  # Once a merge's own CI passes, check whether that commit is due as a nightly. The end of the
+  # gap after each nightly does the same through nightly-follow-up.yml.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
   # The fallback: GitHub drops most of these ticks. It also retries a nightly that failed. Off
   # minute zero, when scheduled jobs are busiest.
@@ -21,24 +24,30 @@ on:
         description: Stable version override; defaults to the version the latest nightly previewed
         type: string
 
-# Merges, scheduled runs, nightlies and previews share one group and stable gets its own, so a
-# nightly never blocks a stable. Publishers are never canceled, and `queue: max` keeps up to 100
+# Merge-following, scheduled, nightly and preview runs share one group and stable gets its own, so
+# a nightly never blocks a stable. Publishers are never canceled, and `queue: max` keeps up to 100
 # pending runs instead of only the newest, so a queued stable tag cannot be dropped. A queued run
 # decides whether a nightly is due only once it leaves the queue, so it sees the nightly that ran
 # ahead of it.
 concurrency:
   group: >-
-    inkling-release-${{ (github.event_name == 'schedule' || (github.event_name == 'push' && github.ref == 'refs/heads/main') || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
+    inkling-release-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
   cancel-in-progress: false
   queue: max
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   resolve:
     name: Resolve release
-    if: github.repository == 'Squidys-Tools/inkling'
+    if: >-
+      github.repository == 'Squidys-Tools/inkling' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.conclusion == 'success' &&
+          github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -60,6 +69,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           DISPATCH_CHANNEL: ${{ inputs.channel }}
           # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, however it starts.
           PAUSE_NIGHTLY: ${{ vars.PAUSE_NIGHTLY }}
@@ -77,9 +87,36 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version || steps.resolve.outputs.nightly_version || github.ref_name }}
         run: bun tools/release/prepare.ts
 
+  verify:
+    name: Check the commit's main CI
+    needs: resolve
+    if: needs.resolve.outputs.due == 'true' && needs.resolve.outputs.channel != 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      main_ci: ${{ steps.verify.outputs.main_ci }}
+      run_id: ${{ steps.verify.outputs.run_id }}
+      run_url: ${{ steps.verify.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.ref }}
+        run: bun tools/release/main-ci.ts
+
+  # A preview builds a branch that main CI has not necessarily seen. It publishes nothing, so it
+  # keeps its own checks; stable and nightly use the exact commit's main CI instead of repeating them.
   checks:
     needs: resolve
-    if: needs.resolve.outputs.due == 'true'
+    if: needs.resolve.outputs.due == 'true' && needs.resolve.outputs.channel == 'preview'
     uses: ./.github/workflows/checks.yml
     with:
       ref: ${{ needs.resolve.outputs.ref }}
@@ -95,8 +132,12 @@ jobs:
 
   publish:
     name: Create the GitHub release
-    needs: [resolve, checks, package]
+    needs: [resolve, verify, package]
     if: >-
+      needs.resolve.result == 'success' &&
+      needs.verify.result == 'success' &&
+      needs.verify.outputs.main_ci == 'success' &&
+      needs.package.result == 'success' &&
       needs.resolve.outputs.channel != 'preview' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest

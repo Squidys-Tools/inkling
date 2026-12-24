@@ -1,7 +1,7 @@
 name: Checks
 
-# The typecheck, lint, build and unit-test gates. CI runs them on every code change and Release
-# on the commit it ships, so both always run the same gates.
+# The typecheck, lint, build and unit-test gates. CI runs them on every code change; Release
+# relies on that result for commits it ships and calls these gates itself only for previews.
 on:
   workflow_call:
     inputs:
