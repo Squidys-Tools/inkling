@@ -45,7 +45,7 @@ test("an incomplete exact run means pending", () => {
 });
 
 test.each(["failure", "cancelled", "skipped", "neutral"])(
-  "a completed exact run with conclusion %s cannot release",
+  "a completed exact run with conclusion %s cannot be reused",
   (conclusion) => {
     const assessment = assessMainCi([run({ conclusion })], {
       sha: "candidate",

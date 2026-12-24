@@ -89,6 +89,14 @@ const nightlyGate: [string, string, object[], string, boolean, Partial<Trigger>?
     { event: "push" },
   ],
   [
+    "the CI completion for a merge",
+    "2026-11-04T11:38:00Z",
+    [nightly(LAST)],
+    "ahead",
+    true,
+    { event: "workflow_run" },
+  ],
+  [
     "a merge that waited in the queue while a nightly shipped it",
     "2026-11-04T13:08:00Z",
     [nightly(LAST)],

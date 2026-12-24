@@ -3,7 +3,7 @@ name: Release
 on:
   push:
     tags: ["v*.*.*", "!v*-nightly.*", "!v*-preview.*"]
-  # Once a merge's own CI passes, check whether that commit is due as a nightly. The end of the
+  # Once a merge's own CI finishes, check whether that commit is due as a nightly. The end of the
   # gap after each nightly does the same through nightly-follow-up.yml.
   workflow_run:
     workflows: [CI]
@@ -45,8 +45,7 @@ jobs:
     if: >-
       github.repository == 'Squidys-Tools/inkling' &&
       (github.event_name != 'workflow_run' ||
-        (github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.event == 'push' &&
+        (github.event.workflow_run.event == 'push' &&
           github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -112,11 +111,14 @@ jobs:
           RELEASE_COMMIT: ${{ needs.resolve.outputs.ref }}
         run: bun tools/release/main-ci.ts
 
-  # A preview builds a branch that main CI has not necessarily seen. It publishes nothing, so it
-  # keeps its own checks; stable and nightly use the exact commit's main CI instead of repeating them.
+  # A green exact-commit main CI result is enough. Any other result, including a missing,
+  # pending, failed or cancelled one, makes Release run the same checks itself instead of skipping them.
   checks:
-    needs: resolve
-    if: needs.resolve.outputs.due == 'true' && needs.resolve.outputs.channel == 'preview'
+    needs: [resolve, verify]
+    if: >-
+      !cancelled() &&
+      needs.resolve.outputs.due == 'true' &&
+      (needs.resolve.outputs.channel == 'preview' || needs.verify.outputs.main_ci != 'success')
     uses: ./.github/workflows/checks.yml
     with:
       ref: ${{ needs.resolve.outputs.ref }}
@@ -132,14 +134,14 @@ jobs:
 
   publish:
     name: Create the GitHub release
-    needs: [resolve, verify, package]
+    needs: [resolve, verify, checks, package]
     if: >-
+      !cancelled() &&
       needs.resolve.result == 'success' &&
-      needs.verify.result == 'success' &&
-      needs.verify.outputs.main_ci == 'success' &&
       needs.package.result == 'success' &&
       needs.resolve.outputs.channel != 'preview' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&
+      (needs.verify.outputs.main_ci == 'success' || needs.checks.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -1,5 +1,5 @@
-// Checks that the exact commit a stable or nightly release ships has passed the CI workflow on
-// main. Publishing is allowed only when that same commit's checks pass there.
+// Checks whether the exact commit a stable or nightly release ships has passed the CI workflow
+// on main. A green result lets Release reuse it; every other result falls back to Release's own checks.
 import { env, gh, setOutputs, type GitHub } from "../ci/github.ts";
 
 type WorkflowRun = {
@@ -54,13 +54,14 @@ if (import.meta.main) {
   const runId = assessment.run ? String(assessment.run.id) : "";
   const runUrl = assessment.run?.html_url ?? "";
   await setOutputs({ main_ci: assessment.result, run_id: runId, run_url: runUrl });
-  if (assessment.result !== "success") {
+  if (assessment.result === "success") {
+    console.log(`Main CI passed for ${sha}: ${runUrl}`);
+  } else {
     const detail = assessment.run
-      ? `${assessment.run.html_url} ended as ${assessment.run.conclusion ?? assessment.run.status}`
+      ? `${assessment.run.html_url} is ${assessment.run.conclusion ?? assessment.run.status}`
       : "no run for that commit on main was found";
-    throw new Error(
-      `Refusing to release ${sha}: its own main CI did not pass (${assessment.result}; ${detail}).`,
+    console.log(
+      `Main CI is not reusable for ${sha} (${assessment.result}; ${detail}); Release runs the checks itself.`,
     );
   }
-  console.log(`Main CI passed for ${sha}: ${runUrl}`);
 }
