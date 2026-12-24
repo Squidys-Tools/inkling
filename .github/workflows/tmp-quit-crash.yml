@@ -1,0 +1,127 @@
+name: tmp quit crash
+on:
+  push:
+    branches: [tmp/quit-crash]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  quit:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, name: windows, exe: electron.exe, x: "" }
+          - { os: ubuntu-latest, name: linux, exe: electron, x: "xvfb-run -a" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults: { run: { shell: bash } }
+    env:
+      EXE: node_modules/electron/dist/${{ matrix.exe }}
+      N: node --experimental-strip-types --no-warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { fetch-depth: 0 }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: .bun-version }
+      - run: bun install --frozen-lockfile --ignore-scripts && node node_modules/electron/install.js
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .artifacts/electron-model-cache/models
+          key: inkling-models-${{ matrix.name }}-${{ hashFiles('packages/jobs/src/model-manifest.json') }}
+          restore-keys: inkling-models-${{ matrix.name }}-
+      - name: Build main and the fix
+        run: |
+          bun tools/models/prepare.ts
+          cp -r .artifacts/electron-resources/models node_modules/electron/dist/resources/models
+          git checkout -q origin/main -- packages/jobs && bun run build:app && mv dist dist-main
+          git checkout -q HEAD -- packages/jobs && bun run build:app
+          grep -c "text inference closed" dist-main/desktop/worker.mjs dist/desktop/worker.mjs || true
+          node --version
+      - name: Service on main
+        run: $N tools/tmp-quit/quit.ts "$(node -p 'path.resolve(process.env.EXE)')" "$(node -p 'path.resolve("dist-main/desktop/service.mjs")')" 30 2 0,10,20,40,80 1
+      - name: Service with the fix
+        if: always()
+        run: $N tools/tmp-quit/quit.ts "$(node -p 'path.resolve(process.env.EXE)')" "$(node -p 'path.resolve("dist/desktop/service.mjs")')" 60 2 0,10,20,40,80 1
+      - name: Service while loading, main then fix
+        if: always()
+        run: |
+          export EVENT="worker code loaded"
+          for d in dist-main dist; do $N tools/tmp-quit/quit.ts "$(node -p 'path.resolve(process.env.EXE)')" "$(D=$d node -p 'path.resolve(process.env.D, "desktop/service.mjs")')" 24 2 200,400,600,800 1; done
+      - name: Service while indexing, main then fix
+        if: always()
+        run: |
+          for d in dist-main dist; do $N tools/tmp-quit/quit.ts "$(node -p 'path.resolve(process.env.EXE)')" "$(D=$d node -p 'path.resolve(process.env.D, "desktop/service.mjs")')" 6 1 1500,3000,5000 3000; done
+      - name: Keep running
+        if: always()
+        run: $N tools/tmp-quit/keep.ts "$(node -p 'path.resolve(process.env.EXE)')" "$(node -p 'path.resolve("dist/desktop/service.mjs")')"
+      - name: Whole app with the fix, then main
+        if: always()
+        run: |
+          export MODELS="$(node -p 'path.resolve(".artifacts/electron-resources/models")')"
+          app() { ${{ matrix.x }} $N tools/tmp-quit/app.ts "$1" 2 "$(node -p 'path.resolve(process.env.EXE)')" "$(node -p 'process.cwd()')"; }
+          app 40; mv dist dist-fix; cp -r dist-main dist; app 20
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    defaults: { run: { shell: bash } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: .bun-version }
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .artifacts/electron-model-cache/models
+          key: inkling-models-windows-${{ hashFiles('packages/jobs/src/model-manifest.json') }}
+          restore-keys: inkling-models-windows-
+      - run: rustup toolchain install stable-x86_64-pc-windows-gnu --profile minimal
+      - run: |
+          RELEASE_CHANNEL=nightly RELEASE_VERSION=0.1.1-nightly.20261224.1 bun tools/release/prepare.ts
+          bun run dist win
+          mkdir -p "$RUNNER_TEMP/out"; mv .artifacts/electron/inkling-0*.exe "$RUNNER_TEMP/out/n1.exe"; mv .artifacts/electron/inkling-setup*.exe "$RUNNER_TEMP/out/setup.exe"
+          git checkout package.json
+          RELEASE_CHANNEL=nightly RELEASE_VERSION=0.1.1-nightly.20261224.2 bun tools/release/prepare.ts
+          sed -i 's/inkling started/inkling  started/' dist/desktop/*.mjs || true
+          bun x electron-builder --publish never --win nsis
+          mv .artifacts/electron/inkling-0*.exe "$RUNNER_TEMP/out/n2.exe"; ls -la "$RUNNER_TEMP/out"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/out", retention-days: 1, compression-level: 0 }
+  edges:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/new" }
+      - shell: bash
+        run: curl -sSfL -o "$RUNNER_TEMP/old.exe" https://github.com/Squidys-Tools/inkling/releases/download/v0.1.1-nightly.20261222.130/inkling-0.1.1-nightly.20261222.130-win-x64.exe
+      - run: python tools/tmp-update/edges.py "$env:RUNNER_TEMP\old.exe" "$env:RUNNER_TEMP\new\n1.exe" "$env:RUNNER_TEMP\new\n2.exe"
+  inapp:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/new" }
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: .bun-version }
+      - shell: bash
+        run: |
+          for x in exe exe.blockmap; do curl -sSfL -o "$RUNNER_TEMP/new/old.$x" https://github.com/Squidys-Tools/inkling/releases/download/v0.1.1-nightly.20261222.130/inkling-0.1.1-nightly.20261222.130-win-x64.$x; done
+          bun install --frozen-lockfile --ignore-scripts
+          ls -la "$RUNNER_TEMP/new"
+      - run: bun tools/tmp-update/inapp.ts "$env:RUNNER_TEMP\new\old.exe" "$env:RUNNER_TEMP\new"
+  service:
+    needs: build
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: tmp-installers, path: "${{ runner.temp }}/new" }
+      - shell: bash
+        run: curl -sSfL -o "$RUNNER_TEMP/old.exe" https://github.com/Squidys-Tools/inkling/releases/download/v0.1.1-nightly.20261222.130/inkling-0.1.1-nightly.20261222.130-win-x64.exe
+      - run: python tools/tmp-update/service.py "$env:RUNNER_TEMP\old.exe" "$env:RUNNER_TEMP\new\n1.exe" "$env:RUNNER_TEMP\new\n2.exe"
