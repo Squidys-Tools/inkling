@@ -140,11 +140,10 @@ test("a search by color picks its matches from inside the Space", async () => {
   await app.addToSpace({ spaceId: picked.id, itemId: inside.id });
   // As the palette job would have it, the item outside the Space showing more of the color.
   const database = new Database(join(root, "library.sqlite3"));
-  const insert = database.prepare(
-    "INSERT INTO item_colors (item_id, family, coverage) VALUES (?, 'red', ?)",
-  );
-  insert.run(inside.id, 0.2);
-  insert.run(outside.id, 0.9);
+  // Not prepared: on Windows a statement left open keeps the file from being removed.
+  const insert = "INSERT INTO item_colors (item_id, family, coverage) VALUES (?, 'red', ?)";
+  database.run(insert, [inside.id, 0.2]);
+  database.run(insert, [outside.id, 0.9]);
   database.close();
 
   const found = await agent.agentSearch({ query: "red", spaceId: picked.id, limit: 1 });
