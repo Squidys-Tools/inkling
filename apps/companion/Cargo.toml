@@ -9,7 +9,7 @@ global-hotkey = "=0.11.0"
 png = "=0.18.1"
 tao = "=0.38.0"
 time = { version = "=0.3.55", features = ["formatting"] }
-tray-icon = "=0.28.0"
+tray-icon = "=0.29.0"
 
 [profile.release]
 opt-level = "z"
