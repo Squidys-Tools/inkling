@@ -4,6 +4,7 @@
 use crate::cards::{detail, failed};
 use crate::database::Library;
 use crate::jobs::enqueue;
+use crate::log;
 use crate::pictures;
 use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
 use crate::results::{self, Picture};
@@ -90,7 +91,7 @@ async fn run(
             Err(error) => Err(error),
         };
         if let Err(error) = &ran {
-            eprintln!("inkling library: a job lane failed: {error}");
+            log::failed("a job lane failed", error);
         }
         if ran != Ok(true) {
             let _ = tokio::time::timeout(POLL, queued).await;

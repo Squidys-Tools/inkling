@@ -15,6 +15,7 @@ mod jobs;
 mod kinds;
 mod lanes;
 mod links;
+mod log;
 mod meaning;
 mod pictures;
 mod queue;
@@ -26,6 +27,7 @@ mod spaces;
 mod subjects;
 mod text;
 mod typos;
+mod web;
 mod wire;
 mod worker;
 mod writes;
@@ -42,12 +44,14 @@ struct Options {
     /// The program that runs the model worker and its arguments. Without it, jobs wait for a
     /// worker that something else starts.
     worker: Vec<OsString>,
+    /// The built page a browser gets.
+    renderer_directory: Option<PathBuf>,
     programs: database::Programs,
 }
 
 fn options() -> Result<Options, String> {
     let mut arguments = std::env::args_os().skip(1);
-    let (mut library_directory, mut build) = (None, None);
+    let (mut library_directory, mut build, mut renderer_directory) = (None, None, None);
     let mut worker = Vec::new();
     let mut programs = database::Programs::default();
     while let Some(flag) = arguments.next() {
@@ -57,6 +61,7 @@ fn options() -> Result<Options, String> {
         match flag.to_str() {
             Some("--library-directory") => library_directory = Some(PathBuf::from(value)),
             Some("--build") => build = value.into_string().ok(),
+            Some("--renderer-directory") => renderer_directory = Some(PathBuf::from(value)),
             Some("--worker") => worker.push(value),
             Some("--migrate") => programs.migrate.push(value),
             Some("--app-version") => {
@@ -69,6 +74,7 @@ fn options() -> Result<Options, String> {
         library_directory: library_directory.ok_or("--library-directory is required")?,
         build: build.ok_or("--build is required")?,
         worker,
+        renderer_directory,
         programs,
     })
 }
@@ -77,7 +83,9 @@ fn run() -> Result<(), String> {
     let options = options()?;
     let directory = socket::resolve(&options.library_directory)
         .map_err(|error| format!("the library folder could not be found: {error}"))?;
-    let library = Rc::new(database::open(&directory, options.programs)?);
+    log::open(&directory.join("logs"));
+    let web = web::Host::new(&directory, options.renderer_directory);
+    let library = Rc::new(database::open(&directory, options.programs, web)?);
     let token =
         wire::service_token(&directory).map_err(|error| format!("no service token: {error}"))?;
     let identity = Rc::new(wire::Identity {
@@ -94,7 +102,8 @@ fn run() -> Result<(), String> {
         move || {
             lanes::start(&library).map_err(std::io::Error::other)?;
             tokio::task::spawn_local(index::build(library.clone()));
-            tokio::task::spawn_local(meaning::warm(library));
+            tokio::task::spawn_local(meaning::warm(library.clone()));
+            tokio::task::spawn_local(async move { web::status(&library).await });
             if !options.worker.is_empty() {
                 tokio::task::spawn_local(worker::keep_running(options.worker));
             }

@@ -2,6 +2,7 @@
 //! pages. It connects to the library's socket and then answers calls, so here the library is
 //! the client of `WorkerRpcs` in `packages/contracts/src/jobs.ts`.
 
+use crate::log;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -228,13 +229,16 @@ pub async fn keep_running(command: Vec<OsString>) {
             .status()
             .await;
         match ended {
-            Ok(status) => eprintln!("inkling library: the worker process stopped: {status}"),
-            Err(error) => eprintln!("inkling library: the worker could not start: {error}"),
+            Ok(status) => log::warn("the worker stopped", json!({ "code": status.code() })),
+            Err(error) => log::failed("the worker could not start", &error),
         }
         stops.retain(|stop| stop.elapsed() < RESTART_WINDOW);
         stops.push(Instant::now());
         if stops.len() > MOST_RESTARTS {
-            eprintln!("inkling library: the worker keeps stopping; jobs wait for the next start");
+            log::warn(
+                "the worker keeps stopping, so jobs wait for the next start",
+                json!({}),
+            );
             return;
         }
     }

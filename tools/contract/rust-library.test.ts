@@ -2,7 +2,7 @@
 // app speaks. Needs the Rust binary: set INKLING_RUST_LIBRARY to it, as CI and check:changed do.
 
 import { Database } from "bun:sqlite";
-import { LibraryRpcs } from "@inkling/contracts";
+import { desktopOnlyRpcs, LibraryRpcs } from "@inkling/contracts";
 import { IMAGE_MODEL, TEXT_MODEL, WorkerRpcs } from "@inkling/contracts/jobs";
 import type { NormalizedArticle } from "@inkling/ingestion/types";
 import { workerHandlersLayer, type WorkerOptions } from "@inkling/jobs/handlers";
@@ -24,15 +24,18 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { request } from "node:http";
 import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import sharp from "sharp";
 import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
 import { acceptConnection, greetService } from "../../apps/desktop/src/service/handshake.ts";
+import { appContentTypes } from "../../packages/library/src/app-content-types.ts";
 import { makeLibraryServer } from "../../packages/library/src/library-server.ts";
 import { seedLibrary } from "../dev/seeded-library.ts";
 
@@ -212,7 +215,7 @@ async function serveTypeScript(libraryDirectory: string) {
   const { server: layer } = await makeLibraryServer({
     libraryDirectory,
     appVersion: "0.0.0",
-    rendererDirectory: join(libraryDirectory, "no-renderer"),
+    rendererDirectory: join(libraryDirectory, "renderer"),
     workerPorts: worker.source,
     desktopProtocol: layerProtocol(clients.source),
   });
@@ -383,6 +386,78 @@ const searches = [
   "🚲",
 ];
 
+/** One request, its path sent as it is: `fetch` would take the dots out. */
+function ask(origin: string, path: string, headers: Record<string, string> = {}, more = {}) {
+  const { method = "GET", body = "" } = more as { method?: string; body?: string };
+  const { hostname, port } = new URL(origin);
+  return new Promise<{ status?: number; headers: Record<string, unknown>; body: string }>(
+    (resolve, reject) => {
+      const asked = request({ hostname, port, path, method, headers }, (answer) => {
+        const chunks: Buffer[] = [];
+        answer.on("data", (chunk: Buffer) => chunks.push(chunk));
+        answer.on("end", () => {
+          // What Node and hyper each say of the connection itself.
+          const { date: _, connection: _connection, "keep-alive": _alive, ...rest } = answer.headers;
+          const text = Buffer.concat(chunks).toString("latin1");
+          resolve({ status: answer.statusCode, headers: rest, body: text });
+        });
+      });
+      asked.on("error", reject);
+      asked.end(body);
+    },
+  );
+}
+
+/** The link a person opens, taken apart. */
+function link(access: { url: string | null; error: string | null }) {
+  if (!access.url) throw new Error(access.error ?? "web access is off");
+  const { origin, hash } = new URL(access.url);
+  return { origin, token: hash.slice("#pair=".length) };
+}
+
+async function signIn(access: { url: string | null; error: string | null }) {
+  const { origin, token } = link(access);
+  const answer = await ask(
+    origin,
+    "/api/pair",
+    { Origin: origin },
+    { method: "POST", body: JSON.stringify({ token }) },
+  );
+  const [cookie] = String(answer.headers["set-cookie"]).split(";");
+  return { origin, token, cookie };
+}
+
+/** A browser's connection: what it hears, in order, and how it ended. */
+async function browse(origin: string, headers: Record<string, string>) {
+  const socket = new WebSocket(`${origin.replace("http", "ws")}/rpc`, { headers });
+  const heard: { _tag: string; requestId?: string }[] = [];
+  const waiting: (() => void)[] = [];
+  const closed = new Promise<number>((resolve) => {
+    socket.addEventListener("close", ({ code }) => resolve(code));
+  });
+  const opened = new Promise<boolean>((resolve) => {
+    socket.addEventListener("open", () => resolve(true));
+    void closed.then(() => resolve(false));
+  });
+  socket.addEventListener("message", ({ data }) => {
+    heard.push(JSON.parse(String(data)));
+    for (const wake of waiting.splice(0)) wake();
+  });
+  return {
+    opened: await opened,
+    closed,
+    socket,
+    /** The next message `matches` accepts, already here or not. */
+    async hear(matches: (message: (typeof heard)[number]) => boolean) {
+      for (;;) {
+        const index = heard.findIndex(matches);
+        if (index >= 0) return heard.splice(index, 1)[0];
+        await new Promise<void>((wake) => waiting.push(wake));
+      }
+    },
+  };
+}
+
 describe.skipIf(!binary)("the Rust library service", () => {
   let root: string;
   let typescript: Awaited<ReturnType<typeof open>>;
@@ -402,6 +477,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
         "contract",
         "--app-version",
         "0.0.0",
+        "--renderer-directory",
+        join(directory, "renderer"),
         ...migrate.flatMap((part) => ["--migrate", part]),
         ...more,
       ],
@@ -520,9 +597,6 @@ describe.skipIf(!binary)("the Rust library service", () => {
         client.cards({ scope: { _tag: "Active" }, cursor: "[1]", limit: 5 }),
     ])
       expect(await message(call(rust.client))).toBe(await message(call(typescript.client)));
-    expect(await message(rust.client.webAccess({}))).toBe(
-      "LibraryError: webAccess is not available in this service yet",
-    );
   });
 
   test("search finds the same cards in the same order", async () => {
@@ -560,6 +634,288 @@ describe.skipIf(!binary)("the Rust library service", () => {
     const near = await rust.client.similar({ id: "kyoto", by: "text", limit: 10 });
     expect(near.map((card) => card.id)).toEqual(["kyoto-text", "cafe"]);
   });
+
+  test("web access gives a browser the same pages and files", async () => {
+    for (const directory of [join(root, "typescript"), rustDirectory]) {
+      const files: Record<string, string> = {
+        "renderer/index.html": "<!doctype html>",
+        "renderer/assets/a b.js": "script",
+        "assets/items/web/thumbnail.webp": "a thumbnail",
+        "assets/items/web/é.PNG": "0123456789",
+        "assets/items/web/empty.txt": "",
+        "secret.txt": "secret",
+      };
+      for (const extension of Object.keys(appContentTypes))
+        files[`assets/items/web/file${extension}`] = extension;
+      for (const [path, text] of Object.entries(files)) {
+        const file = join(directory, path);
+        mkdirSync(join(file, ".."), { recursive: true });
+        writeFileSync(file, text);
+        // One time for both, as the answer carries it.
+        utimesSync(file, 1_700_000_000.25, 1_700_000_000.25);
+      }
+      if (process.platform !== "win32")
+        symlinkSync(join(directory, "secret.txt"), join(directory, "assets/items/web/link.txt"));
+    }
+    const off = { enabled: false, url: null, error: null };
+    for (const { client } of [typescript, rust]) expect(await client.webAccess({})).toEqual(off);
+    const sides = await Promise.all(
+      [typescript, rust].map(async ({ client }) => {
+        const access = await client.setWebAccess({ enabled: true });
+        expect(await client.webAccess({})).toEqual(access);
+        return signIn(access);
+      }),
+    );
+    const [left, right] = sides;
+    expect(left!.token).toHaveLength(right!.token.length);
+    expect(left!.token).not.toBe(right!.token);
+
+    const same = async (
+      path: string,
+      headers: (side: { origin: string; cookie: string }) => Record<string, string>,
+      more: { method?: string; body?: string } = {},
+    ) => {
+      const [expected, answered] = await Promise.all(
+        sides.map((side) => ask(side.origin, path, headers(side), more)),
+      );
+      // How an empty answer says it is empty is each server's own.
+      for (const answer of [expected!, answered!])
+        if (answer.status !== 200 && answer.body === "") {
+          delete answer.headers["transfer-encoding"];
+          delete answer.headers["content-length"];
+        }
+      expect({ path, more, ...answered! }).toEqual({ path, more, ...expected! });
+      return answered!;
+    };
+    const none = () => ({});
+    const paired = ({ cookie }: { cookie: string }) => ({ Cookie: `other=1; ${cookie}` });
+
+    expect((await same("/", none)).body).toBe("<!doctype html>");
+    expect((await same("/index.html?a=/../..", none)).status).toBe(200);
+    for (const path of ["/assets/a%20b.js", "/assets/", "/nothing", "/%zz", "/%ff", "/rpc"])
+      await same(path, none);
+    expect((await same("/api/session", none)).status).toBe(401);
+    expect((await same("/api/session", paired)).status).toBe(204);
+
+    const web = "/library-assets/items/web";
+    expect((await same(`${web}/thumbnail.webp`, none)).status).toBe(401);
+    expect((await same(`${web}/thumbnail.webp`, () => ({ Cookie: "inkling_web=" }))).status).toBe(
+      401,
+    );
+    expect((await same(`${web}/thumbnail.webp`, paired)).body).toBe("a thumbnail");
+    for (const extension of Object.keys(appContentTypes))
+      expect((await same(`${web}/file${extension}`, paired)).status).toBe(200);
+    for (const name of ["%C3%A9.PNG", "empty.txt", "nothing.png", "", "link.txt", "a%00b"])
+      await same(`${web}/${name}`, paired);
+    for (const method of ["HEAD", "POST"]) await same(`${web}/%C3%A9.PNG`, paired, { method });
+
+    // Nothing beside the folder it serves can be reached, however the path is written.
+    for (const path of [
+      "/../secret.txt",
+      "/%2e%2e/secret.txt",
+      "/..%2fsecret.txt",
+      "/library-assets/../secret.txt",
+      "/library-assets/..%2fsecret.txt",
+      "/library-assets/items/..%2f..%2fsecret.txt",
+      "/library-assets/items/..%5c..%5csecret.txt",
+      "/library-assets/%2fetc/passwd",
+      "/library-assets//etc/passwd",
+      "//evil.example/secret.txt",
+    ])
+      expect((await same(path, paired)).body).not.toContain("secret");
+
+    const etag = String((await same(`${web}/%C3%A9.PNG`, paired)).headers.etag);
+    for (const range of [
+      "bytes=0-3",
+      "BYTES=2-",
+      "bytes=-4",
+      "bytes=-40",
+      "bytes=9-99999999999999999999999",
+      "bytes=10-",
+      "bytes=-0",
+      "bytes=5-2",
+      "bytes=0-1,3-4",
+      "bytes=-",
+      "bytes= 1-2",
+      "items=0-1",
+      "é",
+    ])
+      for (const seen of [undefined, etag, "Tue, 14 Nov 2023 22:13:20 GMT", '"old"'])
+        await same(`${web}/%C3%A9.PNG`, (side) => ({
+          ...paired(side),
+          Range: range,
+          ...(seen && { "If-Range": seen }),
+        }));
+    await same(`${web}/empty.txt`, (side) => ({ ...paired(side), Range: "bytes=-1" }));
+
+    // Signing in: only from its own page, only with the link, and only so often.
+    const post = (body: string) => ({ method: "POST", body });
+    const own = ({ origin }: { origin: string }) => ({ Origin: origin });
+    const evil = () => ({ Origin: "https://evil.example" });
+    expect((await same("/api/pair", evil, post("{}"))).status).toBe(403);
+    expect((await same("/api/pair", none, post("{}"))).status).toBe(403);
+    expect((await same("/api/pair", none)).status).toBe(404);
+    for (const body of ["", "{", "[]", '{"token":1}', '{"token":""}', `"${"x".repeat(2_000)}"`])
+      expect((await same("/api/pair", own, post(body))).status).toBe(401);
+    // Behind a proxy that brings the TLS.
+    const proxied = await Promise.all(
+      sides.map(({ origin, token }) =>
+        ask(
+          origin,
+          "/api/pair",
+          {
+            Origin: "https://desk.example.net",
+            "X-Forwarded-Host": "desk.example.net",
+            "X-Forwarded-Proto": "https",
+          },
+          post(JSON.stringify({ token })),
+        ),
+      ),
+    );
+    const [before, after] = proxied.map(({ status, headers }, index) => ({
+      status,
+      cookie: String(headers["set-cookie"]).replace(sides[index]!.token, "token"),
+    }));
+    expect(after).toEqual(before!);
+    expect(after!.cookie).toContain("; Secure");
+    for (let attempt = 0; attempt < 3; attempt++)
+      await same("/api/pair", own, post('{"token":"wrong"}'));
+    expect((await same("/api/pair", own, post("{}"))).status).toBe(429);
+  }, 30_000);
+
+  test("a browser's calls are answered alike, and signing out ends them", async () => {
+    const sides = await Promise.all(
+      [typescript, rust].map(async ({ client }) => {
+        // Both have run out of sign-ins by now, and the cookie is the link's token.
+        const { origin, token } = link(await client.webAccess({}));
+        const cookie = `inkling_web=${token}`;
+        for (const headers of [
+          { Cookie: cookie, Origin: "https://evil.example" },
+          { Cookie: cookie },
+          { Origin: origin },
+        ] as Record<string, string>[])
+          expect((await browse(origin, headers)).opened).toBe(false);
+        const headers = { Cookie: cookie, Origin: origin };
+        return { client, origin, headers, browser: await browse(origin, headers) };
+      }),
+    );
+    const heard = (texts: (string | Uint8Array)[], count: number) =>
+      Promise.all(
+        sides.map(async ({ browser }) => {
+          for (const text of texts) browser.socket.send(text);
+          const answers = [];
+          while (answers.length < count) answers.push(await browser.hear(() => true));
+          return answers.sort((a, b) => Number(a.requestId) - Number(b.requestId));
+        }),
+      );
+    const call = (id: number, tag: string, payload: unknown = {}) => ({
+      _tag: "Request",
+      id: String(id),
+      tag,
+      payload,
+      headers: [],
+    });
+    const [expected, answered] = await heard(
+      [
+        JSON.stringify([call(1, "spaces"), call(2, "cards", { scope: { _tag: "Active" }, cursor: null, limit: 5 })]),
+        new TextEncoder().encode(JSON.stringify(call(3, "sampleCount"))),
+        ...desktopOnlyRpcs.map((tag, index) => JSON.stringify(call(10 + index, tag))),
+      ],
+      3 + desktopOnlyRpcs.length,
+    );
+    expect(answered).toEqual(expected!);
+    expect(JSON.stringify(answered)).toContain("Unknown request tag: exportLibrary");
+    const [pong, defect] = [await heard(['{"_tag":"Ping"}'], 1), await heard(["{not json"], 1)];
+    expect(pong[1]).toEqual(pong[0]!);
+    expect(defect.map(([answer]) => answer!._tag)).toEqual(["Defect", "Defect"]);
+
+    // A file saved in a browser, and the change that every window hears of.
+    for (const { browser } of sides) {
+      browser.socket.send(JSON.stringify(call(30, "changes", null)));
+      const bytes = fixture("image-meme-01.png").toString("base64");
+      browser.socket.send(
+        JSON.stringify(call(31, "saveFile", { fileName: "from a browser.png", bytes })),
+      );
+    }
+    const saved = await Promise.all(
+      sides.map(async ({ browser }) => {
+        const change = await browser.hear(({ _tag }) => _tag === "Chunk");
+        const answer = await browser.hear(({ requestId }) => requestId === "31");
+        const text = JSON.stringify([change, answer]);
+        // Each library's own id and time.
+        return JSON.parse(text.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, "id").replace(/\d{13}/gu, "0"));
+      }),
+    );
+    expect(saved[1]).toEqual(saved[0]);
+    expect(saved[1][1].exit._tag).toBe("Success");
+    // The two libraries' own ids would tell them apart from here on.
+    for (const { client } of sides) {
+      const { cards } = await client.cards({ scope: { _tag: "Active" }, cursor: null, limit: 1 });
+      expect(cards[0]!.title).toBe("from a browser.png");
+      await client.setArchived({ id: cards[0]!.id, archived: true });
+      await client.deleteItem({ id: cards[0]!.id });
+    }
+
+    await Promise.all(
+      sides.map(async ({ client, origin, headers, browser }) => {
+        const again = link(await client.resetWebAccess({}));
+        expect(again.origin).toBe(origin);
+        expect(headers.Cookie).not.toContain(again.token);
+        expect(await browser.closed).toBe(4401);
+        expect((await ask(origin, "/api/session", headers)).status).toBe(401);
+        const fresh = await browse(origin, { ...headers, Cookie: `inkling_web=${again.token}` });
+        expect(fresh.opened).toBe(true);
+        const off = await client.setWebAccess({ enabled: false });
+        expect(off).toEqual({ enabled: false, url: null, error: null });
+        expect(await fresh.closed).toBe(4401);
+        expect(await ask(origin, "/").catch(() => "refused")).toBe("refused");
+      }),
+    );
+  }, 30_000);
+
+  test("web access keeps its link through a restart, and moves off a port that is taken", async () => {
+    const directory = join(root, "web");
+    const start = async () => {
+      const service = startRustIn(directory);
+      const connected = await open(directory);
+      return {
+        client: connected.client,
+        stop: async () => {
+          await connected.close();
+          const gone = new Promise((exited) => service.once("exit", exited));
+          service.kill();
+          await gone;
+        },
+      };
+    };
+    mkdirSync(directory);
+    const first = await start();
+    const access = await first.client.setWebAccess({ enabled: true });
+    await first.stop();
+    const settings = join(directory, "web-access.json");
+    if (process.platform !== "win32") expect(statSync(settings).mode & 0o777).toBe(0o600);
+
+    const second = await start();
+    expect(await second.client.webAccess({})).toEqual(access);
+    await second.stop();
+
+    const taken = link(access);
+    const other = createServer();
+    await new Promise<void>((listening) =>
+      other.listen(Number(new URL(taken.origin).port), "127.0.0.1", listening),
+    );
+    const third = await start();
+    const moved = link(await third.client.webAccess({}));
+    expect(moved.token).toBe(taken.token);
+    expect(moved.origin).not.toBe(taken.origin);
+    expect((await ask(moved.origin, "/api/session")).status).toBe(401);
+    await third.stop();
+    other.close();
+    const log = readFileSync(join(directory, "logs", "inkling.log"), "utf8");
+    expect(log).toContain("  library  web access opened  port=");
+    expect(log).toContain("  moved=true\n");
+    expect(log).not.toContain(taken.token);
+  }, 30_000);
 
   test("a window's change stream does not hold up its other calls", async () => {
     const unsubscribe = rust.client.changes(() => {});

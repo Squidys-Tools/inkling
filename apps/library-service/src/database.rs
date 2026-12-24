@@ -2,6 +2,7 @@
 //! code makes the schema and updates it; this port asks it to, and works on what it made.
 
 use crate::meaning::Memory;
+use crate::web;
 use crate::worker::Worker;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -71,6 +72,7 @@ pub struct Library {
     pub deleted_spaces: RefCell<Vec<DeletedSpace>>,
     subscribers: RefCell<Vec<Subscriber>>,
     pub worker: Worker,
+    pub web: web::Host,
     pub memory: Memory,
     /// The queue changed, so an idle lane may have something to do.
     pub queued: Notify,
@@ -117,7 +119,11 @@ impl Library {
     }
 }
 
-pub fn open(library_directory: &Path, programs: Programs) -> Result<Library, String> {
+pub fn open(
+    library_directory: &Path,
+    programs: Programs,
+    web: web::Host,
+) -> Result<Library, String> {
     let database_path = library_directory.join("library.sqlite3");
     let failed = |error: rusqlite::Error| format!("the library could not be opened: {error}");
     // Read-only until the schema is known to be one this port may write to.
@@ -159,6 +165,7 @@ pub fn open(library_directory: &Path, programs: Programs) -> Result<Library, Str
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
         worker: Worker::default(),
+        web,
         memory: Memory::default(),
         queued: Notify::new(),
         scanned: Cell::default(),
@@ -182,7 +189,7 @@ mod tests {
             .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .unwrap();
         let before = std::fs::read(&path).unwrap();
-        assert!(open(&folder, Programs::default()).is_err());
+        assert!(open(&folder, Programs::default(), web::Host::new(&folder, None)).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);
         std::fs::remove_dir_all(folder).unwrap();
     }
