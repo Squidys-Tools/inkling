@@ -178,3 +178,40 @@ test("disconnecting Claude Code asks its command, or gives the user the line", a
   expect(await disconnectAiApp("claude-code", host)).toBe("removed");
   expect(ran).toEqual([["mcp", "remove", "--scope", "user", "inkling"]]);
 });
+
+test("VS Code's settings can hold comments and trailing commas, which stay", async () => {
+  const { host, write, read } = computer();
+  const file = ".config/Code/User/mcp.json";
+  write(
+    file,
+    [
+      "{",
+      "  // my servers",
+      '  "servers": {',
+      '    "inkling": {',
+      '      "command": "x",',
+      '      "args": ["mcp", "}"], // old',
+      "    },",
+      "    /* keep */",
+      '    "other": { "url": "http://localhost/*" },',
+      "  },",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  expect(await connectedAiApps(host)).toEqual(["vscode"]);
+  expect(await disconnectAiApp("vscode", host)).toBe("removed");
+  expect(read(file)).toBe(
+    [
+      "{",
+      "  // my servers",
+      '  "servers": {',
+      "    /* keep */",
+      '    "other": { "url": "http://localhost/*" },',
+      "  },",
+      "}",
+      "",
+    ].join("\n"),
+  );
+  expect(await connectedAiApps(host)).toEqual([]);
+});

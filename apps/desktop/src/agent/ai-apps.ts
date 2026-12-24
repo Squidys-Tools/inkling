@@ -32,13 +32,12 @@ type Entry = { command: string; args: string[]; env?: Record<string, string> };
 
 /** Where one app keeps its MCP servers. Also how to tell whether inkling is among them. */
 type Settings =
-  | { format: "json"; file: string; key: "mcpServers" | "servers" }
+  | { format: "json" | "jsonc"; file: string; key: "mcpServers" | "servers" }
   | { format: "toml"; file: string };
 
 async function settingsOf(app: AiApp, host: AiAppHost): Promise<Settings> {
   const { home, env, appData } = host;
-  const json = (file: string, key: "mcpServers" | "servers" = "mcpServers") =>
-    ({ format: "json", file, key }) as const;
+  const json = (file: string) => ({ format: "json", file, key: "mcpServers" }) as const;
   const toml = (file: string) => ({ format: "toml", file }) as const;
   switch (app) {
     case "claude":
@@ -54,7 +53,7 @@ async function settingsOf(app: AiApp, host: AiAppHost): Promise<Settings> {
     case "cursor":
       return json(join(home, ".cursor", "mcp.json"));
     case "vscode":
-      return json(join(appData, "Code", "User", "mcp.json"), "servers");
+      return { format: "jsonc", file: join(appData, "Code", "User", "mcp.json"), key: "servers" };
     case "lmstudio":
       return json(join(home, ".lmstudio", "mcp.json"));
   }
@@ -71,7 +70,7 @@ export async function connectedAiApps(host: AiAppHost): Promise<AiApp[]> {
         const servers =
           settings.format === "toml"
             ? parse(text).mcp_servers
-            : (JSON.parse(text) as Record<string, unknown>)[settings.key];
+            : (settings.format === "jsonc" ? parseJsonc(text) : JSON.parse(text))[settings.key];
         return isRecord(servers) && servers.inkling !== undefined;
       } catch {
         return false;
@@ -243,7 +242,12 @@ async function write(settings: Settings, entry: Entry | undefined) {
   const text = await textOf(settings.file);
   if (!text && !entry) return true;
   const next =
-    settings.format === "toml" ? nextToml(text, entry) : nextJson(text, settings.key, entry);
+    settings.format === "toml"
+      ? nextToml(text, entry)
+      : // VS Code adds inkling through its own link, so only removal edits its file.
+        settings.format === "jsonc" && !entry
+        ? withoutInkling(text, settings.key)
+        : nextJson(text, settings.key, entry);
   if (next === null) return false;
   await replaceFile(settings.file, next);
   return true;
@@ -262,6 +266,50 @@ function nextJson(text: string, key: string, entry: Entry | undefined) {
   const { inkling: _, ...others } = servers;
   const next = { ...settings, [key]: entry ? { ...servers, inkling: entry } : others };
   return `${JSON.stringify(next, null, /^[ \t]+/mu.exec(text)?.[0] ?? 2)}\n`;
+}
+
+const commentsAndTrailingCommas =
+  /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\/|,(?=(?:\s|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*[}\]])/gu;
+
+/** `text` with what JSON.parse refuses turned to spaces, so every other character keeps its place. */
+const asJson = (text: string) =>
+  text.replace(commentsAndTrailingCommas, (match, string?: string) =>
+    string === undefined ? match.replace(/[^\n]/gu, " ") : string,
+  );
+
+const parseJsonc = (text: string) => JSON.parse(asJson(text)) as Record<string, unknown>;
+
+/** Cuts inkling's entry out of the text, which keeps the user's comments. Null if it cannot. */
+function withoutInkling(text: string, key: string) {
+  try {
+    const expected = parseJsonc(text);
+    const servers = expected[key];
+    if (!isRecord(servers) || servers.inkling === undefined) return text;
+    delete servers.inkling;
+    const json = asJson(text);
+    for (const name of json.matchAll(/"inkling"\s*:\s*(?=\{)/gu)) {
+      let depth = 0;
+      let end = name.index + name[0].length;
+      for (const brace of json.slice(end).matchAll(/"(?:\\.|[^"\\])*"|[{}]/gu)) {
+        if (brace[0] === "{") depth += 1;
+        else if (brace[0] === "}" && --depth === 0) {
+          end += brace.index + 1;
+          break;
+        }
+      }
+      end += /^\s*,/u.exec(text.slice(end))?.[0].length ?? 0;
+      // Takes the whole lines when nothing else is on them.
+      const before = text.slice(0, name.index).replace(/(?<=\n)[ \t]+$/u, "");
+      let after = text.slice(end);
+      if (before.endsWith("\n")) after = after.replace(/^[ \t]*(?:\/\/[^\n]*)?\r?\n/u, "");
+      const next = before + after;
+      // Another "inkling" elsewhere in the file fails this.
+      if (isDeepStrictEqual(parseJsonc(next), expected)) return next;
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 const ourTable = /^\s*\[\s*mcp_servers\s*\.\s*(?:inkling|"inkling"|'inkling')\s*[.\]]/u;
