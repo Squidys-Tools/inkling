@@ -31,6 +31,21 @@ test("a fingerprint is the exact mean of each cell, whatever the image's size", 
   ];
   expect(largestGap(three.fingerprint, one.fingerprint)).toBeLessThanOrEqual(1);
   expect(largestGap(three.coarse, one.coarse)).toBeLessThanOrEqual(1);
+  // A width and height that are no multiple of the grid: some pixels straddle two cells.
+  const odd = gradient(100, 75);
+  const { fingerprint } = fingerprintPixels(odd, 100, 75, 3);
+  for (let row = 0; row < FINGERPRINT_EDGE; row += 1)
+    for (let column = 0; column < FINGERPRINT_EDGE; column += 1) {
+      // The cell's mean, taken over every source pixel split into 64 by 64 equal parts.
+      let sum = 0;
+      for (let y = row * 75; y < (row + 1) * 75; y += 1)
+        for (let x = column * 100; x < (column + 1) * 100; x += 1) {
+          const at = (Math.floor(y / 64) * 100 + Math.floor(x / 64)) * 3;
+          sum += 0.299 * odd[at] + 0.587 * odd[at + 1] + 0.114 * odd[at + 2];
+        }
+      const gap = Math.abs(fingerprint[row * FINGERPRINT_EDGE + column] - sum / (75 * 100));
+      expect(gap).toBeLessThan(0.51);
+    }
   // Smaller than the grid, and gray with an alpha channel beside it.
   const tiny = fingerprintPixels(Uint8Array.from([10, 255, 250, 255]), 2, 1, 2);
   expect(tiny.fingerprint.length).toBe(FINGERPRINT_EDGE * FINGERPRINT_EDGE);
