@@ -274,7 +274,7 @@ const commentsAndTrailingCommas =
 /** `text` with what JSON.parse refuses turned to spaces, so every other character keeps its place. */
 const asJson = (text: string) =>
   text.replace(commentsAndTrailingCommas, (match, string?: string) =>
-    string === undefined ? match.replace(/[^\n]/gu, " ") : string,
+    string === undefined ? match.replace(/[^\n]/gu, (char) => " ".repeat(char.length)) : string,
   );
 
 const parseJsonc = (text: string) => JSON.parse(asJson(text)) as Record<string, unknown>;

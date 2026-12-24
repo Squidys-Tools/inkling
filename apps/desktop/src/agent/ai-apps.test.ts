@@ -186,7 +186,7 @@ test("VS Code's settings can hold comments and trailing commas, which stay", asy
     file,
     [
       "{",
-      "  // my servers",
+      "  // my servers 🐙",
       '  "servers": {',
       '    "inkling": {',
       '      "command": "x",',
@@ -204,7 +204,7 @@ test("VS Code's settings can hold comments and trailing commas, which stay", asy
   expect(read(file)).toBe(
     [
       "{",
-      "  // my servers",
+      "  // my servers 🐙",
       '  "servers": {',
       "    /* keep */",
       '    "other": { "url": "http://localhost/*" },',
