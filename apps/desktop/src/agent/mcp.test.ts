@@ -55,10 +55,16 @@ test("the current protocol lists every tool and answers a failed one with why", 
   const { code, answers } = await session([
     { method: "tools/list", params: { _meta } },
     { method: "tools/call", params: { ...listItems, _meta } },
+    {
+      method: "tools/call",
+      params: { name: "list_items", arguments: { tag: "birds" }, _meta },
+    },
   ]);
   expect(names(answers[0].result)).toEqual(tools);
   expect(answers[1].result.isError).toBe(true);
   expect(answers[1].result.content?.[0].text).toContain("There is no inkling library");
+  // A filter there is no such thing as is refused, not ignored.
+  expect(answers[2].result.content?.[0].text).toContain("tag");
   expect(code).toBe(0);
 });
 

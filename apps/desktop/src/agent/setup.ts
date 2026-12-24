@@ -10,16 +10,14 @@ export function agentSetup({
   appImage,
   bundleDirectory,
   libraryDirectory,
-  namedLibrary,
 }: {
   execPath: string;
   appImage: string | undefined;
   bundleDirectory: string;
   libraryDirectory: string;
-  /** The library is not the one the command would find on its own. */
-  namedLibrary: boolean;
 }): AgentSetup {
-  const library = namedLibrary ? ["--library-directory", libraryDirectory] : [];
+  // Always named: an AI app may not pass on what the command would find the library with.
+  const library = ["--library-directory", libraryDirectory];
   // An AppImage's files are only there while it runs, so it is the command itself.
   return appImage
     ? { command: appImage, args: ["mcp", ...library], env: {} }

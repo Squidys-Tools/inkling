@@ -480,9 +480,6 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
           appImage: process.env.APPIMAGE,
           bundleDirectory,
           libraryDirectory,
-          namedLibrary:
-            app.commandLine.hasSwitch("user-data-dir") ||
-            (app.isPackaged && process.env.INKLING_PORTABLE === "1"),
         }),
       serviceChoice,
       service: {

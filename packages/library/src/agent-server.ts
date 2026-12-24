@@ -25,7 +25,8 @@ const savesPerMinute = 30;
 const excerptLength = 300;
 // An image this small stands in for a thumbnail that is not made yet.
 const maxStandInBytes = 5 * 1024 * 1024;
-const maxFileBytes = 200 * 1024 * 1024;
+// As base64 a file must still fit one message on the service's socket, which is 256 MB at most.
+const maxFileBytes = 150 * 1024 * 1024;
 
 const imageTypes: Record<string, string> = {
   ".gif": "image/gif",

@@ -237,7 +237,7 @@ export type DesktopBridge = {
   };
 };
 
-/** The program an AI app runs to use this library over MCP, and the one a terminal runs. */
+/** The AI apps inkling can add itself to. */
 export const aiApps = [
   "claude",
   "claude-code",
@@ -258,6 +258,7 @@ export type AiApp = (typeof aiApps)[number];
  */
 export type AiConnection = "added" | "removed" | "opened" | "copied" | "missing" | "unreadable";
 
+/** The program an AI app runs to use this library over MCP. */
 export type AgentSetup = {
   command: string;
   args: string[];

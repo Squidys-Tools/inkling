@@ -151,7 +151,11 @@ async function run(session: AgentSession, command: string, positionals: string[]
     const page = await session.call("agentList", { cursor: values.cursor, limit, ...filters });
     if (values.json) return sayJson({ items: page.items.map(dated), next: page.next });
     printList(page.items);
-    if (page.next) say(`\nMore: inkling list --cursor '${page.next}'`);
+    // The next page is of the same list only when it is narrowed the same way.
+    const narrowing = (["kind", "space", "since", "until", "limit"] as const)
+      .map((name) => (values[name] === undefined ? "" : ` --${name} '${values[name]}'`))
+      .join("");
+    if (page.next) say(`\nMore: inkling list${narrowing} --cursor '${page.next}'`);
     return;
   }
   if (command === "get") {

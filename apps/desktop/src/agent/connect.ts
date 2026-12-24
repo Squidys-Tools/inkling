@@ -96,10 +96,13 @@ async function openLink({ libraryDirectory, bundleDirectory, version }: ConnectO
           ...serviceArguments({
             libraryDirectory,
             version,
-            build: serviceBuild(
+            // An AI app passes few environment variables on, too few to open a window with on
+            // Linux, and the service opens inkling with its own. A build the app does not
+            // share makes it start its own service in place of this one when it opens.
+            build: `${serviceBuild(
               version,
               ["service.mjs", "worker.mjs"].map((file) => join(bundleDirectory, file)),
-            ),
+            )}:agent`,
             launch,
           }),
         ],
