@@ -12,13 +12,22 @@ use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 const KEPT: usize = 2;
 /// A loop that fails on every turn must not push everything else out of the log.
 const RECORDS_PER_MINUTE: usize = 300;
 
+/// The app sets this for the processes it starts: when inkling started, in ms since the epoch.
+pub const STARTED: &str = "INKLING_LOG_STARTED";
+/// What starts a record that another process prints on stderr.
+const LINE_PREFIX: &str = "inkling-log ";
+
 struct Log {
+    /// Where records go for the app to write, and whether one is connected.
+    app: UnboundedSender<(String, Value)>,
+    is_handed_over: bool,
     directory: PathBuf,
     file: Option<(File, u64)>,
     recent: HashMap<String, (Instant, usize)>,
@@ -26,12 +35,36 @@ struct Log {
 
 static LOG: Mutex<Option<Log>> = Mutex::new(None);
 
-pub fn open(directory: &Path) {
-    *LOG.lock().unwrap_or_else(|held| held.into_inner()) = Some(Log {
-        directory: directory.to_path_buf(),
-        file: None,
-        recent: HashMap::new(),
+fn with_log(use_it: impl FnOnce(&mut Log)) {
+    if let Some(log) = &mut *LOG.lock().unwrap_or_else(|held| held.into_inner()) {
+        use_it(log);
+    }
+}
+
+/// Starts the log, and returns the records that the app is to write while one is connected: only
+/// one process writes the file at a time.
+pub fn open(directory: &Path) -> UnboundedReceiver<(String, Value)> {
+    let (app, records) = unbounded_channel();
+    let log = Log::new(directory, app);
+    *LOG.lock().unwrap_or_else(|held| held.into_inner()) = Some(log);
+    records
+}
+
+pub fn hand_over() {
+    with_log(|log| {
+        log.is_handed_over = true;
+        log.file = None;
     });
+}
+
+pub fn take_back() {
+    with_log(|log| log.is_handed_over = false);
+}
+
+/// Milliseconds since inkling started, for the steps of starting up.
+pub fn since_start() -> Option<i64> {
+    let started: i64 = std::env::var(STARTED).ok()?.parse().ok()?;
+    Some(crate::writes::now() - started)
 }
 
 /// What a failure may say. One with a code names the file it failed on, so only the code stays.
@@ -88,12 +121,42 @@ fn record(level: &str, event: &str, fields: Value, error: Option<Value>) {
 }
 
 pub fn write(source: &str, record: &Value) {
-    if let Some(log) = &mut *LOG.lock().unwrap_or_else(|held| held.into_inner()) {
-        log.write(source, record);
+    with_log(|log| {
+        let is_sent =
+            log.is_handed_over && log.app.send((source.to_string(), record.clone())).is_ok();
+        if !is_sent {
+            log.write(source, record);
+        }
+    });
+}
+
+/// Whoever writes it otherwise did not.
+pub fn write_here(source: &str, record: &Value) {
+    with_log(|log| log.write(source, record));
+}
+
+/// A line that another process printed.
+pub fn write_line(source: &str, line: &str) {
+    match line
+        .strip_prefix(LINE_PREFIX)
+        .and_then(|record| serde_json::from_str(record).ok())
+    {
+        Some(record) => write(source, &record),
+        None => eprintln!("{line}"),
     }
 }
 
 impl Log {
+    fn new(directory: &Path, app: UnboundedSender<(String, Value)>) -> Self {
+        Log {
+            app,
+            is_handed_over: false,
+            directory: directory.to_path_buf(),
+            file: None,
+            recent: HashMap::new(),
+        }
+    }
+
     fn write(&mut self, source: &str, record: &Value) {
         let (since, count) = self
             .recent
@@ -327,11 +390,7 @@ mod tests {
     fn the_log_stays_within_its_size_and_a_record_is_one_line() {
         let folder = std::env::temp_dir().join(format!("inkling-log-{}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
-        let mut log = Log {
-            directory: folder.clone(),
-            file: None,
-            recent: HashMap::new(),
-        };
+        let mut log = Log::new(&folder, unbounded_channel().0);
         let forged =
             json!({ "level": "warn", "event": "a\n2026-12-21 b", "fields": { "took": 3 } });
         log.write("worker", &forged);

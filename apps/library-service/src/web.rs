@@ -6,34 +6,31 @@
 
 use crate::cards::Reply;
 use crate::database::Library;
+use crate::http::{self, empty, is_same_secret, plain, Body, Limiter, Listening};
 use crate::log;
 use crate::rpc::Session;
 use crate::socket::resolve;
 use crate::text::read_json;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
 use futures_util::{stream, SinkExt, StreamExt};
-use http_body_util::combinators::UnsyncBoxBody;
-use http_body_util::{BodyExt, Empty, Limited, StreamBody};
+use http_body_util::{BodyExt, Limited, StreamBody};
 use hyper::body::{Bytes, Frame, Incoming};
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
-use hyper::service::service_fn;
 use hyper::{Method, Request, Response, StatusCode};
-use hyper_util::rt::{TokioIo, TokioTimer};
+use hyper_util::rt::TokioIo;
 use percent_encoding::percent_decode_str;
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
-use std::convert::Infallible;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::net::Ipv4Addr;
 use std::ops::RangeInclusive;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::time::{Duration, Instant, SystemTime};
-use tokio::net::{TcpListener, TcpStream};
+use std::time::{Duration, SystemTime};
+use tokio::net::TcpListener;
 use tokio::sync::mpsc::unbounded_channel;
 use tokio::sync::{watch, Mutex};
-use tokio::task::JoinHandle;
 use tokio_tungstenite::tungstenite::handshake::server::create_response_with_body;
 use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
 use tokio_tungstenite::tungstenite::protocol::{CloseFrame, Role, WebSocketConfig};
@@ -52,19 +49,11 @@ const CHUNK_BYTES: usize = 256 * 1024;
 const LEAVE: Duration = Duration::from_secs(2);
 const SIGNED_OUT: CloseCode = CloseCode::Library(4401);
 
-type Body = UnsyncBoxBody<Bytes, io::Error>;
-
 #[derive(Clone)]
 struct Settings {
     enabled: bool,
     port: u16,
     token: String,
-}
-
-/// An open port. Dropped, it is closed, and so are its connections.
-struct Listening {
-    accepting: JoinHandle<()>,
-    _open: watch::Sender<()>,
 }
 
 pub struct Host {
@@ -77,7 +66,7 @@ pub struct Host {
     changing: Mutex<()>,
     is_started: Cell<bool>,
     signed_out: watch::Sender<()>,
-    pair_attempts: RefCell<Vec<Instant>>,
+    pair_attempts: RefCell<Limiter>,
 }
 
 fn new_token() -> io::Result<String> {
@@ -134,7 +123,7 @@ impl Host {
             changing: Mutex::new(()),
             is_started: Cell::default(),
             signed_out: watch::Sender::new(()),
-            pair_attempts: RefCell::default(),
+            pair_attempts: RefCell::new(Limiter::new(PAIR_ATTEMPTS_PER_MINUTE)),
         }
     }
 
@@ -182,16 +171,7 @@ impl Host {
     }
 
     fn is_token(&self, given: &str) -> bool {
-        let expected = &self.settings.borrow().token;
-        // Every byte is looked at, so the time taken says nothing of where they differ.
-        !expected.is_empty()
-            && given.len() == expected.len()
-            && std::hint::black_box(
-                given
-                    .bytes()
-                    .zip(expected.bytes())
-                    .fold(0, |differing, (a, b)| differing | (a ^ b)),
-            ) == 0
+        is_same_secret(given, &self.settings.borrow().token)
     }
 
     fn is_paired(&self, headers: &HeaderMap) -> bool {
@@ -207,12 +187,10 @@ impl Host {
 
     async fn stop(&self) {
         self.sign_out();
-        let Some(Listening { accepting, _open }) = self.listening.take() else {
+        let Some(listening) = self.listening.take() else {
             return;
         };
-        // The port is free once the task that held it is gone.
-        accepting.abort();
-        let _ = accepting.await;
+        listening.close(LEAVE).await;
         log::info("web access closed", json!({}));
     }
 }
@@ -228,36 +206,30 @@ async fn start(library: &Rc<Library>) {
         }
         bound => bound,
     };
-    let opened = bound.and_then(|listener| Ok((listener.local_addr()?.port(), listener)));
-    let opened = opened
+    let opened = bound
+        .and_then(|listener| {
+            let library = library.clone();
+            http::listen(listener, move |request| {
+                let library = library.clone();
+                async move { handle(request, &library).await }
+            })
+        })
         .map_err(|error| {
             log::error("web access could not open", &error);
             format!("inkling could not open web access: {error}")
         })
-        .and_then(|(port, listener)| {
+        .and_then(|listening| {
+            let port = listening.port;
             if port != saved {
                 settings.port = port;
                 host.save(settings)?;
             }
-            log::info(
-                "web access opened",
-                json!({ "port": port, "moved": (saved != 0 && port != saved).then_some(true) }),
-            );
-            Ok(listener)
+            http::opened("web access opened", port, saved != 0 && port != saved);
+            Ok(listening)
         });
-    let error = match opened {
-        Ok(listener) => {
-            let (open, _) = watch::channel(());
-            let accepting =
-                tokio::task::spawn_local(accept(listener, library.clone(), open.subscribe()));
-            host.listening.replace(Some(Listening {
-                accepting,
-                _open: open,
-            }));
-            None
-        }
-        Err(error) => Some(error),
-    };
+    let error = opened
+        .map(|listening| host.listening.replace(Some(listening)))
+        .err();
     host.error.replace(error);
 }
 
@@ -296,6 +268,12 @@ pub async fn set_enabled(library: &Rc<Library>, enabled: bool) -> Reply {
     Ok(host.status())
 }
 
+/// For good: the service is stopping.
+pub async fn close(library: &Library) {
+    let _changing = library.web.changing.lock().await;
+    library.web.stop().await;
+}
+
 /// A new link, which signs out every browser that used the old one.
 pub async fn reset(library: &Rc<Library>) -> Reply {
     let host = &library.web;
@@ -306,51 +284,6 @@ pub async fn reset(library: &Rc<Library>) -> Reply {
     host.save(settings)?;
     host.sign_out();
     Ok(host.status())
-}
-
-async fn accept(listener: TcpListener, library: Rc<Library>, open: watch::Receiver<()>) {
-    loop {
-        match listener.accept().await {
-            Ok((stream, _)) => {
-                tokio::task::spawn_local(connection(stream, library.clone(), open.clone()));
-            }
-            Err(error) => {
-                // Such as too many open files, which the next turn would only meet again.
-                log::failed("web access could not take a connection", &error);
-                tokio::time::sleep(Duration::from_millis(500)).await;
-            }
-        }
-    }
-}
-
-async fn connection(stream: TcpStream, library: Rc<Library>, mut open: watch::Receiver<()>) {
-    let answer = service_fn(|request| {
-        let library = library.clone();
-        async move { Ok::<_, Infallible>(handle(request, &library).await) }
-    });
-    let serving = hyper::server::conn::http1::Builder::new()
-        .timer(TokioTimer::new())
-        .serve_connection(TokioIo::new(stream), answer)
-        .with_upgrades();
-    let mut serving = std::pin::pin!(serving);
-    tokio::select! {
-        // However one ends, the browser is gone.
-        _ = &mut serving => {}
-        _ = open.changed() => {
-            serving.as_mut().graceful_shutdown();
-            let _ = tokio::time::timeout(LEAVE, serving).await;
-        }
-    }
-}
-
-fn empty() -> Body {
-    Empty::new().map_err(|never| match never {}).boxed_unsync()
-}
-
-fn plain(status: StatusCode) -> Response<Body> {
-    let mut response = Response::new(empty());
-    *response.status_mut() = status;
-    response
 }
 
 fn no_store(status: StatusCode) -> Response<Body> {
@@ -474,13 +407,8 @@ async fn pair(request: Request<Incoming>, host: &Host) -> Response<Body> {
     if !is_same_origin(request.headers()) {
         return refuse(StatusCode::FORBIDDEN, "another site asked");
     }
-    {
-        let mut attempts = host.pair_attempts.borrow_mut();
-        attempts.retain(|attempt| attempt.elapsed() < Duration::from_secs(60));
-        if attempts.len() >= PAIR_ATTEMPTS_PER_MINUTE {
-            return refuse(StatusCode::TOO_MANY_REQUESTS, "too many attempts");
-        }
-        attempts.push(Instant::now());
+    if !host.pair_attempts.borrow_mut().allows() {
+        return refuse(StatusCode::TOO_MANY_REQUESTS, "too many attempts");
     }
     let is_secure = request
         .headers()
@@ -754,11 +682,7 @@ fn read_file(
     let etag = format!("\"{millis:x}-{size:x}\"");
     let last_modified = httpdate::fmt_http_date(modified);
 
-    let given = |name| {
-        headers
-            .get(name)
-            .and_then(|value: &HeaderValue| value.to_str().ok())
-    };
+    let given = |name| http::text(headers, name);
     // A stale If-Range means the file changed since the client's earlier bytes: send it all.
     let is_current =
         given(header::IF_RANGE).is_none_or(|seen| seen == etag || seen == last_modified);

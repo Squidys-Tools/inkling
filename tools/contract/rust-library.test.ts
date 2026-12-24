@@ -2,19 +2,11 @@
 // app speaks. Needs the Rust binary: set INKLING_RUST_LIBRARY to it, as CI and check:changed do.
 
 import { Database } from "bun:sqlite";
-import { desktopOnlyRpcs, LibraryRpcs } from "@inkling/contracts";
-import { IMAGE_MODEL, TEXT_MODEL, WorkerRpcs } from "@inkling/contracts/jobs";
-import type { NormalizedArticle } from "@inkling/ingestion/types";
-import { workerHandlersLayer, type WorkerOptions } from "@inkling/jobs/handlers";
+import { desktopOnlyRpcs } from "@inkling/contracts";
+import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
 import { container, fixture, opf, zip } from "@inkling/jobs/test-fixtures";
-import { layerPlatform } from "@inkling/rpc-electron/client-main";
-import { connect } from "@inkling/rpc-electron/promise-client";
-import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
-import { socketPort } from "@inkling/rpc-electron/socket-port";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { Cause, Effect, Exit, Fiber, Layer } from "effect";
-import { RpcServer } from "effect/rpc";
-import { type ChildProcess, spawn } from "node:child_process";
+import type { ChildProcess } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
@@ -28,209 +20,23 @@ import {
   writeFileSync,
 } from "node:fs";
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { request } from "node:http";
-import { createConnection, createServer } from "node:net";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join, relative, resolve } from "node:path";
 import sharp from "sharp";
-import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
-import { acceptConnection, greetService } from "../../apps/desktop/src/service/handshake.ts";
 import { appContentTypes } from "../../packages/library/src/app-content-types.ts";
-import { makeLibraryServer } from "../../packages/library/src/library-server.ts";
 import { seedLibrary } from "../dev/seeded-library.ts";
-
-// Bun uses the system's SQLite on macOS, which leaves out what the TypeScript library needs.
-if (process.platform === "darwin")
-  Database.setCustomSQLite("/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib");
-
-const binary = process.env.INKLING_RUST_LIBRARY && resolve(process.env.INKLING_RUST_LIBRARY);
-
-/** Fails naming the part of the setup that hung, which the hook's own timeout does not. */
-async function step<T>(name: string, work: Promise<T>) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(`${name} did not finish`)), 20_000);
-  });
-  try {
-    return await Promise.race([work, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** A connected client, once something answers at the library's address. */
-async function open(libraryDirectory: string) {
-  const deadline = Date.now() + 15_000;
-  for (;;) {
-    const socket = createConnection(serviceAddress(libraryDirectory));
-    try {
-      await new Promise<void>((connected, failed) => {
-        socket.once("connect", () => connected());
-        socket.once("error", failed);
-      });
-      const port = socketPort(socket);
-      const identity = await greetService(port, await serviceToken(libraryDirectory), "library");
-      return { identity, ...(await connect(LibraryRpcs, layerPlatform(port))) };
-    } catch (error) {
-      socket.destroy();
-      if (Date.now() > deadline) throw error;
-      await new Promise((retry) => setTimeout(retry, 50));
-    }
-  }
-}
-
-/** Joins a library as its model worker, with what it computes and fetches made up. */
-async function work(libraryDirectory: string, options: Partial<WorkerOptions> = {}) {
-  const socket = createConnection(serviceAddress(libraryDirectory));
-  const port = socketPort(socket);
-  await greetService(port, await serviceToken(libraryDirectory), "worker");
-  const server = RpcServer.layer(WorkerRpcs).pipe(
-    Layer.provide(workerHandlersLayer({ ...madeUp, ...options })),
-    Layer.provide(
-      layerProtocol((onPort) => {
-        onPort(port);
-        return () => {};
-      }),
-    ),
-  );
-  const launched: Effect.Effect<never, unknown> = Layer.launch(server);
-  const fiber = Effect.runFork(launched);
-  return {
-    stop: () => Effect.runPromise(Fiber.interrupt(fiber)),
-    /** As if the process died. */
-    kill: () => socket.destroy(),
-  };
-}
-
-const refused = () => Object.assign(new Error("refused"), { permanent: true });
-/** Says which text it was made from, so an embedding of the wrong words shows. */
-const vectorOf = (model: string, of: string | Buffer) => {
-  const vector = Float32Array.from(createHash("sha256").update(of).digest().subarray(0, 8));
-  return { model, vector, bytes: Buffer.from(vector.buffer) };
-};
-/** As tall as a book's cover; a wider picture is passed over. */
-const portrait = await sharp({
-  create: { width: 200, height: 300, channels: 3, background: "#aa3322" },
-})
-  .png()
-  .toBuffer();
-const picture = async (url: string) => {
-  if (url.includes("refused")) throw refused();
-  if (url.includes("cover")) return portrait;
-  return url.includes("nothing") ? null : fixture("image-meme-01.png");
-};
-const page = {
-  description: "",
-  author: "",
-  publishedDate: null,
-  html: "",
-  text: "",
-  imageUrls: [],
-  imageDimensions: [],
-  safeEmbeds: [],
-  extractor: "defuddle" as const,
-};
-const pages: Record<string, Partial<NormalizedArticle>> = {
-  "https://example.com/article": {
-    canonicalUrl: "https://example.com/article?canonical=1#part",
-    title: "  The page's title ",
-    author: "A. Writer",
-    // Cut between characters: TypeScript would store half of one it lands inside, and Rust none.
-    text: `${"é".repeat(178)}😀 and the rest`,
-    html: `<p>Read</p><img src="/one.png?a=1&amp;b=2"><img src="/one.png?a=1&amp;b=2">
-      <img src="/refused.png"><img src="/nothing.png"><img alt="none">`,
-    imageUrls: ["https://example.com/lead.png"],
-    imageDimensions: [{ url: "https://example.com/lead.png", width: 3, height: 2 }],
-  },
-  "https://example.com/post": {
-    title: "A post",
-    description: "What the post says",
-    social: {
-      provider: "x",
-      postUrl: "https://x.com/example/status/3",
-      postId: "3",
-      text: "What the post says",
-      avatarUrl: "https://pbs.twimg.com/avatar.png",
-      media: [
-        { kind: "photo", url: "https://pbs.twimg.com/refused.png", width: 1, height: 1 },
-        { kind: "photo", url: "https://pbs.twimg.com/two.png", width: 1, height: 1 },
-      ],
-      quote: {
-        postId: "4",
-        postUrl: "https://x.com/example/status/4",
-        text: "",
-        media: [{ kind: "photo", url: "https://pbs.twimg.com/four.png", width: 1, height: 1 }],
-      },
-      linkCard: {
-        url: "https://example.com",
-        imageUrl: "https://pbs.twimg.com/nothing.png",
-        large: true,
-      },
-    },
-  },
-  "https://example.com/book": {
-    title: "A book",
-    book: {
-      isbn: "9780000000000",
-      pages: 12,
-      coverUrls: ["https://example.com/wide.png", "https://example.com/cover.png"],
-    },
-  },
-};
-const madeUp: WorkerOptions = {
-  modelCacheDirectory: "unused",
-  ocr: { recognize: async (image) => (image.length % 2 ? "" : `  read ${image.length} bytes `) },
-  embeddings: {
-    embedText: async (text) => vectorOf(TEXT_MODEL, text),
-    embedQuery: async (text) => vectorOf(TEXT_MODEL, text),
-    embedImage: async (image) => vectorOf(IMAGE_MODEL, image),
-  },
-  extractUrl: async (url) => {
-    const found = pages[url];
-    if (!found) throw refused();
-    return { ...page, sourceUrl: url, fetchedUrl: url, canonicalUrl: url, title: "", ...found };
-  },
-  downloadXMedia: picture,
-  downloadArticleImage: picture,
-  downloadBookCover: picture,
-  videoDecoderPath: null,
-};
-
-/** The TypeScript library server, on the same address a service for this library would use. */
-async function serveTypeScript(libraryDirectory: string) {
-  const clients = queuedPorts();
-  const worker = latestPort();
-  const token = await serviceToken(libraryDirectory);
-  const server = createServer((socket) => {
-    const port = socketPort(socket);
-    void acceptConnection(port, token, { build: "typescript", pid: process.pid }).then((role) => {
-      if (role === "library") clients.offer(port);
-      if (role === "worker") worker.offer(port);
-    });
-  });
-  await new Promise<void>((listening, failed) => {
-    server.once("error", failed);
-    server.listen(serviceAddress(libraryDirectory), listening);
-  });
-  const { server: layer } = await makeLibraryServer({
-    libraryDirectory,
-    appVersion: "0.0.0",
-    rendererDirectory: join(libraryDirectory, "renderer"),
-    workerPorts: worker.source,
-    desktopProtocol: layerProtocol(clients.source),
-  });
-  const launched: Effect.Effect<never, unknown> = Layer.launch(layer);
-  const fiber = Effect.runFork(launched);
-  // A library that fails to open would otherwise leave every call unanswered.
-  fiber.addObserver((exit) => {
-    if (Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause))
-      console.error(Cause.pretty(exit.cause));
-  });
-  return async () => {
-    await Effect.runPromise(Fiber.interrupt(fiber));
-    server.close();
-  };
-}
+import {
+  ask,
+  binary,
+  madeUp,
+  open,
+  serveTypeScript,
+  startRustIn,
+  step,
+  vectorOf,
+  work,
+} from "./services.ts";
 
 /** Rows the demo seed lacks, each where the two could most easily differ. */
 function addAwkwardItems(libraryDirectory: string) {
@@ -386,28 +192,6 @@ const searches = [
   "🚲",
 ];
 
-/** One request, its path sent as it is: `fetch` would take the dots out. */
-function ask(origin: string, path: string, headers: Record<string, string> = {}, more = {}) {
-  const { method = "GET", body = "" } = more as { method?: string; body?: string };
-  const { hostname, port } = new URL(origin);
-  return new Promise<{ status?: number; headers: Record<string, unknown>; body: string }>(
-    (resolve, reject) => {
-      const asked = request({ hostname, port, path, method, headers }, (answer) => {
-        const chunks: Buffer[] = [];
-        answer.on("data", (chunk: Buffer) => chunks.push(chunk));
-        answer.on("end", () => {
-          // What Node and hyper each say of the connection itself.
-          const { date: _, connection: _connection, "keep-alive": _alive, ...rest } = answer.headers;
-          const text = Buffer.concat(chunks).toString("latin1");
-          resolve({ status: answer.statusCode, headers: rest, body: text });
-        });
-      });
-      asked.on("error", reject);
-      asked.end(body);
-    },
-  );
-}
-
 /** The link a person opens, taken apart. */
 function link(access: { url: string | null; error: string | null }) {
   if (!access.url) throw new Error(access.error ?? "web access is off");
@@ -429,7 +213,9 @@ async function signIn(access: { url: string | null; error: string | null }) {
 
 /** A browser's connection: what it hears, in order, and how it ended. */
 async function browse(origin: string, headers: Record<string, string>) {
-  const socket = new WebSocket(`${origin.replace("http", "ws")}/rpc`, { headers });
+  const socket = new WebSocket(`${origin.replace("http", "ws")}/rpc`, {
+    headers,
+  } as unknown as string[]);
   const heard: { _tag: string; requestId?: string }[] = [];
   const waiting: (() => void)[] = [];
   const closed = new Promise<number>((resolve) => {
@@ -466,24 +252,6 @@ describe.skipIf(!binary)("the Rust library service", () => {
   let child: ChildProcess;
   let rustDirectory: string;
 
-  const migrate = [process.execPath, resolve("packages/library/src/migrate.ts")];
-  const startRustIn = (directory: string, ...more: string[]) =>
-    spawn(
-      binary!,
-      [
-        "--library-directory",
-        directory,
-        "--build",
-        "contract",
-        "--app-version",
-        "0.0.0",
-        "--renderer-directory",
-        join(directory, "renderer"),
-        ...migrate.flatMap((part) => ["--migrate", part]),
-        ...more,
-      ],
-      { stdio: ["ignore", "ignore", "inherit"] },
-    );
   const startRust = (...more: string[]) => startRustIn(rustDirectory, ...more);
   const stopRust = async () => {
     if (!child || child.exitCode !== null || child.signalCode !== null) return;
@@ -799,7 +567,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         return { client, origin, headers, browser: await browse(origin, headers) };
       }),
     );
-    const heard = (texts: (string | Uint8Array)[], count: number) =>
+    const heard = (texts: (string | Uint8Array<ArrayBuffer>)[], count: number) =>
       Promise.all(
         sides.map(async ({ browser }) => {
           for (const text of texts) browser.socket.send(text);
@@ -817,7 +585,10 @@ describe.skipIf(!binary)("the Rust library service", () => {
     });
     const [expected, answered] = await heard(
       [
-        JSON.stringify([call(1, "spaces"), call(2, "cards", { scope: { _tag: "Active" }, cursor: null, limit: 5 })]),
+        JSON.stringify([
+          call(1, "spaces"),
+          call(2, "cards", { scope: { _tag: "Active" }, cursor: null, limit: 5 }),
+        ]),
         new TextEncoder().encode(JSON.stringify(call(3, "sampleCount"))),
         ...desktopOnlyRpcs.map((tag, index) => JSON.stringify(call(10 + index, tag))),
       ],
@@ -843,7 +614,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
         const answer = await browser.hear(({ requestId }) => requestId === "31");
         const text = JSON.stringify([change, answer]);
         // Each library's own id and time.
-        return JSON.parse(text.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, "id").replace(/\d{13}/gu, "0"));
+        return JSON.parse(
+          text.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, "id").replace(/\d{13}/gu, "0"),
+        );
       }),
     );
     expect(saved[1]).toEqual(saved[0]);

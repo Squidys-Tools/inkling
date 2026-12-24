@@ -1,7 +1,11 @@
 //! Opening the library's SQLite file, and telling the windows what changed in it. The app's own
 //! code makes the schema and updates it; this port asks it to, and works on what it made.
 
+use crate::app::App;
+use crate::inbox::Inbox;
 use crate::meaning::Memory;
+use crate::receiver::Receiver;
+use crate::screenshots::Screenshots;
 use crate::web;
 use crate::worker::Worker;
 use rusqlite::{Connection, OpenFlags};
@@ -10,6 +14,7 @@ use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::rc::Rc;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::Notify;
@@ -39,6 +44,10 @@ pub struct Programs {
     /// Brings a database, whose path is added at its end, to this schema. The app's own code
     /// does that, so there is one copy of the migrations.
     pub migrate: Vec<OsString>,
+    /// The built page a browser gets.
+    pub renderer_directory: Option<PathBuf>,
+    /// Where screenshots usually go. Without it, nothing is taken in from outside the app.
+    pub pictures_directory: Option<PathBuf>,
 }
 
 impl Programs {
@@ -73,6 +82,10 @@ pub struct Library {
     subscribers: RefCell<Vec<Subscriber>>,
     pub worker: Worker,
     pub web: web::Host,
+    pub app: Rc<App>,
+    pub inbox: Inbox,
+    pub receiver: Receiver,
+    pub screenshots: Screenshots,
     pub memory: Memory,
     /// The queue changed, so an idle lane may have something to do.
     pub queued: Notify,
@@ -119,11 +132,7 @@ impl Library {
     }
 }
 
-pub fn open(
-    library_directory: &Path,
-    programs: Programs,
-    web: web::Host,
-) -> Result<Library, String> {
+pub fn open(library_directory: &Path, programs: Programs, app: Rc<App>) -> Result<Library, String> {
     let database_path = library_directory.join("library.sqlite3");
     let failed = |error: rusqlite::Error| format!("the library could not be opened: {error}");
     // Read-only until the schema is known to be one this port may write to.
@@ -160,23 +169,34 @@ pub fn open(
     Ok(Library {
         connection,
         database_path,
-        programs,
         size: Cell::default(),
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
         worker: Worker::default(),
-        web,
+        web: web::Host::new(library_directory, programs.renderer_directory.clone()),
+        app,
+        inbox: Inbox::default(),
+        receiver: Receiver::new(library_directory),
+        screenshots: Screenshots::new(
+            library_directory,
+            programs
+                .pictures_directory
+                .as_deref()
+                .unwrap_or(library_directory),
+        ),
         memory: Memory::default(),
         queued: Notify::new(),
         scanned: Cell::default(),
         settled: Notify::new(),
         missing_pdf_page: Cell::default(),
+        programs,
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Helpers;
 
     #[test]
     fn another_schema_is_refused_and_left_alone() {
@@ -189,7 +209,7 @@ mod tests {
             .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
             .unwrap();
         let before = std::fs::read(&path).unwrap();
-        assert!(open(&folder, Programs::default(), web::Host::new(&folder, None)).is_err());
+        assert!(open(&folder, Programs::default(), App::new(Helpers::default())).is_err());
         assert_eq!(std::fs::read(&path).unwrap(), before);
         std::fs::remove_dir_all(folder).unwrap();
     }

@@ -1,7 +1,12 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
 import type { Peer } from "@inkling/rpc-electron/peer";
-import { type Action, type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
+import {
+  type Action,
+  type InputAction,
+  isShortcutAction,
+  parseAction,
+} from "@inkling/contracts/shortcuts";
 import {
   app,
   BrowserWindow,
@@ -16,7 +21,7 @@ import { createSingleFlightDirectoryPicker } from "../native-dialog.ts";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../service/protocol.ts";
-import { downloadImage } from "./image-download.ts";
+import { downloadImage } from "@inkling/ingestion/image-download";
 import { deepLinkInbox } from "./save.ts";
 
 /**
@@ -103,7 +108,9 @@ export function outsideCaptures({
   // The request arrives while the user is in the browser, so the app comes forward to ask.
   let pairing: AbortController | undefined;
   const calls: Handlers<WindowCalls> = {
-    runAction(action) {
+    runAction(given) {
+      const action = parseAction(given);
+      if (!action) return null;
       if (overlay?.run(action)) return true;
       const contents = liveWindows()[0];
       if (!contents) return false;

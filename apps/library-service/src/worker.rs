@@ -2,6 +2,7 @@
 //! pages. It connects to the library's socket and then answers calls, so here the library is
 //! the client of `WorkerRpcs` in `packages/contracts/src/jobs.ts`.
 
+use crate::database::Library;
 use crate::log;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
 use serde_json::{json, Value};
@@ -12,7 +13,7 @@ use std::io;
 use std::process::Stdio;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, BufReader};
 use tokio::sync::mpsc::{unbounded_channel, UnboundedReceiver, UnboundedSender};
 use tokio::sync::Notify;
 
@@ -48,6 +49,9 @@ struct Link {
 pub struct Worker {
     link: RefCell<Option<Rc<Link>>>,
     arrived: Notify,
+    /// When this worker last did anything for the library, if it has.
+    used: Cell<Option<Instant>>,
+    recycled: Notify,
 }
 
 /// One call to the worker. Dropped before its end, it is called off there too.
@@ -73,6 +77,7 @@ impl Worker {
 
     pub fn call(&self, tag: &str, payload: Value) -> Result<Call, Stopped> {
         let link = self.link.borrow().clone().ok_or(Stopped::Postponed)?;
+        self.used.set(Some(Instant::now()));
         link.called.set(link.called.get() + 1);
         let id = link.called.get().to_string();
         let (sender, answers) = unbounded_channel();
@@ -192,6 +197,7 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
             };
             match message["_tag"].as_str() {
                 Some("Chunk" | "Exit") => {
+                    worker.used.set(Some(Instant::now()));
                     if let Some(call) = link.calls.borrow().get(&id) {
                         let _ = call.send(message);
                     }
@@ -214,32 +220,89 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     ended
 }
 
+/// A program that opens no console window of its own on Windows.
+pub fn background(program: &OsString) -> tokio::process::Command {
+    #[allow(unused_mut)]
+    let mut command = tokio::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+    command
+}
+
 const RESTART_WINDOW: Duration = Duration::from_secs(60);
 const MOST_RESTARTS: usize = 3;
 
 /// Runs the worker process, and starts it again when it stops, until it has stopped more than
 /// three times in a minute. It leaves by itself once this service's end of the socket closes.
-pub async fn keep_running(command: Vec<OsString>) {
+pub async fn keep_running(library: Rc<Library>, command: Vec<OsString>) {
     let mut stops: Vec<Instant> = Vec::new();
     loop {
-        let ended = tokio::process::Command::new(&command[0])
+        let started = background(&command[0])
             .args(&command[1..])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
-            .status()
-            .await;
-        match ended {
-            Ok(status) => log::warn("the worker stopped", json!({ "code": status.code() })),
+            .stderr(Stdio::piped())
+            .spawn();
+        match started {
+            Ok(mut child) => {
+                let printed = child.stderr.take();
+                tokio::task::spawn_local(async move {
+                    let mut lines = BufReader::new(printed?).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        log::write_line("worker", &line);
+                    }
+                    Some(())
+                });
+                tokio::select! {
+                    ended = child.wait() => {
+                        let code = ended.ok().and_then(|status| status.code());
+                        log::warn("worker process stopped", json!({ "code": code }));
+                    }
+                    () = library.worker.recycled.notified() => {
+                        let _ = child.kill().await;
+                        continue;
+                    }
+                }
+            }
             Err(error) => log::failed("the worker could not start", &error),
         }
         stops.retain(|stop| stop.elapsed() < RESTART_WINDOW);
         stops.push(Instant::now());
         if stops.len() > MOST_RESTARTS {
             log::warn(
-                "the worker keeps stopping, so jobs wait for the next start",
+                "the worker keeps stopping; background jobs wait until inkling starts again",
                 json!({}),
             );
             return;
+        }
+    }
+}
+
+const IDLE: Duration = Duration::from_secs(60);
+const IDLE_CHECK: Duration = Duration::from_secs(15);
+
+/// Replaces the worker once it has sat idle with no app open. A worker holds the models it
+/// loaded, several times what a fresh one does, and nothing is waiting on it then.
+pub async fn recycle_when_idle(library: Rc<Library>) {
+    let worker = &library.worker;
+    let is_settled = || {
+        !library.app.is_connected() && worker.used.get().is_some_and(|used| used.elapsed() >= IDLE)
+    };
+    loop {
+        tokio::time::sleep(IDLE_CHECK).await;
+        if !is_settled() {
+            continue;
+        }
+        let used = worker.used.get();
+        // A long job makes no calls while it runs, so the queue is asked too.
+        let is_idle = crate::queue::idle(&library).await.is_ok();
+        if is_idle && worker.used.get() == used && is_settled() {
+            log::info("restarting the idle worker to free its memory", json!({}));
+            worker.used.take();
+            worker.recycled.notify_waiters();
         }
     }
 }

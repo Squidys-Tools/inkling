@@ -2,7 +2,7 @@ import type { FailedCapture } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
 import type { Peer } from "@inkling/rpc-electron/peer";
 import { join } from "node:path";
-import { downloadImage } from "../capture/image-download.ts";
+import { downloadImage } from "@inkling/ingestion/image-download";
 import { importInbox } from "../capture/inbox.ts";
 import { saveCapture } from "../capture/save.ts";
 import { createScreenshotImporter } from "../capture/screenshot-import.ts";

@@ -28,6 +28,9 @@ export type WorkerOptions = {
   downloadXMedia?: (url: string) => Promise<Uint8Array | null>;
   downloadArticleImage?: (url: string) => Promise<Uint8Array | null>;
   downloadBookCover?: (url: string) => Promise<Uint8Array | null>;
+  downloadImage?: (
+    url: string,
+  ) => Promise<{ fileName: string; mimeType: string; bytes: Uint8Array }>;
   shell?: ShellThumbnail;
   videoDecoderPath?: string | null;
 };
@@ -46,6 +49,7 @@ const thumbnails = () => import("./thumbnail.ts");
 const pdf = () => import("./pdf.ts");
 const xPostMedia = () => import("@inkling/ingestion/x-post-media");
 const articleImages = () => import("@inkling/ingestion/article-images");
+const imageDownload = () => import("@inkling/ingestion/image-download");
 const bookCover = () => import("@inkling/ingestion/book-cover");
 const epub = () => import("./epub.ts");
 
@@ -70,6 +74,8 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
   downloadXMedia = async (url) => (await xPostMedia()).downloadXPostImage(url),
   downloadArticleImage = async (url) => (await articleImages()).downloadArticleImage(url),
   downloadBookCover = async (url) => (await bookCover()).downloadBookCover(url),
+  // Node's own fetch returns a redirect unfollowed, so each hop is checked first.
+  downloadImage = async (url) => (await imageDownload()).downloadImage(url, fetch),
   shell,
   videoDecoderPath,
 }: WorkerOptions) {
@@ -147,6 +153,7 @@ export const makeWorkerHandlers = Effect.fnUntraced(function* ({
 
     downloadXMedia: ({ url }) => attempt(() => downloadXMedia(url)),
     downloadArticleImage: ({ url }) => attempt(() => downloadArticleImage(url)),
+    downloadImage: ({ url }) => attempt(() => downloadImage(url)),
 
     readEpub: ({ path }) =>
       read(path).pipe(
