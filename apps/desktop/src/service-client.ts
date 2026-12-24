@@ -15,11 +15,10 @@ import { greetService, type Role } from "./service/handshake.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "./service/protocol.ts";
 import { reachService } from "./service/reach.ts";
 
-/** Tells a service left by another build of inkling apart, so it is replaced. */
-export function serviceBuild(version: string, bundleDirectory: string) {
+/** Tells a service made from other files apart, so it is replaced. */
+export function serviceBuild(version: string, files: string[]) {
   const hash = createHash("sha256");
-  for (const file of ["service.mjs", "worker.mjs"])
-    hash.update(readFileSync(join(bundleDirectory, file)));
+  for (const file of files) hash.update(readFileSync(file));
   return `${version}:${hash.digest("hex").slice(0, 16)}`;
 }
 
@@ -58,7 +57,7 @@ export function createServiceClient({
   onCannotOpen,
 }: {
   libraryDirectory: string;
-  build: string;
+  build: () => string;
   program: () => { executable: string; args: string[] };
   environment: () => NodeJS.ProcessEnv;
   handlers: Handlers<AppCalls>;
@@ -105,7 +104,7 @@ export function createServiceClient({
     await serviceToken(libraryDirectory);
     await prepareSocketDirectory(address, libraryDirectory);
     const { peer, pid } = await reachService({
-      build,
+      build: build(),
       dial: async () => {
         const { port, identity } = await dial("host");
         const peer = createPeer<ServiceCalls>(port, handlers);
@@ -192,6 +191,7 @@ export function createServiceClient({
     resume() {
       closing = false;
       connected = undefined;
+      drops = [];
       connect();
     },
     /** The service's calls, once it is reached. */

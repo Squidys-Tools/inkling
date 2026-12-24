@@ -98,6 +98,10 @@ const bridge: DesktopBridge = {
     set: (enabled) => invoke(channels.backgroundSet, enabled),
     onState: (listener) => subscribe(channels.backgroundChanged, listener),
   },
+  rustService: {
+    state: () => invoke(channels.rustServiceState),
+    set: (enabled) => invoke(channels.rustServiceSet, enabled),
+  },
 };
 
 contextBridge.exposeInMainWorld("inkling", Object.freeze(bridge));

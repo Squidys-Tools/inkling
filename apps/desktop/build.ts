@@ -20,6 +20,9 @@ const results = await Promise.all([
     // The library's background service and the worker it runs, both under Electron as Node.
     service: "apps/desktop/src/service/service.ts",
     worker: "packages/jobs/src/serve-worker.ts",
+    // What the Rust library service runs in the same way: its worker, and the migrations.
+    "library-worker": "apps/desktop/src/service/worker.ts",
+    migrate: "packages/library/src/migrate.ts",
     // `inkling triage`, which runs without the app: see build/bin/inkling.cmd.
     cli: "apps/desktop/src/triage/cli.ts",
     // The packaged smokes in tools/smoke import these two; the app bundles them inline.

@@ -68,8 +68,8 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file.startsWith("tools/contract/") ||
       file === "tools/repo/library-service.ts" ||
       file === "packages/rpc-electron/src/socket-port.ts" ||
-      file === "apps/desktop/src/service/handshake.ts" ||
-      file === "apps/desktop/src/service/address.ts" ||
+      file.startsWith("apps/desktop/src/service/") ||
+      file.startsWith("apps/desktop/src/capture/") ||
       file.startsWith("packages/library/src/storage/") ||
       file === "packages/ingestion/src/x-post-card.ts" ||
       /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file),

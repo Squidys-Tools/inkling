@@ -19,7 +19,7 @@ use std::sync::LazyLock;
 const MAX_FILE_BYTES: usize = 50 * 1024 * 1024;
 
 /// `UNSUPPORTED_IMAGE_ERROR` in `packages/contracts/src/library.ts`.
-const NOT_AN_IMAGE: Failure = Failure {
+pub const NOT_AN_IMAGE: Failure = Failure {
     message: std::borrow::Cow::Borrowed("Input buffer contains unsupported image format"),
     code: Some("unsupported-image"),
 };
@@ -369,26 +369,34 @@ fn imported(library: &Library, hash: &str) -> Result<bool, String> {
 
 /// Whether the screenshot is new. One imported before stays as it is, in the Trash too.
 pub async fn save_screenshot(library: &Library, input: &mut Value) -> Result<Value, Failure> {
-    let read = off_thread(library, input, |input, bytes, _| {
-        if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
-            return Err(invalid("screenshot exceeds the image input limit").into());
-        }
-        let mut input = input.clone();
-        input["kind"] = json!("image");
-        Ok((hash_of(&bytes), input, bytes))
-    });
-    let (hash, input, bytes) = read.await?;
+    let read = off_thread(library, input, |input, bytes, _| Ok((input.clone(), bytes)));
+    let (input, bytes) = read.await?;
+    Ok(json!(save_picture(library, input, bytes).await?))
+}
+
+/// As `save_screenshot`, for a file this service read itself.
+pub async fn save_picture(
+    library: &Library,
+    mut input: Value,
+    bytes: Vec<u8>,
+) -> Result<bool, Failure> {
+    if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
+        return Err(invalid("screenshot exceeds the image input limit").into());
+    }
+    let hashed = tokio::task::spawn_blocking(move || (hash_of(&bytes), bytes));
+    let (hash, bytes) = hashed.await.map_err(|error| error.to_string())?;
     // Each scan of the screenshots folder ends here for most, before any work on the picture.
     if imported(library, &hash)? {
-        return Ok(json!(false));
+        return Ok(false);
     }
     let items = library.assets().join("items");
+    input["kind"] = json!("image");
     let mut file = tokio::task::spawn_blocking(move || write(&input, &bytes, &items))
         .await
         .map_err(|error| error.to_string())??;
     let transaction = begin(library)?;
     if imported(library, &hash)? {
-        return Ok(json!(false));
+        return Ok(false);
     }
     let (id, saved) = insert(library, &file)?;
     if matches!(saved, Saved::Created) {
@@ -404,7 +412,7 @@ pub async fn save_screenshot(library: &Library, input: &mut Value) -> Result<Val
     }
     transaction.commit().map_err(failed)?;
     announce(library, &mut file, &id, &saved);
-    Ok(json!(matches!(saved, Saved::Created)))
+    Ok(matches!(saved, Saved::Created))
 }
 
 /// A date, a short gap, then a time with optional seconds, as the systems name screenshots.

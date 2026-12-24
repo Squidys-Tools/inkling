@@ -1,0 +1,74 @@
+import { afterEach, beforeEach, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createServiceChoice, rustProgram } from "./rust-service.ts";
+
+let libraryDirectory: string;
+beforeEach(() => {
+  libraryDirectory = mkdtempSync(join(tmpdir(), "inkling-choice-"));
+});
+afterEach(() => rmSync(libraryDirectory, { recursive: true, force: true }));
+
+const saved = () => readFileSync(join(libraryDirectory, "service.json"), "utf8").trim();
+
+test("the Rust service runs only once it is chosen, and stays chosen", async () => {
+  const ran: (string | null)[] = [];
+  const open = () =>
+    createServiceChoice({
+      libraryDirectory,
+      executable: "/inkling-library",
+      restart: async () => void ran.push(choice.executable()),
+    });
+  let choice = open();
+  expect(choice.executable()).toBeNull();
+  expect(await choice.set(true)).toEqual({ available: true, enabled: true });
+  choice = open();
+  expect(choice.executable()).toBe("/inkling-library");
+  await Promise.all([choice.set(false), choice.set(false), choice.set(true)]);
+  expect(ran).toEqual(["/inkling-library", null, "/inkling-library"]);
+});
+
+test("a copy of inkling without the Rust service keeps the other one, whatever was chosen", async () => {
+  for (const contents of ['{"rust":true}', "null", "{"]) {
+    writeFileSync(join(libraryDirectory, "service.json"), contents);
+    const choice = createServiceChoice({
+      libraryDirectory,
+      executable: null,
+      restart: () => Promise.reject(new Error("nothing to restart")),
+    });
+    expect(choice.executable()).toBeNull();
+    expect(await choice.set(true)).toEqual({ available: false, enabled: false });
+  }
+});
+
+test("a Rust service that cannot run is given up, for the next launch too", async () => {
+  const choice = createServiceChoice({
+    libraryDirectory,
+    executable: "/inkling-library",
+    restart: () => {
+      choice.giveUp();
+      return Promise.reject(new Error("it kept stopping"));
+    },
+  });
+  expect(await choice.set(true)).toEqual({ available: true, enabled: false });
+  expect(saved()).toBe('{"rust":false}');
+});
+
+test("a browser's pages come from outside the archive only Electron can read", () => {
+  const { args } = rustProgram({
+    executable: "/inkling-library",
+    libraryDirectory,
+    build: "1",
+    appVersion: "1",
+    bundleDirectory: "/opt/inkling/resources/app.asar/dist/desktop",
+    picturesDirectory: "/pictures",
+    appCommand: ["/opt/inkling/inkling"],
+    resourcesDirectory: "/opt/inkling/resources",
+    node: "/opt/inkling/inkling",
+  });
+  const pages = args[args.indexOf("--renderer-directory") + 1]!;
+  expect(pages.replaceAll("\\", "/")).toBe(
+    "/opt/inkling/resources/app.asar.unpacked/dist/renderer",
+  );
+});

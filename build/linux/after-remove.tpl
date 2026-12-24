@@ -1,6 +1,7 @@
 #!/bin/bash
 
 COMPANION='/opt/${sanitizedProductName}/resources/companion/inkling-companion'
+LIBRARY='/opt/${sanitizedProductName}/resources/library-service/inkling-library'
 APP='/opt/${sanitizedProductName}/${executable}'
 AUTOSTART='.config/autostart/inkling-companion.desktop'
 
@@ -9,7 +10,7 @@ background_pids() {
   for process in /proc/[0-9]*; do
     target=$(readlink "$process/exe" 2>/dev/null) || continue
     case "$target" in
-      "$COMPANION"|"$COMPANION (deleted)") printf '%s\n' "${process##*/}" ;;
+      "$COMPANION"|"$COMPANION (deleted)"|"$LIBRARY"|"$LIBRARY (deleted)") printf '%s\n' "${process##*/}" ;;
       "$APP"|"$APP (deleted)")
         if tr '\0' ' ' < "$process/cmdline" 2>/dev/null | grep -Fq '/dist/desktop/service.mjs'; then
           printf '%s\n' "${process##*/}"

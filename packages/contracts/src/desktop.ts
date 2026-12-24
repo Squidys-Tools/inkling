@@ -68,6 +68,12 @@ export type BackgroundState = {
   /** Why it is unavailable or degraded, for the user. */
   message: string | null;
 };
+/** Whether the library runs on the Rust service instead of the TypeScript one it is replacing. */
+export type RustServiceState = {
+  /** This copy of inkling carries it and can run it. */
+  available: boolean;
+  enabled: boolean;
+};
 export type ScreenshotFolder = {
   directory: string;
   status: "off" | "watching" | "missing-folder" | "error";
@@ -220,6 +226,11 @@ export type DesktopBridge = {
     /** Starts inkling at sign-in too, so saves are caught without opening it. */
     set: (enabled: boolean) => Promise<BackgroundState>;
     onState: (listener: (state: BackgroundState) => void) => () => void;
+  };
+  rustService: {
+    state: () => Promise<RustServiceState>;
+    /** Replaces the running service, and settles once the chosen one has the library. */
+    set: (enabled: boolean) => Promise<RustServiceState>;
   };
 };
 
