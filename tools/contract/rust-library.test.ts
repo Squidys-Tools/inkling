@@ -4,6 +4,7 @@
 import { Database } from "bun:sqlite";
 import { desktopOnlyRpcs } from "@inkling/contracts";
 import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
+import { extractPdfTextByPages } from "@inkling/jobs/pdf";
 import { container, fixture, opf, zip } from "@inkling/jobs/test-fixtures";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
@@ -2237,7 +2238,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
       expect(ours!.info, id).toEqual(theirs!.info);
       let apart = 0;
       for (const [at, value] of ours!.data.entries()) apart += Math.abs(value - theirs!.data[at]!);
-      expect(apart / ours!.data.length, id).toBeLessThan(1.5);
+      // Two programs draw a PDF's letters, a little apart at their edges.
+      const most = id.endsWith("pdf") ? 5 : 1.5;
+      expect(apart / ours!.data.length, id).toBeLessThan(most);
     }
     // Enough of each to know that the two did not merely both do nothing.
     const files = (id: string) => results[id].files.map(([name]) => name);
@@ -2284,7 +2287,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
           VALUES ('read-again', 'w-pdf', 'ocr_pdf_page', 'pending', 8000000000000)`);
         db.close();
         const worker = await work(directory, {
-          extractPdf: async () => ({ text: "words", engine: "made up", pages: [], ocrPages: 0 }),
+          extractPdf: (bytes) => extractPdfTextByPages(bytes),
         });
         const client = directory === rustDirectory ? rust.client : typescript.client;
         await client.waitForIdleJobs({});
@@ -2447,9 +2450,10 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await stopRust();
     const db = new Database(join(rustDirectory, "library.sqlite3"));
     db.run("DELETE FROM jobs WHERE status IN ('pending', 'processing')");
-    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-pdf'");
+    // Only the worker reads this format.
+    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-other-avif'");
     db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
-      VALUES ('drawn', 'w-pdf', 'pdf_thumbnail', 'pending', 7000000000000)`);
+      VALUES ('drawn', 'w-other-avif', 'image_thumbnail', 'pending', 7000000000000)`);
     db.close();
     const pids = join(root, "worker-pids");
     const entry = join(root, "worker.ts");

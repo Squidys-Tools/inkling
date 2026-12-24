@@ -8,6 +8,7 @@ use crate::epub;
 use crate::jobs::enqueue;
 use crate::log;
 use crate::page;
+use crate::pdf;
 use crate::pictures;
 use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
 use crate::results::{self, Picture};
@@ -284,23 +285,17 @@ async fn read_pdf(
     item: &Value,
     request: Value,
 ) -> Result<Value, Stopped> {
+    if let Some(read) = pdf::read(library, job, item, &request).await? {
+        return Ok(read);
+    }
     let mut read = None;
     let mut call = library.worker.call("readPdf", request).await?;
     while let Answer::Events(events) = call.next().await? {
         for event in events {
-            match event["_tag"].as_str() {
-                Some("Progress") => {
-                    let number = |name: &str| event[name].as_i64().unwrap_or_default();
-                    let message = event["message"].as_str().unwrap_or_default();
-                    let _ = job.progress(library, number("current"), number("total"), message);
-                }
-                // A card image that cannot be stored must not cost the PDF its text.
-                Some("FirstPage") => {
-                    let page = &event["thumbnail"];
-                    let _ = results::store_thumbnail(library, id(item), "pdf", page, false).await;
-                }
-                Some("Text") => read = Some(event),
-                _ => {}
+            if event["_tag"] == "Text" {
+                read = Some(event);
+            } else {
+                pdf::told(library, job, item, &event).await;
             }
         }
     }
@@ -386,6 +381,7 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
             .await
             .unwrap_or_default(),
         "videoPoster" => system_poster(library, &source).await,
+        "pdfThumbnail" => pdf::first_page(&source).await.unwrap_or_default(),
         _ => Value::Null,
     };
     if drawn.is_null() {

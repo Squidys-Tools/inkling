@@ -1,8 +1,10 @@
-// Holds the pages the Rust service reads with its own engine to what the TypeScript service's
+// Holds the pages and PDFs that the Rust service reads itself to what the TypeScript service's
 // worker reads from the same bytes. Needs the Rust binary, as `services.ts` says.
 
 import { Database } from "bun:sqlite";
 import { ingestUrl } from "@inkling/ingestion";
+import { extractPdfTextByPages } from "@inkling/jobs/pdf";
+import { fixture } from "@inkling/jobs/test-fixtures";
 import { pageReaderBuild } from "@inkling/ingestion/page-reader/build";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
@@ -122,7 +124,7 @@ const fetchSite = (async (asked: string | URL | Request) => {
   return new Response(body as BodyInit, { status: site.status ?? 200, headers });
 }) as typeof fetch;
 
-describe.skipIf(!binary)("the Rust service's page reader", () => {
+describe.skipIf(!binary)("the Rust service's readers", () => {
   let root = "";
   let rust: ChildProcess;
   const ending: (() => Promise<unknown>)[] = [];
@@ -188,4 +190,56 @@ describe.skipIf(!binary)("the Rust service's page reader", () => {
     expect(answered[0]!.title).toBe("Low tide");
     expect(JSON.stringify(answered[0])).not.toContain("alert(");
   }, 90_000);
+
+  test("PDFs are read alike, and the worker only reads the text in their pictures", async () => {
+    const names = ["native-text", "scanned", "images-captions", "multicolumn", "tables"];
+    const files = Object.fromEntries(names.map((name) => [name, fixture(`pdf-${name}-01.pdf`)]));
+    files["torn"] = Buffer.from("%PDF-1.7 and nothing more");
+    const read = async (name: string) => {
+      const directory = join(root, name);
+      const { client, close } = await step(name, open(directory));
+      let recognized = 0;
+      const worker = await work(directory, {
+        ocr: { recognize: async () => `seen ${(recognized += 1)}` },
+        extractPdf: async (bytes, options) => {
+          if (name === "rust" && bytes.length > 100) throw new Error("the worker was asked");
+          return extractPdfTextByPages(bytes, options);
+        },
+      });
+      const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
+      const found: Record<string, unknown> = {};
+      for (const [file, bytes] of Object.entries(files)) {
+        const { id } = await client.saveFile({ fileName: `${file}.pdf`, bytes });
+        const jobs = () =>
+          db
+            .query("SELECT kind, status, error_message FROM jobs WHERE item_id = ? ORDER BY kind")
+            .all(id) as { kind: string; status: string; error_message: string | null }[];
+        // An item's other jobs wait while its failed one does.
+        const failed = () => jobs().filter(({ error_message }) => error_message);
+        const isDone = () =>
+          failed().length > 0 || jobs().every(({ status }) => status === "completed");
+        while (!isDone()) await new Promise((retry) => setTimeout(retry, 20));
+        const item = db
+          .query("SELECT ocr_text, thumbnail_path FROM items WHERE id = ?")
+          .get(id) as {
+          ocr_text: string;
+          thumbnail_path: string | null;
+        };
+        found[file] = {
+          // The two may see a gap between columns where the other does not.
+          text: item.ocr_text.replace(/\s/gu, ""),
+          hasCard: item.thumbnail_path !== null,
+          failed: failed().map(({ kind, error_message }) => [kind, error_message]),
+        };
+      }
+      db.close();
+      await worker.stop();
+      await close();
+      return found;
+    };
+    const [expected, answered] = await Promise.all([read("typescript"), read("rust")]);
+    expect(answered).toEqual(expected);
+    expect(answered["scanned"]).toEqual({ text: "seen1", hasCard: true, failed: [] });
+    expect(answered["torn"]).toMatchObject({ text: "", hasCard: false });
+  }, 60_000);
 });

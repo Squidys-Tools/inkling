@@ -94,25 +94,31 @@ pub fn thumbnail(bytes: &[u8]) -> Option<Thumbnail> {
     let reduced = reduced(bytes, EDGE)?;
     let mut upright = DynamicImage::from(reduced.picture);
     upright.apply_orientation(reduced.orientation);
-    let mut config = WebPConfig::new().ok()?;
-    config.quality = 78.0;
-    config.method = 2;
-    config.alpha_quality = 100;
-    let (across, down) = (upright.width(), upright.height());
-    let encoded = if reduced.is_opaque {
-        Encoder::from_rgb(&upright.into_rgb8(), across, down).encode_advanced(&config)
-    } else {
-        Encoder::from_rgba(&upright.into_rgba8(), across, down).encode_advanced(&config)
-    };
+    let encoded = encode(upright, reduced.is_opaque)?;
     let (width, height) = match reduced.size {
         (width, height) if is_turned(reduced.orientation) => (height, width),
         size => size,
     };
     Some(Thumbnail {
-        bytes: encoded.ok()?.to_vec(),
+        bytes: encoded,
         width,
         height,
     })
+}
+
+/// A picture as a card's WebP. It has to be small enough already.
+pub fn encode(picture: DynamicImage, is_opaque: bool) -> Option<Vec<u8>> {
+    let mut config = WebPConfig::new().ok()?;
+    config.quality = 78.0;
+    config.method = 2;
+    config.alpha_quality = 100;
+    let (across, down) = (picture.width(), picture.height());
+    let encoded = if is_opaque {
+        Encoder::from_rgb(&picture.into_rgb8(), across, down).encode_advanced(&config)
+    } else {
+        Encoder::from_rgba(&picture.into_rgba8(), across, down).encode_advanced(&config)
+    };
+    Some(encoded.ok()?.to_vec())
 }
 
 /// The five commonest colors, and the share of the picture each color family covers.

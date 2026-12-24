@@ -1,21 +1,17 @@
 //! Reads a saved page with the app's own reader, `packages/ingestion/src/page-reader`, in a small
-//! JavaScript engine. Each page gets a process of its own: the engine parses whatever a page holds,
-//! a large one takes a hundred megabytes, and one that never ends has to be stopped.
-//!
-//! The process asks for its downloads in lines of JSON, because only this service checks where an
-//! address leads.
+//! JavaScript engine, in a process per page. The process asks this service for its downloads,
+//! which checks where each address leads.
 
 use crate::database::Library;
 use crate::download::{Page, Purpose, AGENT, HTML, JSON};
 use crate::log;
-use crate::worker::{background, Stopped};
+use crate::reader::{self, hear, say, Reader};
+use crate::worker::Stopped;
 use rquickjs::{CatchResultExt, Context, Ctx, Exception, Function, Promise, Runtime};
 use serde_json::{json, Value};
-use std::io::{BufRead, Write};
 use std::path::Path;
-use std::process::{ExitCode, Stdio};
+use std::process::ExitCode;
 use std::time::Duration;
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use url::{quirks, Url};
 
 pub const READ_PAGE: &str = "--read-page";
@@ -28,10 +24,10 @@ const STACK: usize = 32 * 1024 * 1024;
 
 /// What the page holds, or `None` when only the worker might be able to read it.
 pub async fn read(library: &Library, url: &str) -> Result<Option<Value>, Stopped> {
-    let Some(reader) = &library.programs.page_reader else {
+    let Some(script) = &library.programs.page_reader else {
         return Ok(None);
     };
-    let answered = tokio::time::timeout(LONGEST, ask(library, reader, url)).await;
+    let answered = tokio::time::timeout(LONGEST, ask(library, script, url)).await;
     let mut answer = match answered {
         Ok(Ok(answer)) => answer,
         Ok(Err(error)) => {
@@ -52,33 +48,16 @@ pub async fn read(library: &Library, url: &str) -> Result<Option<Value>, Stopped
     }
 }
 
-async fn ask(library: &Library, reader: &Path, url: &str) -> Result<Value, String> {
-    let words = |error: std::io::Error| error.to_string();
-    let this = std::env::current_exe().map_err(words)?;
-    let mut process = background(&this.into())
-        .arg(READ_PAGE)
-        .arg(reader)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .spawn()
-        .map_err(words)?;
-    let mut input = process.stdin.take().ok_or("the page reader has no input")?;
-    let output = process.stdout.take();
-    let mut lines = BufReader::new(output.ok_or("the page reader has no output")?).lines();
-    let mut say = json!({ "url": url });
+async fn ask(library: &Library, script: &Path, url: &str) -> Result<Value, String> {
+    let mut reader = Reader::start(&[READ_PAGE.as_ref(), script.as_ref()])?;
+    reader.say(&json!({ "url": url })).await?;
     loop {
-        let line = format!("{say}\n");
-        input.write_all(line.as_bytes()).await.map_err(words)?;
-        let Some(line) = lines.next_line().await.map_err(words)? else {
-            return Err("the page reader stopped".into());
-        };
-        let mut message: Value = serde_json::from_str(&line).map_err(|error| error.to_string())?;
+        let mut message = reader.hear().await?;
         if message["download"].is_null() {
             return Ok(message["read"].take());
         }
-        say = download(library, &message["download"]).await;
+        let answer = download(library, &message["download"]).await;
+        reader.say(&answer).await?;
     }
 }
 
@@ -115,34 +94,16 @@ async fn download(library: &Library, request: &Value) -> Value {
 }
 
 /// The process's own side: reads one page, and leaves.
-pub fn read_here(reader: Option<&Path>) -> ExitCode {
-    let Some(script) = reader.and_then(|reader| std::fs::read(reader).ok()) else {
+pub fn read_here(script: Option<&Path>) -> ExitCode {
+    let Some(script) = script.and_then(|script| std::fs::read(script).ok()) else {
         return ExitCode::FAILURE;
     };
-    let reading = std::thread::Builder::new()
-        // The engine stops at its own limit before the thread's stack ends.
-        .stack_size(STACK + STACK / 4)
-        .spawn(move || {
-            let asked = next_line()?;
-            let read = run(script, asked["url"].as_str()?).ok()?;
-            say(&json!({ "read": read }))
-        });
-    match reading.map(std::thread::JoinHandle::join) {
-        Ok(Ok(Some(()))) => ExitCode::SUCCESS,
-        _ => ExitCode::FAILURE,
-    }
-}
-
-fn next_line() -> Option<Value> {
-    let mut line = String::new();
-    std::io::stdin().lock().read_line(&mut line).ok()?;
-    serde_json::from_str(&line).ok()
-}
-
-fn say(message: &Value) -> Option<()> {
-    let mut output = std::io::stdout().lock();
-    writeln!(output, "{message}").ok()?;
-    output.flush().ok()
+    // The engine stops at its own limit before the thread's stack ends.
+    reader::run(STACK + STACK / 4, move || {
+        let asked = hear()?;
+        let read = run(script, asked["url"].as_str()?).ok()?;
+        say(&json!({ "read": read }))
+    })
 }
 
 fn run(script: Vec<u8>, url: &str) -> Result<Value, String> {
@@ -170,7 +131,7 @@ fn ask_for(context: Ctx<'_>, request: String) -> rquickjs::Result<String> {
     let request: Option<Value> = serde_json::from_str(&request).ok();
     let answer = request
         .and_then(|request| say(&json!({ "download": request })))
-        .and_then(|()| next_line());
+        .and_then(|()| hear());
     let gone = || Exception::throw_message(&context, "the service is gone");
     Ok(answer.ok_or_else(gone)?.to_string())
 }

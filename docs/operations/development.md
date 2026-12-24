@@ -20,6 +20,7 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
   (`tools/contract`). It reads saved pages with `ingestUrl`, bundled as
   `dist/page-reader/page-reader.js`, in a JavaScript engine (QuickJS) in a process per page.
+  It reads PDFs in a process each, and asks the worker only for the text in their pictures.
 - `apps/companion`: the Rust tray helper of a service that keeps running after
   the app quits. It owns only the tray icon and starting inkling.
 - `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer

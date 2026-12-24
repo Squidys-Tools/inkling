@@ -23,9 +23,11 @@ mod links;
 mod log;
 mod meaning;
 mod page;
+mod pdf;
 mod pictures;
 mod public;
 mod queue;
+mod reader;
 mod receiver;
 mod results;
 mod rpc;
@@ -248,11 +250,12 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
 
 fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
-    if arguments
-        .next()
-        .is_some_and(|first| first == page::READ_PAGE)
-    {
-        return page::read_here(arguments.next().map(PathBuf::from).as_deref());
+    match arguments.next() {
+        Some(first) if first == page::READ_PAGE => {
+            return page::read_here(arguments.next().map(PathBuf::from).as_deref());
+        }
+        Some(first) if first == pdf::READ_PDF => return pdf::read_here(),
+        _ => {}
     }
     let ended = options().and_then(|options| {
         let directory = socket::resolve(&options.library_directory)
