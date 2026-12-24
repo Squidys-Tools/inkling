@@ -34,10 +34,12 @@ describe("planChecks", () => {
     }
   });
 
-  test("skill changes include the verification skill's tests", () => {
+  test("skill, command and control changes include the verification skill's tests", () => {
     for (const file of [
       ".agents/skills/verify-inkling/SKILL.md",
       ".claude/skills/verify-inkling/scripts/clean-dev.ts",
+      "packages/contracts/src/controls.ts",
+      "packages/contracts/src/shortcuts.ts",
     ]) {
       expect(testCommand(planChecks([file], [file]))).toContain(
         "./tools/dev/verify-inkling.test.ts",

@@ -12,12 +12,12 @@ Capture a link saves a URL as a card at once, then fills in title and descriptio
 
 - On Everything, type or paste the URL into the add tile (the grid's first cell) and press Enter. There is no Add > Link: the tile replaced it. Paste straight onto the grid captures the URL too (drag and drop is not driven). The deep link and the extension receiver are [capture-deep-link](./capture-deep-link.md) and [capture-extension](./capture-extension.md).
 
-## Driving it with agent-desktop
+## Driving it through the app
 
 Preconditions: seeded library; the machine can reach `https://example.com/`.
 
-- **Fill and save.** On Everything, `$I ad set-value "$($I ref textbox 'Add a note or a link')" 'https://example.com/?verify-tile'`, then `$I command press key=Enter`. The tile empties. On Windows `ad press return --window-id '{window}'` is refused when the window does not already own OS focus (`STALE_REF` / `exact_window_focus_unconfirmed`); the command press is real Chromium input into the field `set-value` focused.
-- **Instant proof.** `$I tree | grep -E 'Everything|Article:'` shows `Everything` +1 and group `Article: example.com`; `db "SELECT kind,title,source_url,source_label,json_extract(metadata,'$.captureSource') cs FROM items ORDER BY created_at DESC LIMIT 1"` → kind `url`, title `example.com`, source_url `https://example.com/?verify-tile`, cs `add tile`.
+- **Fill and save.** On Everything, `$I command click control=add-tile` → focus `{textbox, Add a note or a link}`. `$I command type 'text=https://example.com/?verify-tile'`, then `$I command press key=Enter`. The tile empties.
+- **Instant proof.** `$I state` lists the new id first in `cards`, and `$I snap <name>` shows `Everything` +1 and the card `example.com`; `db "SELECT kind,title,source_url,source_label,json_extract(metadata,'$.captureSource') cs FROM items ORDER BY created_at DESC LIMIT 1"` → kind `url`, title `example.com`, source_url `https://example.com/?verify-tile`, cs `add tile`.
 - **Enrichment proof.** Re-run the same `db` query until `title` is `Example Domain` (about 5 s); `db "SELECT kind,status,error_message FROM jobs WHERE item_id='<new id>' ORDER BY created_at"` lists an `enrich_url` job `completed`. Poll the query; do not assume a fixed delay. Driven end to end on Windows on 2026-12-12.
 
 ## Gotchas

@@ -19,7 +19,7 @@ export function SizeStepper({
   onGrow,
 }: {
   /** Names the buttons `<control>-smaller` and `<control>-larger`, both registered control ids. */
-  control?: "text-size";
+  control: "text-size" | "media-zoom" | "pdf-zoom";
   label: string;
   percent: number;
   canShrink: boolean;
@@ -59,7 +59,7 @@ export function SizeStepper({
         ref={shrinkRef}
         type="button"
         aria-label={`Smaller (${label.toLowerCase()})`}
-        data-control={control && `${control}-smaller`}
+        data-control={`${control}-smaller`}
         title="Smaller"
         disabled={!canShrink}
         tabIndex={canShrink ? 0 : -1}
@@ -110,7 +110,7 @@ export function SizeStepper({
         ref={growRef}
         type="button"
         aria-label={`Larger (${label.toLowerCase()})`}
-        data-control={control && `${control}-larger`}
+        data-control={`${control}-larger`}
         title="Larger"
         disabled={!canGrow}
         tabIndex={canGrow ? 0 : -1}

@@ -183,3 +183,16 @@ test("verification features name only registered controls", () => {
   );
   expect(missing).toEqual([]);
 });
+
+// Shuffle, region screenshots and item notes all shipped before the map had a word on them.
+test("the feature map has every command and control the app defines", () => {
+  const features = join(root, ".agents", "skills", "verify-inkling", "features");
+  const spans = filesIn(features)
+    .filter((path) => path.endsWith(".md"))
+    .flatMap((path) => markdownCodeSpans(readFileSync(path, "utf8")).map(({ text }) => text));
+  const words = new Set(spans.flatMap((text) => text.split(/[^\w-]+/u)));
+  const missing = [...Object.keys(shortcuts), ...namedControls]
+    .filter((name) => !words.has(name))
+    .map((name) => `${name}: add it to a recipe in features/, or to "Not covered" in README.md`);
+  expect(missing).toEqual([]);
+});

@@ -24,6 +24,7 @@ export function AddTile() {
     <div {...stylex.props(styles.cell)}>
       <label {...stylex.props(styles.tile)}>
         <textarea
+          data-control="add-tile"
           value={words}
           aria-label="Add a note or a link"
           placeholder="Type a note, or paste a link…"
