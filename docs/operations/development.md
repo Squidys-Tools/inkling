@@ -156,7 +156,7 @@ same-repository PR targeting `main` that changes `apps/site`,
 `apps/renderer`, the site's imported `packages/contracts`, `packages/ingestion`,
 `packages/rpc-electron` or `packages/ui`, or a shared dependency or toolchain file. It runs
 `tools/ci/site-deploy.ts preview`, which deploys with the Vercel CLI and updates
-one PR comment with the preview URL. Fork PRs do not get Vercel secrets or
+one PR comment with the preview URL. Fork and Dependabot PRs do not get Vercel secrets or
 previews.
 
 The `Deploy site` workflow (`.github/workflows/site-deploy.yml`) is the only

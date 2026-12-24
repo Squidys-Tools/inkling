@@ -31,6 +31,7 @@ jobs:
       code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
       app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.app == 'true' }}
       macos: ${{ github.event_name != 'pull_request' || steps.filter.outputs.macos == 'true' }}
+      workflows: ${{ github.event_name == 'pull_request' && steps.filter.outputs.workflows == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -79,11 +80,27 @@ jobs:
               - 'tools/repo/dist.ts'
               - 'tools/smoke/**'
               - '.github/workflows/package.yml'
+            workflows:
+              - '.github/workflows/**'
 
   checks:
     needs: changes
     if: github.event_name != 'schedule' && needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/checks.yml
+
+  # A PR that changes only a workflow skips the full checks, but not the tests of the workflows.
+  workflows:
+    name: Workflow tests
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true' && needs.changes.outputs.code != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun test ./tools/repo/workflows.test.ts
 
   # macOS packages on a PR that changes its inputs and in every nightly, never on a push to main:
   # with a dozen merges an hour its runner queue backs up until GitHub cancels jobs.
@@ -128,7 +145,7 @@ jobs:
   # when the jobs a change does not need were skipped. A run a newer push replaced reports nothing.
   result:
     name: CI result
-    needs: [changes, checks, package, codeql, dependency-review]
+    needs: [changes, checks, workflows, package, codeql, dependency-review]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
