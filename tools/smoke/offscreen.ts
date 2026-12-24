@@ -113,17 +113,18 @@ function watchDesktop() {
 async function personsWindow(desktop: ReturnType<typeof watchDesktop>) {
   const title = "someone is working here";
   const form = `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = '${title}'; $f.Controls.Add((New-Object Windows.Forms.TextBox)); $f.Add_Shown({ $f.Activate() }); [Windows.Forms.Application]::Run($f)`;
-  const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", form], {
-    stdio: "ignore",
-    windowsHide: true,
-  });
+  // Not `windowsHide`, which hides a program's first window too.
+  const shell = ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", form];
+  const child = spawn("powershell.exe", shell, { stdio: "ignore" });
   const deadline = Date.now() + 30_000;
   for (;;) {
     const mine = desktop.visible().find((window) => desktop.describe(window).includes(title));
     if (mine) desktop.focus(mine);
     await Bun.sleep(500);
     if (mine && desktop.foreground() === mine) return child;
-    assert.ok(Date.now() < deadline, "the stand-in for a person's window never came to the front");
+    const front = desktop.describe(desktop.foreground());
+    const seen = mine ? `stayed behind ${front}` : `never opened, in front is ${front}`;
+    assert.ok(Date.now() < deadline, `the stand-in for a person's window ${seen}`);
   }
 }
 
