@@ -3,6 +3,7 @@
 
 import { Database } from "bun:sqlite";
 import { ingestUrl } from "@inkling/ingestion";
+import { createTesseractOcr } from "@inkling/jobs/ocr";
 import { extractPdfTextByPages } from "@inkling/jobs/pdf";
 import { fixture } from "@inkling/jobs/test-fixtures";
 import { pageReaderBuild } from "@inkling/ingestion/page-reader/build";
@@ -11,10 +12,15 @@ import type { ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import { binary, open, serveTypeScript, sites, startRustIn, step, work } from "./services.ts";
 
+const textModels = join(
+  dirname(fileURLToPath(import.meta.resolve("@tesseract.js-data/eng"))),
+  "4.0.0_best_int",
+);
 const html = { "content-type": "text/html; charset=utf-8" };
 const paragraph =
   "The tide went out before dawn, and what it left on the sand was worth the walk: glass, rope, a crate of oranges, and one shoe. ";
@@ -135,7 +141,13 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
     const built = await Bun.build(pageReaderBuild(join(root, "reader")));
     expect(built.success).toBe(true);
     ending.push(await step("TypeScript", serveTypeScript(join(root, "typescript"))));
-    rust = startRustIn(join(root, "rust"), "--page-reader", join(root, "reader/page-reader.js"));
+    rust = startRustIn(
+      join(root, "rust"),
+      "--page-reader",
+      join(root, "reader/page-reader.js"),
+      "--text-model",
+      join(textModels, "eng.traineddata.gz"),
+    );
   }, 60_000);
 
   afterAll(async () => {
@@ -191,16 +203,24 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
     expect(JSON.stringify(answered[0])).not.toContain("alert(");
   }, 90_000);
 
-  test("PDFs are read alike, and the worker only reads the text in their pictures", async () => {
+  test("PDFs and the text in pictures are read alike, without the worker", async () => {
     const names = ["native-text", "scanned", "images-captions", "multicolumn", "tables"];
-    const files = Object.fromEntries(names.map((name) => [name, fixture(`pdf-${name}-01.pdf`)]));
-    files["torn"] = Buffer.from("%PDF-1.7 and nothing more");
+    const files: Record<string, Buffer> = Object.fromEntries(
+      names.map((name) => [`${name}.pdf`, fixture(`pdf-${name}-01.pdf`)]),
+    );
+    files["torn.pdf"] = Buffer.from("%PDF-1.7 and nothing more");
+    files["columns.png"] = fixture("image-columns-01.png");
+    const isPicture = (file: string) => file === "scanned.pdf" || file === "columns.png";
+    const seen: Record<string, Record<string, Set<string>>> = { typescript: {}, rust: {} };
     const read = async (name: string) => {
       const directory = join(root, name);
       const { client, close } = await step(name, open(directory));
-      let recognized = 0;
+      const ocr = createTesseractOcr({ cacheDirectory: join(root, "tesseract") });
+      const refuse = async () => {
+        throw new Error("the worker was asked");
+      };
       const worker = await work(directory, {
-        ocr: { recognize: async () => `seen ${(recognized += 1)}` },
+        ocr: name === "rust" ? { recognize: refuse } : ocr,
         extractPdf: async (bytes, options) => {
           if (name === "rust" && bytes.length > 100) throw new Error("the worker was asked");
           return extractPdfTextByPages(bytes, options);
@@ -209,7 +229,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
       const found: Record<string, unknown> = {};
       for (const [file, bytes] of Object.entries(files)) {
-        const { id } = await client.saveFile({ fileName: `${file}.pdf`, bytes });
+        const { id } = await client.saveFile({ fileName: file, bytes });
         const jobs = () =>
           db
             .query("SELECT kind, status, error_message FROM jobs WHERE item_id = ? ORDER BY kind")
@@ -225,21 +245,32 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
           ocr_text: string;
           thumbnail_path: string | null;
         };
+        if (isPicture(file)) seen[name]![file] = new Set(item.ocr_text.match(/[\p{L}\p{N}]{3,}/gu));
         found[file] = {
           // The two may see a gap between columns where the other does not.
-          text: item.ocr_text.replace(/\s/gu, ""),
+          text: isPicture(file) ? "" : item.ocr_text.replace(/\s/gu, ""),
           hasCard: item.thumbnail_path !== null,
           failed: failed().map(({ kind, error_message }) => [kind, error_message]),
         };
       }
       db.close();
       await worker.stop();
+      await ocr.close();
       await close();
       return found;
     };
     const [expected, answered] = await Promise.all([read("typescript"), read("rust")]);
     expect(answered).toEqual(expected);
-    expect(answered["scanned"]).toEqual({ text: "seen1", hasCard: true, failed: [] });
-    expect(answered["torn"]).toMatchObject({ text: "", hasCard: false });
+    expect(answered["scanned.pdf"]).toMatchObject({ hasCard: true, failed: [] });
+    // Each processor adds the engine's numbers up a little differently, and a letter may come of it.
+    for (const file of ["scanned.pdf", "columns.png"]) {
+      const [theirs, ours] = [seen["typescript"]![file]!, seen["rust"]![file]!];
+      expect(theirs.size, file).toBeGreaterThan(40);
+      expect(
+        [...theirs].filter((word) => ours.has(word)).length / theirs.size,
+        file,
+      ).toBeGreaterThan(0.95);
+    }
+    expect(answered["torn.pdf"]).toMatchObject({ text: "", hasCard: false });
   }, 60_000);
 });

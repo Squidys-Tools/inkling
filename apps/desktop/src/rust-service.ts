@@ -48,6 +48,7 @@ export function rustProgram({
   // Only Electron can read inside app.asar, so what the service itself opens is kept beside it.
   const unpacked = (path: string) =>
     join(bundleDirectory, "..", path).replace(/app\.asar(?=[\\/])/u, "app.asar.unpacked");
+  const installed = (...path: string[]) => unpacked(join("..", "node_modules", ...path));
   const modelDirectories = [
     "--model-cache-directory",
     join(libraryDirectory, "models"),
@@ -72,8 +73,10 @@ export function rustProgram({
       "--page-reader",
       unpacked("page-reader/page-reader.js"),
       "--model-runtime",
-      unpacked(join("..", "node_modules", "onnxruntime-node", modelRuntime())),
+      installed("onnxruntime-node", modelRuntime()),
       ...modelDirectories,
+      "--text-model",
+      installed("@tesseract.js-data", "eng", "4.0.0_best_int", "eng.traineddata.gz"),
       ...repeated("--app", appCommand),
       ...repeated("--migrate", [node, join(bundleDirectory, "migrate.mjs")]),
       ...repeated("--worker", [

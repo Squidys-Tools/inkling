@@ -42,6 +42,7 @@ regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["brotli", "gzip", "rustls"] }
 rquickjs = "0.15.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
+ryu-js = "1.0.4"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 tokio = { version = "1.55.0", features = [
@@ -63,6 +64,7 @@ tokio-tungstenite = { version = "0.30.0", default-features = false, features = [
 unicode-normalization = "0.1.26"
 url = "2.5.9"
 webp = { version = "0.3.1", default-features = false }
+xberg-tesseract = "1.5.5"
 
 # Reading pictures takes a hundred times as long without it.
 [profile.dev.package."*"]

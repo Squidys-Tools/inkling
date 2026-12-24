@@ -6,7 +6,7 @@ use crate::colors::{family_of_pixel, FAMILIES};
 use crate::fingerprint::{decoder, in_srgb, is_turned};
 use fast_image_resize::{FilterType, IntoImageView, ResizeAlg, ResizeOptions, Resizer};
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, RgbaImage};
+use image::{DynamicImage, ImageDecoder, RgbImage, Rgba, RgbaImage};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use webp::{Encoder, WebPConfig};
@@ -78,6 +78,24 @@ fn whole(bytes: &[u8]) -> Option<Whole> {
         picture = picture.into_rgba8().into();
     }
     Some((picture, orientation, profile))
+}
+
+/// A whole picture as it is meant to be seen, on white where it is clear.
+pub fn upright(bytes: &[u8]) -> Option<RgbImage> {
+    let (picture, orientation, profile) = whole(bytes)?;
+    let has_alpha = picture.color().has_alpha();
+    let mut picture = in_srgb(picture.into_rgba8(), profile)?;
+    if has_alpha {
+        for Rgba([color @ .., alpha]) in picture.pixels_mut() {
+            for part in color {
+                let mixed = u32::from(*part) * u32::from(*alpha) + 255 * u32::from(255 - *alpha);
+                *part = (mixed / 255) as u8;
+            }
+        }
+    }
+    let mut upright = DynamicImage::from(DynamicImage::from(picture).into_rgb8());
+    upright.apply_orientation(orientation);
+    Some(upright.into_rgb8())
 }
 
 /// The middle of a picture as an upright square, as the image model sees it.

@@ -7,6 +7,7 @@ use crate::download::{self, Purpose};
 use crate::epub;
 use crate::jobs::enqueue;
 use crate::log;
+use crate::ocr;
 use crate::page;
 use crate::pdf;
 use crate::pictures;
@@ -247,7 +248,7 @@ async fn enrich_url(library: &Library, job: &Job, item: &Value) -> Result<(), St
 async fn ocr_image(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped> {
     job.progress(library, 0, 1, "Reading image")?;
     let image = file(library, &item["localAssetPath"])?;
-    let text = library.worker.ask("recognizeImage", image).await?;
+    let text = ocr::recognize(library, image).await?;
     let text = text.as_str().unwrap_or_default();
     if text.is_empty() {
         job.progress(library, 1, 1, "No text found")?;

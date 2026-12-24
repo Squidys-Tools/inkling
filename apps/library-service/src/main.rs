@@ -23,6 +23,7 @@ mod links;
 mod log;
 mod meaning;
 mod models;
+mod ocr;
 mod page;
 mod pdf;
 mod pictures;
@@ -91,6 +92,7 @@ fn options() -> Result<Options, String> {
             Some("--migrate") => programs.migrate.push(value),
             Some("--app") => helpers.app.push(value),
             Some("--tray") => helpers.tray.push(value),
+            Some("--text-model") => programs.text_model = Some(PathBuf::from(value)),
             Some("--model-runtime") => programs.models.runtime = Some(PathBuf::from(value)),
             Some("--model-cache-directory") => programs.models.cache = Some(PathBuf::from(value)),
             Some("--bundled-model-directory") => {
@@ -262,6 +264,7 @@ fn main() -> ExitCode {
             return page::read_here(arguments.next().map(PathBuf::from).as_deref());
         }
         Some(first) if first == models::RUN_MODEL => return models::run_here(arguments.collect()),
+        Some(first) if first == ocr::READ_TEXT => return ocr::read_here(arguments.next()),
         Some(first) if first == pdf::READ_PDF => return pdf::read_here(),
         _ => {}
     }

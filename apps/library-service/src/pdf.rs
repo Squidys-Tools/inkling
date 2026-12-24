@@ -5,6 +5,7 @@
 use crate::database::Library;
 use crate::files::Folder;
 use crate::log;
+use crate::ocr;
 use crate::queue::Job;
 use crate::reader::{self, hear, say, Reader};
 use crate::results;
@@ -84,7 +85,7 @@ pub async fn read(
             }
             Some("Picture") => {
                 let shown = json!({ "path": picture });
-                let text = library.worker.ask("recognizeImage", shown).await?;
+                let text = ocr::recognize(library, shown).await?;
                 if let Err(error) = reader.say(&text).await {
                     unread(&error);
                     return Ok(None);
