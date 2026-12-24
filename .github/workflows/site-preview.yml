@@ -42,8 +42,10 @@ jobs:
   deploy:
     name: Deploy site preview
     needs: changes
-    # Fork PRs get no Vercel secrets.
-    if: needs.changes.outputs.site == 'true' && github.event.pull_request.head.repo.full_name == github.repository
+    # Fork and Dependabot runs get no Vercel secrets, so the deploy could only fail.
+    if: >-
+      needs.changes.outputs.site == 'true' && github.actor != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 15
     concurrency:
