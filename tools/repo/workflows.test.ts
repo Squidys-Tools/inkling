@@ -42,7 +42,8 @@ test("no artifact upload searches a hidden folder", () => {
   const empty = jobs.flatMap(({ at, job }) =>
     (job.steps ?? []).flatMap((step) => {
       if (!step.uses?.startsWith("actions/upload-artifact@")) return [];
-      if (step.with?.["include-hidden-files"] === true) return [];
+      // An input reaches the action as text, so a quoted "true" counts too.
+      if (String(step.with?.["include-hidden-files"]) === "true") return [];
       return String(step.with?.path)
         .split("\n")
         .map((line) => line.trim())
