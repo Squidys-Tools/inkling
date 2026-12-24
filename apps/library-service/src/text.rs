@@ -35,6 +35,51 @@ pub fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(is_space).filter(|word| !word.is_empty())
 }
 
+/// JSON with half a character, which JavaScript writes as one `\\ud83d` with no partner and Rust
+/// has no text for, given the mark that JavaScript shows in its place.
+fn mend(json: &[u8]) -> Vec<u8> {
+    let unit = |at: usize| {
+        let digits = json
+            .get(at..at + 6)?
+            .strip_prefix(b"\\u")
+            .filter(|digits| digits.iter().all(u8::is_ascii_hexdigit))?;
+        u16::from_str_radix(std::str::from_utf8(digits).ok()?, 16).ok()
+    };
+    let mut mended = Vec::with_capacity(json.len());
+    let mut at = 0;
+    while at < json.len() {
+        let length = match (unit(at), unit(at + 6)) {
+            (Some(0xd800..=0xdbff), Some(0xdc00..=0xdfff)) => 12,
+            (Some(0xd800..=0xdfff), _) => {
+                mended.extend_from_slice(b"\\ufffd");
+                at += 6;
+                continue;
+            }
+            // An escaped backslash does not start the next escape.
+            _ if json[at] == b'\\' => 2,
+            _ => 1,
+        };
+        let end = json.len().min(at + length);
+        mended.extend_from_slice(&json[at..end]);
+        at = end;
+    }
+    mended
+}
+
+/// Reads JSON as JavaScript would have, which allows half a character in a text.
+pub fn read_json(json: &[u8]) -> serde_json::Result<serde_json::Value> {
+    serde_json::from_slice(json).or_else(|error| {
+        if json
+            .windows(3)
+            .any(|part| part.eq_ignore_ascii_case(b"\\ud"))
+        {
+            serde_json::from_slice(&mend(json))
+        } else {
+            Err(error)
+        }
+    })
+}
+
 /// The text trimmed, or `None` when nothing is left.
 pub fn non_empty(text: Option<&str>) -> Option<&str> {
     text.map(trim).filter(|text| !text.is_empty())
@@ -289,4 +334,29 @@ pub fn markdown_to_plain_text(markdown: &str) -> String {
                 .unwrap_or_default()
         })
         .into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn half_a_character_reads_as_the_mark_javascript_shows() {
+        let read = |json: &str| read_json(json.as_bytes()).unwrap();
+        assert_eq!(
+            read(
+                r#"["a\ud83d", "\uDE00b", "\ud83d\ude00", "\\ud83d", "\ud83d\ud83d\ude00", "\u0041"]"#
+            ),
+            serde_json::json!([
+                "a\u{fffd}",
+                "\u{fffd}b",
+                "\u{1f600}",
+                "\\ud83d",
+                "\u{fffd}\u{1f600}",
+                "A"
+            ])
+        );
+        assert!(read_json(br#"{"a": "\ud83d""#).is_err());
+        assert!(read_json(br#"["\ud83"]"#).is_err());
+    }
 }

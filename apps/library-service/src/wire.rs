@@ -2,6 +2,7 @@
 //! `apps/desktop/src/service/handshake.ts`: a length (four bytes, little endian) and that
 //! much JSON, and both ends proving they hold the library's token without sending it.
 
+use crate::text::read_json;
 use hmac::{Hmac, KeyInit, Mac};
 use serde_json::{json, Value};
 use sha2::Sha256;
@@ -32,7 +33,7 @@ pub async fn read_frame(input: &mut (impl AsyncRead + Unpin), limit: u32) -> io:
     }
     let mut body = vec![0; length as usize];
     input.read_exact(&mut body).await?;
-    Ok(serde_json::from_slice(&body)?)
+    Ok(read_json(&body)?)
 }
 
 pub async fn write_frame(

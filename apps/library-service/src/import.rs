@@ -8,7 +8,7 @@ use crate::export::{entries, read_only, sha256_file};
 use crate::files::Folder;
 use crate::jobs::{enqueue, jobs_changed};
 use crate::spaces::{smart_query, space_color};
-use crate::text::{trim, url_key};
+use crate::text::{read_json, trim, url_key};
 use crate::writes::{begin, invalid, is_safe_item_id, new_id, text};
 use rusqlite::types::Value as Sql;
 use rusqlite::{params, params_from_iter, Connection};
@@ -36,7 +36,7 @@ fn read_manifest(export: &Path) -> Result<Value, String> {
     if !is_plain_file(&path) {
         return Err(invalid("the selected folder is missing manifest.json"));
     }
-    let manifest: Value = serde_json::from_slice(&fs::read(path).map_err(words)?)
+    let manifest: Value = read_json(&fs::read(path).map_err(words)?)
         .map_err(|_| invalid("the export's manifest.json cannot be read"))?;
     if manifest["format"] != "inkling-export" || number(&manifest["formatVersion"]) != 1.0 {
         return Err(invalid(
@@ -299,7 +299,7 @@ fn copy_items(from: &Connection, to: &Connection) -> rusqlite::Result<Result<Vec
 }
 
 fn space_query(query: &str) -> Result<String, String> {
-    let query = serde_json::from_str::<Value>(query).unwrap_or_default();
+    let query = read_json(query.as_bytes()).unwrap_or_default();
     let fields = query
         .as_object()
         .ok_or_else(|| invalid("the export contains an invalid Space query"))?;

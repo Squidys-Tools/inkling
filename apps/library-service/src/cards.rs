@@ -2,7 +2,7 @@
 
 use crate::database::Library;
 use crate::meaning::Meaning;
-use crate::text::trim;
+use crate::text::{read_json, trim};
 use rusqlite::{params_from_iter, types::Value as Sql, OptionalExtension, Params, Row};
 use serde_json::{json, Map, Value};
 
@@ -301,7 +301,7 @@ fn x_post_card(post: &Value) -> Value {
 pub fn card(row: &Row) -> rusqlite::Result<Value> {
     let kind: String = row.get("kind")?;
     let metadata: Value =
-        serde_json::from_str(&row.get::<_, String>("metadata")?).unwrap_or(Value::Null);
+        read_json(row.get::<_, String>("metadata")?.as_bytes()).unwrap_or(Value::Null);
     let mut fields = pick(&metadata, &CARD_METADATA_FIELDS);
     if let Some(post) = x_post(&metadata) {
         fields.insert("social".into(), x_post_card(&post));
@@ -497,7 +497,7 @@ pub fn detail(library: &Library, id: &str) -> Result<Option<Value>, String> {
         .connection
         .query_row(&sql, [id], |row| {
             let text = |name: &str| row.get::<_, Option<String>>(name);
-            let metadata = serde_json::from_str::<Value>(&row.get::<_, String>("metadata")?)
+            let metadata = read_json(row.get::<_, String>("metadata")?.as_bytes())
                 .ok()
                 .filter(Value::is_object)
                 .unwrap_or_else(|| json!({}));
@@ -571,7 +571,7 @@ pub fn content(library: &Library, payload: &Value) -> Reply {
 
 pub fn space(row: &Row) -> rusqlite::Result<Value> {
     let kind: String = row.get("kind")?;
-    let query: Value = serde_json::from_str(&row.get::<_, String>("query")?).unwrap_or(Value::Null);
+    let query: Value = read_json(row.get::<_, String>("query")?.as_bytes()).unwrap_or(Value::Null);
     let mut space = json!({
         "id": row.get::<_, String>("id")?,
         "name": row.get::<_, String>("name")?,

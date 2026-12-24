@@ -905,7 +905,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
     call.catch((error: { _tag?: string; message: string }) => `${error._tag}: ${error.message}`);
   /** What both answer, with what each makes up for itself, ids and times, checked and left out. */
   const bothAnswer = async (call: (client: Client) => Promise<unknown>) => {
-    const started = Date.now();
+    // On macOS, Bun's clock can be a millisecond ahead of what the Rust service reads.
+    const before = Date.now() + 1;
+    while (Date.now() <= before + 1) await new Promise((later) => setTimeout(later, 1));
     const [ours, theirs] = [
       await outcome(call(rust.client)),
       await outcome(call(typescript.client)),
@@ -915,7 +917,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       const { id: _, createdAt: _at, updatedAt, ...rest } = answer as Record<string, unknown>;
       return {
         ...rest,
-        isTouched: Number(updatedAt) >= started,
+        isTouched: Number(updatedAt) > before,
       };
     };
     expect(plain(ours)).toStrictEqual(plain(theirs));
@@ -1379,6 +1381,31 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(results[0].first).toEqual({ added: 544, existing: 1, rejected: 3 });
     expect(results[0].undone).toEqual({ kept: 2, removed: 542 });
   }, 60_000);
+
+  test("text cut inside an emoji is kept, with a mark for the lost half", async () => {
+    const sides = [rust.client, typescript.client];
+    const answers = [];
+    for (const [at, client] of sides.entries()) {
+      const { id } = await client.createNote({ title: "\ud83d half", body: "cut \ud83d short" });
+      const directory = at === 0 ? rustDirectory : join(root, "typescript");
+      const db = new Database(join(directory, "library.sqlite3"));
+      db.run("UPDATE items SET metadata = ? WHERE id = ?", [
+        JSON.stringify({ text: "\ud83d", author: "Whole 😀", kept: 1 }),
+        id,
+      ]);
+      db.close();
+      await client.updateItem({ id, metadataPatch: { more: "\ude00" } });
+      const { title, metadata, description } = (await client.item({ id }))!;
+      const { body } = await client.itemContent({ id });
+      answers.push([title, body, description, metadata]);
+      await client.setArchived({ id, archived: true });
+      await client.deleteItem({ id });
+    }
+    const shown = (value: unknown) =>
+      JSON.stringify(value).replaceAll(/\\ud[89a-f][0-9a-f]{2}/g, "\ufffd");
+    expect(shown(answers[0])).toBe(shown(answers[1]));
+    expect(shown(answers[0])).toContain('"author":"Whole 😀","kept":1,"more":"\ufffd"');
+  });
 
   test("a note's plain text matches, whatever is typed", async () => {
     const parts = [

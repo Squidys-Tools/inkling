@@ -4,6 +4,7 @@
 use crate::cards::{failed, Reply};
 use crate::database::Library;
 use crate::files::Folder;
+use crate::text::read_json;
 use crate::writes::{invalid, is_safe_item_id, now, text};
 use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
@@ -256,7 +257,7 @@ pub fn setting(library: &Library, key: &str) -> Reply {
         .optional()
         .map_err(failed)?;
     Ok(value
-        .and_then(|value| serde_json::from_str(&value).ok())
+        .and_then(|value| read_json(value.as_bytes()).ok())
         .unwrap_or(Value::Null))
 }
 
