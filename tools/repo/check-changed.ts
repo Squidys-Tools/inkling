@@ -55,6 +55,8 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file === "tools/repo/dist.ts",
   );
 
+  const installer = touched.some((file) => file.startsWith("apps/installer/"));
+
   const touches = (...names: string[]) =>
     touched.some((file) => names.includes(file) || TSCONFIG.test(file));
   const steps: CheckStep[] = [];
@@ -85,10 +87,14 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       name: "test",
       cmd: ["bun", "test", "--pass-with-no-tests", ...[...tests].sort()],
     });
-  if (companion) {
-    steps.push({ name: "cargo fmt", cmd: companionCheckCommand("fmt") });
-    steps.push({ name: "cargo clippy", cmd: companionCheckCommand("clippy") });
-    steps.push({ name: "cargo test", cmd: companionCheckCommand("test") });
+  const crates = [companion && "companion", installer && "installer"] as const;
+  for (const crate of crates) {
+    if (!crate) continue;
+    for (const command of ["fmt", "clippy", "test"] as const)
+      steps.push({
+        name: `cargo ${command}${crate === "installer" ? " installer" : ""}`,
+        cmd: companionCheckCommand(command, process.platform, process.arch, crate),
+      });
   }
   if (touched.some((file) => /\.md$/.test(file) || file === "t3.json" || file === "package.json"))
     steps.push({ name: "command-refs", cmd: ["bun", "tools/repo/command-refs.ts"] });
