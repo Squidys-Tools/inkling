@@ -33,6 +33,7 @@ import {
 } from "./clean-dev.ts";
 import { seedLibrary } from "../../../../tools/dev/seeded-library.ts";
 import { packSetup } from "../../../../tools/installer/pack.ts";
+import { buildInstallHelper } from "../../../../tools/repo/companion.ts";
 import { textCaptureFingerprint } from "../../../../packages/library/src/storage/shared.ts";
 
 const takeFlag = (args: string[], flag: string) => {
@@ -187,14 +188,20 @@ const unpackedApp = join(root, ".artifacts", "electron", "win-unpacked");
 // no inkling:// handler and no shortcuts, so installing it never touches the user's install.
 // The package name and shortcut name must differ too: NSIS caches itself in `<name>-updater`,
 // and a failed install deletes `<shortcutName>.lnk` even when it creates no shortcuts.
-const buildTestNsis = (logPath: string) => {
+const buildTestNsis = async (logPath: string) => {
   const nsisPath = join(setupVerifyDir, "inkling-setup-verify-nsis.exe");
   const asar = join(unpackedApp, "resources", "app.asar");
   if (!existsSync(asar)) throw new Error(`no packaged app at ${unpackedApp}; run \`bun run dist\``);
   const installerSourcePath = join(root, "build", "installer.nsh");
-  const inputs = [asar, installerSourcePath, import.meta.path].map((p) => statSync(p).mtimeMs);
+  const helperSources = readdirSync(join(root, "apps", "installer", "src")).map((name) =>
+    join(root, "apps", "installer", "src", name),
+  );
+  const inputs = [asar, installerSourcePath, import.meta.path, ...helperSources].map(
+    (p) => statSync(p).mtimeMs,
+  );
   if (existsSync(nsisPath) && statSync(nsisPath).mtimeMs > Math.max(...inputs)) return nsisPath;
   mkdirSync(setupVerifyDir, { recursive: true });
+  await buildInstallHelper();
   const companionRunValueDefine = '!define INKLING_COMPANION_RUN_VALUE "inkling companion"';
   const installerSource = readFileSync(installerSourcePath, "utf8");
   if (!installerSource.includes(companionRunValueDefine))
@@ -296,13 +303,13 @@ const launchInstaller = async (flags: string[]) => {
 
   try {
     console.error("launch: test-identity NSIS (cached until win-unpacked changes; log: build.log)");
-    const nsisPath = buildTestNsis(join(base, "build.log"));
     const setupExe = join(setupVerifyDir, "inkling-setup-verify.exe");
     // The previous run's setup window can still be letting go of the packed exe
     // after its process exits, so a rewrite that lands in that window fails EBUSY.
     const log = console.log;
     console.log = (...args: unknown[]) => console.error(...args);
     try {
+      const nsisPath = await buildTestNsis(join(base, "build.log"));
       for (let attempt = 0; ; attempt++) {
         try {
           await packSetup({ nsisPath, unpackedDir: unpackedApp, outPath: setupExe });

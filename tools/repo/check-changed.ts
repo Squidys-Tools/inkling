@@ -68,6 +68,7 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file === "packages/ingestion/src/x-post-card.ts" ||
       /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file),
   );
+  const installer = touched.some((file) => file.startsWith("apps/installer/"));
 
   const touches = (...names: string[]) =>
     touched.some((file) => names.includes(file) || TSCONFIG.test(file));
@@ -99,10 +100,14 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       name: "test",
       cmd: ["bun", "test", "--pass-with-no-tests", ...[...tests].sort()],
     });
-  if (companion) {
-    steps.push({ name: "cargo fmt", cmd: companionCheckCommand("fmt") });
-    steps.push({ name: "cargo clippy", cmd: companionCheckCommand("clippy") });
-    steps.push({ name: "cargo test", cmd: companionCheckCommand("test") });
+  const crates = [companion && "companion", installer && "installer"] as const;
+  for (const crate of crates) {
+    if (!crate) continue;
+    for (const command of ["fmt", "clippy", "test"] as const)
+      steps.push({
+        name: `cargo ${command}${crate === "installer" ? " installer" : ""}`,
+        cmd: companionCheckCommand(command, process.platform, process.arch, crate),
+      });
   }
   if (libraryService)
     steps.push({ name: "rust library service", cmd: ["bun", "tools/repo/library-service.ts"] });

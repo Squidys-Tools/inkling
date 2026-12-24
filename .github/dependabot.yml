@@ -42,7 +42,7 @@ updates:
         patterns: ["@vitejs/plugin-react", oxc-transform-react]
 
   - package-ecosystem: cargo
-    directory: /apps/companion
+    directories: [/apps/companion, /apps/installer]
     schedule:
       interval: cron
       cronjob: "0 6 * * *"

@@ -23,9 +23,7 @@ use windows_sys::Win32::Graphics::Dwm::{
     DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND,
 };
 use windows_sys::Win32::System::SystemInformation::GetSystemTime;
-use windows_sys::Win32::System::Threading::{
-    GetProcessIoCounters, WaitForSingleObject, IO_COUNTERS,
-};
+use windows_sys::Win32::System::Threading::WaitForSingleObject;
 use wry::{WebContext, WebViewBuilder};
 
 // pack.ts appends `[html][nsis][u64 htmlLen][u64 nsisLen][u64 installedBytes][magic]`.
@@ -37,8 +35,6 @@ const POLL_MS: u32 = 150;
 // Set by the verify-inkling harness: samples go to <dir>/progress.log and "open"
 // never starts the installed app, which would open the real library.
 const DEV_ENV: &str = "INKLING_SETUP_DEV";
-// build/installer.nsh exits with this when NSIS registered the install but wrote no files.
-const NSIS_NO_FILES: i32 = 3;
 
 enum UserEvent {
     Ipc(String),
@@ -315,7 +311,6 @@ fn run_install(job: InstallJob) {
     let outcome = install_inner(&job);
     let _ = fs::remove_dir_all(temp_dir());
     job.installing.store(false, Ordering::SeqCst);
-    // NSIS exits 0 when it could not write the app, so success also needs it on disk.
     let installed = app_exe(&job.args).is_some_and(|exe| exe.is_file());
     match &outcome {
         Ok(code) => log(&format!(
@@ -323,19 +318,24 @@ fn run_install(job: InstallJob) {
         )),
         Err(_) => log("the installer did not finish"),
     }
-    let not_installed = || {
-        let dir = install_dir(&job.args).unwrap_or_default();
-        UserEvent::Failed(format!(
-            "Setup couldn't write inkling's files to {}",
-            dir.display()
-        ))
-    };
     let _ = job.proxy.send_event(match outcome {
         Ok(0) if installed => UserEvent::Done,
-        Ok(0 | NSIS_NO_FILES) => not_installed(),
-        Ok(code) => UserEvent::Failed(format!("Setup exited with code {code}")),
+        Ok(code) => UserEvent::Failed(failure(code, &install_dir(&job.args).unwrap_or_default())),
         Err(detail) => UserEvent::Failed(detail),
     });
+}
+
+/// The codes are inkling-install.exe's (apps/installer), passed on by build/installer.nsh.
+fn failure(code: i32, dir: &Path) -> String {
+    let dir = dir.display();
+    match code {
+        0 | 6 => format!("Setup couldn't write inkling's files to {dir}"),
+        7 => format!("Another program is using inkling's files in {dir}. Close it and try again"),
+        8 => "Setup stopped halfway. Restart Windows and run setup again".to_string(),
+        9 => "There isn't enough free space on this drive".to_string(),
+        10 => "Windows Security blocked one of inkling's files".to_string(),
+        _ => format!("Setup exited with code {code}"),
+    }
 }
 
 fn install_inner(job: &InstallJob) -> Result<i32, String> {
@@ -348,9 +348,13 @@ fn install_inner(job: &InstallJob) -> Result<i32, String> {
     })?;
     let scratch = temp_dir().join("t");
     let _ = fs::create_dir_all(&scratch);
+    // Try again starts the bar over.
+    let _ = fs::remove_file(progress_file());
     let mut child = Command::new(nsis)
         .env("TEMP", &scratch)
         .env("TMP", &scratch)
+        .env("INKLING_SETUP_PROGRESS", progress_file())
+        .env("INKLING_SETUP_LOG", log_file())
         .arg("/S")
         .args(job.args.iter())
         .stdin(Stdio::null())
@@ -366,21 +370,19 @@ fn install_inner(job: &InstallJob) -> Result<i32, String> {
     Ok(code)
 }
 
-// NSIS's write count varied 1x to 2x between identical installs, so the bar follows
-// its phases, each with an exact target: reading the payload (nsis_len), a running-app
-// check with no byte signal (eased on time), staging into its TEMP, which the stub
-// points at its own folder (nsis_len + installed_bytes), then copying into the install
-// folder (installed_bytes). Shares match the phases' measured durations.
-const READ_SHARE: f64 = 0.10;
-const CHECK_SHARE: f64 = 0.25;
-const STAGE_SHARE: f64 = 0.40;
-const CHECK_EASE_SECS: f64 = 2.5;
+/// inkling-install.exe (apps/installer) writes the percentage it has unpacked here. The start and
+/// the end of the bar stand for what has no measure: comparing files, closing inkling, the swap.
+fn progress_file() -> PathBuf {
+    temp_dir().join("progress")
+}
+
+const COMPARE_SHARE: f64 = 0.05;
+const SWAP_SHARE: f64 = 0.05;
 
 fn watch_install(child: &mut Child, job: &InstallJob, proxy: &EventLoopProxy<UserEvent>) {
     // The Child's own handle carries SYNCHRONIZE; a query-only OpenProcess handle
     // makes WaitForSingleObject fail at once and the bar never moves.
     let handle = child.as_raw_handle() as HANDLE;
-    let dir = install_dir(&job.args);
     let dev = env::var_os(DEV_ENV).map(PathBuf::from);
     if let Some(log) = &dev {
         dev_log(
@@ -392,43 +394,16 @@ fn watch_install(child: &mut Child, job: &InstallJob, proxy: &EventLoopProxy<Use
         );
     }
     let started = std::time::Instant::now();
-    // A reinstall first uninstalls the old copy, so only growth past the folder's
-    // smallest size counts.
-    let mut floor = u64::MAX;
-    let mut staged_max = 0u64;
-    let mut read_done: Option<std::time::Instant> = None;
     let mut last = 0f64;
     loop {
         let wait = unsafe { WaitForSingleObject(handle, POLL_MS) };
-        let mut counters = unsafe { std::mem::zeroed::<IO_COUNTERS>() };
-        let reads = if unsafe { GetProcessIoCounters(handle, &mut counters) } != 0 {
-            counters.ReadTransferCount
-        } else {
-            0
-        };
-        let landed = dir.as_deref().map_or(0, dir_bytes);
-        let staged = dir_bytes(&temp_dir().join("t"));
-        floor = floor.min(landed);
-        staged_max = staged_max.max(staged);
-        let read = (reads as f64 / job.nsis_len.max(1) as f64).min(1.0);
-        if read >= 1.0 && read_done.is_none() {
-            read_done = Some(std::time::Instant::now());
-        }
-        let stage_target = (job.nsis_len + job.installed_bytes).max(1) as f64;
-        let stage = (staged_max as f64 / stage_target).min(1.0);
-        // NSIS puts its plugin DLLs in TEMP first; staging starts with the payload.
-        let check = if stage > 0.01 {
-            1.0
-        } else {
-            read_done.map_or(0.0, |at| {
-                1.0 - (-at.elapsed().as_secs_f64() / CHECK_EASE_SECS).exp()
-            })
-        };
-        let copy = ((landed - floor) as f64 / job.installed_bytes.max(1) as f64).min(1.0);
-        let copy_share = 1.0 - READ_SHARE - CHECK_SHARE - STAGE_SHARE;
-        let progress =
-            (READ_SHARE * read + CHECK_SHARE * check + STAGE_SHARE * stage + copy_share * copy)
-                .min(0.99);
+        // Absent before the first percent, and empty for the moment it is rewritten.
+        let unpacked = fs::read_to_string(progress_file())
+            .ok()
+            .and_then(|text| text.parse::<f64>().ok());
+        let progress = unpacked.map_or(last, |percent| {
+            COMPARE_SHARE + (1.0 - COMPARE_SHARE - SWAP_SHARE) * (percent / 100.0).min(1.0)
+        });
         if let Some(log) = &dev {
             let ms = started.elapsed().as_millis();
             let tag = if wait == WAIT_TIMEOUT {
@@ -436,12 +411,7 @@ fn watch_install(child: &mut Child, job: &InstallJob, proxy: &EventLoopProxy<Use
             } else {
                 "end"
             };
-            dev_log(
-                log,
-                &format!(
-                    "{tag} ms={ms} reads={reads} staged={staged} landed={landed} bar={progress:.3}"
-                ),
-            );
+            dev_log(log, &format!("{tag} ms={ms} bar={progress:.3}"));
         }
         if progress > last {
             last = progress;
@@ -453,26 +423,16 @@ fn watch_install(child: &mut Child, job: &InstallJob, proxy: &EventLoopProxy<Use
     }
 }
 
-fn dir_bytes(dir: &Path) -> u64 {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return 0;
-    };
-    entries
-        .flatten()
-        .map(|entry| match entry.file_type() {
-            Ok(kind) if kind.is_dir() => dir_bytes(&entry.path()),
-            Ok(_) => entry.metadata().map_or(0, |meta| meta.len()),
-            Err(_) => 0,
-        })
-        .sum()
-}
-
 const LOG_BYTES: u64 = 256 * 1024;
 
 /// Setup's log, `%TEMP%\inkling-setup.log`: inkling's own folder may not exist yet. It holds what
 /// setup did and Windows error numbers, never a path.
+fn log_file() -> PathBuf {
+    env::temp_dir().join("inkling-setup.log")
+}
+
 fn log(event: &str) {
-    let path = env::temp_dir().join("inkling-setup.log");
+    let path = log_file();
     let full = fs::metadata(&path).is_ok_and(|info| info.len() >= LOG_BYTES);
     let mut options = OpenOptions::new();
     options.create(true).write(true);
