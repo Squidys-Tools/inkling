@@ -196,7 +196,7 @@ A library can also run on its own, with no desktop app, for someone who wants it
 
 Settings → AI tools lets an AI app the user already uses, or a terminal, search their library. Reading and saving are separate switches, both off until the user turns them on, and the library itself enforces them. Nothing an AI tool can call edits or deletes, and the Trash is not shown to it.
 
-The panel has one switch for each of Claude, Claude Code, ChatGPT and Codex, Antigravity, Grok Build, Cursor, VS Code and LM Studio, and under them the MCP config to copy for any other app. A switch is on when that app's settings name an `inkling` server. Turning it off asks first, then takes out only that entry. Turning it on adds inkling the way that app documents it: Cursor, VS Code and LM Studio get an install link the user confirms there; Claude Code is added with its own command, which is copied to the clipboard instead when inkling cannot run it; the rest get one entry in their settings file, leaving everything else in it as it was. A settings file that cannot be read is not changed. Connecting never turns on reading or saving.
+Under the switches, the panel has the MCP config to copy into an AI app. Copying it never turns on reading or saving.
 
 The same things are commands and MCP tools: `inkling search`, `list`, `get`, `file`, `spaces` and `add`, and `inkling mcp`, which serves search_library, list_items, get_item, get_item_image, list_spaces and save_to_library over standard input and output. All six tools are always listed; one that is switched off answers with the setting to turn on. Only the command line saves files, since an AI app would have to name a path on the computer to do it.
 

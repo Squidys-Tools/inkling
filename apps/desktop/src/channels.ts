@@ -50,8 +50,6 @@ export const channels = {
   captureRegenerateToken: "inkling:capture:regenerate-token",
   captureTestReceiver: "inkling:capture:test-receiver",
   agentSetup: "inkling:agents:setup",
-  agentConnected: "inkling:agents:connected",
-  agentSet: "inkling:agents:set",
   backgroundState: "inkling:background:state",
   backgroundSet: "inkling:background:set",
   backgroundChanged: "inkling:background:changed",

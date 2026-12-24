@@ -49,22 +49,6 @@ const vendoredNotices = [
     noticeFile: "apps/renderer/licenses/LICENSE-react-bits.md",
   },
   {
-    name: "Lobe Icons",
-    license: "MIT",
-    sourceUrl: "https://github.com/lobehub/lobe-icons",
-    description:
-      "The AI apps' logos in Settings → AI tools, in apps/renderer/src/settings/app-icons. The logos belong to their owners.",
-    noticeFile: "apps/renderer/licenses/LICENSE-lobe-icons.md",
-  },
-  {
-    name: "Devicon",
-    license: "MIT",
-    sourceUrl: "https://github.com/devicons/devicon",
-    description:
-      "The VS Code logo in Settings → AI tools, in apps/renderer/src/settings/app-icons. The logo belongs to Microsoft.",
-    noticeFile: "apps/renderer/licenses/LICENSE-devicon.md",
-  },
-  {
     name: "xeet",
     license: "Apache-2.0",
     sourceUrl: "https://github.com/rauchg/xeet",
