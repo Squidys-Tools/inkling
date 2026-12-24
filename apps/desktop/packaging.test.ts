@@ -18,7 +18,7 @@ test("Desktop packaging preserves platform identity and distribution targets", a
   expect(dist).toContain('"--linux", "deb", "AppImage"');
 });
 
-test("the capture companion ships in packaged resources with its Linux tray runtime", async () => {
+test("the tray helper ships in packaged resources with its Linux tray runtime", async () => {
   expect(pkg.build.extraResources).toContainEqual({
     from: ".artifacts/electron-resources/companion",
     to: "companion",
@@ -32,77 +32,55 @@ test("the capture companion ships in packaged resources with its Linux tray runt
   expect(dist).toContain("await buildCompanion()");
 });
 
-test("Windows installer owns companion close and recovery across an update", async () => {
-  const nsis = await readFile(new URL("../../build/installer.nsh", import.meta.url), "utf8");
-  expect(nsis).toContain("!macro customCheckAppRunning");
-  expect(nsis).toContain('taskkill /F /IM "inkling-companion.exe"');
-  expect(nsis).toContain("$$_.Name -eq 'inkling-companion.exe'");
-  expect(nsis).toContain("${If} $R4 == `'`");
-  expect(nsis).toContain("StrCpy $R7 \"$R7''\"");
-  expect(nsis).toContain("$$companion = Join-Path '$R7'");
-  expect(nsis).toContain("$$_.Path.Equals($$companion, 'CurrentCultureIgnoreCase')");
-  const checkStart = nsis.indexOf("!macro customCheckAppRunning");
-  const check = nsis.slice(checkStart, nsis.indexOf("!macroend", checkStart));
-  expect(check.indexOf("!insertmacro IS_POWERSHELL_AVAILABLE")).toBeLessThan(
-    check.indexOf("!insertmacro _CHECK_APP_RUNNING"),
-  );
-  expect(check.indexOf("!insertmacro _CHECK_APP_RUNNING")).toBeLessThan(
-    check.indexOf("!insertmacro inklingBackupCompanion"),
-  );
-  expect(check.indexOf("!insertmacro inklingBackupCompanion")).toBeLessThan(
-    check.indexOf("!insertmacro inklingCloseCompanion"),
-  );
-  expect(nsis).toContain("!macro inklingBackupCompanion");
-  expect(nsis).toContain("!macro inklingRestoreCompanion");
-  expect(nsis).toContain("ReadRegStr $R9 HKEY_CURRENT_USER");
-  expect(nsis).toContain("Exec `$R9`");
+const macro = (nsis: string, name: string) => {
+  const start = nsis.indexOf(`!macro ${name}\n`);
+  expect(start).toBeGreaterThan(-1);
+  return nsis.slice(start, nsis.indexOf("!macroend", start));
+};
 
-  const uninstallCheckStart = nsis.indexOf("!macro customUnInstallCheck");
-  const uninstallCheck = nsis.slice(
-    uninstallCheckStart,
-    nsis.indexOf("!macroend", uninstallCheckStart),
-  );
-  expect(uninstallCheck).toContain(
-    'MessageBox MB_OK|MB_ICONEXCLAMATION "$(uninstallFailed): $R0" /SD IDOK',
-  );
-  expect(uninstallCheck.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
-    uninstallCheck.indexOf("MessageBox"),
-  );
-  expect(uninstallCheck.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
-    uninstallCheck.indexOf("SetErrorLevel 2"),
+const installerScript = () =>
+  readFile(new URL("../../build/installer.nsh", import.meta.url), "utf8").then((nsis) =>
+    nsis.replaceAll("\r\n", "\n"),
   );
 
-  const installStart = nsis.indexOf("!macro customInstall");
-  const install = nsis.slice(installStart, nsis.indexOf("!macroend", installStart));
-  expect(install.indexOf("!insertmacro inklingRecoverCompanion")).toBeLessThan(
-    install.indexOf("SetErrorLevel 3"),
+test("a Windows update that fails registers nothing and gives the user inkling back", async () => {
+  const install = macro(await installerScript(), "customInstallFiles");
+  const failure = install.slice(install.indexOf('${If} $R8 != "0"'), install.indexOf("    Quit"));
+  expect(failure).toContain('recover --to "$INSTDIR"');
+  expect(failure).toContain("!insertmacro inklingRestoreCompanion");
+  expect(failure).toContain("${StdUtils.ExecShellAsUser}");
+  expect(failure).toContain("SetErrorLevel $R8");
+  // The old version goes only once the new one is in place, and only from another folder.
+  expect(install.indexOf("    Quit")).toBeLessThan(
+    install.indexOf("!insertmacro uninstallOldVersion"),
   );
-  expect(install.indexOf("SetErrorLevel 3")).toBeLessThan(
-    install.lastIndexOf("!insertmacro inklingRestoreCompanion"),
+  expect(install).toContain("${AndIf} $R8 != $INSTDIR");
+  const patch = await readFile(
+    new URL("../../patches/app-builder-lib@26.18.0.patch", import.meta.url),
+    "utf8",
   );
-  expect(nsis).toContain("!define MUI_CUSTOMFUNCTION_ABORT inklingInstallerUserAbort");
-  expect(nsis).toContain("Function inklingInstallerUserAbort");
-  expect(nsis).toContain("Function .onInstFailed");
+  expect(patch).toContain("+!ifmacrodef customInstallFiles");
+});
 
-  const removeFilesStart = nsis.indexOf("!macro customRemoveFiles");
-  const removeFiles = nsis.slice(removeFilesStart, nsis.indexOf("!macroend", removeFilesStart));
-  expect(removeFiles.indexOf("Call un.restoreFiles")).toBeLessThan(
-    removeFiles.indexOf("SetErrorLevel 4"),
-  );
-  expect(removeFiles.indexOf("SetErrorLevel 4")).toBeLessThan(removeFiles.indexOf("Quit"));
-  expect(removeFiles).toContain("RMDir /r $INSTDIR");
-  expect(removeFiles).toContain("SetErrorLevel 5");
-  const finalRmdir = removeFiles.indexOf("RMDir /r $INSTDIR");
-  const removalFailure = removeFiles.slice(finalRmdir, removeFiles.indexOf("${Else}", finalRmdir));
-  expect(removalFailure).toContain("Call un.restoreFiles");
-  expect(removalFailure.indexOf("Call un.restoreFiles")).toBeLessThan(
-    removalFailure.indexOf("SetErrorLevel 5"),
-  );
-
-  const uninstall = nsis.slice(nsis.indexOf("!macro customUnInstall"));
+test("the Windows uninstaller closes the companion and removes only what the user leaves", async () => {
+  const nsis = await installerScript();
+  const close = macro(nsis, "inklingCloseCompanion");
+  expect(close).toContain('taskkill /F /IM "inkling-companion.exe"');
+  expect(close).toContain("$$_.Name -eq 'inkling-companion.exe'");
+  // A quote in the install path is doubled before PowerShell reads it.
+  expect(close).toContain("${If} $R4 == `'`");
+  expect(close).toContain("StrCpy $R7 \"$R7''\"");
+  expect(close).toContain("$$_.Path.Equals($$companion, 'CurrentCultureIgnoreCase')");
+  const uninstall = macro(nsis, "customUnInstall");
   expect(uninstall).toContain("!insertmacro inklingCloseCompanion");
   expect(uninstall).toContain("${IfNot} ${isUpdated}");
   expect(uninstall).toContain("DeleteRegValue HKEY_CURRENT_USER");
+  // Going back to an older version runs this uninstaller as an update: it restores what it moved.
+  const remove = macro(nsis, "customRemoveFiles");
+  for (const code of [4, 5])
+    expect(remove.slice(0, remove.indexOf(`SetErrorLevel ${code}`))).toEndWith(
+      'Push ""\n      Call un.restoreFiles\n      Pop $R0\n      ',
+    );
 });
 
 test("the patched Windows process check sees one install process and excludes the installer", async () => {
@@ -116,13 +94,15 @@ test("the patched Windows process check sees one install process and excludes th
   expect(patch.split("$$_.ProcessId -ne $pid")).toHaveLength(3);
 });
 
-test("Debian removal stops the packaged companion only when the package is removed", async () => {
+test("Debian removal stops the tray and the library service only when the package is removed", async () => {
   const script = await readFile(
     new URL("../../build/linux/after-remove.tpl", import.meta.url),
     "utf8",
   );
   expect(script).toContain("/opt/${sanitizedProductName}/resources/companion/inkling-companion");
   expect(script).toContain('"$COMPANION (deleted)"');
+  expect(script).toContain("/opt/${sanitizedProductName}/${executable}");
+  expect(script).toContain("/dist/desktop/service.mjs");
   const firstCaseEnd = script.indexOf("esac", script.indexOf('case "${1:-}" in'));
   const stopCase = script.slice(script.indexOf('case "${1:-}" in'), firstCaseEnd);
   expect(stopCase).toContain("remove|purge|disappear");

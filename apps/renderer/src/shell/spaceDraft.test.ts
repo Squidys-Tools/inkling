@@ -29,3 +29,19 @@ test("a second Enter while the Space saves does not create it twice", async () =
   saves[1]();
   expect(await third).toBe("Next");
 });
+
+test("+ drafts a Regular Space, and a search drafts a Smart one that keeps it across a kind switch", async () => {
+  openSpaceDraft();
+  expect(spaceDraft.get().kind).toBe("regular");
+
+  const created: string[] = [];
+  openSpaceDraft("kyoto");
+  expect(spaceDraft.get().kind).toBe("smart");
+  updateSpaceDraft({ name: "Kyoto", kind: "regular" });
+  updateSpaceDraft({ kind: "smart" });
+  await createDraftedSpace(async (name, kind, query) => {
+    created.push(`${name} ${kind} ${query}`);
+    return name;
+  });
+  expect(created).toEqual(["Kyoto smart kyoto"]);
+});

@@ -31,3 +31,10 @@ test("a capture link stays user-visible intent when the same invocation imports 
     ]),
   ).toMatchObject({ importInbox: true, captureLink: true, opensWindow: true });
 });
+
+test("the sign-in launch opens no window", () => {
+  expect(classifyLaunchInvocation(["inkling.exe", "--background"])).toMatchObject({
+    importInbox: false,
+    opensWindow: false,
+  });
+});

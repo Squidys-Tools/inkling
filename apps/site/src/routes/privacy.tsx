@@ -52,7 +52,7 @@ const online = [
     what: "On Windows and Linux, inkling asks GitHub whether a newer version exists. The request carries the app's version and nothing from your library.",
   },
   {
-    when: "You turn on Reach from anywhere",
+    when: "You turn on access from other devices",
     what: "inkling connects to our signaling server, which only introduces browsers signed in to your inkling account to this computer. Your library never passes through it. If a network blocks a direct connection, the encrypted connection may be relayed through Cloudflare. You can name your own signaling server instead.",
   },
 ];

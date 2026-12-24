@@ -1,33 +1,24 @@
-import type {
-  CaptureCompanionChange,
-  Platform,
-  UpdateChannel,
-  UpdateState,
-} from "@inkling/contracts/desktop";
+import type { UpdateChannel, UpdateState } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
 import {
   app,
   BrowserWindow,
   clipboard,
   ClipboardItem,
-  desktopCapturer,
   dialog,
   type IpcMainInvokeEvent,
   ipcMain,
-  session,
   shell,
 } from "electron";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 import { channels } from "./channels.ts";
-import { companionCommand, companionDisabledReason, createCaptureCompanion } from "./companion.ts";
-import { setCompanionLoginEntry } from "./companion-login.ts";
-import { prepareAppImageCompanionCommand } from "./companion-linux.ts";
-import { createDisplayCaptureHandler } from "./display-capture.ts";
+import type { createBackgroundSetting } from "./background.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
 import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
 import { assetsDirectoryOf } from "./protocol.ts";
 import { createRemoteAccess } from "./remote-access.ts";
+import type { createScreenCapture } from "./screen-capture.ts";
 import { appUpdates } from "./updates/app-updates.ts";
 
 // The page is untrusted, so every argument it sends is checked before use.
@@ -43,37 +34,23 @@ function booleanValue(value: unknown) {
   if (typeof value !== "boolean") throw new Error("Invalid request.");
   return value;
 }
-function companionChange(value: unknown): CaptureCompanionChange {
-  if (typeof value !== "object" || value === null) throw new Error("Invalid request.");
-  const change: CaptureCompanionChange = {};
-  if ("enabled" in value) {
-    if (typeof value.enabled !== "boolean") throw new Error("Invalid request.");
-    change.enabled = value.enabled;
-  }
-  if ("wake" in value) {
-    if (value.wake !== "wake" && value.wake !== "defer") throw new Error("Invalid request.");
-    change.wake = value.wake;
-  }
-  if (change.enabled === undefined && change.wake === undefined)
-    throw new Error("Invalid request.");
-  return change;
-}
 const windowOf = (event: IpcMainInvokeEvent) => BrowserWindow.fromWebContents(event.sender);
-const desktopPlatform = (): Platform => {
-  if (process.platform === "darwin" || process.platform === "linux" || process.platform === "win32")
-    return process.platform;
-  throw new Error("This platform has no capture companion login entry.");
-};
-
 /** Folder picker, show in folder, updates and screenshots: the bridge calls that need the OS. */
 export function registerNativeHandlers({
   libraryDirectory,
   library,
   mainWindow,
+  screenCapture,
+  background,
+  service,
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
   mainWindow: () => BrowserWindow | undefined;
+  screenCapture: ReturnType<typeof createScreenCapture>;
+  background: ReturnType<typeof createBackgroundSetting>;
+  /** Stops the library service for an installer, and starts it again if that fails. */
+  service: { stopBeforeInstall: () => Promise<void>; restore: () => Promise<void> };
 }) {
   const chooseDirectory = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
     dialog.showOpenDialog(parent, options),
@@ -134,72 +111,10 @@ export function registerNativeHandlers({
     trustedTransfer(event).webContents.startDrag({ file, icon });
   });
 
-  const companionExecutable = join(
-    process.resourcesPath,
-    "companion",
-    process.platform === "win32" ? "inkling-companion.exe" : "inkling-companion",
-  );
-  let companionStatus: string | undefined;
-  const companion = createCaptureCompanion({
-    libraryDirectory,
-    disabledReason: companionDisabledReason({
-      isPackaged: app.isPackaged,
-      portable: app.isPackaged && process.env.INKLING_PORTABLE === "1",
-      platform: process.platform,
-    }),
-    command: (wake) =>
-      companionCommand({
-        companionExecutable,
-        libraryDirectory,
-        inklingExecutable: process.env.APPIMAGE ?? app.getPath("exe"),
-        wake,
-      }),
-    prepareCommand: (command) =>
-      process.platform === "linux" && process.env.APPIMAGE
-        ? prepareAppImageCompanionCommand({
-            command,
-            cacheDirectory: join(
-              process.env.XDG_CACHE_HOME && isAbsolute(process.env.XDG_CACHE_HOME)
-                ? process.env.XDG_CACHE_HOME
-                : join(app.getPath("home"), ".cache"),
-              "inkling",
-            ),
-          })
-        : Promise.resolve(command),
-    login: {
-      set: (enabled, command) =>
-        setCompanionLoginEntry({
-          platform: desktopPlatform(),
-          enabled,
-          command,
-          homeDirectory: app.getPath("home"),
-          xdgConfigHome: process.env.XDG_CONFIG_HOME,
-          setWindowsLoginItem: (settings) => app.setLoginItemSettings(settings),
-        }),
-    },
-    onChange: (state) => {
-      if (state.status === "error")
-        log("warn", "the capture companion has a problem", {}, state.message ?? "");
-      else if (state.status !== companionStatus)
-        log("info", "the capture companion", { status: state.status });
-      companionStatus = state.status;
-      for (const window of BrowserWindow.getAllWindows())
-        if (!window.isDestroyed()) window.webContents.send(channels.companionChanged, state);
-    },
-  });
   let updateStatus: UpdateState["status"] | undefined;
   const updates = appUpdates({
     libraryDirectory,
-    companion: {
-      stopBeforeInstall: companion.suspendForUpdate,
-      restore: async () => {
-        try {
-          await companion.resumeAfterUpdate();
-        } catch (error) {
-          log("error", "the capture companion could not be restored", {}, error);
-        }
-      },
-    },
+    service,
     onChange: (state) => {
       // Progress changes the state many times a second; its status changes a few times.
       if (state.status !== updateStatus) {
@@ -216,9 +131,9 @@ export function registerNativeHandlers({
         window.webContents.send(channels.updateChanged, state);
     },
   });
-  ipcMain.handle(channels.companionState, () => companion.state());
-  ipcMain.handle(channels.companionSet, (_event, change: unknown) =>
-    companion.set(companionChange(change)),
+  ipcMain.handle(channels.backgroundState, () => background.state());
+  ipcMain.handle(channels.backgroundSet, (_event, enabled: unknown) =>
+    background.set(booleanValue(enabled)),
   );
   let remoteStatus: string | undefined;
   const remote = createRemoteAccess({
@@ -257,39 +172,21 @@ export function registerNativeHandlers({
     updates.setAutomaticUpdates(booleanValue(automaticUpdates)),
   );
 
-  session.defaultSession.setDisplayMediaRequestHandler(
-    createDisplayCaptureHandler({
-      isMainFrame: (frame) => {
-        const window = mainWindow();
-        return Boolean(window && !window.isDestroyed() && frame === window.webContents.mainFrame);
-      },
-      getSources: () =>
-        desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } }),
-      usesPortal: Boolean(
-        process.env.WAYLAND_DISPLAY || process.env.XDG_SESSION_TYPE === "wayland",
-      ),
-      chooseSource: async (names) => {
-        const window = mainWindow();
-        if (!names.length || !window || window.isDestroyed()) return -1;
-        const { response } = await dialog.showMessageBox(window, {
-          type: "question",
-          title: "Capture a screenshot",
-          message: "Choose a screen to save to your library",
-          buttons: ["Cancel", ...names],
-          defaultId: 0,
-          cancelId: 0,
-        });
-        return response - 1;
-      },
-    }),
-    // macOS 15 and later show their own picker and never call the handler.
-    { useSystemPicker: process.platform === "darwin" },
-  );
+  ipcMain.handle(channels.captureScreen, (event) => {
+    const window = mainWindow();
+    if (
+      !window ||
+      window.isDestroyed() ||
+      event.sender !== window.webContents ||
+      event.senderFrame !== window.webContents.mainFrame
+    )
+      throw new Error("Only the library window can take a screenshot.");
+    return screenCapture.capture(window);
+  });
   return {
-    startCompanion: companion.start,
     stop: async () => {
       sharingClosed = true;
-      await companion.close();
+      screenCapture.stop();
       await remote.stop();
       await (await transfers)?.close();
     },

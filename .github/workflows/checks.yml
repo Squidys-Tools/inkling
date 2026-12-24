@@ -67,6 +67,13 @@ jobs:
       - run: cargo +stable-${{ matrix.target }} fmt --check --manifest-path apps/companion/Cargo.toml
       - run: cargo +stable-${{ matrix.target }} clippy --locked --manifest-path apps/companion/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/companion-target --all-targets -- -D warnings
       - run: cargo +stable-${{ matrix.target }} test --locked --manifest-path apps/companion/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/companion-target
+      # Only the Windows installer carries it.
+      - name: Check inkling-install
+        if: runner.os == 'Windows'
+        run: |
+          cargo +stable-${{ matrix.target }} fmt --check --manifest-path apps/installer/Cargo.toml
+          cargo +stable-${{ matrix.target }} clippy --locked --manifest-path apps/installer/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/installer-target --all-targets -- -D warnings
+          cargo +stable-${{ matrix.target }} test --locked --manifest-path apps/installer/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/installer-target
 
   test:
     name: Unit tests on ${{ matrix.name }}

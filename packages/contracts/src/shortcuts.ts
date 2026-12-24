@@ -14,6 +14,7 @@ export type Command =
   | "toggleSidebar"
   | "showShortcuts"
   | "openSettings"
+  | "shuffle"
   | "back"
   | "forward"
   | "largerCards"
@@ -36,6 +37,7 @@ type ShortcutKey =
   | "/"
   | "N"
   | "O"
+  | "S"
   | "\\"
   | "?"
   | ","
@@ -83,6 +85,7 @@ export const shortcuts: Record<Command, Shortcut> = {
   toggleSidebar: { label: "Show or hide the sidebar", ...same({ key: "\\", mod: true }) },
   showShortcuts: { label: "Keyboard shortcuts", ...same({ key: "/", mod: true }, { key: "?" }) },
   openSettings: { label: "Settings", ...same({ key: ",", mod: true }) },
+  shuffle: { label: "Shuffle", ...same({ key: "S", mod: true, shift: true }) },
   back: {
     label: "Back",
     mac: [{ key: "[", mod: true }],

@@ -49,7 +49,7 @@ pub fn build_tray() -> Result<TrayIcon, TrayError> {
         .map_err(tray_error)?;
     TrayIconBuilder::new()
         .with_menu(Box::new(menu))
-        .with_tooltip("inkling capture companion")
+        .with_tooltip("inkling")
         .with_icon(load_icon()?)
         .build()
         .map_err(tray_error)
@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn menu_ids_map_to_the_two_companion_actions() {
+    fn menu_ids_map_to_the_two_tray_actions() {
         assert_eq!(
             action_for_menu_id(&MenuId::new(OPEN_MENU_ID)),
             Some(TrayAction::OpenInkling)

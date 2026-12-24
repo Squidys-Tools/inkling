@@ -1,4 +1,5 @@
 import type { Command, PageAction, Platform } from "./shortcuts.ts";
+import type { ScreenCaptureResult } from "./screenshot.ts";
 
 export type { Platform } from "./shortcuts.ts";
 
@@ -18,7 +19,15 @@ export type WindowChrome = {
 export type ThemeSource = "system" | "light" | "dark";
 
 export type ContextMenuItem =
-  | { type: "item"; id: string; label: string; enabled?: boolean; destructive?: boolean }
+  | {
+      type: "item";
+      id: string;
+      label: string;
+      enabled?: boolean;
+      destructive?: boolean;
+      /** Marks the current choice among siblings, such as a Space's color. */
+      checked?: boolean;
+    }
   | { type: "separator" };
 
 export type UpdateChannel = "latest" | "nightly";
@@ -52,18 +61,12 @@ export type UpdateState = {
 
 export type CaptureReceiver = { running: boolean; port: number | null };
 
-/** Whether the companion opens inkling when a capture arrives, or leaves it in the inbox. */
-export type CaptureCompanionWake = "wake" | "defer";
-export type CaptureCompanionState = {
+/** Whether inkling keeps its library service running, with a tray icon, after it quits. */
+export type BackgroundState = {
   enabled: boolean;
-  wake: CaptureCompanionWake;
-  status: "unsupported" | "off" | "starting" | "running" | "stopping" | "error";
-  /** The concise user-facing reason a state is unavailable, degraded or failed. */
+  status: "unsupported" | "off" | "on" | "error";
+  /** Why it is unavailable or degraded, for the user. */
   message: string | null;
-};
-export type CaptureCompanionChange = {
-  enabled?: boolean;
-  wake?: CaptureCompanionWake;
 };
 export type ScreenshotFolder = {
   directory: string;
@@ -118,7 +121,10 @@ export type WindowState = {
    * The open context menu, or else the search field's command list (typed after `>`):
    * `choose` takes one of its item ids.
    */
-  menu: { label: string; items: { id: string; label: string; enabled: boolean }[] } | null;
+  menu: {
+    label: string;
+    items: { id: string; label: string; enabled: boolean; checked?: boolean }[];
+  } | null;
   /** The open confirm dialog, which `answer` settles. */
   confirm: { message: string; detail: string | null; confirmLabel: string } | null;
   /** Titles of the toasts on screen, errors included. */
@@ -164,6 +170,8 @@ export type DesktopBridge = {
   copyItemImage: (itemId: string) => Promise<{ scaled: boolean }>;
   startItemDrag: (itemId: string) => Promise<void>;
   showLibraryFolder: () => Promise<void>;
+  /** Hides inkling, lets the person drag a region over a frozen screen, and answers its PNG. */
+  captureScreen: () => Promise<ScreenCaptureResult>;
   openExternal: (url: string) => Promise<void>;
   updates: {
     state: () => Promise<UpdateState>;
@@ -201,11 +209,12 @@ export type DesktopBridge = {
     regeneratePairingToken: () => Promise<void>;
     /** Main asks the receiver's health URL itself: the page's CSP blocks loopback requests. */
     testReceiver: () => Promise<boolean>;
-    companion: {
-      state: () => Promise<CaptureCompanionState>;
-      set: (change: CaptureCompanionChange) => Promise<CaptureCompanionState>;
-      onState: (listener: (state: CaptureCompanionState) => void) => () => void;
-    };
+  };
+  background: {
+    state: () => Promise<BackgroundState>;
+    /** Starts inkling at sign-in too, so saves are caught without opening it. */
+    set: (enabled: boolean) => Promise<BackgroundState>;
+    onState: (listener: (state: BackgroundState) => void) => () => void;
   };
 };
 

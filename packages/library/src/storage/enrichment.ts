@@ -139,11 +139,13 @@ export function makeEnrichment(ctx: StorageContext) {
         if (book) metadata.book = book;
 
         // A book page becomes a Book item; the stored kind is what cards, counts and Spaces read.
+        // Leaves updated_at alone, as background OCR does: the library sorts by it, and pages
+        // read one by one after an import would otherwise reshuffle the grid as each finishes.
         yield* sql`UPDATE items SET kind = ${book ? "book" : item.kind},
           title = ${shouldUseArticleTitle ? (articleTitle ?? item.title) : item.title},
           description = ${nonEmpty(item.description) ? item.description : description},
           source_url = ${canonicalUrl}, source_label = ${sourceLabel},
-          metadata = ${JSON.stringify(metadata)}, updated_at = ${Date.now()}
+          metadata = ${JSON.stringify(metadata)}
           WHERE id = ${item.id}`;
         yield* jobs.enqueue(item.id, "generate_embedding");
         if (social && missingXPostMedia(social).length > 0)

@@ -20,6 +20,7 @@ import { Grid } from "./Grid.tsx";
 import { SamplesBanner } from "./SamplesBanner.tsx";
 import { SearchBar } from "./SearchBar.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
+import { SpaceSearch } from "./SpaceSearch.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
 /**
@@ -73,9 +74,13 @@ export function LibraryHost({
     ? results !== null || state?.status === "ready"
     : state?.status === "ready";
   const pinned = searching && !focused;
+  // A Smart Space shows the search it runs, under the bar where a pinned search would sit.
+  const smartSpace = !searching && !spaceGone && space?.kind === "smart" ? space : null;
   const viewName = archive ? "Trash" : (space?.name ?? "Everything");
-  // A new scope or search starts a new grid at the top; anything else keeps the scroll.
-  const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
+  // A new scope or search starts a new grid at the top; anything else keeps the scroll. Typing
+  // keeps the search's grid, so the cards still matching stay mounted between keystrokes, and
+  // only scrolls it back to the top.
+  const gridKey = searching ? `search:${results === null ? "" : "results"}` : scopeKey(scope);
 
   let empty: ComponentProps<typeof EmptyState> | null = null;
   if (ready && ids.length === 0) {
@@ -100,7 +105,7 @@ export function LibraryHost({
     else if (space?.kind === "regular")
       empty = {
         title: `${space.name} is empty.`,
-        detail: `Right-click anything in your library and choose Add to ${space.name} to file it here.`,
+        detail: "Right-click anything in your library and choose Add to Space.",
       };
     else if (space)
       empty = {
@@ -135,6 +140,7 @@ export function LibraryHost({
         <Grid
           key={gridKey}
           ids={ids}
+          top={searching ? ran : undefined}
           header={
             archive && ready ? (
               <TrashHeader count={count} />
@@ -143,7 +149,7 @@ export function LibraryHost({
             ) : undefined
           }
           addTile={scope._tag === "Active" && !searching && ready}
-          pinnedOffset={pinned}
+          pinnedOffset={pinned || smartSpace !== null}
           onNearEnd={() => {
             if (!searching) void loadScope(scope, "more");
           }}
@@ -174,6 +180,14 @@ export function LibraryHost({
 
       {/* No count on zero results: the empty state already says so. */}
       {pinned && <FilterRow query={query} count={results?.length || null} />}
+
+      {smartSpace && (
+        <SpaceSearch
+          key={smartSpace.id}
+          space={smartSpace}
+          count={state?.status === "ready" ? state.total : null}
+        />
+      )}
 
       {searching && searchFailed && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>
