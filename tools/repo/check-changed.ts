@@ -5,7 +5,7 @@ import { existsSync } from "node:fs";
 import { companionCheckCommand } from "./companion.ts";
 
 const CODE = /\.[cm]?[jt]sx?$/;
-const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|css|html)$/;
+const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|toml|css|html)$/;
 const TSCONFIG = /(?:^|\/)tsconfig[^/]*\.json$/;
 const TEST_FILE = /\.test\.[jt]sx?$/;
 const LINT_CONFIG = [".oxlintrc.json", ".oxfmtrc.json"];
