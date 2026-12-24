@@ -48,6 +48,13 @@ export function rustProgram({
   // Only Electron can read inside app.asar, so what the service itself opens is kept beside it.
   const unpacked = (path: string) =>
     join(bundleDirectory, "..", path).replace(/app\.asar(?=[\\/])/u, "app.asar.unpacked");
+  const modelDirectories = [
+    "--model-cache-directory",
+    join(libraryDirectory, "models"),
+    ...(resourcesDirectory
+      ? ["--bundled-model-directory", join(resourcesDirectory, "models")]
+      : []),
+  ];
   const companion = process.platform === "win32" ? "inkling-companion.exe" : "inkling-companion";
   return {
     executable,
@@ -64,6 +71,9 @@ export function rustProgram({
       unpacked("renderer"),
       "--page-reader",
       unpacked("page-reader/page-reader.js"),
+      "--model-runtime",
+      unpacked(join("..", "node_modules", "onnxruntime-node", modelRuntime())),
+      ...modelDirectories,
       ...repeated("--app", appCommand),
       ...repeated("--migrate", [node, join(bundleDirectory, "migrate.mjs")]),
       ...repeated("--worker", [
@@ -71,11 +81,7 @@ export function rustProgram({
         join(bundleDirectory, "library-worker.mjs"),
         "--library-directory",
         libraryDirectory,
-        "--model-cache-directory",
-        join(libraryDirectory, "models"),
-        ...(resourcesDirectory
-          ? ["--bundled-model-directory", join(resourcesDirectory, "models")]
-          : []),
+        ...modelDirectories,
       ]),
       ...(resourcesDirectory
         ? repeated("--tray", [
@@ -90,6 +96,16 @@ export function rustProgram({
     ],
   };
 }
+
+/** The ONNX Runtime library that `onnxruntime-node` carries for this computer, from its folder. */
+const modelRuntime = () => {
+  const names: Partial<Record<NodeJS.Platform, string>> = {
+    win32: "onnxruntime.dll",
+    darwin: "libonnxruntime.1.dylib",
+  };
+  const file = names[process.platform] ?? "libonnxruntime.so.1";
+  return join("bin", "napi-v6", process.platform, process.arch, file);
+};
 
 const chosen = (path: string) => {
   try {

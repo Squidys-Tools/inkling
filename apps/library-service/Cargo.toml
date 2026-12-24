@@ -30,6 +30,12 @@ image = { version = "0.25.10", default-features = false, features = [
 ] }
 moxcms = "0.8.0"
 notify = "9.0.1"
+# It opens the ONNX Runtime library that `onnxruntime-node` carries, so both are for one version.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+  "api-31",
+  "load-dynamic",
+  "std",
+] }
 percent-encoding = "2.3.2"
 quick-xml = "0.43.0"
 regex = "1.13.2"
@@ -47,6 +53,11 @@ tokio = { version = "1.55.0", features = [
   "sync",
   "process",
   "signal",
+] }
+tokenizers = { version = "1.0.1", default-features = false, features = [
+  "convert",
+  "normalizers",
+  "wordpiece",
 ] }
 tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
 unicode-normalization = "0.1.26"

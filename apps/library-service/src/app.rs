@@ -329,7 +329,13 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     });
     app.adopt(&link);
     if let Some(library) = &library {
-        library.worker.need();
+        if library.models.are_here() {
+            // The first search then does not wait for its model.
+            let library = library.clone();
+            tokio::task::spawn_local(async move { library.models.warm().await });
+        } else {
+            library.worker.need();
+        }
     }
     let mut answering = JoinSet::new();
     let write = async {

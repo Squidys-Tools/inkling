@@ -4,7 +4,7 @@
 
 use crate::colors::{family_of_pixel, FAMILIES};
 use crate::fingerprint::{decoder, in_srgb, is_turned};
-use fast_image_resize::{IntoImageView, Resizer};
+use fast_image_resize::{FilterType, IntoImageView, ResizeAlg, ResizeOptions, Resizer};
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, RgbaImage};
 use serde_json::{json, Value};
@@ -59,24 +59,46 @@ fn is_for_print(bytes: &[u8]) -> bool {
     false
 }
 
-fn reduced(bytes: &[u8], edge: u32) -> Option<Reduced> {
+/// A picture as it is stored, how it is turned, and what its colors mean.
+type Whole = (DynamicImage, Orientation, Option<Vec<u8>>);
+
+fn whole(bytes: &[u8]) -> Option<Whole> {
     if is_for_print(bytes) {
         return None;
     }
     let mut decoder = decoder(bytes)?;
-    let size @ (width, height) = decoder.dimensions();
+    let (width, height) = decoder.dimensions();
     if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MOST_PIXELS {
         return None;
     }
     let orientation = decoder.orientation().ok()?;
     let profile = decoder.icc_profile().ok().flatten();
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
+    if picture.pixel_type().is_none() {
+        picture = picture.into_rgba8().into();
+    }
+    Some((picture, orientation, profile))
+}
+
+/// The middle of a picture as an upright square, as the image model sees it.
+pub fn square(bytes: &[u8], edge: u32) -> Option<RgbaImage> {
+    let (picture, orientation, profile) = whole(bytes)?;
+    let mut small = DynamicImage::new(edge, edge, picture.color());
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
+        .fit_into_destination(Some((0.5, 0.5)));
+    Resizer::new().resize(&picture, &mut small, &options).ok()?;
+    let mut upright = DynamicImage::from(in_srgb(small.into_rgba8(), profile)?);
+    upright.apply_orientation(orientation);
+    Some(upright.into_rgba8())
+}
+
+fn reduced(bytes: &[u8], edge: u32) -> Option<Reduced> {
+    let (mut picture, orientation, profile) = whole(bytes)?;
+    let size @ (width, height) = (picture.width(), picture.height());
     let is_opaque = !picture.color().has_alpha();
     let scale = f64::from(edge) / f64::from(width.max(height));
     if scale < 1.0 {
-        if picture.pixel_type().is_none() {
-            picture = picture.into_rgba8().into();
-        }
         let side = |length| ((f64::from(length) * scale).round() as u32).max(1);
         let mut small = DynamicImage::new(side(width), side(height), picture.color());
         Resizer::new().resize(&picture, &mut small, None).ok()?;

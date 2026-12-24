@@ -84,10 +84,14 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     tokio::task::spawn_local({
         let done = done.clone();
         async move {
-            let answer = library
-                .worker
-                .ask("embedQuery", json!({ "text": text }))
-                .await;
+            let answer = match library.models.query(&text).await {
+                Ok(None) => {
+                    let request = json!({ "text": text });
+                    library.worker.ask("embedQuery", request).await
+                }
+                Ok(Some(vector)) => Ok(vector),
+                Err(error) => Err(error),
+            };
             library.memory.running.borrow_mut().remove(&text);
             let vector = answer.ok().and_then(|answer| {
                 let numbers = answer.as_array()?.iter().map(Value::as_f64);
@@ -102,17 +106,21 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     done
 }
 
+fn can_embed(library: &Library) -> bool {
+    library.models.are_here() || library.worker.is_available()
+}
+
 /// Has a query's vector on its way, for the search that will ask for it.
 pub fn prefetch(library: &Rc<Library>, text: &str) {
     let text = trim(text);
-    if !text.is_empty() && library.worker.is_available() && library.memory.recall(text).is_none() {
+    if !text.is_empty() && can_embed(library) && library.memory.recall(text).is_none() {
         embed(library, text);
     }
 }
 
 pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     let text = trim(text);
-    if text.is_empty() || !library.worker.is_available() {
+    if text.is_empty() || !can_embed(library) {
         return None;
     }
     if let Some(known) = library.memory.recall(text) {
@@ -128,7 +136,8 @@ pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
 pub async fn warm(library: Rc<Library>) {
     loop {
         library.worker.arrived().await;
-        if library.app.is_connected() || !library.worker.is_started_here() {
+        let is_waited_for = library.app.is_connected() || !library.worker.is_started_here();
+        if is_waited_for && !library.models.are_here() {
             let request = json!({ "text": "warm up" });
             let _ = library.worker.ask("embedQuery", request).await;
         }

@@ -22,6 +22,7 @@ mod lanes;
 mod links;
 mod log;
 mod meaning;
+mod models;
 mod page;
 mod pdf;
 mod pictures;
@@ -90,6 +91,11 @@ fn options() -> Result<Options, String> {
             Some("--migrate") => programs.migrate.push(value),
             Some("--app") => helpers.app.push(value),
             Some("--tray") => helpers.tray.push(value),
+            Some("--model-runtime") => programs.models.runtime = Some(PathBuf::from(value)),
+            Some("--model-cache-directory") => programs.models.cache = Some(PathBuf::from(value)),
+            Some("--bundled-model-directory") => {
+                programs.models.bundled = Some(PathBuf::from(value));
+            }
             Some("--web-stand-in") => programs.web_stand_in = value.into_string().ok(),
             Some("--app-version") => {
                 programs.app_version = value.to_string_lossy().into_owned();
@@ -144,6 +150,7 @@ fn start(library: &Rc<Library>, worker: Vec<OsString>) -> Result<(), String> {
     screenshots::load(library);
     tokio::task::spawn_local(index::build(library.clone()));
     tokio::task::spawn_local(meaning::warm(library.clone()));
+    tokio::task::spawn_local(models::close_when_idle(library.clone()));
     let opening = library.clone();
     tokio::task::spawn_local(async move { web::status(&opening).await });
     if !worker.is_empty() {
@@ -254,6 +261,7 @@ fn main() -> ExitCode {
         Some(first) if first == page::READ_PAGE => {
             return page::read_here(arguments.next().map(PathBuf::from).as_deref());
         }
+        Some(first) if first == models::RUN_MODEL => return models::run_here(arguments.collect()),
         Some(first) if first == pdf::READ_PDF => return pdf::read_here(),
         _ => {}
     }

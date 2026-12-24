@@ -353,17 +353,23 @@ async fn embed(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped
     job.progress(library, 0, total, "Loading local Nomic embedding models")?;
     let mut done = 0;
     if !text.is_empty() {
-        let embedding = library
-            .worker
-            .ask("embedText", json!({ "text": text }))
-            .await?;
+        let embedding = match library.models.document(&text).await? {
+            Some(embedding) => embedding,
+            None => {
+                let request = json!({ "text": text });
+                library.worker.ask("embedText", request).await?
+            }
+        };
         results::store_embedding(library, id, "text", &embedding)?;
         done += 1;
         job.progress(library, done, total, "Text search index ready")?;
     }
     if pixels {
         let image = file(library, &item["localAssetPath"])?;
-        let embedding = library.worker.ask("embedImage", image).await?;
+        let embedding = match library.models.picture(&image).await? {
+            Some(embedding) => embedding,
+            None => library.worker.ask("embedImage", image).await?,
+        };
         results::store_embedding(library, id, "image", &embedding)?;
         job.progress(library, done + 1, total, "Image similarity index ready")?;
     }
@@ -436,7 +442,7 @@ async fn off_thread<T: Send + 'static>(
 
 /// A picture takes tens of megabytes to read, which Linux's allocator would otherwise keep for the
 /// next one, however long this service then sits idle.
-fn give_memory_back() {
+pub fn give_memory_back() {
     #[cfg(all(target_os = "linux", target_env = "gnu"))]
     // SAFETY: it only returns pages that nothing uses.
     unsafe {

@@ -23,6 +23,8 @@ impl Reader {
         let this = std::env::current_exe().map_err(|error| error.to_string())?;
         let mut process = background(&this.into())
             .args(arguments)
+            // ONNX Runtime reads it as it loads.
+            .env("ORT_DISABLE_TELEMETRY", "1")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
