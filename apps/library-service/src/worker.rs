@@ -58,6 +58,10 @@ pub struct Call {
 }
 
 impl Worker {
+    pub fn is_connected(&self) -> bool {
+        self.link.borrow().is_some()
+    }
+
     pub async fn connected(&self) {
         while self.link.borrow().is_none() {
             self.arrived.notified().await;

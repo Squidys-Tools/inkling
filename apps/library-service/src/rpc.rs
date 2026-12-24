@@ -6,15 +6,16 @@ use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
 use crate::{jobs, kinds, queue, search, spaces, writes};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::io;
 use std::rc::Rc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::mpsc::unbounded_channel;
+use tokio::task::{AbortHandle, JoinSet};
 
 fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
     match tag {
         "status" => cards::status(library),
-        "cards" => cards::page(library, payload),
         "cardsById" => cards::by_id(library, payload),
         "item" => cards::item(library, payload),
         "itemContent" => cards::content(library, payload),
@@ -33,9 +34,7 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
         "removeSamples" => writes::remove_samples(library),
         "completeOnboarding" => writes::complete_onboarding(library),
         "kindCounts" => kinds::counts(library),
-        "search" => search::search(library, payload),
         "similar" => search::similar(library, payload),
-        "shuffle" => spaces::shuffle(library, payload),
         "createSpace" => spaces::create(library, payload),
         "updateSpace" => spaces::update(library, payload),
         "deleteSpace" => spaces::delete(library, payload),
@@ -53,6 +52,28 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
         "runOcr" => jobs::run_ocr(library, payload),
         _ => Err(format!("{tag} is not available in this service yet")),
     }
+}
+
+/// Calls that wait, for the worker or for the queue, while others are answered.
+const WAITING: [&str; 4] = ["cards", "search", "shuffle", "waitForIdleJobs"];
+
+async fn answer_later(library: &Rc<Library>, tag: &str, payload: &Value) -> Reply {
+    match tag {
+        "cards" => {
+            let meaning = spaces::meaning(library, payload["scope"]["spaceId"].as_str()).await?;
+            cards::page(library, payload, &meaning)
+        }
+        "search" => search::search(library, payload).await,
+        "shuffle" => {
+            let meaning = spaces::meaning(library, payload["spaceId"].as_str()).await?;
+            spaces::shuffle(library, payload, &meaning)
+        }
+        _ => queue::idle(library).await.map(|()| Value::Null),
+    }
+}
+
+fn tag(message: &Value) -> &str {
+    message["tag"].as_str().unwrap_or_default()
 }
 
 fn exit(request: &Value, reply: Reply) -> Value {
@@ -84,6 +105,9 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         }
         Ok(())
     };
+    // Calls that wait for something. They end with the connection.
+    let mut calls = JoinSet::new();
+    let mut running = HashMap::new();
     let read = async {
         loop {
             let envelope = read_frame(&mut input, MAX_FRAME_BYTES).await?;
@@ -97,23 +121,27 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
                     library.subscribe(&sender, message["id"].clone());
                     continue;
                 }
-                Some("Request") if message["tag"] == "waitForIdleJobs" => {
+                Some("Request") if WAITING.contains(&tag(message)) => {
                     let (library, sender) = (library.clone(), sender.clone());
-                    let id = message["id"].clone();
-                    tokio::task::spawn_local(async move {
-                        let idle = tokio::select! {
-                            idle = queue::idle(&library) => idle,
-                            () = sender.closed() => return,
-                        };
-                        let _ = sender.send(exit(&id, idle.map(|()| Value::Null)));
+                    let message = message.clone();
+                    let id = message["id"].to_string();
+                    let call = calls.spawn_local(async move {
+                        let reply = answer_later(&library, tag(&message), &message["payload"]);
+                        let _ = sender.send(exit(&message["id"], reply.await));
                     });
+                    while calls.try_join_next().is_some() {}
+                    running.retain(|_, call: &mut AbortHandle| !call.is_finished());
+                    running.insert(id, call);
                     continue;
                 }
                 Some("Request") => {
-                    let tag = message["tag"].as_str().unwrap_or_default();
-                    exit(&message["id"], answer(&library, tag, &message["payload"]))
+                    let reply = answer(&library, tag(message), &message["payload"]);
+                    exit(&message["id"], reply)
                 }
                 Some("Interrupt") => {
+                    if let Some(call) = running.remove(&message["requestId"].to_string()) {
+                        call.abort();
+                    }
                     library.unsubscribe(&sender, &message["requestId"]);
                     continue;
                 }

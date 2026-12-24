@@ -37,6 +37,10 @@ static POSSESSIVE: LazyLock<Regex> =
 static WORD: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[\p{L}\p{N}]+").expect("a valid pattern"));
 
+pub fn names() -> impl Iterator<Item = &'static str> {
+    SUBJECTS.iter().map(|(subject, _)| *subject)
+}
+
 fn subject(word: &str) -> Option<&'static str> {
     SUBJECTS
         .iter()

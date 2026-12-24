@@ -93,6 +93,7 @@ pub fn store_embedding(
             ],
         )
         .map_err(failed)?;
+    library.memory.written.update(|written| written + 1);
     Ok(())
 }
 

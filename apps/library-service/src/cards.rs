@@ -1,6 +1,7 @@
 //! The library's reads, answering as `packages/library/src/storage` does.
 
 use crate::database::Library;
+use crate::meaning::Meaning;
 use crate::text::trim;
 use rusqlite::{params_from_iter, types::Value as Sql, OptionalExtension, Params, Row};
 use serde_json::{json, Map, Value};
@@ -414,13 +415,13 @@ pub fn clamp_limit(limit: &Value, fallback: i64, most: i64) -> i64 {
         .map_or(fallback, |limit| (limit as i64).clamp(1, most))
 }
 
-pub fn page(library: &Library, payload: &Value) -> Reply {
+pub fn page(library: &Library, payload: &Value, meaning: &Meaning) -> Reply {
     let archived = match payload["scope"]["_tag"].as_str() {
         Some("Active") => 0,
         Some("Archived") => 1,
         _ => {
             let id = payload["scope"]["spaceId"].as_str().unwrap_or_default();
-            return crate::spaces::page(library, id, payload);
+            return crate::spaces::page(library, id, payload, meaning);
         }
     };
     let limit = payload["limit"]

@@ -1,16 +1,17 @@
-//! Search over the words the library holds, as `packages/library/src/storage/search.ts` does it.
-//! Ranking a query by its meaning, or by what a photo shows, waits for the models; the app does
-//! the same when it has none.
+//! Search, as `packages/library/src/storage/search.ts` does it: the words the library holds first,
+//! and then what `meaning.rs` finds.
 
-use crate::cards::{clamp_limit, failed, in_order, qualified_columns, select, Reply};
+use crate::cards::{clamp_limit, failed, qualified_columns, select, Reply};
 use crate::colors::{color_query, search_by_color};
 use crate::database::Library;
+use crate::meaning::{self, near, photos, prefetch, query_vector};
 use crate::text::{trim, words};
 use crate::typos;
 use crate::writes::{invalid, text};
 use rusqlite::{params, types::Value as Sql, OptionalExtension};
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::rc::Rc;
 
 pub const TEXT_MODEL: &str = "nomic-embed-text-v1.5";
 /// Vectors made another way carry another name, and are made again.
@@ -102,12 +103,19 @@ fn correct_typos(library: &Library, terms: &[(String, String)]) -> Result<Option
     Ok(corrected.then(|| parts.join(" AND ")))
 }
 
-fn search_words(library: &Library, query: &str, cap: i64) -> Result<Vec<Value>, String> {
+pub fn search_words(
+    library: &Library,
+    query: &str,
+    cap: i64,
+    excluded: &[String],
+) -> Result<Vec<Value>, String> {
     let columns = qualified_columns();
+    let excluded = Sql::Text(json!(excluded).to_string());
+    let allowed = "i.archived = 0 AND i.id NOT IN (SELECT value FROM json_each(?2))";
     let newest = "ORDER BY i.updated_at DESC, i.created_at DESC LIMIT ?1";
     if trim(query).is_empty() {
-        let sql = format!("SELECT {columns} FROM items i WHERE i.archived = 0 {newest}");
-        return select(library, &sql, vec![Sql::Integer(cap)]);
+        let sql = format!("SELECT {columns} FROM items i WHERE {allowed} {newest}");
+        return select(library, &sql, vec![Sql::Integer(cap), excluded]);
     }
     let terms = terms(query);
     if terms.is_empty() {
@@ -116,10 +124,13 @@ fn search_words(library: &Library, query: &str, cap: i64) -> Result<Vec<Value>, 
     // Filtering items by an index rowid set lets SQLite walk idx_items_active_updated and stop at
     // the limit. Joining each match first reads every match's whole row, metadata included.
     let sql = format!(
-        "SELECT {columns} FROM items i WHERE i.archived = 0
-         AND i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?2) {newest}"
+        "SELECT {columns} FROM items i WHERE {allowed}
+         AND i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?3) {newest}"
     );
-    let matching = |found: String| select(library, &sql, vec![Sql::Integer(cap), Sql::Text(found)]);
+    let matching = |found: String| {
+        let values = vec![Sql::Integer(cap), excluded.clone(), Sql::Text(found)];
+        select(library, &sql, values)
+    };
     let found = matching(joined(&terms, " "))?;
     if found.is_empty() {
         return match correct_typos(library, &terms)? {
@@ -139,21 +150,58 @@ fn search_words(library: &Library, query: &str, cap: i64) -> Result<Vec<Value>, 
     Ok(cards)
 }
 
-pub fn search(library: &Library, input: &Value) -> Reply {
+/// Matches by words keep their order, and those by meaning alone follow, so the second pass of a
+/// search never moves a card the first already showed.
+pub fn search_meaning(
+    library: &Library,
+    query: &str,
+    cap: i64,
+    vector: Option<&[f64]>,
+    excluded: &[String],
+) -> Result<Vec<Value>, String> {
+    let mut cards = search_words(library, query, cap, excluded)?;
+    if let Some(vector) = vector.filter(|_| !trim(query).is_empty()) {
+        let ids = cards.iter().filter_map(|card| card["id"].as_str());
+        let besides = ids.map(String::from).chain(excluded.iter().cloned());
+        let more = near(library, vector, &besides.collect(), cap as usize)?;
+        cards.extend(more);
+        cards.truncate(cap as usize);
+    }
+    Ok(cards)
+}
+
+pub async fn search(library: &Rc<Library>, input: &Value) -> Reply {
     let query = text(input, "query").unwrap_or_default();
     let cap = clamp_limit(&input["limit"], 100, 200);
-    // "red car" searches its text for "car" and ranks red cars first.
+    // "red car" searches its text for "car" and ranks red cars first. The models still read all
+    // of it.
     let (families, rest) = color_query(query);
     let said = if rest.is_empty() { query } else { &rest };
     // Sent per keystroke: the words only, and no color pass.
     if input["instant"] == true {
         return Ok(json!(if families.is_empty() {
-            search_words(library, said, cap.min(INSTANT_LIMIT))?
+            search_words(library, said, cap.min(INSTANT_LIMIT), &[])?
         } else {
             Vec::new()
         }));
     }
-    let cards = search_words(library, said, cap)?;
+    let cards = if input["semantic"] == false {
+        // The pass that ranks by meaning follows, and finds this waiting.
+        prefetch(library, query);
+        search_words(library, said, cap, &[])?
+    } else {
+        let (vector, photos) = tokio::join!(
+            query_vector(library, query),
+            photos(library, query, cap as usize)
+        );
+        let vector = vector.as_ref().map(|vector| vector.as_slice());
+        let mut cards = search_meaning(library, said, cap, vector, &[])?;
+        cards.extend(photos?);
+        let mut seen = HashSet::new();
+        cards.retain(|card| seen.insert(card["id"].to_string()));
+        cards.truncate(cap as usize);
+        cards
+    };
     if families.is_empty() {
         return Ok(json!(cards));
     }
@@ -166,25 +214,14 @@ pub fn search(library: &Library, input: &Value) -> Reply {
     )?))
 }
 
-fn numbers(vector: &[u8]) -> impl Iterator<Item = f64> + '_ {
-    let (numbers, _) = vector.as_chunks::<4>();
-    numbers
-        .iter()
-        .map(|bytes| f64::from(f32::from_le_bytes(*bytes)))
-}
-
 /// The items whose stored vectors are nearest this one's. Vectors made by an older model are not
 /// comparable.
 pub fn similar(library: &Library, input: &Value) -> Reply {
     let id = text(input, "id").unwrap_or_default();
-    let (by, model, kinds) = if input["by"] == "image" {
-        ("image", IMAGE_MODEL, "'image'")
+    let (by, model) = if input["by"] == "image" {
+        ("image", IMAGE_MODEL)
     } else {
-        (
-            "text",
-            TEXT_MODEL,
-            "'article', 'url', 'note', 'quote', 'book'",
-        )
+        ("text", TEXT_MODEL)
     };
     let source: Option<(i64, Vec<u8>)> = library
         .connection
@@ -204,30 +241,12 @@ pub fn similar(library: &Library, input: &Value) -> Reply {
             "stored {by} embedding dimension does not match its vector"
         )));
     }
-    let source: Vec<f64> = numbers(&vector).collect();
-    let mut scored = library
-        .connection
-        .prepare_cached(&format!(
-            "SELECT e.item_id, e.vector FROM item_embeddings e JOIN items i ON i.id = e.item_id
-             WHERE e.kind = ?1 AND e.model = ?2 AND e.dimension = ?3
-             AND length(e.vector) = ?3 * 4 AND e.item_id <> ?4
-             AND i.archived = 0 AND i.kind IN ({kinds}) ORDER BY e.rowid"
-        ))
-        .and_then(|mut statement| {
-            statement
-                .query_map(params![by, model, dimension, id], |row| {
-                    let vector = row.get_ref(1)?.as_blob()?;
-                    let score: f64 = source.iter().zip(numbers(vector)).map(|(a, b)| a * b).sum();
-                    Ok((score, row.get(0)?))
-                })?
-                .collect::<rusqlite::Result<Vec<(f64, String)>>>()
-        })
-        .map_err(failed)?;
-    scored.sort_by(|left, right| right.0.total_cmp(&left.0));
-    let nearest: Vec<String> = scored
-        .into_iter()
-        .take(clamp_limit(&input["limit"], 12, 50) as usize)
-        .map(|(_, id)| id)
-        .collect();
-    Ok(json!(in_order(library, &nearest)?))
+    let cap = clamp_limit(&input["limit"], 12, 50) as usize;
+    Ok(json!(meaning::similar(
+        library,
+        id,
+        by == "image",
+        &vector,
+        cap
+    )?))
 }

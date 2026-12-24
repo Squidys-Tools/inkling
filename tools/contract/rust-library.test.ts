@@ -27,6 +27,10 @@ import { acceptConnection, greetService } from "../../apps/desktop/src/service/h
 import { makeLibraryServer } from "../../packages/library/src/library-server.ts";
 import { seedLibrary } from "../dev/seeded-library.ts";
 
+// Bun uses the system's SQLite on macOS, which leaves out what the TypeScript library needs.
+if (process.platform === "darwin")
+  Database.setCustomSQLite("/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib");
+
 const binary = process.env.INKLING_RUST_LIBRARY && resolve(process.env.INKLING_RUST_LIBRARY);
 
 /** Fails naming the part of the setup that hung, which the hook's own timeout does not. */
@@ -341,6 +345,35 @@ function addAwkwardItems(libraryDirectory: string) {
   db.close();
 }
 
+const searches = [
+  "",
+  "  ",
+  '"',
+  "k",
+  "ky",
+  "kyoto winter",
+  "Kyoto\u00a0wint",
+  "winter kyoto",
+  'kyoto" OR (x*',
+  "NEAR(a b)",
+  "title:kyoto",
+  "zurich",
+  "kyotp",
+  "kyoot wintre",
+  "zürihc",
+  "kyotp kyoto",
+  "aaaa bbbb cccc dddd kyotp",
+  "nothingatall",
+  "red",
+  "red bicycle",
+  "Red, and blue",
+  "light blue nap",
+  "dark matter",
+  "the",
+  "red and the",
+  "🚲",
+];
+
 describe.skipIf(!binary)("the Rust library service", () => {
   let root: string;
   let typescript: Awaited<ReturnType<typeof open>>;
@@ -476,35 +509,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       expect(cards, JSON.stringify(input)).toStrictEqual(await typescript.client.search(input));
       return cards.map((card) => card.id);
     };
-    const queries = [
-      "",
-      "  ",
-      '"',
-      "k",
-      "ky",
-      "kyoto winter",
-      "Kyoto\u00a0wint",
-      "winter kyoto",
-      'kyoto" OR (x*',
-      "NEAR(a b)",
-      "title:kyoto",
-      "zurich",
-      "kyotp",
-      "kyoot wintre",
-      "zürihc",
-      "kyotp kyoto",
-      "aaaa bbbb cccc dddd kyotp",
-      "nothingatall",
-      "red",
-      "red bicycle",
-      "Red, and blue",
-      "light blue nap",
-      "dark matter",
-      "the",
-      "red and the",
-      "🚲",
-    ];
-    for (const query of queries) {
+    for (const query of searches) {
       for (const limit of [1, 100]) {
         await found({ query, limit, semantic: false });
         await found({ query, limit, instant: true });
@@ -1253,7 +1258,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(results["w-book"].colors.length).toBeGreaterThan(0);
     expect(readdirSync(rustDirectory).filter((name) => name.startsWith(".inkling-"))).toEqual([]);
     await Promise.all(workers.map((worker) => worker.stop()));
-  }, 60_000);
+    // Hundreds of jobs, each written to disk more than once: a slow Windows disk takes 40 s.
+  }, 150_000);
 
   test("a PDF read without its first page's picture gets one after", async () => {
     await Promise.all(
@@ -1273,6 +1279,113 @@ describe.skipIf(!binary)("the Rust library service", () => {
         await worker.stop();
       }),
     );
+  }, 30_000);
+
+  test("search by meaning, and photos of a subject, find the same", async () => {
+    // Directions a query can point in, and the prompts that photos are judged against.
+    const toward: Record<string, number[]> = {
+      "a photo of a cat": [0.6, 0.8],
+      "a photo of a dog": [1, 0],
+      "a screenshot of a computer screen with text": [0, 1],
+      "a photo of a temple": [0.8, 0.6],
+      // Away from every photo, so only what a photo shows can find it.
+      cats: [0, -1],
+      kyoto: [1, 0],
+      "kyoto winter": [0, 1],
+    };
+    const embedQuery = async (text: string) => {
+      const [angle] = createHash("sha256").update(text).digest();
+      const vector = Float32Array.from(
+        toward[text] ??
+          (text.startsWith("a photo of")
+            ? [0.1, 0.1]
+            : [Math.cos(angle / 160), Math.sin(angle / 160)]),
+      );
+      return { ...vectorOf(TEXT_MODEL, text), vector };
+    };
+    // As the photos point: at a cat, a dog, a screen, and something none of them is.
+    const items: [string, "text" | "image", number[]][] = [
+      ["kyoto", "text", [1, 0]],
+      ["kyoto-text", "text", [0.9, 0.1]],
+      ["cafe", "text", [0.2, 0.8]],
+      ["red-title", "text", [0.7, 0.7]],
+      ["cat-photo", "text", [1, 0]],
+      ["cat-photo", "image", [0.6, 0.8]],
+      ["red-photo", "image", [1, 0]],
+      ["cat-scan", "image", [0, 1]],
+      ["cat-scan", "text", [1, 0]],
+      ["w-image", "image", [0.601, 0.799]],
+      ["w-torn", "image", [-1, 0]],
+      // As near a cat as the rules allow, and nearer still to a screen.
+      ["w-gone", "image", [0.3145, 0.95]],
+    ];
+    const workers = await Promise.all(
+      directories().map(async (directory) => {
+        const db = new Database(join(directory, "library.sqlite3"));
+        db.run("UPDATE jobs SET max_retries = 0 WHERE status = 'pending'");
+        for (const [id, by, vector] of items) {
+          const model = by === "text" ? TEXT_MODEL : IMAGE_MODEL;
+          db.prepare("DELETE FROM item_embeddings WHERE item_id = ? AND kind = ?").run(id, by);
+          db.prepare(
+            `INSERT INTO item_embeddings (item_id, kind, model, dimension, vector, created_at)
+             VALUES (?, ?, ?, 2, ?, 1)`,
+          ).run(id, by, model, new Uint8Array(Float32Array.from(vector).buffer));
+        }
+        db.close();
+        return work(directory, {
+          embeddings: { ...madeUp.embeddings!, embedQuery },
+        });
+      }),
+    );
+    /** Items made during these tests have ids of their own in each library, and are left out. */
+    const known = (cards: ReadonlyArray<{ id: string }>) =>
+      cards.map((card) => card.id).filter((id) => !/^[0-9a-f]{8}-/.test(id));
+    const found = async (input: Parameters<typeof rust.client.search>[0]) => {
+      const ours = known(await rust.client.search(input));
+      expect(ours, JSON.stringify(input)).toEqual(known(await typescript.client.search(input)));
+      return ours;
+    };
+    // Until the worker has said what each prompt looks like, photos are left out.
+    while (!(await rust.client.search({ query: "temple", limit: 200 })).length)
+      await new Promise((retry) => setTimeout(retry, 20));
+    for (const query of [...searches, "cats", "Dogs and cats", "temple", "my photos", "red cat"])
+      await found({ query, limit: 200 });
+    // By its words, then by meaning, nearest first; a photo only if its pixels agree.
+    const near = await found({ query: "kyoto", limit: 200 });
+    expect(
+      near.filter((id) => ["cafe", "cat-photo", "cat-scan", "red-title"].includes(id)),
+    ).toEqual(["cat-photo", "red-title"]);
+    const cats = await found({ query: "cats", limit: 200 });
+    expect(cats).toEqual(expect.arrayContaining(["cat-photo", "w-image"]));
+    expect(cats).not.toContain("w-torn");
+    expect(cats).not.toContain("w-gone");
+    expect(await found({ query: "Dogs", limit: 200 })).toContain("red-photo");
+
+    const spaces: [string, { text?: string; kind?: string }, string[]][] = [
+      ["Cats", {}, ["cat-photo", "w-image"]],
+      ["Dogs", { text: "photos of dogs" }, ["red-photo"]],
+      ["Meaning", { text: "kyoto winter" }, ["cafe"]],
+      ["Images", { text: "kyoto winter", kind: "Image" }, ["cat-scan"]],
+    ];
+    for (const [name, query, some] of spaces) {
+      const space = await bothAnswer((client) => client.createSpace({ name, query }));
+      const of = (client: Client) => (client === rust.client ? space.ours : space.theirs).id;
+      const page = async (client: Client) => {
+        const input = { scope: { _tag: "Space", spaceId: of(client) }, cursor: null, limit: 5 };
+        const { cards, total } = await client.cards(input as Parameters<Client["cards"]>[0]);
+        return { ids: known(cards), total };
+      };
+      await bothAnswer(page);
+      expect((await page(rust.client)).ids, name).toEqual(expect.arrayContaining(some));
+      await bothAnswer((client) =>
+        client.removeFromSpace({ spaceId: of(client), itemId: some[0] }),
+      );
+      await bothAnswer(page);
+      expect((await page(rust.client)).ids).not.toContain(some[0]);
+      const drawn = await rust.client.shuffle({ spaceId: of(rust.client), limit: 100 });
+      expect(drawn).toHaveLength(Math.min(100, (await page(rust.client)).total));
+    }
+    await Promise.all(workers.map((worker) => worker.stop()));
   }, 30_000);
 
   test("a job whose worker dies spends a retry, and one without a worker waits", async () => {

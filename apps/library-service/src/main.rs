@@ -9,6 +9,7 @@ mod database;
 mod jobs;
 mod kinds;
 mod lanes;
+mod meaning;
 mod pictures;
 mod queue;
 mod results;
@@ -79,6 +80,7 @@ fn run() -> Result<(), String> {
         let library = library.clone();
         move || {
             lanes::start(&library).map_err(std::io::Error::other)?;
+            tokio::task::spawn_local(meaning::warm(library));
             if !options.worker.is_empty() {
                 tokio::task::spawn_local(worker::keep_running(options.worker));
             }

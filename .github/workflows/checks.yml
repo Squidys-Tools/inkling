@@ -107,6 +107,10 @@ jobs:
         run: |
           rustup toolchain install stable-${{ matrix.target }} --profile minimal
           rustup component add rustfmt clippy --toolchain stable-${{ matrix.target }}
+      # The comparison opens the library in Bun, and macOS's own SQLite cannot load it.
+      - name: Install SQLite
+        if: runner.os == 'macOS'
+        run: brew list sqlite || brew install sqlite
       - name: Check the service and hold it to the TypeScript one's answers
         run: bun tools/repo/library-service.ts
 

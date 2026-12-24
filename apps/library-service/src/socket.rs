@@ -109,13 +109,24 @@ pub async fn serve(
     identity: Rc<Identity>,
     holds: impl FnOnce() -> io::Result<()>,
 ) -> io::Result<()> {
-    use tokio::net::windows::named_pipe::ServerOptions;
+    use tokio::net::windows::named_pipe::{ClientOptions, ServerOptions};
 
     let address = format!(r"\\.\pipe\inkling-{}", library_id(library_directory));
-    // Refused while another service has this library's pipe.
-    let mut next = ServerOptions::new()
+    let mut next = match ServerOptions::new()
         .first_pipe_instance(true)
-        .create(&address)?;
+        .create(&address)
+    {
+        // Another service has this library. One whose instances are all taken answers as busy.
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            const ERROR_PIPE_BUSY: i32 = 231;
+            return match ClientOptions::new().open(&address) {
+                Ok(_) => Ok(()),
+                Err(busy) if busy.raw_os_error() == Some(ERROR_PIPE_BUSY) => Ok(()),
+                Err(_) => Err(error),
+            };
+        }
+        created => created?,
+    };
     holds()?;
     loop {
         next.connect().await?;

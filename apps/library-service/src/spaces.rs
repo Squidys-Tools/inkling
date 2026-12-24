@@ -1,16 +1,18 @@
-//! Spaces, as `packages/library/src/storage/spaces.ts` keeps them. A Smart Space matches by text
-//! and kind; matching by meaning, and by what a photo shows, waits for the models.
+//! Spaces, as `packages/library/src/storage/spaces.ts` keeps them. A Smart Space is a saved
+//! search, or collects the photos of a subject.
 
 use crate::cards::{
     self, clamp_limit, failed, next_cursor, qualified_columns, read_cursor, strings, Reply,
 };
 use crate::database::{DeletedSpace, Library};
-use crate::search::fts_query;
+use crate::meaning::{excluded, floats, label, query_vector, subject_prompts, Meaning, Prompts};
+use crate::search::{fts_query, search_meaning, IMAGE_MODEL};
 use crate::subjects::{mentions_subject, visual_subjects};
 use crate::text::{non_empty, trim};
 use crate::writes::{begin, invalid, new_id, not_found, now, spaces_changed, text};
 use rusqlite::{params, params_from_iter, types::Value as Sql, OptionalExtension, Params};
 use serde_json::{json, Map, Value};
+use std::rc::Rc;
 
 fn no_space(id: &str) -> String {
     format!("space not found: {id}")
@@ -349,10 +351,10 @@ pub fn excluding_item(library: &Library, input: &Value) -> Reply {
 }
 
 /// A Regular Space pages by when each item was added, newest first.
-pub fn page(library: &Library, id: &str, payload: &Value) -> Reply {
+pub fn page(library: &Library, id: &str, payload: &Value, meaning: &Meaning) -> Reply {
     if space_kind(library, id)? == "smart" {
         // A Smart Space is a ranked search: its best matches in one page, and how many there are.
-        let (found, total) = smart_matches(library, id)?;
+        let (found, total) = smart_matches(library, id, meaning)?;
         let cards = if payload["cursor"].is_null() {
             found
         } else {
@@ -405,56 +407,145 @@ pub fn page(library: &Library, id: &str, payload: &Value) -> Reply {
 
 const SMART_SPACE_CAP: i64 = 200;
 
-/// `smartMatches`: the cards a Smart Space shows, and how many items match.
-fn smart_matches(library: &Library, id: &str) -> Result<(Vec<Value>, usize), String> {
+/// A Smart Space's saved search: its text, its kind, and the photo subjects it collects. Those
+/// are named by its text or, with no filter at all, by its name.
+struct Smart {
+    text: Option<String>,
+    kind: Option<String>,
+    subjects: Option<Vec<&'static str>>,
+}
+
+fn smart(library: &Library, id: &str) -> Result<Smart, String> {
     let space = written(library, id)?;
-    let text = non_empty(space["query"]["text"].as_str());
-    let kind = non_empty(space["query"]["kind"].as_str());
-    let named = text.or(space["name"].as_str()).unwrap_or_default();
-    let columns = qualified_columns();
-    let shown = "i.archived = 0 AND NOT EXISTS (
-        SELECT 1 FROM space_exclusions x WHERE x.space_id = ?1 AND x.item_id = i.id)";
-    let newest = "ORDER BY i.updated_at DESC, i.created_at DESC";
-    if let (None, Some(subjects)) = (kind, visual_subjects(named)) {
-        let sql =
-            format!("SELECT {columns} FROM items i WHERE {shown} AND i.kind = 'image' {newest}");
-        let mut statement = library.connection.prepare_cached(&sql).map_err(failed)?;
-        let mut rows = statement.query([id]).map_err(failed)?;
-        let (mut found, mut total) = (Vec::new(), 0);
-        while let Some(row) = rows.next().map_err(failed)? {
-            let words = ["title", "description", "ocr_text"]
-                .map(|column| row.get::<_, Option<String>>(column))
-                .into_iter()
-                .map(|words| words.map(Option::unwrap_or_default))
-                .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(failed)?
-                .join(" ");
-            if mentions_subject(&words, &subjects) {
-                total += 1;
-                if total <= SMART_SPACE_CAP as usize {
-                    found.push(cards::card(row).map_err(failed)?);
+    let field = |name: &str| non_empty(space["query"][name].as_str()).map(String::from);
+    let (text, kind) = (field("text"), field("kind"));
+    let named = text.as_deref().or(space["name"].as_str());
+    let subjects = visual_subjects(named.unwrap_or_default()).filter(|_| kind.is_none());
+    Ok(Smart {
+        text,
+        kind,
+        subjects,
+    })
+}
+
+/// What the models make of a Smart Space's search. Nothing for any other Space, or for none.
+pub async fn meaning(library: &Rc<Library>, id: Option<&str>) -> Result<Meaning, String> {
+    let Some(id) = id else {
+        return Ok(Meaning::default());
+    };
+    if space_kind(library, id)? != "smart" {
+        return Ok(Meaning::default());
+    }
+    let smart = smart(library, id)?;
+    Ok(if smart.subjects.is_some() {
+        Meaning {
+            subjects: subject_prompts(library).await,
+            query: None,
+        }
+    } else {
+        Meaning {
+            query: query_vector(library, &smart.text.unwrap_or_default()).await,
+            subjects: None,
+        }
+    })
+}
+
+/// Photos of a subject, nearest first, and then those only their words can speak for.
+fn subject_matches(
+    library: &Library,
+    id: &str,
+    wanted: &[&str],
+    prompts: Option<&Prompts>,
+) -> Result<(Vec<Value>, usize), String> {
+    let mut statement = library
+        .connection
+        .prepare_cached(
+            "SELECT i.id, coalesce(i.title, '') || ' ' || coalesce(i.description, '') || ' ' || i.ocr_text,
+             e.dimension, e.vector
+             FROM items i LEFT JOIN item_embeddings e
+               ON e.item_id = i.id AND e.kind = 'image' AND e.model = ?2
+             WHERE i.archived = 0 AND i.kind = 'image' AND NOT EXISTS (
+               SELECT 1 FROM space_exclusions x WHERE x.space_id = ?1 AND x.item_id = i.id)
+             ORDER BY i.updated_at DESC, i.created_at DESC",
+        )
+        .map_err(failed)?;
+    let mut rows = statement.query([id, IMAGE_MODEL]).map_err(failed)?;
+    let (mut shown, mut said) = (Vec::new(), Vec::new());
+    while let Some(row) = rows.next().map_err(failed)? {
+        let item: String = row.get(0).map_err(failed)?;
+        let shows = prompts.and_then(|prompts| {
+            let vector = row.get_ref(3).ok()?.as_blob().ok()?;
+            let length: i64 = row.get(2).ok()?;
+            let image: Vec<f32> = floats(vector).collect();
+            (vector.len() as i64 == length * 4).then(|| label(&image, prompts))?
+        });
+        // Words count only where the pixels cannot be judged: a screenshot named cat.png is no
+        // photo of a cat.
+        match shows {
+            Some((label, score)) if wanted.contains(&label) => shown.push((score, item)),
+            Some(_) => {}
+            None => {
+                let words: String = row.get(1).map_err(failed)?;
+                if mentions_subject(&words, wanted) {
+                    said.push(item);
                 }
             }
         }
+    }
+    shown.sort_by(|left, right| right.0.total_cmp(&left.0));
+    let mut ids: Vec<String> = shown.into_iter().map(|(_, id)| id).chain(said).collect();
+    let total = ids.len();
+    ids.truncate(SMART_SPACE_CAP as usize);
+    Ok((cards::in_order(library, &ids)?, total))
+}
+
+/// `smartMatches`: the cards a Smart Space shows, and how many items match.
+fn smart_matches(
+    library: &Library,
+    id: &str,
+    meaning: &Meaning,
+) -> Result<(Vec<Value>, usize), String> {
+    let smart = smart(library, id)?;
+    if let Some(wanted) = &smart.subjects {
+        return subject_matches(library, id, wanted, meaning.subjects.as_deref());
+    }
+    let (text, kind) = (
+        smart.text.as_deref(),
+        smart.kind.map(|kind| kind.to_lowercase()),
+    );
+    if let (Some(text), Some(vector)) = (text, &meaning.query) {
+        let excluded = excluded(library, id)?;
+        let mut found = search_meaning(library, text, SMART_SPACE_CAP, Some(vector), &excluded)?;
+        found.retain(|card| {
+            let is = card["kind"].as_str().unwrap_or_default();
+            match kind.as_deref() {
+                None => true,
+                Some("article") => is == "url" || is == "article",
+                Some(kind) => is.to_ascii_lowercase() == kind,
+            }
+        });
+        let total = found.len();
         return Ok((found, total));
     }
-    let mut clauses = vec![shown];
+    let mut clauses = vec![
+        "i.archived = 0 AND NOT EXISTS (
+        SELECT 1 FROM space_exclusions x WHERE x.space_id = ?1 AND x.item_id = i.id)",
+    ];
     let mut values = vec![Sql::Text(id.to_string())];
-    let words = text.map(fts_query);
-    if let Some(words) = words {
+    if let Some(words) = text.map(fts_query) {
         if words.is_empty() {
             return Ok((Vec::new(), 0));
         }
         clauses.push("i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?2)");
         values.push(Sql::Text(words));
     }
-    let of_kind = format!("lower(i.kind) = lower(?{})", values.len() + 1);
-    if let Some(kind) = kind {
-        if kind.to_lowercase() == "article" {
-            clauses.push("i.kind IN ('url', 'article')");
-        } else {
+    let of_kind = format!("lower(i.kind) = ?{}", values.len() + 1);
+    match kind {
+        None => {}
+        Some(kind) if kind == "article" => clauses.push("i.kind IN ('url', 'article')"),
+        Some(kind) => {
             clauses.push(&of_kind);
-            values.push(Sql::Text(kind.to_string()));
+            values.push(Sql::Text(kind));
         }
     }
     let matching = clauses.join(" AND ");
@@ -466,14 +557,17 @@ fn smart_matches(library: &Library, id: &str) -> Result<(Vec<Value>, usize), Str
             |row| row.get(0),
         )
         .map_err(failed)?;
-    let sql =
-        format!("SELECT {columns} FROM items i WHERE {matching} {newest} LIMIT {SMART_SPACE_CAP}");
+    let sql = format!(
+        "SELECT {} FROM items i WHERE {matching}
+         ORDER BY i.updated_at DESC, i.created_at DESC LIMIT {SMART_SPACE_CAP}",
+        qualified_columns()
+    );
     Ok((cards::select(library, &sql, values)?, total as usize))
 }
 
 /// Distinct cards in random order, from the library or from one Space. A Smart Space draws from
 /// the matches it shows.
-pub fn shuffle(library: &Library, input: &Value) -> Reply {
+pub fn shuffle(library: &Library, input: &Value, meaning: &Meaning) -> Reply {
     let limit = clamp_limit(&input["limit"], 20, 100);
     let ids = match text(input, "spaceId") {
         None => strings(
@@ -482,7 +576,7 @@ pub fn shuffle(library: &Library, input: &Value) -> Reply {
             [limit],
         )?,
         Some(id) if space_kind(library, id)? == "smart" => {
-            let ids: Vec<Value> = smart_matches(library, id)?
+            let ids: Vec<Value> = smart_matches(library, id, meaning)?
                 .0
                 .into_iter()
                 .map(|card| card["id"].clone())

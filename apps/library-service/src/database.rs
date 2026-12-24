@@ -1,6 +1,7 @@
 //! Opening the library's SQLite file, and telling the windows what changed in it. This port
 //! works on the schema the app already made; it does not migrate.
 
+use crate::meaning::Memory;
 use crate::worker::Worker;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
@@ -35,6 +36,7 @@ pub struct Library {
     pub deleted_spaces: RefCell<Vec<DeletedSpace>>,
     subscribers: RefCell<Vec<Subscriber>>,
     pub worker: Worker,
+    pub memory: Memory,
     /// The queue changed, so an idle lane may have something to do.
     pub queued: Notify,
     /// The first lane found nothing left to do, having seen this revision of the queue.
@@ -100,6 +102,10 @@ pub fn open(library_directory: &Path) -> Result<Library, String> {
         ));
     }
     let connection = connect(OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    // Reading the library elsewhere, as an export does, never holds up a save.
+    connection
+        .pragma_update(None, "journal_mode", "WAL")
+        .map_err(failed)?;
     // Deleting an item takes its jobs and search data with it.
     connection
         .pragma_update(None, "foreign_keys", true)
@@ -110,6 +116,7 @@ pub fn open(library_directory: &Path) -> Result<Library, String> {
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
         worker: Worker::default(),
+        memory: Memory::default(),
         queued: Notify::new(),
         scanned: Cell::default(),
         settled: Notify::new(),
