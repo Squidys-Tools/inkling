@@ -8,6 +8,7 @@ mod cards;
 mod colors;
 mod database;
 mod download;
+mod epub;
 mod export;
 mod files;
 mod fingerprint;

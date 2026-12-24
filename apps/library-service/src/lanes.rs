@@ -4,6 +4,7 @@
 use crate::cards::{detail, failed};
 use crate::database::Library;
 use crate::download::{self, Purpose};
+use crate::epub;
 use crate::jobs::enqueue;
 use crate::log;
 use crate::pictures;
@@ -440,6 +441,30 @@ fn small_picture(bytes: &[u8]) -> Option<Value> {
     }))
 }
 
+/// What a book says of itself, and its cover, null without one that can be read.
+async fn read_epub(library: &Library, source: Value) -> Result<(Value, Value), Stopped> {
+    let path = source["path"].as_str().unwrap_or_default().to_string();
+    let read = off_thread(move || {
+        let read = std::fs::read(path)
+            .map_err(|error| error.to_string())
+            .and_then(|bytes| epub::read(&bytes))
+            .map(|book| {
+                let cover = book.cover.map(|cover| small_picture(&cover));
+                (book.about, cover)
+            });
+        Some(read)
+    });
+    let (about, cover) = read
+        .await
+        .ok_or("the EPUB could not be read".to_string())??;
+    let cover = match cover {
+        None => Value::Null,
+        Some(Some(cover)) => cover,
+        Some(None) => library.worker.ask("readEpub", source).await?["cover"].take(),
+    };
+    Ok((about, cover))
+}
+
 /// Makes something of a picture here, or `None` when only the worker might be able to read it.
 async fn from_picture(
     source: &Value,
@@ -564,9 +589,8 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
     };
     if non_empty(book["localAssetPath"].as_str()).is_some() {
         let source = file(library, &book["localAssetPath"])?;
-        let mut epub = library.worker.ask("readEpub", source).await?;
+        let (epub, cover) = read_epub(library, source).await?;
         results::apply_epub(library, &job.item_id, &epub)?;
-        let cover = epub["cover"].take();
         if !cover.is_null() {
             return keep(cover).await;
         }

@@ -811,6 +811,7 @@ dependencies = [
  "chrono",
  "fancy-regex",
  "fast_image_resize",
+ "flate2",
  "futures-util",
  "getrandom 0.4.4",
  "hmac",
@@ -824,6 +825,7 @@ dependencies = [
  "moxcms",
  "notify",
  "percent-encoding",
+ "quick-xml",
  "regex",
  "reqwest",
  "rusqlite",
@@ -1189,6 +1191,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a993555f31e5a609f617c12db6250dedcac1b0a85076912c436e6fc9b2c8e6a3"
 
 [[package]]
+name = "quick-xml"
+version = "0.43.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d2163a4eb88ec81db00536d33b0a98bc395555c95c6df9da1e5e12b9733b40d7"
+dependencies = [
+ "memchr",
+]
+
+[[package]]
 name = "quinn"
 version = "0.11.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1242,7 +1253,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
