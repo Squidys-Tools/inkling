@@ -57,7 +57,7 @@ Read-only. Run it first whenever anything looks off:
 bun .claude/skills/verify-inkling/scripts/instance.ts doctor
 ```
 
-Every line must be PASS (exit 0): launcher pid alive and owning our `.dev` path, Electron main pid alive and owning it, library opens read-only with an item count, `dist/desktop` built (shows when), window found for our Electron pid, snapshot shows the ready marker. FAIL means relaunch (`cleanup`, then `launch`).
+Every line must be PASS (exit 0): launcher pid alive and owning our `.dev` path, Electron main pid alive and owning it, library opens read-only with an item count, `dist/desktop` built (shows when), window found for our Electron pid, snapshot shows the ready marker (or the library after an unseeded run leaves its welcome). FAIL means relaunch (`cleanup`, then `launch`).
 
 ## Drive
 

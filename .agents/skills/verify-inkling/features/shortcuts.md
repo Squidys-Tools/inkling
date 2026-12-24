@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-`?` or `Ctrl+/` opens `dialog "Keyboard shortcuts"`, a reference of every command with its binding, rendered from `packages/contracts/src/shortcuts.ts` — the same table that drives the key handler (`shell/useCommands.ts`) and the macOS menu. Status: **driven** on 2026-11-21 on the Linux box (the dialog rows then present, `Ctrl+/` via `ad press ctrl+slash`, `Close keyboard shortcuts`, `n`, `Ctrl+Shift+N`, `/` via `ad press slash`, `Ctrl+,`, `Alt+Left`/`Alt+Right` between grid and item view), and again on 2026-12-12 on Windows through `$I command press` (`Ctrl+/`, `?`, `n`, `Ctrl+Shift+N`, `Ctrl+,`, `Ctrl+\`, `Alt+Left`/`Alt+Right`), and the dialog's rows were shown again on 2026-12-21 on Windows. On 2026-12-23 on Windows the dialog listed 19 rows including Shuffle, and Ctrl+Shift+S was driven to `/shuffle`. Earlier passes: `Ctrl+K` in the search pass, `Alt+Left` inside the Settings sheet kept the sheet open (the claim it passed through was wrong), `Alt+Left` blocked inside the shortcuts dialog. Not driven: `Ctrl+N` (same command as `n`), `Ctrl+O` (native picker), the macOS menu path and mouse side-buttons.
+`?` or `Ctrl+/` opens `dialog "Keyboard shortcuts"`, a reference of every command with its binding, rendered from `packages/contracts/src/shortcuts.ts` — the same table that drives the key handler (`shell/useCommands.ts`) and the macOS menu. Status: **driven** on 2026-11-21 on the Linux box (the dialog rows then present, `Ctrl+/` via `ad press ctrl+slash`, `Close keyboard shortcuts`, `n`, `Ctrl+Shift+N`, `/` via `ad press slash`, `Ctrl+,`, `Alt+Left`/`Alt+Right` between grid and item view), and again on 2026-12-12 on Windows through `$I command press` (`Ctrl+/`, `?`, `n`, `Ctrl+Shift+N`, `Ctrl+,`, `Ctrl+\`, `Alt+Left`/`Alt+Right`), and the dialog's rows were shown again on 2026-12-21 on Windows. On 2026-12-23 on Windows the dialog listed 19 rows including Shuffle, and Ctrl+Shift+S was driven to `/shuffle`. Earlier passes: `Ctrl+K` in the search pass, `Alt+Left` inside the Settings sheet kept the sheet open (the claim it passed through was wrong), `Alt+Left` blocked inside the shortcuts dialog. On 2026-12-24 on the Linux instabox the dialog again listed exactly those 19 rows; `Ctrl+N`, bare `/`, and `Delete` on an open item were driven with real key input. Not driven: `Ctrl+O` (native picker), the macOS menu path and mouse side-buttons.
 
 ## Sub-features
 
@@ -8,7 +8,7 @@
 - `shortcut-search` `Ctrl+K` or `/` focuses `Search your library` (see [search](./search.md)).
 - `shortcut-add` `Ctrl+N` or `n` opens the note editor, `Ctrl+Shift+N` the quote form. Links have no shortcut: they go in the add tile.
 - `shortcut-nav` `Alt+Left`/`Alt+Right` move history back/forward, `Ctrl+,` opens [settings](./settings.md).
-- `shortcut-trash` `Delete` or `Backspace` (⌘⌫ or ⌫ on macOS) moves the focused card or the open item to the Trash (see [archive-restore](./archive-restore.md)). Added 2026-12-18; not yet driven in the desktop app.
+- `shortcut-trash` `Delete` or `Backspace` (⌘⌫ or ⌫ on macOS) moves the focused card or the open item to the Trash (see [archive-restore](./archive-restore.md)). Added 2026-12-18; driven in the desktop app on the Linux instabox on 2026-12-24 (`Delete` on an open item).
 
 ## How to get to it (user POV)
 

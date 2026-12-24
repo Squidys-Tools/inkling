@@ -1,6 +1,6 @@
 # An item's own note
 
-Every item that is not itself a note carries a **Note** field on its item view (`item/NoteField.tsx`, control `item-note`): the user's own words about the thing, saved as typed — after an 800 ms pause, on blur, and when the item closes — stored verbatim in `items.note` and indexed for search (schema v15). A note item has no such field: its words are its body, edited in [the write page](./edit-note.md). Nothing else writes the column, and the field never rewrites a user's text. Status: **driven** on 2026-12-23 on Windows 11 (field focused on a quote, text saved and read back in `items.note`).
+Every item that is not itself a note carries a **Note** field on its item view (`item/NoteField.tsx`, control `item-note`): the user's own words about the thing, saved as typed — after an 800 ms pause, on blur, and when the item closes — stored verbatim in `items.note` and indexed for search (schema v15). A note item has no such field: its words are its body, edited in [the write page](./edit-note.md). Nothing else writes the column, and the field never rewrites a user's text. Status: **driven** on 2026-12-23 on Windows 11 (field focused on a quote, text saved and read back in `items.note`). Redriven end to end on 2026-12-24 on the Linux instabox: the item note saved exactly, round-tripped in the UI, and was found by search.
 
 ## Sub-features
 
