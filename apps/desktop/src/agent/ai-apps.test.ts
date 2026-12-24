@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse } from "smol-toml";
 import { type AiAppHost, connectAiApp, connectedAiApps, disconnectAiApp } from "./ai-apps.ts";
+import { shellWord } from "./shell-word.ts";
 
 const homes: string[] = [];
 afterEach(() => {
@@ -139,6 +140,12 @@ test("Claude Code gets the command to paste when its program cannot be run", asy
     "claude mcp add --scope user --env ELECTRON_RUN_AS_NODE=1 --transport stdio inkling -- " +
       "'/Apps/My Apps/inkling' '/Apps/$HOME'\\''s `id`/agent.mjs' mcp",
   ]);
+});
+
+test("a Space name in a command to paste on Windows keeps its quotes and signs", () => {
+  expect(shellWord("My Birds", "win32")).toBe('"My Birds"');
+  expect(shellWord('Saved "drafts"', "win32")).toBe(`'Saved "drafts"'`);
+  expect(shellWord("Bob's $5", "win32")).toBe("'Bob''s $5'");
 });
 
 test("disconnecting takes out only inkling, and the switches follow the files", async () => {
