@@ -18,8 +18,9 @@ export type Trigger = {
   nightlyPaused?: boolean;
 };
 
-// Every tick, scheduled or dispatched, ships main once this long has passed since the last
-// nightly and main has moved past it. A dropped or late cron tick is caught by the next one.
+// Every check, from a merge, the timer or a dispatch, ships its commit once this long has passed
+// since the last nightly and main has moved past it. The wait timer on the `nightly-gap`
+// environment is the same six hours; change the two together.
 export const MINIMUM_NIGHTLY_GAP_MS = 6 * 60 * 60 * 1000;
 export const NIGHTLY_TAG = /^v(\d+\.\d+\.\d+)-nightly\./;
 
@@ -62,6 +63,8 @@ async function nightlyDue(api: GitHub, trigger: Trigger, now: number) {
 
 function channelOf(trigger: Trigger): Channel {
   if (trigger.event === "schedule") return "nightly";
+  // Only a tag push is a stable release; a merge to main checks for a nightly.
+  if (trigger.event === "push" && !trigger.ref.startsWith("refs/tags/")) return "nightly";
   if (trigger.event !== "workflow_dispatch") return "stable";
   const channel = trigger.dispatchChannel || "preview";
   if (channel !== "stable" && channel !== "nightly" && channel !== "preview")
