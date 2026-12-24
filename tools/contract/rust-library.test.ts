@@ -1349,7 +1349,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       const second = await client.importLinks({ from: "", links });
       // One the user archived and one they filed are theirs, and stay.
       const { cards } = await client.cards({ scope: { _tag: "Active" }, cursor: null, limit: 9 });
-      const mine = cards.filter((card) => card.sourceUrl?.includes("links.example.com"));
+      const mine = cards.filter((card) => card.sourceLabel === "links.example.com");
       await client.setArchived({ id: mine[0].id, archived: true });
       const space = await client.createSpace({ name: "Filed", kind: "regular" });
       await client.addToSpace({ spaceId: space.id, itemId: mine[1].id });
