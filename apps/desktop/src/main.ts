@@ -1,4 +1,5 @@
 import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
+import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
 import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from "electron";
@@ -35,6 +36,7 @@ import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
+import { createServiceChoice, rustProgram, rustService } from "./rust-service.ts";
 import { createScreenCapture } from "./screen-capture.ts";
 import { isTerminalCommand } from "./agent/commands.ts";
 import { agentSetup } from "./agent/setup.ts";
@@ -90,6 +92,16 @@ if (platform === "linux") app.commandLine.appendSwitch("enable-features", "WebRT
 const libraryClient = mainLibraryClient();
 let service: ReturnType<typeof createServiceClient>;
 let background: ReturnType<typeof createBackgroundSetting>;
+const serviceChoice = createServiceChoice({
+  libraryDirectory,
+  executable: rustService({
+    resourcesDirectory: app.isPackaged
+      ? process.resourcesPath
+      : resolve(bundleDirectory, "../../.artifacts/electron-resources"),
+    appImage: process.env.APPIMAGE,
+  }),
+  restart: restartService,
+});
 const initialInvocation = classifyLaunchInvocation(process.argv);
 const lifecycle = createAppLifecycle({
   background: !initialInvocation.opensWindow,
@@ -138,34 +150,72 @@ function cannotOpen(reason: string) {
   }
 }
 
+/** Stops the service and starts the one now chosen. */
+async function restartService() {
+  await service.stop();
+  service.resume();
+  await service.service();
+}
+
+/** The TypeScript service takes over from a Rust one that cannot run this library. */
+function serviceCannotOpen(reason: string) {
+  if (!serviceChoice.executable()) return cannotOpen(reason);
+  log("error", "the Rust library service was given up", {}, reason);
+  serviceChoice.giveUp();
+  void restartService().catch(() => {});
+}
+
 /** The service for this library, in this build of inkling. */
 function createService() {
+  const bundled = (...names: string[]) => names.map((name) => join(bundleDirectory, name));
+  const version = app.getVersion();
   // Read once: a rebuild under a running development app must not set it replacing services.
-  const build = serviceBuild(app.getVersion(), bundleDirectory);
+  const build = serviceBuild(version, bundled("service.mjs", "worker.mjs"));
+  let rustBuild: string | undefined;
+  const chosenBuild = () => {
+    const rust = serviceChoice.executable();
+    if (!rust) return build;
+    const files = [rust, ...bundled("library-worker.mjs", "migrate.mjs")];
+    return (rustBuild ??= serviceBuild(version, files));
+  };
+  const appExecutable = process.env.APPIMAGE ?? process.execPath;
+  // How the service opens inkling again, to ask the user something.
+  const reopen = [
+    ...(app.isPackaged ? [] : [app.getAppPath()]),
+    `--user-data-dir=${libraryDirectory}`,
+  ];
   return createServiceClient({
     libraryDirectory,
-    build,
+    build: chosenBuild,
     program: () => {
+      const rust = serviceChoice.executable();
+      if (rust)
+        return rustProgram({
+          executable: rust,
+          libraryDirectory,
+          build: chosenBuild(),
+          appVersion: version,
+          bundleDirectory,
+          picturesDirectory: app.getPath("pictures"),
+          appCommand: [appExecutable, ...reopen],
+          resourcesDirectory: app.isPackaged ? process.resourcesPath : undefined,
+          node: process.execPath,
+        });
       const { executable, args } = serviceProgram({
         execPath: process.execPath,
         appImage: process.env.APPIMAGE,
         bundleDirectory,
       });
-      // How the service opens inkling again, to ask the user something.
-      const reopen = [
-        ...(app.isPackaged ? [] : [app.getAppPath()]),
-        `--user-data-dir=${libraryDirectory}`,
-      ];
       return {
         executable,
         args: [
           ...args,
           ...serviceArguments({
             libraryDirectory,
-            version: app.getVersion(),
+            version,
             build,
             launch: {
-              appExecutable: process.env.APPIMAGE ?? process.execPath,
+              appExecutable,
               appArguments: reopen,
               picturesDirectory: app.getPath("pictures"),
               packaged: app.isPackaged,
@@ -174,11 +224,11 @@ function createService() {
         ],
       };
     },
-    environment: () => ({ ...process.env, ...logEnvironment() }),
+    environment: () => ({ ...process.env, ...logEnvironment(), ...WORKER_ENVIRONMENT }),
     handlers: {
       ...captures.calls,
       log: ({ source, record }) => writeLog(source, record),
-      cannotOpen,
+      cannotOpen: serviceCannotOpen,
       quit: () => {
         quitRequested = true;
         setImmediate(() => app.quit());
@@ -189,7 +239,7 @@ function createService() {
         .then(() => peer.call("setKeepRunning", background.enabled()))
         .catch((error) => log("error", "the service did not take the setting", {}, error));
     },
-    onCannotOpen: cannotOpen,
+    onCannotOpen: serviceCannotOpen,
   });
 }
 
@@ -434,6 +484,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
             app.commandLine.hasSwitch("user-data-dir") ||
             (app.isPackaged && process.env.INKLING_PORTABLE === "1"),
         }),
+      serviceChoice,
       service: {
         stopBeforeInstall: () => service.stop(),
         restore: async () => {

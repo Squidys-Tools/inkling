@@ -122,7 +122,7 @@ async function imageTensor(bytes: Buffer) {
   return values;
 }
 
-type TextRuntime = { tokenizer: TokenizerLike; infer: ReturnType<typeof startTextInference> };
+type TextRuntime = { tokenizer: TokenizerLike; inference: ReturnType<typeof startTextInference> };
 
 export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelDirectory?: string) {
   const modelCache = resolve(modelCacheDirectory);
@@ -154,14 +154,16 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
   function textLane(allowDownload: boolean, idleMillis?: number) {
     let runtime: TextRuntime | undefined;
     let opening: Promise<TextRuntime> | undefined;
-    return () =>
+    let closed = false;
+    const open = () =>
       runtime ??
       (opening ??= openTextModel(allowDownload)
         .then(({ tokenizer, modelPath }) => {
+          if (closed) throw new Error("the text model is closed");
           // A stopped thread answers nothing more, so the next embedding opens a new one.
           const started: TextRuntime = {
             tokenizer,
-            infer: startTextInference(
+            inference: startTextInference(
               modelPath,
               () => {
                 if (runtime === started) runtime = undefined;
@@ -175,6 +177,11 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
         .finally(() => {
           opening = undefined;
         }));
+    const close = async () => {
+      closed = true;
+      await runtime?.inference.close();
+    };
+    return { open, close };
   }
   const documentLane = textLane(true, documentLaneIdleMillis);
   const queryLane = textLane(false);
@@ -192,13 +199,13 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
     const content = text.trim();
     if (!content || !hasEmbeddableCharacters(content))
       throw Object.assign(new Error("text contains no embeddable characters"), { permanent: true });
-    const { tokenizer, infer } = await lane();
+    const { tokenizer, inference } = await lane.open();
     // Mean of every token's state across all windows; one window is the plain mean pool.
     const vector = new Float32Array(TEXT_DIMENSION);
     let tokens = 0;
     for (const window of textTokenWindows(tokenizer, `${prefix} ${content}`)) {
       const { ids } = window;
-      const { dims, data: hiddenData } = await infer(window);
+      const { dims, data: hiddenData } = await inference.infer(window);
       if (
         !hiddenData ||
         dims?.length !== 3 ||
@@ -252,6 +259,8 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
     embedText,
     embedQuery: (text: string) => embedText(text, "search_query:", queryLane),
     embedImage,
+    /** Settles once the process can exit without a text model's thread aborting it. */
+    close: () => Promise.all([documentLane.close(), queryLane.close()]),
   };
 }
 

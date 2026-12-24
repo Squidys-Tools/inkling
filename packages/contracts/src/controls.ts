@@ -122,6 +122,7 @@ export const namedControls = [
   "undo-link-import",
   "test-extension",
   "keep-running",
+  "rust-service",
   "disconnect-browsers",
   "cancel-disconnect",
   "confirm-disconnect",

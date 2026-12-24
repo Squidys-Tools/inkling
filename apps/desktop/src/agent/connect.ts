@@ -1,4 +1,5 @@
 import { AgentRpcs } from "@inkling/contracts/agent";
+import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect, type PromiseClient } from "@inkling/rpc-electron/promise-client";
 import { socketPort } from "@inkling/rpc-electron/socket-port";
@@ -7,6 +8,7 @@ import { once } from "node:events";
 import { existsSync } from "node:fs";
 import { createConnection } from "node:net";
 import { join } from "node:path";
+import { rustServiceChosen } from "../rust-service.ts";
 import { prepareSocketDirectory, serviceAddress, serviceToken } from "../service/address.ts";
 import { greetService } from "../service/handshake.ts";
 import {
@@ -49,6 +51,11 @@ async function openLink({ libraryDirectory, bundleDirectory, version }: ConnectO
     throw new AgentUnavailable(
       `There is no inkling library in ${libraryDirectory}. Open inkling once, or pass --library-directory.`,
     );
+  // It does not take AI tools' calls yet, and starting the other service beside it would not help.
+  if (rustServiceChosen(libraryDirectory))
+    throw new AgentUnavailable(
+      "AI tools do not work with the Rust background service yet. Turn it off in inkling’s Settings, under General.",
+    );
   const address = serviceAddress(libraryDirectory);
   const token = await serviceToken(libraryDirectory);
   await prepareSocketDirectory(address, libraryDirectory);
@@ -89,12 +96,15 @@ async function openLink({ libraryDirectory, bundleDirectory, version }: ConnectO
           ...serviceArguments({
             libraryDirectory,
             version,
-            build: serviceBuild(version, bundleDirectory),
+            build: serviceBuild(
+              version,
+              ["service.mjs", "worker.mjs"].map((file) => join(bundleDirectory, file)),
+            ),
             launch,
           }),
         ],
         libraryDirectory,
-        environment: process.env,
+        environment: { ...process.env, ...WORKER_ENVIRONMENT },
       });
       return { running: () => child.exitCode === null && child.signalCode === null };
     },

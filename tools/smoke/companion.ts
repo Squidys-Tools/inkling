@@ -14,15 +14,16 @@ import { Schema } from "effect";
 const root = resolve(import.meta.dirname, "../..");
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
+const positional = process.argv.slice(2).filter((argument) => !argument.startsWith("--"));
 const appDirectory = resolve(
-  process.argv[2] ??
+  positional[0] ??
     join(
       root,
       ".artifacts/electron",
       mac ? "mac-arm64" : windows ? "win-unpacked" : "linux-unpacked",
     ),
 );
-const scratchBase = process.argv[3] ? resolve(process.argv[3]) : tmpdir();
+const scratchBase = positional[1] ? resolve(positional[1]) : tmpdir();
 await mkdir(scratchBase, { recursive: true });
 const scratch = await mkdtemp(join(scratchBase, "inkling-companion-smoke-"));
 const libraryDirectory = join(scratch, "library");
@@ -52,6 +53,14 @@ if (process.platform === "linux") {
   await writeFile(launcher, `#!/bin/sh\nexec ${shellQuote(inkling)} --no-sandbox "$@"\n`, {
     mode: 0o755,
   });
+}
+
+// `--rust` runs all of it on the Rust library service instead, as its switch in Settings does.
+const rust = process.argv.includes("--rust");
+if (rust) {
+  const name = windows ? "inkling-library.exe" : "inkling-library";
+  assert(existsSync(join(resources, "library-service", name)), "the Rust service is packaged");
+  await writeFile(join(libraryDirectory, "service.json"), JSON.stringify({ rust }));
 }
 
 const token = randomBytes(32).toString("hex");
@@ -176,11 +185,22 @@ try {
   // It opened no window, so it quits by itself and its service goes with it.
   await waitFor("the background launch finishing", async () => (await closes()) > closedBefore);
 
+  assert(
+    !(await readLog("inkling.log")).includes("was given up"),
+    "the Rust service ran the library itself",
+  );
   const logs = (await readLog("companion.log")) + (await readLog("inkling.log"));
+  // Both runs quit while the worker was still loading or using its models.
+  assert(
+    !logs.includes("worker process stopped"),
+    `the worker leaves by itself when inkling quits:\n${logs}`,
+  );
   for (const kept of [savedNote, waitingNote, token])
     assert(!logs.includes(kept), "the logs hold nothing the user saved, and no pairing token");
 
-  console.log("smoke: the packaged service and tray helper work");
+  console.log(
+    `smoke: the packaged ${rust ? "Rust" : "TypeScript"} service and the tray helper work`,
+  );
 } finally {
   tray?.kill();
   if (app.exitCode === null) app.kill();

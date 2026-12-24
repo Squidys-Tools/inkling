@@ -2,8 +2,9 @@ import { expect, test } from "bun:test";
 import { Effect, Exit } from "effect";
 import { makeWorkerHandlers } from "./handlers.ts";
 
-test("a failed OCR shutdown does not fail the worker's own shutdown", async () => {
+test("the worker's shutdown waits for OCR and the text models, and a failed one does not fail it", async () => {
   let closed = 0;
+  let modelsClosed = false;
   const exit = await Effect.runPromiseExit(
     Effect.scoped(
       makeWorkerHandlers({
@@ -15,9 +16,18 @@ test("a failed OCR shutdown does not fail the worker's own shutdown", async () =
             throw new Error("OCR worker shutdown timed out");
           },
         },
+        embeddings: {
+          embedText: Promise.reject,
+          embedQuery: Promise.reject,
+          embedImage: Promise.reject,
+          close: async () => {
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            modelsClosed = true;
+          },
+        },
       }),
     ),
   );
-  expect(closed).toBe(1);
+  expect([closed, modelsClosed]).toEqual([1, true]);
   expect(Exit.isSuccess(exit)).toBe(true);
 });

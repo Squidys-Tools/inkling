@@ -8,11 +8,10 @@ import { join } from "node:path";
 // How the library service is started: by the app, and by the `inkling` command when the
 // app is closed. Nothing here may import Electron, since the command runs on it as Node.
 
-/** Tells a service left by another build of inkling apart, so it is replaced. */
-export function serviceBuild(version: string, bundleDirectory: string) {
+/** Tells a service made from other files apart, so it is replaced. */
+export function serviceBuild(version: string, files: string[]) {
   const hash = createHash("sha256");
-  for (const file of ["service.mjs", "worker.mjs"])
-    hash.update(readFileSync(join(bundleDirectory, file)));
+  for (const file of files) hash.update(readFileSync(file));
   return `${version}:${hash.digest("hex").slice(0, 16)}`;
 }
 
@@ -92,7 +91,8 @@ export function startService({
   return child;
 }
 
-const launchFile = (libraryDirectory: string) => join(libraryDirectory, "service.json");
+// Not `service.json`, which holds the choice of which service runs the library.
+const launchFile = (libraryDirectory: string) => join(libraryDirectory, "service-launch.json");
 
 /** Left beside the library by each service, for a command that has to start the next one. */
 export async function writeServiceLaunch(libraryDirectory: string, launch: ServiceLaunch) {

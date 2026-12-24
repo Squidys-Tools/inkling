@@ -134,7 +134,7 @@ let service: ReturnType<typeof serviceRunning> | undefined = serviceRunning();
 let startedPid: number | undefined;
 try {
   await waitFor("the service noting how to start it", () =>
-    existsSync(join(library, "service.json")),
+    existsSync(join(library, "service-launch.json")),
   );
   const added = await run("add", "--note", note);
   assert.equal(added.code, 0, added.errors);

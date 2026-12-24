@@ -27,8 +27,8 @@ export type ServiceCalls = {
 
 /** What the service asks of the app: everything that needs a window or the operating system. */
 export type AppCalls = {
-  /** False when no window can take the action. */
-  runAction: (action: Action) => boolean;
+  /** False when no window can take the action, and null when it is not one: programs send these. */
+  runAction: (action: Action) => boolean | null;
   windowState: () => WindowState | null;
   /** A PNG as base64. */
   windowScreenshot: () => string | null;

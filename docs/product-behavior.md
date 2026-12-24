@@ -200,4 +200,6 @@ The panel has one switch for each of Claude, Claude Code, ChatGPT and Codex, Ant
 
 The same things are commands and MCP tools: `inkling search`, `list`, `get`, `file`, `spaces` and `add`, and `inkling mcp`, which serves search_library, list_items, get_item, get_item_image, list_spaces and save_to_library over standard input and output. All six tools are always listed; one that is switched off answers with the setting to turn on. Only the command line saves files, since an AI app would have to name a path on the computer to do it.
 
+AI tools do not work with the Rust background service yet: while it is on, the panel and the commands say so.
+
 A link saved this way has to name a public website, so a page an AI tool has read cannot make inkling fetch a device on the user's network. Answers are summaries and parts of long text, never article HTML or a path inside the library, and requests are limited per minute. The command starts inkling's background service when inkling is closed, and the service stops a few minutes after the last request, once what was saved has been processed.

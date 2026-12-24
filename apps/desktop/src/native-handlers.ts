@@ -21,6 +21,7 @@ import {
 import { join } from "node:path";
 import { channels } from "./channels.ts";
 import type { createBackgroundSetting } from "./background.ts";
+import type { createServiceChoice } from "./rust-service.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
 import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
@@ -50,6 +51,7 @@ export function registerNativeHandlers({
   mainWindow,
   screenCapture,
   background,
+  serviceChoice,
   service,
   agentSetup,
 }: {
@@ -58,6 +60,7 @@ export function registerNativeHandlers({
   mainWindow: () => BrowserWindow | undefined;
   screenCapture: ReturnType<typeof createScreenCapture>;
   background: ReturnType<typeof createBackgroundSetting>;
+  serviceChoice: ReturnType<typeof createServiceChoice>;
   /** Stops the library service for an installer, and starts it again if that fails. */
   service: { stopBeforeInstall: () => Promise<void>; restore: () => Promise<void> };
   agentSetup: () => AgentSetup;
@@ -165,6 +168,10 @@ export function registerNativeHandlers({
   ipcMain.handle(channels.backgroundState, () => background.state());
   ipcMain.handle(channels.backgroundSet, (_event, enabled: unknown) =>
     background.set(booleanValue(enabled)),
+  );
+  ipcMain.handle(channels.rustServiceState, () => serviceChoice.state());
+  ipcMain.handle(channels.rustServiceSet, (_event, enabled: unknown) =>
+    serviceChoice.set(booleanValue(enabled)),
   );
   let remoteStatus: string | undefined;
   const remote = createRemoteAccess({

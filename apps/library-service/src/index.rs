@@ -3,6 +3,7 @@
 
 use crate::cards::failed;
 use crate::database::Library;
+use crate::log;
 use crate::writes::begin;
 use rusqlite::OptionalExtension;
 use serde_json::json;
@@ -79,7 +80,7 @@ pub async fn build(library: Rc<Library>) {
         below = match batch(&library, from) {
             Ok(next) => next,
             Err(reason) => {
-                eprintln!("inkling library: the search index could not be built: {reason}");
+                log::failed("the search index could not be built", &reason);
                 return;
             }
         };

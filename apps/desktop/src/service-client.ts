@@ -28,7 +28,7 @@ export function createServiceClient({
   onCannotOpen,
 }: {
   libraryDirectory: string;
-  build: string;
+  build: () => string;
   program: () => { executable: string; args: string[] };
   environment: () => NodeJS.ProcessEnv;
   handlers: Handlers<AppCalls>;
@@ -63,7 +63,7 @@ export function createServiceClient({
     await serviceToken(libraryDirectory);
     await prepareSocketDirectory(address, libraryDirectory);
     const { peer, pid } = await reachService({
-      build,
+      build: build(),
       dial: async () => {
         const { port, identity } = await dial("host");
         const peer = createPeer<ServiceCalls>(port, handlers);
@@ -150,6 +150,7 @@ export function createServiceClient({
     resume() {
       closing = false;
       connected = undefined;
+      drops = [];
       connect();
     },
     /** The service's calls, once it is reached. */

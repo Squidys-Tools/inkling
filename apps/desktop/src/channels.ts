@@ -55,4 +55,6 @@ export const channels = {
   backgroundState: "inkling:background:state",
   backgroundSet: "inkling:background:set",
   backgroundChanged: "inkling:background:changed",
+  rustServiceState: "inkling:rust-service:state",
+  rustServiceSet: "inkling:rust-service:set",
 } as const;
