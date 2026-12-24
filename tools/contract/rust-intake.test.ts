@@ -425,7 +425,8 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
       same(({ service }) =>
         service.call("configureScreenshots", change).catch((error: Error) => {
           // The system's own words for a missing file differ.
-          return { refused: error.message.replace(/^(?:ENOENT|No such file).*/u, "missing") };
+          const missing = /^(?:ENOENT|No such file|The system cannot find the file).*/u;
+          return { refused: error.message.replace(missing, "missing") };
         }),
       );
     const bothSay = async (is: (state: string) => boolean) => {

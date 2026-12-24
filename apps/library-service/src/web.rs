@@ -650,6 +650,10 @@ fn serve_file(method: &Method, headers: &HeaderMap, root: &Path, path: &str) -> 
         headers.insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
         return response;
     }
+    // Nothing can be called this, and Windows will not even resolve it.
+    if path.contains('\0') {
+        return plain(StatusCode::NOT_FOUND);
+    }
     // With the dot in front, a path that is absolute stays one under the root.
     let inside = resolve(&root.join(format!(".{path}")))
         .and_then(|file| Ok(file.starts_with(resolve(root)?)));
