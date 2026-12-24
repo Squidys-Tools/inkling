@@ -112,7 +112,9 @@ function watchDesktop() {
 /** Someone's own window, in front and with the keyboard, as while they work. */
 async function personsWindow(desktop: ReturnType<typeof watchDesktop>) {
   const title = "someone is working here";
-  const form = `Add-Type -AssemblyName System.Windows.Forms; $f = New-Object Windows.Forms.Form; $f.Text = '${title}'; $f.Controls.Add((New-Object Windows.Forms.TextBox)); $f.Add_Shown({ $f.Activate() }); [Windows.Forms.Application]::Run($f)`;
+  // An empty clipboard reads as 0, like one out of reach. A real person keeps what they copied.
+  const copy = process.env.CI ? "[Windows.Forms.Clipboard]::SetText('theirs'); " : "";
+  const form = `Add-Type -AssemblyName System.Windows.Forms; ${copy}$f = New-Object Windows.Forms.Form; $f.Text = '${title}'; $f.Controls.Add((New-Object Windows.Forms.TextBox)); $f.Add_Shown({ $f.Activate() }); [Windows.Forms.Application]::Run($f)`;
   // Not `windowsHide`, which hides a program's first window too.
   const shell = ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", form];
   const child = spawn("powershell.exe", shell, { stdio: "ignore" });
@@ -198,6 +200,7 @@ try {
   console.log(`three runs side by side, built, driven and cleaned up in ${seconds} s`);
   if (desktop && stop) {
     const { samples, before, changes } = stop();
+    if (process.env.CI) assert.notEqual(before.clipboard, "0", "the clipboard is out of reach");
     assert.deepEqual(changes, [], "the runs reached the person's desktop");
     console.log(`${samples} looks at the desktop, nothing changed: ${JSON.stringify(before)}`);
 
