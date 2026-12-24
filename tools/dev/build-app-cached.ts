@@ -96,12 +96,24 @@ function sourceFiles() {
   ];
 }
 
-function sourceHash() {
+export function fingerprintSources({
+  fileHash,
+  bunVersion,
+  head,
+  environment,
+}: {
+  fileHash: string;
+  bunVersion: string;
+  head: string;
+  environment: Record<string, string | undefined>;
+}) {
   const hash = createHash("sha256");
-  hash.update(hashFiles(workspace, sourceFiles()));
+  hash.update(fileHash);
   hash.update("\0bun\0");
-  hash.update(Bun.version);
-  for (const [name, value] of Object.entries(process.env).sort()) {
+  hash.update(bunVersion);
+  hash.update("\0head\0");
+  hash.update(head);
+  for (const [name, value] of Object.entries(environment).sort()) {
     if (!name.startsWith("VITE_")) continue;
     hash.update("\0");
     hash.update(name);
@@ -109,6 +121,19 @@ function sourceHash() {
     hash.update(value ?? "");
   }
   return hash.digest("hex");
+}
+
+function sourceHash() {
+  const head = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: workspace,
+    encoding: "utf8",
+  }).trim();
+  return fingerprintSources({
+    fileHash: hashFiles(workspace, sourceFiles()),
+    bunVersion: Bun.version,
+    head,
+    environment: process.env,
+  });
 }
 
 export function validCachedBuild(

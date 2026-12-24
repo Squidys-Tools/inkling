@@ -2,7 +2,13 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hashFiles, missingOutputs, outputFiles, validCachedBuild } from "./build-app-cached.ts";
+import {
+  fingerprintSources,
+  hashFiles,
+  missingOutputs,
+  outputFiles,
+  validCachedBuild,
+} from "./build-app-cached.ts";
 
 const roots: string[] = [];
 function root() {
@@ -34,6 +40,15 @@ describe("hashFiles", () => {
     mkdirSync(join(directory, "src"));
     writeFileSync(join(directory, "src", "input.ts"), "export {};\n");
     expect(hashFiles(directory, ["src/input.ts"])).toBe(hashFiles(directory, ["src\\input.ts"]));
+  });
+});
+
+describe("fingerprintSources", () => {
+  test("changes when the commit embedded in the desktop bundle changes", () => {
+    const input = { fileHash: "files", bunVersion: "1.5.0", environment: {} };
+    expect(fingerprintSources({ ...input, head: "first" })).not.toBe(
+      fingerprintSources({ ...input, head: "second" }),
+    );
   });
 });
 
