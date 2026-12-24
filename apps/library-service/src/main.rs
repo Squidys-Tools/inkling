@@ -22,6 +22,7 @@ mod lanes;
 mod links;
 mod log;
 mod meaning;
+mod page;
 mod pictures;
 mod public;
 mod queue;
@@ -77,6 +78,7 @@ fn options() -> Result<Options, String> {
             Some("--renderer-directory") => {
                 programs.renderer_directory = Some(PathBuf::from(value));
             }
+            Some("--page-reader") => programs.page_reader = Some(PathBuf::from(value)),
             Some("--pictures-directory") => {
                 programs.pictures_directory = Some(PathBuf::from(value));
             }
@@ -245,6 +247,13 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    let mut arguments = std::env::args_os().skip(1);
+    if arguments
+        .next()
+        .is_some_and(|first| first == page::READ_PAGE)
+    {
+        return page::read_here(arguments.next().map(PathBuf::from).as_deref());
+    }
     let ended = options().and_then(|options| {
         let directory = socket::resolve(&options.library_directory)
             .map_err(|error| format!("the library folder could not be found: {error}"))?;

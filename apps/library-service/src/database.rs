@@ -47,6 +47,8 @@ pub struct Programs {
     pub migrate: Vec<OsString>,
     /// The built page a browser gets.
     pub renderer_directory: Option<PathBuf>,
+    /// The script that reads saved pages. Without it, the worker reads them.
+    pub page_reader: Option<PathBuf>,
     /// Where screenshots usually go. Without it, nothing is taken in from outside the app.
     pub pictures_directory: Option<PathBuf>,
     /// The contract tests' own server, asked instead of the web.

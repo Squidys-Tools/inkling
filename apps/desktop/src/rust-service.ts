@@ -45,6 +45,9 @@ export function rustProgram({
   node: string;
 }) {
   const repeated = (flag: string, command: string[]) => command.flatMap((part) => [flag, part]);
+  // Only Electron can read inside app.asar, so what the service itself opens is kept beside it.
+  const unpacked = (path: string) =>
+    join(bundleDirectory, "..", path).replace(/app\.asar(?=[\\/])/u, "app.asar.unpacked");
   const companion = process.platform === "win32" ? "inkling-companion.exe" : "inkling-companion";
   return {
     executable,
@@ -58,8 +61,9 @@ export function rustProgram({
       "--pictures-directory",
       picturesDirectory,
       "--renderer-directory",
-      // Only Electron can read inside app.asar, so the pages a browser gets are kept beside it.
-      join(bundleDirectory, "../renderer").replace(/app\.asar(?=[\\/])/u, "app.asar.unpacked"),
+      unpacked("renderer"),
+      "--page-reader",
+      unpacked("page-reader/page-reader.js"),
       ...repeated("--app", appCommand),
       ...repeated("--migrate", [node, join(bundleDirectory, "migrate.mjs")]),
       ...repeated("--worker", [

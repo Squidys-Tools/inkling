@@ -7,6 +7,7 @@ use crate::download::{self, Purpose};
 use crate::epub;
 use crate::jobs::enqueue;
 use crate::log;
+use crate::page;
 use crate::pictures;
 use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
 use crate::results::{self, Picture};
@@ -112,6 +113,8 @@ fn minutes(kind: &str) -> u64 {
         "ocr_pdf_page" => 90,
         "generate_embedding" => 30,
         "article_images" => 3,
+        // Read here first, and again by the worker when that takes too long.
+        "enrich_url" => 4,
         _ => 2,
     }
 }
@@ -230,10 +233,13 @@ async fn enrich_url(library: &Library, job: &Job, item: &Value) -> Result<(), St
         .as_str()
         .filter(|url| !url.is_empty())
         .ok_or_else(|| "URL item has no source URL".to_string())?;
-    let page = library
-        .worker
-        .ask("extractUrl", json!({ "url": url }))
-        .await?;
+    let page = match page::read(library, url).await? {
+        Some(page) => page,
+        None => {
+            let request = json!({ "url": url });
+            library.worker.ask("extractUrl", request).await?
+        }
+    };
     Ok(results::apply_page(library, job, &page)?)
 }
 
@@ -422,14 +428,24 @@ async fn off_thread<T: Send + 'static>(
     make: impl FnOnce() -> Option<T> + Send + 'static,
 ) -> Option<T> {
     let turn = READING.acquire().await.ok()?;
-    tokio::task::spawn_blocking(move || {
+    let made = tokio::task::spawn_blocking(move || {
         // Kept to the end of the work, which outlasts a job that is given up.
         let _turn = turn;
         make()
-    })
-    .await
-    .ok()
-    .flatten()
+    });
+    let made = made.await.ok().flatten();
+    give_memory_back();
+    made
+}
+
+/// A picture takes tens of megabytes to read, which Linux's allocator would otherwise keep for the
+/// next one, however long this service then sits idle.
+fn give_memory_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    // SAFETY: it only returns pages that nothing uses.
+    unsafe {
+        libc::malloc_trim(0);
+    }
 }
 
 fn small_picture(bytes: &[u8]) -> Option<Value> {
@@ -495,7 +511,7 @@ async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
 async fn fetch(
     library: &Library,
     url: &str,
-    purpose: &Purpose,
+    purpose: &Purpose<'_>,
     missed: &Cell<u32>,
 ) -> Option<Vec<u8>> {
     match library.internet.picture(url, purpose).await {

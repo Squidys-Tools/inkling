@@ -257,8 +257,17 @@ export function ask(origin: string, path: string, headers: Record<string, string
  * The web as the Rust service sees it, with the same pictures `madeUp` answers with. The inbox's
  * own fixtures name a host that is on neither side's web.
  */
+export const sites: Record<
+  string,
+  { status?: number; headers: Record<string, string>; body: string | Buffer }
+> = {};
 const web = createHttpServer((asked, answer) => {
   const url = new URL(asked.url!, "http://stand-in").searchParams.get("url")!;
+  const site = sites[url.split("#")[0]!];
+  if (site) {
+    answer.writeHead(site.status ?? 200, site.headers).end(site.body);
+    return;
+  }
   const found = url.includes("//images.example.com/") ? Promise.resolve(null) : picture(url);
   void found.then(
     (bytes) => answer.writeHead(bytes ? 200 : 404, { "content-type": "image/png" }).end(bytes),

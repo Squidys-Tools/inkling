@@ -18,7 +18,8 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   General, "Rust background service" (`service.json` in the library folder); an AppImage
   has no such switch. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
   `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
-  (`tools/contract`).
+  (`tools/contract`). It reads saved pages with `ingestUrl`, bundled as
+  `dist/page-reader/page-reader.js`, in a JavaScript engine (QuickJS) in a process per page.
 - `apps/companion`: the Rust tray helper of a service that keeps running after
   the app quits. It owns only the tray icon and starting inkling.
 - `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer

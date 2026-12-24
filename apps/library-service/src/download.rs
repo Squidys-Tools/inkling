@@ -1,4 +1,4 @@
-//! Fetches pictures from the web, as `downloadImage` in `packages/ingestion/src/http.ts` and
+//! Fetches pages and pictures from the web, as `packages/ingestion/src/http.ts` and
 //! `packages/ingestion/src/image-download.ts` do. Every address is one a page or a user named,
 //! so each hop has to be on the public internet, by its name and by where that name leads.
 
@@ -7,7 +7,9 @@ use crate::public::{is_public, web_url};
 use crate::worker::Stopped;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
-use reqwest::header::{HeaderMap, ACCEPT, CONTENT_TYPE, LOCATION, RETRY_AFTER, USER_AGENT};
+use reqwest::header::{
+    HeaderMap, ACCEPT, ACCEPT_LANGUAGE, CONTENT_TYPE, LOCATION, RETRY_AFTER, USER_AGENT,
+};
 use reqwest::{redirect, Client, Response, StatusCode};
 use serde_json::{json, Value};
 use std::cell::OnceCell;
@@ -16,36 +18,37 @@ use std::time::Duration;
 use url::Url;
 
 const MOST_REDIRECTS: usize = 5;
-const AGENT: &str = "inkling/0.1 (+local article capture)";
+pub const AGENT: &str = "inkling/0.1 (+local article capture)";
 /// The waits before the second and third tries at an answer that may pass.
 const RETRIES: [Duration; 2] = [Duration::from_millis(250), Duration::from_millis(500)];
+const PICTURES: &str = "image/*";
 const MEGABYTE: usize = 1024 * 1024;
 
-/// What a picture is for, which says how long and how large it may be.
-pub struct Purpose {
-    within: Duration,
-    most_bytes: usize,
+/// What a download is for, which says how long and how large it may be.
+pub struct Purpose<'a> {
+    pub within: Duration,
+    pub most_bytes: usize,
     /// The only hosts it may come from, when they are known.
-    hosts: Option<&'static [&'static str]>,
+    pub hosts: Option<&'a [&'a str]>,
 }
 
-pub const POST: Purpose = Purpose {
+pub const POST: Purpose<'static> = Purpose {
     within: Duration::from_secs(15),
     most_bytes: 5 * MEGABYTE,
     hosts: Some(&["pbs.twimg.com"]),
 };
-pub const PAGE: Purpose = Purpose {
+pub const PAGE: Purpose<'static> = Purpose {
     within: Duration::from_secs(15),
     most_bytes: 5 * MEGABYTE,
     hosts: None,
 };
-pub const COVER: Purpose = Purpose {
+pub const COVER: Purpose<'static> = Purpose {
     within: Duration::from_secs(20),
     most_bytes: 15 * MEGABYTE,
     hosts: None,
 };
 /// An image a user saves. The library refuses a larger file.
-const SAVED: Purpose = Purpose {
+const SAVED: Purpose<'static> = Purpose {
     within: Duration::from_secs(30),
     most_bytes: 50 * MEGABYTE,
     hosts: None,
@@ -137,7 +140,7 @@ impl Web {
     }
 
     /// One hop's answer. Rate limits, gateway errors and dropped connections get two more tries.
-    async fn answer(&self, url: &Url, accept: &str) -> Result<Response, Stopped> {
+    async fn answer(&self, url: &Url, accept: &str, agent: &str) -> Result<Response, Stopped> {
         let client = self.client()?;
         let target = match &self.stand_in {
             Some(server) => Url::parse_with_params(server, [("url", url.as_str())])
@@ -149,7 +152,8 @@ impl Web {
             let asked = client
                 .get(target.clone())
                 .header(ACCEPT, accept)
-                .header(USER_AGENT, AGENT);
+                .header(ACCEPT_LANGUAGE, "*")
+                .header(USER_AGENT, agent);
             let answered = asked.send().await;
             let wait = match &answered {
                 Ok(response) if !is_transient(response.status()) => None,
@@ -169,15 +173,21 @@ impl Web {
     }
 
     /// The first answer that is no redirect, and the address it came from.
-    async fn follow(&self, url: &str, purpose: &Purpose) -> Result<(Response, Url), Stopped> {
+    async fn follow(
+        &self,
+        url: &str,
+        purpose: &Purpose<'_>,
+        accept: &str,
+        agent: &str,
+    ) -> Result<(Response, Url), Stopped> {
         let mut next = web_url(url);
         for _ in 0..=MOST_REDIRECTS {
-            let url = next.ok_or_else(|| lasting("The address is not a public web address."))?;
+            let url = next.ok_or_else(|| lasting(PRIVATE))?;
             let is_allowed = |hosts: &[&str]| url.host_str().is_some_and(|at| hosts.contains(&at));
             if !purpose.hosts.is_none_or(is_allowed) {
                 return Err(lasting("The address is not on this request's host list."));
             }
-            let response = self.answer(&url, "image/*").await?;
+            let response = self.answer(&url, accept, agent).await?;
             if !matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
                 return Ok((response, url));
             }
@@ -192,9 +202,13 @@ impl Web {
     }
 
     /// A picture's bytes, or `None` when the address answers with anything else.
-    pub async fn picture(&self, url: &str, purpose: &Purpose) -> Result<Option<Vec<u8>>, Stopped> {
+    pub async fn picture(
+        &self,
+        url: &str,
+        purpose: &Purpose<'_>,
+    ) -> Result<Option<Vec<u8>>, Stopped> {
         let fetched = async {
-            let (response, _) = self.follow(url, purpose).await?;
+            let (response, _) = self.follow(url, purpose, PICTURES, AGENT).await?;
             if !response.status().is_success() || !kind(&response).starts_with("image/") {
                 return Ok(None);
             }
@@ -206,10 +220,52 @@ impl Web {
             .map_err(|_| passing("The page took too long to download."))?
     }
 
+    /// A page's text, or `None` in its place when the address answers with a file that is no page.
+    pub async fn page(
+        &self,
+        url: &str,
+        purpose: &Purpose<'_>,
+        accept: &str,
+        agent: &str,
+    ) -> Result<Page, Stopped> {
+        let fetched = async {
+            let (response, url) = self.follow(url, purpose, accept, agent).await?;
+            let status = response.status();
+            if !status.is_success() {
+                // A page that refuses or no longer exists answers the same way a minute later.
+                return Err(Stopped::Failed {
+                    reason: format!("The page returned HTTP {}.", status.as_u16()),
+                    permanent: status.is_client_error() && !is_transient(status),
+                });
+            }
+            let content_type = kind(&response);
+            let is_page = content_type.is_empty()
+                || content_type.contains("text/html")
+                || content_type.contains("application/xhtml+xml")
+                || content_type.starts_with("text/plain")
+                || accept == JSON;
+            let text = if is_page {
+                let bytes = read(response, purpose.most_bytes).await?;
+                let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+                Some(String::from_utf8_lossy(bytes).into_owned())
+            } else {
+                None
+            };
+            Ok(Page {
+                url: url.into(),
+                content_type,
+                text,
+            })
+        };
+        tokio::time::timeout(purpose.within, fetched)
+            .await
+            .map_err(|_| passing("The page took too long to download."))?
+    }
+
     /// The image an `inkling://` link names, as a file to save.
     pub async fn image_file(&self, url: &str) -> Result<Value, Stopped> {
         let fetched = async {
-            let (response, url) = self.follow(url, &SAVED).await?;
+            let (response, url) = self.follow(url, &SAVED, PICTURES, AGENT).await?;
             let status = response.status();
             if !status.is_success() {
                 let status = status.as_u16();
@@ -235,6 +291,16 @@ impl Web {
     }
 }
 
+pub const HTML: &str = "text/html,application/xhtml+xml;q=0.9,text/plain;q=0.5";
+pub const JSON: &str = "application/json";
+
+pub struct Page {
+    /// Where the last redirect led.
+    pub url: String,
+    pub content_type: String,
+    pub text: Option<String>,
+}
+
 fn kind(response: &Response) -> String {
     let kind = response.headers().get(CONTENT_TYPE);
     let kind = kind.and_then(|kind| kind.to_str().ok()).unwrap_or_default();
@@ -243,7 +309,7 @@ fn kind(response: &Response) -> String {
 
 /// Stops reading as soon as the answer passes the limit, whatever length it claimed.
 async fn read(mut response: Response, most_bytes: usize) -> Result<Vec<u8>, Stopped> {
-    let too_large = || lasting("The downloaded image is larger than the limit.");
+    let too_large = || lasting("The downloaded page is larger than the ingestion limit.");
     if response
         .content_length()
         .is_some_and(|length| length > most_bytes as u64)
@@ -256,7 +322,7 @@ async fn read(mut response: Response, most_bytes: usize) -> Result<Vec<u8>, Stop
             Ok(Some(chunk)) if bytes.len() + chunk.len() > most_bytes => return Err(too_large()),
             Ok(Some(chunk)) => bytes.extend_from_slice(&chunk),
             Ok(None) => return Ok(bytes),
-            Err(_) => return Err(passing("The image could not be read.")),
+            Err(_) => return Err(passing("The page could not be read.")),
         }
     }
 }
