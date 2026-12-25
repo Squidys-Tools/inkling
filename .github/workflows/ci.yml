@@ -117,9 +117,22 @@ jobs:
               - '.bun-version'
               - 'bunfig.toml'
               - 'patches/**'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'apps/Cargo.toml'
+              - 'apps/Cargo.lock'
               - 'rust-toolchain'
               - 'rust-toolchain.toml'
+              - 'rustfmt.toml'
+              - '.rustfmt.toml'
+              - 'apps/rustfmt.toml'
+              - 'apps/.rustfmt.toml'
+              - 'clippy.toml'
+              - '.clippy.toml'
+              - 'apps/clippy.toml'
+              - 'apps/.clippy.toml'
               - '.cargo/**'
+              - '.gitattributes'
               - '.github/workflows/ci.yml'
               - '.github/workflows/checks.yml'
             # What can break the macOS package without breaking Windows or Linux.
@@ -142,7 +155,7 @@ jobs:
 
   checks:
     needs: changes
-    if: github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true')
+    if: github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true' || needs.changes.outputs.library_service == 'true')
     uses: ./.github/workflows/checks.yml
     with:
       companion: ${{ needs.changes.outputs.companion == 'true' }}

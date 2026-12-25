@@ -94,7 +94,9 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file.startsWith("apps/desktop/src/capture/") ||
       file.startsWith("packages/library/src/storage/") ||
       file === "packages/ingestion/src/x-post-card.ts" ||
-      /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file),
+      /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file) ||
+      file.startsWith(".cargo/") ||
+      RUST_DISCOVERY_FILES.has(file),
   );
   const installer = touched.some(
     (file) =>

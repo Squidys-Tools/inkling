@@ -160,7 +160,7 @@ test("the Rust companion gate covers what the companion build reads and nothing 
     "${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}",
   );
   expect(ci?.jobs.checks.if).toBe(
-    "github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true')",
+    "github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true' || needs.changes.outputs.library_service == 'true')",
   );
   expect(ci?.jobs.checks.with?.companion).toBe("${{ needs.changes.outputs.companion == 'true' }}");
   expect(checks?.jobs.companion.if).toBe("inputs.companion");
@@ -214,9 +214,22 @@ test("the Rust library-service gate covers what the comparison reads and nothing
     ".bun-version",
     "bunfig.toml",
     "patches/onnxruntime-node.patch",
+    "Cargo.toml",
+    "Cargo.lock",
+    "apps/Cargo.toml",
+    "apps/Cargo.lock",
     "rust-toolchain",
     "rust-toolchain.toml",
+    "rustfmt.toml",
+    ".rustfmt.toml",
+    "apps/rustfmt.toml",
+    "apps/.rustfmt.toml",
+    "clippy.toml",
+    ".clippy.toml",
+    "apps/clippy.toml",
+    "apps/.clippy.toml",
     ".cargo/config.toml",
+    ".gitattributes",
     ".github/workflows/ci.yml",
     ".github/workflows/checks.yml",
   ]) {
