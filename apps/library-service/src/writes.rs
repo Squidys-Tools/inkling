@@ -159,6 +159,9 @@ fn capture(
         }
     }
     item["existing"] = json!(existing);
+    if existing && changed {
+        item["restored"] = json!(true);
+    }
     Ok(item)
 }
 

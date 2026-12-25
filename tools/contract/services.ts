@@ -4,6 +4,7 @@
 
 import { Database } from "bun:sqlite";
 import { LibraryRpcs } from "@inkling/contracts";
+import { AgentRpcs } from "@inkling/contracts/agent";
 import { IMAGE_MODEL, TEXT_MODEL, WorkerRpcs } from "@inkling/contracts/jobs";
 import type { NormalizedArticle } from "@inkling/ingestion/types";
 import { workerHandlersLayer, type WorkerOptions } from "@inkling/jobs/handlers";
@@ -20,7 +21,11 @@ import { createServer as createHttpServer, request } from "node:http";
 import { createConnection, createServer, type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
+import {
+  prepareSocketDirectory,
+  serviceAddress,
+  serviceToken,
+} from "../../apps/desktop/src/service/address.ts";
 import {
   acceptConnection,
   greetService,
@@ -71,6 +76,12 @@ export async function dial(libraryDirectory: string, role: Role) {
 export async function open(libraryDirectory: string) {
   const { port, identity } = await dial(libraryDirectory, "library");
   return { identity, ...(await connect(LibraryRpcs, layerPlatform(port))) };
+}
+
+/** An AI tool's connection. */
+export async function openAgent(libraryDirectory: string) {
+  const { port } = await dial(libraryDirectory, "agent");
+  return connect(AgentRpcs, layerPlatform(port));
 }
 
 /** Joins a library as its model worker, with what it computes and fetches made up. */
@@ -193,18 +204,22 @@ export const madeUp: WorkerOptions = {
 /** The TypeScript library server, on the same address a service for this library would use. */
 export async function serveTypeScript(libraryDirectory: string) {
   const clients = queuedPorts();
+  const agents = queuedPorts();
   const worker = latestPort();
   const token = await serviceToken(libraryDirectory);
   const server = createServer((socket) => {
     const port = socketPort(socket);
     void acceptConnection(port, token, { build: "typescript", pid: process.pid }).then((role) => {
       if (role === "library") clients.offer(port);
+      if (role === "agent") agents.offer(port);
       if (role === "worker") worker.offer(port);
     });
   });
+  const address = serviceAddress(libraryDirectory);
+  await prepareSocketDirectory(address, libraryDirectory);
   await new Promise<void>((listening, failed) => {
     server.once("error", failed);
-    server.listen(serviceAddress(libraryDirectory), listening);
+    server.listen(address, listening);
   });
   const { server: layer } = await makeLibraryServer({
     libraryDirectory,
@@ -212,6 +227,7 @@ export async function serveTypeScript(libraryDirectory: string) {
     rendererDirectory: join(libraryDirectory, "renderer"),
     workerPorts: worker.source,
     desktopProtocol: layerProtocol(clients.source),
+    agentProtocol: layerProtocol(agents.source),
   });
   const launched: Effect.Effect<never, unknown> = Layer.launch(layer);
   const fiber = Effect.runFork(launched);

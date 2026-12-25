@@ -199,7 +199,7 @@ fn id(item: &Value) -> &str {
 
 /// The payload for a call about one of the item's files. The worker reads it by its absolute
 /// path, so it has to be inside the library's own folder, links followed.
-fn file(library: &Library, path: &Value) -> Result<Value, String> {
+pub fn file(library: &Library, path: &Value) -> Result<Value, String> {
     let path = path
         .as_str()
         .filter(|path| !path.is_empty())

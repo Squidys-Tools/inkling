@@ -103,19 +103,33 @@ fn correct_typos(library: &Library, terms: &[(String, String)]) -> Result<Option
     Ok(corrected.then(|| parts.join(" AND ")))
 }
 
+/// The items a search may find.
+#[derive(Clone, Copy, Default)]
+pub struct Among<'a> {
+    pub excluded: &'a [String],
+    /// When given, no others.
+    pub only: Option<&'a [String]>,
+}
+
+/// `ids` as SQL's `json_each` takes them, null when there are none given.
+pub fn id_list(ids: Option<&[String]>) -> Sql {
+    ids.map_or(Sql::Null, |ids| Sql::Text(json!(ids).to_string()))
+}
+
 pub fn search_words(
     library: &Library,
     query: &str,
     cap: i64,
-    excluded: &[String],
+    among: Among,
 ) -> Result<Vec<Value>, String> {
     let columns = qualified_columns();
-    let excluded = Sql::Text(json!(excluded).to_string());
-    let allowed = "i.archived = 0 AND i.id NOT IN (SELECT value FROM json_each(?2))";
+    let (excluded, only) = (id_list(Some(among.excluded)), id_list(among.only));
+    let allowed = "i.archived = 0 AND i.id NOT IN (SELECT value FROM json_each(?2))
+         AND (?3 IS NULL OR i.id IN (SELECT value FROM json_each(?3)))";
     let newest = "ORDER BY i.updated_at DESC, i.created_at DESC LIMIT ?1";
     if trim(query).is_empty() {
         let sql = format!("SELECT {columns} FROM items i WHERE {allowed} {newest}");
-        return select(library, &sql, vec![Sql::Integer(cap), excluded]);
+        return select(library, &sql, vec![Sql::Integer(cap), excluded, only]);
     }
     let terms = terms(query);
     if terms.is_empty() {
@@ -125,10 +139,15 @@ pub fn search_words(
     // the limit. Joining each match first reads every match's whole row, metadata included.
     let sql = format!(
         "SELECT {columns} FROM items i WHERE {allowed}
-         AND i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?3) {newest}"
+         AND i.rowid IN (SELECT rowid FROM items_fts WHERE items_fts MATCH ?4) {newest}"
     );
     let matching = |found: String| {
-        let values = vec![Sql::Integer(cap), excluded.clone(), Sql::Text(found)];
+        let values = vec![
+            Sql::Integer(cap),
+            excluded.clone(),
+            only.clone(),
+            Sql::Text(found),
+        ];
         select(library, &sql, values)
     };
     let found = matching(joined(&terms, " "))?;
@@ -157,13 +176,19 @@ pub fn search_meaning(
     query: &str,
     cap: i64,
     vector: Option<&[f64]>,
-    excluded: &[String],
+    among: Among,
 ) -> Result<Vec<Value>, String> {
-    let mut cards = search_words(library, query, cap, excluded)?;
+    let mut cards = search_words(library, query, cap, among)?;
     if let Some(vector) = vector.filter(|_| !trim(query).is_empty()) {
         let ids = cards.iter().filter_map(|card| card["id"].as_str());
-        let besides = ids.map(String::from).chain(excluded.iter().cloned());
-        let more = near(library, vector, &besides.collect(), cap as usize)?;
+        let besides = ids.map(String::from).chain(among.excluded.iter().cloned());
+        let more = near(
+            library,
+            vector,
+            &besides.collect(),
+            among.only,
+            cap as usize,
+        )?;
         cards.extend(more);
         cards.truncate(cap as usize);
     }
@@ -173,29 +198,47 @@ pub fn search_meaning(
 pub async fn search(library: &Rc<Library>, input: &Value) -> Reply {
     let query = text(input, "query").unwrap_or_default();
     let cap = clamp_limit(&input["limit"], 100, 200);
-    // "red car" searches its text for "car" and ranks red cars first. The models still read all
-    // of it.
-    let (families, rest) = color_query(query);
-    let said = if rest.is_empty() { query } else { &rest };
     // Sent per keystroke: the words only, and no color pass.
     if input["instant"] == true {
+        let (families, rest) = color_query(query);
+        let said = if rest.is_empty() { query } else { &rest };
         return Ok(json!(if families.is_empty() {
-            search_words(library, said, cap.min(INSTANT_LIMIT), &[])?
+            search_words(library, said, cap.min(INSTANT_LIMIT), Among::default())?
         } else {
             Vec::new()
         }));
     }
-    let cards = if input["semantic"] == false {
+    let found = find(library, query, cap, input["semantic"] != false, None);
+    Ok(json!(found.await?))
+}
+
+/// The app's own search, over `only` when it is given.
+pub async fn find(
+    library: &Rc<Library>,
+    query: &str,
+    cap: i64,
+    by_meaning: bool,
+    only: Option<&[String]>,
+) -> Result<Vec<Value>, String> {
+    // "red car" searches its text for "car" and ranks red cars first. The models still read all
+    // of it.
+    let (families, rest) = color_query(query);
+    let said = if rest.is_empty() { query } else { &rest };
+    let among = Among {
+        excluded: &[],
+        only,
+    };
+    let cards = if !by_meaning {
         // The pass that ranks by meaning follows, and finds this waiting.
         prefetch(library, query);
-        search_words(library, said, cap, &[])?
+        search_words(library, said, cap, among)?
     } else {
         let (vector, photos) = tokio::join!(
             query_vector(library, query),
-            photos(library, query, cap as usize)
+            photos(library, query, only, cap as usize)
         );
         let vector = vector.as_ref().map(|vector| vector.as_slice());
-        let mut cards = search_meaning(library, said, cap, vector, &[])?;
+        let mut cards = search_meaning(library, said, cap, vector, among)?;
         cards.extend(photos?);
         let mut seen = HashSet::new();
         cards.retain(|card| seen.insert(card["id"].to_string()));
@@ -203,15 +246,9 @@ pub async fn search(library: &Rc<Library>, input: &Value) -> Reply {
         cards
     };
     if families.is_empty() {
-        return Ok(json!(cards));
+        return Ok(cards);
     }
-    Ok(json!(search_by_color(
-        library,
-        cards,
-        &families,
-        rest.is_empty(),
-        cap
-    )?))
+    search_by_color(library, cards, &families, rest.is_empty(), only, cap)
 }
 
 /// The items whose stored vectors are nearest this one's. Vectors made by an older model are not

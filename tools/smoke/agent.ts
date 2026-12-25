@@ -6,7 +6,7 @@ import { join, resolve } from "node:path";
 
 // The packaged app's `inkling` commands and MCP server against one scratch library: a command
 // saves through a running service, and with no service running the MCP server starts one itself
-// and answers from it over standard input and output.
+// and answers from it over standard input and output. Then a command does with the Rust service.
 const root = resolve(import.meta.dirname, "../..");
 const mac = process.platform === "darwin";
 const windows = process.platform === "win32";
@@ -26,7 +26,12 @@ const contents = mac
 const resources = join(contents, mac ? "Resources" : "resources");
 const inkling = join(contents, mac ? "MacOS/inkling" : windows ? "inkling.exe" : "inkling");
 const bundle = (name: string) => join(resources, "app.asar/dist/desktop", name);
-assert(existsSync(inkling), `packaged inkling is missing at ${inkling}`);
+const program = join(
+  resources,
+  "library-service",
+  windows ? "inkling-command.exe" : "inkling-command",
+);
+for (const file of [inkling, program]) assert(existsSync(file), `${file} is not packaged`);
 
 // Spaces and an accent, as in many a Windows user name.
 const scratch = await mkdtemp(join(tmpdir(), "inkling agent é "));
@@ -94,8 +99,7 @@ async function run(...args: string[]) {
 
 /** Sends requests to `inkling mcp` as an AI app does, then closes its input. */
 async function mcp(...requests: { method: string; params?: object }[]) {
-  const server = Bun.spawn([inkling, bundle("agent.mjs"), "mcp", "--library-directory", library], {
-    env: asNode,
+  const server = Bun.spawn([program, "mcp", "--library-directory", library], {
     stdin: "pipe",
     stdout: "pipe",
     stderr: "inherit",
@@ -164,10 +168,28 @@ try {
   assert.equal(refused.code, 1, "a switched-off library answered");
   assert(refused.errors.includes("switched off"), refused.errors);
   assert(!(await readLog()).includes(note), "the log holds what was saved");
+
+  // The same with the library on the Rust service, which the command starts itself.
+  service.kill();
+  await service.exited;
+  service = undefined;
+  await switches(true, true);
+  await writeFile(join(library, "service.json"), JSON.stringify({ rust: true }));
+  const logged = (await readLog()).length;
+  const kept = await run("add", "--note", `${note} in Rust`);
+  startedPid = await servicePid();
+  assert.equal(kept.code, 0, kept.errors);
+  assert(!(await readLog()).slice(logged).includes("library code loaded"), "not the Rust service");
+  const both = await run("search", "packaged agent smoke");
+  assert(both.out.includes(`${note} in Rust`), `search answered ${both.out}${both.errors}`);
   console.log("smoke: inkling's commands and MCP server work from the packaged app");
 } finally {
   service?.kill();
   await service?.exited;
   if (startedPid) process.kill(startedPid);
-  await rm(scratch, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  // Windows may hold the folder for a while after the processes in it are gone.
+  const patience = { maxRetries: 20, retryDelay: 250 };
+  await rm(scratch, { recursive: true, force: true, ...patience }).catch((error: unknown) =>
+    console.warn(`smoke: left ${scratch} behind:`, error),
+  );
 }

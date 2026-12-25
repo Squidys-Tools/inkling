@@ -1,4 +1,5 @@
-/** The terminal commands that ask the library, which `agent/cli.ts` runs. */
+/** The terminal commands that ask the library, which `apps/library-service/src/command` answers.
+ * `build/bin/inkling.cmd` names them too. */
 const agentCommands = new Set(["search", "list", "get", "file", "spaces", "add", "mcp"]);
 
 export const isAgentCommand = (word: string | undefined) => agentCommands.has(word ?? "");

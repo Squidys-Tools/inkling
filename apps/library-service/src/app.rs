@@ -6,7 +6,7 @@
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
 use crate::worker::background;
-use crate::{inbox, log, receiver, screenshots};
+use crate::{inbox, log, queue, receiver, screenshots};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -23,6 +23,8 @@ use tokio::task::{AbortHandle, JoinSet};
 /// How long an app that just left has to come back, and a new service to hear from one.
 const RECONNECT: Duration = Duration::from_secs(10);
 const FIRST_APP: Duration = Duration::from_secs(30);
+/// How long the service stays after the last AI tool or command, for its next one.
+const AGENT_LINGER: Duration = Duration::from_secs(3 * 60);
 /// How long an app that was told to quit has to finish.
 const QUIT: Duration = Duration::from_secs(30);
 const MOST_TRAY_STARTS: usize = 3;
@@ -44,11 +46,46 @@ pub struct Helpers {
     pub tray: Vec<OsString>,
 }
 
+/// How long the service waits for someone once nobody is connected.
+#[derive(Clone, Copy)]
+struct Patience {
+    wait: Duration,
+    /// What an AI tool saved is finished first.
+    finishes_jobs: bool,
+}
+
+impl Default for Patience {
+    fn default() -> Self {
+        Patience {
+            wait: FIRST_APP,
+            finishes_jobs: false,
+        }
+    }
+}
+
+/// An AI tool's connection. The service stays while there is one.
+pub struct AgentHere(Rc<App>);
+
+impl Drop for AgentHere {
+    fn drop(&mut self) {
+        let App { agents, seen, .. } = &*self.0;
+        agents.set(agents.get() - 1);
+        self.0.patience.set(Patience {
+            wait: AGENT_LINGER,
+            finishes_jobs: true,
+        });
+        seen.send_modify(|count| *count += 1);
+    }
+}
+
 #[derive(Default)]
 pub struct App {
     helpers: Helpers,
     link: RefCell<Option<Rc<Link>>>,
-    /// Counts the apps that came and went.
+    agents: Cell<usize>,
+    /// As the last to leave set it.
+    patience: Cell<Patience>,
+    /// Counts the apps and AI tools that came and went.
     seen: watch::Sender<u64>,
     /// What the user should see waits for the next app to connect.
     failures: RefCell<Vec<Value>>,
@@ -70,6 +107,12 @@ impl App {
 
     pub fn is_connected(&self) -> bool {
         self.link.borrow().is_some()
+    }
+
+    pub fn agent_came(self: &Rc<Self>) -> AgentHere {
+        self.agents.set(self.agents.get() + 1);
+        self.seen.send_modify(|count| *count += 1);
+        AgentHere(self.clone())
     }
 
     /// Asks the connected app. Fails when there is none, or when it goes before it answers.
@@ -159,32 +202,42 @@ impl App {
     }
 
     /// Settles once the service is to stop: it was asked to, or nobody needs it any more.
-    pub async fn finished(&self) {
+    pub async fn finished(&self, library: Option<&Library>) {
         tokio::select! {
             () = self.stop.notified() => {}
-            () = self.alone(), if !self.helpers.app.is_empty() => {}
+            () = self.alone(library), if !self.helpers.app.is_empty() => {}
         }
         self.set_tray(None);
     }
 
-    /// Settles once no app is connected and the user did not ask for the service to stay.
-    async fn alone(&self) {
+    /// Settles once nobody is connected and the user did not ask for the service to stay.
+    async fn alone(&self, library: Option<&Library>) {
         let mut seen = self.seen.subscribe();
-        let mut patience = FIRST_APP;
         loop {
             seen.mark_unchanged();
-            if !self.is_connected() {
-                let waited = tokio::time::timeout(patience, seen.changed()).await;
-                let is_kept = self.is_kept.get() && self.cannot_open.borrow().is_none();
-                if waited.is_err() && !is_kept {
-                    return;
+            let is_kept = || self.is_kept.get() && self.cannot_open.borrow().is_none();
+            let is_over = async {
+                if self.is_connected() || self.agents.get() > 0 {
+                    return std::future::pending().await;
                 }
-                if waited.is_ok() {
-                    continue;
+                let Patience {
+                    wait,
+                    finishes_jobs,
+                } = self.patience.get();
+                tokio::time::sleep(wait).await;
+                if is_kept() {
+                    return std::future::pending().await;
                 }
+                if let Some(library) = library.filter(|_| finishes_jobs) {
+                    if let Err(error) = queue::idle(library).await {
+                        log::failed("could not wait for jobs before stopping", &error);
+                    }
+                }
+            };
+            tokio::select! {
+                _ = seen.changed() => {}
+                () = is_over => return,
             }
-            let _ = seen.changed().await;
-            patience = RECONNECT;
         }
     }
 
@@ -381,6 +434,36 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     if !app.is_connected() {
         log::take_back();
     }
+    app.patience.set(Patience {
+        wait: RECONNECT,
+        finishes_jobs: false,
+    });
     app.seen.send_modify(|count| *count += 1);
     ended
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn it_stays_while_an_ai_tool_is_connected_and_gives_the_next_one_time() {
+        let app = App::new(Helpers::default());
+        let soon = Patience {
+            wait: Duration::ZERO,
+            finishes_jobs: false,
+        };
+        let is_over = |after| {
+            let app = app.clone();
+            async move { tokio::time::timeout(after, app.alone(None)).await.is_ok() }
+        };
+        let (first, second) = (app.agent_came(), app.agent_came());
+        drop(first);
+        app.patience.set(soon);
+        assert!(!is_over(Duration::from_millis(50)).await);
+        drop(second);
+        assert!(!is_over(Duration::from_millis(50)).await);
+        app.patience.set(soon);
+        assert!(is_over(Duration::from_secs(5)).await);
+    }
 }

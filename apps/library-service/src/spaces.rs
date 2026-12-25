@@ -6,7 +6,7 @@ use crate::cards::{
 };
 use crate::database::{DeletedSpace, Library};
 use crate::meaning::{excluded, floats, label, query_vector, subject_prompts, Meaning, Prompts};
-use crate::search::{fts_query, search_meaning, IMAGE_MODEL};
+use crate::search::{fts_query, search_meaning, Among, IMAGE_MODEL};
 use crate::subjects::{mentions_subject, visual_subjects};
 use crate::text::{non_empty, trim};
 use crate::writes::{begin, invalid, new_id, not_found, now, spaces_changed, text};
@@ -515,7 +515,11 @@ fn smart_matches(
     );
     if let (Some(text), Some(vector)) = (text, &meaning.query) {
         let excluded = excluded(library, id)?;
-        let mut found = search_meaning(library, text, SMART_SPACE_CAP, Some(vector), &excluded)?;
+        let among = Among {
+            excluded: &excluded,
+            only: None,
+        };
+        let mut found = search_meaning(library, text, SMART_SPACE_CAP, Some(vector), among)?;
         found.retain(|card| {
             let is = card["kind"].as_str().unwrap_or_default();
             match kind.as_deref() {
@@ -563,6 +567,21 @@ fn smart_matches(
         qualified_columns()
     );
     Ok((cards::select(library, &sql, values)?, total as usize))
+}
+
+/// The ids of the items a Space shows. A Smart Space runs its search.
+pub async fn item_ids(library: &Rc<Library>, id: &str) -> Result<Vec<String>, String> {
+    if space_kind(library, id)? == "regular" {
+        return strings(
+            library,
+            "SELECT item_id FROM space_items WHERE space_id = ?1",
+            [id],
+        );
+    }
+    let meaning = meaning(library, Some(id)).await?;
+    let (cards, _) = smart_matches(library, id, &meaning)?;
+    let ids = cards.iter().filter_map(|card| card["id"].as_str());
+    Ok(ids.map(String::from).collect())
 }
 
 /// Distinct cards in random order, from the library or from one Space. A Smart Space draws from

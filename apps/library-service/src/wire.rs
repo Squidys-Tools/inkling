@@ -76,6 +76,11 @@ fn mac(token: &str, side: &str, first: &str, second: &str) -> Hmac<Sha256> {
     mac
 }
 
+fn proves(message: &Value, expected: &Hmac<Sha256>) -> bool {
+    let proof = message["proof"].as_str().and_then(unhex);
+    proof.is_some_and(|proof| expected.clone().verify_slice(&proof).is_ok())
+}
+
 /// The role the peer asked for once both ends have proved the token, or `None`.
 pub async fn accept<S: AsyncRead + AsyncWrite + Unpin>(
     stream: &mut S,
@@ -96,19 +101,39 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Unpin>(
         )
         .await?;
         let answer = read_frame(stream, MAX_HANDSHAKE_BYTES).await?;
-        let proved = answer["proof"]
-            .as_str()
-            .and_then(unhex)
-            .is_some_and(|proof| {
-                mac(&identity.token, "app", &ours, theirs)
-                    .verify_slice(&proof)
-                    .is_ok()
-            });
-        if !proved {
+        if !proves(&answer, &mac(&identity.token, "app", &ours, theirs)) {
             return Ok(None);
         }
         write_frame(stream, &json!({ "welcome": true })).await?;
         Ok(Some(role.to_string()))
+    })
+    .await
+    .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?
+}
+
+/// Proves the token to a service, and asks for `role`. The other end of `accept`, for the
+/// `inkling` command.
+#[allow(dead_code)]
+pub async fn greet<S: AsyncRead + AsyncWrite + Unpin>(
+    stream: &mut S,
+    token: &str,
+    role: &str,
+) -> io::Result<()> {
+    tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
+        let refused = |why: &str| Err(io::Error::new(io::ErrorKind::PermissionDenied, why));
+        let ours = random_hex()?;
+        write_frame(stream, &json!({ "role": role, "nonce": ours })).await?;
+        let challenge = read_frame(stream, MAX_HANDSHAKE_BYTES).await?;
+        let theirs = challenge["nonce"].as_str().unwrap_or_default();
+        if !proves(&challenge, &mac(token, "service", &ours, theirs)) {
+            return refused("what answered is not this library's service");
+        }
+        let proof = hex(&mac(token, "app", theirs, &ours).finalize().into_bytes());
+        write_frame(stream, &json!({ "proof": proof })).await?;
+        if read_frame(stream, MAX_HANDSHAKE_BYTES).await?["welcome"] != true {
+            return refused("the service refused the connection");
+        }
+        Ok(())
     })
     .await
     .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))?

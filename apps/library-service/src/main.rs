@@ -2,6 +2,7 @@
 //! jobs, the captures that arrive from outside and what a browser reaches. It speaks the same
 //! socket protocol, and `tools/contract` holds it to the TypeScript service's answers.
 
+mod agent;
 mod app;
 mod capture;
 mod cards;
@@ -48,6 +49,7 @@ mod writes;
 
 use crate::app::{App, Helpers};
 use crate::database::Library;
+use crate::rpc::Caller;
 use serde_json::json;
 use std::ffi::OsString;
 use std::io;
@@ -133,7 +135,13 @@ async fn client(
     // However one ends, the connection is finished.
     let _ = match (role.as_str(), library) {
         ("host", library) => app::serve(stream, app, library).await,
-        ("library", Some(library)) => rpc::serve(stream, library).await,
+        ("library", Some(library)) => rpc::serve(stream, library, Caller::App).await,
+        ("agent", Some(library)) => {
+            let _here = app.agent_came();
+            rpc::serve(stream, library, Caller::Agent).await
+        }
+        // Closing tells an AI tool that nothing here will ever answer.
+        ("agent", None) => Ok(()),
         ("worker", Some(library)) => worker::serve(stream, &library.worker).await,
         // A library that did not open answers nothing, and the app says why.
         (_, None) => tokio::io::copy(&mut stream, &mut tokio::io::sink())
@@ -186,6 +194,28 @@ async fn ended() {
     let _ = tokio::signal::ctrl_c().await;
 }
 
+/// Leaves beside the library what the `inkling` command needs to start the next service, as
+/// `writeServiceLaunch` in `apps/desktop/src/service/launch.ts` does.
+fn note_launch(directory: &Path, options: &Options) {
+    let programs = &options.programs;
+    let (Some((app, arguments)), Some(pictures)) = (
+        options.helpers.app.split_first(),
+        &programs.pictures_directory,
+    ) else {
+        return;
+    };
+    let launch = json!({
+        "appExecutable": app.to_string_lossy(),
+        "appArguments": arguments.iter().map(|part| part.to_string_lossy()).collect::<Vec<_>>(),
+        "picturesDirectory": pictures.to_string_lossy(),
+        "packaged": programs.models.bundled.is_some(),
+    });
+    let path = directory.join("service-launch.json");
+    if let Err(error) = files::write_private(&path, &launch.to_string()) {
+        log::failed("how to start the service was not noted", &error);
+    }
+}
+
 async fn run(directory: &Path, options: Options) -> Result<(), String> {
     let cannot_run = |error: io::Error| {
         log::error("the library service cannot listen", &error);
@@ -202,7 +232,7 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         wire::service_token(directory).map_err(|error| format!("no service token: {error}"))?;
     let identity = Rc::new(wire::Identity {
         token,
-        build: options.build,
+        build: options.build.clone(),
         pid: std::process::id(),
     });
     let records = log::open(&directory.join("logs"));
@@ -211,6 +241,7 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         json!({ "at": log::since_start(), "pid": identity.pid }),
     );
     let has_app = !options.helpers.app.is_empty();
+    note_launch(directory, &options);
     let app = App::new(options.helpers);
     let forwarded = tokio::task::spawn_local(app::forward_log(app.clone(), records));
     let opened = database::open(directory, options.programs, app.clone())
@@ -237,7 +268,7 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
     };
     let served: io::Result<()> = tokio::select! {
         failed = serve => failed,
-        () = app.finished() => Ok(()),
+        () = app.finished(library.as_deref()) => Ok(()),
         () = ended() => Ok(()),
     };
     std::thread::spawn(|| {

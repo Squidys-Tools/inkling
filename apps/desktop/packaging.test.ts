@@ -73,8 +73,12 @@ test("a Windows update that fails registers nothing and gives the user inkling b
 test("the Windows uninstaller closes the companion and removes only what the user leaves", async () => {
   const nsis = await installerScript();
   const close = macro(nsis, "inklingCloseCompanion");
-  expect(close).toContain('taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe"');
-  expect(close).toContain("$$_.Name -in 'inkling-companion.exe','inkling-library.exe'");
+  expect(close).toContain(
+    'taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe" /IM "inkling-command.exe"',
+  );
+  expect(close).toContain(
+    "$$_.Name -in 'inkling-companion.exe','inkling-library.exe','inkling-command.exe'",
+  );
   // A quote in the install path is doubled before PowerShell reads it.
   expect(close).toContain("${If} $R4 == `'`");
   expect(close).toContain("StrCpy $R7 \"$R7''\"");

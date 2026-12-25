@@ -13,7 +13,7 @@ afterEach(() => {
 
 const setup = {
   command: "/Apps/My Apps/inkling",
-  args: ["/Apps/My Apps/agent.mjs", "mcp"],
+  args: ["mcp", "--library-directory", "/My Library"],
   env: { ELECTRON_RUN_AS_NODE: "1" },
 };
 
@@ -134,11 +134,11 @@ test("Claude Code gets the command to paste when its program cannot be run", asy
   });
   write(".local/bin/claude", "");
   // A path a shell would otherwise read into has to arrive as it is.
-  const awkward = { ...setup, args: ["/Apps/$HOME's `id`/agent.mjs", "mcp"] };
+  const awkward = { ...setup, args: ["mcp", "--library-directory", "/$HOME's `id`"] };
   expect(await connectAiApp("claude-code", awkward, host)).toBe("copied");
   expect(copied).toEqual([
     "claude mcp add --scope user --env ELECTRON_RUN_AS_NODE=1 --transport stdio inkling -- " +
-      "'/Apps/My Apps/inkling' '/Apps/$HOME'\\''s `id`/agent.mjs' mcp",
+      "'/Apps/My Apps/inkling' mcp --library-directory '/$HOME'\\''s `id`'",
   ]);
 });
 

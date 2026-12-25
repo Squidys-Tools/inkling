@@ -16,7 +16,7 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 - `apps/library-service`: the library service being ported to Rust, a piece at a time.
   It ships beside the TypeScript service, which runs unless the user turns on Settings,
   General, "Rust background service" (`service.json` in the library folder); an AppImage
-  has no such switch. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
+  has no such switch. The `inkling` command and MCP server are built with it, and are Rust either way. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
   `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
   (`tools/contract`). It reads saved pages with `ingestUrl`, bundled as
   `dist/page-reader/page-reader.js`, in a JavaScript engine (QuickJS) in a process per page.
@@ -105,10 +105,12 @@ Three parts keep notes of their own, because they run without the app:
 
 ### Commands and the MCP server
 
-`inkling search` and the other library commands are `apps/desktop/src/agent/cli.ts`, bundled as
-`dist/desktop/agent.mjs` and reached the same way as triage. They never open the database: they
-connect to the library service with the `agent` role, which answers only `AgentRpcs`
-(`packages/contracts/src/agent.ts`), and start it from `service-launch.json` in the library folder when
+`inkling search` and the other library commands are a Rust program, `inkling-command`, in
+`apps/library-service/src/command`. It ships beside the Rust library service and works with either
+service. The app starts it on macOS and Linux, `resources/bin/inkling.cmd` does
+on Windows, and an AI app runs it directly. It never opens the database: it
+connects to the library service with the `agent` role, which answers only `AgentRpcs`
+(`packages/contracts/src/agent.ts`), and starts it from `service-launch.json` in the library folder when
 it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a packaged app.
 
 ### Triage

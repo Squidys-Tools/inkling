@@ -7,20 +7,21 @@ import { join, resolve } from "node:path";
 
 const workspace = resolve(import.meta.dir, "../..");
 const crates = {
-  companion: { folder: "companion", binary: "inkling-companion", stage: "electron-resources" },
+  companion: { folder: "companion", binaries: ["inkling-companion"], stage: "electron-resources" },
   library: {
     folder: "library-service",
-    binary: "inkling-library",
+    // The service, and the `inkling` command that asks it.
+    binaries: ["inkling-library", "inkling-command"],
     stage: "electron-resources",
   },
-  installer: { folder: "installer", binary: "inkling-install", stage: "" },
+  installer: { folder: "installer", binaries: ["inkling-install"], stage: "" },
 } as const;
 type RustCrate = keyof typeof crates;
 
 function crate(name: RustCrate) {
-  const { folder, binary, stage } = crates[name];
+  const { folder, binaries, stage } = crates[name];
   return {
-    binary,
+    binaries,
     manifestPath: join(workspace, "apps", folder, "Cargo.toml"),
     targetDirectory: join(workspace, `.artifacts/${folder}-target`),
     outputDirectory: join(workspace, ".artifacts", stage, folder),
@@ -70,9 +71,8 @@ export function companionCheckCommand(
 }
 
 async function build(name: RustCrate) {
-  const { binary, manifestPath, targetDirectory, outputDirectory } = crate(name);
+  const { binaries, manifestPath, targetDirectory, outputDirectory } = crate(name);
   const target = companionTarget();
-  const file = process.platform === "win32" ? `${binary}.exe` : binary;
   const command = companionCargo([
     "build",
     "--release",
@@ -84,24 +84,32 @@ async function build(name: RustCrate) {
     "--target-dir",
     targetDirectory,
   ]);
-  const proc = Bun.spawn(command, { stdio: ["inherit", "inherit", "inherit"] });
+  const { version } = (await Bun.file(join(workspace, "package.json")).json()) as {
+    version: string;
+  };
+  const proc = Bun.spawn(command, {
+    env: { ...process.env, INKLING_VERSION: version },
+    stdio: ["inherit", "inherit", "inherit"],
+  });
   const code = await proc.exited;
   if (code !== 0) throw new Error(`${name} cargo build failed with exit code ${code}`);
 
   await rm(outputDirectory, { recursive: true, force: true });
   await mkdir(outputDirectory, { recursive: true });
-  const output = join(outputDirectory, file);
-  await copyFile(join(targetDirectory, target, "release", file), output);
-  await chmod(output, 0o755);
-  console.log(`Staged ${output}`);
-  return output;
+  for (const binary of binaries) {
+    const file = process.platform === "win32" ? `${binary}.exe` : binary;
+    const output = join(outputDirectory, file);
+    await copyFile(join(targetDirectory, target, "release", file), output);
+    await chmod(output, 0o755);
+    console.log(`Staged ${output}`);
+  }
 }
 
 export const buildCompanion = () => build("companion");
 /** build/installer.nsh packs it into the NSIS installer, and package.json into the app. */
 export const buildInstallHelper = () => build("installer");
 
-/** Beside the TypeScript service: the user chooses in Settings which one runs. */
+/** Beside the TypeScript service, which the user chooses between in Settings, and with the command. */
 export const buildLibraryService = () => build("library");
 
 if (import.meta.main) {
