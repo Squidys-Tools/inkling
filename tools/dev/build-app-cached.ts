@@ -47,8 +47,6 @@ const requiredOutputs = [
   "dist/desktop/main.mjs",
   "dist/desktop/service.mjs",
   "dist/desktop/worker.mjs",
-  "dist/desktop/library-worker.mjs",
-  "dist/desktop/migrate.mjs",
   "dist/desktop/cli.mjs",
   "dist/desktop/preload.cjs",
   "dist/desktop/screenshot-preload.cjs",

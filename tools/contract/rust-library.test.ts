@@ -2026,6 +2026,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         `<guide><reference type="cover" href="text/two.xhtml"/></guide>`,
       ),
       foreign: covered(drawings["other.avif"]!, front.replace("/>", ` properties="cover-image"/>`)),
+      drawn: covered(drawings["drawing.svg"]!, front.replace("/>", ` properties="cover-image"/>`)),
       torn: covered(Buffer.from("not a picture"), front.replace("art", "cover")),
       broken: epub.subarray(0, -30),
     };
@@ -2287,7 +2288,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       description: "Of coasts",
     });
     // The torn one's comes from its ISBN.
-    for (const name of ["named", "paged", "foreign", "torn"])
+    for (const name of ["named", "paged", "foreign", "drawn", "torn"])
       expect(files(`w-book-${name}`)).toContain("thumbnail.webp");
     expect(failed("w-book-broken")).toEqual(["book_cover"]);
     expect(results["w-article"].item.title).toBe("The page's title");

@@ -2,6 +2,7 @@
 //! AVIF, SVG, JPEGs in the inks of print, and very large JPEGs and PNGs.
 
 use crate::reader::{self, hear, say, Reader};
+use base64::prelude::{Engine, BASE64_STANDARD};
 use image::metadata::Orientation;
 use image::{DynamicImage, GrayAlphaImage, GrayImage, RgbImage, RgbaImage};
 use jpeg_decoder::PixelFormat;
@@ -206,9 +207,9 @@ pub fn reduced_png(bytes: &[u8], times: f64) -> Option<DynamicImage> {
     let times = (times as u32).max(1);
     let (across, down) = (width.div_ceil(times), height.div_ceil(times));
     let mut small = Vec::with_capacity(across as usize * down as usize * bands);
-    let mut sums = vec![0_u32; across as usize * bands];
+    let mut sums = vec![0_u64; across as usize * bands];
     // How much of each pixel its colors count for.
-    let mut weights = vec![0_u32; across as usize];
+    let mut weights = vec![0_u64; across as usize];
     let has_alpha = bands % 2 == 0;
     for row in 1..=height {
         let read = reader.next_row().ok()??;
@@ -216,20 +217,20 @@ pub fn reduced_png(bytes: &[u8], times: f64) -> Option<DynamicImage> {
             let place = index / times as usize;
             let sum = &mut sums[place * bands..][..bands];
             let weight = if has_alpha {
-                u32::from(pixel[bands - 1])
+                u64::from(pixel[bands - 1])
             } else {
                 1
             };
             weights[place] += weight;
             for (band, (sum, value)) in sum.iter_mut().zip(pixel).enumerate() {
                 let is_alpha = has_alpha && band == bands - 1;
-                *sum += u32::from(*value) * if is_alpha { 1 } else { weight };
+                *sum += u64::from(*value) * if is_alpha { 1 } else { weight };
             }
         }
         if row % times == 0 || row == height {
             let rows = (row - 1) % times + 1;
             for (place, sum) in sums.chunks_exact(bands).enumerate() {
-                let pixels = rows * times.min(width - place as u32 * times);
+                let pixels = u64::from(rows) * u64::from(times.min(width - place as u32 * times));
                 for (band, sum) in sum.iter().enumerate() {
                     let is_alpha = has_alpha && band == bands - 1;
                     let count = if is_alpha { pixels } else { weights[place] };
@@ -289,11 +290,11 @@ pub fn drawing(bytes: &[u8], times: impl Fn(u32, u32) -> f64) -> Option<Whole> {
     Some(Whole::ready(picture.into(), size))
 }
 
-/// The card image of an SVG file, or null.
-pub async fn small_drawing(file: &Value) -> Value {
+/// The card image of an SVG, given by its `path` or its `bytes`, or null.
+pub async fn small_drawing(source: &Value) -> Value {
     let drawn = async {
         let mut reader = Reader::start(&[DRAW.as_ref()])?;
-        reader.say(file).await?;
+        reader.say(source).await?;
         reader.hear().await
     };
     match tokio::time::timeout(LONGEST, drawn).await {
@@ -306,7 +307,10 @@ pub async fn small_drawing(file: &Value) -> Value {
 pub fn draw_here(small: impl Fn(&[u8]) -> Option<Value> + Send + 'static) -> ExitCode {
     reader::run(STACK, move || {
         let request = hear()?;
-        let bytes = std::fs::read(request["path"].as_str()?).ok()?;
+        let bytes = match request["path"].as_str() {
+            Some(path) => std::fs::read(path).ok()?,
+            None => BASE64_STANDARD.decode(request["bytes"].as_str()?).ok()?,
+        };
         say(&small(&bytes).unwrap_or(json!(null)))
     })
 }
@@ -345,6 +349,10 @@ mod tests {
             small.into_rgba8().get_pixel(0, 3),
             &Rgba([12, 228, 90, 191])
         );
+        // A block's colors, weighed by its alpha, add up to more than 32 bits hold.
+        let white = RgbaImage::from_pixel(292, 292, Rgba([255; 4]));
+        let small = reduced_png(&png(white.into()), 292.0).unwrap();
+        assert_eq!(small.into_rgba8().get_pixel(0, 0), &Rgba([255; 4]));
         let gray = of(DynamicImage::from(squares()).into_luma16().into());
         assert_eq!((gray.width(), gray.color().channel_count()), (20, 1));
     }

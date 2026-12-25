@@ -470,20 +470,25 @@ async fn read_epub(source: Value) -> Result<(Value, Value), Stopped> {
         let read = std::fs::read(path)
             .map_err(|error| error.to_string())
             .and_then(|bytes| epub::read(&bytes))
-            .map(|book| {
-                let cover = book.cover.map(|cover| small_picture(&cover));
-                (book.about, cover)
-            });
+            .map(|book| (book.about, book.cover));
         Some(read)
     });
     let (about, cover) = read
         .await
         .ok_or("the EPUB could not be read".to_string())??;
     let cover = match cover {
-        Some(Some(cover)) => cover,
-        _ => Value::Null,
+        Some(cover) => small_cover(cover).await.unwrap_or_default(),
+        None => Value::Null,
     };
     Ok((about, cover))
+}
+
+async fn small_cover(bytes: Vec<u8>) -> Option<Value> {
+    if formats::is_drawing(&bytes) {
+        let source = json!({ "bytes": BASE64_STANDARD.encode(bytes) });
+        return Some(formats::small_drawing(&source).await).filter(|cover| !cover.is_null());
+    }
+    off_thread(move || small_picture(&bytes)).await
 }
 
 /// Makes something of a picture here, or `None` when it cannot be read.
@@ -629,7 +634,7 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
         let Some(bytes) = fetch(library, &url, &download::COVER, &missed).await else {
             continue;
         };
-        let Some(cover) = off_thread(move || small_picture(&bytes)).await else {
+        let Some(cover) = small_cover(bytes).await else {
             continue;
         };
         let side = |name: &str| cover[name].as_f64().unwrap_or_default();
