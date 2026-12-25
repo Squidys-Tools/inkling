@@ -5,7 +5,7 @@
 //! or starting again, never delays a save.
 
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use std::io::Cursor;
 
@@ -19,7 +19,7 @@ const MOST_PIXELS: u64 = 25_000_000;
 #[derive(Debug)]
 pub struct NotAnImage;
 
-fn decoder(bytes: &[u8]) -> Option<impl ImageDecoder + '_> {
+pub fn decoder(bytes: &[u8]) -> Option<impl ImageDecoder + '_> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .ok()?;
@@ -28,7 +28,7 @@ fn decoder(bytes: &[u8]) -> Option<impl ImageDecoder + '_> {
     reader.into_decoder().ok()
 }
 
-fn is_turned(orientation: Orientation) -> bool {
+pub fn is_turned(orientation: Orientation) -> bool {
     use Orientation::{Rotate270, Rotate270FlipH, Rotate90, Rotate90FlipH};
     matches!(
         orientation,
@@ -191,9 +191,38 @@ fn of_pixels(pixels: &[u8], width: usize, height: usize) -> Fingerprint {
     }
 }
 
+/// The picture in the colors a screen shows, or `None` for a profile this cannot read, as of a
+/// picture meant for print.
+pub fn in_srgb(picture: RgbaImage, profile: Option<Vec<u8>>) -> Option<RgbaImage> {
+    let Some(profile) = profile.and_then(|icc| ColorProfile::new_from_slice(&icc).ok()) else {
+        return Some(picture);
+    };
+    match profile.color_space {
+        DataColorSpace::Rgb => {
+            let shown = profile
+                .create_transform_8bit(
+                    Layout::Rgba,
+                    &ColorProfile::new_srgb(),
+                    Layout::Rgba,
+                    TransformOptions::default(),
+                )
+                .ok()?;
+            let mut converted = vec![0; picture.as_raw().len()];
+            shown.transform(picture.as_raw(), &mut converted).ok()?;
+            RgbaImage::from_raw(picture.width(), picture.height(), converted)
+        }
+        DataColorSpace::Gray => Some(picture),
+        _ => None,
+    }
+}
+
 /// The picture's fingerprint as a screen shows it: upright, in sRGB, on white. `None` when it
 /// cannot be read here, and then only its bytes can match.
 pub fn fingerprint(bytes: &[u8]) -> Option<Fingerprint> {
+    // The other service reads neither, and a library may go back to it.
+    if let Ok(ImageFormat::Bmp | ImageFormat::Ico) = image::guess_format(bytes) {
+        return None;
+    }
     let mut decoder = decoder(bytes)?;
     let (width, height) = decoder.dimensions();
     if u64::from(width) * u64::from(height) > MOST_PIXELS || width == 0 || height == 0 {
@@ -203,26 +232,7 @@ pub fn fingerprint(bytes: &[u8]) -> Option<Fingerprint> {
     let profile = decoder.icc_profile().ok().flatten();
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
     picture.apply_orientation(orientation);
-    let mut picture = picture.into_rgba8();
-    if let Some(profile) = profile.and_then(|icc| ColorProfile::new_from_slice(&icc).ok()) {
-        match profile.color_space {
-            DataColorSpace::Rgb => {
-                let shown = profile
-                    .create_transform_8bit(
-                        Layout::Rgba,
-                        &ColorProfile::new_srgb(),
-                        Layout::Rgba,
-                        TransformOptions::default(),
-                    )
-                    .ok()?;
-                let mut converted = vec![0; picture.as_raw().len()];
-                shown.transform(picture.as_raw(), &mut converted).ok()?;
-                picture = image::RgbaImage::from_raw(picture.width(), picture.height(), converted)?;
-            }
-            DataColorSpace::Gray => {}
-            _ => return None,
-        }
-    }
+    let picture = in_srgb(picture.into_rgba8(), profile)?;
     let on_white: Vec<u8> = picture
         .pixels()
         .flat_map(|pixel| {

@@ -105,14 +105,14 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
 /// Has a query's vector on its way, for the search that will ask for it.
 pub fn prefetch(library: &Rc<Library>, text: &str) {
     let text = trim(text);
-    if !text.is_empty() && library.worker.is_connected() && library.memory.recall(text).is_none() {
+    if !text.is_empty() && library.worker.is_available() && library.memory.recall(text).is_none() {
         embed(library, text);
     }
 }
 
 pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     let text = trim(text);
-    if text.is_empty() || !library.worker.is_connected() {
+    if text.is_empty() || !library.worker.is_available() {
         return None;
     }
     if let Some(known) = library.memory.recall(text) {
@@ -123,10 +123,17 @@ pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     library.memory.recall(text)
 }
 
-/// Loads the query model, so the first search does not wait for it.
+/// Loads the query model as a worker arrives, so the first search does not wait for it. With no
+/// app open, the worker is there for one job and needs no more memory than that takes.
 pub async fn warm(library: Rc<Library>) {
-    library.worker.connected().await;
-    prefetch(&library, "warm up");
+    loop {
+        library.worker.arrived().await;
+        if library.app.is_connected() || !library.worker.is_started_here() {
+            let request = json!({ "text": "warm up" });
+            let _ = library.worker.ask("embedQuery", request).await;
+        }
+        library.worker.left().await;
+    }
 }
 
 const INTERFACE: &str = "interface";

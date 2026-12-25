@@ -328,6 +328,9 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         replaced: Notify::new(),
     });
     app.adopt(&link);
+    if let Some(library) = &library {
+        library.worker.need();
+    }
     let mut answering = JoinSet::new();
     let write = async {
         while let Some(message) = outgoing.recv().await {

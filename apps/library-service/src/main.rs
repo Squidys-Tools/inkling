@@ -32,6 +32,7 @@ mod socket;
 mod spaces;
 mod subjects;
 mod text;
+mod thumbnail;
 mod typos;
 mod web;
 mod wire;
@@ -129,6 +130,9 @@ async fn client(
 
 /// Starts everything the library runs by itself.
 fn start(library: &Rc<Library>, worker: Vec<OsString>) -> Result<(), String> {
+    if !worker.is_empty() {
+        library.worker.will_be_started();
+    }
     lanes::start(library)?;
     screenshots::load(library);
     tokio::task::spawn_local(index::build(library.clone()));
@@ -137,7 +141,7 @@ fn start(library: &Rc<Library>, worker: Vec<OsString>) -> Result<(), String> {
     tokio::task::spawn_local(async move { web::status(&opening).await });
     if !worker.is_empty() {
         tokio::task::spawn_local(worker::keep_running(library.clone(), worker));
-        tokio::task::spawn_local(worker::recycle_when_idle(library.clone()));
+        tokio::task::spawn_local(worker::close_when_idle(library.clone()));
     }
     if library.programs.pictures_directory.is_some() {
         inbox::queue(library);
