@@ -25,7 +25,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window and the packaged service smoke on Windows 11. Last full pass of the desktop app on Windows 11: 2026-12-23. macOS has never been driven. A pass replaces these dates; what a feature's drive leaves out is in its own Status line, which holds no dates, so a pass that finds nothing new touches this line alone. The packaged smoke needs the fixed companion port, which an installed inkling holds (see [keep-running](./keep-running.md)).
+Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window and the packaged service smoke on Windows 11. Last full pass of the desktop app on Windows 11: 2026-12-25. macOS has never been driven. A pass replaces these dates; what a feature's drive leaves out is in its own Status line, which holds no dates, so a pass that finds nothing new touches this line alone. The packaged smoke needs the fixed companion port, which an installed inkling holds (see [keep-running](./keep-running.md)).
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
@@ -50,10 +50,10 @@ Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window a
 - [Item-stage reading page](./item-reading.md): notes, articles and file descriptions read on `/item/<id>`, with truncation and Open the full text.
 - [Reader](./item-reader.md): card or item view > Read > Typeface > Esc.
 - [PDF viewer](./pdf-viewer.md): item view > Open PDF, page rail and keys, zoom/fit, close.
-- [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.
+- [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay, Rust background service.
 - [Import links](./link-import.md): Settings > Storage & backups > Other apps, undo; driven through the web-RPC helper.
 - [Updates](./updates.md): Settings > Updates, channel and automatic updates.
-- [AI tools](./ai-tools.md): Settings > AI tools switches; `inkling search`, `add` and `mcp` against the run's library.
+- [AI tools](./ai-tools.md): Settings > AI tools switches and app connection; `inkling search`, `add`, `file` and `mcp` against the run's library.
 - [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
 - [Auto-import](./screenshot-autoimport.md): Settings > Auto-import watched-folder import.
 - [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.
@@ -75,5 +75,5 @@ Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window a
   - Sidebar: `add-space`, `cancel-space`, `dismiss-space-error` (recipes use the `newSpace` command).
   - Item view and reader: `close-item`, `close-reader` (recipes use `back` and Escape); `open-original`, `play-video`, `load-post` (`play-video` and `load-post` need the network); `show-in-folder`.
   - Note and quote editors: `note-back`, `note-details`, `discard-note`, `save-note`, `quote-back`, `discard-quote`, `save-quote` (recipes use the keys), and `format-bold`, `format-italic`, `format-link`, `format-heading`, `format-quote`, `apply-link`, `remove-link`.
-  - Settings: `restore-copy`; `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only); `rust-service` (only a copy that carries the Rust library service shows it).
+  - Settings: `restore-copy`; `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only).
 - A toast's `Undo` and `Dismiss notification` are the controls `toast-<id>` and `dismiss-<id>`.
