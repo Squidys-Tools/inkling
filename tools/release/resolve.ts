@@ -62,8 +62,8 @@ async function nightlyDue(api: GitHub, trigger: Trigger, now: number) {
 }
 
 function channelOf(trigger: Trigger): Channel {
-  if (trigger.event === "schedule") return "nightly";
-  // Only a tag push is a stable release; a merge to main checks for a nightly.
+  if (trigger.event === "schedule" || trigger.event === "workflow_run") return "nightly";
+  // Only a tag push is a stable release; a merge to main or its CI completion checks for a nightly.
   if (trigger.event === "push" && !trigger.ref.startsWith("refs/tags/")) return "nightly";
   if (trigger.event !== "workflow_dispatch") return "stable";
   const channel = trigger.dispatchChannel || "preview";
@@ -104,7 +104,7 @@ if (import.meta.main) {
   const { channel, ref, due, nightlyVersion } = await resolveRelease(gh, {
     event: env("GITHUB_EVENT_NAME"),
     ref: env("GITHUB_REF"),
-    sha: env("GITHUB_SHA"),
+    sha: env("TRIGGER_SHA"),
     defaultBranch: env("DEFAULT_BRANCH"),
     dispatchChannel: process.env.DISPATCH_CHANNEL,
     nightlyPaused: process.env.PAUSE_NIGHTLY === "true",
