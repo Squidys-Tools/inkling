@@ -75,6 +75,14 @@ describe("planChecks", () => {
       "packages/contracts/fixtures/inbox/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json",
       "tools/repo/companion.ts",
       "tools/repo/dist.ts",
+      "Cargo.toml",
+      "apps/Cargo.toml",
+      "rustfmt.toml",
+      "apps/.rustfmt.toml",
+      "clippy.toml",
+      "apps/.clippy.toml",
+      ".cargo/config.toml",
+      ".gitattributes",
     ]) {
       const steps = planChecks([file], [file]);
       for (const name of ["cargo fmt", "cargo clippy", "cargo test"]) {

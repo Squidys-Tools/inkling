@@ -124,9 +124,22 @@ test("the Rust companion gate covers what the companion build reads and nothing 
     "apps/installer/Cargo.lock",
     "apps/installer/rust-toolchain.toml",
     "build/icon.png",
+    "Cargo.toml",
+    "Cargo.lock",
+    "apps/Cargo.toml",
+    "apps/Cargo.lock",
     "rust-toolchain",
     "rust-toolchain.toml",
+    "rustfmt.toml",
+    ".rustfmt.toml",
+    "apps/rustfmt.toml",
+    "apps/.rustfmt.toml",
+    "clippy.toml",
+    ".clippy.toml",
+    "apps/clippy.toml",
+    "apps/.clippy.toml",
     ".cargo/config.toml",
+    ".gitattributes",
     ".github/workflows/ci.yml",
     ".github/workflows/checks.yml",
   ]) {
@@ -145,6 +158,9 @@ test("the Rust companion gate covers what the companion build reads and nothing 
 
   expect(ci?.jobs.changes.outputs?.companion).toBe(
     "${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}",
+  );
+  expect(ci?.jobs.checks.if).toBe(
+    "github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true')",
   );
   expect(ci?.jobs.checks.with?.companion).toBe("${{ needs.changes.outputs.companion == 'true' }}");
   expect(checks?.jobs.companion.if).toBe("inputs.companion");
