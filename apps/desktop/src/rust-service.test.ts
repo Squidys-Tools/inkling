@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServiceChoice, rustProgram } from "./rust-service.ts";
+import { createServiceChoice, rustProgram, rustServiceChosen } from "./rust-service.ts";
+import { writeServiceLaunch } from "./service/launch.ts";
 
 let libraryDirectory: string;
 beforeEach(() => {
@@ -74,4 +75,15 @@ test("what the service opens itself is outside the archive only Electron can rea
   expect(given("--model-runtime")).toStartWith(
     "/opt/inkling/resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/",
   );
+});
+
+test("a service writing how to start it leaves the choice of service alone", async () => {
+  writeFileSync(join(libraryDirectory, "service.json"), '{"rust":true}');
+  await writeServiceLaunch(libraryDirectory, {
+    appExecutable: "/inkling",
+    appArguments: [],
+    picturesDirectory: "/pictures",
+    packaged: true,
+  });
+  expect(rustServiceChosen(libraryDirectory)).toBe(true);
 });

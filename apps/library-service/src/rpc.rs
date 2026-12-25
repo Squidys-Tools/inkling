@@ -140,7 +140,7 @@ fn exit(request: &Value, reply: Result<Value, Failure>) -> Value {
 
 /// Calls that name a path on this computer or change who may reach it, which a browser does not
 /// get: `desktopOnlyRpcs` in `packages/contracts/src/library.ts`.
-const DESKTOP_ONLY: [&str; 7] = [
+const DESKTOP_ONLY: [&str; 9] = [
     "saveScreenshot",
     "waitForIdleJobs",
     "exportLibrary",
@@ -148,6 +148,8 @@ const DESKTOP_ONLY: [&str; 7] = [
     "webAccess",
     "setWebAccess",
     "resetWebAccess",
+    "agentAccess",
+    "setAgentAccess",
 ];
 
 /// One client's calls. Dropped, it ends them and the client's `changes`.

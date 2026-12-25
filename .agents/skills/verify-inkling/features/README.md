@@ -54,6 +54,7 @@ Every feature was executed end to end on 2026-11-23 (the Linux instabox; the Win
 - [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay.
 - [Import links](./link-import.md): Settings > Storage & backups > Other apps, undo; driven through the web-RPC helper.
 - [Updates](./updates.md): Settings > Updates, channel and automatic updates.
+- [AI tools](./ai-tools.md): Settings > AI tools switches; `inkling search`, `add` and `mcp` against the run's library.
 - [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
 - [Auto-import](./screenshot-autoimport.md): Settings > Auto-import watched-folder import.
 - [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.

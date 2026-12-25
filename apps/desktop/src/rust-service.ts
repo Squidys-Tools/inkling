@@ -118,6 +118,10 @@ const chosen = (path: string) => {
   }
 };
 
+/** Whether the user has put this library on the Rust service. */
+export const rustServiceChosen = (libraryDirectory: string) =>
+  chosen(join(libraryDirectory, "service.json"));
+
 /**
  * Whether the Rust service runs this library instead of the TypeScript one. Off until the user
  * tries it; the choice is in `service.json` in the library folder.

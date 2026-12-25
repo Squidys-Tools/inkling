@@ -1,4 +1,4 @@
-import type { UpdateChannel, UpdateState } from "@inkling/contracts/desktop";
+import type { AgentSetup, UpdateChannel, UpdateState } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
 import {
   app,
@@ -45,6 +45,7 @@ export function registerNativeHandlers({
   background,
   serviceChoice,
   service,
+  agentSetup,
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
@@ -54,6 +55,7 @@ export function registerNativeHandlers({
   serviceChoice: ReturnType<typeof createServiceChoice>;
   /** Stops the library service for an installer, and starts it again if that fails. */
   service: { stopBeforeInstall: () => Promise<void>; restore: () => Promise<void> };
+  agentSetup: () => AgentSetup;
 }) {
   const chooseDirectory = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
     dialog.showOpenDialog(parent, options),
@@ -134,6 +136,7 @@ export function registerNativeHandlers({
         window.webContents.send(channels.updateChanged, state);
     },
   });
+  ipcMain.handle(channels.agentSetup, () => agentSetup());
   ipcMain.handle(channels.backgroundState, () => background.state());
   ipcMain.handle(channels.backgroundSet, (_event, enabled: unknown) =>
     background.set(booleanValue(enabled)),

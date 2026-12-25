@@ -50,3 +50,10 @@ test("a service that never answers is given up on", async () => {
     "nothing is listening",
   );
 });
+
+test("a command takes a running service of any version rather than replace it", async () => {
+  const service = host({ running: "1", installed: "2" });
+
+  expect((await reachService({ build: null, ...service })).build).toBe("1");
+  expect(service.events).toEqual([]);
+});

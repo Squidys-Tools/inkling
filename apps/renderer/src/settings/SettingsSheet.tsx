@@ -14,6 +14,7 @@ import { LicensesPanel } from "./LicensesPanel.tsx";
 import { railSections, type SettingsSection } from "./sections.ts";
 import { useLibraryTransfer } from "./useLibraryTransfer.ts";
 import { UpdatesPanel } from "./UpdatesPanel.tsx";
+import { AgentPanel } from "./AgentPanel.tsx";
 import { WebAccessPanel } from "./WebAccessPanel.tsx";
 
 function useAppVersion(open: boolean) {
@@ -116,6 +117,7 @@ export function SettingsSheet() {
           {section === "library" && <LibraryPanel transfer={transfer} onClose={close} />}
           {section === "extension" && <ExtensionPanel onClose={close} />}
           {section === "web" && <WebAccessPanel onClose={close} />}
+          {section === "ai" && <AgentPanel onClose={close} />}
           {section === "auto-import" && <AutoImportPanel onClose={close} />}
           {section === "updates" && <UpdatesPanel onClose={close} />}
         </Dialog.Popup>
