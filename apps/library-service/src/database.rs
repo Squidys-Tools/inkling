@@ -10,7 +10,6 @@ use crate::receiver::Receiver;
 use crate::schema;
 use crate::screenshots::Screenshots;
 use crate::web;
-use crate::worker::Worker;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -41,10 +40,10 @@ pub struct Programs {
     pub app_version: String,
     /// The built page a browser gets.
     pub renderer_directory: Option<PathBuf>,
-    /// The script that reads saved pages. Without it, the worker reads them.
+    /// The script that reads saved pages.
     pub page_reader: Option<PathBuf>,
     pub models: Places,
-    /// The model, compressed, that text in pictures is read with. Without it, the worker reads it.
+    /// The model, compressed, that text in pictures is read with.
     pub text_model: Option<PathBuf>,
     /// Where screenshots usually go. Without it, nothing is taken in from outside the app.
     pub pictures_directory: Option<PathBuf>,
@@ -61,7 +60,6 @@ pub struct Library {
     /// The newest few, oldest first.
     pub deleted_spaces: RefCell<Vec<DeletedSpace>>,
     subscribers: RefCell<Vec<Subscriber>>,
-    pub worker: Worker,
     pub models: Models,
     pub web: web::Host,
     pub internet: Web,
@@ -149,7 +147,6 @@ pub fn open(
         size: Cell::default(),
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
-        worker: Worker::default(),
         models: Models::new(std::mem::take(&mut programs.models)),
         web: web::Host::new(library_directory, programs.renderer_directory.clone()),
         internet: Web::new(programs.web_stand_in.clone()),

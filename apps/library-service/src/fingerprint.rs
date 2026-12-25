@@ -1,7 +1,7 @@
 //! What capture reads from an image before it saves it: its size, from the header, and a
 //! fingerprint that finds the same picture saved before in another size or format. Follows
 //! `inspectImage` and `imageFingerprint` in `packages/jobs/src/thumbnail.ts`, and
-//! `packages/ingestion/src/image-fingerprint.ts`. It runs here so that a worker that is busy,
+//! `packages/ingestion/src/image-fingerprint.ts`. It runs here so that a lane that is busy,
 //! or starting again, never delays a save.
 
 use crate::formats;

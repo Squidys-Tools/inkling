@@ -5,11 +5,11 @@
 use crate::database::Library;
 use crate::lanes::give_memory_back;
 use crate::log;
+use crate::queue::Stopped;
 use crate::reader::{self, hear, say, Reader};
 use crate::search::{IMAGE_MODEL, TEXT_MODEL};
 use crate::text::trim;
 use crate::thumbnail;
-use crate::worker::Stopped;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use ort::ep::CPU;
 use ort::inputs;
@@ -48,7 +48,7 @@ const IDLE_CHECK: Duration = Duration::from_secs(10);
 /// Where the models and what runs them are.
 #[derive(Clone, Default)]
 pub struct Places {
-    /// The ONNX Runtime library. Without it, the worker runs the models.
+    /// The ONNX Runtime library.
     pub runtime: Option<PathBuf>,
     pub cache: Option<PathBuf>,
     pub bundled: Option<PathBuf>,
@@ -68,9 +68,11 @@ pub struct Models {
     documents: Lane,
     searches: Lane,
     pictures: Lane,
-    /// Set when the models cannot run here, and the worker has to run them.
+    /// Set when this computer cannot run the models. Everything but search by meaning still works.
     given_up: Cell<bool>,
 }
+
+const CANNOT_RUN: &str = "this computer cannot run the search models";
 
 enum Failure {
     /// This computer cannot run the models from here.
@@ -87,20 +89,20 @@ impl Models {
     }
 
     pub fn are_here(&self) -> bool {
-        self.places.runtime.is_some() && self.places.cache.is_some() && !self.given_up.get()
+        let is_placed = self.places.runtime.is_some() && self.places.cache.is_some();
+        is_placed && !self.given_up.get() && !reader::is_held()
     }
 
-    /// Asks a lane's process, starting it if need be, or gives `None` when the worker has to
-    /// answer instead.
+    /// Asks a lane's process, starting it if need be.
     async fn ask(
         &self,
         lane: &Lane,
         name: &str,
         may_download: bool,
         request: Value,
-    ) -> Result<Option<Value>, Stopped> {
+    ) -> Result<Value, Stopped> {
         if !self.are_here() {
-            return Ok(None);
+            return Err(CANNOT_RUN.to_string().into());
         }
         let mut process = lane.process.lock().await;
         // Whoever stops waiting takes the process along: it would answer the next with this.
@@ -111,12 +113,9 @@ impl Models {
                 Err(Failure::Failed(reason)) => return Err(reason.into()),
                 Err(Failure::CannotRun(reason)) => {
                     if !self.given_up.replace(true) {
-                        log::failed(
-                            "the models cannot run here, so the worker runs them",
-                            &reason,
-                        );
+                        log::failed(CANNOT_RUN, &reason);
                     }
-                    return Ok(None);
+                    return Err(CANNOT_RUN.to_string().into());
                 }
             },
         };
@@ -124,10 +123,10 @@ impl Models {
         running.say(&request).await?;
         let mut answer = running.hear().await?;
         lane.used.set(Some(Instant::now()));
-        *process = Some(running);
+        *process = Some(running).filter(Reader::can_stay);
         match answer["reason"].take() {
             Value::String(reason) => Err(reason.into()),
-            _ => Ok(Some(answer)),
+            _ => Ok(answer),
         }
     }
 
@@ -136,7 +135,7 @@ impl Models {
         let mut arguments: Vec<OsString> = vec![RUN_MODEL.into()];
         arguments.extend(self.places.runtime.iter().map(OsString::from));
         for part in ["model", "tokenizer"] {
-            if files[name][part].is_object() {
+            if files[name][part].is_object() && !reader::is_stood_in(RUN_MODEL) {
                 let folder = files[name]["name"].as_str().unwrap_or_default();
                 let found = self.file(folder, &files[name][part], may_download).await;
                 arguments.push(found.map_err(Failure::Failed)?.into());
@@ -191,33 +190,23 @@ impl Models {
         let _ = self.query("warm up").await;
     }
 
-    pub async fn query(&self, text: &str) -> Result<Option<Value>, Stopped> {
-        if !self.are_here() {
-            return Ok(None);
-        }
+    pub async fn query(&self, text: &str) -> Result<Vec<f64>, Stopped> {
         let request = text_request("search_query", text)?;
         let answer = self.ask(&self.searches, "text", false, request).await?;
-        Ok(answer.map(|answer| {
-            let numbers = numbers(&answer).into_iter().map(f64::from);
-            numbers.collect()
-        }))
+        Ok(numbers(&answer).into_iter().map(f64::from).collect())
     }
 
-    pub async fn document(&self, text: &str) -> Result<Option<Value>, Stopped> {
-        if !self.are_here() {
-            return Ok(None);
-        }
+    pub async fn document(&self, text: &str) -> Result<Value, Stopped> {
         let request = text_request("search_document", text)?;
         let answer = self.ask(&self.documents, "text", true, request).await?;
-        Ok(answer.map(|answer| embedding(answer, TEXT_MODEL)))
+        Ok(embedding(answer, TEXT_MODEL))
     }
 
-    /// A picture's embedding, or `None` when the worker has to make it.
-    pub async fn picture(&self, file: &Value) -> Result<Option<Value>, Stopped> {
+    pub async fn picture(&self, file: &Value) -> Result<Value, Stopped> {
         let answer = self.ask(&self.pictures, "image", true, file.clone());
         match answer.await? {
-            Some(answer) if !answer["bytes"].is_string() => Err(Stopped::unreadable()),
-            answer => Ok(answer.map(|answer| embedding(answer, IMAGE_MODEL))),
+            answer if answer["bytes"].is_string() => Ok(embedding(answer, IMAGE_MODEL)),
+            _ => Err(Stopped::unreadable()),
         }
     }
 
@@ -246,7 +235,7 @@ fn text_request(purpose: &str, text: &str) -> Result<Value, Stopped> {
         LazyLock::new(|| Regex::new(r"[\p{L}\p{N}]").expect("a valid pattern"));
     let text = trim(text);
     if !SAYS_SOMETHING.is_match(text) {
-        return Err(Stopped::Failed {
+        return Err(Stopped {
             reason: "text contains no embeddable characters".to_string(),
             permanent: true,
         });
@@ -255,7 +244,8 @@ fn text_request(purpose: &str, text: &str) -> Result<Value, Stopped> {
 }
 
 fn embedding(mut answer: Value, model: &str) -> Value {
-    json!({ "model": model, "bytes": answer["bytes"].take(), "dimension": DIMENSION })
+    let dimension = numbers(&answer).len();
+    json!({ "model": model, "bytes": answer["bytes"].take(), "dimension": dimension })
 }
 
 fn numbers(answer: &Value) -> Vec<f32> {

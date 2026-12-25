@@ -1,5 +1,5 @@
 //! What runs the queued jobs, and what each job does, as `packages/library/src/jobs` has it. The
-//! computing is the worker's; the reading and writing of the library is here.
+//! computing is a reader's (`reader.rs`); the reading and writing of the library is here.
 
 use crate::cards::{detail, failed};
 use crate::database::Library;
@@ -12,12 +12,12 @@ use crate::ocr;
 use crate::page;
 use crate::pdf;
 use crate::pictures;
-use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
+use crate::queue::{self, Backfill, Job, Stopped, LEASE_MILLIS};
+use crate::reader;
 use crate::results::{self, Picture};
 use crate::search::IMAGE_MODEL;
 use crate::text::{markdown_to_plain_text, non_empty, trim};
 use crate::thumbnail;
-use crate::worker::{Answer, Stopped};
 use crate::writes::{begin, invalid, items_changed, new_id};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde_json::{json, Value};
@@ -76,8 +76,7 @@ async fn run(
     mut backfill: Option<Backfill>,
 ) {
     loop {
-        // Most jobs need the worker, so none is claimed while there is none to start.
-        library.worker.available().await;
+        reader::ready().await;
         let queued = library.queued.notified();
         let mut next = || {
             if let Some(job) = queue::claim(&library, &id, kinds, item_kinds)? {
@@ -116,7 +115,6 @@ fn minutes(kind: &str) -> u64 {
         "ocr_pdf_page" => 90,
         "generate_embedding" => 30,
         "article_images" => 3,
-        // Read here first, and again by the worker when that takes too long.
         "enrich_url" => 4,
         _ => 2,
     }
@@ -141,8 +139,7 @@ async fn run_job(library: &Library, job: &Job) -> Result<(), String> {
             items_changed(library, &[&job.item_id]);
             job.complete(library)
         }
-        Ok(Err(Stopped::Postponed)) => job.release(library),
-        Ok(Err(Stopped::Failed { reason, permanent })) => job.fail(library, &reason, permanent),
+        Ok(Err(Stopped { reason, permanent })) => job.fail(library, &reason, permanent),
         Err(_) => job.fail(
             library,
             &format!("{} timed out after {limit}m", job.kind),
@@ -198,7 +195,7 @@ fn id(item: &Value) -> &str {
     item["id"].as_str().unwrap_or_default()
 }
 
-/// The payload for a call about one of the item's files. The worker reads it by its absolute
+/// The payload for a call about one of the item's files. A reader opens it by its absolute
 /// path, so it has to be inside the library's own folder, links followed.
 pub fn file(library: &Library, path: &Value) -> Result<Value, String> {
     let path = path
@@ -236,13 +233,7 @@ async fn enrich_url(library: &Library, job: &Job, item: &Value) -> Result<(), St
         .as_str()
         .filter(|url| !url.is_empty())
         .ok_or_else(|| "URL item has no source URL".to_string())?;
-    let page = match page::read(library, url).await? {
-        Some(page) => page,
-        None => {
-            let request = json!({ "url": url });
-            library.worker.ask("extractUrl", request).await?
-        }
-    };
+    let page = page::read(library, url).await?;
     Ok(results::apply_page(library, job, &page)?)
 }
 
@@ -264,7 +255,7 @@ async fn ocr_pdf(library: &Library, job: &Job, item: &Value) -> Result<(), Stopp
     let mut request = file(library, &item["localAssetPath"])?;
     request["firstPageThumbnail"] = json!(item["thumbnailPath"].is_null());
     // Whatever comes of the text, a PDF still without a card image gets another try at one.
-    let read = read_pdf(library, job, item, request).await;
+    let read = pdf::read(library, job, item, &request).await;
     if detail(library, id(item))?.is_some_and(|item| item["thumbnailPath"].is_null()) {
         library.missing_pdf_page.set(true);
     }
@@ -279,29 +270,6 @@ async fn ocr_pdf(library: &Library, job: &Job, item: &Value) -> Result<(), Stopp
         job.progress(library, pages, pages, "PDF text indexed")?;
     }
     Ok(())
-}
-
-async fn read_pdf(
-    library: &Library,
-    job: &Job,
-    item: &Value,
-    request: Value,
-) -> Result<Value, Stopped> {
-    if let Some(read) = pdf::read(library, job, item, &request).await? {
-        return Ok(read);
-    }
-    let mut read = None;
-    let mut call = library.worker.call("readPdf", request).await?;
-    while let Answer::Events(events) = call.next().await? {
-        for event in events {
-            if event["_tag"] == "Text" {
-                read = Some(event);
-            } else {
-                pdf::told(library, job, item, &event).await;
-            }
-        }
-    }
-    Ok(read.ok_or_else(|| "the worker finished the PDF without its text".to_string())?)
 }
 
 /// The text an item is found by when searched for by meaning.
@@ -355,23 +323,14 @@ async fn embed(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped
     job.progress(library, 0, total, "Loading local Nomic embedding models")?;
     let mut done = 0;
     if !text.is_empty() {
-        let embedding = match library.models.document(&text).await? {
-            Some(embedding) => embedding,
-            None => {
-                let request = json!({ "text": text });
-                library.worker.ask("embedText", request).await?
-            }
-        };
+        let embedding = library.models.document(&text).await?;
         results::store_embedding(library, id, "text", &embedding)?;
         done += 1;
         job.progress(library, done, total, "Text search index ready")?;
     }
     if pixels {
         let image = file(library, &item["localAssetPath"])?;
-        let embedding = match library.models.picture(&image).await? {
-            Some(embedding) => embedding,
-            None => library.worker.ask("embedImage", image).await?,
-        };
+        let embedding = library.models.picture(&image).await?;
         results::store_embedding(library, id, "image", &embedding)?;
         job.progress(library, done + 1, total, "Image similarity index ready")?;
     }
@@ -395,7 +354,7 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
         "videoPoster" => system_poster(library, &source).await,
         _ => match pdf::first_page(&source).await {
             Some(page) => page,
-            None => library.worker.ask(how, source).await?,
+            None => return Err("no page of this PDF could be drawn".to_string().into()),
         },
     };
     let id = id(item);
@@ -527,7 +486,7 @@ async fn read_epub(source: Value) -> Result<(Value, Value), Stopped> {
     Ok((about, cover))
 }
 
-/// Makes something of a picture here, or `None` when only the worker might be able to read it.
+/// Makes something of a picture here, or `None` when it cannot be read.
 async fn from_picture(
     source: &Value,
     make: impl FnOnce(&[u8]) -> Option<Value> + Send + 'static,
@@ -560,7 +519,7 @@ async fn fetch(
 ) -> Option<Vec<u8>> {
     match library.internet.picture(url, purpose).await {
         Ok(found) => found,
-        Err(Stopped::Failed {
+        Err(Stopped {
             permanent: true, ..
         }) => None,
         Err(_) => {

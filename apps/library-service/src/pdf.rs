@@ -4,14 +4,13 @@
 
 use crate::database::Library;
 use crate::files::Folder;
-use crate::log;
 use crate::ocr;
 use crate::queue::Job;
+use crate::queue::Stopped;
 use crate::reader::{self, hear, say, Reader};
 use crate::results;
 use crate::text::words;
 use crate::thumbnail;
-use crate::worker::Stopped;
 use crate::writes::new_id;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use hayro::hayro_interpret::font::{Glyph, GlyphRun};
@@ -46,13 +45,15 @@ const MOST_PIXELS: f64 = 16_777_216.0;
 /// A page with fewer characters of its own than this may say more in its pictures.
 const FEW_CHARACTERS: usize = 500;
 
-/// The PDF's text, or `None` when only the worker might be able to read it.
+const UNREADABLE: &str = "this PDF could not be read";
+
+/// The PDF's text, by its pages.
 pub async fn read(
     library: &Library,
     job: &Job,
     item: &Value,
     request: &Value,
-) -> Result<Option<Value>, Stopped> {
+) -> Result<Value, Stopped> {
     let folder = library
         .database_path
         .with_file_name(format!(".inkling-page-{}", new_id()?));
@@ -61,24 +62,11 @@ pub async fn read(
     let picture = folder.path.join("page.png");
     let mut asked = request.clone();
     asked["picture"] = json!(picture);
-    let unread = |error: &String| log::failed("a PDF could not be read here", error);
-    let mut reader = match open(&asked).await {
-        Ok(reader) => reader,
-        Err(error) => {
-            unread(&error);
-            return Ok(None);
-        }
-    };
+    let mut reader = open(&asked).await?;
     loop {
-        let event = match hear_from(&mut reader).await {
-            Ok(event) => event,
-            Err(error) => {
-                unread(&error);
-                return Ok(None);
-            }
-        };
+        let event = hear_from(&mut reader).await?;
         match event["_tag"].as_str() {
-            Some("Text") => return Ok(Some(event)),
+            Some("Text") => return Ok(event),
             Some("Refused") => {
                 let reason = event["reason"].as_str().unwrap_or_default();
                 return Err(reason.to_string().into());
@@ -86,18 +74,15 @@ pub async fn read(
             Some("Picture") => {
                 let shown = json!({ "path": picture });
                 let text = ocr::recognize(library, shown).await?;
-                if let Err(error) = reader.say(&text).await {
-                    unread(&error);
-                    return Ok(None);
-                }
+                reader.say(&text).await?;
             }
             _ => told(library, job, item, &event).await,
         }
     }
 }
 
-/// Keeps what a reader or the worker tells of a PDF on the way.
-pub async fn told(library: &Library, job: &Job, item: &Value, event: &Value) {
+/// Keeps what a reader tells of a PDF on the way.
+async fn told(library: &Library, job: &Job, item: &Value, event: &Value) {
     match event["_tag"].as_str() {
         Some("Progress") => {
             let number = |name: &str| event[name].as_i64().unwrap_or_default();
@@ -114,7 +99,7 @@ pub async fn told(library: &Library, job: &Job, item: &Value, event: &Value) {
     }
 }
 
-/// The first page as a card's image, or `None` when only the worker might be able to draw it.
+/// The first page as a card's image, or `None` when it cannot be drawn.
 pub async fn first_page(file: &Value) -> Option<Value> {
     let mut request = file.clone();
     request["firstPageThumbnail"] = json!(true);
@@ -142,11 +127,12 @@ pub fn read_here() -> ExitCode {
         let bytes = std::fs::read(request["path"].as_str()?).ok()?;
         let pdf = match Pdf::new(bytes) {
             Ok(pdf) => pdf,
-            // The worker has no password for it either.
             Err(LoadPdfError::Decryption(_)) => {
                 return say(&json!({ "_tag": "Refused", "reason": "No password given" }));
             }
-            Err(LoadPdfError::Invalid) => return None,
+            Err(LoadPdfError::Invalid) => {
+                return say(&json!({ "_tag": "Refused", "reason": UNREADABLE }));
+            }
         };
         let first = pdf.pages().first()?;
         if request["firstPageThumbnail"] == true {

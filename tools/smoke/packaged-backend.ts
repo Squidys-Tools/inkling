@@ -272,7 +272,7 @@ if (!process.versions.electron) {
     const imageLikeness = likeness(ofImage.bytes, vision.last_hidden_state.data as Float32Array);
     assert(imageLikeness > 0.95, `the image vectors differ: ${imageLikeness}`);
 
-    // The service hands the models to its worker on this answer.
+    // The service gives up search by meaning on this answer.
     const [missing] = await ask(["--run-model", join(scratch, "missing"), ...textFiles]);
     assert.equal(typeof missing.reason, "string");
     console.log("PASS packaged Rust model inference", textLikeness, imageLikeness);

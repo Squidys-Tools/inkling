@@ -4,8 +4,8 @@
 //! with a tray icon to say so.
 
 use crate::database::Library;
+use crate::reader::background;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::worker::background;
 use crate::{inbox, log, queue, receiver, screenshots};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
@@ -386,8 +386,6 @@ pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
             // The first search then does not wait for its model.
             let library = library.clone();
             tokio::task::spawn_local(async move { library.models.warm().await });
-        } else {
-            library.worker.need();
         }
     }
     let mut answering = JoinSet::new();

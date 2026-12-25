@@ -1,11 +1,10 @@
 import type { SocketPort } from "@inkling/rpc-electron/socket-port";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 
-const roles = ["host", "library", "worker", "agent"] as const;
+const roles = ["host", "library", "agent"] as const;
 /**
- * What a connection is for: the app's own calls to the service, the library's RPC, a model
- * worker that answers the library's calls (only the Rust service takes workers this way), or an
- * AI tool's calls.
+ * What a connection is for: the app's own calls to the service, the library's RPC, or an AI
+ * tool's calls.
  */
 export type Role = (typeof roles)[number];
 

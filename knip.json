@@ -13,7 +13,6 @@
         "src/preload.ts",
         "src/screenshot-preload.ts",
         "src/service/service.ts",
-        "src/service/worker.ts",
         "build.ts",
         "after-pack.ts"
       ],

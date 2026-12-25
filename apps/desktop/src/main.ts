@@ -183,7 +183,7 @@ function createService() {
   const chosenBuild = () => {
     const rust = serviceChoice.executable();
     if (!rust) return build;
-    const files = [rust, ...bundled("library-worker.mjs", "../page-reader/page-reader.js")];
+    const files = [rust, ...bundled("../page-reader/page-reader.js")];
     return (rustBuild ??= serviceBuild(version, files));
   };
   const appExecutable = process.env.APPIMAGE ?? process.execPath;
@@ -209,7 +209,6 @@ function createService() {
           picturesDirectory: app.getPath("pictures"),
           appCommand: [appExecutable, ...reopen],
           resourcesDirectory: app.isPackaged ? process.resourcesPath : undefined,
-          node: process.execPath,
         });
       const { executable, args } = serviceProgram({
         execPath: process.execPath,

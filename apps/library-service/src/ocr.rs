@@ -3,11 +3,10 @@
 //! megabytes and the engine is C++.
 
 use crate::database::Library;
-use crate::log;
+use crate::queue::Stopped;
 use crate::reader::{self, hear, say, Reader};
 use crate::text::{trim, words};
 use crate::thumbnail;
-use crate::worker::Stopped;
 use fast_image_resize::Resizer;
 use flate2::read::GzDecoder;
 use image::imageops::grayscale;
@@ -39,14 +38,12 @@ static READING: LazyLock<Semaphore> = LazyLock::new(|| {
 
 /// The text in a picture, empty when it shows none.
 pub async fn recognize(library: &Library, file: Value) -> Result<Value, Stopped> {
-    if let Some(model) = &library.programs.text_model {
-        match read(model.as_os_str(), &file).await {
-            Ok(text) if text.is_string() => return Ok(text),
-            Ok(_) => return Err(Stopped::unreadable()),
-            Err(error) => log::failed("a picture's text could not be read here", &error),
-        }
+    let model = library.programs.text_model.as_ref();
+    let model = model.ok_or_else(|| "inkling has no model to read text with".to_string())?;
+    match read(model.as_os_str(), &file).await? {
+        text if text.is_string() => Ok(text),
+        _ => Err(Stopped::unreadable()),
     }
-    library.worker.ask("recognizeImage", file).await
 }
 
 async fn read(model: &OsStr, file: &Value) -> Result<Value, String> {

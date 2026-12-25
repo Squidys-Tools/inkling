@@ -1,5 +1,5 @@
-// What the comparisons of the two library services share: both services, a client of either, and a
-// model worker that makes up its answers. Needs the Rust binary: set INKLING_RUST_LIBRARY to it,
+// What the comparisons of the two library services share: both services, a client of either, and
+// models and readers that make up their answers. Needs the Rust binary: set INKLING_RUST_LIBRARY to it,
 // as CI and check:changed do.
 
 import { Database } from "bun:sqlite";
@@ -17,8 +17,11 @@ import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { RpcServer } from "effect/rpc";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { once } from "node:events";
+import { rmSync } from "node:fs";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, request } from "node:http";
-import { createConnection, createServer, type AddressInfo } from "node:net";
+import { createConnection, createServer, type AddressInfo, type Socket } from "node:net";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
 import {
@@ -88,11 +91,13 @@ export async function openAgent(libraryDirectory: string) {
   return connect(AgentRpcs, layerPlatform(port));
 }
 
-/** Joins a library as its model worker, with what it computes and fetches made up. */
+/** Where each TypeScript library takes its model worker. */
+const workerPorts = new Map<string, number>();
+
+/** Joins a TypeScript library as its model worker, with what it computes and fetches made up. */
 export async function work(libraryDirectory: string, options: Partial<WorkerOptions> = {}) {
-  const socket = createConnection(serviceAddress(libraryDirectory));
+  const socket = createConnection(workerPorts.get(libraryDirectory)!, "127.0.0.1");
   const port = socketPort(socket);
-  await greetService(port, await serviceToken(libraryDirectory), "worker");
   const server = RpcServer.layer(WorkerRpcs).pipe(
     Layer.provide(workerHandlersLayer({ ...madeUp, ...options })),
     Layer.provide(
@@ -181,8 +186,8 @@ export const pages: Record<string, Partial<NormalizedArticle>> = {
     title: "A book",
     book: {
       isbn: "9780000000000",
-      pages: 12,
       coverUrls: ["https://example.com/wide.png", "https://example.com/cover.png"],
+      pages: 12,
     },
   },
 };
@@ -210,13 +215,15 @@ export async function serveTypeScript(libraryDirectory: string) {
   const clients = queuedPorts();
   const agents = queuedPorts();
   const worker = latestPort();
+  const workers = createServer((socket) => worker.offer(socketPort(socket)));
+  await once(workers.listen(0, "127.0.0.1"), "listening");
+  workerPorts.set(libraryDirectory, (workers.address() as AddressInfo).port);
   const token = await serviceToken(libraryDirectory);
   const server = createServer((socket) => {
     const port = socketPort(socket);
     void acceptConnection(port, token, { build: "typescript", pid: process.pid }).then((role) => {
       if (role === "library") clients.offer(port);
       if (role === "agent") agents.offer(port);
-      if (role === "worker") worker.offer(port);
     });
   });
   const address = serviceAddress(libraryDirectory);
@@ -243,6 +250,7 @@ export async function serveTypeScript(libraryDirectory: string) {
   return async () => {
     await Effect.runPromise(Fiber.interrupt(fiber));
     server.close();
+    workers.close();
   };
 }
 
@@ -308,6 +316,76 @@ export const schemaOf = (all: (sql: string) => Record<string, unknown>[]) =>
       .replace(/;$/u, ""),
   }));
 
+const standInFile = (libraryDirectory: string) => join(libraryDirectory, "readers.json");
+
+/**
+ * Answers in place of the processes the Rust service reads pages and pictures and runs its models
+ * in. It holds its jobs until this is there, as the TypeScript one does without its worker.
+ */
+export async function standIn(
+  libraryDirectory: string,
+  options: Partial<WorkerOptions> = {},
+  readers = ["--read-page", "--read-text", "--run-model"],
+) {
+  const { extractUrl, ocr, embeddings } = { ...madeUp, ...options };
+  const bytes = ({ vector }: { vector: Float32Array }) => ({
+    bytes: Buffer.from(Float32Array.from(vector).buffer).toString("base64"),
+  });
+  type Asked = { url?: string; path?: string; text?: string };
+  const answer = async (asked: Asked, reader: string) => {
+    if (reader === "--read-page")
+      return extractUrl!(asked.url!).then(
+        (article) => ({ read: { article } }),
+        (error: Error & { permanent?: boolean }) => ({
+          read: { error: error.message, permanent: error.permanent },
+        }),
+      );
+    if (reader === "--read-text")
+      return { text: (await ocr!.recognize(await readFile(asked.path!))).trim() };
+    if (asked.path) return bytes(await embeddings!.embedImage(await readFile(asked.path)));
+    const [purpose, text] = asked.text!.split(/: (.*)/su) as [string, string];
+    return bytes(
+      await (purpose === "search_query"
+        ? embeddings!.embedQuery(text)
+        : embeddings!.embedText(text)),
+    );
+  };
+  const open = new Set<Socket>();
+  const server = createServer((socket) => {
+    open.add(socket);
+    socket.setNoDelay(true);
+    socket.on("error", () => {});
+    socket.on("close", () => open.delete(socket));
+    let reader: string | undefined;
+    let left = Buffer.alloc(0);
+    const hear = async (said: Asked & { reader?: string }) => {
+      if (reader) return socket.write(`${JSON.stringify(await answer(said, reader))}\n`);
+      reader = said.reader;
+      // A model says when it has loaded.
+      if (reader === "--run-model") socket.write("{}\n");
+    };
+    socket.on("data", (part) => {
+      left = Buffer.concat([left, part]);
+      for (let end = left.indexOf(10); end >= 0; end = left.indexOf(10)) {
+        void hear(JSON.parse(left.toString("utf8", 0, end)));
+        left = left.subarray(end + 1);
+      }
+    });
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const file = standInFile(libraryDirectory);
+  const { port } = server.address() as AddressInfo;
+  await writeFile(`${file}.new`, JSON.stringify({ port, readers }));
+  await rename(`${file}.new`, file);
+  const kill = () => {
+    rmSync(file, { force: true });
+    server.close();
+    for (const socket of open) socket.destroy();
+  };
+  return { stop: async () => kill(), kill };
+}
+
 /** The Rust service on a library of its own. */
 export const startRustIn = (directory: string, ...more: string[]) =>
   spawn(
@@ -323,6 +401,12 @@ export const startRustIn = (directory: string, ...more: string[]) =>
       join(directory, "renderer"),
       "--web-stand-in",
       `http://127.0.0.1:${(web.address() as AddressInfo).port}/`,
+      "--reader-stand-in",
+      standInFile(directory),
+      // Never opened: what stands in for them needs no files.
+      ...["--page-reader", "--text-model", "--model-runtime", "--model-cache-directory"].flatMap(
+        (flag) => [flag, "unused"],
+      ),
       ...more,
     ],
     { stdio: ["ignore", "ignore", "inherit"] },

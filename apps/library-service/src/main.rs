@@ -46,14 +46,12 @@ mod thumbnail;
 mod typos;
 mod web;
 mod wire;
-mod worker;
 mod writes;
 
 use crate::app::{App, Helpers};
 use crate::database::Library;
 use crate::rpc::Caller;
 use serde_json::json;
-use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -64,9 +62,6 @@ struct Options {
     library_directory: PathBuf,
     /// Which build of inkling this is, told to whoever connects.
     build: String,
-    /// The program that runs the model worker and its arguments. Without it, jobs wait for a
-    /// worker that something else starts.
-    worker: Vec<OsString>,
     helpers: Helpers,
     programs: database::Programs,
 }
@@ -74,7 +69,6 @@ struct Options {
 fn options() -> Result<Options, String> {
     let mut arguments = std::env::args_os().skip(1);
     let (mut library_directory, mut build) = (None, None);
-    let mut worker = Vec::new();
     let mut helpers = Helpers::default();
     let mut programs = database::Programs::default();
     while let Some(flag) = arguments.next() {
@@ -92,7 +86,6 @@ fn options() -> Result<Options, String> {
             }
             Some("--build") => build = value.into_string().ok(),
             // Each of these is given once for the program and once for each of its arguments.
-            Some("--worker") => worker.push(value),
             Some("--app") => helpers.app.push(value),
             Some("--tray") => helpers.tray.push(value),
             Some("--text-model") => programs.text_model = Some(PathBuf::from(value)),
@@ -102,6 +95,7 @@ fn options() -> Result<Options, String> {
                 programs.models.bundled = Some(PathBuf::from(value));
             }
             Some("--web-stand-in") => programs.web_stand_in = value.into_string().ok(),
+            Some("--reader-stand-in") => reader::stand_in_at(value.into()),
             Some("--app-version") => {
                 programs.app_version = value.to_string_lossy().into_owned();
             }
@@ -111,7 +105,6 @@ fn options() -> Result<Options, String> {
     Ok(Options {
         library_directory: library_directory.ok_or("--library-directory is required")?,
         build: build.ok_or("--build is required")?,
-        worker,
         helpers,
         programs,
     })
@@ -143,7 +136,6 @@ async fn client(
         }
         // Closing tells an AI tool that nothing here will ever answer.
         ("agent", None) => Ok(()),
-        ("worker", Some(library)) => worker::serve(stream, &library.worker).await,
         // A library that did not open answers nothing, and the app says why.
         (_, None) => tokio::io::copy(&mut stream, &mut tokio::io::sink())
             .await
@@ -153,21 +145,13 @@ async fn client(
 }
 
 /// Starts everything the library runs by itself.
-fn start(library: &Rc<Library>, worker: Vec<OsString>) -> Result<(), String> {
-    if !worker.is_empty() {
-        library.worker.will_be_started();
-    }
+fn start(library: &Rc<Library>) -> Result<(), String> {
     lanes::start(library)?;
     screenshots::load(library);
     tokio::task::spawn_local(index::build(library.clone()));
-    tokio::task::spawn_local(meaning::warm(library.clone()));
     tokio::task::spawn_local(models::close_when_idle(library.clone()));
     let opening = library.clone();
     tokio::task::spawn_local(async move { web::status(&opening).await });
-    if !worker.is_empty() {
-        tokio::task::spawn_local(worker::keep_running(library.clone(), worker));
-        tokio::task::spawn_local(worker::close_when_idle(library.clone()));
-    }
     if library.programs.pictures_directory.is_some() {
         inbox::queue(library);
         tokio::task::spawn_local(screenshots::run(library.clone()));
@@ -247,7 +231,7 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
     let forwarded = tokio::task::spawn_local(app::forward_log(app.clone(), records));
     let opened = database::open(directory, options.programs, app.clone())
         .map(Rc::new)
-        .and_then(|library| start(&library, options.worker).map(|()| library));
+        .and_then(|library| start(&library).map(|()| library));
     let library = match opened {
         Ok(library) => Some(library),
         Err(reason) => {
