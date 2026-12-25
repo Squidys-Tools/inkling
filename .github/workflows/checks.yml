@@ -8,6 +8,9 @@ on:
       ref:
         type: string
         default: ""
+      companion:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -34,6 +37,7 @@ jobs:
       - run: bun run --cwd extension build
 
   companion:
+    if: inputs.companion
     name: Rust companion on ${{ matrix.name }}
     strategy:
       fail-fast: false

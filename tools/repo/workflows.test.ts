@@ -3,7 +3,14 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 type Step = { name?: string; uses?: string; with?: Record<string, unknown> };
-type Job = { if?: string; steps?: Step[] };
+type Job = {
+  if?: string;
+  needs?: string | string[];
+  outputs?: Record<string, string>;
+  steps?: Step[];
+  uses?: string;
+  with?: Record<string, unknown>;
+};
 type Workflow = { on: unknown; jobs: Record<string, Job> };
 
 const directory = resolve(import.meta.dir, "../../.github/workflows");
@@ -77,4 +84,96 @@ test("a pull request job that reads a secret skips Dependabot and forks", () => 
         `${at}: skip runs that get no secrets, as the deploy job in site-preview.yml does`,
     );
   expect(failing).toEqual([]);
+});
+
+const matchesSimplePattern = (pattern: string, file: string) => {
+  const body = pattern.startsWith("!") ? pattern.slice(1) : pattern;
+  if (body.endsWith("/**")) return file.startsWith(body.slice(0, -3));
+  return file === body;
+};
+
+// The companion filter uses only exact paths and trailing directory globs. Exclusions are final
+// under dorny/paths-filter's some-with-excludes mode.
+const matchesSomeWithExcludes = (patterns: string[], file: string) => {
+  const included = patterns.some(
+    (pattern) => !pattern.startsWith("!") && matchesSimplePattern(pattern, file),
+  );
+  const excluded = patterns.some(
+    (pattern) => pattern.startsWith("!") && matchesSimplePattern(pattern, file),
+  );
+  return included && !excluded;
+};
+
+test("the Rust companion gate covers what the companion build reads and nothing broad", () => {
+  const ci = workflows.find(({ name }) => name === "ci.yml")?.workflow;
+  const checks = workflows.find(({ name }) => name === "checks.yml")?.workflow;
+  expect(ci).toBeDefined();
+  expect(checks).toBeDefined();
+  const filterStep = ci?.jobs.changes.steps?.find((step) =>
+    step.uses?.startsWith("dorny/paths-filter@"),
+  );
+  const filters = Bun.YAML.parse(String(filterStep?.with?.filters)) as Record<string, string[]>;
+  const companion = filters.companion;
+  expect(Array.isArray(companion)).toBe(true);
+
+  for (const file of [
+    "apps/companion/src/main.rs",
+    "apps/companion/Cargo.lock",
+    "apps/companion/rust-toolchain.toml",
+    "apps/installer/src/main.rs",
+    "apps/installer/Cargo.lock",
+    "apps/installer/rust-toolchain.toml",
+    "build/icon.png",
+    "Cargo.toml",
+    "Cargo.lock",
+    "apps/Cargo.toml",
+    "apps/Cargo.lock",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    "rustfmt.toml",
+    ".rustfmt.toml",
+    "apps/rustfmt.toml",
+    "apps/.rustfmt.toml",
+    "clippy.toml",
+    ".clippy.toml",
+    "apps/clippy.toml",
+    "apps/.clippy.toml",
+    ".cargo/config.toml",
+    ".gitattributes",
+    ".github/workflows/ci.yml",
+    ".github/workflows/checks.yml",
+  ]) {
+    expect(matchesSomeWithExcludes(companion, file)).toBe(true);
+  }
+  for (const file of [
+    "apps/desktop/src/capture/payload.ts",
+    "packages/contracts/src/capture.ts",
+    "packages/library/src/storage/rows.ts",
+    "tools/repo/companion.ts",
+    "package.json",
+    ".github/workflows/package.yml",
+  ]) {
+    expect(matchesSomeWithExcludes(companion, file)).toBe(false);
+  }
+
+  expect(ci?.jobs.changes.outputs?.companion).toBe(
+    "${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}",
+  );
+  expect(ci?.jobs.checks.if).toBe(
+    "github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true')",
+  );
+  expect(ci?.jobs.checks.with?.companion).toBe("${{ needs.changes.outputs.companion == 'true' }}");
+  expect(checks?.jobs.companion.if).toBe("inputs.companion");
+
+  const callable = checks?.on as {
+    workflow_call?: { inputs?: Record<string, { default?: unknown }> };
+  };
+  expect(callable.workflow_call?.inputs?.companion.default).toBe(true);
+  for (const { name, workflow } of workflows) {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (job.uses !== "./.github/workflows/checks.yml") continue;
+      if (name === "ci.yml" && id === "checks") continue;
+      expect(job.with?.companion ?? true).toBe(true);
+    }
+  }
 });

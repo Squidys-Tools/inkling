@@ -9,6 +9,23 @@ const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|toml|css|html)$/;
 const TSCONFIG = /(?:^|\/)tsconfig[^/]*\.json$/;
 const TEST_FILE = /\.test\.[jt]sx?$/;
 const LINT_CONFIG = [".oxlintrc.json", ".oxfmtrc.json"];
+const RUST_DISCOVERY_FILES = new Set([
+  "Cargo.toml",
+  "Cargo.lock",
+  "apps/Cargo.toml",
+  "apps/Cargo.lock",
+  "rust-toolchain",
+  "rust-toolchain.toml",
+  "rustfmt.toml",
+  ".rustfmt.toml",
+  "apps/rustfmt.toml",
+  "apps/.rustfmt.toml",
+  "clippy.toml",
+  ".clippy.toml",
+  "apps/clippy.toml",
+  "apps/.clippy.toml",
+  ".gitattributes",
+]);
 
 export type CheckStep = { name: string; cmd: string[] };
 
@@ -55,12 +72,15 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   const companion = touched.some(
     (file) =>
       file.startsWith("apps/companion/") ||
+      file === "build/icon.png" ||
       file.startsWith("apps/desktop/src/capture/") ||
       file === "packages/contracts/src/capture.ts" ||
       file.startsWith("packages/contracts/fixtures/capture/") ||
       file.startsWith("packages/contracts/fixtures/inbox/") ||
       file === "tools/repo/companion.ts" ||
-      file === "tools/repo/dist.ts",
+      file === "tools/repo/dist.ts" ||
+      file.startsWith(".cargo/") ||
+      RUST_DISCOVERY_FILES.has(file),
   );
 
   // The Rust port, and what it mirrors: the socket protocol and the reads it answers.
@@ -76,7 +96,12 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       file === "packages/ingestion/src/x-post-card.ts" ||
       /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file),
   );
-  const installer = touched.some((file) => file.startsWith("apps/installer/"));
+  const installer = touched.some(
+    (file) =>
+      file.startsWith("apps/installer/") ||
+      file.startsWith(".cargo/") ||
+      RUST_DISCOVERY_FILES.has(file),
+  );
 
   const touches = (...names: string[]) =>
     touched.some((file) => names.includes(file) || TSCONFIG.test(file));

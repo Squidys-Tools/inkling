@@ -32,6 +32,7 @@ jobs:
       app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.app == 'true' }}
       macos: ${{ github.event_name != 'pull_request' || steps.filter.outputs.macos == 'true' }}
       workflows: ${{ github.event_name == 'pull_request' && steps.filter.outputs.workflows == 'true' }}
+      companion: ${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -65,6 +66,30 @@ jobs:
               - '!apps/renderer/src/library/preview/seed-data.ts'
               - '!benchmarks/**'
               - '!extension/**'
+            # What the Rust companion check compiles: the two crates, the icon companion embeds,
+            # Rust configuration, and the workflow definitions that run them.
+            companion:
+              - 'apps/companion/**'
+              - 'apps/installer/**'
+              - 'build/icon.png'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'apps/Cargo.toml'
+              - 'apps/Cargo.lock'
+              - 'rust-toolchain'
+              - 'rust-toolchain.toml'
+              - 'rustfmt.toml'
+              - '.rustfmt.toml'
+              - 'apps/rustfmt.toml'
+              - 'apps/.rustfmt.toml'
+              - 'clippy.toml'
+              - '.clippy.toml'
+              - 'apps/clippy.toml'
+              - 'apps/.clippy.toml'
+              - '.cargo/**'
+              - '.gitattributes'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/checks.yml'
             # What can break the macOS package without breaking Windows or Linux.
             macos:
               - 'package.json'
@@ -85,8 +110,10 @@ jobs:
 
   checks:
     needs: changes
-    if: github.event_name != 'schedule' && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true')
     uses: ./.github/workflows/checks.yml
+    with:
+      companion: ${{ needs.changes.outputs.companion == 'true' }}
 
   # A PR that changes only a workflow skips the full checks, but not the tests of the workflows.
   workflows:
