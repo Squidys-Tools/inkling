@@ -1,0 +1,94 @@
+name: Mobile prototype
+
+# Cost boundary: this workflow runs Peach locally on the GitHub runner and uploads only
+# GitHub artifacts. Do not add --preview, --cloud, peach build, or peach ios --stream here.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "apps/mobile/**"
+      - ".maestro/mobile-prototype.yaml"
+      - ".github/workflows/mobile-prototype.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mobile-prototype-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  peach-visual-flow:
+    name: Peach visual flow
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PEACH_API_KEY: ${{ secrets.PEACH_API_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Typecheck the prototype
+        working-directory: apps/mobile
+        run: bun run typecheck
+
+      - name: Check for a Peach API key
+        shell: bash
+        run: |
+          if [ -z "$PEACH_API_KEY" ]; then
+            echo "PEACH_API_KEY is not set. Create a key in Peach Settings → Keys, then add it as a repository secret."
+            exit 2
+          fi
+
+      - name: Install Peach
+        shell: bash
+        run: |
+          curl -fsSL https://www.peachsim.com/install.sh | PEACH_NO_MODIFY_PATH=1 sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/peach" version
+
+      - name: Run the visual flow in a local Peach simulator
+        working-directory: apps/mobile
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          bunx expo start --port 8081 --host localhost > artifacts/expo.log 2>&1 &
+          expo_pid=$!
+          trap 'kill "$expo_pid" 2>/dev/null || true' EXIT
+
+          ready=0
+          for _ in $(seq 1 60); do
+            if curl -sf http://127.0.0.1:8081/status > /dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$expo_pid" 2>/dev/null; then
+              echo "Expo stopped before its dev server answered"
+              cat artifacts/expo.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$ready" != 1 ]; then
+            echo "Expo did not answer on port 8081"
+            cat artifacts/expo.log
+            exit 1
+          fi
+
+          peach compat > artifacts/peach-compat.txt 2>&1 || true
+          peach open 8081 --driver playwright --headless --no-describe
+          peach wait ready --max-ms 90000
+          peach describe > artifacts/initial-describe.txt
+          peach test ../../.maestro/mobile-prototype.yaml --record --slow 250 --out artifacts
+
+      - name: Upload visual evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mobile-prototype-${{ github.run_id }}
+          path: apps/mobile/artifacts
+          retention-days: 1
+          if-no-files-found: warn

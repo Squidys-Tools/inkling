@@ -1,0 +1,43 @@
+- launchApp: {}
+- extendedWaitUntil:
+    visible:
+      text: inkling
+    timeout: 15000
+- assertVisible:
+    text: Search is the interface
+- takeScreenshot: variant-a-grid
+- tapOn:
+    id: variant-next
+- extendedWaitUntil:
+    visible:
+      text: On the desk
+    timeout: 5000
+- takeScreenshot: variant-b-shelf
+- tapOn:
+    id: variant-next
+- extendedWaitUntil:
+    visible:
+      text: Today
+    timeout: 5000
+- takeScreenshot: variant-c-timeline
+- tapOn:
+    id: item-card-article-quiet-search
+- extendedWaitUntil:
+    visible:
+      text: Open original
+    timeout: 5000
+- takeScreenshot: item-detail
+- tapOn:
+    id: detail-close
+- extendedWaitUntil:
+    notVisible:
+      id: detail-sheet
+    timeout: 5000
+- tapOn:
+    id: search-input
+- inputText: rain
+- extendedWaitUntil:
+    visible:
+      text: A room in rain
+    timeout: 5000
+- takeScreenshot: search-results

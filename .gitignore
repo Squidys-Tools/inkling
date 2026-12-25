@@ -36,3 +36,6 @@ benchmarks/results/results-*.json
 *.njsproj
 *.sln
 *.sw?
+
+apps/mobile/artifacts/
+apps/mobile/.expo/

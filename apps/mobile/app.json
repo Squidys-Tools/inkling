@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "inkling prototype",
+    "slug": "inkling-mobile-prototype",
+    "version": "0.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "scheme": "inkling-prototype",
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.inkling.mobileprototype"
+    },
+    "extra": {
+      "prototype": true
+    }
+  }
+}
