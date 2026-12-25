@@ -268,7 +268,8 @@ const web = createHttpServer((asked, answer) => {
     answer.writeHead(site.status ?? 200, site.headers).end(site.body);
     return;
   }
-  const found = url.includes("//images.example.com/") ? Promise.resolve(null) : picture(url);
+  const found =
+    new URL(url).hostname === "images.example.com" ? Promise.resolve(null) : picture(url);
   void found.then(
     (bytes) => answer.writeHead(bytes ? 200 : 404, { "content-type": "image/png" }).end(bytes),
     () => answer.writeHead(403).end(),
