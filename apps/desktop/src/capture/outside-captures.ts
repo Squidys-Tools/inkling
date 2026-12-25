@@ -4,33 +4,42 @@ import type { Peer } from "@inkling/rpc-electron/peer";
 import {
   type Action,
   type InputAction,
+  isDesktopAction,
   isShortcutAction,
   parseAction,
 } from "@inkling/contracts/shortcuts";
 import {
   app,
   BrowserWindow,
-  dialog,
   ipcMain,
   type IpcMainInvokeEvent,
   nativeImage,
   type WebContents,
 } from "electron";
 import { randomUUID } from "node:crypto";
-import { createSingleFlightDirectoryPicker } from "../native-dialog.ts";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
+import {
+  askOverWindow,
+  directoryPicker,
+  lendClipboard,
+  offscreen,
+  painted,
+  unfocused,
+} from "../offscreen.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../service/protocol.ts";
 import { downloadImage } from "@inkling/ingestion/image-download";
 import { deepLinkInbox } from "./save.ts";
 
 /**
  * Types or presses keys in the page as real input, so the page cannot tell it from a person's.
- * Chromium drops input to an unfocused page, so this focuses it, which raises the window.
+ * Chromium drops input to an unfocused page, so this focuses it, which raises the window. A page
+ * run for a program always counts as focused.
  */
-function sendInput(contents: WebContents, action: InputAction) {
-  if (!contents.isFocused()) contents.focus();
-  if (action.command === "type") return void contents.insertText(action.text).catch(() => {});
+async function sendInput(contents: WebContents, action: InputAction) {
+  if (!offscreen && !unfocused && !contents.isFocused()) contents.focus();
+  if (action.command === "type") return contents.insertText(action.text);
+  if (offscreen && action.mod && action.key.toLowerCase() === "v") await lendClipboard(contents);
   const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
   if (action.mod) modifiers.push(process.platform === "darwin" ? "meta" : "control");
   if (action.shift) modifiers.push("shift");
@@ -57,16 +66,16 @@ export function outsideCaptures({
   library,
   service,
   onUserVisibleIntent = () => {},
-  overlay,
+  overlays = [],
 }: {
   library: () => Promise<LibraryClient>;
   service: () => Promise<Peer<ServiceCalls>>;
   onUserVisibleIntent?: () => void;
-  /** The screenshot overlay, which takes its own controls while it is up. */
-  overlay?: {
+  /** What stands over the page and takes its own actions: the screenshot overlay and the stand-ins. */
+  overlays?: {
     run: (action: Action) => boolean;
     describe: (state: WindowState | null) => WindowState | null;
-  };
+  }[];
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -107,15 +116,19 @@ export function outsideCaptures({
   >();
   // The request arrives while the user is in the browser, so the app comes forward to ask.
   let pairing: AbortController | undefined;
+  // Typed text takes longer to land than a key, so each waits for the one before it.
+  let inputs = Promise.resolve();
   const calls: Handlers<WindowCalls> = {
     runAction(given) {
       const action = parseAction(given);
       if (!action) return null;
-      if (overlay?.run(action)) return true;
+      if (overlays.some((overlay) => overlay.run(action))) return true;
       const contents = liveWindows()[0];
       if (!contents) return false;
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
-      else if (action.command === "type" || action.command === "press") sendInput(contents, action);
+      else if (action.command === "type" || action.command === "press")
+        inputs = inputs.then(() => sendInput(contents, action)).catch(() => {});
+      else if (isDesktopAction(action)) return false;
       else contents.send(channels.action, action);
       return true;
     },
@@ -128,34 +141,34 @@ export function outsideCaptures({
       const timer = setTimeout(() => stateReplies.delete(id) && resolve(null), 5_000);
       stateReplies.set(id, { resolve, timer });
       contents.send(channels.windowStateRequest, id);
-      return overlay ? promise.then(overlay.describe) : promise;
+      return promise.then((state) =>
+        overlays.reduce((described, overlay) => overlay.describe(described), state),
+      );
     },
     async windowScreenshot() {
       const contents = liveWindows()[0];
       if (!contents) return null;
+      if (offscreen && !painted.has(contents)) {
+        contents.invalidate();
+        return null;
+      }
       const image = await contents.capturePage();
       return image.isEmpty() ? null : image.toPNG().toString("base64");
     },
     async approvePairing() {
       onUserVisibleIntent();
-      app.focus({ steal: true });
       pairing = new AbortController();
-      const options = {
-        type: "question" as const,
-        message: "Connect the browser extension?",
-        detail:
-          "A browser extension asked to save to this library. Connect it only if you just pressed Connect in the inkling extension.",
-        buttons: ["Connect", "Cancel"],
-        defaultId: 1,
-        cancelId: 1,
-        signal: pairing.signal,
-      };
-      const parent = BrowserWindow.getAllWindows().find((window) => window.isVisible());
-      const { response } = await (parent
-        ? dialog.showMessageBox(parent, options)
-        : dialog.showMessageBox(options));
-      log("info", "the browser extension asked to connect", { approved: response === 0 });
-      return response === 0;
+      const approved = await askOverWindow(
+        {
+          message: "Connect the browser extension?",
+          detail:
+            "A browser extension asked to save to this library. Connect it only if you just pressed Connect in the inkling extension.",
+          confirm: "Connect",
+        },
+        pairing.signal,
+      );
+      log("info", "the browser extension asked to connect", { approved });
+      return approved;
     },
     cancelPairing: () => pairing?.abort(),
     // The worker cannot reach nativeImage, so Windows and macOS posters come through here.
@@ -217,9 +230,7 @@ export function outsideCaptures({
       ipcMain.handle(channels.captureReceiver, () => askService("captureReceiver"));
       ipcMain.handle(channels.captureRegenerateToken, () => askService("regeneratePairingToken"));
       ipcMain.handle(channels.captureTestReceiver, () => askService("testReceiver"));
-      const choose = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
-        dialog.showOpenDialog(parent, options),
-      );
+      const choose = directoryPicker();
       ipcMain.handle(channels.screenshotState, (event) => {
         trustedScreenshot(event);
         return askService("screenshotState");

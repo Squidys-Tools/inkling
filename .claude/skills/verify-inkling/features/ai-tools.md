@@ -17,7 +17,7 @@ Settings > AI tools lets the user's own AI apps and a terminal use this library.
 
 Preconditions: seeded desktop run, `doctor` all PASS.
 
-- **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save` the eight `connect-…` controls and `copy-mcp-config`.
+- **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save`, `copy-mcp-config` and one switch for each AI app: `connect-claude`, `connect-claude-code`, `connect-codex`, `connect-antigravity`, `connect-grok`, `connect-cursor`, `connect-vscode` and `connect-lmstudio`.
 - **Switches.** `$I command select control=agent-read value=on`, and the same for `agent-save`. `$I snap <name>`.
 - **Commands.** Run the built `dist/desktop/agent.mjs` on the worktree's Electron with `ELECTRON_RUN_AS_NODE=1` and `--library-directory <the run's library>`: `add --note …`, then `search …`. The card appears in the window.
 - **Off.** Select both switches `off`; `list` exits 1 and names the setting.
@@ -25,5 +25,5 @@ Preconditions: seeded desktop run, `doctor` all PASS.
 ## Gotchas
 
 - Both switches live in `agent-access.json` beside the database. The service reads it at start and writes it from Settings, so editing it by hand under a running service does nothing.
-- A `connect-…` switch reads and edits the real settings of that AI app under the home folder of the run. Turn one only when the app was launched with a scratch `HOME`.
+- A `connect-…` switch edits that AI app's settings. A run gives it `<library>/home` in place of the person's home folder: make the app's own folder there first, such as `.codex`, or the switch finds no app. A program or link it would open goes to `state.desktop.opened`. Under `launch --show` it edits the person's real settings: leave it alone there.
 - The config and the copied command hold paths under the user's home folder: keep them out of evidence.

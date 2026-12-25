@@ -1,6 +1,6 @@
 # Capture a quote
 
-Capture a quote saves quote text with an optional attribution as a quote card. Status: **driven** on 2026-11-19 (the redesigned page: `New quote` heading, multiline quote text, dirty status line), and again on 2026-12-14 on the Linux box including repeat, archived-restore and the content fingerprint. Redriven end to end on 2026-12-24 on the Linux box: Add > Quote saved quote text and attribution verbatim with a fingerprint, exact and archived repeats kept one row, and no repeat queued another embedding job.
+Capture a quote saves quote text with an optional attribution as a quote card. Status: **driven** on Linux and Windows, repeats and the archived restore included.
 
 ## Sub-features
 
@@ -17,7 +17,7 @@ Capture a quote saves quote text with an optional attribution as a quote card. S
 
 Preconditions: seeded library, on `/`; leave `Source URL` empty to stay offline.
 
-- **Open.** `$I command addQuote` (Ctrl+Shift+N), or the `Add` menu's `Quote` (`click control=add`, then `click control=add-quote`), then read `state` until route is `/add/quote` and focus `{textbox, Quote text}`. The page has a multiline `Quote text` field plus `Attribution` and `Source URL`, and a `Back` button. Once any field has text the status line reads `New quote` · `Ctrl ↵ saves · Esc discards`, and `Discard`/`Save to library` appear; Save stays disabled until quote text is set. The `Add` menu's `Quote` opens the same page through agent-desktop (capture-note.md).
+- **Open.** `$I command addQuote` (Ctrl+Shift+N), or the `Add` menu's `Quote` (`click control=add`, then `click control=add-quote`), then read `state` until route is `/add/quote` and focus `{textbox, Quote text}`. The page has a multiline `Quote text` field plus `Attribution` and `Source URL`, and a `Back` button. Once any field has text the status line reads `New quote` · `Ctrl ↵ saves · Esc discards`, and `Discard`/`Save to library` appear; Save stays disabled until quote text is set.
 - **Fill.** `$I command type 'text=Small steps cross oceans'`, `$I command press key=Tab` (focus moves to `Attribution`), `$I command type 'text=Ada Probe, Notes'`. `$I snap q1`.
 - **Save.** `$I command press key=Enter mod=true` from any field (plain Enter from `Attribution` or `Source URL`).
 - **Discard.** An alternative to Save, in its own pass (a save clears the draft): `$I command press key=Escape` with text opens the confirm `Discard this quote?` (`confirmLabel` `Discard`); `$I command answer confirm=true` empties the fields and stays, `false` keeps the draft. Escape on an empty page goes back.

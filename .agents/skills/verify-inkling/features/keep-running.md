@@ -1,6 +1,6 @@
 # Keep running in the tray
 
-The library service (`apps/desktop/src/service`) is a background Node process, run by Electron's own binary, that owns the library, the capture receiver, the inbox and the screenshot watcher. The app starts it and connects to it. With Settings > Browser extension > **Keep running in the tray** off, the default, it ends with the app. On, quitting ends every Electron UI process and leaves the service with the Rust tray helper (`apps/companion`), and a login entry starts inkling with `--background`. Status: **driven** on 2026-12-23 on Linux, against the packaged build under Xvfb with scratch libraries (not through this driver); **packaged smoke passed** there and in CI on Windows and macOS through `tools/smoke/companion.ts`. The setting turned on under Windows or macOS, the AppImage and the tray menu's two items have not been driven. The Settings > Browser extension surface was redriven on 2026-12-24 on the Linux box, including the unavailable unpacked controls and diagnostics text; on Windows 11 the same day, `bun tools/smoke/companion.ts` passed against the packaged build (receiver save, service shutdown, tray-helper exit, and the earlier-sign-in inbox import).
+The library service (`apps/desktop/src/service`) is a background Node process, run by Electron's own binary, that owns the library, the capture receiver, the inbox and the screenshot watcher. The app starts it and connects to it. With Settings > Browser extension > **Keep running in the tray** off, the default, it ends with the app. On, quitting ends every Electron UI process and leaves the service with the Rust tray helper (`apps/companion`), and a login entry starts inkling with `--background`. Status: **driven** on Linux against the packaged build, not through this driver; the settings surface on Linux; the packaged smoke on Windows, and in CI on all three systems. Not driven: the setting turned on under Windows or macOS, the AppImage and the tray menu's two items.
 
 ## Sub-features
 
@@ -18,7 +18,7 @@ The library service (`apps/desktop/src/service`) is a background Node process, r
 
 ## Driving it through the app
 
-Preconditions: seeded desktop run, `doctor` all PASS.
+Preconditions: seeded desktop run, `doctor` shows no FAIL.
 
 - `$I command openSettings`, then `$I command click control=settings-extension` → route `/?settings=extension`.
 - Read `$I state`: `keep-running` has options `off`/`on`. `$I snap <name>` shows the **After you quit** section.

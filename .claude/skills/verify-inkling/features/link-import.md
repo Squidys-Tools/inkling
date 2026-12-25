@@ -1,6 +1,6 @@
 # Import links from another app
 
-Settings > **Storage & backups** > **Other apps** > **Import from another app** reads links saved elsewhere — browser bookmarks (`.html`), Pocket, Raindrop or Instapaper exports (`.csv`), or a text file with one link per line (`.txt`) — and saves each new one as a link card at once, its page read by the ordinary background enrichment jobs. Links already in the library are skipped untouched, and entries that are not web links or are listed twice are rejected. The import can be undone afterwards, and the undo keeps any card the user has since renamed, trashed or filed in a Space. Status: **driven** on 2026-12-23 on Windows 11 through the harness's web-RPC helper and the Settings undo UI: dry-run/real report `added 2, existing 2, rejected 1`, imported metadata rows, the item view's imported Details, the `Last import` row and its confirm, and undo removing exactly the imported rows. Redriven end to end on 2026-12-24 on the Linux box through the web-RPC helper: dry-run counts, real Pocket rows with `import` provenance and `savedAt` dates, `last-link-import`, item Details, UI undo and the imported rows absent afterwards.
+Settings > **Storage & backups** > **Other apps** > **Import from another app** reads links saved elsewhere — browser bookmarks (`.html`), Pocket, Raindrop or Instapaper exports (`.csv`), or a text file with one link per line (`.txt`) — and saves each new one as a link card at once, its page read by the ordinary background enrichment jobs. Links already in the library are skipped untouched, and entries that are not web links or are listed twice are rejected. The import can be undone afterwards, and the undo keeps any card the user has since renamed, trashed or filed in a Space. Status: **driven** on Linux and Windows, through the harness's web-RPC helper and the Settings undo UI.
 
 ## Sub-features
 
@@ -16,7 +16,7 @@ Settings > **Storage & backups** > **Other apps** > **Import from another app** 
 
 ## Driving it through the app
 
-The file picker is native and unreachable, so the programmatic path is the app's own `importLinks`/`lastLinkImport`/`undoLinkImport` RPCs, driven through the paired loopback web access host by the harness helper:
+To import a real export file, `click control=import-links`, `pick path=<file>`, then `answer confirm=true`. Without a file, use the app's own `importLinks`/`lastLinkImport`/`undoLinkImport` RPCs, driven through the paired loopback web access host by the harness helper:
 
 ```sh
 bun .claude/skills/verify-inkling/scripts/library-rpc.ts import-links <input.json>      # runs one import, prints the report
@@ -40,4 +40,4 @@ Preconditions: seeded desktop run with **Web access turned on** (the helper pair
 - The `importedAt` clock is the library's, not the export's: `savedAt` becomes `created_at`, but the undo row's date is when the import ran.
 - A URL already in the library — even in the Trash — counts as `existing`, not `added`, and so does a repeat inside the file itself (the first occurrence is the one kept); `rejected` is only for entries that are not web links at all.
 - `undoLinkImport` is not a time machine: it removes exactly the rows the batch added that are still untouched, so a second undo of the same batch removes nothing and the Last import row goes away.
-- `import-links` "Choose file…" opens the native picker, which this driver cannot reach — verified-unreachable, as with every native picker; the drop path is OS input for the same reason. The RPC path above is the same call the UI makes after the file is read, minus only the parsing of the export format.
+- `import-links` "Choose file…" opens the file picker, which `pick path=<export file>` answers; the drop path has no command. The RPC path is the same call the UI makes after it reads the file, minus the parsing of the export format.

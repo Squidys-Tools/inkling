@@ -1,6 +1,6 @@
 # Auto-import
 
-Settings > Auto-import (called Screenshots before 2026-12-16) watches one or more folders and automatically imports new PNG/JPEG/WebP images. The multi-folder add/remove flow is not driven yet; the renamed settings surface and the single-folder flow below were. Status: **driven** on 2026-12-17 on Windows 11 with `launch --screenshots`: the scratch folder was preconfigured because the native folder picker is outside the accessibility driver, `drop-screenshot probe` wrote a PNG while the app ran, and the row appeared with source label `Screenshots`, title `Screenshot - 2026-12-03 09.45.00.png`, and `screenshotHash`. The native picker itself is not driven. The single-folder flow was redriven on 2026-12-18 on Windows 11, including the Off leg: a file dropped while Off never imports, and turning On does not pick it up (it is checkpointed), while a unique-byted file dropped while On imports within about ten seconds. Redriven end to end on 2026-12-24 on the Linux box: the preconfigured folder import wrote the expected screenshot row and hash, and Settings showed Auto-import on with the single-folder remove control disabled and Add folder reachable.
+Settings > Auto-import (called Screenshots before 2026-12-16) watches one or more folders and automatically imports new PNG/JPEG/WebP images. The multi-folder add/remove flow is not driven yet; the renamed settings surface and the single-folder flow below were. Status: **driven** on Linux and Windows with `launch --screenshots`, Off leg included: a file dropped while Off never imports, and turning On checkpoints it instead of picking it up. Not driven: the native folder picker.
 
 ## User flow
 
@@ -13,7 +13,7 @@ Preconditions: launch with `--screenshots`, not a plain seeded launch. This writ
 - `$I screenshot-folder` prints the scratch watched folder.
 - `$I drop-screenshot probe` writes a tiny PNG named `Screenshot 2026-12-03 094500.png` there. Alternatively pass an existing image path and optional plain file name.
 - Poll read-only: `SELECT kind,title,source_label,archived,json_extract(metadata,'$.screenshotHash') hash FROM items WHERE source_label='Screenshots' AND title LIKE 'Screenshot - 2026-12-03%' LIMIT 1` -> kind `image`, title `Screenshot - 2026-12-03 09.45.00.png`, source label `Screenshots`, archived `0`, non-null hash. Everything count rises by one; `$I shot <name>`.
-- Open Settings > Auto-import and check the On radio is checked and the session count/status is visible. Do not click `add-auto-import-folder`: it opens the native picker.
+- Open Settings > Auto-import and check the On radio is checked and the session count/status is visible. `click control=add-auto-import-folder` opens the folder picker, which `pick path=<folder>` answers.
 
 ## Sharp edges
 

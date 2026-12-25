@@ -1,6 +1,6 @@
 # Capture a note
 
-Capture a note saves typed text as a note card in Everything immediately, with a stored `note` row. Status: **driven** on 2026-11-19 (menu click path, Ctrl+Enter save), on 2026-12-04 through the app's API, and again on 2026-12-14 on the Linux box including exact-body repeat, archived-restore and the content fingerprint. Redriven end to end on 2026-12-24 on the Linux box: Add > Note saved through Ctrl+Enter, its row and fingerprint matched the typed text, exact and archived repeats kept one row, and no repeat queued another embedding job.
+Capture a note saves typed text as a note card in Everything immediately, with a stored `note` row. Status: **driven** on Linux and Windows, repeats and the archived restore included.
 
 ## Sub-features
 
@@ -16,7 +16,7 @@ Capture a note saves typed text as a note card in Everything immediately, with a
 
 ## Driving it through the app
 
-Preconditions: seeded library, `doctor` all PASS, sidebar reads `Everything 99`.
+Preconditions: seeded library, `doctor` shows no FAIL, sidebar reads `Everything 99`.
 
 - **Before.** `$I snap 01-before`; `$I db "SELECT count(*) FROM items WHERE archived=0"` → 99.
 - **Open the editor.** `$I command addNote`, then read `state` until route is `/add/note` and focus `{textbox, Note}` (text typed before that is lost). The editor shows no save or close control while empty; once dirty, `Discard` and `Save to library` appear beside an `Edited` status.

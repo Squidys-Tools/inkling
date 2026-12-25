@@ -2,7 +2,7 @@ import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
 import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session } from "electron";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -34,6 +34,16 @@ import { mainLibraryClient } from "./library-client.ts";
 import { setLoginEntry } from "./login-entry.ts";
 import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
+import {
+  offscreen,
+  openExternal,
+  openPath,
+  showErrorBox,
+  showWindow,
+  stage,
+  standIns,
+  unfocused,
+} from "./offscreen.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { createServiceChoice, rustProgram, rustService } from "./rust-service.ts";
@@ -124,7 +134,7 @@ const captures = outsideCaptures({
   library: libraryClient.client,
   service: () => service.service(),
   onUserVisibleIntent: () => lifecycle.userWindowRequested(),
-  overlay: screenCapture,
+  overlays: [screenCapture, standIns],
 });
 const quittingHandoffs = createQuittingHandoffRelay({
   baseArgv: process.argv.slice(1),
@@ -144,7 +154,7 @@ let quitRequested = false;
 function cannotOpen(reason: string) {
   log("error", "the library cannot open", {}, reason);
   if (lifecycle.state().mode === "foreground") {
-    dialog.showErrorBox("inkling can't open your library", reason);
+    showErrorBox("inkling can't open your library", reason);
   } else {
     app.quit();
   }
@@ -186,6 +196,8 @@ function createService() {
   const reopen = [
     ...(app.isPackaged ? [] : [app.getAppPath()]),
     `--user-data-dir=${libraryDirectory}`,
+    ...(offscreen ? ["--offscreen"] : []),
+    ...(unfocused ? ["--unfocused"] : []),
   ];
   return createServiceClient({
     libraryDirectory,
@@ -293,6 +305,8 @@ async function leaveService() {
   await service.detach();
 }
 
+const windowSize = { width: 1280, height: 800 };
+
 function createWindow() {
   const openedAt = Date.now();
   const took = () => ({ took: Date.now() - openedAt });
@@ -300,8 +314,7 @@ function createWindow() {
   const window = new BrowserWindow({
     title: "inkling",
     icon: applicationIcon,
-    width: 1280,
-    height: 800,
+    ...windowSize,
     minWidth: 360,
     minHeight: 400,
     ...options,
@@ -313,11 +326,12 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: true,
+      offscreen,
     },
   });
   if (platform !== "darwin") bindMaximizedState(window);
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isWebUrl(url)) void shell.openExternal(url);
+    if (isWebUrl(url)) void openExternal(url);
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, target) => {
@@ -329,9 +343,9 @@ function createWindow() {
   // timer only covers a renderer that never does: the window must appear.
   window.once("ready-to-show", () => {
     setTimeout(() => {
-      if (window.isDestroyed() || window.isVisible()) return;
+      if (offscreen || window.isDestroyed() || window.isVisible()) return;
       launchStep("window shown by the fallback timer", took());
-      window.show();
+      showWindow(window);
     }, 3000);
   });
   window.webContents.once("dom-ready", () => launchStep("page loaded", took()));
@@ -341,12 +355,14 @@ function createWindow() {
     // Remote access keeps a hidden window, so "window-all-closed" never fires while it is on.
     if (platform !== "darwin") app.quit();
   });
-  void window.loadURL(appUrl);
   mainWindow = window;
+  if (offscreen) stage(window, windowSize);
+  void window.loadURL(appUrl);
 }
 
 function showMainWindow() {
   if (!mainWindow) return createWindow();
+  if (offscreen || unfocused) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
 }
@@ -357,10 +373,14 @@ const windowOf = (event: Electron.IpcMainInvokeEvent) =>
 function registerIpc() {
   ipcMain.on(channels.libraryConnect, (event) => service.attach(event.sender));
   ipcMain.handle(channels.appVersion, () => app.getVersion());
-  ipcMain.handle(channels.windowMinimize, (event) => windowOf(event)?.minimize());
+  ipcMain.handle(channels.windowMinimize, (event) => {
+    if (!offscreen) windowOf(event)?.minimize();
+  });
   ipcMain.handle(channels.windowIsMaximized, (event) => windowOf(event)?.isMaximized() ?? false);
   ipcMain.handle(channels.windowToggleMaximize, (event) => {
     const window = windowOf(event);
+    // Either would show the window.
+    if (offscreen) return;
     if (window?.isMaximized()) window.unmaximize();
     else window?.maximize();
   });
@@ -375,7 +395,7 @@ function registerIpc() {
   });
   ipcMain.handle(channels.windowReady, (event) => {
     const window = windowOf(event);
-    if (window && !window.isVisible()) window.show();
+    if (window && !offscreen && !window.isVisible()) showWindow(window);
     captures.windowReady(event.sender);
   });
   ipcMain.once(channels.windowCardsShown, () => launchStep("first cards shown"));
@@ -405,14 +425,14 @@ function registerIpc() {
       }),
   );
   ipcMain.handle(channels.showLibraryFolder, async () => {
-    const error = await shell.openPath(libraryDirectory);
+    const error = await openPath(libraryDirectory);
     if (error) throw new Error(error);
   });
   ipcMain.handle(channels.diagnosticsReport, logReport);
   ipcMain.handle(channels.diagnosticsShowFolder, showLogFolder);
   ipcMain.handle(channels.openExternal, (_event, url: string) => {
     if (!isWebUrl(url)) throw new Error("Only web links open in the browser.");
-    return shell.openExternal(url);
+    return openExternal(url);
   });
 }
 
@@ -526,7 +546,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
         log("error", "inkling could not close cleanly", {}, error);
         if (lifecycle.state().mode === "foreground") {
           native.cancelUpdatesQuit();
-          dialog.showErrorBox(
+          showErrorBox(
             "inkling could not close",
             "Cleanup could not finish. Please try quitting again.",
           );

@@ -141,6 +141,25 @@ const b = <Row control="settings" onClick={go} />;
 const c = <button onClick={go} {...props} />;
 const d = <input onChange={type} />;
 `,
+  "unique-control-bad.tsx": `const Panel = () => (
+  <Section>
+    <Row action={<Choice control="sidebar" />} />
+    <Row action={<Choice control="sidebar" />} />
+    {ready && <button data-control="sidebar" onClick={go} />}
+  </Section>
+);
+`,
+  "unique-control-good.tsx": `const Edit = () => {
+  if (empty) return <button data-control="edit" onClick={go}>Add</button>;
+  return (
+    <>
+      {busy ? <Choice control="cancel" /> : <button data-control="cancel" onClick={go} />}
+      <button data-control="edit" onClick={go}>Edit</button>
+    </>
+  );
+};
+const Done = () => <Choice control="edit" />;
+`,
 };
 
 const pluginPath = fileURLToPath(new URL("./index.ts", import.meta.url)).replaceAll("\\", "/");
@@ -160,6 +179,7 @@ const lintFixtures = async () => {
         rules: {
           "inkling/effect-fn-untraced": "error",
           "inkling/named-control": "error",
+          "inkling/unique-control": "error",
           "inkling/no-color-literals": "error",
           "inkling/no-html-injection": "error",
           "inkling/no-css-imports": "error",
@@ -268,6 +288,12 @@ test("named-control accepts named or forwarded controls and rejects unnamed ones
   const output = await lintResults;
   expect(diagnosticsIn(output, "control-good.tsx")).toEqual([]);
   expect(diagnosticsFor(output, "control-bad.tsx", "named-control")).toHaveLength(3);
+}, 30_000);
+
+test("unique-control rejects two controls with one id on one screen, and allows branches", async () => {
+  const output = await lintResults;
+  expect(diagnosticsIn(output, "unique-control-good.tsx")).toEqual([]);
+  expect(diagnosticsFor(output, "unique-control-bad.tsx", "unique-control")).toHaveLength(2);
 }, 30_000);
 
 test("type-scale rejects raw font sizes past a file's baseline and takes a reasoned exception", async () => {

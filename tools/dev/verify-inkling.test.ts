@@ -5,8 +5,8 @@ import { isControlId, namedControls } from "@inkling/contracts/controls";
 import { shortcuts } from "@inkling/contracts/shortcuts";
 import {
   devDir,
-  mentionsDev,
-  runHasLiveProcess,
+  mentions,
+  pickRun,
 } from "../../.claude/skills/verify-inkling/scripts/clean-dev.ts";
 import { worktreeApp } from "../repo/clean-worktree.ts";
 
@@ -125,10 +125,8 @@ test("the feature-map extractor reads command syntax, not prose", () => {
 });
 
 test("a dev:app library next to .dev is not verification scratch", () => {
-  expect(mentionsDev(electron(`electron . --user-data-dir=${devDir}-library`))).toBe(false);
-  expect(mentionsDev(electron(`electron . --user-data-dir=${devDir}${sep}verify-inkling`))).toBe(
-    true,
-  );
+  expect(mentions(electron(`electron . --user-data-dir=${devDir}-library`))).toBe(false);
+  expect(mentions(electron(`electron . --user-data-dir=${devDir}${sep}verify-inkling`))).toBe(true);
 });
 
 test("only an Electron process stops the settle of a worktree whose path names electron", () => {
@@ -140,16 +138,13 @@ test("only an Electron process stops the settle of a worktree whose path names e
   expect(worktreeApp([editor, app], worktree)).toBe(app);
 });
 
-test("a live launcher keeps a run active before Electron's pid is recorded", () => {
-  expect(runHasLiveProcess({ launcherPid: 41 }, new Set([41]))).toBe(true);
-});
-
-test("a live Electron process keeps a run active", () => {
-  expect(runHasLiveProcess({ electronPid: 42 }, new Set([42]))).toBe(true);
-});
-
-test("a stale run does not count as active", () => {
-  expect(runHasLiveProcess({ launcherPid: 41, electronPid: 42 }, new Set([99]))).toBe(false);
+test("a command never guesses between several runs", () => {
+  const [mine, theirs] = [{ runId: "a" }, { runId: "b" }];
+  expect(pickRun([mine])).toBe(mine);
+  expect(pickRun([mine, theirs], "b")).toBe(theirs);
+  expect(() => pickRun([mine, theirs])).toThrow("INKLING_RUN");
+  expect(() => pickRun([mine], "b")).toThrow("no run b");
+  expect(() => pickRun([])).toThrow("launch");
 });
 
 test("the agents skills tree matches the Claude skills tree", async () => {
@@ -169,6 +164,29 @@ test("the agents skills tree matches the Claude skills tree", async () => {
   expect(agents).toEqual(claude);
 });
 
+// These take the mouse and keyboard from whoever is using the computer, one agent at a time.
+test("no skill, tool or guide drives the desktop through the OS", () => {
+  const banned = /agent-desktop|xdotool|SendKeys|SendInput|robotjs|nut-js/iu;
+  const places = [".agents/skills", "tools", "docs", ".github"].flatMap((directory) =>
+    filesIn(join(root, directory)).filter((path) => !path.includes("node_modules")),
+  );
+  const found = [...places, join(root, "AGENTS.md")].filter(
+    (path) => path !== import.meta.path && banned.test(readFileSync(path, "utf8")),
+  );
+  expect(found).toEqual([]);
+});
+
+test("the feature map dates its last pass once, in the README", () => {
+  const features = join(root, ".agents", "skills", "verify-inkling", "features");
+  const dated = readdirSync(features).flatMap((name) => {
+    const status = /Status: .*/u.exec(readFileSync(join(features, name), "utf8"))?.[0] ?? "";
+    return /\b20\d\d-\d\d-\d\d\b/u.test(status)
+      ? [`${name}: drop the date from its Status line and update "Last full pass" in README.md`]
+      : [];
+  });
+  expect(dated).toEqual([]);
+});
+
 test("verification features name only commands the app defines", () => {
   const defined = new Set([...Object.keys(shortcuts), ...parseActionCommands()]);
   const missing = verificationReferences.commands.flatMap(({ name, file, line }) =>
@@ -181,5 +199,18 @@ test("verification features name only registered controls", () => {
   const missing = verificationReferences.controls.flatMap(({ name, file, line }) =>
     controlExists(name) ? [] : [`${file}:${line}: ${name}`],
   );
+  expect(missing).toEqual([]);
+});
+
+// Shuffle, region screenshots and item notes all shipped before the map had a word on them.
+test("the feature map has every command and control the app defines", () => {
+  const features = join(root, ".agents", "skills", "verify-inkling", "features");
+  const spans = filesIn(features)
+    .filter((path) => path.endsWith(".md"))
+    .flatMap((path) => markdownCodeSpans(readFileSync(path, "utf8")).map(({ text }) => text));
+  const words = new Set(spans.flatMap((text) => text.split(/[^\w-]+/u)));
+  const missing = [...Object.keys(shortcuts), ...namedControls]
+    .filter((name) => !words.has(name))
+    .map((name) => `${name}: add it to a recipe in features/, or to "Not covered" in README.md`);
   expect(missing).toEqual([]);
 });

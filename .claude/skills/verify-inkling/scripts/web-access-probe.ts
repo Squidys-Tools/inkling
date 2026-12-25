@@ -1,9 +1,9 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import WebSocket from "ws";
-const baseDir = join(".dev", "verify-inkling");
-const run = readdirSync(baseDir)[0];
-const settings = JSON.parse(readFileSync(join(baseDir, run, "library", "web-access.json"), "utf8"));
+import { pickRun, runStates } from "./clean-dev.ts";
+const run = pickRun(runStates(), process.env.INKLING_RUN);
+const settings = JSON.parse(readFileSync(join(run.library, "web-access.json"), "utf8"));
 const origin = `http://127.0.0.1:${settings.port}`;
 const out: Record<string, unknown> = { originReachable: true };
 const sessionAnon = await fetch(`${origin}/api/session`, { cache: "no-store" });

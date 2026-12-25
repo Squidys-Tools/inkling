@@ -1,6 +1,6 @@
 # Updates
 
-Settings > Updates shows the running version, its channel, a manual **Check for updates** action, the opt-in **Automatic updates** switch, and, under **Advanced**, the **Update channel** choice. Status: **panel driven** on 2026-12-15 on Windows 11 in the unpackaged full app: the rail opened the panel, the current-version hero, disabled manual action, `update-channel` (`latest`/`nightly`, value `nightly`) and `automatic-updates` (`off`/`on`, value `off`) controls were present, and the panel explained that updates need an installed release build with a configured feed. The real check/download/install path is **verified-unreachable** in this routine harness; see below. The Settings > Updates section was redriven on 2026-12-24 on the Linux box: the manual check, automatic-updates (`off`) and update-channel (`nightly`) controls were present but disabled in the unpackaged app; the supported-installer-only paths remain unreachable.
+Settings > Updates shows the running version, its channel, a manual **Check for updates** action, the opt-in **Automatic updates** switch, and, under **Advanced**, the **Update channel** choice. Status: **panel driven** on Linux and Windows in the unpackaged app, where its controls are present and disabled. The real check, download and install path is **verified-unreachable** in this routine harness; see below.
 
 ## Sub-features
 
@@ -17,7 +17,7 @@ Settings > Updates shows the running version, its channel, a manual **Check for 
 
 ## Driving it through the app
 
-Preconditions: seeded desktop run, `doctor` all PASS.
+Preconditions: seeded desktop run, `doctor` shows no FAIL.
 
 - `$I command openSettings`, then `$I command click control=settings-updates` → route `/?settings=updates`.
 - Read `$I state`: `update-channel` is listed only once `click control=updates-advanced` opens **Advanced**; it has options `latest`/`nightly`; `automatic-updates` has options `off`/`on`. While no update is available the action is `check-for-updates`; an available or in-flight update instead exposes `download-update`, `cancel-download` or `install-update`. `$I snap <name>` is the visual evidence.

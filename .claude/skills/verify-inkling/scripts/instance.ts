@@ -3,7 +3,7 @@
 // anywhere inside the worktree. State is under `.dev/`; evidence is under
 // `.artifacts/` and survives cleanup.
 
-import { spawn, spawnSync, type StdioOptions } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -13,6 +13,7 @@ import {
   openSync,
   readdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
@@ -20,142 +21,66 @@ import { Database } from "bun:sqlite";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   cleanDev,
+  cleanRun,
   devDir,
+  hidden,
+  isAlive,
   listProcesses,
-  liveOwned,
-  mentionsDev,
+  mentions,
+  pickRun,
   root,
-  runHasLiveProcess,
+  runDirectory,
+  runIsLive,
   runStates,
   SETUP_VERIFY_GUID,
   SETUP_VERIFY_NAME,
   type RunState,
 } from "./clean-dev.ts";
 import { captureReceiverPorts } from "../../../../packages/contracts/src/capture.ts";
-import { seedLibrary } from "../../../../tools/dev/seeded-library.ts";
 import { packSetup } from "../../../../tools/installer/pack.ts";
 import { buildInstallHelper } from "../../../../tools/repo/companion.ts";
-import { textCaptureFingerprint } from "../../../../packages/library/src/storage/shared.ts";
 
 const takeFlag = (args: string[], flag: string) => {
   const at = args.indexOf(flag);
   return at >= 0 && args.splice(at, 1).length > 0;
-};
-const takeOption = (args: string[], flag: string): string | undefined => {
-  const at = args.indexOf(flag);
-  return at >= 0 ? args.splice(at, 2)[1] : undefined;
 };
 function fail(message: string): never {
   console.error(`verify-inkling: ${message}`);
   process.exit(1);
 }
 
+const saveRun = (run: RunState) =>
+  writeFileSync(join(runDirectory(run), "run.json"), JSON.stringify(run, null, 2));
+
 const currentRun = () => {
-  const runs = runStates().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  if (runs.length === 0) fail("no run found under .dev; start one with `launch`");
-  return runs[0];
-};
-
-type Window = { id: string; pid: number; title: string };
-type SnapshotNode = {
-  ref_id?: string;
-  role: string;
-  name?: string;
-  value?: unknown;
-  states?: string[];
-  available_actions?: string[];
-  children?: SnapshotNode[];
-};
-type Reply<T> = { ok: boolean; data: T; error?: { disposition?: { retry?: string } } };
-
-const agentDesktop = (run: RunState, args: string[], options: { stdio?: StdioOptions } = {}) =>
-  spawnSync("agent-desktop", args, {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, AGENT_DESKTOP_HOME: run.agentHome },
-    ...options,
-  });
-
-// agent-desktop refuses private state an inherited extra principal can write; a worktree
-// can carry such an ACL. Give `.dev` only this user, SYSTEM and Administrators before use.
-const secureDevWindows = () => {
-  if (process.platform !== "win32") return;
-  const script = `
-$ErrorActionPreference = "Stop"
-$p = $env:INKLING_SECURE_DIR
-$acl = New-Object System.Security.AccessControl.DirectorySecurity
-$acl.SetAccessRuleProtection($true, $false)
-$inherit = [System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit
-foreach ($account in @([Security.Principal.WindowsIdentity]::GetCurrent().Name, 'NT AUTHORITY\\SYSTEM', 'BUILTIN\\Administrators')) {
-  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($account, 'FullControl', $inherit, [System.Security.AccessControl.PropagationFlags]::None, 'Allow')
-  [void]$acl.AddAccessRule($rule)
-}
-(Get-Item -LiteralPath $p).SetAccessControl($acl)
-`;
-  const secured = spawnSync(
-    "powershell.exe",
-    [
-      "-NoProfile",
-      "-NonInteractive",
-      "-EncodedCommand",
-      Buffer.from(script, "utf16le").toString("base64"),
-    ],
-    { encoding: "utf8", env: { ...process.env, INKLING_SECURE_DIR: devDir } },
-  );
-  if (secured.status !== 0) throw new Error(`could not secure .dev: ${secured.stderr}`);
-};
-
-// The app's window id comes from list-windows, because several windows can identify as electron.exe.
-const ourWindows = (run: RunState): Window[] => {
-  const listed = agentDesktop(run, ["list-windows"]);
-  if (listed.status !== 0) return [];
   try {
-    return (JSON.parse(listed.stdout) as Reply<Window[]>).data.filter(
-      (w) => w.pid === run.electronPid,
-    );
-  } catch {
-    return [];
+    return pickRun(runStates(), process.env.INKLING_RUN);
+  } catch (error) {
+    fail((error as Error).message);
   }
 };
-
-// The main window is recorded at launch: a native dialog (e.g. the screenshot screen picker) adds a second window with the same pid.
-// Linux hides the main window for screenshot capture; while it is absent, never mistake that dialog for it.
-const findWindowId = (run: RunState) => {
-  const windows = ourWindows(run);
-  if (run.windowId) return windows.some((w) => w.id === run.windowId) ? run.windowId : undefined;
-  return windows[0]?.id;
-};
-
-// WebView2 nests the setup page past agent-desktop's default depth of 10.
-const depth = (run: RunState) => (run.installDir ? ["--max-depth", "25"] : []);
-
-// A snapshot is read-only, so a failure agent-desktop marks retry:safe (os error 1175) is repeated.
-const snapshotText = (run: RunState, windowId: string) => {
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const snap = agentDesktop(run, [
-      "snapshot",
-      "--window-id",
-      windowId,
-      "-i",
-      "--compact",
-      "--timeout-ms",
-      "10000",
-      ...depth(run),
-    ]);
-    if (snap.stdout.includes('"ok":true')) return snap.stdout;
-    if (!snap.stdout.includes('"retry":"safe"')) return "";
-  }
-  return "";
-};
-
-const readyMarker = (run: RunState) => (run.seeded ? "Everything" : "Start empty");
 
 // A launch argument reaches Windows through cmd.exe, so only plain link characters pass.
 const SAFE_LINK = /^inkling:\/\/capture\?url=[\w.~:/=+-]*$/u;
 
+// Unless a person asked to watch, the app paints offscreen: no window, no focus, no keys taken.
+const appArguments = (run: RunState, extra: string[]) => [
+  "tools/dev/dev-app.ts",
+  `--user-data-dir=${run.library}`,
+  run.shown ? "--unfocused" : "--offscreen",
+  // Linux containers and CI runners refuse Electron's sandbox; the smokes pass the same flag.
+  ...(process.platform === "linux" ? ["--no-sandbox"] : []),
+  // The graphics process cannot start without a display, and a window it dies under never paints.
+  ...(process.platform === "linux" && !run.shown
+    ? ["--ozone-platform=headless", "--disable-gpu"]
+    : []),
+  ...extra,
+];
+
 // Returns the pid of the launcher this run owns (cmd.exe on Windows, bun elsewhere); its tree is the app.
-const startDetached = (library: string, logPath: string, extraArgs: string[] = []) => {
-  const app = ["tools/dev/dev-app.ts", `--user-data-dir=${library}`, ...extraArgs];
+const startDetached = (run: RunState, extraArgs: string[] = []) => {
+  const logPath = join(runDirectory(run), "electron.log");
+  const app = appArguments(run, extraArgs);
   if (process.platform !== "win32") {
     const log = openSync(logPath, "w");
     const child = spawn(process.execPath, app, {
@@ -175,12 +100,44 @@ const startDetached = (library: string, logPath: string, extraArgs: string[] = [
   const started = spawnSync(
     "powershell.exe",
     ["-NoProfile", "-NonInteractive", "-Command", script],
-    { encoding: "utf8" },
+    { encoding: "utf8", ...hidden },
   );
   const pid = Number(started.stdout.trim());
   if (started.status !== 0 || !Number.isInteger(pid))
     throw new Error(`could not start the app: ${started.stderr}`);
   return pid;
+};
+
+// A run's folder, holding only what the run writes; ids sort by start time.
+const createRun = (more: Partial<RunState>): RunState => {
+  const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
+  const run: RunState = {
+    runId,
+    library: join(devDir, "verify-inkling", runId, "library"),
+    evidenceDir: join(root, ".artifacts", "verify-inkling", runId),
+    seeded: false,
+    startedAt: new Date().toISOString(),
+    launchingPid: process.pid,
+    ...more,
+  };
+  // The last run's cleanup can take the parent folder away while this makes it.
+  for (let tries = 0; !existsSync(runDirectory(run)); tries++)
+    try {
+      mkdirSync(runDirectory(run), { recursive: true });
+    } catch (error) {
+      if (tries === 5) throw error;
+    }
+  mkdirSync(run.evidenceDir, { recursive: true });
+  saveRun(run);
+  return run;
+};
+
+const abandon = async (run: RunState, error: unknown): Promise<never> => {
+  console.error(`verify-inkling: ${(error as Error).message}; cleaning up the failed launch`);
+  await cleanRun(run).catch((cleanError: Error) =>
+    console.error(`verify-inkling: ${cleanError.message}`),
+  );
+  process.exit(1);
 };
 
 const setupVerifyDir = join(root, ".artifacts", "setup-verify");
@@ -246,7 +203,7 @@ const buildTestNsis = async (logPath: string) => {
       "--config",
       configPath,
     ]),
-    { cwd: root, stdio: ["ignore", log, log] },
+    { cwd: root, stdio: ["ignore", log, log], ...hidden },
   );
   closeSync(log);
   if (built.status !== 0 || !existsSync(nsisPath))
@@ -277,31 +234,17 @@ const deployWebView2Loader = (exe: string) => {
 
 const launchInstaller = async (flags: string[]) => {
   if (process.platform !== "win32") fail("--installer needs Windows");
-  const livePids = new Set(liveOwned().map((p) => p.pid));
-  if (runStates().some((s) => runHasLiveProcess(s, livePids)))
-    fail("a verification run is already live in this worktree; run `cleanup` first");
-  const cleared = await cleanDev();
-  if (cleared.removed) console.error(`launch: cleared stale ${devDir}`);
-
-  mkdirSync(devDir, { recursive: true });
-  secureDevWindows();
-  const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
-  const base = join(devDir, "verify-inkling", runId);
-  const installDir = join(base, "install");
+  // The setup window is real and takes focus, and only a person can click through it.
+  if (!flags.includes("--show"))
+    fail("--installer opens a real window that takes focus; add --show once the person agrees");
+  if (runStates().some(runIsLive)) fail("another run is live in this worktree; clean it up first");
+  await cleanDev();
+  const run = createRun({ shown: true });
+  const base = runDirectory(run);
+  const installDir = (run.installDir = join(base, "install"));
   // NSIS takes /D= unquoted as the last argument, so the path cannot hold a space.
   if (/\s/u.test(installDir)) fail(`the worktree path has a space; NSIS cannot take ${installDir}`);
-  const run: RunState = {
-    runId,
-    library: join(base, "library"),
-    agentHome: join(base, "agent-desktop"),
-    evidenceDir: join(root, ".artifacts", "verify-inkling", runId),
-    seeded: false,
-    startedAt: new Date().toISOString(),
-    installDir,
-  };
-  mkdirSync(run.agentHome, { recursive: true });
-  mkdirSync(run.evidenceDir, { recursive: true });
-  writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
+  saveRun(run);
 
   try {
     console.error("launch: test-identity NSIS (cached until win-unpacked changes; log: build.log)");
@@ -336,6 +279,7 @@ const launchInstaller = async (flags: string[]) => {
       ["-NoProfile", "-NonInteractive", "-Command", script],
       {
         encoding: "utf8",
+        ...hidden,
         env: {
           ...process.env,
           INKLING_SETUP_DEV: base,
@@ -347,29 +291,15 @@ const launchInstaller = async (flags: string[]) => {
       throw new Error(`could not start the setup window: ${started.stderr}`);
     run.launcherPid = pid;
     run.electronPid = pid;
-    writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
+    run.launchingPid = undefined;
+    saveRun(run);
 
-    // A freshly packed hundreds-of-MB exe can sit in an antivirus scan before its window appears.
-    const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline) {
-      await Bun.sleep(500);
-      if (!listProcesses().some((p) => p.pid === pid))
-        throw new Error("the setup window exited early");
-      const windowId = findWindowId(run);
-      if (windowId && snapshotText(run, windowId).includes('"Install"')) {
-        run.windowId = windowId;
-        writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
-        console.log(JSON.stringify({ ready: true, ...run }, null, 2));
-        return;
-      }
-    }
-    throw new Error("the setup window did not show Install within 90s");
+    // One that cannot open its window hands over to the plain installer, or exits at once.
+    await Bun.sleep(3000);
+    if (!isAlive(pid)) throw new Error("the setup window exited early");
+    console.log(JSON.stringify({ ready: true, ...run }, null, 2));
   } catch (error) {
-    console.error(`verify-inkling: ${(error as Error).message}; cleaning up the failed launch`);
-    await cleanDev().catch((cleanError: Error) =>
-      console.error(`verify-inkling: ${cleanError.message}`),
-    );
-    process.exit(1);
+    await abandon(run, error);
   }
 };
 
@@ -437,7 +367,9 @@ const verificationPdf = () => {
   return Buffer.from(pdf, "binary");
 };
 
-const backfillSeedFingerprints = (library: string) => {
+const backfillSeedFingerprints = async (library: string) => {
+  const { textCaptureFingerprint } =
+    await import("../../../../packages/library/src/storage/shared.ts");
   const db = new Database(join(library, "library.sqlite3"));
   const rows = db
     .query<
@@ -508,15 +440,12 @@ const writeInboxNote = (library: string, text: string, source: string) => {
 };
 
 const requestInboxImport = async (run: RunState) => {
-  const child = spawn(
-    process.execPath,
-    ["tools/dev/dev-app.ts", `--user-data-dir=${run.library}`, "--import-inbox"],
-    {
-      cwd: root,
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
+  const child = spawn(process.execPath, appArguments(run, ["--import-inbox"]), {
+    cwd: root,
+    detached: process.platform !== "win32",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...hidden,
+  });
   let output = "";
   child.stdout?.on("data", (chunk) => (output += chunk));
   child.stderr?.on("data", (chunk) => (output += chunk));
@@ -526,7 +455,7 @@ const requestInboxImport = async (run: RunState) => {
   const code = await Promise.race([exited, Bun.sleep(20_000).then(() => "timeout" as const)]);
   if (code === "timeout") {
     if (process.platform === "win32")
-      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"]);
+      spawnSync("taskkill", ["/PID", String(child.pid), "/T", "/F"], hidden);
     else
       try {
         process.kill(-child.pid!, "SIGKILL");
@@ -541,6 +470,30 @@ const requestInboxImport = async (run: RunState) => {
   console.log("second instance exited 0; import requested");
 };
 
+// Held while a launch builds the app: only one may, and the runs beside it wait.
+const buildLock = join(devDir, "verify-inkling-build.pid");
+const building = () => {
+  let holder: string;
+  try {
+    holder = readFileSync(buildLock, "utf8");
+  } catch {
+    return false;
+  }
+  // Empty for the moment before its owner writes to it.
+  return holder === "" || isAlive(Number(holder));
+};
+const releaseBuild = () => rmSync(buildLock, { force: true });
+const claimBuild = () => {
+  mkdirSync(devDir, { recursive: true });
+  if (existsSync(buildLock) && !building()) releaseBuild();
+  try {
+    writeFileSync(buildLock, String(process.pid), { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+
 const launch = async (flags: string[]) => {
   if (flags.includes("--installer")) return launchInstaller(flags);
   const withScreenshots = flags.includes("--screenshots");
@@ -553,39 +506,36 @@ const launch = async (flags: string[]) => {
   const link = linkAt < 0 ? undefined : flags[linkAt + 1];
   if (linkAt >= 0 && !SAFE_LINK.test(link ?? ""))
     fail(`--link needs a plain inkling://capture?url=... link, got ${link ?? "nothing"}`);
-  const livePids = new Set(liveOwned().map((p) => p.pid));
-  const live = runStates().filter((s) => runHasLiveProcess(s, livePids));
-  if (live.length > 0)
-    fail("a verification run is already live in this worktree; run `cleanup` first");
-  // Stale scratch from an earlier run goes first so `.dev` only ever holds one run.
-  const cleared = await cleanDev();
-  if (cleared.removed) console.error(`launch: cleared stale ${devDir}`);
-
-  mkdirSync(devDir, { recursive: true });
-  secureDevWindows();
-  const runId = `${Date.now().toString(36)}-${Math.random().toString(16).slice(2, 6)}`;
-  const base = join(devDir, "verify-inkling", runId);
-  const library = join(base, "library");
-  const agentHome = join(base, "agent-desktop");
-  const evidenceDir = join(root, ".artifacts", "verify-inkling", runId);
-  mkdirSync(agentHome, { recursive: true });
-  mkdirSync(evidenceDir, { recursive: true });
-
+  const skipBuild = flags.includes("--skip-build");
+  for (const old of runStates()) if (!runIsLive(old)) await cleanRun(old);
+  // A build replaces the files the other runs load their pages from.
+  if (!skipBuild) {
+    if (!claimBuild())
+      fail(
+        "another launch is building this worktree. Add --skip-build to wait for it and run beside",
+      );
+    const live = runStates().map(({ runId }) => runId);
+    if (live.length > 0) {
+      releaseBuild();
+      fail(
+        `another run is live in this worktree (${live.join(", ")}). Add --skip-build to run beside it on the same build, or clean it up first`,
+      );
+    }
+  }
   const seeded = !flags.includes("--empty");
-  const run: RunState = {
-    runId,
-    library,
-    agentHome,
-    evidenceDir,
+  const run = createRun({
     seeded,
-    startedAt: new Date().toISOString(),
-  };
-  writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
+    shown: flags.includes("--show"),
+  });
+  const base = runDirectory(run);
+  const { library } = run;
 
   try {
     if (seeded) {
+      // Loaded here because they take most of a short command's time.
+      const { seedLibrary } = await import("../../../../tools/dev/seeded-library.ts");
       await seedLibrary(library);
-      backfillSeedFingerprints(library);
+      await backfillSeedFingerprints(library);
       console.error(`launch: seeded demo library into ${library}`);
       if (withPdf) seedPdfFixture(library);
     }
@@ -599,57 +549,48 @@ const launch = async (flags: string[]) => {
           "\n",
       );
     }
-    if (!flags.includes("--skip-build")) {
+    if (!skipBuild) {
       console.error("launch: bun run build:app (log: build.log)");
       const log = openSync(join(base, "build.log"), "w");
       const built = spawnSync("bun", ["run", "build:app"], {
         cwd: root,
         stdio: ["ignore", log, log],
+        ...hidden,
       });
       closeSync(log);
+      releaseBuild();
       if (built.status !== 0) throw new Error(`build:app failed; see ${join(base, "build.log")}`);
     }
-    run.launcherPid = startDetached(library, join(base, "electron.log"), link ? [link] : []);
-    writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
+    // One that started a moment earlier may still be building.
+    while (building()) await Bun.sleep(250);
+    run.launcherPid = startDetached(run, link ? [link] : []);
+    run.launchingPid = undefined;
+    saveRun(run);
 
     const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
-      await Bun.sleep(1000);
-      const table = listProcesses();
-      if (!table.some((p) => p.pid === run.launcherPid))
+      await Bun.sleep(200);
+      if (!isAlive(run.launcherPid))
         throw new Error(`launcher exited early; see ${join(base, "electron.log")}`);
-      const main = table.find(
+      // Children carry `--type=`, and the service and its worker run as Node without this flag.
+      run.electronPid ??= listProcesses().find(
         (p) =>
-          /electron/i.test(p.name || p.command) &&
-          mentionsDev(p) &&
-          // Off Windows the regex sees the launcher's whole command line, which can name electron.
+          mentions(p, base) &&
+          p.command.includes("--enable-logging") &&
           !p.command.includes("dev-app.ts") &&
-          // The library service is the same binary, run as Node.
-          !p.command.includes("service.mjs") &&
           !p.command.includes("--type="),
-      );
-      if (!main) continue;
-      run.electronPid = main.pid;
-      writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
-      const windowId = findWindowId(run);
-      if (
-        windowId &&
-        existsSync(join(library, "library.sqlite3")) &&
-        snapshotText(run, windowId).includes(readyMarker(run))
-      ) {
-        run.windowId = windowId;
-        writeFileSync(join(base, "run.json"), JSON.stringify(run, null, 2));
-        console.log(JSON.stringify({ ready: true, ...run, windowId }, null, 2));
-        return;
-      }
+      )?.pid;
+      if (!run.electronPid) continue;
+      const route = await windowRoute(run);
+      // The window answers `state` before its first paint, and `snap` only after it.
+      if (route === undefined || (await driverRequest(run, "screenshot"))?.status !== 200) continue;
+      saveRun(run);
+      console.log(JSON.stringify({ ready: true, ...run, route }, null, 2));
+      return;
     }
-    throw new Error("app did not reach a usable window within 120s");
+    throw new Error("the app's window did not answer `state` within 120s");
   } catch (error) {
-    console.error(`verify-inkling: ${(error as Error).message}; cleaning up the failed launch`);
-    await cleanDev().catch((cleanError: Error) =>
-      console.error(`verify-inkling: ${cleanError.message}`),
-    );
-    process.exit(1);
+    await abandon(run, error);
   }
 };
 
@@ -658,12 +599,7 @@ const launch = async (flags: string[]) => {
 // and probe the known ports as a fallback (a wrong inkling there refuses this run's token).
 const servicePids = (run: RunState) =>
   listProcesses()
-    .filter(
-      (p) =>
-        mentionsDev(p) &&
-        /(?:^|[\\/])service\.mjs\b/u.test(p.command) &&
-        p.command.includes(run.library),
-    )
+    .filter((p) => mentions(p, run.library) && /(?:^|[\\/])service\.mjs\b/u.test(p.command))
     .map((p) => p.pid);
 
 const stdoutText = (result: { stdout: unknown }) =>
@@ -675,9 +611,7 @@ const listeningPorts = (pid: number) => {
     const found = spawnSync(
       "powershell.exe",
       ["-NoProfile", "-NonInteractive", "-Command", script],
-      {
-        encoding: "utf8",
-      },
+      { encoding: "utf8", ...hidden },
     );
     return found.stdout.split(/\s+/).filter(Boolean).map(Number);
   }
@@ -702,46 +636,66 @@ const receiverPorts = (run: RunState) => [
   ...new Set([...servicePids(run).flatMap(listeningPorts), ...captureReceiverPorts]),
 ];
 
-// Posts one URL capture the way the browser extension does. The token is read from this run's library and never printed.
-const postCapture = async (run: RunState, url: string) => {
+// The receiver's driver API (commands, state, screenshots) and its captures, the app's own way to
+// be driven. Finding the port lists processes and sockets, a second or more on Windows, so the run
+// remembers it. Only this run's inkling takes its token, which is never printed.
+const driverRequest = async (run: RunState, path: string, init: RequestInit = {}) => {
   const token = readFileSync(join(run.library, "pairing_token"), "utf8").trim();
-  const auth = { Authorization: `Bearer ${token}` };
+  const headers = { Authorization: `Bearer ${token}`, ...init.headers };
+  // The app closes idle connections, and a request on one it is closing fails with a reset.
+  const keepalive = false;
+  const at = (port: number) => `http://127.0.0.1:${port}/v1`;
+  // A hung service must fail the request, not hang the harness; a capture may take 45 s to save.
+  const patience = () => AbortSignal.timeout(init.method === "POST" ? 60_000 : 10_000);
+  if (run.port) {
+    const request = { ...init, headers, keepalive, signal: patience() };
+    const answered = await fetch(`${at(run.port)}/${path}`, request).catch(
+      (error: { code?: string }) => {
+        // Never repeat an action that may have been delivered; refused says it was not.
+        if (init.method === "POST" && error.code !== "ConnectionRefused") throw error;
+        return null;
+      },
+    );
+    if (answered && answered.status !== 401 && answered.status !== 403) return answered;
+  }
   for (const port of receiverPorts(run)) {
-    const base = `http://127.0.0.1:${port}`;
-    const health = await fetch(`${base}/v1/health`, { headers: auth }).catch(() => null);
-    if (!health?.ok) continue;
-    const posted = await fetch(`${base}/v1/captures`, {
-      method: "POST",
-      headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ version: 1, kind: "page", url }),
-    });
-    return { status: posted.status, body: await posted.text() };
+    const signal = AbortSignal.timeout(10_000);
+    const probe = await fetch(`${at(port)}/state`, { headers, keepalive, signal }).catch(
+      () => null,
+    );
+    if (probe?.status !== 200 && probe?.status !== 409) continue;
+    run.port = port;
+    saveRun(run);
+    return path === "state"
+      ? probe
+      : fetch(`${at(port)}/${path}`, { ...init, headers, keepalive, signal: patience() });
   }
   return null;
 };
 
-// The receiver's driver API (commands, state, screenshots), the app's own way to be driven.
-// It probes with /v1/state, which is not rate-limited, unlike /v1/health. The token is never printed.
-const driverRequest = async (run: RunState, path: string, init: RequestInit = {}) => {
-  const token = readFileSync(join(run.library, "pairing_token"), "utf8").trim();
-  const headers = { Authorization: `Bearer ${token}` };
-  for (const port of receiverPorts(run)) {
-    const base = `http://127.0.0.1:${port}/v1`;
-    const probe = await fetch(`${base}/state`, { headers }).catch(() => null);
-    if (!probe || (probe.status !== 200 && probe.status !== 409)) continue;
-    if (path === "state") return probe;
-    return fetch(`${base}/${path}`, { ...init, headers: { ...headers, ...init.headers } });
-  }
-  return null;
-};
+const post = (run: RunState, path: string, body: object) =>
+  driverRequest(run, path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
 const liveRun = () => {
   const run = currentRun();
-  if (!liveOwned().some((p) => p.pid === run.electronPid)) fail("this run's app is not running");
+  if (!isAlive(run.electronPid)) fail("this run's app is not running");
   return run;
 };
 
-const doctor = () => {
+// The window's route as its own driver reports it; undefined while no window answers.
+const windowRoute = async (run: RunState): Promise<string | undefined> => {
+  if (!existsSync(join(run.library, "pairing_token"))) return undefined;
+  const answered = await driverRequest(run, "state");
+  if (answered?.status !== 200) return undefined;
+  const { route } = (await answered.json()) as { route?: unknown };
+  return typeof route === "string" ? route : undefined;
+};
+
+const doctor = async () => {
   const run = currentRun();
   const table = new Map(listProcesses().map((p) => [p.pid, p]));
   const checks: { label: string; ok: boolean; detail: string }[] = [];
@@ -751,20 +705,9 @@ const doctor = () => {
   if (run.installDir) {
     check(
       "setup window pid alive and owns our .dev path",
-      Boolean(main && mentionsDev(main)),
+      Boolean(main && mentions(main)),
       `pid ${run.electronPid}`,
     );
-    const windowId = findWindowId(run);
-    check(
-      "setup window found via agent-desktop list-windows",
-      Boolean(windowId),
-      String(windowId ?? ""),
-    );
-    if (windowId)
-      check(
-        'setup window snapshot shows "Minimize"',
-        snapshotText(run, windowId).includes('"Minimize"'),
-      );
     for (const c of checks)
       console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.label}${c.detail ? `  (${c.detail})` : ""}`);
     console.log(`run ${run.runId}\ninstall ${run.installDir}\nevidence ${run.evidenceDir}`);
@@ -772,12 +715,12 @@ const doctor = () => {
   }
   check(
     "launcher pid alive and owns our .dev path",
-    Boolean(launcher && mentionsDev(launcher)),
+    Boolean(launcher && mentions(launcher)),
     `pid ${run.launcherPid}`,
   );
   check(
     "electron main pid alive and owns our .dev path",
-    Boolean(main && mentionsDev(main)),
+    Boolean(main && mentions(main)),
     `pid ${run.electronPid}`,
   );
   const databasePath = join(run.library, "library.sqlite3");
@@ -799,17 +742,10 @@ const doctor = () => {
     existsSync(built),
     existsSync(built) ? `built ${statSync(built).mtime.toISOString()}` : built,
   );
-  const windowId = findWindowId(run);
-  check("window found via agent-desktop list-windows", Boolean(windowId), String(windowId ?? ""));
-  if (windowId) {
-    const text = snapshotText(run, windowId);
-    // `--empty` starts on the welcome but a completed drive leaves it; doctor is a health check, not a route assertion.
-    const markers = run.seeded ? [readyMarker(run)] : [readyMarker(run), "Everything"];
-    check(
-      `window snapshot shows ${markers.map((marker) => `"${marker}"`).join(" or ")}`,
-      markers.some((marker) => text.includes(marker)),
-    );
-  }
+  // Every `command`, `state` and `snap` goes through the driver, so a run that does not answer
+  // cannot be driven, however healthy its processes look.
+  const route = await windowRoute(run);
+  check("the app's driver answers `state`", route !== undefined, route ?? "no window answered");
   for (const c of checks)
     console.log(`${c.ok ? "PASS" : "FAIL"}  ${c.label}${c.detail ? `  (${c.detail})` : ""}`);
   console.log(`run ${run.runId}\nlibrary ${run.library}\nevidence ${run.evidenceDir}`);
@@ -838,145 +774,11 @@ switch (command) {
     await launch(rest);
     break;
   case "doctor":
-    doctor();
+    await doctor();
     break;
   case "progress":
     progressReport();
     break;
-  case "window": {
-    const id = findWindowId(currentRun());
-    if (!id) fail("no window for this run's electron pid");
-    console.log(id);
-    break;
-  }
-  case "windows": {
-    const run = currentRun();
-    const main = findWindowId(run);
-    for (const w of ourWindows(run))
-      console.log(
-        `${w.id}  ${w.id === main ? "main" : "other (dialog?)"}  ${JSON.stringify(w.title)}`,
-      );
-    break;
-  }
-  case "ad": {
-    const run = currentRun();
-    const args = rest.map((arg) =>
-      arg === "{window}"
-        ? (findWindowId(run) ?? fail("no window for this run's electron pid"))
-        : arg,
-    );
-    const out = agentDesktop(run, args, { stdio: "inherit" });
-    process.exit(out.status ?? 1);
-    break;
-  }
-  case "ref": {
-    // Prints one fresh ref for an exact role+name. Retries only errors agent-desktop marks retry:safe (nothing was delivered).
-    const args = [...rest];
-    const contains = takeFlag(args, "--contains");
-    const within = takeOption(args, "--in");
-    const windowOverride = takeOption(args, "--window");
-    const [role, ...nameParts] = args;
-    const name = nameParts.join(" ");
-    if (!role || !name)
-      fail(
-        'usage: ref <role> <accessible name> [--contains] [--in <ref>] [--window <id>]  e.g. ref button "Save to library"',
-      );
-    const run = currentRun();
-    const id = windowOverride ?? findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
-    let last = "";
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const found = agentDesktop(run, [
-        "find",
-        "--window-id",
-        id,
-        "--role",
-        role,
-        "--name",
-        name,
-        ...(contains ? [] : ["--exact"]),
-        ...(within ? ["--root", within] : []),
-      ]);
-      last = found.stdout || found.stderr;
-      try {
-        const parsed = JSON.parse(found.stdout) as Reply<{ matches: { ref_id: string }[] }>;
-        if (parsed.ok && parsed.data.matches.length === 1) {
-          console.log(parsed.data.matches[0].ref_id);
-          process.exit(0);
-        }
-        if (parsed.ok)
-          fail(`${parsed.data.matches.length} matches for ${role} "${name}"; narrow it`);
-        if (parsed.error?.disposition?.retry !== "safe") break;
-      } catch {
-        break;
-      }
-      await Bun.sleep(500);
-    }
-    fail(`no ref for ${role} "${name}": ${last.slice(0, 300)}`);
-    break;
-  }
-  case "tree": {
-    // Flat, greppable view of one snapshot: ref, role, name, value, actions. Extra args pass to `snapshot` (e.g. --surface menu).
-    const run = currentRun();
-    const args = [...rest];
-    const id = takeOption(args, "--window") ?? findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
-    type Snapshot = Reply<{ snapshot_id: string; tree: SnapshotNode }>;
-    let parsed: Snapshot | undefined;
-    for (let attempt = 0; attempt < 4; attempt++) {
-      const snap = agentDesktop(run, [
-        "snapshot",
-        "--window-id",
-        id,
-        "-i",
-        "--compact",
-        "--timeout-ms",
-        "10000",
-        ...depth(run),
-        ...args,
-      ]);
-      try {
-        parsed = JSON.parse(snap.stdout) as Snapshot;
-      } catch {
-        fail(`snapshot gave no JSON: ${snap.stdout}${snap.stderr}`);
-      }
-      // A snapshot is read-only, so an error marked retry:safe (e.g. "atomic replace failed") is safe to repeat.
-      if (parsed.ok || parsed.error?.disposition?.retry !== "safe") break;
-      await Bun.sleep(500);
-    }
-    if (!parsed?.ok) {
-      console.error(JSON.stringify(parsed?.error));
-      process.exit(1);
-    }
-    console.log(`snapshot ${parsed.data.snapshot_id}`);
-    const walk = (node: SnapshotNode) => {
-      if (node.ref_id) {
-        const value = node.value
-          ? `  value=${JSON.stringify(String(node.value).slice(0, 120))}`
-          : "";
-        const states = node.states?.length ? `  states=${node.states.join("|")}` : "";
-        console.log(
-          `${node.ref_id}  ${node.role}  ${JSON.stringify(node.name ?? "")}${value}${states}  [${(node.available_actions ?? []).filter((a) => a !== "ScrollTo" && a !== "SetFocus").join(",")}]`,
-        );
-      }
-      for (const child of node.children ?? []) walk(child);
-    };
-    walk(parsed.data.tree);
-    break;
-  }
-  case "shot": {
-    const run = currentRun();
-    const name = rest[0];
-    if (!name || !/^[\w.-]+$/.test(name)) fail("usage: shot <name> (letters, digits, dot, dash)");
-    const id = findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
-    const file = join(run.evidenceDir, name.endsWith(".png") ? name : `${name}.png`);
-    const out = agentDesktop(run, ["screenshot", "--window-id", id, file]);
-    if (out.status !== 0 || !existsSync(file))
-      fail(`screenshot failed: ${out.stdout}${out.stderr}`);
-    console.log(file);
-    break;
-  }
   case "db": {
     const run = currentRun();
     if (!rest[0]) fail('usage: db "<SELECT ...>"');
@@ -1060,13 +862,11 @@ switch (command) {
   }
   case "capture": {
     // Feeds a URL to the app through its extension receiver, not the GUI.
-    const run = currentRun();
     const url = rest[0];
     if (!url || !/^https?:\/\/\S+$/u.test(url)) fail("usage: capture <http(s) url>");
-    if (!liveOwned().some((p) => p.pid === run.electronPid)) fail("this run's app is not running");
-    const posted = await postCapture(run, url);
+    const posted = await post(liveRun(), "captures", { version: 1, kind: "page", url });
     if (!posted) fail("no extension receiver answered for this run");
-    console.log(`${posted.status} ${posted.body}`);
+    console.log(`${posted.status} ${await posted.text()}`);
     process.exit(posted.status === 201 ? 0 : 1);
     break;
   }
@@ -1089,11 +889,7 @@ switch (command) {
         fail(`click-await: ${matches.length} reachable controls match ${rest[0]}`);
       const [control] = matches;
       if (control) {
-        const posted = await driverRequest(run, "commands", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ command: "click", control }),
-        });
+        const posted = await post(run, "commands", { command: "click", control });
         if (!posted) fail("no receiver answered for this run");
         console.error(`click-await: ${control}`);
         console.log(`${posted.status} ${await posted.text()}`);
@@ -1104,7 +900,7 @@ switch (command) {
     }
   }
   case "command": {
-    // Runs an action from packages/contracts/src/shortcuts.ts without keys, focus or SendKeys.
+    // Runs an action from packages/contracts/src/shortcuts.ts without the computer's keyboard, pointer or focus.
     const [command, ...args] = rest;
     if (!command)
       fail(
@@ -1120,11 +916,7 @@ switch (command) {
         return [name, flag && (value === "true" || value === "false") ? value === "true" : value];
       }),
     );
-    const posted = await driverRequest(liveRun(), "commands", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...fields, command }),
-    });
+    const posted = await post(liveRun(), "commands", { ...fields, command });
     if (!posted) fail("no receiver answered for this run");
     console.log(`${posted.status} ${await posted.text()}`);
     process.exit(posted.status === 202 ? 0 : 1);
@@ -1139,7 +931,7 @@ switch (command) {
     break;
   }
   case "snap": {
-    // The window's own pixels from Electron's capturePage: no raising, focus or OS capture.
+    // The window's own pixels from Electron's capturePage, shown or not.
     const name = rest[0];
     if (!name || !/^[\w.-]+$/.test(name)) fail("usage: snap <name> (letters, digits, dot, dash)");
     const run = liveRun();
@@ -1151,86 +943,45 @@ switch (command) {
     console.log(file);
     break;
   }
-  case "press": {
-    // Windows fallback for combos `ad press` cannot name (`,`, `/`, `?`, `\`, `-`, `=`, `+`):
-    // WScript.Shell SendKeys after `focus-window` on the run's own window. Same combo syntax as
-    // `ad press` (`press ctrl+comma`, `press shift+?`, `press ctrl+-`). The focus must succeed
-    // first: SendKeys types into whatever window is foreground.
-    if (process.platform !== "win32")
-      fail(
-        "press is the Windows fallback for punctuation keys; `ad press` takes xdotool names on Linux",
-      );
-    const run = currentRun();
-    const combo = rest.join("+").toLowerCase();
-    const tokens = combo.split("+").filter(Boolean);
-    const key = tokens.pop();
-    if (!key) fail("usage: press <combo>  e.g. press ctrl+comma / press shift+? / press ctrl+-");
-    const named: Record<string, string> = {
-      return: "{ENTER}",
-      enter: "{ENTER}",
-      escape: "{ESC}",
-      esc: "{ESC}",
-      tab: "{TAB}",
-      space: " ",
-      backspace: "{BS}",
-      delete: "{DEL}",
-      del: "{DEL}",
-      home: "{HOME}",
-      end: "{END}",
-      pageup: "{PGUP}",
-      pagedown: "{PGDN}",
-      up: "{UP}",
-      down: "{DOWN}",
-      left: "{LEFT}",
-      right: "{RIGHT}",
-      comma: ",",
-      period: ".",
-      slash: "/",
-      backslash: "\\",
-      minus: "-",
-      equal: "=",
-      plus: "{+}",
-      semicolon: ";",
-      quote: "'",
-      backquote: "`",
-      question: "?",
-      exclaim: "!",
+  case "record": {
+    // A video of the window, recorded by the app itself.
+    const run = liveRun();
+    const recording = async () => {
+      const answered = await driverRequest(run, "state");
+      return answered?.status === 200 ? (await answered.json()).desktop?.recording : undefined;
     };
-    for (let n = 1; n <= 12; n++) named[`f${n}`] = `{F${n}}`;
-    const escapeChar = (char: string) => ("+^%~(){}[]".includes(char) ? `{${char}}` : char);
-    const body = named[key] ?? (key.length === 1 ? escapeChar(key) : undefined);
-    if (body === undefined) fail(`press: unknown key "${key}" (a name or a single character)`);
-    const mods = new Set(tokens);
-    for (const mod of mods)
-      if (!["ctrl", "control", "shift", "alt"].includes(mod))
-        fail(
-          `press: modifier "${mod}" unsupported (ctrl/shift/alt only; cmd/win has no SendKeys form)`,
-        );
-    const keys =
-      (mods.has("ctrl") || mods.has("control") ? "^" : "") +
-      (mods.has("alt") ? "%" : "") +
-      (mods.has("shift") ? "+" : "") +
-      body;
-    if (!liveOwned().some((p) => p.pid === run.electronPid))
-      fail("this run's app is not running; press would type into the foreground window");
-    const id = findWindowId(run);
-    if (!id) fail("no window for this run's electron pid");
-    const focused = agentDesktop(run, ["focus-window", "--window-id", id]);
-    if (focused.status !== 0)
-      fail(`press: focus-window failed: ${focused.stdout}${focused.stderr}`);
-    const script =
-      `Start-Sleep -Milliseconds 150;` +
-      `$w=New-Object -ComObject WScript.Shell;` +
-      `$w.SendKeys('${keys.replace(/'/g, "''")}')`;
-    const out = spawnSync("powershell", ["-NoProfile", "-Command", script], { encoding: "utf8" });
-    if (out.status !== 0)
-      fail(`press: SendKeys failed (${out.status}): ${out.stderr || out.stdout}`);
-    console.log(JSON.stringify({ pressed: keys }));
+    const until = async (what: string, wanted: string | null) => {
+      const deadline = Date.now() + 20_000;
+      while ((await recording()) !== wanted) {
+        if (Date.now() >= deadline) fail(`record: it never ${what}; see electron.log`);
+        await Bun.sleep(100);
+      }
+    };
+    if (takeFlag(rest, "--stop")) {
+      if (!run.recording) fail("record: nothing was recorded in this run");
+      // Declined when it already ended by itself, at its longest.
+      await post(run, "commands", { command: "stopRecording" });
+      await until("ended", null);
+      if (!existsSync(run.recording)) fail("record: the video was lost; see electron.log");
+      console.log(run.recording);
+      break;
+    }
+    const name = rest[0];
+    if (!name || !/^[\w.-]+$/.test(name)) fail("usage: record <name> | record --stop");
+    if (run.shown) fail("record: only an offscreen run records; this one was launched with --show");
+    const file = join(run.evidenceDir, name.endsWith(".mp4") ? name : `${name}.mp4`);
+    const posted = await post(run, "commands", { command: "record", path: file });
+    if (posted?.status !== 202) fail("record: the window took no recording; is one running?");
+    await until("started", file);
+    run.recording = file;
+    saveRun(run);
+    console.log(file);
     break;
   }
   case "cleanup": {
     try {
-      const result = await cleanDev();
+      const everything = takeFlag(rest, "--all") || runStates().length === 0;
+      const result = await (everything ? cleanDev() : cleanRun(currentRun()));
       console.log(`cleanup: ${result.note}`);
     } catch (error) {
       fail((error as Error).message);
@@ -1239,7 +990,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer [--fail] | doctor | progress | window | windows | ref <role> <name> [--contains] [--in <ref>] [--window <id>] | tree [--window <id>] [snapshot args] | ad <args> | click-await control=<id> | click-await control-prefix=<prefix> | command <name> [field=value ...] | state | snap <name> | press <combo> | shot <name> | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup",
+      "usage: instance.ts launch [--show] [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer --show [--fail] | doctor | progress | click-await control=<id> | click-await control-prefix=<prefix> | command <name> [field=value ...] | state | snap <name> | record <name> | record --stop | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup [--all]. INKLING_RUN=<run id> picks a run when several are live",
     );
     process.exit(64);
 }

@@ -1,6 +1,6 @@
 # Rename an item's title
 
-The item view's title is a `button "<title>"`; choosing it opens an inline `textfield "Title"` focused on the current value, and Enter writes `items.title` (`item/TitleField.tsx`). Status: **driven** on 2026-11-19 (field opens, Enter commits, row and card update). Not driven: Escape cancel, clearing to empty (a silent no-op revert), the 500-char limit and paste flattening. Redriven end to end on 2026-12-24 on the Linux box: inline title editing and Enter save with database proof.
+The item view's title is a `button "<title>"`; choosing it opens an inline `textfield "Title"` focused on the current value, and Enter writes `items.title` (`item/TitleField.tsx`). Status: **driven** on Linux and Windows. Not driven: Escape cancel, clearing to empty (a silent no-op revert), the 500-char limit and paste flattening.
 
 ## Sub-features
 
@@ -23,6 +23,6 @@ Preconditions: a non-Quote item with a title (a note with no title shows `Untitl
 
 - The control id stays `rename` whatever the title; its `label` in `state.controls` is the current title.
 - Blur commits the edit (`onBlur` saves like Enter): take no focus-moving action between `type` and `press key=Enter`, or the edit saves on the blur instead.
-- `TitleField` is single-line: pasted text flattens newlines and clips to the room left under the 500-char cap, and `beforeinput` refuses inserts that would not fit — but a `set-value` write past the cap trips the `input` handler's snapshot restore, so it lands as *no change*, not a clipped title. Assert on `db`, not on the value you sent.
+- `TitleField` is single-line: pasted text flattens newlines and clips to the room left under the 500-char cap, and `beforeinput` refuses inserts that would not fit. Assert on `db`, not on the value you sent.
 - A user's title is theirs: enrichment can still replace a non-empty title while it equals the placeholder the pending capture wrote (the auto-derived domain title), but it never rewrites a title the user renamed — a manual rename survives later enrichment jobs.
 - Escape inside the field cancels the edit and stays — the key is stopped before the page sees it. A rename bumps `updated_at`, enqueues `generate_embedding` and reindexes FTS, so search reaches the new title. The shown card is retitled in place — `placeCards` keeps an already-loaded card in its slot and the `updated_at DESC` order only applies on a fresh scope load — so assert the row and the card name, not the grid position.

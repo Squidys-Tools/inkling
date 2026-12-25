@@ -45,21 +45,6 @@ export function AppearancePanel({ onClose }: { onClose: () => void }) {
         </Section>
         <Section label="Library">
           <CardRow
-            title="Sidebar"
-            description="Cover shows each Space by its newest item. Strip shows its four newest."
-            action={
-              <SegmentedControl
-                name="appearance-sidebar"
-                control="appearance-sidebar"
-                label="Sidebar style"
-                options={appearanceOptions.sidebar}
-                value={sidebar}
-                onChange={(value) => setAppearance("sidebar", value)}
-                style={capsule}
-              />
-            }
-          />
-          <CardRow
             title="Card size"
             description="Each row holds as many cards of this size as the window fits."
             action={

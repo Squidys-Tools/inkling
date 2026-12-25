@@ -140,6 +140,17 @@ export type WindowState = {
    * A `<select>` or radio group also lists its `value` and the enabled `options` `select` takes.
    */
   controls: { id: string; label: string; enabled: boolean; value?: string; options?: string[] }[];
+  /**
+   * Only from an app run with `--offscreen`: what it would have done on the person's desktop. The
+   * picker it waits on takes `pick`, and a native question shows as `confirm`.
+   */
+  desktop?: {
+    picker: string | null;
+    opened: string[];
+    clipboard: string;
+    /** The file a recording goes to, until it is written. */
+    recording: string | null;
+  };
 };
 
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */

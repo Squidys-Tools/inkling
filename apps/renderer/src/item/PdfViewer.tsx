@@ -282,6 +282,7 @@ export function PdfViewer({
           <div {...stylex.props(styles.controls)}>
             <Glass style={[styles.pill, styles.zoom]}>
               <SizeStepper
+                control="pdf-zoom"
                 label="Zoom"
                 percent={Math.round(scale * 100)}
                 canShrink={scale > MIN_ZOOM}

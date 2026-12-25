@@ -1,6 +1,6 @@
 # Capture by deep link
 
-The app's `inkling://capture?url=...` intake saves the URL as a card at once, then enriches it in the background, like a link typed into the add tile. Status: **driven** on 2026-11-19 (run `mwn9snd7-aebf`), as a launch argument, and redriven on 2026-12-21 on Windows 11 (`https://example.com/` became the `Example Domain` card with `captureSource` `browser extension`). Not driven: the OS-level handler (a browser or the shell opening `inkling://`), which only a packaged build registers. Redriven end to end on 2026-12-24 on the Linux box in fresh seeded run `my1eojax-5715`: the launch argument became the first card, titled `Example Domain`, kind `url`, `captureSource` `browser extension`.
+The app's `inkling://capture?url=...` intake saves the URL as a card at once, then enriches it in the background, like a link typed into the add tile. Status: **driven** on Linux and Windows, as a launch argument. Not driven: the OS-level handler (a browser or the shell opening `inkling://`), which only a packaged build registers.
 
 ## Sub-features
 
