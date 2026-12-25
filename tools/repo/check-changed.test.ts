@@ -57,6 +57,14 @@ describe("planChecks", () => {
     expect(command).toContain("--pass-with-no-tests");
   });
 
+  test("code changes use incremental typechecking only in the local changed-file check", () => {
+    const file = "tools/repo/check-changed.ts";
+    expect(step(planChecks([file], [file]), "typecheck")?.cmd).toEqual([
+      "bun",
+      "tools/repo/typecheck-incremental.ts",
+    ]);
+  });
+
   test("ordinary code changes keep the targeted lint steps", () => {
     const file = "tools/repo/check-changed.ts";
     const steps = planChecks([file], [file]);

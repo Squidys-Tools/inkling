@@ -119,7 +119,7 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
     steps.push({ name: "knip", cmd: ["bun", "run", "knip"] });
   }
   if (codeTouched || touches("package.json")) {
-    steps.push({ name: "typecheck", cmd: ["bun", "run", "typecheck"] });
+    steps.push({ name: "typecheck", cmd: ["bun", "tools/repo/typecheck-incremental.ts"] });
   }
   return steps;
 }
