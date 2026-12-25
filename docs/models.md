@@ -15,9 +15,16 @@ Runtime. `packages/jobs/src/model-manifest.json` pins each file to a Hugging Fac
 revision and a SHA-256 hash, and the app checks the hash before it loads a file.
 
 Every build from `bun run dist` bundles the model files in its resources
-directory, so it works offline. An unpackaged run (`bun run dev:app`)
-downloads them into `<library data directory>/models/<model name>/` when an
-embedding job first needs them.
+directory, so it works offline. An unpackaged run downloads them into
+`<library data directory>/models/<model name>/` when an embedding job first
+needs them. `dev:app` instead points the worker at one machine-wide cache
+(`%LOCALAPPDATA%\inkling\models` on Windows, `~/Library/Caches/inkling/models`
+on macOS, `$XDG_CACHE_HOME/inkling/models` or `~/.cache/inkling/models` on
+Linux), so worktrees do not each download the same pinned files. A local
+`bun run dist` reads and fills the same cache while preparing the packaged
+models; CI keeps the `.artifacts/electron-model-cache` cache that
+`package.yml` already restores. The hash is still checked before every load;
+set `INKLING_SHARED_MODEL_CACHE` to choose another shared directory.
 
 Stored text uses the `search_document:` prefix and queries use
 `search_query:`. Vision preprocessing follows the model's 224px RGB

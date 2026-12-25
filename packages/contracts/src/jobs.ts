@@ -19,6 +19,10 @@ export const IMAGE_DIMENSION = 768;
 // above the lanes in `jobLanesLayer`.
 export const WORKER_ENVIRONMENT = { ORT_DISABLE_TELEMETRY: "1", UV_THREADPOOL_SIZE: "16" };
 
+// dev:app sets this to one machine-wide cache so each worktree does not download
+// the same immutable models.
+export const SHARED_MODEL_CACHE_ENVIRONMENT = "INKLING_SHARED_MODEL_CACHE";
+
 export class WorkerError extends Schema.TaggedError<WorkerError>()("WorkerError", {
   message: Schema.String,
   // Trying again would fail the same way, so the job stops at once.
