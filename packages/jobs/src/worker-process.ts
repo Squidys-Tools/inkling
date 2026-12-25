@@ -1,4 +1,4 @@
-import { WorkerRpcs } from "@inkling/contracts/jobs";
+import { SHARED_MODEL_CACHE_ENVIRONMENT, WorkerRpcs } from "@inkling/contracts/jobs";
 import { launchStep, log, logUncaughtErrors } from "@inkling/rpc-electron/log";
 import { layerLog } from "@inkling/rpc-electron/logger";
 import { layerProtocol, type Port } from "@inkling/rpc-electron/server";
@@ -36,6 +36,7 @@ export function runWorker(port: Port, shell?: ShellThumbnail) {
       workerHandlersLayer({
         modelCacheDirectory: requiredFlag("--model-cache-directory"),
         bundledModelDirectory: flag("--bundled-model-directory"),
+        sharedModelCacheDirectory: process.env[SHARED_MODEL_CACHE_ENVIRONMENT] || undefined,
         shell,
       }),
     ),

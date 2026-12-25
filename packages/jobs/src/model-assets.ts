@@ -1,8 +1,8 @@
 import { log } from "@inkling/rpc-electron/log";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as WebReadableStream } from "node:stream/web";
@@ -21,12 +21,69 @@ export const hasSha256 = (path: string, expected: string) =>
     () => false,
   );
 
+// A shared entry is content-addressed: two worktrees on different model pins
+// never replace each other's bytes.
+export const sharedModelAssetPath = (root: string, name: string, asset: ModelAsset) =>
+  join(root, name, asset.sha256, asset.path);
+
+async function moveVerifiedAsset(partialPath: string, path: string, expectedHash: string) {
+  if (await hasSha256(path, expectedHash)) {
+    // Another worktree finished the same immutable asset first.
+    await rm(partialPath, { force: true });
+    return path;
+  }
+  try {
+    await rename(partialPath, path);
+    return path;
+  } catch {
+    if (await hasSha256(path, expectedHash)) {
+      await rm(partialPath, { force: true });
+      return path;
+    }
+    // Windows cannot rename over the corrupt or partial file this cache is replacing.
+    await rm(path, { force: true });
+    try {
+      await rename(partialPath, path);
+      return path;
+    } catch (replacementError) {
+      if (await hasSha256(path, expectedHash)) {
+        await rm(partialPath, { force: true });
+        return path;
+      }
+      throw replacementError;
+    }
+  }
+}
+
+// Returns an asset whose bytes match its manifest hash, preferring the library,
+// then a bundle, then the shared cache.
+export async function ensureModelAsset({
+  path,
+  asset,
+  allowDownload,
+  bundledPath,
+  sharedPath,
+}: {
+  path: string;
+  asset: ModelAsset;
+  allowDownload: boolean;
+  bundledPath?: string;
+  sharedPath?: string;
+}) {
+  if (await hasSha256(path, asset.sha256)) return path;
+  if (bundledPath && (await hasSha256(bundledPath, asset.sha256))) return bundledPath;
+  if (sharedPath && (await hasSha256(sharedPath, asset.sha256))) return sharedPath;
+  if (!allowDownload) throw new Error("model assets are unavailable for search");
+  return downloadModelAsset(sharedPath ?? path, asset);
+}
+
 // The bytes land beside the target and move into place only once they verify,
-// so an interrupted download never leaves a file that passes for cached.
+// so an interrupted download never leaves a file that passes for cached. A
+// shared cache can have concurrent first downloads; the winner's identical
+// bytes are used rather than treating the loser as a failure.
 export async function downloadModelAsset(path: string, { url, sha256: expectedHash }: ModelAsset) {
-  await rm(path, { force: true });
   await mkdir(dirname(path), { recursive: true });
-  const partialPath = `${path}.${process.pid}.part`;
+  const partialPath = `${path}.${process.pid}.${randomUUID()}.part`;
   const started = performance.now();
   try {
     const response = await fetch(url);
@@ -40,9 +97,9 @@ export async function downloadModelAsset(path: string, { url, sha256: expectedHa
     if ((await sha256File(partialPath)) !== expectedHash) {
       throw new Error("model asset failed its SHA-256 check");
     }
-    await rename(partialPath, path);
+    const installed = await moveVerifiedAsset(partialPath, path, expectedHash);
     log("info", "model downloaded", { took: Math.round(performance.now() - started) });
-    return path;
+    return installed;
   } catch (error) {
     log("warn", "a model could not be downloaded", {}, error);
     await rm(partialPath, { force: true });

@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { Tokenizer } from "@huggingface/tokenizers";
 import * as ort from "onnxruntime-node";
 import { IMAGE_DIMENSION, IMAGE_MODEL, TEXT_DIMENSION, TEXT_MODEL } from "@inkling/contracts/jobs";
-import { downloadModelAsset, hasSha256, type ModelAsset } from "./model-assets.ts";
+import { ensureModelAsset, sharedModelAssetPath, type ModelAsset } from "./model-assets.ts";
 import models from "./model-manifest.json" with { type: "json" };
 import { startTextInference } from "./text-inference.ts";
 import { maxImagePixels, sharpImageInput } from "./thumbnail.ts";
@@ -22,18 +22,6 @@ type TokenizerLike = {
     options: { return_token_type_ids: boolean },
   ): { ids: number[]; token_type_ids?: number[] };
 };
-
-async function ensureAsset(
-  path: string,
-  asset: ModelAsset,
-  allowDownload: boolean,
-  bundledPath?: string,
-) {
-  if (await hasSha256(path, asset.sha256)) return path;
-  if (bundledPath && (await hasSha256(bundledPath, asset.sha256))) return bundledPath;
-  if (!allowDownload) throw new Error("model assets are unavailable for search");
-  return downloadModelAsset(path, asset);
-}
 
 function layerNormalize(vector: Float32Array) {
   let sum = 0;
@@ -124,18 +112,26 @@ async function imageTensor(bytes: Buffer) {
 
 type TextRuntime = { tokenizer: TokenizerLike; inference: ReturnType<typeof startTextInference> };
 
-export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelDirectory?: string) {
+export function createEmbeddingEngine(
+  modelCacheDirectory: string,
+  bundledModelDirectory?: string,
+  sharedModelCacheDirectory?: string,
+) {
   const modelCache = resolve(modelCacheDirectory);
   const bundledModels = bundledModelDirectory ? resolve(bundledModelDirectory) : null;
+  const sharedModelCache = sharedModelCacheDirectory ? resolve(sharedModelCacheDirectory) : null;
   let imageSessionPromise: Promise<ort.InferenceSession> | undefined;
 
   const modelAsset = (name: string, asset: ModelAsset, allowDownload: boolean) =>
-    ensureAsset(
-      join(modelCache, name, asset.path),
+    ensureModelAsset({
+      path: join(modelCache, name, asset.path),
       asset,
       allowDownload,
-      bundledModels ? join(bundledModels, name, asset.path) : undefined,
-    );
+      bundledPath: bundledModels ? join(bundledModels, name, asset.path) : undefined,
+      sharedPath: sharedModelCache
+        ? sharedModelAssetPath(sharedModelCache, name, asset)
+        : undefined,
+    });
 
   async function openTextModel(allowDownload: boolean) {
     const { name, model, tokenizer: tokenizerAsset } = models.text;

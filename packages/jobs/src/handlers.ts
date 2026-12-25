@@ -21,6 +21,7 @@ export type Embeddings = Pick<
 export type WorkerOptions = {
   modelCacheDirectory: string;
   bundledModelDirectory?: string;
+  sharedModelCacheDirectory?: string;
   ocr?: Ocr;
   embeddings?: Embeddings;
   extractPdf?: typeof extractPdfTextByPages;
@@ -67,8 +68,13 @@ const vector = (embedding: { model: string; bytes: Buffer; vector: Float32Array 
 export const makeWorkerHandlers = Effect.fnUntraced(function* ({
   modelCacheDirectory,
   bundledModelDirectory,
+  sharedModelCacheDirectory,
   ocr = createTesseractOcr({ cacheDirectory: join(modelCacheDirectory, "tesseract") }),
-  embeddings = createEmbeddingEngine(modelCacheDirectory, bundledModelDirectory),
+  embeddings = createEmbeddingEngine(
+    modelCacheDirectory,
+    bundledModelDirectory,
+    sharedModelCacheDirectory,
+  ),
   extractPdf,
   extractUrl = extractUrlOnThread,
   downloadXMedia = async (url) => (await xPostMedia()).downloadXPostImage(url),
