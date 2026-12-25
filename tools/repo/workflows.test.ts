@@ -177,3 +177,86 @@ test("the Rust companion gate covers what the companion build reads and nothing 
     }
   }
 });
+
+test("the Rust library-service gate covers what the comparison reads and nothing broad", () => {
+  const ci = workflows.find(({ name }) => name === "ci.yml")?.workflow;
+  const checks = workflows.find(({ name }) => name === "checks.yml")?.workflow;
+  expect(ci).toBeDefined();
+  expect(checks).toBeDefined();
+  const filterStep = ci?.jobs.changes.steps?.find((step) =>
+    step.uses?.startsWith("dorny/paths-filter@"),
+  );
+  const filters = Bun.YAML.parse(String(filterStep?.with?.filters)) as Record<string, string[]>;
+  const libraryService = filters.library_service;
+  expect(Array.isArray(libraryService)).toBe(true);
+
+  for (const file of [
+    "apps/library-service/src/cards.rs",
+    "apps/library-service/Cargo.lock",
+    "apps/desktop/src/capture/server.ts",
+    "apps/desktop/src/library-client.ts",
+    "apps/desktop/src/service/intake.ts",
+    "apps/renderer/src/library/preview/seed-data.ts",
+    "apps/renderer/src/library/preview/project-seed.ts",
+    "apps/renderer/src/library/preview/seed-extended.ts",
+    "apps/renderer/src/library/preview/seed-demo/photo.webp",
+    "packages/contracts/src/library.ts",
+    "packages/ingestion/src/article.ts",
+    "packages/jobs/src/handlers.ts",
+    "packages/library/src/storage/rows.ts",
+    "packages/rpc-electron/src/server.ts",
+    "tools/contract/rust-library.test.ts",
+    "tools/dev/seeded-library.ts",
+    "tools/repo/library-service.ts",
+    "tools/repo/companion.ts",
+    "package.json",
+    "bun.lock",
+    ".bun-version",
+    "bunfig.toml",
+    "patches/onnxruntime-node.patch",
+    "rust-toolchain",
+    "rust-toolchain.toml",
+    ".cargo/config.toml",
+    ".github/workflows/ci.yml",
+    ".github/workflows/checks.yml",
+  ]) {
+    expect(matchesSomeWithExcludes(libraryService, file)).toBe(true);
+  }
+  for (const file of [
+    "apps/renderer/src/libraryView/Grid.tsx",
+    "apps/renderer/src/library/preview/client.ts",
+    "apps/renderer/src/library/preview/seed.ts",
+    "apps/desktop/src/main.ts",
+    "apps/companion/src/main.rs",
+    "apps/installer/src/main.rs",
+    "apps/site/src/pages/index.astro",
+    "packages/signal/src/serve.ts",
+    "packages/ui/src/button.tsx",
+    "extension/src/background.ts",
+    "benchmarks/manifest.json",
+    "tools/smoke/gl-paint.ts",
+    ".github/workflows/package.yml",
+  ]) {
+    expect(matchesSomeWithExcludes(libraryService, file)).toBe(false);
+  }
+
+  expect(ci?.jobs.changes.outputs?.library_service).toBe(
+    "${{ github.event_name != 'pull_request' || steps.filter.outputs.library_service == 'true' }}",
+  );
+  expect(ci?.jobs.checks.with?.library_service).toBe(
+    "${{ needs.changes.outputs.library_service == 'true' }}",
+  );
+  expect(checks?.jobs["library-service"].if).toBe("inputs.library_service");
+
+  const callable = checks?.on as {
+    workflow_call?: { inputs?: Record<string, { default?: unknown }> };
+  };
+  expect(callable.workflow_call?.inputs?.library_service.default).toBe(true);
+  for (const { name, workflow } of workflows) {
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+      if (job.uses !== "./.github/workflows/checks.yml") continue;
+      if (name === "ci.yml" && id === "checks") continue;
+      expect(job.with?.library_service ?? true).toBe(true);
+    }
+  }
+});

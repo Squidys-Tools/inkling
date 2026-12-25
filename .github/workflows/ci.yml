@@ -33,6 +33,7 @@ jobs:
       macos: ${{ github.event_name != 'pull_request' || steps.filter.outputs.macos == 'true' }}
       workflows: ${{ github.event_name == 'pull_request' && steps.filter.outputs.workflows == 'true' }}
       companion: ${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}
+      library_service: ${{ github.event_name != 'pull_request' || steps.filter.outputs.library_service == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -90,6 +91,37 @@ jobs:
               - '.gitattributes'
               - '.github/workflows/ci.yml'
               - '.github/workflows/checks.yml'
+            # What the Rust library-service check compiles or compares against: its crate, the
+            # TypeScript service and worker packages, the intake/seed fixtures in its contract
+            # tests, dependency manifests, Rust configuration, and the workflow definitions.
+            library_service:
+              - 'apps/library-service/**'
+              - 'apps/desktop/src/capture/**'
+              - 'apps/desktop/src/library-client.ts'
+              - 'apps/desktop/src/service/**'
+              - 'apps/renderer/src/library/preview/seed-data.ts'
+              - 'apps/renderer/src/library/preview/project-seed.ts'
+              - 'apps/renderer/src/library/preview/seed-extended.ts'
+              - 'apps/renderer/src/library/preview/seed-demo/**'
+              - 'packages/contracts/**'
+              - 'packages/ingestion/**'
+              - 'packages/jobs/**'
+              - 'packages/library/**'
+              - 'packages/rpc-electron/**'
+              - 'tools/contract/**'
+              - 'tools/dev/seeded-library.ts'
+              - 'tools/repo/library-service.ts'
+              - 'tools/repo/companion.ts'
+              - 'package.json'
+              - 'bun.lock'
+              - '.bun-version'
+              - 'bunfig.toml'
+              - 'patches/**'
+              - 'rust-toolchain'
+              - 'rust-toolchain.toml'
+              - '.cargo/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/checks.yml'
             # What can break the macOS package without breaking Windows or Linux.
             macos:
               - 'package.json'
@@ -114,6 +146,7 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       companion: ${{ needs.changes.outputs.companion == 'true' }}
+      library_service: ${{ needs.changes.outputs.library_service == 'true' }}
 
   # A PR that changes only a workflow skips the full checks, but not the tests of the workflows.
   workflows:
