@@ -1,6 +1,6 @@
 # Capture a note
 
-Capture a note saves typed text as a note card in Everything immediately, with a stored `note` row. Status: **driven** on 2026-11-19 (menu click path, Ctrl+Enter save), on 2026-12-04 through the app's API, and again on 2026-12-14 on the Linux instabox including exact-body repeat, archived-restore and the content fingerprint. Redriven end to end on 2026-12-24 on the Linux instabox: Add > Note saved through Ctrl+Enter, its row and fingerprint matched the typed text, exact and archived repeats kept one row, and no repeat queued another embedding job.
+Capture a note saves typed text as a note card in Everything immediately, with a stored `note` row. Status: **driven** on 2026-11-19 (menu click path, Ctrl+Enter save), on 2026-12-04 through the app's API, and again on 2026-12-14 on the Linux box including exact-body repeat, archived-restore and the content fingerprint. Redriven end to end on 2026-12-24 on the Linux box: Add > Note saved through Ctrl+Enter, its row and fingerprint matched the typed text, exact and archived repeats kept one row, and no repeat queued another embedding job.
 
 ## Sub-features
 

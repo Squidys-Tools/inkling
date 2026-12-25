@@ -1,6 +1,6 @@
 # Capture a quote
 
-Capture a quote saves quote text with an optional attribution as a quote card. Status: **driven** on 2026-11-19 (the redesigned page: `New quote` heading, multiline quote text, dirty status line), and again on 2026-12-14 on the Linux instabox including repeat, archived-restore and the content fingerprint. Redriven end to end on 2026-12-24 on the Linux instabox: Add > Quote saved quote text and attribution verbatim with a fingerprint, exact and archived repeats kept one row, and no repeat queued another embedding job.
+Capture a quote saves quote text with an optional attribution as a quote card. Status: **driven** on 2026-11-19 (the redesigned page: `New quote` heading, multiline quote text, dirty status line), and again on 2026-12-14 on the Linux box including repeat, archived-restore and the content fingerprint. Redriven end to end on 2026-12-24 on the Linux box: Add > Quote saved quote text and attribution verbatim with a fingerprint, exact and archived repeats kept one row, and no repeat queued another embedding job.
 
 ## Sub-features
 

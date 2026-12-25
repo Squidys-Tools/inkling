@@ -5,7 +5,7 @@ description: Drive the real inkling Electron desktop app as a user would (throug
 
 # verify-inkling
 
-Launches `bun run dev:app`'s app (build + Electron) against a scratch library, drives it through the app's own API (the commands, named controls and window state of the loopback receiver), with the `agent-desktop` CLI only for what that cannot reach, and records evidence. Start at [features/README.md](features/README.md) and drive one feature per run. If no feature file covers the surface you changed, drive that surface with the same launch, drive, evidence and cleanup steps, and record its entry point in `PROOF.md` where a feature ID would go. Written and proven on Windows 11; Linux is proven through the inkling-instabox-verify wrapper's platform patch, and macOS remains untested.
+Launches `bun run dev:app`'s app (build + Electron) against a scratch library, drives it through the app's own API (the commands, named controls and window state of the loopback receiver), with the `agent-desktop` CLI only for what that cannot reach, and records evidence. Start at [features/README.md](features/README.md) and drive one feature per run. If no feature file covers the surface you changed, drive that surface with the same launch, drive, evidence and cleanup steps, and record its entry point in `PROOF.md` where a feature ID would go. Written and proven on Windows 11; macOS remains untested.
 
 ## Rules
 
@@ -84,7 +84,7 @@ $I snap 01-settings                       # the window's pixels from Electron's 
 $I capture https://example.org/          # POSTs to the extension receiver with this run's token, no GUI (features/capture-extension.md)
 ```
 
-- `type` and `press` focus the page first, since Chromium drops input to an unfocused one, and that raises the window and takes the keyboard: run them on the instabox box, or on the user's desktop only with their OK, as with `--headed`.
+- `type` and `press` focus the page first, since Chromium drops input to an unfocused one, and that raises the window and takes the keyboard: use them only when taking the user's focus is acceptable, as with `--headed`.
 - A 202 means the window was handed the action, not that it landed: read `state` until it settles (a closing dialog animates out), and until `focus` is the field you expect before `type` or `press`, since text typed earlier is lost. Read `toasts` as "includes", since earlier toasts can still be on screen. For a control with a short lifetime, such as a toast Undo, start `click-await` immediately after causing it; a chain of separate `$I` processes can outlast the control on Windows.
 - While any dialog is open, the settings sheet included, every shortcut command and `navigate`, `newSpace` and `openMenu` are declined; `back` and `forward` still run under the settings sheet (`back` closes it). `choose`, `answer`, `click`, `select`, `type` and `press` are never declined: `state.controls` lists only what a person could reach (nothing under `inert`, `hidden`, `aria-hidden` or a closed `<details>`), so an open dialog already scopes `click` and `select`. It does not check `pointer-events`.
 - `openMenu` on a card in the library builds its menu after two lookups: read `state.menu` until it is non-null before `choose`, since a `choose` with no menu open does nothing.

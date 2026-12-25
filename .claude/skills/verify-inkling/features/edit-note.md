@@ -1,6 +1,6 @@
 # Edit a note
 
-Edit note reopens a saved note's body in the full-page editor and saves the change in place. Status: **driven** on 2026-11-19 with agent-desktop (note card opens the item view; `Edit note` reaches the write page; saving stays on the write page) and on 2026-12-04 through the app's API. Redriven end to end on 2026-12-24 on the Linux instabox: the item view's Edit note page saved the replacement body in place with database proof.
+Edit note reopens a saved note's body in the full-page editor and saves the change in place. Status: **driven** on 2026-11-19 with agent-desktop (note card opens the item view; `Edit note` reaches the write page; saving stays on the write page) and on 2026-12-04 through the app's API. Redriven end to end on 2026-12-24 on the Linux box: the item view's Edit note page saved the replacement body in place with database proof.
 
 ## Sub-features
 

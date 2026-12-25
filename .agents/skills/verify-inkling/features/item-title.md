@@ -1,6 +1,6 @@
 # Rename an item's title
 
-The item view's title is a `button "<title>"`; choosing it opens an inline `textfield "Title"` focused on the current value, and Enter writes `items.title` (`item/TitleField.tsx`). Status: **driven** on 2026-11-19 (field opens, Enter commits, row and card update). Not driven: Escape cancel, clearing to empty (a silent no-op revert), the 500-char limit and paste flattening. Redriven end to end on 2026-12-24 on the Linux instabox: inline title editing and Enter save with database proof.
+The item view's title is a `button "<title>"`; choosing it opens an inline `textfield "Title"` focused on the current value, and Enter writes `items.title` (`item/TitleField.tsx`). Status: **driven** on 2026-11-19 (field opens, Enter commits, row and card update). Not driven: Escape cancel, clearing to empty (a silent no-op revert), the 500-char limit and paste flattening. Redriven end to end on 2026-12-24 on the Linux box: inline title editing and Enter save with database proof.
 
 ## Sub-features
 

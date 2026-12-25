@@ -1,6 +1,6 @@
 # Capture a link
 
-Capture a link saves a URL as a card at once, then fills in title and description in the background. Status: **driven** on 2026-11-19. Like the deep-link and receiver captures it fetches the URL (network); this is the networked capture driven through the add tile. Redriven end to end on 2026-12-24 on the Linux instabox: the typed URL card appeared instantly, enrichment filled its title, the exact repeat opened the existing item with `Already in your library`, an archived repeat restored it, and a changed query saved a second copy.
+Capture a link saves a URL as a card at once, then fills in title and description in the background. Status: **driven** on 2026-11-19. Like the deep-link and receiver captures it fetches the URL (network); this is the networked capture driven through the add tile. Redriven end to end on 2026-12-24 on the Linux box: the typed URL card appeared instantly, enrichment filled its title, the exact repeat opened the existing item with `Already in your library`, an archived repeat restored it, and a changed query saved a second copy.
 
 ## Sub-features
 
