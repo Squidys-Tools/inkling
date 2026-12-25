@@ -34,7 +34,16 @@ import { mainLibraryClient } from "./library-client.ts";
 import { setLoginEntry } from "./login-entry.ts";
 import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
-import { offscreen, openExternal, openPath, showErrorBox, stage, standIns } from "./offscreen.ts";
+import {
+  offscreen,
+  openExternal,
+  openPath,
+  showErrorBox,
+  showWindow,
+  stage,
+  standIns,
+  unfocused,
+} from "./offscreen.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { createServiceChoice, rustProgram, rustService } from "./rust-service.ts";
@@ -188,6 +197,7 @@ function createService() {
     ...(app.isPackaged ? [] : [app.getAppPath()]),
     `--user-data-dir=${libraryDirectory}`,
     ...(offscreen ? ["--offscreen"] : []),
+    ...(unfocused ? ["--unfocused"] : []),
   ];
   return createServiceClient({
     libraryDirectory,
@@ -335,7 +345,7 @@ function createWindow() {
     setTimeout(() => {
       if (offscreen || window.isDestroyed() || window.isVisible()) return;
       launchStep("window shown by the fallback timer", took());
-      window.show();
+      showWindow(window);
     }, 3000);
   });
   window.webContents.once("dom-ready", () => launchStep("page loaded", took()));
@@ -352,7 +362,7 @@ function createWindow() {
 
 function showMainWindow() {
   if (!mainWindow) return createWindow();
-  if (offscreen) return;
+  if (offscreen || unfocused) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
 }
@@ -385,7 +395,7 @@ function registerIpc() {
   });
   ipcMain.handle(channels.windowReady, (event) => {
     const window = windowOf(event);
-    if (window && !offscreen && !window.isVisible()) window.show();
+    if (window && !offscreen && !window.isVisible()) showWindow(window);
     captures.windowReady(event.sender);
   });
   ipcMain.once(channels.windowCardsShown, () => launchStep("first cards shown"));

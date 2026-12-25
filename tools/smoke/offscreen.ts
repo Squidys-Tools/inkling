@@ -6,10 +6,10 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import type { WindowState } from "@inkling/contracts/desktop";
 
-// Three runs of the verify-inkling harness at once, driven through the app's own API, beside a
-// person at the same computer. On Windows it watches the desktop meanwhile and fails if a window
-// appears, or if the person's foreground window, pointer, keyboard or clipboard is touched. A last
-// run with `--show` proves the watch would have seen it. On Linux there is no display to touch.
+// Three runs of the verify-inkling harness at once, beside a person at the same computer. On Windows
+// it watches the desktop and fails if a window appears, or if the person's foreground window,
+// pointer, keyboard or clipboard is touched. A run with `--show` then proves the watch, and that
+// typing in its window leaves the person's focus alone.
 const windows = process.platform === "win32";
 const root = resolve(import.meta.dirname, "../..");
 const script = join(root, ".claude/skills/verify-inkling/scripts/instance.ts");
@@ -130,7 +130,7 @@ async function personsWindow(desktop: ReturnType<typeof watchDesktop>) {
   }
 }
 
-async function drive(run: string, word: string) {
+const driver = (run: string) => {
   const command = (...args: string[]) => instance(["command", ...args], run);
   const until = async (what: string, met: (state: WindowState) => boolean) => {
     const deadline = Date.now() + 20_000;
@@ -153,13 +153,22 @@ async function drive(run: string, word: string) {
     }
   };
 
-  // Typed keys, the one kind of input that used to raise the window.
-  await command("addNote");
-  await until("the note page", ({ focus }) => focus?.name === "Note");
-  await command("type", `text=${word} typed offscreen`);
-  await command("press", "key=Enter", "mod=true");
-  await saved("the typed note", ({ body }) => body === `${word} typed offscreen`);
-  await until("the library", ({ route }) => route === "/");
+  /** Typed keys, the one kind of input that used to raise the window. */
+  const writeNote = async (text: string) => {
+    await command("addNote");
+    await until("the note page", ({ focus }) => focus?.name === "Note");
+    await command("type", `text=${text}`);
+    await command("press", "key=Enter", "mod=true");
+    await saved("the typed note", ({ body }) => body === text);
+    await until("the library", ({ route }) => route === "/");
+  };
+  return { command, until, saved, writeNote };
+};
+
+async function drive(run: string, word: string) {
+  const { command, until, saved, writeNote } = driver(run);
+  await instance(["record", word], run);
+  await writeNote(`${word} typed offscreen`);
 
   const file = join(scratch, `${word}.txt`);
   writeFileSync(file, word);
@@ -181,6 +190,9 @@ async function drive(run: string, word: string) {
   const png = await Bun.file(await instance(["snap", word], run)).bytes();
   const [width, height] = [16, 20].map((at) => new DataView(png.buffer).getUint32(at));
   assert.ok(width >= 1280 && height >= 800, `${run}: the picture is ${width} by ${height}`);
+  const video = await Bun.file(await instance(["record", "--stop"], run)).bytes();
+  assert.equal(new TextDecoder().decode(video.subarray(4, 8)), "ftyp", `${run}: not an MP4 file`);
+  assert.ok(video.length > 50_000, `${run}: a video of ${video.length} bytes shows nothing`);
 }
 
 const launch = async (...flags: string[]) =>
@@ -206,13 +218,24 @@ try {
 
     const stopShown = desktop.start();
     const shown = await launch("--skip-build", "--show");
-    await instance(["cleanup"], shown);
+    await driver(shown).writeNote("typed in a window beside someone's work");
     const seen = stopShown().changes;
-    assert.ok(
-      seen.some((change) => change.startsWith("new window")),
-      "a shown run went unseen, so the watch proves nothing",
+    assert.ok(seen.length > 0, "a shown run went unseen, so the watch proves nothing");
+    assert.deepEqual(
+      seen.filter((change) => !change.startsWith('new window: "inkling"')),
+      [],
+      "a shown run did more than open its window",
     );
-    console.log(`with --show the watch sees it: ${seen.join("; ")}`);
+    console.log(`with --show, typed in, the watch sees only its window: ${seen.join("; ")}`);
+
+    const stopFront = desktop.start();
+    const window = desktop.visible().find((at) => desktop.describe(at).startsWith('"inkling"'));
+    if (window) desktop.focus(window);
+    await Bun.sleep(1000);
+    const front = stopFront().changes.filter((change) => change.startsWith("foreground"));
+    assert.notDeepEqual(front, [], "a window coming to the front went unseen");
+    console.log(`brought to the front, the watch sees that too: ${front.join("; ")}`);
+    await instance(["cleanup"], shown);
   }
 } finally {
   person?.kill();

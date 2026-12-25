@@ -4,6 +4,7 @@ import type { Peer } from "@inkling/rpc-electron/peer";
 import {
   type Action,
   type InputAction,
+  isDesktopAction,
   isShortcutAction,
   parseAction,
 } from "@inkling/contracts/shortcuts";
@@ -18,18 +19,25 @@ import {
 import { randomUUID } from "node:crypto";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
-import { askOverWindow, directoryPicker, lendClipboard, offscreen, painted } from "../offscreen.ts";
+import {
+  askOverWindow,
+  directoryPicker,
+  lendClipboard,
+  offscreen,
+  painted,
+  unfocused,
+} from "../offscreen.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../service/protocol.ts";
 import { downloadImage } from "@inkling/ingestion/image-download";
 import { deepLinkInbox } from "./save.ts";
 
 /**
  * Types or presses keys in the page as real input, so the page cannot tell it from a person's.
- * Chromium drops input to an unfocused page, so this focuses it, which raises the window. An
- * offscreen page always counts as focused.
+ * Chromium drops input to an unfocused page, so this focuses it, which raises the window. A page
+ * run for a program always counts as focused.
  */
 async function sendInput(contents: WebContents, action: InputAction) {
-  if (!offscreen && !contents.isFocused()) contents.focus();
+  if (!offscreen && !unfocused && !contents.isFocused()) contents.focus();
   if (action.command === "type") return contents.insertText(action.text);
   if (offscreen && action.mod && action.key.toLowerCase() === "v") await lendClipboard(contents);
   const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
@@ -120,7 +128,7 @@ export function outsideCaptures({
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
       else if (action.command === "type" || action.command === "press")
         inputs = inputs.then(() => sendInput(contents, action)).catch(() => {});
-      else if (action.command === "pick" || action.command === "setClipboard") return false;
+      else if (isDesktopAction(action)) return false;
       else contents.send(channels.action, action);
       return true;
     },

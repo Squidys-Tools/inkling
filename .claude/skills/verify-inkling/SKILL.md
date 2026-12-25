@@ -13,7 +13,7 @@ Someone is using this computer. A run paints its window offscreen and never show
 
 - All verification-only state lives under `<worktree>/.dev/` (libraries, logs). Evidence lives in `<worktree>/.artifacts/verify-inkling/<run>/`, outside `.dev`. Never put evidence under `.dev`.
 - Never use computer use, OS accessibility, simulated OS input or an OS screenshot, on this app or on anything else on the screen. They take the pointer and keyboard from the person, and one agent at a time can use them. If the API cannot do what a person can, that is the bug (AGENTS.md, rule 6): add the command, control id or stand-in, or report the gap.
-- `--show` opens a real window that takes focus. Pass it only when the person asked to watch.
+- `launch --show` opens a real window for the person to look at. Use it when they asked to see the app, or when a picture or video cannot show them what matters; say what to look at. It leaves their focus alone, even while you drive it, but it does cover part of their screen, and in it nothing is a stand-in: leave file pickers, copying, Add → Screen and the AI tools switches to them. Test in an offscreen run, and clean the shown one up once they have looked.
 - Never drive an app you did not launch with `launch`: other inkling windows (the user's, other worktrees') are also `electron.exe`. `cleanup` never touches `.dev-library/` (the plain `dev:app` library); the worktree's settle action does delete it, with the other generated scratch.
 - Never kill by process name or path pattern. The helpers stop only the pids `launch` recorded, after confirming each pid's command line still names our `.dev` path.
 - Name the route in the report: `openMenu`, `navigate` and `newSpace` prove the menu, page or form, not the right-click, card click or `+` button that reaches it; `choose` and `answer` skip clicking the menu item or confirm button; `click` and `select` prove the control's own handler, not that a pointer could hit it (check with `snap`); a shortcut command proves the command, not its key, which `press` proves.
@@ -89,6 +89,8 @@ $I command addFile                        # opens the file picker: `state.deskto
 $I command pick path=/abs/file.pdf        # gives the open file or folder picker a path; `answer confirm=false` cancels it
 $I command setClipboard text=https://example.com/   # fills the run's own clipboard, for `press key=v mod=true` to paste
 $I snap 01-settings                       # the window's pixels from Electron's capturePage
+$I record 02-search                       # starts a video of the window: MP4, 30 frames a second, three minutes at most
+$I record --stop                          # ends it and prints its path
 $I capture https://example.org/          # POSTs to the extension receiver with this run's token, no GUI (features/capture-extension.md)
 ```
 
@@ -111,7 +113,7 @@ $I db "SELECT kind, title, body, archived FROM items ORDER BY created_at DESC LI
 
 A proof shows (1) state before, (2) each user action with the command that did it, (3) the visible result, (4) the stored side effect from `db`, (5) any unexpected `error` envelopes. Write the sequence into `PROOF.md` beside the screenshots. A card without a row, or a row without a card, is not a pass. `db` opens the scratch `library.sqlite3` read-only; it can only be our library. Never write to it, never open the user's real library.
 
-A change the user can see or operate is not done until a run here proves it and its screenshot is in your report. Run it yourself after integrating a subagent's work, even when the subagent reports success. If it cannot run, say so in the report.
+A change the user can see or operate is not done until a run here proves it and its screenshot is in your report, or a video when the change moves: an animation, a transition, a flow of several steps. Attach the file itself, since the person cannot open a path in your worktree. Look at a picture before you send it, and pause between a video's steps so a person can follow. Run it yourself after integrating a subagent's work, even when the subagent reports success. If it cannot run, say so in the report.
 
 ## Cleanup
 
@@ -130,7 +132,7 @@ The settle action (`tools/repo/clean-worktree.ts`, see the operational requireme
 
 | Script | What |
 |---|---|
-| `scripts/instance.ts` | `launch [--show] [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling:// link>]`, `launch --installer --show [--fail]`, `progress`, `doctor`, `click-await control=<id>` / `click-await control-prefix=<prefix>`, `command <name> [field=value ...]`, `state`, `snap <name>`, `db "<SELECT>"`, `capture <url>`, `drop-inbox note <text> [source]`, `drop-inbox fixture <fixture file name>`, `import-inbox`, `inbox-files`, `screenshot-folder`, `drop-screenshot <source-path|probe> [file name]`, `cleanup [--all]` |
+| `scripts/instance.ts` | `launch [--show] [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling:// link>]`, `launch --installer --show [--fail]`, `progress`, `doctor`, `click-await control=<id>` / `click-await control-prefix=<prefix>`, `command <name> [field=value ...]`, `state`, `snap <name>`, `record <name>`, `record --stop`, `db "<SELECT>"`, `capture <url>`, `drop-inbox note <text> [source]`, `drop-inbox fixture <fixture file name>`, `import-inbox`, `inbox-files`, `screenshot-folder`, `drop-screenshot <source-path|probe> [file name]`, `cleanup [--all]` |
 | `scripts/web-access-probe.ts` | Probes the live run's loopback web access host without printing its pairing token: auth, Origin, page, asset and WebSocket gates |
 | `scripts/library-rpc.ts` | `import-links <input.json>` / `last-link-import` / `undo-link-import <batch>` — calls the live run's library through the paired loopback web RPC (Web access must be on), for the named library APIs no window control reaches; see [features/link-import.md](features/link-import.md) |
 | `scripts/clean-dev.ts` | Library, no CLI: stop the run's recorded processes, keep their logs, delete `.dev`; shared guards and process logic for `cleanup` and the settle action |

@@ -53,6 +53,8 @@ export type RunState = {
   electronPid?: number;
   /** The receiver port that answered last, so a command need not look for it. */
   port?: number;
+  /** Where the last `record` puts its video. */
+  recording?: string;
   /** Set by `launch --show`: a real window on the screen, for a person to watch. */
   shown?: boolean;
   /** The `launch` still setting this run up, until its app has started. */

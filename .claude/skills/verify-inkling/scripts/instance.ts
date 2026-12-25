@@ -67,7 +67,7 @@ const SAFE_LINK = /^inkling:\/\/capture\?url=[\w.~:/=+-]*$/u;
 const appArguments = (run: RunState, extra: string[]) => [
   "tools/dev/dev-app.ts",
   `--user-data-dir=${run.library}`,
-  ...(run.shown ? [] : ["--offscreen"]),
+  run.shown ? "--unfocused" : "--offscreen",
   // Linux containers and CI runners refuse Electron's sandbox; the smokes pass the same flag.
   ...(process.platform === "linux" ? ["--no-sandbox"] : []),
   // The graphics process cannot start without a display, and a window it dies under never paints.
@@ -943,6 +943,41 @@ switch (command) {
     console.log(file);
     break;
   }
+  case "record": {
+    // A video of the window, recorded by the app itself.
+    const run = liveRun();
+    const recording = async () => {
+      const answered = await driverRequest(run, "state");
+      return answered?.status === 200 ? (await answered.json()).desktop?.recording : undefined;
+    };
+    const until = async (what: string, wanted: string | null) => {
+      const deadline = Date.now() + 20_000;
+      while ((await recording()) !== wanted) {
+        if (Date.now() >= deadline) fail(`record: it never ${what}; see electron.log`);
+        await Bun.sleep(100);
+      }
+    };
+    if (takeFlag(rest, "--stop")) {
+      if (!run.recording) fail("record: nothing was recorded in this run");
+      // Declined when it already ended by itself, at its longest.
+      await post(run, "commands", { command: "stopRecording" });
+      await until("ended", null);
+      if (!existsSync(run.recording)) fail("record: the video was lost; see electron.log");
+      console.log(run.recording);
+      break;
+    }
+    const name = rest[0];
+    if (!name || !/^[\w.-]+$/.test(name)) fail("usage: record <name> | record --stop");
+    if (run.shown) fail("record: only an offscreen run records; this one was launched with --show");
+    const file = join(run.evidenceDir, name.endsWith(".mp4") ? name : `${name}.mp4`);
+    const posted = await post(run, "commands", { command: "record", path: file });
+    if (posted?.status !== 202) fail("record: the window took no recording; is one running?");
+    await until("started", file);
+    run.recording = file;
+    saveRun(run);
+    console.log(file);
+    break;
+  }
   case "cleanup": {
     try {
       const everything = takeFlag(rest, "--all") || runStates().length === 0;
@@ -955,7 +990,7 @@ switch (command) {
   }
   default:
     console.error(
-      "usage: instance.ts launch [--show] [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer --show [--fail] | doctor | progress | click-await control=<id> | click-await control-prefix=<prefix> | command <name> [field=value ...] | state | snap <name> | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup [--all]. INKLING_RUN=<run id> picks a run when several are live",
+      "usage: instance.ts launch [--show] [--empty] [--skip-build] [--screenshots] [--pdf] [--inbox <note text>] [--link <inkling://capture?url=...>] | launch --installer --show [--fail] | doctor | progress | click-await control=<id> | click-await control-prefix=<prefix> | command <name> [field=value ...] | state | snap <name> | record <name> | record --stop | db <sql> | capture <url> | drop-inbox note <text> [source] | drop-inbox fixture <fixture file name> | import-inbox | inbox-files | screenshot-folder | drop-screenshot <source-path|probe> [file name] | cleanup [--all]. INKLING_RUN=<run id> picks a run when several are live",
     );
     process.exit(64);
 }

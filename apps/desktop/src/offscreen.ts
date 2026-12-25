@@ -12,6 +12,12 @@ import { createSingleFlightDirectoryPicker } from "./native-dialog.ts";
  */
 export const offscreen = !app.isPackaged && app.commandLine.hasSwitch("offscreen");
 
+/**
+ * `--unfocused` opens the window for someone to look at while a program may still drive it. It
+ * leaves the focus where it is, and everything in it works as usual.
+ */
+export const unfocused = !app.isPackaged && app.commandLine.hasSwitch("unfocused");
+
 type Waiting =
   | { confirm: NonNullable<WindowState["confirm"]>; settle: (yes: boolean) => void }
   | { picker: string; settle: (path: string | null) => void };
@@ -20,6 +26,7 @@ let waiting: Waiting | undefined;
 let clipboard = "";
 /** Every page, file, folder and program the app would have opened, oldest first. */
 export const opened: string[] = [];
+let staged: WebContents | undefined;
 
 function wait(next: Waiting) {
   // Only one native dialog is ever up, so a second one cancels the first.
@@ -77,7 +84,7 @@ export async function askOverWindow(
         once: true,
       });
     });
-  app.focus({ steal: true });
+  if (!unfocused) app.focus({ steal: true });
   const options = {
     type: "question" as const,
     message,
@@ -100,6 +107,30 @@ const CLIPBOARD = "inklingClipboard";
 /** The offscreen pages with a first frame. A picture asked for before it can wait forever. */
 export const painted = new WeakSet<WebContents>();
 
+/** Without focus Chromium drops typed keys and draws no focus ring or open search field. */
+const FOCUSED = ["Emulation.setFocusEmulationEnabled", { enabled: true }] as const;
+
+export function showWindow(window: BrowserWindow) {
+  if (!unfocused) return window.show();
+  window.webContents.debugger.attach();
+  void window.webContents.debugger
+    .sendCommand(...FOCUSED)
+    .catch((error) => log("error", "the window cannot be typed in without focus", {}, error));
+  window.showInactive();
+}
+
+/** `stop` comes once it records. */
+let recording: { file: string; stop?: () => void } | undefined;
+
+/** Resolves once the recording has ended and its file is written, or could not be. */
+async function record(contents: WebContents, file: string) {
+  recording = { file };
+  const { recordPage } = await import("./recorder.ts");
+  const { stop, ended } = await recordPage(contents, file);
+  recording = { file, stop };
+  await ended;
+}
+
 /** Makes a page that is never shown behave as the focused window, with stand-ins of its own. */
 export function stage(window: BrowserWindow, size: { width: number; height: number }) {
   const contents = window.webContents;
@@ -108,6 +139,7 @@ export function stage(window: BrowserWindow, size: { width: number; height: numb
   window.setSize(size.width, size.height);
   contents.setAudioMuted(true);
   contents.once("paint", () => painted.add(contents));
+  staged = contents;
   page.attach();
   page.on("message", (_event, method, params) => {
     if (method === "Runtime.bindingCalled" && params.name === COPIED) keepCopy(params.payload);
@@ -128,8 +160,7 @@ export function stage(window: BrowserWindow, size: { width: number; height: numb
       .catch((error) => log("error", "the offscreen page refused a setting", { method }, error));
   send("Page.enable");
   send("Runtime.enable");
-  // Without focus Chromium drops typed keys and draws no focus ring or open search field.
-  send("Emulation.setFocusEmulationEnabled", { enabled: true });
+  send(...FOCUSED);
   send("Page.setInterceptFileChooserDialog", { enabled: true });
   send("Runtime.addBinding", { name: COPIED });
   contents.on("dom-ready", () => {
@@ -176,6 +207,17 @@ export const standIns = {
       clipboard = action.text;
       return true;
     }
+    if (action.command === "record") {
+      if (!staged || recording) return false;
+      void record(staged, action.path)
+        .catch((error) => log("error", "the recording was lost", {}, error))
+        .finally(() => (recording = undefined));
+      return true;
+    }
+    if (action.command === "stopRecording") {
+      recording?.stop?.();
+      return recording?.stop !== undefined;
+    }
     if (!waiting) return false;
     if (action.command === "answer" && !action.confirm) {
       cancelWaiting();
@@ -197,6 +239,7 @@ export const standIns = {
         picker: waiting && "picker" in waiting ? waiting.picker : null,
         opened: [...opened],
         clipboard,
+        recording: recording?.stop ? recording.file : null,
       },
     };
   },

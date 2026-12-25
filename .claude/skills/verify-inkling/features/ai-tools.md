@@ -25,5 +25,5 @@ Preconditions: seeded desktop run, `doctor` all PASS.
 ## Gotchas
 
 - Both switches live in `agent-access.json` beside the database. The service reads it at start and writes it from Settings, so editing it by hand under a running service does nothing.
-- A `connect-…` switch edits that AI app's settings. A run gives it an empty `<library>/home` in place of the person's home folder, and a program or link it would open goes to `state.desktop.opened`. Under `launch --show` it edits the person's real settings: leave it alone there.
+- A `connect-…` switch edits that AI app's settings. A run gives it `<library>/home` in place of the person's home folder: make the app's own folder there first, such as `.codex`, or the switch finds no app. A program or link it would open goes to `state.desktop.opened`. Under `launch --show` it edits the person's real settings: leave it alone there.
 - The config and the copied command hold paths under the user's home folder: keep them out of evidence.
