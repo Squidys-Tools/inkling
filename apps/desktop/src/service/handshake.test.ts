@@ -5,7 +5,7 @@ import { createConnection, createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { serviceAddress } from "./address.ts";
-import { acceptConnection, greetService } from "./handshake.ts";
+import { acceptConnection, greetService, type Role } from "./handshake.ts";
 
 const directory = await mkdtemp(join(tmpdir(), "inkling-handshake-"));
 const address = serviceAddress(directory);
@@ -18,17 +18,17 @@ afterAll(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 
-const connect = (greeting: string) => {
+const connect = (greeting: string, role: Role = "library") => {
   const accepted = new Promise<{ port: SocketPort; role: string | null }>((resolve) => {
     accept = (port) =>
       void acceptConnection(port, token, { build: "1", pid: 1 }).then(
-        (role) => resolve({ port, role }),
+        (accepted) => resolve({ port, role: accepted }),
         () => resolve({ port, role: null }),
       );
   });
   const socket = createConnection(address);
   const port = socketPort(socket);
-  const greeted = greetService(port, greeting, "library");
+  const greeted = greetService(port, greeting, role);
   return { accepted, greeted, port, socket };
 };
 
@@ -40,6 +40,13 @@ test("a large first request waits for a library that is still opening", async ()
   const service = (await accepted).port;
   // `receive` reads as the service does before `start`.
   expect(await service.receive()).toHaveLength(1024 * 1024);
+  port.close();
+});
+
+test("an AI tool's connection is told apart from the app's", async () => {
+  const { accepted, greeted, port } = connect(token, "agent");
+  await greeted;
+  expect((await accepted).role).toBe("agent");
   port.close();
 });
 

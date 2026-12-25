@@ -40,6 +40,8 @@ const desktopOnly = {
   webAccess: onlyOnComputer,
   setWebAccess: onlyOnComputer,
   resetWebAccess: onlyOnComputer,
+  agentAccess: onlyOnComputer,
+  setAgentAccess: onlyOnComputer,
 } satisfies Pick<LibraryClient, (typeof desktopOnlyRpcs)[number]>;
 
 /**

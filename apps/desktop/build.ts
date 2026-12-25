@@ -25,6 +25,8 @@ const results = await Promise.all([
     migrate: "packages/library/src/migrate.ts",
     // `inkling triage`, which runs without the app: see build/bin/inkling.cmd.
     cli: "apps/desktop/src/triage/cli.ts",
+    // `inkling search`, `add`, `mcp` and the rest, which ask the service.
+    agent: "apps/desktop/src/agent/cli.ts",
     // The packaged smokes in tools/smoke import these two; the app bundles them inline.
     updates: "apps/desktop/src/updates/controller.ts",
     "video-poster": "packages/jobs/src/video-poster.ts",

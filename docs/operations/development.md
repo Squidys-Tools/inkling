@@ -95,6 +95,14 @@ Three parts keep notes of their own, because they run without the app:
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
 
+### Commands and the MCP server
+
+`inkling search` and the other library commands are `apps/desktop/src/agent/cli.ts`, bundled as
+`dist/desktop/agent.mjs` and reached the same way as triage. They never open the database: they
+connect to the library service with the `agent` role, which answers only `AgentRpcs`
+(`packages/contracts/src/agent.ts`), and start it from `service-launch.json` in the library folder when
+it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a packaged app.
+
 ### Triage
 
 `inkling triage` is `apps/desktop/src/triage/cli.ts`, bundled as `dist/desktop/cli.mjs`. It runs on

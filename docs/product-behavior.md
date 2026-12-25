@@ -191,3 +191,15 @@ Settings → Web access lets a browser open the library while inkling runs on th
 A browser can do what the app does with the library, except what needs the computer itself: exporting or importing a library, auto-import, and changing web access. Search, reading text in images and embeddings still run on the computer.
 
 A library can also run on its own, with no desktop app, for someone who wants it on a server they keep: `bun run serve -- --library-directory <dir>` (see `docs/operations/self-hosting.md`). Web access is always on there, and the pairing link prints in the terminal.
+
+## AI tools
+
+Settings → AI tools lets an AI app the user already uses, or a terminal, search their library. Reading and saving are separate switches, both off until the user turns them on, and the library itself enforces them. Nothing an AI tool can call edits or deletes, and the Trash is not shown to it.
+
+Under the switches, the panel has the MCP config to copy into an AI app. Copying it never turns on reading or saving.
+
+The same things are commands and MCP tools: `inkling search`, `list`, `get`, `file`, `spaces` and `add`, and `inkling mcp`, which serves search_library, list_items, get_item, get_item_image, list_spaces and save_to_library over standard input and output. All six tools are always listed; one that is switched off answers with the setting to turn on. Only the command line saves files, since an AI app would have to name a path on the computer to do it.
+
+AI tools do not work with the Rust background service yet: while it is on, the panel and the commands say so.
+
+A link saved this way has to name a public website, so a page an AI tool has read cannot make inkling fetch a device on the user's network. Answers are summaries and parts of long text, never article HTML or a path inside the library, and requests are limited per minute. The command starts inkling's background service when inkling is closed, and the service stops a few minutes after the last request, once what was saved has been processed.

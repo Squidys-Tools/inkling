@@ -1342,6 +1342,14 @@ describe.skipIf(!binary)("the Rust library service", () => {
           });
     }, 30_000);
 
+    /** The time a screenshot's title gives to the second, or NaN. */
+    const titleTime = (title: string | null) => {
+      const parts = /^Screenshot - (\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.\w+$/.exec(title!);
+      if (!parts) return NaN;
+      const [, year, month, day, hour, minute, second] = parts.map(Number);
+      return new Date(year, month - 1, day, hour, minute, second).getTime();
+    };
+
     test("screenshots are named by their time, and imported once", async () => {
       const names = [
         "Screenshot 2026-11-15 114827.png",
@@ -1378,7 +1386,17 @@ describe.skipIf(!binary)("the Rust library service", () => {
           }),
         );
         const kept = left(rustDirectory, ours);
-        expect(kept.plain, fileName).toStrictEqual(left(join(root, "typescript"), theirs).plain);
+        const expected = left(join(root, "typescript"), theirs).plain;
+        // A name with no usable time is titled by the moment of saving, and the two saves can
+        // fall either side of a second.
+        const { title } = kept.plain.items[0];
+        if (Math.abs(titleTime(title) - Date.now()) < 60_000) {
+          expect(Math.abs(titleTime(expected.items[0].title) - titleTime(title))).toBeLessThan(
+            5000,
+          );
+          expected.items[0].title = title;
+        }
+        expect(kept.plain, fileName).toStrictEqual(expected);
         expect(kept.plain.items[0].source_label).toBe("Screenshots");
         saved.push({ ours, theirs });
       }
@@ -1392,15 +1410,8 @@ describe.skipIf(!binary)("the Rust library service", () => {
           return (await client.cards(input)).cards[0];
         }),
       );
-      const time = (title: string | null) => {
-        const [, year, month, day, hour, minute, second] =
-          /^Screenshot - (\d{4})-(\d\d)-(\d\d) (\d\d)\.(\d\d)\.(\d\d)\.png$/
-            .exec(title!)!
-            .map(Number);
-        return new Date(year, month - 1, day, hour, minute, second).getTime();
-      };
-      expect(Math.abs(time(ours.title) - ours.createdAt)).toBeLessThan(1000);
-      expect(Math.abs(time(theirs.title) - theirs.createdAt)).toBeLessThan(1000);
+      expect(Math.abs(titleTime(ours.title) - ours.createdAt)).toBeLessThan(1000);
+      expect(Math.abs(titleTime(theirs.title) - theirs.createdAt)).toBeLessThan(1000);
       saved.push({ ours: ours.id, theirs: theirs.id });
     }, 30_000);
 
