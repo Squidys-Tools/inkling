@@ -20,9 +20,11 @@ directory, so it works offline. An unpackaged run downloads them into
 needs them. `dev:app` instead points the worker at one machine-wide cache
 (`%LOCALAPPDATA%\inkling\models` on Windows, `~/Library/Caches/inkling/models`
 on macOS, `$XDG_CACHE_HOME/inkling/models` or `~/.cache/inkling/models` on
-Linux), so worktrees do not each download the same pinned files. The hash is
-still checked before every load; set `INKLING_SHARED_MODEL_CACHE` to choose
-another shared directory.
+Linux), so worktrees do not each download the same pinned files. A local
+`bun run dist` reads and fills the same cache while preparing the packaged
+models; CI keeps the `.artifacts/electron-model-cache` cache that
+`package.yml` already restores. The hash is still checked before every load;
+set `INKLING_SHARED_MODEL_CACHE` to choose another shared directory.
 
 Stored text uses the `search_document:` prefix and queries use
 `search_query:`. Vision preprocessing follows the model's 224px RGB

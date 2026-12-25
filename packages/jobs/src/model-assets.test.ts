@@ -57,6 +57,21 @@ test("a hash-matching shared model is used without downloading or copying it", a
   }
 });
 
+test("a valid library model seeds the shared cache without copying it out of the library", async () => {
+  const { root, local, shared, close } = scratch();
+  try {
+    mkdirSync(join(root, "library", "models", "text"), { recursive: true });
+    writeFileSync(local, bytes);
+    await expect(
+      ensureModelAsset({ path: local, asset, allowDownload: false, sharedPath: shared }),
+    ).resolves.toBe(local);
+    expect(Buffer.from(await readFile(shared)).equals(bytes)).toBe(true);
+    expect(existsSync(local)).toBe(true);
+  } finally {
+    close();
+  }
+});
+
 test("a missing shared model downloads once into the shared cache, not the library", async () => {
   const { local, shared, close } = scratch();
   try {

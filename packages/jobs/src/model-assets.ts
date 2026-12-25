@@ -1,7 +1,7 @@
 import { log } from "@inkling/rpc-electron/log";
 import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, rename, rm } from "node:fs/promises";
+import { link, mkdir, rename, rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -55,6 +55,19 @@ async function moveVerifiedAsset(partialPath: string, path: string, expectedHash
   }
 }
 
+// Seeding is best-effort: a cache hard link must never make the worker's real
+// asset unavailable, and a simultaneous writer simply wins.
+async function seedSharedAsset(sourcePath: string, sharedPath: string, expectedHash: string) {
+  try {
+    if (await hasSha256(sharedPath, expectedHash)) return;
+    await mkdir(dirname(sharedPath), { recursive: true });
+    await rm(sharedPath, { force: true });
+    await link(sourcePath, sharedPath);
+  } catch {
+    // The next cold worktree can still download into the cache.
+  }
+}
+
 // Returns an asset whose bytes match its manifest hash, preferring the library,
 // then a bundle, then the shared cache.
 export async function ensureModelAsset({
@@ -70,8 +83,14 @@ export async function ensureModelAsset({
   bundledPath?: string;
   sharedPath?: string;
 }) {
-  if (await hasSha256(path, asset.sha256)) return path;
-  if (bundledPath && (await hasSha256(bundledPath, asset.sha256))) return bundledPath;
+  if (await hasSha256(path, asset.sha256)) {
+    if (sharedPath) await seedSharedAsset(path, sharedPath, asset.sha256);
+    return path;
+  }
+  if (bundledPath && (await hasSha256(bundledPath, asset.sha256))) {
+    if (sharedPath) await seedSharedAsset(bundledPath, sharedPath, asset.sha256);
+    return bundledPath;
+  }
   if (sharedPath && (await hasSha256(sharedPath, asset.sha256))) return sharedPath;
   if (!allowDownload) throw new Error("model assets are unavailable for search");
   return downloadModelAsset(sharedPath ?? path, asset);
