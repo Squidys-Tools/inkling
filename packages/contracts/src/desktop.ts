@@ -219,6 +219,10 @@ export type DesktopBridge = {
   agents: {
     /** How to start inkling for an AI app, to copy from Settings. */
     setup: () => Promise<AgentSetup>;
+    /** The AI apps that have inkling now. */
+    connected: () => Promise<AiApp[]>;
+    /** Adds inkling to one AI app, or takes it out again. */
+    set: (app: AiApp, connected: boolean) => Promise<AiConnection>;
   };
   background: {
     state: () => Promise<BackgroundState>;
@@ -232,6 +236,27 @@ export type DesktopBridge = {
     set: (enabled: boolean) => Promise<RustServiceState>;
   };
 };
+
+/** The AI apps inkling can add itself to. */
+export const aiApps = [
+  "claude",
+  "claude-code",
+  "codex",
+  "antigravity",
+  "grok",
+  "cursor",
+  "vscode",
+  "lmstudio",
+] as const;
+
+export type AiApp = (typeof aiApps)[number];
+
+/**
+ * What connecting or disconnecting an AI app did. `opened`: the app is asking the user to
+ * confirm. `copied`: the command is on the clipboard to run by hand. `unreadable`: its settings
+ * file was left alone.
+ */
+export type AiConnection = "added" | "removed" | "opened" | "copied" | "missing" | "unreadable";
 
 /** The program an AI app runs to use this library over MCP. */
 export type AgentSetup = {
