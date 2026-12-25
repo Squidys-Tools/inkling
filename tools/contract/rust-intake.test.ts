@@ -51,7 +51,9 @@ function madeUpApp() {
     approvePairing: note("approvePairing", () => answers.pairing),
     cancelPairing: note("cancelPairing", () => {}),
     shellThumbnail: note("shellThumbnail", () => null),
-    captureFailed: note("captureFailed", () => {}),
+    // Failures from before the app connected come together, so each is remembered by itself.
+    captureFailed: (failures) =>
+      void failures.forEach((failure) => asked.push({ name: "captureFailed", input: failure })),
     openItem: note("openItem", () => {}),
     log: ({ record }) => void logged.push(record.event),
     cannotOpen: note("cannotOpen", () => {}),
