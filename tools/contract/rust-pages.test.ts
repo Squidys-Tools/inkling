@@ -166,7 +166,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       rust.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   test("every kind of page is read alike", async () => {

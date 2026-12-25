@@ -154,7 +154,7 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
       child.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   test("the inbox is taken in at the start, and what cannot be is set aside", async () => {

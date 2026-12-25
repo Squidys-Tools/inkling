@@ -309,7 +309,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await rust?.close();
     await stopTypeScript?.();
     await stopRust();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   test("the app reaches it where it looks, and it says which build it is", () => {
