@@ -1,5 +1,13 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import {
@@ -94,6 +102,11 @@ test("a warm cache still reports an error in the edited file and in a downstream
   const root = fixture();
   try {
     expect((await run(root)).code).toBe(0);
+    for (const project of ["base", "app"]) {
+      const buildInfo = join(root, "state", `${project}.tsbuildinfo`);
+      expect(existsSync(buildInfo)).toBe(true);
+      expect(statSync(buildInfo).size).toBeGreaterThan(0);
+    }
     expect((await run(root)).code).toBe(0);
 
     write(
