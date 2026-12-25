@@ -71,6 +71,9 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 | First-page benchmark | `bun run bench first-page` |
 | Extraction and OCR quality benchmark | `bun run bench quality` |
 
+`dev:app` reuses the last app build in the worktree when the files that build it are unchanged.
+`build:app` still rebuilds every time, so packaging and CI always get a fresh build.
+
 ### The log
 
 The desktop app keeps a log at `logs/inkling.log` in the library folder
