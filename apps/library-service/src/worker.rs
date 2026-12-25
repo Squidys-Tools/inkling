@@ -109,11 +109,6 @@ impl Worker {
         self.changed.send_replace(());
     }
 
-    pub async fn connected(&self) {
-        self.need();
-        self.arrived().await;
-    }
-
     pub async fn call(&self, tag: &str, payload: Value) -> Result<Call, Stopped> {
         if self.link.borrow().is_none() && self.is_available() {
             self.need();
@@ -336,12 +331,14 @@ pub async fn keep_running(library: Rc<Library>, command: Vec<OsString>) {
 const IDLE: Duration = Duration::from_secs(60);
 const IDLE_CHECK: Duration = Duration::from_secs(15);
 
-/// Closes the worker once it has sat idle with no app open: it takes many times what the rest of
+/// Closes the worker once it has sat idle and nobody is about to search: it takes many times what the rest of
 /// this service does. The next job or search starts another.
 pub async fn close_when_idle(library: Rc<Library>) {
     let worker = &library.worker;
     let is_settled = || {
-        !library.app.is_connected() && worker.used.get().is_some_and(|used| used.elapsed() >= IDLE)
+        // Searches need it, unless this service runs their model itself.
+        (library.models.are_here() || !library.app.is_connected())
+            && worker.used.get().is_some_and(|used| used.elapsed() >= IDLE)
     };
     loop {
         tokio::time::sleep(IDLE_CHECK).await;

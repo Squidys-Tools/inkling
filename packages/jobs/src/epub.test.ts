@@ -89,16 +89,22 @@ test.each([
   expect(() => readEpubContents(bytes)).toThrow();
 });
 
-test("a cover that inflates past the cap is refused, whatever size it declares", () => {
+test.each([
+  ["inflates", 8],
+  ["is kept as it is", 0],
+] as const)("a cover that %s past the cap is refused, whatever size it declares", (_, method) => {
   const bomb = Buffer.alloc(30 * 1024 * 1024);
-  const book = zip({
-    "META-INF/container.xml": container("a.opf"),
-    "a.opf": opf(
-      "<dc:title>Bomb</dc:title>",
-      `<item id="c" href="c.png" media-type="image/png" properties="cover-image"/>`,
-    ),
-    "c.png": bomb,
-  });
+  const book = zip(
+    {
+      "META-INF/container.xml": container("a.opf"),
+      "a.opf": opf(
+        "<dc:title>Bomb</dc:title>",
+        `<item id="c" href="c.png" media-type="image/png" properties="cover-image"/>`,
+      ),
+      "c.png": bomb,
+    },
+    method,
+  );
   // Lie about the uncompressed size in the central directory.
   const directory = book.lastIndexOf(Buffer.from("c.png")) - 46;
   book.writeUInt32LE(10, directory + 24);

@@ -56,7 +56,7 @@ test("a Rust service that cannot run is given up, for the next launch too", asyn
   expect(saved()).toBe('{"rust":false}');
 });
 
-test("a browser's pages come from outside the archive only Electron can read", () => {
+test("what the service opens itself is outside the archive only Electron can read", () => {
   const { args } = rustProgram({
     executable: "/inkling-library",
     libraryDirectory,
@@ -68,9 +68,12 @@ test("a browser's pages come from outside the archive only Electron can read", (
     resourcesDirectory: "/opt/inkling/resources",
     node: "/opt/inkling/inkling",
   });
-  const pages = args[args.indexOf("--renderer-directory") + 1]!;
-  expect(pages.replaceAll("\\", "/")).toBe(
-    "/opt/inkling/resources/app.asar.unpacked/dist/renderer",
+  const given = (flag: string) => args[args.indexOf(flag) + 1]!.replaceAll("\\", "/");
+  const unpacked = "/opt/inkling/resources/app.asar.unpacked/dist";
+  expect(given("--renderer-directory")).toBe(`${unpacked}/renderer`);
+  expect(given("--page-reader")).toBe(`${unpacked}/page-reader/page-reader.js`);
+  expect(given("--model-runtime")).toStartWith(
+    "/opt/inkling/resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/",
   );
 });
 

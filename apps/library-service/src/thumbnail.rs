@@ -4,9 +4,9 @@
 
 use crate::colors::{family_of_pixel, FAMILIES};
 use crate::fingerprint::{decoder, in_srgb, is_turned};
-use fast_image_resize::{IntoImageView, Resizer};
+use fast_image_resize::{FilterType, IntoImageView, ResizeAlg, ResizeOptions, Resizer};
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, RgbaImage};
+use image::{DynamicImage, ImageDecoder, RgbImage, Rgba, RgbaImage};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use webp::{Encoder, WebPConfig};
@@ -59,24 +59,64 @@ fn is_for_print(bytes: &[u8]) -> bool {
     false
 }
 
-fn reduced(bytes: &[u8], edge: u32) -> Option<Reduced> {
+/// A picture as it is stored, how it is turned, and what its colors mean.
+type Whole = (DynamicImage, Orientation, Option<Vec<u8>>);
+
+fn whole(bytes: &[u8]) -> Option<Whole> {
     if is_for_print(bytes) {
         return None;
     }
     let mut decoder = decoder(bytes)?;
-    let size @ (width, height) = decoder.dimensions();
+    let (width, height) = decoder.dimensions();
     if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MOST_PIXELS {
         return None;
     }
     let orientation = decoder.orientation().ok()?;
     let profile = decoder.icc_profile().ok().flatten();
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
+    if picture.pixel_type().is_none() {
+        picture = picture.into_rgba8().into();
+    }
+    Some((picture, orientation, profile))
+}
+
+/// A whole picture as it is meant to be seen, on white where it is clear.
+pub fn upright(bytes: &[u8]) -> Option<RgbImage> {
+    let (picture, orientation, profile) = whole(bytes)?;
+    let has_alpha = picture.color().has_alpha();
+    let mut picture = in_srgb(picture.into_rgba8(), profile)?;
+    if has_alpha {
+        for Rgba([color @ .., alpha]) in picture.pixels_mut() {
+            for part in color {
+                let mixed = u32::from(*part) * u32::from(*alpha) + 255 * u32::from(255 - *alpha);
+                *part = (mixed / 255) as u8;
+            }
+        }
+    }
+    let mut upright = DynamicImage::from(DynamicImage::from(picture).into_rgb8());
+    upright.apply_orientation(orientation);
+    Some(upright.into_rgb8())
+}
+
+/// The middle of a picture as an upright square, as the image model sees it.
+pub fn square(bytes: &[u8], edge: u32) -> Option<RgbaImage> {
+    let (picture, orientation, profile) = whole(bytes)?;
+    let mut small = DynamicImage::new(edge, edge, picture.color());
+    let options = ResizeOptions::new()
+        .resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
+        .fit_into_destination(Some((0.5, 0.5)));
+    Resizer::new().resize(&picture, &mut small, &options).ok()?;
+    let mut upright = DynamicImage::from(in_srgb(small.into_rgba8(), profile)?);
+    upright.apply_orientation(orientation);
+    Some(upright.into_rgba8())
+}
+
+fn reduced(bytes: &[u8], edge: u32) -> Option<Reduced> {
+    let (mut picture, orientation, profile) = whole(bytes)?;
+    let size @ (width, height) = (picture.width(), picture.height());
     let is_opaque = !picture.color().has_alpha();
     let scale = f64::from(edge) / f64::from(width.max(height));
     if scale < 1.0 {
-        if picture.pixel_type().is_none() {
-            picture = picture.into_rgba8().into();
-        }
         let side = |length| ((f64::from(length) * scale).round() as u32).max(1);
         let mut small = DynamicImage::new(side(width), side(height), picture.color());
         Resizer::new().resize(&picture, &mut small, None).ok()?;
@@ -94,25 +134,31 @@ pub fn thumbnail(bytes: &[u8]) -> Option<Thumbnail> {
     let reduced = reduced(bytes, EDGE)?;
     let mut upright = DynamicImage::from(reduced.picture);
     upright.apply_orientation(reduced.orientation);
-    let mut config = WebPConfig::new().ok()?;
-    config.quality = 78.0;
-    config.method = 2;
-    config.alpha_quality = 100;
-    let (across, down) = (upright.width(), upright.height());
-    let encoded = if reduced.is_opaque {
-        Encoder::from_rgb(&upright.into_rgb8(), across, down).encode_advanced(&config)
-    } else {
-        Encoder::from_rgba(&upright.into_rgba8(), across, down).encode_advanced(&config)
-    };
+    let encoded = encode(upright, reduced.is_opaque)?;
     let (width, height) = match reduced.size {
         (width, height) if is_turned(reduced.orientation) => (height, width),
         size => size,
     };
     Some(Thumbnail {
-        bytes: encoded.ok()?.to_vec(),
+        bytes: encoded,
         width,
         height,
     })
+}
+
+/// A picture as a card's WebP. It has to be small enough already.
+pub fn encode(picture: DynamicImage, is_opaque: bool) -> Option<Vec<u8>> {
+    let mut config = WebPConfig::new().ok()?;
+    config.quality = 78.0;
+    config.method = 2;
+    config.alpha_quality = 100;
+    let (across, down) = (picture.width(), picture.height());
+    let encoded = if is_opaque {
+        Encoder::from_rgb(&picture.into_rgb8(), across, down).encode_advanced(&config)
+    } else {
+        Encoder::from_rgba(&picture.into_rgba8(), across, down).encode_advanced(&config)
+    };
+    Some(encoded.ok()?.to_vec())
 }
 
 /// The five commonest colors, and the share of the picture each color family covers.

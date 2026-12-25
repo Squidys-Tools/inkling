@@ -12,7 +12,7 @@ use crate::worker::Stopped;
 use crate::writes::{capture_url, create_note, create_quote};
 use serde_json::{json, Value};
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 use url::Url;
 
 pub const MAX_JSON_BYTES: usize = 5 * 1024 * 1024;
@@ -213,32 +213,19 @@ pub async fn save(
     })
 }
 
-/// How long the worker has to be there, and then to answer, which it does within 30 seconds.
-const WORKER_WAIT: Duration = Duration::from_secs(5);
-const DOWNLOAD: Duration = Duration::from_secs(35);
-
 async fn save_image(
     library: &Rc<Library>,
     page: &str,
     image: &str,
     source: &str,
 ) -> Result<Value, Failure> {
-    let worker = &library.worker;
-    let download = async {
-        let late = |_| Stopped::from("it took too long".to_string());
-        tokio::time::timeout(WORKER_WAIT, worker.connected())
-            .await
-            .map_err(late)?;
-        let asked = worker.ask("downloadImage", json!({ "url": image }));
-        tokio::time::timeout(DOWNLOAD, asked).await.map_err(late)?
-    };
     let whole_page = || {
         capture_url(
             library,
             &json!({ "sourceUrl": page, "captureSource": source }),
         )
     };
-    match download.await {
+    match library.internet.image_file(image).await {
         Ok(mut file) => {
             file["kind"] = json!("image");
             match files::save(library, &mut file).await {

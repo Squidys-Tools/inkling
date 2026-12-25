@@ -2,8 +2,10 @@
 //! code makes the schema and updates it; this port asks it to, and works on what it made.
 
 use crate::app::App;
+use crate::download::Web;
 use crate::inbox::Inbox;
 use crate::meaning::Memory;
+use crate::models::{Models, Places};
 use crate::receiver::Receiver;
 use crate::screenshots::Screenshots;
 use crate::web;
@@ -46,8 +48,15 @@ pub struct Programs {
     pub migrate: Vec<OsString>,
     /// The built page a browser gets.
     pub renderer_directory: Option<PathBuf>,
+    /// The script that reads saved pages. Without it, the worker reads them.
+    pub page_reader: Option<PathBuf>,
+    pub models: Places,
+    /// The model, compressed, that text in pictures is read with. Without it, the worker reads it.
+    pub text_model: Option<PathBuf>,
     /// Where screenshots usually go. Without it, nothing is taken in from outside the app.
     pub pictures_directory: Option<PathBuf>,
+    /// The contract tests' own server, asked instead of the web.
+    pub web_stand_in: Option<String>,
 }
 
 impl Programs {
@@ -81,7 +90,9 @@ pub struct Library {
     pub deleted_spaces: RefCell<Vec<DeletedSpace>>,
     subscribers: RefCell<Vec<Subscriber>>,
     pub worker: Worker,
+    pub models: Models,
     pub web: web::Host,
+    pub internet: Web,
     pub app: Rc<App>,
     pub inbox: Inbox,
     pub receiver: Receiver,
@@ -132,7 +143,11 @@ impl Library {
     }
 }
 
-pub fn open(library_directory: &Path, programs: Programs, app: Rc<App>) -> Result<Library, String> {
+pub fn open(
+    library_directory: &Path,
+    mut programs: Programs,
+    app: Rc<App>,
+) -> Result<Library, String> {
     let database_path = library_directory.join("library.sqlite3");
     let failed = |error: rusqlite::Error| format!("the library could not be opened: {error}");
     // Read-only until the schema is known to be one this port may write to.
@@ -173,7 +188,9 @@ pub fn open(library_directory: &Path, programs: Programs, app: Rc<App>) -> Resul
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
         worker: Worker::default(),
+        models: Models::new(std::mem::take(&mut programs.models)),
         web: web::Host::new(library_directory, programs.renderer_directory.clone()),
+        internet: Web::new(programs.web_stand_in.clone()),
         app,
         inbox: Inbox::default(),
         receiver: Receiver::new(library_directory),

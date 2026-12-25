@@ -127,9 +127,10 @@ test("Debian removal stops the tray and the library service only when the packag
 // regression (38f86e7): electron-builder 26 prepends **/* to a files list holding only exclusions,
 // so a platform block's own list packed the whole repository into app.asar.
 test("only the top-level files list decides what is packed", () => {
-  expect(pkg.build.files.slice(0, 3)).toEqual([
+  expect(pkg.build.files.slice(0, 4)).toEqual([
     "dist/desktop/**/*",
     "dist/renderer/**/*",
+    "dist/page-reader/**/*",
     "package.json",
   ]);
   for (const platform of ["win", "mac", "linux"]) expect(pkg.build[platform].files).toBeUndefined();

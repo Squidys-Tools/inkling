@@ -4,6 +4,7 @@
 import { Database } from "bun:sqlite";
 import { desktopOnlyRpcs } from "@inkling/contracts";
 import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
+import { extractPdfTextByPages } from "@inkling/jobs/pdf";
 import { container, fixture, opf, zip } from "@inkling/jobs/test-fixtures";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
@@ -31,6 +32,7 @@ import {
   binary,
   madeUp,
   open,
+  portrait,
   serveTypeScript,
   startRustIn,
   step,
@@ -1986,6 +1988,35 @@ describe.skipIf(!binary)("the Rust library service", () => {
       "META-INF/container.xml": container("book.opf"),
       "book.opf": opf("<dc:title>Its own title</dc:title><dc:creator>B. Writer</dc:creator>", ""),
     });
+    const chapter = (text: string) =>
+      `<html><head><title>Not counted</title></head><body><p>${text}</p>&amp;</body></html>`;
+    const covered = (image: Buffer, reference: string, more = "") =>
+      zip({
+        "META-INF/container.xml": container("OPS/book.opf"),
+        "OPS/book.opf": opf(
+          `<dc:title> A  covered\nbook </dc:title><dc:creator>B. Writer</dc:creator>
+           <dc:creator>C. Writer</dc:creator><dc:identifier>urn:isbn:0-306-40615-2</dc:identifier>
+           <dc:description>&lt;p&gt;Of &lt;b&gt;coasts&lt;/b&gt;&lt;/p&gt;</dc:description>`,
+          `<item id="one" href="one.xhtml" media-type="application/xhtml+xml"/>
+           <item id="two" href="text/two.xhtml" media-type="application/xhtml+xml"/>${reference}`,
+          `<spine><itemref idref="one"/><itemref idref="two"/><itemref idref="gone"/></spine>${more}`,
+        ),
+        "OPS/one.xhtml": chapter("é ".repeat(2_000)),
+        "OPS/text/two.xhtml": chapter("<svg><image xlink:href='../art/My%20front'/></svg>"),
+        "OPS/art/My front": image,
+      });
+    const front = `<item id="art" href="art/My%20front" media-type="image/png"/>`;
+    const books: Record<string, Buffer> = {
+      named: covered(portrait, `<item id="cover" href="art/My%20front" media-type="image/png"/>`),
+      paged: covered(
+        portrait,
+        front,
+        `<guide><reference type="cover" href="text/two.xhtml"/></guide>`,
+      ),
+      foreign: covered(drawings["other.avif"]!, front.replace("/>", ` properties="cover-image"/>`)),
+      torn: covered(Buffer.from("not a picture"), front.replace("art", "cover")),
+      broken: epub.subarray(0, -30),
+    };
     type Saved = {
       kind: string;
       jobs: string[];
@@ -2038,6 +2069,20 @@ describe.skipIf(!binary)("the Rust library service", () => {
         jobs: ["book_cover"],
         values: { title: "novel.epub", metadata: JSON.stringify({ fileName: "novel.epub" }) },
       },
+      ...Object.fromEntries(
+        Object.entries(books).map(([name, bytes]) => [
+          `w-book-${name}`,
+          {
+            kind: "book",
+            file: [`${name}.epub`, bytes] as [string, Buffer],
+            jobs: ["book_cover"],
+            values: {
+              title: `${name}.epub`,
+              metadata: JSON.stringify({ fileName: `${name}.epub` }),
+            },
+          },
+        ]),
+      ),
       "w-article": {
         kind: "url",
         jobs: ["enrich_url"],
@@ -2204,7 +2249,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
       expect(ours!.info, id).toEqual(theirs!.info);
       let apart = 0;
       for (const [at, value] of ours!.data.entries()) apart += Math.abs(value - theirs!.data[at]!);
-      expect(apart / ours!.data.length, id).toBeLessThan(1.5);
+      // Two programs draw a PDF's letters, a little apart at their edges.
+      const most = id.endsWith("pdf") ? 5 : 1.5;
+      expect(apart / ours!.data.length, id).toBeLessThan(most);
     }
     // Enough of each to know that the two did not merely both do nothing.
     const files = (id: string) => results[id].files.map(([name]) => name);
@@ -2222,6 +2269,14 @@ describe.skipIf(!binary)("the Rust library service", () => {
     expect(files("w-pdf")).toContain("thumbnail.webp");
     expect(files("w-old-pdf")).toContain("thumbnail.webp");
     expect(results["w-epub"].item.title).toBe("Its own title");
+    expect(results["w-book-named"].item).toMatchObject({
+      title: "A covered book",
+      description: "Of coasts",
+    });
+    // The torn one's comes from its ISBN.
+    for (const name of ["named", "paged", "foreign", "torn"])
+      expect(files(`w-book-${name}`)).toContain("thumbnail.webp");
+    expect(failed("w-book-broken")).toEqual(["book_cover"]);
     expect(results["w-article"].item.title).toBe("The page's title");
     expect(files("w-article")).toHaveLength(2);
     expect(files("w-post")).toEqual(["x-avatar.png", "x-media-1.png", "x-quote-media-0.png"]);
@@ -2243,7 +2298,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
           VALUES ('read-again', 'w-pdf', 'ocr_pdf_page', 'pending', 8000000000000)`);
         db.close();
         const worker = await work(directory, {
-          extractPdf: async () => ({ text: "words", engine: "made up", pages: [], ocrPages: 0 }),
+          extractPdf: (bytes) => extractPdfTextByPages(bytes),
         });
         const client = directory === rustDirectory ? rust.client : typescript.client;
         await client.waitForIdleJobs({});
@@ -2406,9 +2461,10 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await stopRust();
     const db = new Database(join(rustDirectory, "library.sqlite3"));
     db.run("DELETE FROM jobs WHERE status IN ('pending', 'processing')");
-    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-pdf'");
+    // Only the worker reads this format.
+    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-other-avif'");
     db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
-      VALUES ('drawn', 'w-pdf', 'pdf_thumbnail', 'pending', 7000000000000)`);
+      VALUES ('drawn', 'w-other-avif', 'image_thumbnail', 'pending', 7000000000000)`);
     db.close();
     const pids = join(root, "worker-pids");
     const entry = join(root, "worker.ts");

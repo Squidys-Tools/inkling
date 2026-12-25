@@ -147,7 +147,17 @@ fn signature(found: &Metadata, path: &Path) -> io::Result<String> {
         }
     };
     let modified = seconds * 1_000.0 + f64::from(nanos) / 1_000_000.0;
-    Ok(format!("{}:{}:{modified}", ino as f64, found.len()))
+    Ok(format!(
+        "{}:{}:{}",
+        ino as f64,
+        found.len(),
+        as_script(modified)
+    ))
+}
+
+/// Rust rounds a number halfway between two shortest ones up, and JavaScript to the even one.
+fn as_script(number: f64) -> String {
+    ryu_js::Buffer::new().format(number).to_string()
 }
 
 struct Row {
@@ -739,5 +749,20 @@ async fn change_settings(screenshots: &Screenshots, change: &Value) -> Result<()
             });
             Err(failure.message())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_time_between_two_shortest_numbers_is_written_as_javascript_does() {
+        assert_eq!(
+            as_script(1_798_152_296_169.0 + 0.156_25),
+            "1798152296169.1562"
+        );
+        assert_eq!(as_script(1_798_152_296_169.0), "1798152296169");
+        assert_eq!(as_script(-0.5), "-0.5");
     }
 }
