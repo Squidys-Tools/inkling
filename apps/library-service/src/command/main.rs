@@ -1,6 +1,6 @@
 //! inkling from a terminal, and as an MCP server for AI tools. It asks the library's background
-//! service and never opens the database itself. `apps/desktop/src/agent/cli.ts` starts it for the
-//! app's own `inkling` command.
+//! service and never opens the database itself. The app and `build/bin/inkling.cmd` start it
+//! for the library's words in the `inkling` command.
 
 mod mcp;
 mod request;
@@ -227,13 +227,27 @@ fn shell_word(value: &str) -> String {
     }
 }
 
+/// Where the app's own program is. A Mac app keeps that beside its resources, others above them.
+fn app_folder(resources: &Path) -> Option<PathBuf> {
+    let above = resources.parent()?;
+    Some(if cfg!(target_os = "macos") {
+        above.join("MacOS")
+    } else {
+        above.to_path_buf()
+    })
+}
+
 /// The library the installed app opens, unless another is named. As `libraryDirectory` in
 /// `apps/desktop/src/data-directory.ts`.
 fn library_directory(named: Option<&str>) -> Result<PathBuf, String> {
     let no_folder = || "There is no folder for inkling's library. Pass --library-directory.";
     if std::env::var_os("INKLING_PORTABLE").is_some_and(|portable| portable == "1") {
-        let resources = service::resources().ok_or_else(no_folder)?;
-        return Ok(resources.parent().ok_or_else(no_folder)?.join("data"));
+        let image = std::env::var_os("APPIMAGE").filter(|image| !image.is_empty());
+        let app = match image {
+            Some(image) => Path::new(&image).parent().map(Path::to_path_buf),
+            None => service::resources().and_then(|resources| app_folder(&resources)),
+        };
+        return Ok(app.ok_or_else(no_folder)?.join("data"));
     }
     if let Some(named) = named {
         return socket::resolve(Path::new(named)).map_err(|error| error.to_string());
@@ -597,6 +611,19 @@ mod tests {
         assert_eq!(given.value("note"), Some("-5 degrees"));
         assert_eq!(given.value("title"), Some("-"));
         assert_eq!(given.words, ["add", "--a"]);
+    }
+
+    #[test]
+    fn a_portable_library_is_beside_the_app() {
+        let (resources, app) = if cfg!(target_os = "macos") {
+            (
+                "/inkling.app/Contents/Resources",
+                "/inkling.app/Contents/MacOS",
+            )
+        } else {
+            ("/inkling/resources", "/inkling")
+        };
+        assert_eq!(app_folder(Path::new(resources)), Some(app.into()));
     }
 
     #[test]

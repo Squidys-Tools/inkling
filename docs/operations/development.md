@@ -104,8 +104,8 @@ Three parts keep notes of their own, because they run without the app:
 
 `inkling search` and the other library commands are a Rust program, `inkling-command`, in
 `apps/library-service/src/command`. It ships beside the Rust library service and works with either
-service. The app starts it on macOS and Linux, `dist/desktop/agent.mjs` does for
-`resources/bin/inkling.cmd` on Windows, and an AI app runs it directly. It never opens the database: it
+service. The app starts it on macOS and Linux, `resources/bin/inkling.cmd` does
+on Windows, and an AI app runs it directly. It never opens the database: it
 connects to the library service with the `agent` role, which answers only `AgentRpcs`
 (`packages/contracts/src/agent.ts`), and starts it from `service-launch.json` in the library folder when
 it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a packaged app.

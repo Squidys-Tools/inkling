@@ -4,7 +4,6 @@ import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { isAgentCommand } from "../agent/commands.ts";
 import { commandLibraryDirectory } from "../agent/library-directory.ts";
 import { type Agent, agentCommand, agents, findCommand, isModelName } from "./agents.ts";
 import { writeTriageSession } from "./session.ts";
@@ -233,8 +232,4 @@ async function runTriageCommand() {
   else fail(help);
 }
 
-// The app's other commands are a bundle of their own, which the npm package does not carry:
-// named at run time, so that package's build does not follow it.
-if (isApp && isAgentCommand(process.argv[2]))
-  await import(new URL("./agent.mjs", import.meta.url).href);
-else await runTriageCommand();
+await runTriageCommand();

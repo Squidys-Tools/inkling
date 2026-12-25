@@ -378,6 +378,25 @@ pub struct Session {
     running: Cell<usize>,
 }
 
+/// A call being made. An AI app can cancel one, which drops it where it waits, so what ends a
+/// call is in `drop`.
+struct Running(Rc<Session>);
+
+impl Running {
+    fn start(session: &Rc<Session>) -> Self {
+        session.running.set(session.running.get() + 1);
+        Running(session.clone())
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.running.set(self.0.running.get() - 1);
+        self.0.calls.set(self.0.calls.get() + 1);
+        self.0.leave_when_idle();
+    }
+}
+
 impl Session {
     pub fn new(library: PathBuf) -> Rc<Self> {
         Rc::new(Session {
@@ -407,16 +426,14 @@ impl Session {
         if let Some(fields) = payload.as_object_mut() {
             fields.retain(|_, value| !value.is_null());
         }
-        self.running.set(self.running.get() + 1);
+        let running = Running::start(self);
         let mut answer = self.attempt(name, &payload).await;
         // The service may have stopped just as this arrived. A save may have been made before
         // the line dropped, so only a read is asked again.
         if matches!(answer, Ok(None)) && !name.starts_with("agentSave") {
             answer = self.attempt(name, &payload).await;
         }
-        self.running.set(self.running.get() - 1);
-        self.calls.set(self.calls.get() + 1);
-        self.leave_when_idle();
+        drop(running);
         let mut answer = answer?.ok_or(LOST)?;
         let exit = &mut answer["exit"];
         if exit["_tag"] == "Success" {
@@ -434,5 +451,32 @@ impl Session {
                 session.link.lock().await.take();
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_cancelled_call_does_not_keep_the_service_running() {
+        let local = tokio::task::LocalSet::new();
+        local
+            .run_until(async {
+                let session = Session::new(PathBuf::new());
+                // Holds the call at its first wait.
+                let link = session.link.lock().await;
+                let caller = session.clone();
+                let call = tokio::task::spawn_local(async move {
+                    caller.call("agentStatus", Value::Null).await
+                });
+                tokio::task::yield_now().await;
+                assert_eq!(session.running.get(), 1);
+                call.abort();
+                assert!(call.await.unwrap_err().is_cancelled());
+                assert_eq!((session.running.get(), session.calls.get()), (0, 1));
+                drop(link);
+            })
+            .await;
     }
 }
