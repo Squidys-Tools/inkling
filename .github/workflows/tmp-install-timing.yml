@@ -1,0 +1,153 @@
+name: Temporary install timing
+
+# Throwaway measurement. It is deleted from this branch once the numbers are in.
+on:
+  push:
+    branches: [claude/project-thread-wvj8vb]
+    paths: [".github/workflows/tmp-install-timing.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    name: compare (defender ${{ matrix.defender }})
+    strategy:
+      fail-fast: false
+      matrix:
+        defender: ["off", "on"]
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Time installs
+        shell: pwsh
+        env:
+          DEFENDER: ${{ matrix.defender }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $false
+          $work = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'timing'
+          New-Item -ItemType Directory -Force $work | Out-Null
+          if ($env:DEFENDER -eq 'on') {
+            Set-MpPreference -DisableRealtimeMonitoring $false
+            Set-MpPreference -ExclusionPath @() -ErrorAction SilentlyContinue
+            foreach ($p in (Get-MpPreference).ExclusionPath) { Remove-MpPreference -ExclusionPath $p }
+          }
+          Start-Sleep 5
+          $mp = Get-MpComputerStatus
+          "Defender real-time: $($mp.RealTimeProtectionEnabled); on-access: $($mp.OnAccessProtectionEnabled); exclusions: $((Get-MpPreference).ExclusionPath -join ',')"
+
+          foreach ($v in '1.4.4', '1.4.5', '1.5.0') {
+            New-Item -ItemType Directory -Force "$work\bun$v" | Out-Null
+            Push-Location "$work\bun$v"
+            npm pack "@oven/bun-windows-x64@$v" --silent | Out-Null
+            tar xzf (Get-ChildItem *.tgz).Name
+            & .\package\bin\bun.exe --revision
+            Pop-Location
+          }
+
+          $revs = @{
+            nov  = git rev-list -1 --before='2026-11-15' HEAD
+            dec  = git rev-list -1 --before='2026-12-16' HEAD
+            head = git rev-list -1 origin/main
+          }
+          foreach ($n in $revs.Keys) {
+            New-Item -ItemType Directory -Force "$work\src-$n" | Out-Null
+            $files = git ls-tree -r --name-only $revs[$n] | Where-Object { $_ -match '(^|/)package\.json$|^bun\.lock$|^bunfig\.toml$|^patches/' }
+            git archive --format=tar -o "$work\$n.tar" $revs[$n] $files
+            tar xf "$work\$n.tar" -C "$work\src-$n"
+            "$n = $($revs[$n])"
+          }
+          # Same tree without wrangler, to price the Cloudflare tooling.
+          Copy-Item "$work\src-head" "$work\src-nowrangler" -Recurse
+          $pkg = "$work\src-nowrangler\package.json"
+          (Get-Content $pkg) | Where-Object { $_ -notmatch '"wrangler":' } | Set-Content $pkg
+
+          $results = @()
+          function Run($label, $tree, $ver, $reps, [string[]]$extra, $envs = @{}) {
+            $bun = "$work\bun$ver\package\bin\bun.exe"
+            $env:BUN_INSTALL_CACHE_DIR = "$work\cache-$label"
+            foreach ($k in $envs.Keys) { Set-Item "env:$k" $envs[$k] }
+            $args_ = @('install') + $extra
+            if ($tree -ne 'nowrangler') { $args_ += '--frozen-lockfile' }
+            for ($i = 0; $i -le $reps; $i++) {
+              $dir = "$work\wt-$label-$i"
+              Copy-Item "$work\src-$tree" $dir -Recurse
+              Push-Location $dir
+              $sw = [Diagnostics.Stopwatch]::StartNew()
+              $out = (& $bun @args_ 2>&1 | Out-String)
+              $sw.Stop()
+              $code = $LASTEXITCODE
+              Pop-Location
+              $reported = ''
+              if ($out -match '\[([\d.]+)(ms|s|m)\]') { $reported = "$($Matches[1])$($Matches[2])" }
+              $kind = if ($i -eq 0) { 'cold' } else { "warm$i" }
+              $line = "{0,-26} {1,-6} wall={2,7:n1}s bun={3} exit={4}" -f $label, $kind, $sw.Elapsed.TotalSeconds, $reported, $code
+              Write-Host "RESULT $line"
+              if ($code -ne 0 -or $i -eq 0) { Write-Host $out }
+              $script:results += $line
+              if ($i -eq $reps) { $script:last = $dir }
+            }
+            foreach ($k in $envs.Keys) { Remove-Item "env:$k" }
+          }
+
+          Run 'nov-tree-bun1.4.4'  nov  '1.4.4' 3 @()
+          Run 'dec-tree-bun1.4.5'  dec  '1.4.5' 3 @()
+          Run 'head-tree-bun1.5.0' head '1.5.0' 3 @()
+          $headWt = $script:last
+          Run 'head-tree-bun1.4.4' head '1.4.4' 3 @()
+          Run 'head-tree-bun1.4.5' head '1.4.5' 3 @()
+          Run 'head-ignore-scripts' head '1.5.0' 3 @('--ignore-scripts')
+          Run 'head-copyfile'      head '1.5.0' 3 @('--backend=copyfile')
+          Run 'head-hoisted'       head '1.5.0' 3 @('--linker=hoisted')
+          Run 'head-globalstore'   head '1.5.0' 3 @() @{ BUN_INSTALL_GLOBAL_STORE = '1' }
+          Run 'head-no-wrangler'   nowrangler '1.5.0' 3 @()
+
+          # The second half of the worktree setup script in t3.json.
+          foreach ($i in 0..3) {
+            $dir = "$work\wt-head-tree-bun1.5.0-$i"
+            Push-Location $dir
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            & "$work\bun1.5.0\package\bin\bun.exe" node_modules/electron/install.js
+            $sw.Stop()
+            Pop-Location
+            $kind = if ($i -eq 0) { 'download+extract' } else { 'cached extract' }
+            $line = "{0,-26} {1} wall={2:n1}s exit={3}" -f 'electron-install-js', $kind, $sw.Elapsed.TotalSeconds, $LASTEXITCODE
+            Write-Host "RESULT $line"
+            $results += $line
+          }
+          "=== summary (defender $env:DEFENDER) ==="
+          $results
+
+  many-worktrees:
+    runs-on: windows-2025
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Time 60 installs that all stay on disk
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $work = Join-Path (Split-Path $env:GITHUB_WORKSPACE) 'timing'
+          New-Item -ItemType Directory -Force "$work\src", "$work\bun" | Out-Null
+          Push-Location "$work\bun"
+          npm pack '@oven/bun-windows-x64@1.5.0' --silent | Out-Null
+          tar xzf (Get-ChildItem *.tgz).Name
+          Pop-Location
+          $files = git ls-files | Where-Object { $_ -match '(^|/)package\.json$|^bun\.lock$|^bunfig\.toml$|^patches/' }
+          git archive --format=tar -o "$work\src.tar" HEAD $files
+          tar xf "$work\src.tar" -C "$work\src"
+          $env:BUN_INSTALL_CACHE_DIR = "$work\cache"
+          foreach ($i in 1..60) {
+            $dir = "$work\wt$i"
+            Copy-Item "$work\src" $dir -Recurse
+            Push-Location $dir
+            $sw = [Diagnostics.Stopwatch]::StartNew()
+            & "$work\bun\package\bin\bun.exe" install --frozen-lockfile --ignore-scripts | Out-Null
+            $sw.Stop()
+            Pop-Location
+            "RESULT worktree $i wall=$([math]::Round($sw.Elapsed.TotalSeconds,1))s exit=$LASTEXITCODE"
+          }
