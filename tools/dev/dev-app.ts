@@ -7,7 +7,7 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SHARED_MODEL_CACHE_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { seedLibrary } from "./seeded-library.ts";
-import { sharedModelCacheDirectory } from "./shared-model-cache.ts";
+import { devModelCacheDirectory } from "./shared-model-cache.ts";
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), "../..");
 let override: string | undefined;
@@ -33,7 +33,7 @@ env.ELECTRON_ENABLE_LOGGING ??= "1";
 // Worktrees otherwise keep another quarter gigabyte of identical ONNX files in every
 // scratch library. Production services keep their library-local cache unless this is set.
 if (!env[SHARED_MODEL_CACHE_ENVIRONMENT]) {
-  env[SHARED_MODEL_CACHE_ENVIRONMENT] = sharedModelCacheDirectory({ env });
+  env[SHARED_MODEL_CACHE_ENVIRONMENT] = devModelCacheDirectory({ env });
 }
 const app = Bun.spawn(
   [executable, ".", "--enable-logging", `--user-data-dir=${directory}`, ...rest],

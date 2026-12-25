@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
-import { sharedModelCacheDirectory } from "./shared-model-cache.ts";
+import { SHARED_MODEL_CACHE_ENVIRONMENT } from "@inkling/contracts/jobs";
+import { devModelCacheDirectory, sharedModelCacheDirectory } from "./shared-model-cache.ts";
 
 test("the shared dev model cache follows each platform's cache directory", () => {
   const home = join("scratch", "home");
@@ -24,4 +25,18 @@ test("the shared dev model cache follows each platform's cache directory", () =>
   expect(sharedModelCacheDirectory({ env: {}, homeDirectory: home, platform: "linux" })).toBe(
     join(home, ".cache", "inkling", "models"),
   );
+});
+
+test("dev uses the machine cache unless the shared cache is already chosen", () => {
+  const home = join("scratch", "home");
+  expect(devModelCacheDirectory({ env: {}, homeDirectory: home, platform: "linux" })).toBe(
+    join(home, ".cache", "inkling", "models"),
+  );
+  expect(
+    devModelCacheDirectory({
+      env: { [SHARED_MODEL_CACHE_ENVIRONMENT]: join("scratch", "chosen") },
+      homeDirectory: home,
+      platform: "linux",
+    }),
+  ).toBe(join("scratch", "chosen"));
 });

@@ -1,3 +1,4 @@
+import { SHARED_MODEL_CACHE_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
@@ -16,4 +17,15 @@ export function sharedModelCacheDirectory({
   }
   if (platform === "darwin") return join(homeDirectory, "Library", "Caches", "inkling", "models");
   return join(env.XDG_CACHE_HOME ?? join(homeDirectory, ".cache"), "inkling", "models");
+}
+
+/** The cache dev:app hands the worker, keeping an explicit override. */
+export function devModelCacheDirectory(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    homeDirectory?: string;
+    platform?: NodeJS.Platform;
+  } = {},
+) {
+  return options.env?.[SHARED_MODEL_CACHE_ENVIRONMENT] || sharedModelCacheDirectory(options);
 }
