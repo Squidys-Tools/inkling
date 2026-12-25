@@ -42,13 +42,16 @@ function zipEntries(zip: Buffer) {
 }
 
 function readEntry(zip: Buffer, entry: ZipEntry, maxBytes: number) {
-  // The declared size is only a hint; inflate's own cap is what holds against a zip bomb.
+  // The declared size is only a hint; the caps on the bytes themselves are what hold.
   if (entry.size > maxBytes) throw new Error("zip entry is too large");
   if (zip.readUInt32LE(entry.offset) !== 0x04034b50) throw new Error("damaged zip entry");
   const start =
     entry.offset + 30 + zip.readUInt16LE(entry.offset + 26) + zip.readUInt16LE(entry.offset + 28);
   const data = zip.subarray(start, start + entry.compressedSize);
-  if (entry.method === 0) return data;
+  if (entry.method === 0) {
+    if (data.length > maxBytes) throw new Error("zip entry is too large");
+    return data;
+  }
   if (entry.method === 8) return inflateRawSync(data, { maxOutputLength: maxBytes });
   throw new Error(`unsupported zip compression ${entry.method}`);
 }

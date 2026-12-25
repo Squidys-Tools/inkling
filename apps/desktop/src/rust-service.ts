@@ -101,7 +101,7 @@ export function rustProgram({
 }
 
 /** The ONNX Runtime library that `onnxruntime-node` carries for this computer, from its folder. */
-const modelRuntime = () => {
+export const modelRuntime = () => {
   const names: Partial<Record<NodeJS.Platform, string>> = {
     win32: "onnxruntime.dll",
     darwin: "libonnxruntime.1.dylib",

@@ -90,12 +90,13 @@ impl<'a> Zip<'a> {
     }
 
     fn read(&self, entry: &Entry, most: usize) -> Result<Cow<'a, [u8]>, String> {
-        // The declared size is only a hint; the cap on what is inflated holds against a zip bomb.
+        // The declared size is only a hint; the caps on the bytes themselves are what hold.
         if entry.size > most {
             return Err("zip entry is too large".into());
         }
         let data = self.data(entry).ok_or(DAMAGED_ENTRY)?;
         match entry.method {
+            0 if data.len() > most => Err("zip entry is too large".into()),
             0 => Ok(data.into()),
             8 => {
                 let mut whole = Vec::new();
@@ -482,6 +483,23 @@ mod tests {
         let bomb = vec![0; MAX_COVER_BYTES + 1];
         let book = zip(&[CONTAINER, ("a/b.opf", opf), ("a/c.png", &bomb)]);
         assert_eq!(read(&book).err().unwrap(), "zip entry is too large");
+    }
+
+    #[test]
+    fn an_entry_kept_as_it_is_past_the_cap_is_refused() {
+        let bytes = [&b"PK\x03\x04"[..], &[0; 26], b"12345"].concat();
+        let entry = Entry {
+            method: 0,
+            compressed: 5,
+            size: 1,
+            offset: 0,
+        };
+        let zip = Zip {
+            bytes: &bytes,
+            entries: HashMap::new(),
+        };
+        assert_eq!(zip.read(&entry, 5).unwrap(), &b"12345"[..]);
+        assert_eq!(zip.read(&entry, 4).unwrap_err(), "zip entry is too large");
     }
 
     #[test]

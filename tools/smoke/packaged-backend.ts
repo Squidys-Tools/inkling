@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, readdir, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
+import { modelRuntime } from "../../apps/desktop/src/rust-service.ts";
 
 // Runs the packaged app's own PDF chunk, OCR worker, sharp and ONNX models on its
 // Electron Node runtime, with no window and no library. Default: the `bun run dist` output.
@@ -55,7 +57,11 @@ if (!process.versions.electron) {
       ["dist", "node_modules", "package.json"],
       "the archive holds only the build, its runtime dependencies and package.json",
     );
-    assert.deepEqual((await readdir(join(archive, "dist"))).sort(), ["desktop", "renderer"]);
+    assert.deepEqual((await readdir(join(archive, "dist"))).sort(), [
+      "desktop",
+      "page-reader",
+      "renderer",
+    ]);
     const modules = await readdir(join(archive, "node_modules"));
     assert(
       !modules.includes("effect") && !modules.includes("@effect"),
@@ -151,6 +157,14 @@ if (!process.versions.electron) {
     });
     assert.deepEqual(text.last_hidden_state.dims, [1, tokens.ids.length, 768]);
     assert(text.last_hidden_state.data.every(Number.isFinite));
+    const states = text.last_hidden_state.data as Float32Array;
+    const mean = Array.from({ length: 768 }, (_, at) => {
+      let sum = 0;
+      for (let from = at; from < states.length; from += 768) sum += states[from]!;
+      return sum / tokens.ids.length;
+    });
+    const middle = mean.reduce((sum, value) => sum + value) / 768;
+    const textVector = mean.map((value) => value - middle);
     await inference.release();
     inference = undefined;
     console.log("PASS packaged pinned text model CPU inference");
@@ -192,11 +206,11 @@ if (!process.versions.electron) {
       .raw()
       .toBuffer();
     const normalized = new Float32Array(3 * 224 * 224);
-    const mean = [0.4814547, 0.4578275, 0.4082107];
+    const average = [0.4814547, 0.4578275, 0.4082107];
     const std = [0.26862954, 0.2613026, 0.2757771];
     for (let i = 0; i < 224 * 224; i++) {
       for (let c = 0; c < 3; c++)
-        normalized[c * 224 * 224 + i] = (pixels[i * 3 + c] / 255 - mean[c]) / std[c];
+        normalized[c * 224 * 224 + i] = (pixels[i * 3 + c] / 255 - average[c]) / std[c];
     }
     inference = await ort.InferenceSession.create(
       join(modelRoot, manifest.image.name, manifest.image.model.path),
@@ -208,6 +222,67 @@ if (!process.versions.electron) {
     assert.equal(vision.last_hidden_state.dims[2], 768);
     assert(vision.last_hidden_state.data.every(Number.isFinite));
     console.log("PASS packaged pinned vision model CPU inference");
+
+    // The Rust library service runs the same models and OCR data, in processes of its own.
+    const service = join(
+      resources,
+      "library-service",
+      windows ? "inkling-library.exe" : "inkling-library",
+    );
+    const ask = async (flags: string[], ...requests: object[]) => {
+      const child = spawn(service, flags, { stdio: ["pipe", "pipe", "inherit"] });
+      child.stdin.on("error", () => {});
+      child.stdin.end(requests.map((request) => `${JSON.stringify(request)}\n`).join(""));
+      const answers = [];
+      for await (const line of createInterface({ input: child.stdout }))
+        answers.push(JSON.parse(line));
+      return answers;
+    };
+    const likeness = (bytes: string, expected: ArrayLike<number>) => {
+      const vector = new Float32Array(new Uint8Array(Buffer.from(bytes, "base64")).buffer);
+      assert.equal(vector.length, 768);
+      const dot = (one: ArrayLike<number>, other: ArrayLike<number>) => {
+        let sum = 0;
+        for (let at = 0; at < 768; at++) sum += one[at]! * other[at]!;
+        return sum;
+      };
+      return dot(vector, expected) / Math.sqrt(dot(vector, vector) * dot(expected, expected));
+    };
+    const runtime = join(unpacked, "node_modules/onnxruntime-node", modelRuntime());
+    const file = (model: { name: string }, part: { path: string }) =>
+      join(modelRoot, model.name, part.path);
+    const textFiles = [
+      file(manifest.text, manifest.text.model),
+      file(manifest.text, manifest.text.tokenizer),
+    ];
+    const [textReady, ofText] = await ask(["--run-model", runtime, ...textFiles], {
+      text: "search_document: Libraries keep books and field notes.",
+    });
+    assert.deepEqual(textReady, {});
+    const textLikeness = likeness(ofText.bytes, textVector);
+    assert(textLikeness > 0.9999, `the text vectors differ: ${textLikeness}`);
+
+    const picture = join(scratch, "page.png");
+    await writeFile(picture, thumbnail);
+    const [imageReady, ofImage] = await ask(
+      ["--run-model", runtime, file(manifest.image, manifest.image.model)],
+      { path: picture },
+    );
+    assert.deepEqual(imageReady, {});
+    const imageLikeness = likeness(ofImage.bytes, vision.last_hidden_state.data as Float32Array);
+    assert(imageLikeness > 0.95, `the image vectors differ: ${imageLikeness}`);
+
+    // The service hands the models to its worker on this answer.
+    const [missing] = await ask(["--run-model", join(scratch, "missing"), ...textFiles]);
+    assert.equal(typeof missing.reason, "string");
+    console.log("PASS packaged Rust model inference", textLikeness, imageLikeness);
+
+    const [read] = await ask(
+      ["--read-text", join(languageDirectory, "4.0.0_best_int/eng.traineddata.gz")],
+      { path: join(fixtures, "image-columns-01.png") },
+    );
+    assert.match(read.text.toLowerCase(), /field notes/);
+    console.log("PASS packaged Rust OCR");
   } finally {
     await inference?.release();
     await worker?.terminate();
