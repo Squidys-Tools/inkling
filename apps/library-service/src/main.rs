@@ -34,6 +34,7 @@ mod reader;
 mod receiver;
 mod results;
 mod rpc;
+mod schema;
 mod screenshots;
 mod search;
 mod socket;
@@ -91,7 +92,6 @@ fn options() -> Result<Options, String> {
             Some("--build") => build = value.into_string().ok(),
             // Each of these is given once for the program and once for each of its arguments.
             Some("--worker") => worker.push(value),
-            Some("--migrate") => programs.migrate.push(value),
             Some("--app") => helpers.app.push(value),
             Some("--tray") => helpers.tray.push(value),
             Some("--text-model") => programs.text_model = Some(PathBuf::from(value)),

@@ -183,10 +183,7 @@ function createService() {
   const chosenBuild = () => {
     const rust = serviceChoice.executable();
     if (!rust) return build;
-    const files = [
-      rust,
-      ...bundled("library-worker.mjs", "migrate.mjs", "../page-reader/page-reader.js"),
-    ];
+    const files = [rust, ...bundled("library-worker.mjs", "../page-reader/page-reader.js")];
     return (rustBuild ??= serviceBuild(version, files));
   };
   const appExecutable = process.env.APPIMAGE ?? process.execPath;

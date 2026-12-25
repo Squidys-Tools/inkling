@@ -33,6 +33,7 @@ import {
   madeUp,
   open,
   portrait,
+  schemaOf,
   serveTypeScript,
   startRustIn,
   step,
@@ -723,7 +724,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         prints: all("SELECT * FROM item_image_fingerprints ORDER BY item_id"),
         jobs: all("SELECT item_id, kind, status FROM jobs ORDER BY item_id, kind"),
         index: all("SELECT * FROM items_fts ORDER BY item_id"),
-        tables: all("SELECT name, sql FROM sqlite_schema ORDER BY name"),
+        tables: schemaOf(all),
       };
       db.close();
       const assets = join(directory, "assets");

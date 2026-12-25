@@ -172,8 +172,6 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
     for argument in &launch.app_arguments {
         add("--app", argument.into());
     }
-    add("--migrate", launch.app.clone().into());
-    add("--migrate", script("migrate.mjs"));
     add("--worker", launch.app.clone().into());
     add("--worker", script("library-worker.mjs"));
     add("--worker", "--library-directory".into());

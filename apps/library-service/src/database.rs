@@ -1,5 +1,4 @@
-//! Opening the library's SQLite file, and telling the windows what changed in it. The app's own
-//! code makes the schema and updates it; this port asks it to, and works on what it made.
+//! Opening the library's SQLite file, and telling the windows what changed in it.
 
 use crate::agent::Access;
 use crate::app::App;
@@ -8,22 +7,18 @@ use crate::inbox::Inbox;
 use crate::meaning::Memory;
 use crate::models::{Models, Places};
 use crate::receiver::Receiver;
+use crate::schema;
 use crate::screenshots::Screenshots;
 use crate::web;
 use crate::worker::Worker;
 use rusqlite::{Connection, OpenFlags};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
-use std::process::Stdio;
 use std::rc::Rc;
 use std::time::Duration;
 use tokio::sync::mpsc::UnboundedSender;
 use tokio::sync::Notify;
-
-/// `SCHEMA_VERSION` in `packages/library/src/storage/schema-version.ts`.
-pub const SCHEMA_VERSION: i64 = 15;
 
 /// An open `changes` stream: the connection it goes out on, and the request it answers.
 struct Subscriber {
@@ -44,9 +39,6 @@ pub struct DeletedSpace {
 #[derive(Clone, Default)]
 pub struct Programs {
     pub app_version: String,
-    /// Brings a database, whose path is added at its end, to this schema. The app's own code
-    /// does that, so there is one copy of the migrations.
-    pub migrate: Vec<OsString>,
     /// The built page a browser gets.
     pub renderer_directory: Option<PathBuf>,
     /// The script that reads saved pages. Without it, the worker reads them.
@@ -58,27 +50,6 @@ pub struct Programs {
     pub pictures_directory: Option<PathBuf>,
     /// The contract tests' own server, asked instead of the web.
     pub web_stand_in: Option<String>,
-}
-
-impl Programs {
-    /// Waits for it, so it is not for the thread that answers calls.
-    pub fn migrate(&self, database: &Path) -> Result<(), String> {
-        let Some((program, arguments)) = self.migrate.split_first() else {
-            return Err("this service cannot update a library from an older inkling".into());
-        };
-        let ended = std::process::Command::new(program)
-            .args(arguments)
-            .arg(database)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .status()
-            .map_err(|error| format!("the library could not be updated: {error}"))?;
-        if ended.success() {
-            Ok(())
-        } else {
-            Err(format!("the library could not be updated: {ended}"))
-        }
-    }
 }
 
 pub struct Library {
@@ -152,29 +123,18 @@ pub fn open(
 ) -> Result<Library, String> {
     let database_path = library_directory.join("library.sqlite3");
     let failed = |error: rusqlite::Error| format!("the library could not be opened: {error}");
-    // Read-only until the schema is known to be one this port may write to.
-    let connect = |flags| {
-        let connection = Connection::open_with_flags(&database_path, flags).map_err(failed)?;
-        connection
-            .busy_timeout(Duration::from_secs(5))
-            .map_err(failed)?;
-        Ok::<_, String>(connection)
-    };
-    let version = || {
-        connect(OpenFlags::SQLITE_OPEN_READ_ONLY)?
-            .query_row("PRAGMA user_version", [], |row| row.get::<_, i64>(0))
-            .map_err(failed)
-    };
-    if !database_path.exists() || version()? < SCHEMA_VERSION {
-        programs.migrate(&database_path)?;
+    if database_path.exists() {
+        // Read-only, so a newer library is not even touched.
+        let connection =
+            Connection::open_with_flags(&database_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .map_err(failed)?;
+        schema::version(&connection)?;
     }
-    let version = version()?;
-    if version != SCHEMA_VERSION {
-        return Err(format!(
-            "the library has schema {version} and this service knows schema {SCHEMA_VERSION}; it is unchanged"
-        ));
-    }
-    let connection = connect(OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let mut connection = Connection::open(&database_path).map_err(failed)?;
+    connection
+        .busy_timeout(Duration::from_secs(5))
+        .map_err(failed)?;
+    schema::prepare(&mut connection)?;
     // Reading the library elsewhere, as an export does, never holds up a save.
     connection
         .pragma_update(None, "journal_mode", "WAL")
@@ -226,7 +186,7 @@ mod tests {
         let path = folder.join("library.sqlite3");
         Connection::open(&path)
             .unwrap()
-            .pragma_update(None, "user_version", SCHEMA_VERSION + 1)
+            .pragma_update(None, "user_version", schema::VERSION + 1)
             .unwrap();
         let before = std::fs::read(&path).unwrap();
         assert!(open(&folder, Programs::default(), App::new(Helpers::default())).is_err());

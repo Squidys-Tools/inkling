@@ -54,7 +54,7 @@ fn source_url(value: &str) -> Result<url::Url, String> {
 }
 
 /// The hash a repeated note or quote is found by.
-fn fingerprint(identity: &Value) -> String {
+pub fn fingerprint(identity: &Value) -> String {
     Sha256::digest(identity.to_string())
         .iter()
         .map(|byte| format!("{byte:02x}"))

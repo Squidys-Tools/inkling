@@ -52,6 +52,10 @@ export async function step<T>(name: string, work: Promise<T>) {
   }
 }
 
+export const until = async (is: () => boolean | Promise<boolean>) => {
+  while (!(await is())) await new Promise((later) => setTimeout(later, 20));
+};
+
 /** A connection for `role`, once something answers at the library's address. */
 export async function dial(libraryDirectory: string, role: Role) {
   const deadline = Date.now() + 15_000;
@@ -294,7 +298,16 @@ const web = createHttpServer((asked, answer) => {
 await new Promise<void>((listening) => web.listen(0, "127.0.0.1", listening));
 web.unref();
 
-const migrate = [process.execPath, resolve("packages/library/src/migrate.ts")];
+/** A library's tables, indexes and triggers, without how each service lays out its SQL. */
+export const schemaOf = (all: (sql: string) => Record<string, unknown>[]) =>
+  all("SELECT type, name, sql FROM sqlite_schema ORDER BY type, name").map((row) => ({
+    ...row,
+    sql: String(row.sql)
+      .replaceAll(/\s+/gu, " ")
+      .replaceAll(/ ?([(),]) ?/gu, "$1")
+      .replace(/;$/u, ""),
+  }));
+
 /** The Rust service on a library of its own. */
 export const startRustIn = (directory: string, ...more: string[]) =>
   spawn(
@@ -310,7 +323,6 @@ export const startRustIn = (directory: string, ...more: string[]) =>
       join(directory, "renderer"),
       "--web-stand-in",
       `http://127.0.0.1:${(web.address() as AddressInfo).port}/`,
-      ...migrate.flatMap((part) => ["--migrate", part]),
       ...more,
     ],
     { stdio: ["ignore", "ignore", "inherit"] },
