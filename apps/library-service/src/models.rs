@@ -212,11 +212,13 @@ impl Models {
         Ok(answer.map(|answer| embedding(answer, TEXT_MODEL)))
     }
 
-    /// A picture's embedding, or `None` when only the worker might be able to read it.
+    /// A picture's embedding, or `None` when the worker has to make it.
     pub async fn picture(&self, file: &Value) -> Result<Option<Value>, Stopped> {
         let answer = self.ask(&self.pictures, "image", true, file.clone());
-        let answer = answer.await?.filter(|answer| answer["bytes"].is_string());
-        Ok(answer.map(|answer| embedding(answer, IMAGE_MODEL)))
+        match answer.await? {
+            Some(answer) if !answer["bytes"].is_string() => Err(Stopped::unreadable()),
+            answer => Ok(answer.map(|answer| embedding(answer, IMAGE_MODEL))),
+        }
     }
 
     fn close_idle(&self, is_app_open: bool) {

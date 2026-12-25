@@ -42,8 +42,7 @@ pub async fn recognize(library: &Library, file: Value) -> Result<Value, Stopped>
     if let Some(model) = &library.programs.text_model {
         match read(model.as_os_str(), &file).await {
             Ok(text) if text.is_string() => return Ok(text),
-            // A picture that only the worker might be able to open.
-            Ok(_) => {}
+            Ok(_) => return Err(Stopped::unreadable()),
             Err(error) => log::failed("a picture's text could not be read here", &error),
         }
     }
@@ -62,7 +61,9 @@ pub fn read_here(model: Option<std::ffi::OsString>) -> ExitCode {
     reader::run(STACK, move || {
         let request = hear()?;
         let bytes = std::fs::read(request["path"].as_str()?).ok()?;
-        let Some(picture) = thumbnail::upright(&bytes).and_then(readable) else {
+        let Some(picture) = thumbnail::upright(&bytes, |width, height| 1.0 / scale(width, height))
+            .and_then(readable)
+        else {
             return say(&json!({}));
         };
         drop(bytes);
@@ -79,17 +80,23 @@ pub fn read_here(model: Option<std::ffi::OsString>) -> ExitCode {
     })
 }
 
-fn readable(picture: RgbImage) -> Option<RgbImage> {
-    let (width, height) = (f64::from(picture.width()), f64::from(picture.height()));
+/// How much larger a picture is read than it is.
+fn scale(width: u32, height: u32) -> f64 {
+    let (width, height) = (f64::from(width), f64::from(height));
     let pixels = width * height;
     let scale = (PIXELS / pixels).sqrt().max(SHORT_EDGE / width.min(height));
-    let scale = scale.min((MOST_PIXELS / pixels).sqrt());
+    scale.min((MOST_PIXELS / pixels).sqrt())
+}
+
+fn readable(picture: RgbImage) -> Option<RgbImage> {
+    let scale = scale(picture.width(), picture.height());
     if scale >= 1.0 {
         return Some(picture);
     }
-    let side = |length: f64| ((length * scale) as u32).max(1);
+    let side = |length| ((f64::from(length) * scale) as u32).max(1);
     let picture = DynamicImage::from(picture);
-    let mut small = DynamicImage::new(side(width), side(height), picture.color());
+    let (width, height) = (side(picture.width()), side(picture.height()));
+    let mut small = DynamicImage::new(width, height, picture.color());
     Resizer::new().resize(&picture, &mut small, None).ok()?;
     Some(small.into_rgb8())
 }

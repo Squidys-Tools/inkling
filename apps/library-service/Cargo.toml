@@ -70,6 +70,10 @@ unicode-normalization = "0.1.26"
 url = "2.5.9"
 webp = { version = "0.3.1", default-features = false }
 xberg-tesseract = "1.5.5"
+jpeg-decoder = { version = "0.3.2", default-features = false }
+heifer = { version = "1.10.0", default-features = false, features = ["avif"] }
+resvg = "0.51.0"
+png = "0.18.1"
 
 # Reading pictures takes a hundred times as long without it.
 [profile.dev.package."*"]

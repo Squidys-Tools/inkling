@@ -5,6 +5,7 @@ use crate::cards::{detail, failed};
 use crate::database::Library;
 use crate::download::{self, Purpose};
 use crate::epub;
+use crate::formats;
 use crate::jobs::enqueue;
 use crate::log;
 use crate::ocr;
@@ -383,17 +384,20 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
         return Ok(());
     }
     let source = file(library, &item["localAssetPath"])?;
-    let mut drawn = match how {
-        "imageThumbnail" => from_picture(&source, small_picture)
-            .await
-            .unwrap_or_default(),
+    let drawn = match how {
+        "imageThumbnail" => match from_picture(&source, small_picture).await {
+            Some(small) => small,
+            None => match formats::small_drawing(&source).await {
+                Value::Null => return Err(Stopped::unreadable()),
+                small => small,
+            },
+        },
         "videoPoster" => system_poster(library, &source).await,
-        "pdfThumbnail" => pdf::first_page(&source).await.unwrap_or_default(),
-        _ => Value::Null,
+        _ => match pdf::first_page(&source).await {
+            Some(page) => page,
+            None => library.worker.ask(how, source).await?,
+        },
     };
-    if drawn.is_null() {
-        drawn = library.worker.ask(how, source).await?;
-    }
     let id = id(item);
     if drawn.is_null() {
         return Err("no poster available for this video".to_string().into());
@@ -413,7 +417,9 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
 async fn system_poster(library: &Library, video: &Value) -> Value {
     // Linux has no system thumbnailer to borrow from the app.
     if cfg!(target_os = "linux") {
-        return Value::Null;
+        let frame = first_frame(video["path"].as_str().unwrap_or_default()).await;
+        let small = off_thread(move || small_picture(&frame?)).await;
+        return small.unwrap_or_default();
     }
     let request = json!({ "path": video["path"], "edge": 512 });
     let Ok(Value::String(png)) = library.app.call("shellThumbnail", request).await else {
@@ -421,6 +427,36 @@ async fn system_poster(library: &Library, video: &Value) -> Value {
     };
     let small = off_thread(move || small_picture(&BASE64_STANDARD.decode(png).ok()?)).await;
     small.unwrap_or_default()
+}
+
+/// A video's first frame as a PNG, from the system's FFmpeg when it has one. The limits are those of
+/// `packages/jobs/src/video-poster.ts`.
+async fn first_frame(video: &str) -> Option<Vec<u8>> {
+    const MOST_BYTES: u64 = 1024 * 1024 * 1024;
+    let about = std::fs::metadata(video).ok()?;
+    if !about.is_file() || about.len() > MOST_BYTES {
+        return None;
+    }
+    let arguments = [
+        "-hide_banner -loglevel error -nostdin -threads 1 -max_alloc 67108864",
+        "-protocol_whitelist file,pipe",
+        "-format_whitelist mov,matroska,webm,avi,mpeg,mpegvideo,asf,ogg -i",
+    ];
+    let drawn = [
+        "-map 0:v:0 -an -sn -dn -frames:v 1",
+        "-vf scale=512:512:force_original_aspect_ratio=decrease",
+        "-threads 1 -f image2pipe -vcodec png pipe:1",
+    ];
+    let ran = tokio::process::Command::new("/usr/bin/ffmpeg")
+        .args(arguments.iter().flat_map(|line| line.split(' ')))
+        .arg(video)
+        .args(drawn.iter().flat_map(|line| line.split(' ')))
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let ran = tokio::time::timeout(Duration::from_secs(15), ran).await;
+    let ran = ran.ok()?.ok()?;
+    ran.status.success().then_some(ran.stdout)
 }
 
 /// Pictures read at once. Each is whole in memory while it is made smaller.
@@ -452,6 +488,14 @@ pub fn give_memory_back() {
 }
 
 fn small_picture(bytes: &[u8]) -> Option<Value> {
+    if formats::is_drawing(bytes) {
+        return None;
+    }
+    small_of_any(bytes)
+}
+
+/// Also of an SVG, so only for a process of its own.
+pub fn small_of_any(bytes: &[u8]) -> Option<Value> {
     let small = thumbnail::thumbnail(bytes)?;
     Some(json!({
         "bytes": BASE64_STANDARD.encode(small.bytes),
@@ -461,7 +505,7 @@ fn small_picture(bytes: &[u8]) -> Option<Value> {
 }
 
 /// What a book says of itself, and its cover, null without one that can be read.
-async fn read_epub(library: &Library, source: Value) -> Result<(Value, Value), Stopped> {
+async fn read_epub(source: Value) -> Result<(Value, Value), Stopped> {
     let path = source["path"].as_str().unwrap_or_default().to_string();
     let read = off_thread(move || {
         let read = std::fs::read(path)
@@ -477,9 +521,8 @@ async fn read_epub(library: &Library, source: Value) -> Result<(Value, Value), S
         .await
         .ok_or("the EPUB could not be read".to_string())??;
     let cover = match cover {
-        None => Value::Null,
         Some(Some(cover)) => cover,
-        Some(None) => library.worker.ask("readEpub", source).await?["cover"].take(),
+        _ => Value::Null,
     };
     Ok((about, cover))
 }
@@ -501,10 +544,8 @@ async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
         return Err("image thumbnail is not ready".to_string().into());
     }
     let thumbnail = file(library, &item["thumbnailPath"])?;
-    let colors = match from_picture(&thumbnail, thumbnail::colors).await {
-        Some(colors) => colors,
-        None => library.worker.ask("imagePalette", thumbnail).await?,
-    };
+    let colors = from_picture(&thumbnail, thumbnail::colors).await;
+    let colors = colors.ok_or_else(Stopped::unreadable)?;
     Ok(results::store_palette(library, id(item), &colors)?)
 }
 
@@ -608,7 +649,7 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
     };
     if non_empty(book["localAssetPath"].as_str()).is_some() {
         let source = file(library, &book["localAssetPath"])?;
-        let (epub, cover) = read_epub(library, source).await?;
+        let (epub, cover) = read_epub(source).await?;
         results::apply_epub(library, &job.item_id, &epub)?;
         if !cover.is_null() {
             return keep(cover).await;
@@ -629,13 +670,8 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
         let Some(bytes) = fetch(library, &url, &download::COVER, &missed).await else {
             continue;
         };
-        let cover = match off_thread(move || small_picture(&bytes)).await {
-            Some(cover) => cover,
-            // It fetches the picture again, but few covers are of a kind only it can read.
-            None => match library.worker.ask("bookCover", json!({ "url": url })).await {
-                Err(Stopped::Failed { .. }) => continue,
-                asked => asked?,
-            },
+        let Some(cover) = off_thread(move || small_picture(&bytes)).await else {
+            continue;
         };
         let side = |name: &str| cover[name].as_f64().unwrap_or_default();
         // Anything wider is a banner.

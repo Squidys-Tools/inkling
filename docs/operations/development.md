@@ -23,7 +23,8 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   It reads PDFs in a process each, and the text in pictures with
   Tesseract, whose sources its build downloads and compiles with CMake. It runs the search models
   on the ONNX Runtime library of `onnxruntime-node`. The Node worker does only what none of that
-  can, such as reading AVIF and HEIC.
+  can, such as a page too large for QuickJS. The card image of an SVG is drawn in a process of its
+  own, and the first frame of a video on Linux comes from the system's FFmpeg.
 - `apps/companion`: the Rust tray helper of a service that keeps running after
   the app quits. It owns only the tray icon and starting inkling.
 - `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer

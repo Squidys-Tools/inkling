@@ -1973,7 +1973,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
   });
 
   test("every kind of job stores the same result", async () => {
-    // Turned, seen through, in other colors, for print, and in the formats read elsewhere.
+    // Turned, seen through, in other colors, for print, and drawn.
     const photo = sharp(fixture("image-rotated-01.png")).resize(700);
     const drawings: Record<string, Buffer> = {
       "turned.jpg": await photo.clone().withMetadata({ orientation: 6 }).jpeg().toBuffer(),
@@ -1984,6 +1984,12 @@ describe.skipIf(!binary)("the Rust library service", () => {
       "still.gif": await photo.clone().gif().toBuffer(),
       "small.webp": await photo.clone().resize(90).webp().toBuffer(),
       "other.avif": await photo.clone().avif().toBuffer(),
+      "clear.avif": await photo.clone().ensureAlpha(0.5).avif().toBuffer(),
+      "turned.avif": await photo.clone().withMetadata({ orientation: 6 }).avif().toBuffer(),
+      "press.jpg": await photo.clone().withIccProfile("cmyk").jpeg().toBuffer(),
+      "drawing.svg": Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600">
+        <rect width="960" height="600" fill="#c33"/><circle cx="450" cy="300" r="200" fill="#36c8"/>
+        <image href="/etc/passwd" width="90" height="90"/></svg>`),
     };
     const epub = zip({
       "META-INF/container.xml": container("book.opf"),
@@ -2190,7 +2196,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         ),
         jobs: all(
           `SELECT kind, status, retry_count, worker_id, lease_until, progress_current,
-           progress_total, ${id === "w-gone" ? "" : "error_message, progress_message,"}
+           progress_total, ${["w-gone", "w-torn"].includes(id) ? "" : "error_message, progress_message,"}
            started_at IS NULL AS unstarted, completed_at IS NULL AS unfinished
            FROM jobs WHERE item_id = ? ORDER BY kind, created_at`,
         ),
@@ -2250,8 +2256,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
       expect(ours!.info, id).toEqual(theirs!.info);
       let apart = 0;
       for (const [at, value] of ours!.data.entries()) apart += Math.abs(value - theirs!.data[at]!);
-      // Two programs draw a PDF's letters, a little apart at their edges.
-      const most = id.endsWith("pdf") ? 5 : 1.5;
+      // Two programs draw a PDF's letters, a little apart at their edges, and mix inks from a
+      // profile a level or two apart.
+      const most = id.endsWith("pdf") ? 5 : id === "w-press-jpg" ? 3.5 : 1.5;
       expect(apart / ours!.data.length, id).toBeLessThan(most);
     }
     // Enough of each to know that the two did not merely both do nothing.
@@ -2462,10 +2469,11 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await stopRust();
     const db = new Database(join(rustDirectory, "library.sqlite3"));
     db.run("DELETE FROM jobs WHERE status IN ('pending', 'processing')");
-    // Only the worker reads this format.
-    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-other-avif'");
-    db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
-      VALUES ('drawn', 'w-other-avif', 'image_thumbnail', 'pending', 7000000000000)`);
+    // The worker gets to try what is not read here.
+    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-old-pdf'");
+    writeFileSync(join(rustDirectory, "assets/items/w-old-pdf/old.pdf"), "not a PDF");
+    db.run(`INSERT INTO jobs (id, item_id, kind, status, max_retries, created_at)
+      VALUES ('drawn', 'w-old-pdf', 'pdf_thumbnail', 'pending', 0, 7000000000000)`);
     db.close();
     const pids = join(root, "worker-pids");
     const entry = join(root, "worker.ts");
@@ -2482,7 +2490,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
     command.push("--model-cache-directory", join(root, "models"));
     child = startRust(...command.flatMap((part) => ["--worker", part]));
     rust = await open(rustDirectory);
-    while (jobRow(rustDirectory, "drawn").status !== "completed")
+    while (jobRow(rustDirectory, "drawn").status !== "failed")
       await new Promise((retry) => setTimeout(retry, 20));
     const started = readFileSync(pids, "utf8").trim().split("\n").map(Number);
     expect(started).toHaveLength(2);

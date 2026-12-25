@@ -29,6 +29,16 @@ pub enum Stopped {
     },
 }
 
+impl Stopped {
+    /// A picture that no program here can read.
+    pub fn unreadable() -> Self {
+        Stopped::Failed {
+            reason: "this image could not be read".to_string(),
+            permanent: true,
+        }
+    }
+}
+
 impl From<String> for Stopped {
     fn from(reason: String) -> Self {
         Stopped::Failed {

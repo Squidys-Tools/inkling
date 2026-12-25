@@ -4,8 +4,10 @@
 //! `packages/ingestion/src/image-fingerprint.ts`. It runs here so that a worker that is busy,
 //! or starting again, never delays a save.
 
+use crate::formats;
+use crate::thumbnail;
 use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage};
+use image::{ImageDecoder, ImageFormat, ImageReader, Limits, RgbaImage};
 use moxcms::{ColorProfile, DataColorSpace, Layout, TransformOptions};
 use std::io::Cursor;
 
@@ -106,8 +108,7 @@ pub fn size(bytes: &[u8]) -> Result<Option<(u32, u32)>, NotAnImage> {
             }
         })),
         _ => {
-            let head = bytes[..bytes.len().min(1000)].to_ascii_lowercase();
-            let is_svg = head.windows(4).any(|window| window == b"<svg");
+            let is_svg = formats::is_drawing(bytes);
             is_svg.then_some(None).ok_or(NotAnImage)
         }
     }
@@ -223,25 +224,17 @@ pub fn fingerprint(bytes: &[u8]) -> Option<Fingerprint> {
     if let Ok(ImageFormat::Bmp | ImageFormat::Ico) = image::guess_format(bytes) {
         return None;
     }
-    let mut decoder = decoder(bytes)?;
-    let (width, height) = decoder.dimensions();
-    if u64::from(width) * u64::from(height) > MOST_PIXELS || width == 0 || height == 0 {
+    if formats::is_drawing(bytes) {
         return None;
     }
-    let orientation = decoder.orientation().ok()?;
-    let profile = decoder.icc_profile().ok().flatten();
-    let mut picture = DynamicImage::from_decoder(decoder).ok()?;
-    picture.apply_orientation(orientation);
-    let picture = in_srgb(picture.into_rgba8(), profile)?;
-    let on_white: Vec<u8> = picture
-        .pixels()
-        .flat_map(|pixel| {
-            let [red, green, blue, alpha] = pixel.0.map(u32::from);
-            [red, green, blue].map(|band| ((band * alpha + 255 * (255 - alpha)) / 255) as u8)
-        })
-        .collect();
+    let (width, height) =
+        boxed_size(bytes).or_else(|| decoder(bytes).map(|decoder| decoder.dimensions()))?;
+    if u64::from(width) * u64::from(height) > MOST_PIXELS {
+        return None;
+    }
+    let picture = thumbnail::upright(bytes, |_, _| 1.0)?;
     Some(of_pixels(
-        &on_white,
+        &picture,
         picture.width() as usize,
         picture.height() as usize,
     ))

@@ -13,6 +13,7 @@ mod epub;
 mod export;
 mod files;
 mod fingerprint;
+mod formats;
 mod http;
 mod import;
 mod inbox;
@@ -295,6 +296,7 @@ fn main() -> ExitCode {
             return page::read_here(arguments.next().map(PathBuf::from).as_deref());
         }
         Some(first) if first == models::RUN_MODEL => return models::run_here(arguments.collect()),
+        Some(first) if first == formats::DRAW => return formats::draw_here(lanes::small_of_any),
         Some(first) if first == ocr::READ_TEXT => return ocr::read_here(arguments.next()),
         Some(first) if first == pdf::READ_PDF => return pdf::read_here(),
         _ => {}
