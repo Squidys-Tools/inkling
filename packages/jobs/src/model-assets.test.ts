@@ -1,12 +1,21 @@
 import { expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   downloadModelAsset,
   ensureModelAsset,
+  publishVerifiedAsset,
   sharedModelAssetPath,
   type ModelAsset,
 } from "./model-assets.ts";
@@ -107,6 +116,49 @@ test("a corrupt cached model is replaced only by bytes that verify", async () =>
     writeFileSync(shared, "corrupt");
     await expect(downloadModelAsset(shared, asset)).resolves.toBe(shared);
     expect(Buffer.from(await readFile(shared)).equals(bytes)).toBe(true);
+    expect(readdirSync(join(root, "shared", "text")).some((name) => name.endsWith(".part"))).toBe(
+      false,
+    );
+  } finally {
+    close();
+  }
+});
+
+test("publishing a seed keeps a winner's verified file in place", async () => {
+  const { root, local, shared, close } = scratch();
+  try {
+    mkdirSync(join(root, "library", "models", "text"), { recursive: true });
+    mkdirSync(join(root, "shared", "text"), { recursive: true });
+    writeFileSync(local, bytes);
+    writeFileSync(shared, bytes);
+    const winner = statSync(shared);
+
+    await expect(publishVerifiedAsset(local, shared, asset.sha256)).resolves.toBe(shared);
+
+    const published = statSync(shared);
+    expect(published.dev).toBe(winner.dev);
+    expect(published.ino).toBe(winner.ino);
+    expect(Buffer.from(await readFile(shared)).equals(bytes)).toBe(true);
+    expect(readdirSync(join(root, "shared", "text")).some((name) => name.endsWith(".part"))).toBe(
+      false,
+    );
+  } finally {
+    close();
+  }
+});
+
+test("a download with the wrong hash leaves the existing model unchanged", async () => {
+  const { root, shared, close } = scratch();
+  try {
+    mkdirSync(join(root, "shared", "text"), { recursive: true });
+    writeFileSync(shared, "existing model");
+    const wrongHashAsset = { ...asset, sha256: "0".repeat(64) };
+
+    await expect(downloadModelAsset(shared, wrongHashAsset)).rejects.toThrow(
+      "model asset failed its SHA-256 check",
+    );
+
+    expect(await readFile(shared, "utf8")).toBe("existing model");
     expect(readdirSync(join(root, "shared", "text")).some((name) => name.endsWith(".part"))).toBe(
       false,
     );

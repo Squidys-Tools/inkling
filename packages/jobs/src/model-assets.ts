@@ -55,14 +55,24 @@ async function moveVerifiedAsset(partialPath: string, path: string, expectedHash
   }
 }
 
+export async function publishVerifiedAsset(sourcePath: string, path: string, expectedHash: string) {
+  const partialPath = `${path}.${process.pid}.${randomUUID()}.part`;
+  try {
+    await link(sourcePath, partialPath);
+    return await moveVerifiedAsset(partialPath, path, expectedHash);
+  } catch (error) {
+    await rm(partialPath, { force: true }).catch(() => {});
+    throw error;
+  }
+}
+
 // Seeding is best-effort: a cache hard link must never make the worker's real
 // asset unavailable, and a simultaneous writer simply wins.
 async function seedSharedAsset(sourcePath: string, sharedPath: string, expectedHash: string) {
   try {
     if (await hasSha256(sharedPath, expectedHash)) return;
     await mkdir(dirname(sharedPath), { recursive: true });
-    await rm(sharedPath, { force: true });
-    await link(sourcePath, sharedPath);
+    await publishVerifiedAsset(sourcePath, sharedPath, expectedHash);
   } catch {
     // The next cold worktree can still download into the cache.
   }
