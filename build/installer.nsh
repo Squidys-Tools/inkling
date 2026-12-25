@@ -114,12 +114,12 @@ Var pid
     IntOp $R5 $R5 + 1
   ${LoopUntil} $R5 >= $R6
   ${If} $IsPowerShellAvailable == 0
-    nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$resources = Join-Path '$R7' 'resources\'; Get-CimInstance -ClassName Win32_Process | ? {$$_.Name -in 'inkling-companion.exe','inkling-library.exe' -and $$_.Path -and $$_.Path.StartsWith($$resources, 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
+    nsExec::Exec `"$PowerShellPath" -NoProfile -NonInteractive -C "$$resources = Join-Path '$R7' 'resources\'; Get-CimInstance -ClassName Win32_Process | ? {$$_.Name -in 'inkling-companion.exe','inkling-library.exe','inkling-command.exe' -and $$_.Path -and $$_.Path.StartsWith($$resources, 'CurrentCultureIgnoreCase')} | % { Stop-Process -Id $$_.ProcessId -Force }"`
   ${Else}
     !ifdef INSTALL_MODE_PER_ALL_USERS
-      nsExec::Exec `taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe"`
+      nsExec::Exec `taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe" /IM "inkling-command.exe"`
     !else
-      nsExec::Exec `"$CmdPath" /C taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe" /FI "USERNAME eq %USERNAME%"`
+      nsExec::Exec `"$CmdPath" /C taskkill /F /IM "inkling-companion.exe" /IM "inkling-library.exe" /IM "inkling-command.exe" /FI "USERNAME eq %USERNAME%"`
     !endif
   ${EndIf}
   Pop $R8

@@ -1,6 +1,7 @@
 //! Opening the library's SQLite file, and telling the windows what changed in it. The app's own
 //! code makes the schema and updates it; this port asks it to, and works on what it made.
 
+use crate::agent::Access;
 use crate::app::App;
 use crate::download::Web;
 use crate::inbox::Inbox;
@@ -94,6 +95,7 @@ pub struct Library {
     pub web: web::Host,
     pub internet: Web,
     pub app: Rc<App>,
+    pub agents: Access,
     pub inbox: Inbox,
     pub receiver: Receiver,
     pub screenshots: Screenshots,
@@ -192,6 +194,7 @@ pub fn open(
         web: web::Host::new(library_directory, programs.renderer_directory.clone()),
         internet: Web::new(programs.web_stand_in.clone()),
         app,
+        agents: Access::new(library_directory),
         inbox: Inbox::default(),
         receiver: Receiver::new(library_directory),
         screenshots: Screenshots::new(

@@ -38,26 +38,29 @@ import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
 import { createServiceChoice, rustProgram, rustService } from "./rust-service.ts";
 import { createScreenCapture } from "./screen-capture.ts";
-import { isTerminalCommand } from "./agent/commands.ts";
+import { isAgentCommand, isTerminalCommand } from "./agent/commands.ts";
+import { agentProgram } from "./agent/program.ts";
 import { agentSetup } from "./agent/setup.ts";
 import { createServiceClient } from "./service-client.ts";
 import { serviceArguments, serviceBuild, serviceProgram } from "./service/launch.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
+const resourcesDirectory = app.isPackaged
+  ? process.resourcesPath
+  : resolve(bundleDirectory, "../../.artifacts/electron-resources");
 const commandLine = process.argv.slice(app.isPackaged ? 1 : 2);
 const firstWord = commandLine.findIndex((argument) => !argument.startsWith("-"));
 // On macOS and Linux the app is its own terminal command. A Windows app has no terminal, so
-// `resources/bin/inkling.cmd` starts the same file there.
+// `resources/bin/inkling.cmd` starts the same programs there.
 if (process.platform !== "win32" && isTerminalCommand(commandLine[firstWord])) {
-  const { status } = spawnSync(
-    process.execPath,
-    [join(bundleDirectory, "cli.mjs"), ...commandLine.slice(firstWord)],
-    {
-      stdio: "inherit",
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INKLING_LAUNCHED_AS: process.argv0 },
-    },
-  );
+  const words = commandLine.slice(firstWord);
+  const { status } = isAgentCommand(words[0])
+    ? spawnSync(agentProgram(resourcesDirectory), words, { stdio: "inherit" })
+    : spawnSync(process.execPath, [join(bundleDirectory, "cli.mjs"), ...words], {
+        stdio: "inherit",
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INKLING_LAUNCHED_AS: process.argv0 },
+      });
   process.exit(status ?? 1);
 }
 app.setName("inkling");
@@ -94,12 +97,7 @@ let service: ReturnType<typeof createServiceClient>;
 let background: ReturnType<typeof createBackgroundSetting>;
 const serviceChoice = createServiceChoice({
   libraryDirectory,
-  executable: rustService({
-    resourcesDirectory: app.isPackaged
-      ? process.resourcesPath
-      : resolve(bundleDirectory, "../../.artifacts/electron-resources"),
-    appImage: process.env.APPIMAGE,
-  }),
+  executable: rustService({ resourcesDirectory, appImage: process.env.APPIMAGE }),
   restart: restartService,
 });
 const initialInvocation = classifyLaunchInvocation(process.argv);
@@ -478,12 +476,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       screenCapture,
       background,
       agentSetup: () =>
-        agentSetup({
-          execPath: process.execPath,
-          appImage: process.env.APPIMAGE,
-          bundleDirectory,
-          libraryDirectory,
-        }),
+        agentSetup({ resourcesDirectory, appImage: process.env.APPIMAGE, libraryDirectory }),
       serviceChoice,
       service: {
         stopBeforeInstall: () => service.stop(),

@@ -2,11 +2,12 @@ import { log } from "@inkling/rpc-electron/log";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { readFile, rename, rm, writeFile } from "node:fs/promises";
+import { rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-// How the library service is started: by the app, and by the `inkling` command when the
-// app is closed. Nothing here may import Electron, since the command runs on it as Node.
+// How the app starts the library service. With the app closed the `inkling` command does, the same
+// way: `apps/library-service/src/command/service.rs`. Nothing here may import Electron, since
+// the service runs on it as Node.
 
 /** Tells a service made from other files apart, so it is replaced. */
 export function serviceBuild(version: string, files: string[]) {
@@ -34,7 +35,7 @@ export function serviceProgram({
   return { executable: appImage, args: ["-e", script, "--", "--no-sandbox"] };
 }
 
-/** What only the app knows about itself, and a service needs to be told. */
+/** What only the app knows about itself, and a service needs to be told. The command reads it. */
 export type ServiceLaunch = {
   /** The program that opens inkling, and what it takes to open this library. */
   appExecutable: string;
@@ -103,25 +104,5 @@ export async function writeServiceLaunch(libraryDirectory: string, launch: Servi
     await rename(temporary, path);
   } finally {
     await rm(temporary, { force: true }).catch(() => {});
-  }
-}
-
-export async function readServiceLaunch(libraryDirectory: string): Promise<ServiceLaunch | null> {
-  try {
-    const value = JSON.parse(
-      await readFile(launchFile(libraryDirectory), "utf8"),
-    ) as Partial<ServiceLaunch>;
-    const { appExecutable, appArguments, picturesDirectory, packaged } = value;
-    if (
-      typeof appExecutable !== "string" ||
-      !Array.isArray(appArguments) ||
-      !appArguments.every((argument) => typeof argument === "string") ||
-      typeof picturesDirectory !== "string" ||
-      typeof packaged !== "boolean"
-    )
-      return null;
-    return { appExecutable, appArguments, picturesDirectory, packaged };
-  } catch {
-    return null;
   }
 }

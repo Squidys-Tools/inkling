@@ -5,11 +5,12 @@
 use crate::app::App;
 use crate::capture::{self, MAX_JSON_BYTES};
 use crate::database::Library;
+use crate::files;
 use crate::http::{self, full, is_same_secret, text, Body, Limiter, Listening};
 use crate::log;
 use crate::rpc::Failure;
 use crate::text::trim;
-use crate::writes::{new_id, now};
+use crate::writes::now;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use http_body_util::BodyExt;
 use hyper::body::Incoming;
@@ -17,7 +18,7 @@ use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, Request, Response, StatusCode};
 use serde_json::{json, Value};
 use std::cell::{Cell, RefCell};
-use std::io::{self, Write};
+use std::io;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -69,22 +70,6 @@ fn random_hex(length: usize) -> io::Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn save_token(path: &Path, token: &str) -> io::Result<()> {
-    let temporary = path.with_extension(format!("{}.tmp", new_id().map_err(io::Error::other)?));
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    let saved = options
-        .open(&temporary)
-        .and_then(|mut file| file.write_all(token.as_bytes()))
-        .and_then(|()| std::fs::rename(&temporary, path));
-    if saved.is_err() {
-        let _ = std::fs::remove_file(&temporary);
-    }
-    saved
-}
-
 impl Receiver {
     pub fn new(library_directory: &Path) -> Self {
         Receiver {
@@ -113,7 +98,7 @@ impl Receiver {
             stored.to_string()
         } else {
             let token = random_hex(32)?;
-            let _ = save_token(&self.token_path, &token);
+            let _ = files::write_private(&self.token_path, &token);
             token
         };
         self.token.replace(token);
@@ -181,7 +166,7 @@ pub async fn regenerate(library: &Rc<Library>) -> Result<(), String> {
         return Err("The browser extension receiver is not running.".into());
     }
     let token = random_hex(32).map_err(|error| error.to_string())?;
-    save_token(&receiver.token_path, &token).map_err(|error| error.to_string())?;
+    files::write_private(&receiver.token_path, &token).map_err(|error| error.to_string())?;
     receiver.token.replace(token);
     Ok(())
 }

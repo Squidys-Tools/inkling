@@ -38,6 +38,49 @@ fn library_id(library_directory: &Path) -> String {
 pub trait Stream: AsyncRead + AsyncWrite + Unpin {}
 impl<S: AsyncRead + AsyncWrite + Unpin> Stream for S {}
 
+#[cfg(unix)]
+fn address(library_directory: &Path) -> io::Result<PathBuf> {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+
+    // A Unix socket's path has to fit in `sockaddr_un`: 104 bytes on macOS, 108 on Linux.
+    const MAX_SOCKET_PATH_BYTES: usize = 100;
+    let address = library_directory.join("service.sock");
+    if address.as_os_str().len() > MAX_SOCKET_PATH_BYTES {
+        // SAFETY: getuid has no preconditions and cannot fail.
+        let user = unsafe { libc::getuid() };
+        let folder = std::env::temp_dir().join(format!("inkling-{user}"));
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&folder)?;
+        let found = std::fs::symlink_metadata(&folder)?;
+        if !found.is_dir() || found.uid() != user {
+            return Err(io::Error::other(
+                "the folder for inkling's socket belongs to someone else",
+            ));
+        }
+        std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
+        return Ok(folder.join(format!("{}.sock", library_id(library_directory))));
+    }
+    Ok(address)
+}
+
+#[cfg(windows)]
+fn address(library_directory: &Path) -> String {
+    format!(r"\\.\pipe\inkling-{}", library_id(library_directory))
+}
+
+/// Reaches the service that has this library, for the `inkling` command.
+#[allow(dead_code)]
+pub async fn connect(library_directory: &Path) -> io::Result<Box<dyn Stream>> {
+    #[cfg(unix)]
+    let stream = tokio::net::UnixStream::connect(address(library_directory)?).await?;
+    #[cfg(windows)]
+    let stream =
+        tokio::net::windows::named_pipe::ClientOptions::new().open(address(library_directory))?;
+    Ok(Box::new(stream))
+}
+
 /// This library's address, held. Whoever has it has the library too, and another service that
 /// finds it taken leaves the library alone.
 #[cfg(unix)]
@@ -50,29 +93,10 @@ pub struct Listener {
 impl Listener {
     /// `None` when another service has this library.
     pub async fn bind(library_directory: &Path) -> io::Result<Option<Self>> {
-        use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+        use std::os::unix::fs::PermissionsExt;
         use tokio::net::{UnixListener, UnixStream};
 
-        // A Unix socket's path has to fit in `sockaddr_un`: 104 bytes on macOS, 108 on Linux.
-        const MAX_SOCKET_PATH_BYTES: usize = 100;
-        let mut address = library_directory.join("service.sock");
-        if address.as_os_str().len() > MAX_SOCKET_PATH_BYTES {
-            // SAFETY: getuid has no preconditions and cannot fail.
-            let user = unsafe { libc::getuid() };
-            let folder = std::env::temp_dir().join(format!("inkling-{user}"));
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&folder)?;
-            let found = std::fs::symlink_metadata(&folder)?;
-            if !found.is_dir() || found.uid() != user {
-                return Err(io::Error::other(
-                    "the folder for inkling's socket belongs to someone else",
-                ));
-            }
-            std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
-            address = folder.join(format!("{}.sock", library_id(library_directory)));
-        }
+        let address = address(library_directory)?;
         let listener = match UnixListener::bind(&address) {
             Err(error) if error.kind() == io::ErrorKind::AddrInUse => {
                 // Another service has it, or a socket was left by one that crashed.
@@ -112,7 +136,7 @@ impl Listener {
     pub async fn bind(library_directory: &Path) -> io::Result<Option<Self>> {
         use tokio::net::windows::named_pipe::{ClientOptions, ServerOptions};
 
-        let address = format!(r"\\.\pipe\inkling-{}", library_id(library_directory));
+        let address = address(library_directory);
         let next = match ServerOptions::new()
             .first_pipe_instance(true)
             .create(&address)

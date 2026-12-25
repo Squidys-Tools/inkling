@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 
+# `inkling search`, `add`, `mcp` and the rest, for a terminal and for AI tools.
+[[bin]]
+name = "inkling-command"
+path = "src/command/main.rs"
+
 [dependencies]
 base64 = "0.23.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

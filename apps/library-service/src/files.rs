@@ -13,6 +13,7 @@ use fancy_regex::Regex;
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 
@@ -98,6 +99,23 @@ fn kind(asked: Option<&str>, mime: Option<&str>, name: &str) -> Result<&'static 
         "avi" | "m4v" | "mkv" | "mov" | "mp4" | "mpeg" | "webm" | "wmv" => "video",
         _ => "file",
     })
+}
+
+/// Writes a small file of the service's own whole or not at all, for its user's eyes only.
+pub fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let temporary = path.with_extension(format!("{}.tmp", new_id().map_err(io::Error::other)?));
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let saved = options
+        .open(&temporary)
+        .and_then(|mut file| file.write_all(text.as_bytes()))
+        .and_then(|()| std::fs::rename(&temporary, path));
+    if saved.is_err() {
+        let _ = std::fs::remove_file(&temporary);
+    }
+    saved
 }
 
 /// A folder that goes again unless what it was made for was saved, whatever stopped that.
@@ -347,6 +365,9 @@ pub async fn save(library: &Library, input: &mut Value) -> Result<Value, Failure
     transaction.commit().map_err(failed)?;
     announce(library, &mut file, &id, &saved);
     item["existing"] = json!(!matches!(saved, Saved::Created));
+    if matches!(saved, Saved::Restored) {
+        item["restored"] = json!(true);
+    }
     Ok(item)
 }
 

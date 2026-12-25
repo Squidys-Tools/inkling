@@ -67,7 +67,7 @@ fn is_youtube_id(id: &str) -> bool {
 }
 
 /// The kind a card shows for a stored `kind`, including the older spellings.
-fn shown(kind: &str, source_url: Option<&str>, is_x_post: bool) -> &'static str {
+pub fn shown(kind: &str, source_url: Option<&str>, is_x_post: bool) -> &'static str {
     if is_x_post {
         return "Post";
     }
@@ -85,21 +85,23 @@ fn shown(kind: &str, source_url: Option<&str>, is_x_post: bool) -> &'static str 
     }
 }
 
+/// 1 for an X post, which shows as a Post card whatever its stored kind.
+pub const IS_X_POST: &str = "CASE WHEN NOT json_valid(metadata) THEN 0
+  WHEN json_extract(metadata, '$.social.provider') = 'x'
+    AND json_type(metadata, '$.social.postUrl') = 'text'
+    AND json_extract(metadata, '$.social.postUrl') <> ''
+    AND json_type(metadata, '$.social.postId') = 'text'
+    AND json_extract(metadata, '$.social.postId') <> '' THEN 1
+  ELSE 0 END";
+
 pub fn counts(library: &Library) -> Reply {
     let mut totals = KINDS.map(|kind| (kind, 0));
     let mut statement = library
         .connection
-        .prepare_cached(
+        .prepare_cached(&format!(
             "SELECT kind, CASE WHEN lower(kind) IN ('article', 'url') THEN source_url END,
-             CASE WHEN NOT json_valid(metadata) THEN 0
-               WHEN json_extract(metadata, '$.social.provider') = 'x'
-                 AND json_type(metadata, '$.social.postUrl') = 'text'
-                 AND json_extract(metadata, '$.social.postUrl') <> ''
-                 AND json_type(metadata, '$.social.postId') = 'text'
-                 AND json_extract(metadata, '$.social.postId') <> '' THEN 1
-               ELSE 0 END,
-             COUNT(*) FROM items WHERE archived = 0 GROUP BY 1, 2, 3",
-        )
+             {IS_X_POST}, COUNT(*) FROM items WHERE archived = 0 GROUP BY 1, 2, 3"
+        ))
         .map_err(failed)?;
     let rows = statement
         .query_map([], |row| {

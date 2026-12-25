@@ -32,8 +32,6 @@ import {
 const agentAccessKey = ["agentAccess"];
 const agentSetupKey = ["agentSetup"];
 const aiAppsKey = ["aiApps"];
-// The key `RustServiceSection` writes, so switching there shows here.
-const rustServiceKey = ["rust-service"];
 
 export function AgentPanel({ onClose }: { onClose: () => void }) {
   return (
@@ -88,17 +86,10 @@ function AgentControls() {
     onError: () => queryClient.invalidateQueries({ queryKey: agentAccessKey }),
   });
   const setup = useQuery({ queryKey: agentSetupKey, queryFn: () => desktop!.agents.setup() });
-  const rust = useQuery({ queryKey: rustServiceKey, queryFn: () => desktop!.rustService.state() });
   const state = access.data;
 
   return (
     <>
-      {rust.data?.enabled && (
-        <p role="alert" {...stylex.props(styles.failed, styles.warning)}>
-          AI tools can’t reach your library while the Rust background service is on. Turn it off
-          under General.
-        </p>
-      )}
       <Section label="Access">
         {switches.map(({ key, control, title, description }) => (
           <CardRow
@@ -311,7 +302,6 @@ const styles = stylex.create({
     gap: space.s2,
   },
   notice: { marginTop: space.s2 },
-  warning: { marginBottom: space.s4 },
   app: {
     justifyContent: "flex-start",
     gap: space.s3,

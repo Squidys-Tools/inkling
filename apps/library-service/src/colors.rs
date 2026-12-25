@@ -3,6 +3,7 @@
 
 use crate::cards::{failed, qualified_columns, select};
 use crate::database::Library;
+use crate::search::id_list;
 use crate::text::words;
 use regex::Regex;
 use rusqlite::types::Value as Sql;
@@ -143,6 +144,7 @@ pub fn search_by_color(
     mut cards: Vec<Value>,
     families: &[&str],
     only_colors: bool,
+    only: Option<&[String]>,
     cap: i64,
 ) -> Result<Vec<Value>, String> {
     let wanted = json!(families).to_string();
@@ -153,10 +155,11 @@ pub fn search_by_color(
                WHERE family IN (SELECT value FROM json_each(?1)) AND coverage >= {MATCH_COVERAGE}
                GROUP BY item_id) c ON c.item_id = i.id
              WHERE i.archived = 0
+               AND (?3 IS NULL OR i.id IN (SELECT value FROM json_each(?3)))
              ORDER BY c.matched DESC, c.coverage DESC, i.updated_at DESC LIMIT ?2",
             qualified_columns()
         );
-        let values = vec![Sql::Text(wanted.clone()), Sql::Integer(cap)];
+        let values = vec![Sql::Text(wanted.clone()), Sql::Integer(cap), id_list(only)];
         cards.extend(select(library, &sql, values)?);
         let mut seen = HashSet::new();
         cards.retain(|card| seen.insert(card["id"].to_string()));

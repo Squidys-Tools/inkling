@@ -8,7 +8,7 @@ use crate::cards::Reply;
 use crate::database::Library;
 use crate::http::{self, empty, is_same_secret, plain, Body, Limiter, Listening};
 use crate::log;
-use crate::rpc::Session;
+use crate::rpc::{Caller, Session};
 use crate::socket::resolve;
 use crate::text::read_json;
 use base64::prelude::{Engine, BASE64_URL_SAFE_NO_PAD};
@@ -496,7 +496,7 @@ async fn converse(
     log::info("a browser connected", json!({}));
     let (mut output, mut input) = stream.split();
     let (sender, mut outgoing) = unbounded_channel::<Value>();
-    let mut session = Session::new(library, sender.clone(), true);
+    let mut session = Session::new(library, sender.clone(), Caller::Browser);
     let close = {
         let read = async {
             while let Some(frame) = input.next().await {

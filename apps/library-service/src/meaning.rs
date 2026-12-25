@@ -472,6 +472,7 @@ pub fn near(
     library: &Library,
     query: &[f64],
     besides: &HashSet<String>,
+    only: Option<&[String]>,
     cap: usize,
 ) -> Result<Vec<Value>, String> {
     let items = items(library)?;
@@ -485,9 +486,11 @@ pub fn near(
         .filter(|(_, (_, score))| **score >= FLOOR)
         .map(|(_, (id, _))| id)
         .collect();
+    let only = only.map(HashSet::<&String>::from_iter);
     let scored = rows()
         .filter(|(row, (id, score))| {
             **score >= FLOOR
+                && only.as_ref().is_none_or(|only| only.contains(id))
                 && !besides.contains(*id)
                 && (*row >= group.texts || !group.photos.contains(*id) || seen.contains(id))
         })
@@ -553,7 +556,12 @@ fn photo_score(image: &[f32], prompts: &Prompts, wanted: &[String], known: bool)
 }
 
 /// Photos that show what the query describes, for after the matches by text.
-pub async fn photos(library: &Rc<Library>, query: &str, cap: usize) -> Result<Vec<Value>, String> {
+pub async fn photos(
+    library: &Rc<Library>,
+    query: &str,
+    only: Option<&[String]>,
+    cap: usize,
+) -> Result<Vec<Value>, String> {
     let text = trim(query).to_lowercase();
     if text.is_empty() {
         return Ok(Vec::new());
@@ -600,7 +608,12 @@ pub async fn photos(library: &Rc<Library>, query: &str, cap: usize) -> Result<Ve
         answered.insert(key, found.clone());
         found
     });
-    best(library, scored.to_vec(), cap, "i.kind = 'image'", true)
+    // What is remembered is every match, so narrowing comes before the best are picked.
+    let mut scored = scored.to_vec();
+    if let Some(only) = only.map(HashSet::<&String>::from_iter) {
+        scored.retain(|(_, id)| only.contains(id));
+    }
+    best(library, scored, cap, "i.kind = 'image'", true)
 }
 
 /// The ids left out of a Smart Space.

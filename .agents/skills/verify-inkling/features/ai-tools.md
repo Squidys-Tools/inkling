@@ -19,7 +19,7 @@ Preconditions: seeded desktop run, `doctor` all PASS.
 
 - **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save` the eight `connect-…` controls and `copy-mcp-config`.
 - **Switches.** `$I command select control=agent-read value=on`, and the same for `agent-save`. `$I snap <name>`.
-- **Commands.** Run the built `dist/desktop/agent.mjs` on the worktree's Electron with `ELECTRON_RUN_AS_NODE=1` and `--library-directory <the run's library>`: `add --note …`, then `search …`. The card appears in the window.
+- **Commands.** Stage the Rust programs with `bun tools/repo/companion.ts`, then run `.artifacts/electron-resources/library-service/inkling-command` with `--library-directory <the run's library>`: `add --note …`, then `search …`. The card appears in the window.
 - **Off.** Select both switches `off`; `list` exits 1 and names the setting.
 
 ## Gotchas

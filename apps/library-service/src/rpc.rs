@@ -4,7 +4,7 @@
 use crate::cards::{self, Reply};
 use crate::database::Library;
 use crate::wire::{read_frame, write_frame, MAX_FRAME_BYTES};
-use crate::{export, files, import, jobs, kinds, links, queue, search, spaces, web, writes};
+use crate::{agent, export, files, import, jobs, kinds, links, queue, search, spaces, web, writes};
 use serde_json::{json, Value};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -50,6 +50,8 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
         "deleteArchived" => writes::delete_archived(library),
         "removeSamples" => writes::remove_samples(library),
         "completeOnboarding" => writes::complete_onboarding(library),
+        "agentAccess" => Ok(library.agents.current()),
+        "setAgentAccess" => library.agents.set(payload),
         "kindCounts" => kinds::counts(library),
         "similar" => search::similar(library, payload),
         "createSpace" => spaces::create(library, payload),
@@ -124,8 +126,12 @@ fn tag(message: &Value) -> &str {
     message["tag"].as_str().unwrap_or_default()
 }
 
-fn exit(request: &Value, reply: Result<Value, Failure>) -> Value {
-    let exit = match reply {
+fn exited(request: &Value, exit: Value) -> Value {
+    json!({ "_tag": "Exit", "requestId": request, "exit": exit })
+}
+
+fn exit(reply: Result<Value, Failure>) -> Value {
+    match reply {
         Ok(value) => json!({ "_tag": "Success", "value": value }),
         Err(Failure { message, code }) => {
             let mut error = json!({ "_tag": "LibraryError", "message": message });
@@ -134,8 +140,7 @@ fn exit(request: &Value, reply: Result<Value, Failure>) -> Value {
             }
             json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
         }
-    };
-    json!({ "_tag": "Exit", "requestId": request, "exit": exit })
+    }
 }
 
 /// Calls that name a path on this computer or change who may reach it, which a browser does not
@@ -152,6 +157,24 @@ const DESKTOP_ONLY: [&str; 9] = [
     "setAgentAccess",
 ];
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Caller {
+    App,
+    Browser,
+    /// An AI tool or the `inkling` command, which gets `AgentRpcs` and nothing of the app's.
+    Agent,
+}
+
+impl Caller {
+    fn may_call(self, tag: &str) -> bool {
+        match self {
+            Caller::App => true,
+            Caller::Browser => !DESKTOP_ONLY.contains(&tag),
+            Caller::Agent => agent::CALLS.contains(&tag),
+        }
+    }
+}
+
 /// One client's calls. Dropped, it ends them and the client's `changes`.
 pub struct Session {
     library: Rc<Library>,
@@ -161,42 +184,44 @@ pub struct Session {
     /// Calls that wait for something.
     calls: JoinSet<()>,
     running: HashMap<String, AbortHandle>,
-    is_browser: bool,
+    caller: Caller,
 }
 
 impl Session {
-    pub fn new(library: Rc<Library>, sender: UnboundedSender<Value>, is_browser: bool) -> Self {
+    pub fn new(library: Rc<Library>, sender: UnboundedSender<Value>, caller: Caller) -> Self {
         Session {
             library,
             sender,
             calls: JoinSet::new(),
             running: HashMap::new(),
-            is_browser,
+            caller,
         }
     }
 
     pub fn receive(&mut self, mut message: Value) {
         let response = match message["_tag"].as_str() {
             Some("Ping") => json!({ "_tag": "Pong" }),
-            Some("Request") if self.is_browser && DESKTOP_ONLY.contains(&tag(&message)) => {
+            Some("Request") if !self.caller.may_call(tag(&message)) => {
                 let defect = format!("Unknown request tag: {}", tag(&message));
-                json!({
-                    "_tag": "Exit",
-                    "requestId": message["id"],
-                    "exit": { "_tag": "Failure", "cause": [{ "_tag": "Die", "defect": defect }] },
-                })
+                let cause = json!([{ "_tag": "Die", "defect": defect }]);
+                exited(&message["id"], json!({ "_tag": "Failure", "cause": cause }))
             }
             Some("Request") if message["tag"] == "changes" => {
                 self.library.subscribe(&self.sender, message["id"].clone());
                 return;
             }
-            Some("Request") if WAITING.contains(&tag(&message)) => {
+            Some("Request") if self.caller == Caller::Agent || WAITING.contains(&tag(&message)) => {
                 let (library, sender) = (self.library.clone(), self.sender.clone());
                 let id = message["id"].to_string();
+                let is_agent = self.caller == Caller::Agent;
                 let call = self.calls.spawn_local(async move {
                     let mut payload = message["payload"].take();
-                    let reply = answer_later(&library, tag(&message), &mut payload).await;
-                    let _ = sender.send(exit(&message["id"], reply));
+                    let exit = if is_agent {
+                        agent::answer(&library, tag(&message), &mut payload).await
+                    } else {
+                        exit(answer_later(&library, tag(&message), &mut payload).await)
+                    };
+                    let _ = sender.send(exited(&message["id"], exit));
                 });
                 while self.calls.try_join_next().is_some() {}
                 self.running.retain(|_, call| !call.is_finished());
@@ -205,7 +230,7 @@ impl Session {
             }
             Some("Request") => {
                 let reply = answer(&self.library, tag(&message), &message["payload"]);
-                exit(&message["id"], reply.map_err(Failure::from))
+                exited(&message["id"], exit(reply.map_err(Failure::from)))
             }
             Some("Interrupt") => {
                 if let Some(call) = self.running.remove(&message["requestId"].to_string()) {
@@ -232,10 +257,11 @@ impl Drop for Session {
 pub async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     stream: S,
     library: Rc<Library>,
+    caller: Caller,
 ) -> io::Result<()> {
     let (mut input, mut output) = tokio::io::split(stream);
     let (sender, mut outgoing) = unbounded_channel::<Value>();
-    let mut session = Session::new(library, sender, false);
+    let mut session = Session::new(library, sender, caller);
     let write = async {
         write_frame(&mut output, &json!([0])).await?;
         while let Some(response) = outgoing.recv().await {

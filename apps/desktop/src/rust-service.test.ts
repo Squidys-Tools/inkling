@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServiceChoice, rustProgram, rustServiceChosen } from "./rust-service.ts";
+import { createServiceChoice, rustProgram } from "./rust-service.ts";
 import { writeServiceLaunch } from "./service/launch.ts";
 
 let libraryDirectory: string;
@@ -85,5 +85,5 @@ test("a service writing how to start it leaves the choice of service alone", asy
     picturesDirectory: "/pictures",
     packaged: true,
   });
-  expect(rustServiceChosen(libraryDirectory)).toBe(true);
+  expect(saved()).toBe('{"rust":true}');
 });
