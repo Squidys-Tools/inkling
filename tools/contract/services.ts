@@ -21,7 +21,11 @@ import { createServer as createHttpServer, request } from "node:http";
 import { createConnection, createServer, type AddressInfo } from "node:net";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { serviceAddress, serviceToken } from "../../apps/desktop/src/service/address.ts";
+import {
+  prepareSocketDirectory,
+  serviceAddress,
+  serviceToken,
+} from "../../apps/desktop/src/service/address.ts";
 import {
   acceptConnection,
   greetService,
@@ -211,9 +215,11 @@ export async function serveTypeScript(libraryDirectory: string) {
       if (role === "worker") worker.offer(port);
     });
   });
+  const address = serviceAddress(libraryDirectory);
+  await prepareSocketDirectory(address, libraryDirectory);
   await new Promise<void>((listening, failed) => {
     server.once("error", failed);
-    server.listen(serviceAddress(libraryDirectory), listening);
+    server.listen(address, listening);
   });
   const { server: layer } = await makeLibraryServer({
     libraryDirectory,

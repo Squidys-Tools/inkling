@@ -187,5 +187,9 @@ try {
   service?.kill();
   await service?.exited;
   if (startedPid) process.kill(startedPid);
-  await rm(scratch, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+  // Windows may hold the folder for a while after the processes in it are gone.
+  const patience = { maxRetries: 20, retryDelay: 250 };
+  await rm(scratch, { recursive: true, force: true, ...patience }).catch((error: unknown) =>
+    console.warn(`smoke: left ${scratch} behind:`, error),
+  );
 }
