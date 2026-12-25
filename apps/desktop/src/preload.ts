@@ -93,6 +93,11 @@ const bridge: DesktopBridge = {
     regeneratePairingToken: () => invoke(channels.captureRegenerateToken),
     testReceiver: () => invoke(channels.captureTestReceiver),
   },
+  agents: {
+    setup: () => invoke(channels.agentSetup),
+    connected: () => invoke(channels.agentConnected),
+    set: (app, connected) => invoke(channels.agentSet, app, connected),
+  },
   background: {
     state: () => invoke(channels.backgroundState),
     set: (enabled) => invoke(channels.backgroundSet, enabled),

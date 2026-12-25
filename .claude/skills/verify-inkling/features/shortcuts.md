@@ -8,7 +8,7 @@
 - `shortcut-search` `Ctrl+K` or `/` focuses `Search your library` (see [search](./search.md)).
 - `shortcut-add` `Ctrl+N` or `n` opens the note editor, `Ctrl+Shift+N` the quote form. Links have no shortcut: they go in the add tile.
 - `shortcut-nav` `Alt+Left`/`Alt+Right` move history back/forward, `Ctrl+,` opens [settings](./settings.md).
-- `shortcut-trash` `Delete` or `Backspace` (⌘⌫ or ⌫ on macOS) moves the focused card or the open item to the Trash (see [archive-restore](./archive-restore.md)). Added 2026-12-18; driven in the desktop app on the Linux instabox on 2026-12-24 (`Delete` on an open item).
+- `shortcut-trash` `Delete` or `Backspace` (⌘⌫ or ⌫ on macOS) moves the focused card or the open item to the Trash (see [archive-restore](./archive-restore.md)). Added 2026-12-18; driven in the desktop app on the Linux box on 2026-12-24 (`Delete` on an open item).
 
 ## How to get to it (user POV)
 

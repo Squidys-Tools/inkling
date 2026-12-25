@@ -18,7 +18,8 @@ type Waiting =
 
 let waiting: Waiting | undefined;
 let clipboard = "";
-const opened: string[] = [];
+/** Every page, file, folder and program the app would have opened, oldest first. */
+export const opened: string[] = [];
 
 function wait(next: Waiting) {
   // Only one native dialog is ever up, so a second one cancels the first.

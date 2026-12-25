@@ -5,6 +5,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./agent": "./src/agent.ts",
     "./capture": "./src/capture.ts",
     "./controls": "./src/controls.ts",
     "./desktop": "./src/desktop.ts",

@@ -36,10 +36,12 @@ async function main() {
   await run(companionCargo(["fmt", "--check", "--manifest-path", manifest]));
   await cargo("clippy", "--all-targets", "--", "-D", "warnings");
   await cargo("test");
-  await cargo("build", "--release");
+  // Not the release build, which would compile every dependency again. The package jobs run that one.
+  await cargo("build");
   const binary = process.platform === "win32" ? "inkling-library.exe" : "inkling-library";
-  await run([process.execPath, "test", "./tools/contract"], {
-    INKLING_RUST_LIBRARY: join(targetDirectory, target, "release", binary),
+  // A Windows runner has needed over five seconds, bun's default, just to delete the two libraries.
+  await run([process.execPath, "test", "--timeout", "30000", "./tools/contract"], {
+    INKLING_RUST_LIBRARY: join(targetDirectory, target, "debug", binary),
   });
 }
 

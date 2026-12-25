@@ -1,11 +1,11 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, openSync, readFileSync, readSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { libraryDirectory as resolveLibraryDirectory } from "../data-directory.ts";
+import { isAgentCommand } from "../agent/commands.ts";
+import { commandLibraryDirectory } from "../agent/library-directory.ts";
 import { type Agent, agentCommand, agents, findCommand, isModelName } from "./agents.ts";
 import { writeTriageSession } from "./session.ts";
 
@@ -35,7 +35,7 @@ const help = `${isApp ? "inkling" : "inkling-app"} ${version}
 
   Find out what is wrong with inkling, with your own coding agent, then get it working again
   or write a good report.
-
+${isApp ? `\n  ${usage} search <words>  and list, get, file, spaces, add, mcp: see "${usage} search --help".\n` : ""}
     --agent <name>              ${agents.map(({ id }) => id).join(", ")}. Asks when you have several.
     --model <name>              A model for the agent. Its own default otherwise.
     --library-directory <dir>   Another library than the one inkling opens.
@@ -69,13 +69,6 @@ function readArguments() {
   } catch (error) {
     return fail(`${error instanceof Error ? error.message : String(error)}\n\n${help}`);
   }
-}
-
-function appDataDirectory() {
-  if (process.platform === "win32")
-    return process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
-  return process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
 }
 
 /**
@@ -157,12 +150,7 @@ async function triage(options: { agent?: string; model?: string; "library-direct
   if (wanted !== undefined && !agents.some(({ id }) => id === wanted))
     fail(`There is no agent called "${wanted}". Choose ${agents.map(({ id }) => id).join(", ")}.`);
   if (model !== undefined && !isModelName(model)) fail("That is not a model name.");
-  const libraryDirectory = resolveLibraryDirectory({
-    executablePath: process.execPath,
-    appDataDirectory: appDataDirectory(),
-    portable: process.env.INKLING_PORTABLE === "1",
-    overrideDirectory: options["library-directory"],
-  });
+  const libraryDirectory = commandLibraryDirectory(options["library-directory"]);
   // Only a folder they named has to be there: an install that failed never made one.
   if (options["library-directory"] !== undefined && !existsSync(libraryDirectory))
     fail(`There is no folder ${libraryDirectory}.`);
@@ -233,11 +221,20 @@ function changePath(action: string) {
   );
 }
 
-const { values, positionals } = readArguments();
-const [command, action] = positionals;
-if (values.version) say(`${isApp ? "inkling" : "inkling-app"} ${version} (${commit})`);
-else if (values.help || !command) say(help);
-else if (command === "triage" && positionals.length === 1) process.exitCode = await triage(values);
-else if (command === "path" && positionals.length === 2 && ["add", "remove"].includes(action))
-  changePath(action);
-else fail(help);
+async function runTriageCommand() {
+  const { values, positionals } = readArguments();
+  const [command, action] = positionals;
+  if (values.version) say(`${isApp ? "inkling" : "inkling-app"} ${version} (${commit})`);
+  else if (values.help || !command) say(help);
+  else if (command === "triage" && positionals.length === 1)
+    process.exitCode = await triage(values);
+  else if (command === "path" && positionals.length === 2 && ["add", "remove"].includes(action))
+    changePath(action);
+  else fail(help);
+}
+
+// The app's other commands are a bundle of their own, which the npm package does not carry:
+// named at run time, so that package's build does not follow it.
+if (isApp && isAgentCommand(process.argv[2]))
+  await import(new URL("./agent.mjs", import.meta.url).href);
+else await runTriageCommand();

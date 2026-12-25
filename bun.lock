@@ -20,6 +20,7 @@
         "pdfjs-dist": "6.5.438",
         "semver": "7.8.6",
         "sharp": "0.35.6",
+        "smol-toml": "1.9.1",
         "tesseract.js": "7.0.0",
         "ws": "8.23.4",
       },
@@ -27,6 +28,7 @@
         "@base-ui/react": "1.10.0",
         "@clerk/react": "6.22.4",
         "@effect/platform-browser": "4.2.1",
+        "@effect/platform-node-shared": "4.2.1",
         "@effect/sql-sqlite-node": "4.2.1",
         "@fontsource-variable/dm-sans": "5.3.1",
         "@fontsource/arimo": "5.3.1",
@@ -257,6 +259,8 @@
     "@dual-bundle/import-meta-resolve": ["@dual-bundle/import-meta-resolve@4.2.1", "", {}, "sha512-id+7YRUgoUX6CgV0DtuhirQWodeeA7Lf4i2x71JS/vtA5pRb/hIGWlw+G6MeXvsM+MXrz0VAydTGElX1rAfgPg=="],
 
     "@effect/platform-browser": ["@effect/platform-browser@4.2.1", "", { "peerDependencies": { "effect": "^4.2.1" } }, "sha512-fb/98o5bprBBYPA1QmsQs8Ce4r/A0Atlz7p7Z2LqtJ8ZRqAMicGQWzgXOuV6y8Rt9hP8pE1NNanHbYhzBNRRbw=="],
+
+    "@effect/platform-node-shared": ["@effect/platform-node-shared@4.2.1", "", { "dependencies": { "@types/ws": "^8.18.2", "ws": "^8.23.1" }, "peerDependencies": { "effect": "^4.2.1" } }, "sha512-c2dtjIuXQZ9O5NfizsFnV5ecIDGx/AekcS8dMXT1WVAf+hreBypVyYnpWYjkKqCxaJUqBfFkByJWsm8yruzsMQ=="],
 
     "@effect/sql-sqlite-node": ["@effect/sql-sqlite-node@4.2.1", "", { "peerDependencies": { "effect": "^4.2.1" } }, "sha512-0GB2+aieNykbrC2IDNURRm1elicgk7TVxXRK0kIB1c50RCrE7XaVUKtzisXFsBt5+GY92gqwx7f32h8eNjb/0Q=="],
 

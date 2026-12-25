@@ -45,6 +45,8 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
     )
   )
     tests.add("./tools/dev/verify-inkling.test.ts");
+  if (touched.some((file) => file.startsWith(".github/workflows/")))
+    tests.add("./tools/repo/workflows.test.ts");
   const lintAll = touched.some(
     (file) => LINT_CONFIG.includes(file) || file.startsWith("tools/oxlint-plugin/"),
   );

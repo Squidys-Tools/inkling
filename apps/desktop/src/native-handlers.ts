@@ -1,5 +1,13 @@
-import type { UpdateChannel, UpdateState } from "@inkling/contracts/desktop";
+import {
+  type AgentSetup,
+  aiApps,
+  type UpdateChannel,
+  type UpdateState,
+} from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { type AiAppHost, connectAiApp, connectedAiApps, disconnectAiApp } from "./agent/ai-apps.ts";
 import {
   app,
   BrowserWindow,
@@ -14,7 +22,14 @@ import type { createBackgroundSetting } from "./background.ts";
 import type { createServiceChoice } from "./rust-service.ts";
 import { resolveLibraryAsset } from "./library-asset.ts";
 import type { LibraryClient } from "./library-client.ts";
-import { directoryPicker, keepCopy, offscreen, showItemInFolder } from "./offscreen.ts";
+import {
+  directoryPicker,
+  keepCopy,
+  offscreen,
+  opened,
+  openExternal,
+  showItemInFolder,
+} from "./offscreen.ts";
 import { assetsDirectoryOf } from "./protocol.ts";
 import { createRemoteAccess } from "./remote-access.ts";
 import type { createScreenCapture } from "./screen-capture.ts";
@@ -43,6 +58,7 @@ export function registerNativeHandlers({
   background,
   serviceChoice,
   service,
+  agentSetup,
 }: {
   libraryDirectory: string;
   library: () => Promise<LibraryClient>;
@@ -52,6 +68,7 @@ export function registerNativeHandlers({
   serviceChoice: ReturnType<typeof createServiceChoice>;
   /** Stops the library service for an installer, and starts it again if that fails. */
   service: { stopBeforeInstall: () => Promise<void>; restore: () => Promise<void> };
+  agentSetup: () => AgentSetup;
 }) {
   const chooseDirectory = directoryPicker();
   ipcMain.handle(channels.chooseDirectory, (event, title: unknown) =>
@@ -131,6 +148,33 @@ export function registerNativeHandlers({
       for (const window of BrowserWindow.getAllWindows())
         window.webContents.send(channels.updateChanged, state);
     },
+  });
+  ipcMain.handle(channels.agentSetup, () => agentSetup());
+  const aiAppHost = (): AiAppHost => {
+    const host: AiAppHost = {
+      platform: process.platform,
+      home: app.getPath("home"),
+      appData: app.getPath("appData"),
+      env: process.env,
+      hasLinkHandler: (url) => app.getApplicationNameForProtocol(url) !== "",
+      openLink: openExternal,
+      run: async (file, args) => {
+        await promisify(execFile)(file, args, { timeout: 30_000, windowsHide: true });
+      },
+      copy: (command) => clipboard.writeText(command),
+    };
+    // The other AI apps' settings are the person's own, so an offscreen run gets empty folders.
+    const home = join(libraryDirectory, "home");
+    const run = async (file: string, args: string[]) => void opened.push([file, ...args].join(" "));
+    return offscreen ? { ...host, home, appData: home, env: {}, run, copy: keepCopy } : host;
+  };
+  ipcMain.handle(channels.agentConnected, () => connectedAiApps(aiAppHost()));
+  ipcMain.handle(channels.agentSet, (_event, id: unknown, connected: unknown) => {
+    const name = aiApps.find((known) => known === id);
+    if (!name) throw new Error("That AI app is not one inkling knows.");
+    return booleanValue(connected)
+      ? connectAiApp(name, agentSetup(), aiAppHost())
+      : disconnectAiApp(name, aiAppHost());
   });
   ipcMain.handle(channels.backgroundState, () => background.state());
   ipcMain.handle(channels.backgroundSet, (_event, enabled: unknown) =>

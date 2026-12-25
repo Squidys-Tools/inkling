@@ -45,6 +45,17 @@ export function rustProgram({
   node: string;
 }) {
   const repeated = (flag: string, command: string[]) => command.flatMap((part) => [flag, part]);
+  // Only Electron can read inside app.asar, so what the service itself opens is kept beside it.
+  const unpacked = (path: string) =>
+    join(bundleDirectory, "..", path).replace(/app\.asar(?=[\\/])/u, "app.asar.unpacked");
+  const installed = (...path: string[]) => unpacked(join("..", "node_modules", ...path));
+  const modelDirectories = [
+    "--model-cache-directory",
+    join(libraryDirectory, "models"),
+    ...(resourcesDirectory
+      ? ["--bundled-model-directory", join(resourcesDirectory, "models")]
+      : []),
+  ];
   const companion = process.platform === "win32" ? "inkling-companion.exe" : "inkling-companion";
   return {
     executable,
@@ -58,8 +69,14 @@ export function rustProgram({
       "--pictures-directory",
       picturesDirectory,
       "--renderer-directory",
-      // Only Electron can read inside app.asar, so the pages a browser gets are kept beside it.
-      join(bundleDirectory, "../renderer").replace(/app\.asar(?=[\\/])/u, "app.asar.unpacked"),
+      unpacked("renderer"),
+      "--page-reader",
+      unpacked("page-reader/page-reader.js"),
+      "--model-runtime",
+      installed("onnxruntime-node", modelRuntime()),
+      ...modelDirectories,
+      "--text-model",
+      installed("@tesseract.js-data", "eng", "4.0.0_best_int", "eng.traineddata.gz"),
       ...repeated("--app", appCommand),
       ...repeated("--migrate", [node, join(bundleDirectory, "migrate.mjs")]),
       ...repeated("--worker", [
@@ -67,11 +84,7 @@ export function rustProgram({
         join(bundleDirectory, "library-worker.mjs"),
         "--library-directory",
         libraryDirectory,
-        "--model-cache-directory",
-        join(libraryDirectory, "models"),
-        ...(resourcesDirectory
-          ? ["--bundled-model-directory", join(resourcesDirectory, "models")]
-          : []),
+        ...modelDirectories,
       ]),
       ...(resourcesDirectory
         ? repeated("--tray", [
@@ -87,6 +100,16 @@ export function rustProgram({
   };
 }
 
+/** The ONNX Runtime library that `onnxruntime-node` carries for this computer, from its folder. */
+export const modelRuntime = () => {
+  const names: Partial<Record<NodeJS.Platform, string>> = {
+    win32: "onnxruntime.dll",
+    darwin: "libonnxruntime.1.dylib",
+  };
+  const file = names[process.platform] ?? "libonnxruntime.so.1";
+  return join("bin", "napi-v6", process.platform, process.arch, file);
+};
+
 const chosen = (path: string) => {
   try {
     return (JSON.parse(readFileSync(path, "utf8")) as { rust?: unknown } | null)?.rust === true;
@@ -94,6 +117,10 @@ const chosen = (path: string) => {
     return false;
   }
 };
+
+/** Whether the user has put this library on the Rust service. */
+export const rustServiceChosen = (libraryDirectory: string) =>
+  chosen(join(libraryDirectory, "service.json"));
 
 /**
  * Whether the Rust service runs this library instead of the TypeScript one. Off until the user

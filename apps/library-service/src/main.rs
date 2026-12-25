@@ -7,6 +7,8 @@ mod capture;
 mod cards;
 mod colors;
 mod database;
+mod download;
+mod epub;
 mod export;
 mod files;
 mod fingerprint;
@@ -20,9 +22,14 @@ mod lanes;
 mod links;
 mod log;
 mod meaning;
+mod models;
+mod ocr;
+mod page;
+mod pdf;
 mod pictures;
 mod public;
 mod queue;
+mod reader;
 mod receiver;
 mod results;
 mod rpc;
@@ -32,6 +39,7 @@ mod socket;
 mod spaces;
 mod subjects;
 mod text;
+mod thumbnail;
 mod typos;
 mod web;
 mod wire;
@@ -74,6 +82,7 @@ fn options() -> Result<Options, String> {
             Some("--renderer-directory") => {
                 programs.renderer_directory = Some(PathBuf::from(value));
             }
+            Some("--page-reader") => programs.page_reader = Some(PathBuf::from(value)),
             Some("--pictures-directory") => {
                 programs.pictures_directory = Some(PathBuf::from(value));
             }
@@ -83,6 +92,13 @@ fn options() -> Result<Options, String> {
             Some("--migrate") => programs.migrate.push(value),
             Some("--app") => helpers.app.push(value),
             Some("--tray") => helpers.tray.push(value),
+            Some("--text-model") => programs.text_model = Some(PathBuf::from(value)),
+            Some("--model-runtime") => programs.models.runtime = Some(PathBuf::from(value)),
+            Some("--model-cache-directory") => programs.models.cache = Some(PathBuf::from(value)),
+            Some("--bundled-model-directory") => {
+                programs.models.bundled = Some(PathBuf::from(value));
+            }
+            Some("--web-stand-in") => programs.web_stand_in = value.into_string().ok(),
             Some("--app-version") => {
                 programs.app_version = value.to_string_lossy().into_owned();
             }
@@ -129,15 +145,19 @@ async fn client(
 
 /// Starts everything the library runs by itself.
 fn start(library: &Rc<Library>, worker: Vec<OsString>) -> Result<(), String> {
+    if !worker.is_empty() {
+        library.worker.will_be_started();
+    }
     lanes::start(library)?;
     screenshots::load(library);
     tokio::task::spawn_local(index::build(library.clone()));
     tokio::task::spawn_local(meaning::warm(library.clone()));
+    tokio::task::spawn_local(models::close_when_idle(library.clone()));
     let opening = library.clone();
     tokio::task::spawn_local(async move { web::status(&opening).await });
     if !worker.is_empty() {
         tokio::task::spawn_local(worker::keep_running(library.clone(), worker));
-        tokio::task::spawn_local(worker::recycle_when_idle(library.clone()));
+        tokio::task::spawn_local(worker::close_when_idle(library.clone()));
     }
     if library.programs.pictures_directory.is_some() {
         inbox::queue(library);
@@ -238,6 +258,16 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    let mut arguments = std::env::args_os().skip(1);
+    match arguments.next() {
+        Some(first) if first == page::READ_PAGE => {
+            return page::read_here(arguments.next().map(PathBuf::from).as_deref());
+        }
+        Some(first) if first == models::RUN_MODEL => return models::run_here(arguments.collect()),
+        Some(first) if first == ocr::READ_TEXT => return ocr::read_here(arguments.next()),
+        Some(first) if first == pdf::READ_PDF => return pdf::read_here(),
+        _ => {}
+    }
     let ended = options().and_then(|options| {
         let directory = socket::resolve(&options.library_directory)
             .map_err(|error| format!("the library folder could not be found: {error}"))?;

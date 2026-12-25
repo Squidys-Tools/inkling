@@ -91,7 +91,7 @@ jobs:
             name: mac-arm64
             target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 35
     defaults:
       run:
         shell: bash
@@ -137,7 +137,9 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      # The runners' disks stall: tests that take a fifth of a second have needed ten. The 5-second
+      # limit in package.json still flags a slow test locally; here the limit only ends a hang.
+      - run: bun run test --timeout 30000
       - name: Check the WebGL painters against their CPU painters
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}bun tools/smoke/gl-paint.ts
       - name: Drive three offscreen runs of the app at once without touching the desktop

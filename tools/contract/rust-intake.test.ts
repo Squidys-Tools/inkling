@@ -25,7 +25,7 @@ import { join, resolve } from "node:path";
 import { createIntake } from "../../apps/desktop/src/service/intake.ts";
 import { serviceAddress } from "../../apps/desktop/src/service/address.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../../apps/desktop/src/service/protocol.ts";
-import { ask, binary, dial, open, serveTypeScript, startRustIn, step, work } from "./services.ts";
+import { ask, binary, dial, open, serveTypeScript, startRustIn, step } from "./services.ts";
 
 /** An app that answers what it is asked, and remembers it. */
 function madeUpApp() {
@@ -51,7 +51,9 @@ function madeUpApp() {
     approvePairing: note("approvePairing", () => answers.pairing),
     cancelPairing: note("cancelPairing", () => {}),
     shellThumbnail: note("shellThumbnail", () => null),
-    captureFailed: note("captureFailed", () => {}),
+    // Failures from before the app connected come together, so each is remembered by itself.
+    captureFailed: (failures) =>
+      void failures.forEach((failure) => asked.push({ name: "captureFailed", input: failure })),
     openItem: note("openItem", () => {}),
     log: ({ record }) => void logged.push(record.event),
     cannotOpen: note("cannotOpen", () => {}),
@@ -376,14 +378,25 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
       });
       expect(started.answered.status).toBe(started.expected.status);
       const ids = [started.expected.id, started.answered.id];
+      const read = async (side: Side) => {
+        const at = sides.indexOf(side);
+        const { origin, token } = reach[at]!;
+        const answer = await ask(origin, `/v1/pair/${ids[at]}`, extension);
+        return { status: answer.status, body: answer.body.replace(token, "token") };
+      };
       return {
         status: started.answered.status,
-        read: () =>
+        read: () => same(read),
+        /** The answer once there is one, which each service has in its own time. */
+        decided: () =>
           same(async (side) => {
-            const at = sides.indexOf(side);
-            const { origin, token } = reach[at]!;
-            const answer = await ask(origin, `/v1/pair/${ids[at]}`, extension);
-            return { status: answer.status, body: answer.body.replace(token, "token") };
+            let answer = await read(side);
+            await until(async () => {
+              if (!answer.body.includes("pending")) return true;
+              answer = await read(side);
+              return false;
+            });
+            return answer;
           }),
       };
     };
@@ -391,7 +404,9 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     expect((await request("/v1/pair/unknown", extension)).status).toBe(404);
     const approved = await pair();
     expect(approved.status).toBe(202);
-    await until(async () => JSON.stringify(await approved.read()).includes("approved"));
+    expect(await approved.decided()).toMatchObject({
+      body: '{"status":"approved","token":"token"}',
+    });
     expect(await approved.read()).toMatchObject({ status: 404 });
     for (const { app } of sides) app.answers.pairing = new Promise(() => {});
     const waiting = await pair();
@@ -486,16 +501,15 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     await same(cards);
   }, 60_000);
 
-  test("an image is saved through the worker, and one that is none keeps its page", async () => {
+  test("an image is saved without a worker, and one that is none keeps its page", async () => {
     const [, rust] = sides;
-    const worker = await work(rust.directory);
     const token = readFileSync(join(rust.directory, "pairing_token"), "utf8");
     // The other tests used up this service's minute, so the inbox takes these.
     expect(token).toMatch(/^[0-9a-f]{64}$/u);
     const before = (await cards(rust)).length;
     for (const [name, imageUrl] of [
       ["8", "https://example.com/photo.png"],
-      ["9", "https://example.com/missing.png"],
+      ["9", "https://example.com/nothing.png"],
     ])
       writeFileSync(
         join(rust.directory, "inbox", `${name!.repeat(64)}.json`),
@@ -512,7 +526,6 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
     expect(after).toHaveLength(before + 2);
     expect(after.map(({ title }) => title)).toContain("photo.png");
     expect(after.map(({ sourceUrl }) => sourceUrl)).toContain("https://example.com/9");
-    await worker.stop();
   }, 20_000);
 
   test("it stops when the app asks, and leaves nothing behind", async () => {

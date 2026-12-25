@@ -84,10 +84,14 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     tokio::task::spawn_local({
         let done = done.clone();
         async move {
-            let answer = library
-                .worker
-                .ask("embedQuery", json!({ "text": text }))
-                .await;
+            let answer = match library.models.query(&text).await {
+                Ok(None) => {
+                    let request = json!({ "text": text });
+                    library.worker.ask("embedQuery", request).await
+                }
+                Ok(Some(vector)) => Ok(vector),
+                Err(error) => Err(error),
+            };
             library.memory.running.borrow_mut().remove(&text);
             let vector = answer.ok().and_then(|answer| {
                 let numbers = answer.as_array()?.iter().map(Value::as_f64);
@@ -102,17 +106,21 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     done
 }
 
+fn can_embed(library: &Library) -> bool {
+    library.models.are_here() || library.worker.is_available()
+}
+
 /// Has a query's vector on its way, for the search that will ask for it.
 pub fn prefetch(library: &Rc<Library>, text: &str) {
     let text = trim(text);
-    if !text.is_empty() && library.worker.is_connected() && library.memory.recall(text).is_none() {
+    if !text.is_empty() && can_embed(library) && library.memory.recall(text).is_none() {
         embed(library, text);
     }
 }
 
 pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     let text = trim(text);
-    if text.is_empty() || !library.worker.is_connected() {
+    if text.is_empty() || !can_embed(library) {
         return None;
     }
     if let Some(known) = library.memory.recall(text) {
@@ -123,10 +131,18 @@ pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     library.memory.recall(text)
 }
 
-/// Loads the query model, so the first search does not wait for it.
+/// Loads the query model as a worker arrives, so the first search does not wait for it. With no
+/// app open, the worker is there for one job and needs no more memory than that takes.
 pub async fn warm(library: Rc<Library>) {
-    library.worker.connected().await;
-    prefetch(&library, "warm up");
+    loop {
+        library.worker.arrived().await;
+        let is_waited_for = library.app.is_connected() || !library.worker.is_started_here();
+        if is_waited_for && !library.models.are_here() {
+            let request = json!({ "text": "warm up" });
+            let _ = library.worker.ask("embedQuery", request).await;
+        }
+        library.worker.left().await;
+    }
 }
 
 const INTERFACE: &str = "interface";

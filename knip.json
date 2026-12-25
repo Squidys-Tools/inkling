@@ -13,6 +13,7 @@
         "src/preload.ts",
         "src/screenshot-preload.ts",
         "src/service/service.ts",
+        "src/agent/cli.ts",
         "src/service/worker.ts",
         "build.ts",
         "after-pack.ts"
@@ -30,6 +31,9 @@
     },
     "packages/rpc-electron": {
       "entry": ["src/fixtures/ipc-echo.ts"]
+    },
+    "packages/ingestion": {
+      "entry": ["src/page-reader/page-reader.ts", "src/page-reader/downloads.ts"]
     },
     "packages/*": {},
     "tools/*": {

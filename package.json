@@ -55,6 +55,7 @@
     "pdfjs-dist": "6.5.438",
     "semver": "7.8.6",
     "sharp": "0.35.6",
+    "smol-toml": "1.9.1",
     "tesseract.js": "7.0.0",
     "ws": "8.23.4"
   },
@@ -62,6 +63,7 @@
     "@base-ui/react": "1.10.0",
     "@clerk/react": "6.22.4",
     "@effect/platform-browser": "4.2.1",
+    "@effect/platform-node-shared": "4.2.1",
     "@effect/sql-sqlite-node": "4.2.1",
     "@fontsource-variable/dm-sans": "5.3.1",
     "@fontsource/arimo": "5.3.1",
@@ -147,6 +149,7 @@
     "files": [
       "dist/desktop/**/*",
       "dist/renderer/**/*",
+      "dist/page-reader/**/*",
       "package.json",
       "!**/node_modules/**/*.{map,ts,mts,cts}",
       "!**/node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**",
@@ -157,6 +160,7 @@
     ],
     "asarUnpack": [
       "dist/renderer/**/*",
+      "dist/page-reader/**/*",
       "**/tesseract.js/**/*",
       "**/tesseract.js-core/**/*",
       "**/node_modules/regenerator-runtime/**/*",

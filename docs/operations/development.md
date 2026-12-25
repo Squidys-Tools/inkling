@@ -18,7 +18,12 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   General, "Rust background service" (`service.json` in the library folder); an AppImage
   has no such switch. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
   `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
-  (`tools/contract`).
+  (`tools/contract`). It reads saved pages with `ingestUrl`, bundled as
+  `dist/page-reader/page-reader.js`, in a JavaScript engine (QuickJS) in a process per page.
+  It reads PDFs in a process each, and the text in pictures with
+  Tesseract, whose sources its build downloads and compiles with CMake. It runs the search models
+  on the ONNX Runtime library of `onnxruntime-node`. The Node worker does only what none of that
+  can, such as reading AVIF and HEIC.
 - `apps/companion`: the Rust tray helper of a service that keeps running after
   the app quits. It owns only the tray icon and starting inkling.
 - `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer
@@ -95,6 +100,14 @@ Three parts keep notes of their own, because they run without the app:
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
 
+### Commands and the MCP server
+
+`inkling search` and the other library commands are `apps/desktop/src/agent/cli.ts`, bundled as
+`dist/desktop/agent.mjs` and reached the same way as triage. They never open the database: they
+connect to the library service with the `agent` role, which answers only `AgentRpcs`
+(`packages/contracts/src/agent.ts`), and start it from `service-launch.json` in the library folder when
+it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a packaged app.
+
 ### Triage
 
 `inkling triage` is `apps/desktop/src/triage/cli.ts`, bundled as `dist/desktop/cli.mjs`. It runs on
@@ -156,7 +169,7 @@ same-repository PR targeting `main` that changes `apps/site`,
 `apps/renderer`, the site's imported `packages/contracts`, `packages/ingestion`,
 `packages/rpc-electron` or `packages/ui`, or a shared dependency or toolchain file. It runs
 `tools/ci/site-deploy.ts preview`, which deploys with the Vercel CLI and updates
-one PR comment with the preview URL. Fork PRs do not get Vercel secrets or
+one PR comment with the preview URL. Fork and Dependabot PRs do not get Vercel secrets or
 previews.
 
 The `Deploy site` workflow (`.github/workflows/site-deploy.yml`) is the only
