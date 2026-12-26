@@ -25,7 +25,7 @@ The maintained source for verifying inkling's user-facing behavior with the `ver
 
 ## Features
 
-Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window and the packaged service smoke on Windows 11. Last full pass of the desktop app on Windows 11: 2026-12-25. macOS has never been driven. A pass replaces these dates; what a feature's drive leaves out is in its own Status line, which holds no dates, so a pass that finds nothing new touches this line alone. The packaged smoke needs the fixed companion port, which an installed inkling holds (see [keep-running](./keep-running.md)).
+Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window and the packaged service smoke on Windows 11. Last full pass of the desktop app on Windows 11: 2026-12-26. macOS has never been driven. A pass replaces these dates; what a feature's drive leaves out is in its own Status line, which holds no dates, so a pass that finds nothing new touches this line alone. The packaged smoke needs the fixed companion port, which an installed inkling holds (see [keep-running](./keep-running.md)).
 
 - [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
 - [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
