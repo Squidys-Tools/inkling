@@ -10,13 +10,14 @@ import { pageReaderBuild } from "@inkling/ingestion/page-reader/build";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import {
   binary,
+  clearAway,
   open,
   serveTypeScript,
   sites,
@@ -166,7 +167,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       rust.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await clearAway(root);
   });
 
   test("every kind of page is read alike", async () => {
