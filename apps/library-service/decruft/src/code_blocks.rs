@@ -232,7 +232,10 @@ fn remove_line_numbers(html: &mut Html, main_content: NodeId) {
 
     let descendants = dom::all_descendant_elements(html, main_content);
     for node_id in descendants {
-        if should_remove_as_line_number(html, node_id) {
+        let holds_letters = || dom::text_content(html, node_id).contains(char::is_alphabetic);
+        if should_remove_as_line_number(html, node_id)
+            && (is_in_code(html, node_id) || !holds_letters())
+        {
             to_remove.push(node_id);
         }
     }
@@ -270,7 +273,7 @@ fn remove_copy_buttons(html: &mut Html, main_content: NodeId) {
 
     let descendants = dom::all_descendant_elements(html, main_content);
     for node_id in descendants {
-        if is_copy_button(html, node_id) {
+        if is_copy_button(html, node_id) && is_control(html, node_id) {
             to_remove.push(node_id);
         }
     }
@@ -278,6 +281,22 @@ fn remove_copy_buttons(html: &mut Html, main_content: NodeId) {
     for id in to_remove {
         dom::remove_node(html, id);
     }
+}
+
+fn is_in_code(html: &Html, node_id: NodeId) -> bool {
+    let around = std::iter::successors(Some(node_id), |node| dom::parent_element(html, *node));
+    around
+        .into_iter()
+        .any(|node| dom::is_tag(html, node, "pre") || dom::is_tag(html, node, "code"))
+}
+
+/// Whether an element is too small to be text that a page calls its copy.
+fn is_control(html: &Html, node_id: NodeId) -> bool {
+    const CONTENT: &str = "pre, code, img, table, h1, h2, h3, h4, h5, h6, p, blockquote, ul, ol";
+    is_in_code(html, node_id)
+        || dom::is_tag(html, node_id, "button")
+        || dom::count_words(&dom::text_content(html, node_id)) <= 5
+            && dom::select_within(html, node_id, CONTENT).is_empty()
 }
 
 /// Check if an element is a copy button.
@@ -537,6 +556,20 @@ fn collapse_blank_lines(s: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn text_with_the_name_of_a_code_control_stays() {
+        for kept in [
+            r#"<div class="copy"><p>Ink dries.</p></div>"#,
+            r#"<div class="line-number"><p>Ink dries.</p></div>"#,
+        ] {
+            let read = parse_and_standardize(&format!("<html><body>{kept}</body></html>"));
+            assert!(read.contains("Ink dries."), "{read}");
+        }
+        let code =
+            r#"<html><body><div><div class="copy">Copy code</div><pre>x</pre></div></body></html>"#;
+        assert!(!parse_and_standardize(code).contains("Copy"));
+    }
 
     fn parse_and_standardize(html_str: &str) -> String {
         let mut doc = Html::parse_document(html_str);

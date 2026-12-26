@@ -18,7 +18,7 @@ pub fn standardize_math(html: &mut Html, main_content: NodeId) {
     standardize_mathjax_svg(html, main_content);
     standardize_mathml(html, main_content);
     standardize_wikipedia_math(html, main_content);
-    cleanup_math_scripts(html, main_content);
+    show_math_scripts(html, main_content);
 }
 
 /// `KaTeX`: `.katex` and `.katex-display` elements.
@@ -60,7 +60,9 @@ fn standardize_mathjax_v2(html: &mut Html, main_content: NodeId) {
         let is_block = is_block_math(html, id);
         let latex = find_mathjax_v2_latex(html, id);
         let Some(latex) = latex else { continue };
-        remove_mathjax_siblings(html, id);
+        if let Some(script) = own_script(html, id) {
+            dom::remove_node(html, script);
+        }
         replace_with_math_element(html, id, &latex, is_block);
     }
 }
@@ -118,22 +120,44 @@ fn standardize_wikipedia_math(html: &mut Html, main_content: NodeId) {
         };
         dom::set_attr(html, id, "data-latex", &alttext);
     }
+    // The same formula again, for browsers that cannot show the first.
+    for copy in select_within(html, main_content, ".mwe-math-element:has(math) img") {
+        dom::remove_node(html, copy);
+    }
 }
 
-/// Remove leftover `<script type="math/tex">` and `MathJax` preview
-/// elements that were not already cleaned up.
-fn cleanup_math_scripts(html: &mut Html, main_content: NodeId) {
-    let selectors = [
-        r#"script[type="math/tex"]"#,
-        r#"script[type="math/tex; mode=display"]"#,
-        ".MathJax_Preview",
-    ];
-    for sel in &selectors {
-        let ids = select_within(html, main_content, sel);
-        for id in ids {
+/// Shows the formulas that wait for `MathJax`, and drops its previews.
+fn show_math_scripts(html: &mut Html, main_content: NodeId) {
+    let scripts = r#"script[type="math/tex"], script[type="math/tex; mode=display"]"#;
+    for id in select_within(html, main_content, scripts) {
+        let latex = dom::text_content(html, id).trim().to_string();
+        let kind = dom::get_attr(html, id, "type").unwrap_or_default();
+        if latex.is_empty() {
             dom::remove_node(html, id);
+        } else {
+            replace_with_math_element(html, id, &latex, kind.contains("display"));
         }
     }
+    for id in select_within(html, main_content, ".MathJax_Preview") {
+        dom::remove_node(html, id);
+    }
+}
+
+/// The script that a rendered formula was made from, right after it or after
+/// the element that sets it apart.
+fn own_script(html: &Html, node_id: NodeId) -> Option<NodeId> {
+    let is_script = |id: &NodeId| {
+        let kind = dom::get_attr(html, *id, "type").unwrap_or_default();
+        dom::is_tag(html, *id, "script") && kind.starts_with("math/tex")
+    };
+    let around = dom::parent_element(html, node_id).filter(|parent| {
+        let classes = dom::get_attr(html, *parent, "class").unwrap_or_default();
+        classes.contains("MathJax")
+    });
+    let after = [Some(node_id), around].into_iter().flatten();
+    after
+        .filter_map(|node| dom::next_element(html, node))
+        .find(is_script)
 }
 
 // --- LaTeX extraction helpers ---
@@ -177,19 +201,10 @@ fn find_mathjax_v2_latex(html: &Html, node_id: NodeId) -> Option<String> {
         return Some(latex);
     }
 
-    // Look for sibling script[type="math/tex"]
-    if let Some(parent_id) = dom::parent_element(html, node_id) {
-        let scripts = select_within(
-            html,
-            parent_id,
-            r#"script[type="math/tex"], script[type="math/tex; mode=display"]"#,
-        );
-        for script_id in scripts {
-            let text = dom::text_content(html, script_id);
-            let trimmed = text.trim();
-            if !trimmed.is_empty() {
-                return Some(trimmed.to_string());
-            }
+    if let Some(script) = own_script(html, node_id) {
+        let latex = dom::text_content(html, script).trim().to_string();
+        if !latex.is_empty() {
+            return Some(latex);
         }
     }
 
@@ -312,21 +327,6 @@ fn select_within(html: &Html, ancestor_id: NodeId, selector: &str) -> Vec<NodeId
     ids
 }
 
-/// Remove `MathJax` preview and script siblings.
-fn remove_mathjax_siblings(html: &mut Html, node_id: NodeId) {
-    let Some(parent_id) = dom::parent_element(html, node_id) else {
-        return;
-    };
-    let scripts = select_within(
-        html,
-        parent_id,
-        r#"script[type="math/tex"], script[type="math/tex; mode=display"], .MathJax_Preview"#,
-    );
-    for script_id in scripts {
-        dom::remove_node(html, script_id);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -336,6 +336,23 @@ mod tests {
         let root = html.tree.root().id();
         standardize_math(&mut html, root);
         dom::outer_html(&html, root)
+    }
+
+    #[test]
+    fn each_formula_keeps_its_own_source() {
+        let page = r#"<html><body><p>If <span class="MathJax_Preview">a</span><span class="MathJax">a</span><script type="math/tex">a^2</script>
+            and <span class="MathJax">b</span><script type="math/tex">b^2</script>
+            then <script type="math/tex">c^2</script></p>
+            <div class="MathJax_Display"><span class="MathJax">d</span></div><script type="math/tex; mode=display">d^2</script></body></html>"#;
+        let read = parse_and_standardize(page);
+        for latex in ["a^2", "b^2", "c^2", "d^2"] {
+            let own = format!(r#"data-latex="{latex}""#);
+            assert_eq!(read.matches(&own).count(), 1, "{read}");
+        }
+        assert!(
+            !read.contains("script") && !read.contains("Preview"),
+            "{read}"
+        );
     }
 
     #[test]
@@ -399,6 +416,7 @@ mod tests {
                 <math alttext="\alpha + \beta" xmlns="http://www.w3.org/1998/Math/MathML">
                     <mi>α</mi><mo>+</mo><mi>β</mi>
                 </math>
+                <img src="formula.svg" alt="\alpha + \beta">
             </span>
         </body></html>"#;
         let output = parse_and_standardize(input);
@@ -406,6 +424,7 @@ mod tests {
             output.contains(r#"data-latex="\alpha + \beta""#),
             "output: {output}"
         );
+        assert!(!output.contains("<img"), "{output}");
     }
 
     #[test]

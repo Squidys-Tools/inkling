@@ -151,6 +151,10 @@ pub fn clean_attributes(html: &mut Html, main_content: NodeId, are_names_ours: b
         el.attrs.retain(|name, value| {
             let name = name.local.as_ref();
             ALLOWED_ATTRIBUTES.contains(&name)
+                || matches!(
+                    (tag.as_str(), name),
+                    ("ol", "start" | "reversed") | ("li", "value")
+                )
                 || are_names_ours && matches!(name, "id" | "class")
                 || is_own_name(&tag, name, value)
         });

@@ -86,7 +86,13 @@ impl Loose {
                 let length = run(char::is_ascii_digit);
                 let number: String = letters[at..at + length].iter().collect();
                 at += length;
-                at += self.number(number.parse().ok()?, letters.get(at))?;
+                // The parts of a second are read as thousandths.
+                let number = if self.time.len() == 3 && !self.is_time_done {
+                    format!("{number:0<3}")[..3].parse()
+                } else {
+                    number.parse()
+                };
+                at += self.number(number.ok()?, letters.get(at))?;
             } else if letter.is_ascii_alphabetic() {
                 let length = run(char::is_ascii_alphabetic);
                 let word: String = letters[at..at + length].iter().collect();
@@ -195,7 +201,12 @@ impl Loose {
             None => time(0),
         };
         let part = |value: i64| u32::try_from(value).ok();
-        let time = NaiveTime::from_hms_opt(part(hour)?, part(time(1))?, part(time(2))?)?;
+        let time = NaiveTime::from_hms_milli_opt(
+            part(hour)?,
+            part(time(1))?,
+            part(time(2))?,
+            part(time(3))?,
+        )?;
         let date = day.and_time(time);
         match self.zone {
             Some(ahead) => date.and_utc().checked_sub_signed(TimeDelta::minutes(ahead)),
@@ -223,6 +234,12 @@ mod tests {
             ),
             ("March 4, 2026 5:06 PM EST", "2026-03-04T22:06:00.000Z"),
             ("2026-03-04 05:06:07 +0000", "2026-03-04T05:06:07.000Z"),
+            ("2026-03-04 05:06:07.890 +0000", "2026-03-04T05:06:07.890Z"),
+            ("2026-03-04 05:06:07.8 +0000", "2026-03-04T05:06:07.800Z"),
+            (
+                "2026-03-04 05:06:07.890123 +0000",
+                "2026-03-04T05:06:07.890Z",
+            ),
             ("2026-03-04 05:06:07 UTC", "2026-03-04T05:06:07.000Z"),
             ("3/4/26 12:00 AM Z", "2026-03-04T00:00:00.000Z"),
             ("4-Mar-2026 00:00 GMT", "2026-03-04T00:00:00.000Z"),

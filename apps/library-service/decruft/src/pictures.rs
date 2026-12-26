@@ -305,6 +305,19 @@ fn caption(page: &mut Page<'_>, container: NodeId) -> bool {
     if words.as_deref().is_some_and(|words| !is_meaningful(words)) {
         return false;
     }
+    // Words that no caption holds would be lost.
+    let is_outside = |node: ego_tree::NodeRef<'_, scraper::Node>| {
+        let text = node.value().as_text();
+        text.is_some_and(|text| !text.trim().is_empty())
+            && !node.ancestors().any(|above| {
+                Some(above.id()) == source
+                    || above.id() != container && pictures.contains(&above.id())
+            })
+    };
+    let is_outside = |element: ElementRef<'_>| element.descendants().any(is_outside);
+    if page.get(container).is_some_and(is_outside) {
+        return false;
+    }
     let mut parts: Vec<_> = pictures
         .into_iter()
         .map(|picture| with_link(page, picture, container))
@@ -415,6 +428,12 @@ mod tests {
             r#"<p><a href="/full"><img src="a.jpg"></a><span class="caption">A bottle of <a href="/ink">black ink</a></span></p>"#,
         ] {
             assert_eq!(tidied(captioned), expected);
+        }
+        for prose in [
+            r#"<p><span>Before <img src="a.jpg" alt="A bottle of ink"> after</span></p>"#,
+            r#"<p><span>Before <img src="a.jpg"><i title="x">A bottle of ink</i> after</span></p>"#,
+        ] {
+            assert_eq!(tidied(prose), prose);
         }
         let gallery = r#"<figure><figure><img src="a.jpg"></figure><figure><img src="b.jpg"></figure><figcaption>Two bottles of ink</figcaption></figure>"#;
         assert_eq!(tidied(gallery), gallery);

@@ -993,6 +993,12 @@ mod tests {
     }
 
     #[test]
+    fn a_list_keeps_its_numbers() {
+        let list = r#"<ol start="5" reversed=""><li value="9">x</li></ol>"#;
+        assert_eq!(tidied(list), list);
+    }
+
+    #[test]
     fn text_in_a_block_beside_another_block_stays() {
         let tidied = tidied("<div>Words first<blockquote>Then a quote</blockquote></div>");
         assert!(tidied.contains("Words first"), "{tidied}");
