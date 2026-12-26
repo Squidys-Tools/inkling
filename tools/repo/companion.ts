@@ -57,15 +57,13 @@ export function companionCargo(
 }
 
 /**
- * Puts Visual C++'s runtime in the program, as a computer may not have it. The rest of C's comes
- * with Windows, and is linked from there because Tesseract's own build expects it to be.
+ * Puts Visual C++'s runtime in the program, as a computer may not have it. Tesseract's own build
+ * asks for the one in a DLL, and two in one program do not link, so `_CL_`, which the compiler
+ * reads after its arguments, has the last word.
  */
 export const cargoEnvironment = {
-  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: [
-    "-Ctarget-feature=+crt-static",
-    "-Clink-arg=/NODEFAULTLIB:libucrt.lib",
-    "-Clink-arg=/DEFAULTLIB:ucrt.lib",
-  ].join(" "),
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-Ctarget-feature=+crt-static",
+  _CL_: "/MT",
 };
 
 export function companionCheckCommand(
