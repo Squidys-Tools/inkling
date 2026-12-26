@@ -1,6 +1,6 @@
-//! Reads a saved page with the app's own reader, `packages/ingestion/src/page-reader`, in a small
-//! JavaScript engine, in a process per page. The process asks this service for its downloads,
-//! which checks where each address leads.
+//! Reads a saved page with the app's own reader, `packages/ingestion/src/page-reader`, in V8, in a
+//! process per page. The process asks this service for its downloads, which checks where each
+//! address leads.
 
 use crate::database::Library;
 use crate::download::{Page, Purpose, AGENT, HTML, JSON};
@@ -9,7 +9,6 @@ use crate::queue::Stopped;
 use crate::reader::{self, hear, say, Reader};
 use crate::text::{decode_entities, non_empty};
 use regex::Regex;
-use rquickjs::{CatchResultExt, Context, Ctx, Exception, Function, Promise, Runtime};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::ExitCode;
@@ -20,8 +19,8 @@ use url::{quirks, Url};
 pub const READ_PAGE: &str = "--read-page";
 
 /// Only the very largest pages take longer.
-const LONGEST: Duration = Duration::from_secs(150);
-const MOST_MEMORY: usize = 768 * 1024 * 1024;
+const LONGEST: Duration = Duration::from_secs(600);
+const MOST_MEMORY: usize = 3 * 1024 * 1024 * 1024;
 /// Pages nest deeply, and each level is a call.
 const STACK: usize = 32 * 1024 * 1024;
 
@@ -128,33 +127,100 @@ pub fn read_here(script: Option<&Path>) -> ExitCode {
 }
 
 fn run(script: Vec<u8>, url: &str) -> Result<Value, String> {
-    let words = |error: rquickjs::Error| error.to_string();
-    let runtime = Runtime::new().map_err(words)?;
-    runtime.set_memory_limit(MOST_MEMORY);
-    runtime.set_max_stack_size(STACK);
-    let context = Context::full(&runtime).map_err(words)?;
-    context.with(|context| {
-        let read = || {
-            let globals = context.globals();
-            globals.set("parseUrl", Function::new(context.clone(), parse_url)?)?;
-            globals.set("download", Function::new(context.clone(), ask_for)?)?;
-            context.eval::<(), _>(script)?;
-            let read: Function = globals.get("readPage")?;
-            read.call::<_, Promise>((url,))?.finish::<String>()
-        };
-        let read = read().catch(&context).map_err(|error| error.to_string())?;
-        serde_json::from_str(&read).map_err(|error| error.to_string())
-    })
+    let script = String::from_utf8(script).map_err(|error| error.to_string())?;
+    v8::V8::set_flags_from_string(&format!("--stack-size={}", STACK / 1024));
+    v8::V8::initialize_platform(v8::new_default_platform(0, false).make_shared());
+    v8::V8::initialize();
+    let limits = v8::CreateParams::default().heap_limits(0, MOST_MEMORY);
+    let isolate = &mut v8::Isolate::new(limits);
+    v8::scope!(let scope, isolate);
+    let context = v8::Context::new(scope, v8::ContextOptions::default());
+    let scope = &mut v8::ContextScope::new(scope, context);
+    v8::tc_scope!(let scope, scope);
+    let read = read_in(scope, context, &script, url);
+    let read = read.ok_or_else(|| match scope.exception() {
+        Some(thrown) => thrown.to_rust_string_lossy(scope),
+        None => "the reader gave no answer".to_string(),
+    })?;
+    serde_json::from_str(&read).map_err(|error| error.to_string())
+}
+
+/// What the script's `readPage` answers, or `None` with the exception left for the caller.
+fn read_in(
+    scope: &mut v8::PinScope,
+    context: v8::Local<v8::Context>,
+    script: &str,
+    url: &str,
+) -> Option<String> {
+    let globals = context.global(scope);
+    let name = v8::String::new(scope, "parseUrl")?;
+    let parse = v8::Function::new(scope, parse_url_for)?;
+    globals.set(scope, name.into(), parse.into())?;
+    let name = v8::String::new(scope, "download")?;
+    let download = v8::Function::new(scope, download_for)?;
+    globals.set(scope, name.into(), download.into())?;
+
+    let script = v8::String::new(scope, script)?;
+    v8::Script::compile(scope, script, None)?.run(scope)?;
+    let name = v8::String::new(scope, "readPage")?;
+    let read: v8::Local<v8::Function> = globals.get(scope, name.into())?.try_into().ok()?;
+    let url = v8::String::new(scope, url)?;
+    let read = read.call(scope, globals.into(), &[url.into()])?;
+    let read: v8::Local<v8::Promise> = read.try_into().ok()?;
+    // Every download is waited for where it is asked for, so nothing is left to come after this.
+    scope.perform_microtask_checkpoint();
+    let answer = read.result(scope);
+    if read.state() != v8::PromiseState::Fulfilled {
+        scope.throw_exception(answer);
+        return None;
+    }
+    Some(answer.to_rust_string_lossy(scope))
 }
 
 /// Has the service download something, and waits for it.
-fn ask_for(context: Ctx<'_>, request: String) -> rquickjs::Result<String> {
+fn download_for(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut answers: v8::ReturnValue,
+) {
+    let request = arguments.get(0).to_rust_string_lossy(scope);
     let request: Option<Value> = serde_json::from_str(&request).ok();
     let answer = request
         .and_then(|request| say(&json!({ "download": request })))
-        .and_then(|()| hear());
-    let gone = || Exception::throw_message(&context, "the service is gone");
-    Ok(answer.ok_or_else(gone)?.to_string())
+        .and_then(|()| hear())
+        .and_then(|answer| v8::String::new(scope, &answer.to_string()));
+    match answer {
+        Some(answer) => answers.set(answer.into()),
+        None => {
+            if let Some(gone) = v8::String::new(scope, "the service is gone") {
+                let gone = v8::Exception::error(scope, gone);
+                scope.throw_exception(gone);
+            }
+        }
+    }
+}
+
+fn parse_url_for(
+    scope: &mut v8::PinScope,
+    arguments: v8::FunctionCallbackArguments,
+    mut answers: v8::ReturnValue,
+) {
+    let mut given = (0..4).map(|index| {
+        let given = arguments.get(index);
+        (!given.is_undefined()).then(|| given.to_rust_string_lossy(scope))
+    });
+    let address = given.next().flatten().unwrap_or_default();
+    let [base, part, value] = std::array::from_fn(|_| given.next().flatten());
+    let Some(parts) = parse_url(address, base, part, value) else {
+        return;
+    };
+    let parts: Option<Vec<v8::Local<v8::Value>>> = parts
+        .iter()
+        .map(|part| Some(v8::String::new(scope, part)?.into()))
+        .collect();
+    if let Some(parts) = parts {
+        answers.set(v8::Array::new_with_elements(scope, &parts).into());
+    }
 }
 
 /// The parts of an address that `globals.ts` lists, once `part` is `value`.

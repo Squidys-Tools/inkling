@@ -28,8 +28,15 @@ function crate(name: RustCrate) {
   };
 }
 
-export function companionTarget(platform = process.platform, arch = process.arch) {
-  if (platform === "win32" && arch === "x64") return "x86_64-pc-windows-gnu";
+export function companionTarget(
+  platform = process.platform,
+  arch = process.arch,
+  name: RustCrate = "companion",
+) {
+  if (platform === "win32" && arch === "x64") {
+    // V8 comes built for this one alone.
+    return name === "library" ? "x86_64-pc-windows-msvc" : "x86_64-pc-windows-gnu";
+  }
   if (platform === "linux" && arch === "x64") return "x86_64-unknown-linux-gnu";
   if (platform === "darwin" && arch === "arm64") return "aarch64-apple-darwin";
   if (platform === "darwin" && arch === "x64") return "x86_64-apple-darwin";
@@ -40,10 +47,19 @@ export function companionBinaryName(platform = process.platform) {
   return platform === "win32" ? "inkling-companion.exe" : "inkling-companion";
 }
 
-export function companionCargo(args: string[], platform = process.platform, arch = process.arch) {
-  const target = companionTarget(platform, arch);
-  return ["cargo", `+stable-${target}`, ...args];
+export function companionCargo(
+  args: string[],
+  platform = process.platform,
+  arch = process.arch,
+  name: RustCrate = "companion",
+) {
+  return ["cargo", `+stable-${companionTarget(platform, arch, name)}`, ...args];
 }
+
+/** Has Windows find the C runtime in the program itself, as V8 does, and not on the computer. */
+export const cargoEnvironment = {
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static",
+};
 
 export function companionCheckCommand(
   command: "fmt" | "clippy" | "test",
@@ -53,9 +69,10 @@ export function companionCheckCommand(
 ) {
   const { manifestPath, targetDirectory } = crate(name);
   if (command === "fmt") {
-    return companionCargo(["fmt", "--check", "--manifest-path", manifestPath], platform, arch);
+    const args = ["fmt", "--check", "--manifest-path", manifestPath];
+    return companionCargo(args, platform, arch, name);
   }
-  const target = companionTarget(platform, arch);
+  const target = companionTarget(platform, arch, name);
   const args = [
     command,
     "--locked",
@@ -67,28 +84,21 @@ export function companionCheckCommand(
     targetDirectory,
   ];
   if (command === "clippy") args.push("--all-targets", "--", "-D", "warnings");
-  return companionCargo(args, platform, arch);
+  return companionCargo(args, platform, arch, name);
 }
 
 async function build(name: RustCrate) {
   const { binaries, manifestPath, targetDirectory, outputDirectory } = crate(name);
-  const target = companionTarget();
-  const command = companionCargo([
-    "build",
-    "--release",
-    "--locked",
-    "--manifest-path",
-    manifestPath,
-    "--target",
-    target,
-    "--target-dir",
-    targetDirectory,
-  ]);
+  const { platform, arch } = process;
+  const target = companionTarget(platform, arch, name);
+  const args = ["build", "--release", "--locked", "--manifest-path", manifestPath];
+  args.push("--target", target, "--target-dir", targetDirectory);
+  const command = companionCargo(args, platform, arch, name);
   const { version } = (await Bun.file(join(workspace, "package.json")).json()) as {
     version: string;
   };
   const proc = Bun.spawn(command, {
-    env: { ...process.env, INKLING_VERSION: version },
+    env: { ...process.env, ...cargoEnvironment, INKLING_VERSION: version },
     stdio: ["inherit", "inherit", "inherit"],
   });
   const code = await proc.exited;

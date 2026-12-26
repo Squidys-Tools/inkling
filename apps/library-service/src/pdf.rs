@@ -4,6 +4,7 @@
 
 use crate::database::Library;
 use crate::files::Folder;
+use crate::fonts;
 use crate::ocr;
 use crate::queue::Job;
 use crate::queue::Stopped;
@@ -20,6 +21,7 @@ use hayro::hayro_interpret::{
     interpret_page, BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image,
     ImageDrawProps, InterpreterCache, InterpreterSettings, RenderContent, SoftMask,
 };
+use hayro::hayro_syntax::object::{Array, Dict, Name, Object};
 use hayro::hayro_syntax::page::Page;
 use hayro::hayro_syntax::LoadPdfError;
 use hayro::hayro_syntax::Pdf;
@@ -29,8 +31,10 @@ use hayro::vello_cpu::{Pixmap, RasterizerSettings, RenderContext, Resources, Tar
 use hayro::{render_into, RenderCache, RenderSettings};
 use image::{ImageFormat, RgbaImage};
 use serde_json::{json, Value};
+use std::collections::BTreeSet;
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 use unicode_normalization::UnicodeNormalization;
 
@@ -125,18 +129,12 @@ pub fn read_here() -> ExitCode {
     reader::run(STACK, || {
         let request = hear()?;
         let bytes = std::fs::read(request["path"].as_str()?).ok()?;
-        let pdf = match Pdf::new(bytes) {
+        let pdf = match opened(bytes) {
             Ok(pdf) => pdf,
-            Err(LoadPdfError::Decryption(_)) => {
-                return say(&json!({ "_tag": "Refused", "reason": "No password given" }));
-            }
-            Err(LoadPdfError::Invalid) => {
-                return say(&json!({ "_tag": "Refused", "reason": UNREADABLE }));
-            }
+            Err(reason) => return say(&json!({ "_tag": "Refused", "reason": reason })),
         };
-        let first = pdf.pages().first()?;
         if request["firstPageThumbnail"] == true {
-            if let Some(bytes) = card_image(first) {
+            if let Some(bytes) = pdf.pages().first().and_then(card_image) {
                 let thumbnail = json!({ "bytes": BASE64_STANDARD.encode(bytes) });
                 say(&json!({ "_tag": "FirstPage", "thumbnail": thumbnail }))?;
             }
@@ -146,6 +144,43 @@ pub fn read_here() -> ExitCode {
         }
         say(&text_of(&pdf, Path::new(request["picture"].as_str()?))?)
     })
+}
+
+fn opened(bytes: Vec<u8>) -> Result<Pdf, &'static str> {
+    let bytes = Arc::new(bytes);
+    let open = |bytes: Arc<Vec<u8>>| match Pdf::new(bytes) {
+        Ok(pdf) if pdf.pages().is_empty() && !is_blank(&pdf) => Err(UNREADABLE),
+        Ok(pdf) => Ok(pdf),
+        Err(LoadPdfError::Decryption(_)) => Err("No password given"),
+        Err(LoadPdfError::Invalid) => Err(UNREADABLE),
+    };
+    open(bytes.clone()).or_else(|reason| match mended(&bytes) {
+        Some(mended) => open(Arc::new(mended)).map_err(|_| reason),
+        None => Err(reason),
+    })
+}
+
+/// Whether the PDF says that it has no pages, and none was lost.
+fn is_blank(pdf: &Pdf) -> bool {
+    let pages = || {
+        let catalog: Dict = pdf.xref().get(pdf.xref().root_id())?;
+        let pages: Dict = catalog.get("Pages")?;
+        pages.get::<Array>("Kids")
+    };
+    pages().is_some_and(|pages| pages.raw_iter().next().is_none())
+}
+
+/// The bytes with the damage undone that hides a group of packed objects, and maybe the pages
+/// with them: the key of `/Type/ObjStm` no longer reads as one. `None` when none has it.
+fn mended(bytes: &[u8]) -> Option<Vec<u8>> {
+    let mut mended = bytes.to_vec();
+    for damaged in 0..bytes.len().saturating_sub(11) {
+        let (key, kind) = bytes[damaged..].split_at(5);
+        if key.starts_with(b"/") && kind.starts_with(b"/ObjStm") {
+            mended[damaged..damaged + 5].copy_from_slice(b"/Type");
+        }
+    }
+    (mended != bytes).then_some(mended)
 }
 
 fn text_of(pdf: &Pdf, picture: &Path) -> Option<Value> {
@@ -212,11 +247,12 @@ fn draw(page: &Page, scale: impl FnOnce(f64, f64) -> f64) -> Option<RgbaImage> {
             .then(|| length.clamp(1.0, MOST_EDGE) as u16)
     };
     let (across, down) = (side(width)?, side(height)?);
+    let settings = settings_for(page);
     let mut context = RenderContext::new(across, down);
     render_into(
         page,
         &RenderCache::new(),
-        &InterpreterSettings::default(),
+        &settings,
         &RenderSettings::default(),
         &mut context,
         Affine::scale(scale) * page.initial_transform(true).to_kurbo(),
@@ -233,6 +269,43 @@ fn draw(page: &Page, scale: impl FnOnce(f64, f64) -> f64) -> Option<RgbaImage> {
     );
     let pixels = drawn.data_as_u8_slice().to_vec();
     RgbaImage::from_raw(across.into(), down.into(), pixels)
+}
+
+/// Draws with this computer's fonts where the usual ones have no shape for a letter.
+fn settings_for(page: &Page) -> InterpreterSettings {
+    let usual = InterpreterSettings::default();
+    let mut unwritten = Unwritten::default();
+    show(
+        page,
+        &InterpreterCache::new(),
+        usual.clone(),
+        &mut unwritten,
+    );
+    if unwritten.0.is_empty() {
+        return usual;
+    }
+    InterpreterSettings {
+        font_resolver: fonts::that_write(unwritten.0),
+        ..usual
+    }
+}
+
+fn show<'a>(
+    page: &Page<'a>,
+    fonts: &InterpreterCache<'a>,
+    settings: InterpreterSettings,
+    device: &mut impl Device<'a>,
+) {
+    let (width, height) = page.render_dimensions();
+    let shown = Rect::new(0.0, 0.0, width.into(), height.into());
+    let mut context = Context::new(
+        page.initial_transform(true).to_kurbo(),
+        shown,
+        fonts,
+        page.xref(),
+        settings,
+    );
+    interpret_page(page, &mut context, device);
 }
 
 fn card_image(page: &Page) -> Option<Vec<u8>> {
@@ -255,16 +328,9 @@ fn own_text<'a>(page: &Page<'a>, fonts: &InterpreterCache<'a>) -> (String, bool)
         render_content: RenderContent::PAGE,
         ..InterpreterSettings::default()
     };
-    let shown = Rect::new(0.0, 0.0, width.into(), height.into());
-    let mut context = Context::new(
-        page.initial_transform(true).to_kurbo(),
-        shown,
-        fonts,
-        page.xref(),
-        settings,
-    );
-    let mut writing = Writing::on(shown);
-    interpret_page(page, &mut context, &mut writing);
+    let mut writing = Writing::on(Rect::new(0.0, 0.0, width.into(), height.into()));
+    writing.has_lettered_codes = has_lettered_codes(page);
+    show(page, fonts, settings, &mut writing);
     (writing.finish(), writing.has_picture)
 }
 
@@ -278,6 +344,7 @@ struct Writing {
     right_to_left: Vec<(String, Placed)>,
     last: Option<Placed>,
     has_picture: bool,
+    has_lettered_codes: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -333,6 +400,7 @@ impl Writing {
             right_to_left: Vec::new(),
             last: None,
             has_picture: false,
+            has_lettered_codes: false,
         }
     }
 
@@ -402,7 +470,8 @@ impl<'a> Device<'a> for Writing {
                 // Letters are drawn a thousand units high.
                 size: (up.hypot(over) * 1000.0).max(0.01),
             };
-            match glyph.as_unicode() {
+            let by_code = || letter_of_code(glyph).filter(|_| self.has_lettered_codes);
+            match glyph.as_unicode().or_else(by_code) {
                 Some(BfString::Char(letter)) => {
                     self.letter(letter.encode_utf8(&mut [0; 4]), placed);
                 }
@@ -416,6 +485,89 @@ impl<'a> Device<'a> for Writing {
         self.has_picture = true;
     }
 
+    fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
+    fn push_clip_path(&mut self, _: &ClipPath) {}
+    fn push_transparency_group(
+        &mut self,
+        _: f32,
+        _: Option<SoftMask<'a>>,
+        _: BlendMode,
+        _: bool,
+        _: bool,
+    ) {
+    }
+    fn pop_clip(&mut self) {}
+    fn pop_transparency_group(&mut self) {}
+}
+
+/// Whether the letters that a page draws by hand, under names that say nothing, have their own
+/// codes. Other files number them in the order they come up, and those say nothing at all.
+fn has_lettered_codes(page: &Page) -> bool {
+    let fonts = &page.resources().fonts;
+    let drawn: Vec<_> = fonts
+        .keys()
+        .filter_map(|name| fonts.get::<Dict>(name.as_ref()))
+        .filter(|font| font.get::<Name>("Subtype").as_deref() == Some(b"Type3"))
+        .map(|font| numbered_codes(&font).unwrap_or_default())
+        .collect();
+    let is_counted = |codes: &Vec<u32>| {
+        let is_low = |code: &u32| *code < 9;
+        codes.iter().any(is_low) && codes.iter().any(|code| *code > 32)
+    };
+    drawn.iter().any(|codes| !codes.is_empty()) && !drawn.iter().any(is_counted)
+}
+
+/// The codes of a font whose glyphs' names are those same codes.
+fn numbered_codes(font: &Dict) -> Option<Vec<u32>> {
+    let names: Array = font.get::<Dict>("Encoding")?.get("Differences")?;
+    let mut codes = Vec::new();
+    let mut code = 0;
+    for entry in names.iter::<Object>() {
+        match entry {
+            Object::Number(first) => code = first.as_i64().try_into().ok()?,
+            Object::Name(name) => {
+                if name.as_str().parse() == Ok(code) {
+                    codes.push(code);
+                }
+                code += 1;
+            }
+            _ => {}
+        }
+    }
+    Some(codes)
+}
+
+/// The letter that a glyph drawn by hand has for its code.
+fn letter_of_code(glyph: &Glyph) -> Option<BfString> {
+    let Glyph::Type3(glyph) = glyph else {
+        return None;
+    };
+    let code = u8::try_from(glyph.char_code()).ok()?;
+    let is_letter = code == b' ' || code.is_ascii_graphic();
+    is_letter.then(|| BfString::Char(code.into()))
+}
+
+/// Collects the letters that a page would show nothing for.
+#[derive(Default)]
+struct Unwritten(BTreeSet<char>);
+
+impl<'a> Device<'a> for Unwritten {
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, _: DrawProps<'a>, _: &DrawMode) {
+        for glyph in run.glyphs() {
+            let Glyph::Outline(glyph) = &**glyph else {
+                continue;
+            };
+            let Some(BfString::Char(letter)) = glyph.as_unicode() else {
+                continue;
+            };
+            let is_shown = letter.is_alphanumeric() && !self.0.contains(&letter);
+            if is_shown && glyph.outline().elements().is_empty() {
+                self.0.insert(letter);
+            }
+        }
+    }
+
+    fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
     fn draw_path(&mut self, _: &BezPath, _: DrawProps<'a>, _: &DrawMode) {}
     fn push_clip_path(&mut self, _: &ClipPath) {}
     fn push_transparency_group(
@@ -445,6 +597,80 @@ mod tests {
             writing.letter(text, Placed { start, end, size });
         }
         writing.finish()
+    }
+
+    /// A PDF of one page that writes `text`, a PDF string, in the font that is the fifth object.
+    fn page_in(font: &[&str], text: &str) -> Vec<u8> {
+        let writes = format!("BT /F1 36 Tf 20 100 Td {text} Tj ET");
+        let writes = format!("<</Length {}>>stream\n{writes}\nendstream", writes.len());
+        let mut objects = vec![
+            "<</Type/Catalog/Pages 2 0 R>>",
+            "<</Type/Pages/Kids[3 0 R]/Count 1>>",
+            "<</Type/Page/Parent 2 0 R/MediaBox[0 0 400 200]/Resources<</Font<</F1 5 0 R>>>>/Contents 4 0 R>>",
+            &writes,
+        ];
+        objects.extend(font);
+        let mut file = "%PDF-1.4\n".to_string();
+        for (index, object) in objects.iter().enumerate() {
+            file += &format!("{} 0 obj\n{object}\nendobj\n", index + 1);
+        }
+        file += "trailer\n<</Root 1 0 R>>\n%%EOF\n";
+        file.into_bytes()
+    }
+
+    fn text_in(file: Vec<u8>) -> String {
+        let pdf = opened(file).unwrap();
+        let text = own_text(&pdf.pages()[0], &InterpreterCache::new()).0;
+        text
+    }
+
+    #[test]
+    fn letters_drawn_by_hand_are_read_by_their_codes_unless_those_only_count() {
+        let drawn = |first: u8, codes: &str| {
+            let font = format!(
+                "<</Type/Font/Subtype/Type3/FontBBox[0 0 9 9]/FontMatrix[.1 0 0 .1 0 0]/FirstChar {first}/LastChar 73/Widths[{}]/CharProcs<<>>/Encoding<</Differences[{codes}]>>>>",
+                "9 ".repeat(usize::from(74 - first)),
+            );
+            text_in(page_in(&[&font], "(HI)"))
+        };
+        assert_eq!(drawn(72, "72/72/73"), "HI");
+        assert_eq!(drawn(1, "1/1/2 72/72/73"), "");
+        assert_eq!(drawn(72, "72/shape1/shape2"), "");
+    }
+
+    #[test]
+    fn a_pdf_is_read_though_it_has_no_pages_or_hides_them_behind_damage() {
+        let empty = b"%PDF-1.4\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[]/Count 0>>\nendobj\ntrailer\n<</Root 1 0 R>>\n";
+        assert!(opened(empty.to_vec()).unwrap().pages().is_empty());
+        let lost = String::from_utf8_lossy(empty).replace("Kids[]", "Kids[9 0 R]");
+        assert_eq!(opened(lost.into_bytes()).err(), Some(UNREADABLE));
+
+        let page = "3 0 <</Type/Page/Parent 2 0 R/MediaBox[0 0 40 20]>>";
+        let packed = |kind: &[u8]| {
+            let mut file = b"%PDF-1.5\n1 0 obj\n<</Type/Catalog/Pages 2 0 R>>\nendobj\n2 0 obj\n<</Type/Pages/Kids[3 0 R]/Count 1>>\nendobj\n4 0 obj\n<</First 4/N 1".to_vec();
+            file.extend(kind);
+            file.extend(format!("/ObjStm/Length {}>>stream\n{page}\nendstream\nendobj\ntrailer\n<</Root 1 0 R>>\n", page.len()).bytes());
+            opened(file).map(|pdf| pdf.pages().len())
+        };
+        assert_eq!(packed(b"/Type"), Ok(1));
+        assert_eq!(packed(b"/T\xf9pe"), Ok(1));
+    }
+
+    #[test]
+    fn letters_that_no_font_of_the_file_or_the_reader_draws_are_found() {
+        let font = "<</Type/Font/Subtype/TrueType/BaseFont/Arial/FirstChar 65/LastChar 66/Widths[700 700]/Encoding<</Differences[65/afii10017/B]>>>>";
+        let file = page_in(&[font], "(AB)");
+        assert_eq!(text_in(file.clone()), "\u{410}B");
+        let pdf = opened(file).unwrap();
+        let mut unwritten = Unwritten::default();
+        let settings = InterpreterSettings::default();
+        show(
+            &pdf.pages()[0],
+            &InterpreterCache::new(),
+            settings,
+            &mut unwritten,
+        );
+        assert_eq!(unwritten.0, BTreeSet::from(['\u{410}']));
     }
 
     #[test]

@@ -2,7 +2,7 @@
 // hold its answers to the TypeScript service's. CI and check:changed both run this.
 
 import { join, resolve } from "node:path";
-import { companionCargo, companionTarget } from "./companion.ts";
+import { cargoEnvironment, companionCargo, companionTarget } from "./companion.ts";
 
 const workspace = resolve(import.meta.dir, "../..");
 const manifest = join(workspace, "apps/library-service/Cargo.toml");
@@ -11,29 +11,29 @@ const targetDirectory = join(workspace, ".artifacts/library-service-target");
 async function run(command: string[], env: Record<string, string> = {}) {
   const code = await Bun.spawn(command, {
     cwd: workspace,
-    env: { ...process.env, ...env },
+    env: { ...process.env, ...cargoEnvironment, ...env },
     stdio: ["inherit", "inherit", "inherit"],
   }).exited;
   if (code !== 0) process.exit(code);
 }
 
 async function main() {
-  const target = companionTarget();
+  const { platform, arch } = process;
+  const target = companionTarget(platform, arch, "library");
+  const runCargo = (args: string[]) => run(companionCargo(args, platform, arch, "library"));
   const cargo = (command: string, ...args: string[]) =>
-    run(
-      companionCargo([
-        command,
-        "--locked",
-        "--manifest-path",
-        manifest,
-        "--target",
-        target,
-        "--target-dir",
-        targetDirectory,
-        ...args,
-      ]),
-    );
-  await run(companionCargo(["fmt", "--check", "--manifest-path", manifest]));
+    runCargo([
+      command,
+      "--locked",
+      "--manifest-path",
+      manifest,
+      "--target",
+      target,
+      "--target-dir",
+      targetDirectory,
+      ...args,
+    ]);
+  await runCargo(["fmt", "--check", "--manifest-path", manifest]);
   await cargo("clippy", "--all-targets", "--", "-D", "warnings");
   await cargo("test");
   // Not the release build, which would compile every dependency again. The package jobs run that one.
