@@ -87,7 +87,7 @@ jobs:
         include:
           - os: windows-2025
             name: windows
-            target: x86_64-pc-windows-msvc
+            target: x86_64-pc-windows-gnu
           - os: ubuntu-latest
             name: linux
             target: x86_64-unknown-linux-gnu

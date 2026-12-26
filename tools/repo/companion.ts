@@ -28,15 +28,8 @@ function crate(name: RustCrate) {
   };
 }
 
-export function companionTarget(
-  platform = process.platform,
-  arch = process.arch,
-  name: RustCrate = "companion",
-) {
-  if (platform === "win32" && arch === "x64") {
-    // V8 comes built for this one alone.
-    return name === "library" ? "x86_64-pc-windows-msvc" : "x86_64-pc-windows-gnu";
-  }
+export function companionTarget(platform = process.platform, arch = process.arch) {
+  if (platform === "win32" && arch === "x64") return "x86_64-pc-windows-gnu";
   if (platform === "linux" && arch === "x64") return "x86_64-unknown-linux-gnu";
   if (platform === "darwin" && arch === "arm64") return "aarch64-apple-darwin";
   if (platform === "darwin" && arch === "x64") return "x86_64-apple-darwin";
@@ -47,24 +40,10 @@ export function companionBinaryName(platform = process.platform) {
   return platform === "win32" ? "inkling-companion.exe" : "inkling-companion";
 }
 
-export function companionCargo(
-  args: string[],
-  platform = process.platform,
-  arch = process.arch,
-  name: RustCrate = "companion",
-) {
-  return ["cargo", `+stable-${companionTarget(platform, arch, name)}`, ...args];
+export function companionCargo(args: string[], platform = process.platform, arch = process.arch) {
+  const target = companionTarget(platform, arch);
+  return ["cargo", `+stable-${target}`, ...args];
 }
-
-/**
- * Puts Visual C++'s runtime in the program, as a computer may not have it. Tesseract's own build
- * asks for the one in a DLL, and two in one program do not link, so `_CL_`, which the compiler
- * reads after its arguments, has the last word.
- */
-export const cargoEnvironment = {
-  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-Ctarget-feature=+crt-static",
-  _CL_: "/MT",
-};
 
 export function companionCheckCommand(
   command: "fmt" | "clippy" | "test",
@@ -74,10 +53,9 @@ export function companionCheckCommand(
 ) {
   const { manifestPath, targetDirectory } = crate(name);
   if (command === "fmt") {
-    const args = ["fmt", "--check", "--manifest-path", manifestPath];
-    return companionCargo(args, platform, arch, name);
+    return companionCargo(["fmt", "--check", "--manifest-path", manifestPath], platform, arch);
   }
-  const target = companionTarget(platform, arch, name);
+  const target = companionTarget(platform, arch);
   const args = [
     command,
     "--locked",
@@ -89,21 +67,28 @@ export function companionCheckCommand(
     targetDirectory,
   ];
   if (command === "clippy") args.push("--all-targets", "--", "-D", "warnings");
-  return companionCargo(args, platform, arch, name);
+  return companionCargo(args, platform, arch);
 }
 
 async function build(name: RustCrate) {
   const { binaries, manifestPath, targetDirectory, outputDirectory } = crate(name);
-  const { platform, arch } = process;
-  const target = companionTarget(platform, arch, name);
-  const args = ["build", "--release", "--locked", "--manifest-path", manifestPath];
-  args.push("--target", target, "--target-dir", targetDirectory);
-  const command = companionCargo(args, platform, arch, name);
+  const target = companionTarget();
+  const command = companionCargo([
+    "build",
+    "--release",
+    "--locked",
+    "--manifest-path",
+    manifestPath,
+    "--target",
+    target,
+    "--target-dir",
+    targetDirectory,
+  ]);
   const { version } = (await Bun.file(join(workspace, "package.json")).json()) as {
     version: string;
   };
   const proc = Bun.spawn(command, {
-    env: { ...process.env, ...cargoEnvironment, INKLING_VERSION: version },
+    env: { ...process.env, INKLING_VERSION: version },
     stdio: ["inherit", "inherit", "inherit"],
   });
   const code = await proc.exited;

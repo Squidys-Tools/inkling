@@ -3,7 +3,6 @@ import { companionBinaryName, companionCheckCommand, companionTarget } from "./c
 
 test("companion targets cover the packaged desktop platforms", () => {
   expect(companionTarget("win32", "x64")).toBe("x86_64-pc-windows-gnu");
-  expect(companionTarget("win32", "x64", "library")).toBe("x86_64-pc-windows-msvc");
   expect(companionTarget("linux", "x64")).toBe("x86_64-unknown-linux-gnu");
   expect(companionTarget("darwin", "arm64")).toBe("aarch64-apple-darwin");
   expect(companionTarget("darwin", "x64")).toBe("x86_64-apple-darwin");

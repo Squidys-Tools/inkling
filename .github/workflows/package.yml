@@ -65,10 +65,8 @@ jobs:
       - name: Install the Linux companion build and tray dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install --no-install-recommends -y libgtk-3-dev libdbus-1-dev libayatana-appindicator3-1
-      - name: Install the Rust toolchains
-        run: |
-          rustup toolchain install stable-${{ matrix.rust-target }} --profile minimal
-          ${{ runner.os == 'Windows' && 'rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal' || '' }}
+      - name: Install the companion Rust toolchain
+        run: rustup toolchain install stable-${{ matrix.rust-target }} --profile minimal
 
       - name: Stage release metadata
         if: inputs.channel != ''

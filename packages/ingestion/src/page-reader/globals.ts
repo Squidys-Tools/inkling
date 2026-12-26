@@ -169,30 +169,10 @@ for (const part of parts)
     enumerable: true,
   });
 
-const base64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-/** Reads well-formed base64, which is all that the HTML parser's own tables are. */
-function atob(encoded: string) {
-  let decoded = "";
-  let bits = 0;
-  let held = 0;
-  for (const letter of encoded) {
-    const value = base64.indexOf(letter);
-    if (value < 0) continue;
-    bits = ((bits << 6) | value) & 0xffff;
-    held += 6;
-    if (held < 8) continue;
-    held -= 8;
-    decoded += String.fromCharCode((bits >> held) & 255);
-  }
-  return decoded;
-}
-
 const quiet = () => {};
 Object.assign(globalThis, {
   URL: Address,
   URLSearchParams: SearchParams,
-  atob,
   // Defuddle reports what it recovers from here, and nobody reads it.
   console: { log: quiet, info: quiet, warn: quiet, error: quiet, debug: quiet },
   // For the one format asked for, of a CSS length: at most six decimals and no grouping.
