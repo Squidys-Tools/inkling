@@ -11,6 +11,9 @@ on:
       companion:
         type: boolean
         default: true
+      library_service:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -80,6 +83,7 @@ jobs:
           cargo +stable-${{ matrix.target }} test --locked --manifest-path apps/installer/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/installer-target
 
   library-service:
+    if: inputs.library_service
     name: Rust library service on ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -111,6 +115,16 @@ jobs:
         run: |
           rustup toolchain install stable-${{ matrix.target }} --profile minimal
           rustup component add rustfmt clippy --toolchain stable-${{ matrix.target }}
+      # Windows and Linux measured a clear win; macOS is left uncached because its runners are scarce.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        if: runner.os != 'macOS'
+        with:
+          prefix-key: v0-rust-library-service
+          key: ${{ runner.os }}-${{ matrix.target }}
+          cache-bin: "false"
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+          workspaces: |
+            apps/library-service -> ../../.artifacts/library-service-target
       # The comparison opens the library in Bun, and macOS's own SQLite cannot load it.
       - name: Install SQLite
         if: runner.os == 'macOS'

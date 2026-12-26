@@ -111,6 +111,9 @@ describe("planChecks", () => {
       "packages/library/src/storage/rows.ts",
       "packages/rpc-electron/src/socket-port.ts",
       "packages/contracts/src/models.ts",
+      ".cargo/config.toml",
+      "rustfmt.toml",
+      ".gitattributes",
     ])
       expect(step(planChecks([file], [file]), "rust library service")).toBeDefined();
     const file = "tools/repo/check-changed.ts";
