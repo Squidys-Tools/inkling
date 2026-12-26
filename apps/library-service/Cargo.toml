@@ -33,7 +33,7 @@ image = { version = "0.25.10", default-features = false, features = [
   "tiff",
   "webp",
 ] }
-moxcms = "0.8.0"
+moxcms = "0.9.3"
 notify = "9.0.1"
 # It opens the ONNX Runtime library that `onnxruntime-node` carries, so both are for one version.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = [
