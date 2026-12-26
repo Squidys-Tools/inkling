@@ -5,50 +5,69 @@
 use crate::database::Library;
 use crate::download::{Page, Purpose, AGENT, HTML, JSON};
 use crate::log;
+use crate::queue::Stopped;
 use crate::reader::{self, hear, say, Reader};
-use crate::worker::Stopped;
+use crate::text::{decode_entities, non_empty};
+use regex::Regex;
 use rquickjs::{CatchResultExt, Context, Ctx, Exception, Function, Promise, Runtime};
 use serde_json::{json, Value};
 use std::path::Path;
 use std::process::ExitCode;
+use std::sync::LazyLock;
 use std::time::Duration;
 use url::{quirks, Url};
 
 pub const READ_PAGE: &str = "--read-page";
 
-/// The largest pages take longer than this here, and the worker's faster engine gets those.
-const LONGEST: Duration = Duration::from_secs(60);
+/// Only the very largest pages take longer.
+const LONGEST: Duration = Duration::from_secs(150);
 const MOST_MEMORY: usize = 768 * 1024 * 1024;
 /// Pages nest deeply, and each level is a call.
 const STACK: usize = 32 * 1024 * 1024;
 
-/// What the page holds, or `None` when only the worker might be able to read it.
-pub async fn read(library: &Library, url: &str) -> Result<Option<Value>, Stopped> {
-    let Some(script) = &library.programs.page_reader else {
-        return Ok(None);
-    };
-    let answered = tokio::time::timeout(LONGEST, ask(library, script, url)).await;
-    let mut answer = match answered {
-        Ok(Ok(answer)) => answer,
-        Ok(Err(error)) => {
-            log::failed("a page could not be read here", &error);
-            return Ok(None);
+/// What the page holds. One that its reader cannot get through still gives its title.
+pub async fn read(library: &Library, url: &str) -> Result<Value, Stopped> {
+    let script = library.programs.page_reader.as_ref();
+    let script = script.ok_or_else(|| "inkling has no reader for pages".to_string())?;
+    let mut first = None;
+    let answered = tokio::time::timeout(LONGEST, ask(library, script, url, &mut first)).await;
+    let failure = match answered {
+        Ok(Ok(mut answer)) => {
+            return match answer["error"].take() {
+                Value::String(reason) => Err(Stopped {
+                    reason,
+                    permanent: answer["permanent"] == true,
+                }),
+                _ => Ok(answer["article"].take()),
+            };
         }
-        Err(_) => {
-            log::warn("a page took too long to read here", json!({}));
-            return Ok(None);
-        }
+        Ok(Err(error)) => error,
+        Err(_) => "it took too long".to_string(),
     };
-    match answer["error"].take() {
-        Value::String(reason) => Err(Stopped::Failed {
-            reason,
-            permanent: answer["permanent"] == true,
-        }),
-        _ => Ok(Some(answer["article"].take())),
-    }
+    log::failed("a page could not be read", &failure);
+    let page = first.ok_or(failure)?;
+    Ok(json!({
+        "canonicalUrl": page["fetchedUrl"],
+        "title": title(page["html"].as_str().unwrap_or_default()),
+    }))
 }
 
-async fn ask(library: &Library, script: &Path, url: &str) -> Result<Value, String> {
+fn title(html: &str) -> Option<String> {
+    static TITLE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?is)<title(?:\s[^>]*)?>(.*?)</title").expect("a valid pattern")
+    });
+    let words = TITLE.captures(html)?[1].to_string();
+    let words = decode_entities(&words);
+    non_empty(Some(&words)).map(|words| words.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// Also leaves the first page that arrives in `first`.
+async fn ask(
+    library: &Library,
+    script: &Path,
+    url: &str,
+    first: &mut Option<Value>,
+) -> Result<Value, String> {
     let mut reader = Reader::start(&[READ_PAGE.as_ref(), script.as_ref()])?;
     reader.say(&json!({ "url": url })).await?;
     loop {
@@ -56,8 +75,11 @@ async fn ask(library: &Library, script: &Path, url: &str) -> Result<Value, Strin
         if message["download"].is_null() {
             return Ok(message["read"].take());
         }
-        let answer = download(library, &message["download"]).await;
+        let mut answer = download(library, &message["download"]).await;
         reader.say(&answer).await?;
+        if first.is_none() && answer["page"].is_object() {
+            *first = Some(answer["page"].take());
+        }
     }
 }
 
@@ -86,10 +108,9 @@ async fn download(library: &Library, request: &Value) -> Value {
         }) => json!({
             "page": { "fetchedUrl": url, "contentType": content_type, "html": text },
         }),
-        Err(Stopped::Failed { reason, permanent }) => {
+        Err(Stopped { reason, permanent }) => {
             json!({ "error": reason, "permanent": permanent })
         }
-        Err(Stopped::Postponed) => json!({ "error": "called off", "permanent": false }),
     }
 }
 
@@ -187,4 +208,17 @@ fn parse_url(
         &quirks::origin(&url),
     ];
     Some(parts.map(str::to_string).to_vec())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::title;
+
+    #[test]
+    fn a_page_that_cannot_be_read_still_has_its_title() {
+        let page = "<head><TITLE data-x='1'>\n Tom &amp; Ana\n  at sea </title><title>no</title>";
+        assert_eq!(title(page).as_deref(), Some("Tom & Ana at sea"));
+        assert_eq!(title("<title> </title>"), None);
+        assert_eq!(title("{}"), None);
+    }
 }

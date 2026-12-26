@@ -1,22 +1,23 @@
 //! What runs the queued jobs, and what each job does, as `packages/library/src/jobs` has it. The
-//! computing is the worker's; the reading and writing of the library is here.
+//! computing is a reader's (`reader.rs`); the reading and writing of the library is here.
 
 use crate::cards::{detail, failed};
 use crate::database::Library;
 use crate::download::{self, Purpose};
 use crate::epub;
+use crate::formats;
 use crate::jobs::enqueue;
 use crate::log;
 use crate::ocr;
 use crate::page;
 use crate::pdf;
 use crate::pictures;
-use crate::queue::{self, Backfill, Job, LEASE_MILLIS};
+use crate::queue::{self, Backfill, Job, Stopped, LEASE_MILLIS};
+use crate::reader;
 use crate::results::{self, Picture};
 use crate::search::IMAGE_MODEL;
 use crate::text::{markdown_to_plain_text, non_empty, trim};
 use crate::thumbnail;
-use crate::worker::{Answer, Stopped};
 use crate::writes::{begin, invalid, items_changed, new_id};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use serde_json::{json, Value};
@@ -75,8 +76,7 @@ async fn run(
     mut backfill: Option<Backfill>,
 ) {
     loop {
-        // Most jobs need the worker, so none is claimed while there is none to start.
-        library.worker.available().await;
+        reader::ready().await;
         let queued = library.queued.notified();
         let mut next = || {
             if let Some(job) = queue::claim(&library, &id, kinds, item_kinds)? {
@@ -115,7 +115,6 @@ fn minutes(kind: &str) -> u64 {
         "ocr_pdf_page" => 90,
         "generate_embedding" => 30,
         "article_images" => 3,
-        // Read here first, and again by the worker when that takes too long.
         "enrich_url" => 4,
         _ => 2,
     }
@@ -140,8 +139,7 @@ async fn run_job(library: &Library, job: &Job) -> Result<(), String> {
             items_changed(library, &[&job.item_id]);
             job.complete(library)
         }
-        Ok(Err(Stopped::Postponed)) => job.release(library),
-        Ok(Err(Stopped::Failed { reason, permanent })) => job.fail(library, &reason, permanent),
+        Ok(Err(Stopped { reason, permanent })) => job.fail(library, &reason, permanent),
         Err(_) => job.fail(
             library,
             &format!("{} timed out after {limit}m", job.kind),
@@ -197,7 +195,7 @@ fn id(item: &Value) -> &str {
     item["id"].as_str().unwrap_or_default()
 }
 
-/// The payload for a call about one of the item's files. The worker reads it by its absolute
+/// The payload for a call about one of the item's files. A reader opens it by its absolute
 /// path, so it has to be inside the library's own folder, links followed.
 pub fn file(library: &Library, path: &Value) -> Result<Value, String> {
     let path = path
@@ -235,13 +233,7 @@ async fn enrich_url(library: &Library, job: &Job, item: &Value) -> Result<(), St
         .as_str()
         .filter(|url| !url.is_empty())
         .ok_or_else(|| "URL item has no source URL".to_string())?;
-    let page = match page::read(library, url).await? {
-        Some(page) => page,
-        None => {
-            let request = json!({ "url": url });
-            library.worker.ask("extractUrl", request).await?
-        }
-    };
+    let page = page::read(library, url).await?;
     Ok(results::apply_page(library, job, &page)?)
 }
 
@@ -263,7 +255,7 @@ async fn ocr_pdf(library: &Library, job: &Job, item: &Value) -> Result<(), Stopp
     let mut request = file(library, &item["localAssetPath"])?;
     request["firstPageThumbnail"] = json!(item["thumbnailPath"].is_null());
     // Whatever comes of the text, a PDF still without a card image gets another try at one.
-    let read = read_pdf(library, job, item, request).await;
+    let read = pdf::read(library, job, item, &request).await;
     if detail(library, id(item))?.is_some_and(|item| item["thumbnailPath"].is_null()) {
         library.missing_pdf_page.set(true);
     }
@@ -278,29 +270,6 @@ async fn ocr_pdf(library: &Library, job: &Job, item: &Value) -> Result<(), Stopp
         job.progress(library, pages, pages, "PDF text indexed")?;
     }
     Ok(())
-}
-
-async fn read_pdf(
-    library: &Library,
-    job: &Job,
-    item: &Value,
-    request: Value,
-) -> Result<Value, Stopped> {
-    if let Some(read) = pdf::read(library, job, item, &request).await? {
-        return Ok(read);
-    }
-    let mut read = None;
-    let mut call = library.worker.call("readPdf", request).await?;
-    while let Answer::Events(events) = call.next().await? {
-        for event in events {
-            if event["_tag"] == "Text" {
-                read = Some(event);
-            } else {
-                pdf::told(library, job, item, &event).await;
-            }
-        }
-    }
-    Ok(read.ok_or_else(|| "the worker finished the PDF without its text".to_string())?)
 }
 
 /// The text an item is found by when searched for by meaning.
@@ -354,23 +323,14 @@ async fn embed(library: &Library, job: &Job, item: &Value) -> Result<(), Stopped
     job.progress(library, 0, total, "Loading local Nomic embedding models")?;
     let mut done = 0;
     if !text.is_empty() {
-        let embedding = match library.models.document(&text).await? {
-            Some(embedding) => embedding,
-            None => {
-                let request = json!({ "text": text });
-                library.worker.ask("embedText", request).await?
-            }
-        };
+        let embedding = library.models.document(&text).await?;
         results::store_embedding(library, id, "text", &embedding)?;
         done += 1;
         job.progress(library, done, total, "Text search index ready")?;
     }
     if pixels {
         let image = file(library, &item["localAssetPath"])?;
-        let embedding = match library.models.picture(&image).await? {
-            Some(embedding) => embedding,
-            None => library.worker.ask("embedImage", image).await?,
-        };
+        let embedding = library.models.picture(&image).await?;
         results::store_embedding(library, id, "image", &embedding)?;
         job.progress(library, done + 1, total, "Image similarity index ready")?;
     }
@@ -383,17 +343,20 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
         return Ok(());
     }
     let source = file(library, &item["localAssetPath"])?;
-    let mut drawn = match how {
-        "imageThumbnail" => from_picture(&source, small_picture)
-            .await
-            .unwrap_or_default(),
+    let drawn = match how {
+        "imageThumbnail" => match from_picture(&source, small_picture).await {
+            Some(small) => small,
+            None => match formats::small_drawing(&source).await {
+                Value::Null => return Err(Stopped::unreadable()),
+                small => small,
+            },
+        },
         "videoPoster" => system_poster(library, &source).await,
-        "pdfThumbnail" => pdf::first_page(&source).await.unwrap_or_default(),
-        _ => Value::Null,
+        _ => match pdf::first_page(&source).await {
+            Some(page) => page,
+            None => return Err("no page of this PDF could be drawn".to_string().into()),
+        },
     };
-    if drawn.is_null() {
-        drawn = library.worker.ask(how, source).await?;
-    }
     let id = id(item);
     if drawn.is_null() {
         return Err("no poster available for this video".to_string().into());
@@ -413,7 +376,9 @@ async fn draw(library: &Library, item: &Value, how: &str) -> Result<(), Stopped>
 async fn system_poster(library: &Library, video: &Value) -> Value {
     // Linux has no system thumbnailer to borrow from the app.
     if cfg!(target_os = "linux") {
-        return Value::Null;
+        let frame = first_frame(video["path"].as_str().unwrap_or_default()).await;
+        let small = off_thread(move || small_picture(&frame?)).await;
+        return small.unwrap_or_default();
     }
     let request = json!({ "path": video["path"], "edge": 512 });
     let Ok(Value::String(png)) = library.app.call("shellThumbnail", request).await else {
@@ -421,6 +386,36 @@ async fn system_poster(library: &Library, video: &Value) -> Value {
     };
     let small = off_thread(move || small_picture(&BASE64_STANDARD.decode(png).ok()?)).await;
     small.unwrap_or_default()
+}
+
+/// A video's first frame as a PNG, from the system's FFmpeg when it has one. The limits are those of
+/// `packages/jobs/src/video-poster.ts`.
+async fn first_frame(video: &str) -> Option<Vec<u8>> {
+    const MOST_BYTES: u64 = 1024 * 1024 * 1024;
+    let about = std::fs::metadata(video).ok()?;
+    if !about.is_file() || about.len() > MOST_BYTES {
+        return None;
+    }
+    let arguments = [
+        "-hide_banner -loglevel error -nostdin -threads 1 -max_alloc 67108864",
+        "-protocol_whitelist file,pipe",
+        "-format_whitelist mov,matroska,webm,avi,mpeg,mpegvideo,asf,ogg -i",
+    ];
+    let drawn = [
+        "-map 0:v:0 -an -sn -dn -frames:v 1",
+        "-vf scale=512:512:force_original_aspect_ratio=decrease",
+        "-threads 1 -f image2pipe -vcodec png pipe:1",
+    ];
+    let ran = tokio::process::Command::new("/usr/bin/ffmpeg")
+        .args(arguments.iter().flat_map(|line| line.split(' ')))
+        .arg(video)
+        .args(drawn.iter().flat_map(|line| line.split(' ')))
+        .stdin(std::process::Stdio::null())
+        .kill_on_drop(true)
+        .output();
+    let ran = tokio::time::timeout(Duration::from_secs(15), ran).await;
+    let ran = ran.ok()?.ok()?;
+    ran.status.success().then_some(ran.stdout)
 }
 
 /// Pictures read at once. Each is whole in memory while it is made smaller.
@@ -452,6 +447,14 @@ pub fn give_memory_back() {
 }
 
 fn small_picture(bytes: &[u8]) -> Option<Value> {
+    if formats::is_drawing(bytes) {
+        return None;
+    }
+    small_of_any(bytes)
+}
+
+/// Also of an SVG, so only for a process of its own.
+pub fn small_of_any(bytes: &[u8]) -> Option<Value> {
     let small = thumbnail::thumbnail(bytes)?;
     Some(json!({
         "bytes": BASE64_STANDARD.encode(small.bytes),
@@ -461,30 +464,34 @@ fn small_picture(bytes: &[u8]) -> Option<Value> {
 }
 
 /// What a book says of itself, and its cover, null without one that can be read.
-async fn read_epub(library: &Library, source: Value) -> Result<(Value, Value), Stopped> {
+async fn read_epub(source: Value) -> Result<(Value, Value), Stopped> {
     let path = source["path"].as_str().unwrap_or_default().to_string();
     let read = off_thread(move || {
         let read = std::fs::read(path)
             .map_err(|error| error.to_string())
             .and_then(|bytes| epub::read(&bytes))
-            .map(|book| {
-                let cover = book.cover.map(|cover| small_picture(&cover));
-                (book.about, cover)
-            });
+            .map(|book| (book.about, book.cover));
         Some(read)
     });
     let (about, cover) = read
         .await
         .ok_or("the EPUB could not be read".to_string())??;
     let cover = match cover {
+        Some(cover) => small_cover(cover).await.unwrap_or_default(),
         None => Value::Null,
-        Some(Some(cover)) => cover,
-        Some(None) => library.worker.ask("readEpub", source).await?["cover"].take(),
     };
     Ok((about, cover))
 }
 
-/// Makes something of a picture here, or `None` when only the worker might be able to read it.
+async fn small_cover(bytes: Vec<u8>) -> Option<Value> {
+    if formats::is_drawing(&bytes) {
+        let source = json!({ "bytes": BASE64_STANDARD.encode(bytes) });
+        return Some(formats::small_drawing(&source).await).filter(|cover| !cover.is_null());
+    }
+    off_thread(move || small_picture(&bytes)).await
+}
+
+/// Makes something of a picture here, or `None` when it cannot be read.
 async fn from_picture(
     source: &Value,
     make: impl FnOnce(&[u8]) -> Option<Value> + Send + 'static,
@@ -501,10 +508,8 @@ async fn palette(library: &Library, item: &Value) -> Result<(), Stopped> {
         return Err("image thumbnail is not ready".to_string().into());
     }
     let thumbnail = file(library, &item["thumbnailPath"])?;
-    let colors = match from_picture(&thumbnail, thumbnail::colors).await {
-        Some(colors) => colors,
-        None => library.worker.ask("imagePalette", thumbnail).await?,
-    };
+    let colors = from_picture(&thumbnail, thumbnail::colors).await;
+    let colors = colors.ok_or_else(Stopped::unreadable)?;
     Ok(results::store_palette(library, id(item), &colors)?)
 }
 
@@ -519,7 +524,7 @@ async fn fetch(
 ) -> Option<Vec<u8>> {
     match library.internet.picture(url, purpose).await {
         Ok(found) => found,
-        Err(Stopped::Failed {
+        Err(Stopped {
             permanent: true, ..
         }) => None,
         Err(_) => {
@@ -608,7 +613,7 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
     };
     if non_empty(book["localAssetPath"].as_str()).is_some() {
         let source = file(library, &book["localAssetPath"])?;
-        let (epub, cover) = read_epub(library, source).await?;
+        let (epub, cover) = read_epub(source).await?;
         results::apply_epub(library, &job.item_id, &epub)?;
         if !cover.is_null() {
             return keep(cover).await;
@@ -629,13 +634,8 @@ async fn book_cover(library: &Library, job: &Job, mut book: Value) -> Result<(),
         let Some(bytes) = fetch(library, &url, &download::COVER, &missed).await else {
             continue;
         };
-        let cover = match off_thread(move || small_picture(&bytes)).await {
-            Some(cover) => cover,
-            // It fetches the picture again, but few covers are of a kind only it can read.
-            None => match library.worker.ask("bookCover", json!({ "url": url })).await {
-                Err(Stopped::Failed { .. }) => continue,
-                asked => asked?,
-            },
+        let Some(cover) = small_cover(bytes).await else {
+            continue;
         };
         let side = |name: &str| cover[name].as_f64().unwrap_or_default();
         // Anything wider is a banner.

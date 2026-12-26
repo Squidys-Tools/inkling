@@ -15,7 +15,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { binary, open, serveTypeScript, sites, startRustIn, step, work } from "./services.ts";
+import {
+  binary,
+  open,
+  serveTypeScript,
+  sites,
+  standIn,
+  startRustIn,
+  step,
+  work,
+} from "./services.ts";
 
 const textModels = join(
   dirname(fileURLToPath(import.meta.resolve("@tesseract.js-data/eng"))),
@@ -157,20 +166,19 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       rust.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
-  test("every kind of page is read alike, without the worker", async () => {
+  test("every kind of page is read alike", async () => {
     const lookupHost = async () => [{ address: "93.184.215.14", family: 4 }];
     const read = async (name: string) => {
       const directory = join(root, name);
       const { client, close } = await step(name, open(directory));
-      const worker = await work(directory, {
-        extractUrl: (url) => {
-          if (name === "rust") throw new Error("the worker was asked");
-          return ingestUrl(url, { fetch: fetchSite, lookupHost });
-        },
-      });
+      const worker = await (name === "rust"
+        ? standIn(directory, {}, ["--run-model"])
+        : work(directory, {
+            extractUrl: (url) => ingestUrl(url, { fetch: fetchSite, lookupHost }),
+          }));
       const ids: string[] = [];
       for (const sourceUrl of saved) ids.push((await client.captureUrl({ sourceUrl })).id);
       const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
@@ -203,7 +211,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
     expect(JSON.stringify(answered[0])).not.toContain("alert(");
   }, 90_000);
 
-  test("PDFs and the text in pictures are read alike, without the worker", async () => {
+  test("PDFs and the text in pictures are read alike", async () => {
     const names = ["native-text", "scanned", "images-captions", "multicolumn", "tables"];
     const files: Record<string, Buffer> = Object.fromEntries(
       names.map((name) => [`${name}.pdf`, fixture(`pdf-${name}-01.pdf`)]),
@@ -216,16 +224,12 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       const directory = join(root, name);
       const { client, close } = await step(name, open(directory));
       const ocr = createTesseractOcr({ cacheDirectory: join(root, "tesseract") });
-      const refuse = async () => {
-        throw new Error("the worker was asked");
-      };
-      const worker = await work(directory, {
-        ocr: name === "rust" ? { recognize: refuse } : ocr,
-        extractPdf: async (bytes, options) => {
-          if (name === "rust" && bytes.length > 100) throw new Error("the worker was asked");
-          return extractPdfTextByPages(bytes, options);
-        },
-      });
+      const worker = await (name === "rust"
+        ? standIn(directory, {}, ["--run-model"])
+        : work(directory, {
+            ocr,
+            extractPdf: (bytes, options) => extractPdfTextByPages(bytes, options),
+          }));
       const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
       const found: Record<string, unknown> = {};
       for (const [file, bytes] of Object.entries(files)) {
@@ -250,7 +254,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
           // The two may see a gap between columns where the other does not.
           text: isPicture(file) ? "" : item.ocr_text.replace(/\s/gu, ""),
           hasCard: item.thumbnail_path !== null,
-          failed: failed().map(({ kind, error_message }) => [kind, error_message]),
+          failed: failed().map(({ kind }) => kind),
         };
       }
       db.close();

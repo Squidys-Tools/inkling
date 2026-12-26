@@ -1,9 +1,10 @@
 //! The small picture a card shows, and the colors search knows an image by, as
 //! `packages/jobs/src/thumbnail.ts` makes them. Both give `None` for a picture they cannot
-//! read, which the worker then tries: AVIF, HEIC, SVG, pictures for print and huge ones.
+//! read.
 
 use crate::colors::{family_of_pixel, FAMILIES};
 use crate::fingerprint::{decoder, in_srgb, is_turned};
+use crate::formats::{self, Whole};
 use fast_image_resize::{FilterType, IntoImageView, ResizeAlg, ResizeOptions, Resizer};
 use image::metadata::Orientation;
 use image::{DynamicImage, ImageDecoder, RgbImage, Rgba, RgbaImage};
@@ -13,8 +14,8 @@ use webp::{Encoder, WebPConfig};
 
 const EDGE: u32 = 512;
 const PALETTE_EDGE: u32 = 64;
-/// It is read whole, at up to four bytes a pixel.
-const MOST_PIXELS: u64 = 50_000_000;
+/// A larger picture is made smaller as it is read, where its format allows.
+const LARGE: u64 = 50_000_000;
 
 pub struct Thumbnail {
     pub bytes: Vec<u8>,
@@ -32,57 +33,64 @@ struct Reduced {
     size: (u32, u32),
 }
 
-/// Whether a JPEG holds four inks. The decoder makes RGB of them without saying so, in colors far
-/// from the printed ones.
-fn is_for_print(bytes: &[u8]) -> bool {
-    let mut left = match bytes {
-        [0xff, 0xd8, left @ ..] => left,
-        _ => return false,
-    };
-    while let [0xff, marker, after @ ..] = left {
-        match marker {
-            // Filler before a marker.
-            0xff => left = &left[1..],
-            0xc0..=0xc3 | 0xc5..=0xc7 | 0xc9..=0xcb | 0xcd..=0xcf => {
-                return after.get(7) == Some(&4);
-            }
-            0xda => return false,
-            _ => {
-                let [high, low, ..] = after else {
-                    return false;
-                };
-                let length = usize::from(u16::from_be_bytes([*high, *low]));
-                left = after.get(length..).unwrap_or_default();
-            }
-        }
+/// A picture as it is stored, or up to as many times smaller as `times` allows for its size.
+fn whole(bytes: &[u8], times: impl Fn(u32, u32) -> f64) -> Option<Whole> {
+    if formats::is_drawing(bytes) {
+        return formats::drawing(bytes, times);
     }
-    false
-}
-
-/// A picture as it is stored, how it is turned, and what its colors mean.
-type Whole = (DynamicImage, Orientation, Option<Vec<u8>>);
-
-fn whole(bytes: &[u8]) -> Option<Whole> {
-    if is_for_print(bytes) {
-        return None;
+    if formats::is_avif(bytes) {
+        return formats::avif(bytes);
     }
     let mut decoder = decoder(bytes)?;
-    let (width, height) = decoder.dimensions();
-    if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MOST_PIXELS {
+    let size @ (width, height) = decoder.dimensions();
+    if width == 0 || height == 0 {
         return None;
     }
     let orientation = decoder.orientation().ok()?;
     let profile = decoder.icc_profile().ok().flatten();
+    let times = times(width, height).max(1.0);
+    let pixels = u64::from(width) * u64::from(height);
+    let is_large = pixels > LARGE;
+    let ready = |picture, profile| Whole {
+        picture,
+        orientation,
+        profile,
+        size,
+    };
+    if let Some(about) = formats::jpeg(bytes) {
+        if about.is_for_print {
+            let picture = formats::printed(bytes, &about, profile, times)?;
+            return Some(ready(picture, None));
+        }
+        if is_large {
+            let picture = formats::reduced_jpeg(bytes, &about, times)?;
+            return Some(ready(picture, profile));
+        }
+    }
+    if is_large && bytes.starts_with(b"\x89PNG") {
+        if let Some(picture) = formats::reduced_png(bytes, times) {
+            return Some(ready(picture, profile));
+        }
+    }
+    if pixels > formats::MOST_WHOLE {
+        return None;
+    }
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
     if picture.pixel_type().is_none() {
         picture = picture.into_rgba8().into();
     }
-    Some((picture, orientation, profile))
+    Some(ready(picture, profile))
 }
 
-/// A whole picture as it is meant to be seen, on white where it is clear.
-pub fn upright(bytes: &[u8]) -> Option<RgbImage> {
-    let (picture, orientation, profile) = whole(bytes)?;
+/// A picture as it is meant to be seen, on white where it is clear, and up to as many times
+/// smaller as `times` allows for its size.
+pub fn upright(bytes: &[u8], times: impl Fn(u32, u32) -> f64) -> Option<RgbImage> {
+    let Whole {
+        picture,
+        orientation,
+        profile,
+        ..
+    } = whole(bytes, times)?;
     let has_alpha = picture.color().has_alpha();
     let mut picture = in_srgb(picture.into_rgba8(), profile)?;
     if has_alpha {
@@ -100,7 +108,14 @@ pub fn upright(bytes: &[u8]) -> Option<RgbImage> {
 
 /// The middle of a picture as an upright square, as the image model sees it.
 pub fn square(bytes: &[u8], edge: u32) -> Option<RgbaImage> {
-    let (picture, orientation, profile) = whole(bytes)?;
+    let Whole {
+        picture,
+        orientation,
+        profile,
+        ..
+    } = whole(bytes, |width, height| {
+        f64::from(width.min(height)) / f64::from(edge * 2)
+    })?;
     let mut small = DynamicImage::new(edge, edge, picture.color());
     let options = ResizeOptions::new()
         .resize_alg(ResizeAlg::Convolution(FilterType::CatmullRom))
@@ -112,8 +127,15 @@ pub fn square(bytes: &[u8], edge: u32) -> Option<RgbaImage> {
 }
 
 fn reduced(bytes: &[u8], edge: u32) -> Option<Reduced> {
-    let (mut picture, orientation, profile) = whole(bytes)?;
-    let size @ (width, height) = (picture.width(), picture.height());
+    let Whole {
+        mut picture,
+        orientation,
+        profile,
+        size,
+    } = whole(bytes, |width, height| {
+        f64::from(width.max(height)) / f64::from(edge * 2)
+    })?;
+    let (width, height) = (picture.width(), picture.height());
     let is_opaque = !picture.color().has_alpha();
     let scale = f64::from(edge) / f64::from(width.max(height));
     if scale < 1.0 {

@@ -25,7 +25,7 @@ import { join, resolve } from "node:path";
 import { createIntake } from "../../apps/desktop/src/service/intake.ts";
 import { serviceAddress } from "../../apps/desktop/src/service/address.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "../../apps/desktop/src/service/protocol.ts";
-import { ask, binary, dial, open, serveTypeScript, startRustIn, step } from "./services.ts";
+import { ask, binary, dial, open, serveTypeScript, startRustIn, step, until } from "./services.ts";
 
 /** An app that answers what it is asked, and remembers it. */
 function madeUpApp() {
@@ -69,10 +69,6 @@ type Side = {
   client: Client;
   service: Service;
   app: ReturnType<typeof madeUpApp>;
-};
-
-const until = async (is: () => boolean | Promise<boolean>) => {
-  while (!(await is())) await new Promise((later) => setTimeout(later, 20));
 };
 
 describe.skipIf(!binary)("the Rust service's captures", () => {
@@ -158,7 +154,7 @@ describe.skipIf(!binary)("the Rust service's captures", () => {
       child.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   test("the inbox is taken in at the start, and what cannot be is set aside", async () => {

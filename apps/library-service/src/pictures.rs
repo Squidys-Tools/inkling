@@ -11,11 +11,11 @@ use url::Url;
 const MOST_IN_A_PAGE: usize = 24;
 const MOST_IN_A_POST: usize = 4;
 
-/// Bytes as the worker's answers carry them.
+/// Bytes as a reader's answers carry them.
 pub fn bytes(encoded: &Value) -> Result<Vec<u8>, String> {
     BASE64_STANDARD
         .decode(encoded.as_str().unwrap_or_default())
-        .map_err(|_| "the worker's answer could not be read".to_string())
+        .map_err(|_| "a reader's answer could not be read".to_string())
 }
 
 /// The file extension the bytes' own header names, or `None` when they are no card image.

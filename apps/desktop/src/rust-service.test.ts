@@ -66,7 +66,6 @@ test("what the service opens itself is outside the archive only Electron can rea
     picturesDirectory: "/pictures",
     appCommand: ["/opt/inkling/inkling"],
     resourcesDirectory: "/opt/inkling/resources",
-    node: "/opt/inkling/inkling",
   });
   const given = (flag: string) => args[args.indexOf(flag) + 1]!.replaceAll("\\", "/");
   const unpacked = "/opt/inkling/resources/app.asar.unpacked/dist";

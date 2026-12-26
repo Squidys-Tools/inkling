@@ -13,6 +13,33 @@ const RETRY_DELAYS_MILLIS: [i64; 3] = [10_000, 30_000, 90_000];
 /// The row only while this lane still holds it: a deleted item takes its jobs along.
 const HELD: &str = "id = ?1 AND status = 'processing' AND worker_id = ?2";
 
+/// Why a job did not finish.
+#[derive(Debug)]
+pub struct Stopped {
+    pub reason: String,
+    /// Trying again would fail the same way.
+    pub permanent: bool,
+}
+
+impl Stopped {
+    /// A picture that no program here can read.
+    pub fn unreadable() -> Self {
+        Stopped {
+            reason: "this image could not be read".to_string(),
+            permanent: true,
+        }
+    }
+}
+
+impl From<String> for Stopped {
+    fn from(reason: String) -> Self {
+        Stopped {
+            reason,
+            permanent: false,
+        }
+    }
+}
+
 /// A job one lane holds.
 pub struct Job {
     pub id: String,
@@ -109,16 +136,6 @@ impl Job {
                 vec![error, at.into()],
             ),
         }
-    }
-
-    /// Hands it back untouched, without spending a retry.
-    pub fn release(&self, library: &Library) -> Result<bool, String> {
-        self.settle(
-            library,
-            "status = 'pending', started_at = NULL, worker_id = NULL, lease_until = NULL,
-             progress_current = 0, progress_message = NULL",
-            vec![],
-        )
     }
 
     pub fn progress(

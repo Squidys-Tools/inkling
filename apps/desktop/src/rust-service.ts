@@ -29,7 +29,6 @@ export function rustProgram({
   picturesDirectory,
   appCommand,
   resourcesDirectory,
-  node,
 }: {
   executable: string;
   libraryDirectory: string;
@@ -41,8 +40,6 @@ export function rustProgram({
   appCommand: string[];
   /** Where the packaged app carries its models and tray helper; a development build has neither. */
   resourcesDirectory: string | undefined;
-  /** Runs the bundled worker and migrations: inkling itself, acting as Node. */
-  node: string;
 }) {
   const repeated = (flag: string, command: string[]) => command.flatMap((part) => [flag, part]);
   // Only Electron can read inside app.asar, so what the service itself opens is kept beside it.
@@ -78,14 +75,6 @@ export function rustProgram({
       "--text-model",
       installed("@tesseract.js-data", "eng", "4.0.0_best_int", "eng.traineddata.gz"),
       ...repeated("--app", appCommand),
-      ...repeated("--migrate", [node, join(bundleDirectory, "migrate.mjs")]),
-      ...repeated("--worker", [
-        node,
-        join(bundleDirectory, "library-worker.mjs"),
-        "--library-directory",
-        libraryDirectory,
-        ...modelDirectories,
-      ]),
       ...(resourcesDirectory
         ? repeated("--tray", [
             join(resourcesDirectory, "companion", companion),

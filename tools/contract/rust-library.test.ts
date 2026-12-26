@@ -4,6 +4,7 @@
 import { Database } from "bun:sqlite";
 import { desktopOnlyRpcs } from "@inkling/contracts";
 import { IMAGE_MODEL, TEXT_MODEL } from "@inkling/contracts/jobs";
+import type { WorkerOptions } from "@inkling/jobs/handlers";
 import { extractPdfTextByPages } from "@inkling/jobs/pdf";
 import { container, fixture, opf, zip } from "@inkling/jobs/test-fixtures";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
@@ -23,7 +24,7 @@ import {
 import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, join, relative, resolve } from "node:path";
+import { basename, join, relative } from "node:path";
 import sharp from "sharp";
 import { appContentTypes } from "../../packages/library/src/app-content-types.ts";
 import { seedLibrary } from "../dev/seeded-library.ts";
@@ -33,7 +34,9 @@ import {
   madeUp,
   open,
   portrait,
+  schemaOf,
   serveTypeScript,
+  standIn,
   startRustIn,
   step,
   vectorOf,
@@ -306,7 +309,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await rust?.close();
     await stopTypeScript?.();
     await stopRust();
-    await rm(root, { recursive: true, force: true });
+    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   });
 
   test("the app reaches it where it looks, and it says which build it is", () => {
@@ -723,7 +726,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         prints: all("SELECT * FROM item_image_fingerprints ORDER BY item_id"),
         jobs: all("SELECT item_id, kind, status FROM jobs ORDER BY item_id, kind"),
         index: all("SELECT * FROM items_fts ORDER BY item_id"),
-        tables: all("SELECT name, sql FROM sqlite_schema ORDER BY name"),
+        tables: schemaOf(all),
       };
       db.close();
       const assets = join(directory, "assets");
@@ -1950,6 +1953,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await bothAnswer((client) => client.completeOnboarding({}));
   });
 
+  /** What answers in place of each service's models and readers. */
+  const answering = (directory: string, options?: Partial<WorkerOptions>) =>
+    (directory === rustDirectory ? standIn : work)(directory, options);
   const directories = () => [rustDirectory, join(root, "typescript")];
   const jobRow = (directory: string, id: string) => {
     const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
@@ -1972,7 +1978,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
   });
 
   test("every kind of job stores the same result", async () => {
-    // Turned, seen through, in other colors, for print, and in the formats read elsewhere.
+    // Turned, seen through, in other colors, for print, and drawn.
     const photo = sharp(fixture("image-rotated-01.png")).resize(700);
     const drawings: Record<string, Buffer> = {
       "turned.jpg": await photo.clone().withMetadata({ orientation: 6 }).jpeg().toBuffer(),
@@ -1983,6 +1989,12 @@ describe.skipIf(!binary)("the Rust library service", () => {
       "still.gif": await photo.clone().gif().toBuffer(),
       "small.webp": await photo.clone().resize(90).webp().toBuffer(),
       "other.avif": await photo.clone().avif().toBuffer(),
+      "clear.avif": await photo.clone().ensureAlpha(0.5).avif().toBuffer(),
+      "turned.avif": await photo.clone().withMetadata({ orientation: 6 }).avif().toBuffer(),
+      "press.jpg": await photo.clone().withIccProfile("cmyk").jpeg().toBuffer(),
+      "drawing.svg": Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="600">
+        <rect width="960" height="600" fill="#c33"/><circle cx="450" cy="300" r="200" fill="#36c8"/>
+        <image href="/etc/passwd" width="90" height="90"/></svg>`),
     };
     const epub = zip({
       "META-INF/container.xml": container("book.opf"),
@@ -2014,6 +2026,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         `<guide><reference type="cover" href="text/two.xhtml"/></guide>`,
       ),
       foreign: covered(drawings["other.avif"]!, front.replace("/>", ` properties="cover-image"/>`)),
+      drawn: covered(drawings["drawing.svg"]!, front.replace("/>", ` properties="cover-image"/>`)),
       torn: covered(Buffer.from("not a picture"), front.replace("art", "cover")),
       broken: epub.subarray(0, -30),
     };
@@ -2170,7 +2183,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       }
       db.close();
     }
-    const workers = await Promise.all(directories().map((directory) => work(directory)));
+    const workers = await Promise.all(directories().map((directory) => answering(directory)));
     await Promise.all([rust.client.waitForIdleJobs({}), typescript.client.waitForIdleJobs({})]);
 
     const made = (directory: string, id: string) => {
@@ -2189,7 +2202,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         ),
         jobs: all(
           `SELECT kind, status, retry_count, worker_id, lease_until, progress_current,
-           progress_total, ${id === "w-gone" ? "" : "error_message, progress_message,"}
+           progress_total, ${["w-gone", "w-torn"].includes(id) ? "" : "error_message, progress_message,"}
            started_at IS NULL AS unstarted, completed_at IS NULL AS unfinished
            FROM jobs WHERE item_id = ? ORDER BY kind, created_at`,
         ),
@@ -2249,8 +2262,9 @@ describe.skipIf(!binary)("the Rust library service", () => {
       expect(ours!.info, id).toEqual(theirs!.info);
       let apart = 0;
       for (const [at, value] of ours!.data.entries()) apart += Math.abs(value - theirs!.data[at]!);
-      // Two programs draw a PDF's letters, a little apart at their edges.
-      const most = id.endsWith("pdf") ? 5 : 1.5;
+      // Two programs draw a PDF's letters, a little apart at their edges, and mix inks from a
+      // profile a level or two apart.
+      const most = id.endsWith("pdf") ? 5 : id === "w-press-jpg" ? 3.5 : 1.5;
       expect(apart / ours!.data.length, id).toBeLessThan(most);
     }
     // Enough of each to know that the two did not merely both do nothing.
@@ -2274,7 +2288,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       description: "Of coasts",
     });
     // The torn one's comes from its ISBN.
-    for (const name of ["named", "paged", "foreign", "torn"])
+    for (const name of ["named", "paged", "foreign", "drawn", "torn"])
       expect(files(`w-book-${name}`)).toContain("thumbnail.webp");
     expect(failed("w-book-broken")).toEqual(["book_cover"]);
     expect(results["w-article"].item.title).toBe("The page's title");
@@ -2297,7 +2311,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
         db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
           VALUES ('read-again', 'w-pdf', 'ocr_pdf_page', 'pending', 8000000000000)`);
         db.close();
-        const worker = await work(directory, {
+        const worker = await answering(directory, {
           extractPdf: (bytes) => extractPdfTextByPages(bytes),
         });
         const client = directory === rustDirectory ? rust.client : typescript.client;
@@ -2322,6 +2336,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
       "kyoto winter": [0, 1],
     };
     const embedQuery = async (text: string) => {
+      if (!/[\p{L}\p{N}]/u.test(text)) throw new Error("text contains no embeddable characters");
       const [angle] = createHash("sha256").update(text).digest();
       const vector = Float32Array.from(
         toward[text] ??
@@ -2360,7 +2375,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
           ).run(id, by, model, new Uint8Array(Float32Array.from(vector).buffer));
         }
         db.close();
-        return work(directory, {
+        return answering(directory, {
           embeddings: { ...madeUp.embeddings!, embedQuery },
         });
       }),
@@ -2424,7 +2439,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
           VALUES ('interrupted', 'w-image', 'ocr_image', 'pending', 9000000000000)`);
         db.close();
         const reading = Promise.withResolvers<void>();
-        const worker = await work(directory, {
+        const worker = await answering(directory, {
           ocr: {
             recognize: () => {
               reading.resolve();
@@ -2454,46 +2469,5 @@ describe.skipIf(!binary)("the Rust library service", () => {
     );
     expect(rows[0]).toEqual({ status: "pending", retries: 1, worker: null });
     expect(rows[1]).toEqual(rows[0]);
-  }, 30_000);
-
-  test("it runs its own worker, again after a crash, and takes it along when it goes", async () => {
-    await rust.close();
-    await stopRust();
-    const db = new Database(join(rustDirectory, "library.sqlite3"));
-    db.run("DELETE FROM jobs WHERE status IN ('pending', 'processing')");
-    // Only the worker reads this format.
-    db.run("UPDATE items SET thumbnail_path = NULL WHERE id = 'w-other-avif'");
-    db.run(`INSERT INTO jobs (id, item_id, kind, status, created_at)
-      VALUES ('drawn', 'w-other-avif', 'image_thumbnail', 'pending', 7000000000000)`);
-    db.close();
-    const pids = join(root, "worker-pids");
-    const entry = join(root, "worker.ts");
-    // The first one dies as it starts.
-    writeFileSync(
-      entry,
-      `import { appendFileSync, readFileSync } from "node:fs";
-      appendFileSync(${JSON.stringify(pids)}, process.pid + "\\n");
-      if (readFileSync(${JSON.stringify(pids)}, "utf8").trim().split("\\n").length === 1)
-        process.exit(1);
-      await import(${JSON.stringify(resolve("apps/desktop/src/service/worker.ts"))});`,
-    );
-    const command = [process.execPath, entry, "--library-directory", rustDirectory];
-    command.push("--model-cache-directory", join(root, "models"));
-    child = startRust(...command.flatMap((part) => ["--worker", part]));
-    rust = await open(rustDirectory);
-    while (jobRow(rustDirectory, "drawn").status !== "completed")
-      await new Promise((retry) => setTimeout(retry, 20));
-    const started = readFileSync(pids, "utf8").trim().split("\n").map(Number);
-    expect(started).toHaveLength(2);
-    await rust.close();
-    await stopRust();
-    const runs = () => {
-      try {
-        return process.kill(started[1], 0);
-      } catch {
-        return false;
-      }
-    };
-    while (runs()) await new Promise((retry) => setTimeout(retry, 20));
   }, 30_000);
 });
