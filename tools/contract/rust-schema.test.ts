@@ -4,12 +4,11 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { openDatabase } from "../../packages/library/src/storage/schema.ts";
-import { binary, open, schemaOf, startRustIn, step, until } from "./services.ts";
+import { binary, clearAway, open, schemaOf, startRustIn, step, until } from "./services.ts";
 
 const itemsBefore = (columns = "") => `CREATE TABLE items (
   id TEXT PRIMARY KEY NOT NULL, kind TEXT NOT NULL, title TEXT, description TEXT, ${columns}
@@ -159,7 +158,7 @@ describe.skipIf(!binary)("the Rust library service, on an older library", () => 
       child.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await clearAway(root);
   });
 
   test.each(names)(

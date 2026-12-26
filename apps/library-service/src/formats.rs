@@ -1,6 +1,7 @@
 //! Pictures that the `image` crate cannot read, or only by holding more than this service should:
 //! AVIF, SVG, JPEGs in the inks of print, and very large JPEGs and PNGs.
 
+use crate::memory;
 use crate::reader::{self, hear, say, Reader};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use image::metadata::Orientation;
@@ -20,10 +21,18 @@ pub const DRAW: &str = "--draw-picture";
 const STACK: usize = 64 * 1024 * 1024;
 const LONGEST: Duration = Duration::from_secs(30);
 
-/// A picture that is held whole, at up to four bytes a pixel.
+/// The most pixels of a picture that the service holds whole, at up to four bytes each.
 pub const MOST_WHOLE: u64 = 100_000_000;
-/// One that is made smaller as it is read.
-pub const MOST_REDUCED: u64 = 500_000_000;
+/// The most of any picture, which is made smaller as it is read or held by a process of its own.
+pub const MOST: u64 = 500_000_000;
+
+pub fn most_whole() -> u64 {
+    if memory::is_limited() {
+        MOST
+    } else {
+        MOST_WHOLE
+    }
+}
 
 /// A picture as it is stored, or smaller.
 pub struct Whole {
@@ -54,7 +63,7 @@ pub fn is_avif(bytes: &[u8]) -> bool {
 pub fn avif(bytes: &[u8]) -> Option<Whole> {
     let options = heifer::Options::new()
         .with_max_threads(2)
-        .with_max_pixels(MOST_WHOLE)
+        .with_max_pixels(most_whole())
         .with_fallback_to_coded_color(true);
     let read = heifer::decode_srgb_rgba8(bytes, &options).ok()?;
     let size = (read.width, read.height);
@@ -113,9 +122,9 @@ fn jpeg_pixels(bytes: &[u8], about: &Jpeg, times: f64) -> Option<(DynamicImage, 
     let info = decoder.info()?;
     let pixels = u64::from(info.width) * u64::from(info.height);
     let most = if about.is_progressive {
-        MOST_WHOLE
+        most_whole()
     } else {
-        MOST_REDUCED
+        MOST
     };
     if pixels > most {
         return None;
@@ -194,7 +203,7 @@ pub fn reduced_png(bytes: &[u8], times: f64) -> Option<DynamicImage> {
     decoder.set_transformations(Transformations::EXPAND | Transformations::STRIP_16);
     let mut reader = decoder.read_info().ok()?;
     let (width, height) = (reader.info().width, reader.info().height);
-    if reader.info().interlaced || u64::from(width) * u64::from(height) > MOST_REDUCED {
+    if reader.info().interlaced || u64::from(width) * u64::from(height) > MOST {
         return None;
     }
     let bands = match reader.output_color_type().0 {
@@ -290,7 +299,8 @@ pub fn drawing(bytes: &[u8], times: impl Fn(u32, u32) -> f64) -> Option<Whole> {
     Some(Whole::ready(picture.into(), size))
 }
 
-/// The card image of an SVG, given by its `path` or its `bytes`, or null.
+/// The card image of an SVG or of a very large picture, given by its `path` or its `bytes`, or
+/// null.
 pub async fn small_drawing(source: &Value) -> Value {
     let drawn = async {
         let mut reader = Reader::start(&[DRAW.as_ref()])?;

@@ -21,7 +21,7 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { cp, mkdir, mkdtemp, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join, relative } from "node:path";
@@ -31,6 +31,7 @@ import { seedLibrary } from "../dev/seeded-library.ts";
 import {
   ask,
   binary,
+  clearAway,
   madeUp,
   open,
   portrait,
@@ -309,7 +310,7 @@ describe.skipIf(!binary)("the Rust library service", () => {
     await rust?.close();
     await stopTypeScript?.();
     await stopRust();
-    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await clearAway(root);
   });
 
   test("the app reaches it where it looks, and it says which build it is", () => {

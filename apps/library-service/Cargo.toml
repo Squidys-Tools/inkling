@@ -50,6 +50,7 @@ rusqlite = { version = "0.44.0", features = ["bundled"] }
 ryu-js = "1.0.4"
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
+skrifa = "0.50.0"
 tokio = { version = "1.55.0", features = [
   "rt",
   "net",

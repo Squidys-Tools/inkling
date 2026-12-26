@@ -8,11 +8,20 @@ import { connect } from "@inkling/rpc-electron/promise-client";
 import { fixture } from "@inkling/jobs/test-fixtures";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdtemp, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { seedLibrary } from "../dev/seeded-library.ts";
-import { binary, dial, open, openAgent, serveTypeScript, startRustIn, step } from "./services.ts";
+import {
+  binary,
+  clearAway,
+  dial,
+  open,
+  openAgent,
+  serveTypeScript,
+  startRustIn,
+  step,
+} from "./services.ts";
 
 type App = Awaited<ReturnType<typeof open>>["client"];
 type Agent = Awaited<ReturnType<typeof openAgent>>["client"];
@@ -71,7 +80,7 @@ describe.skipIf(!binary)("the Rust library service for AI tools", () => {
       child.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    await clearAway(root);
   });
 
   test("each switch is off until turned on, and is kept", async () => {

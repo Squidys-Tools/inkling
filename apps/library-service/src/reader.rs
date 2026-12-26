@@ -2,6 +2,7 @@
 //! hundreds of megabytes, and may never end, and none of that should be this service's to bear.
 //! The two talk in lines of JSON over its input and output.
 
+use crate::memory;
 use serde_json::{json, Value};
 use std::ffi::{OsStr, OsString};
 use std::io::{BufRead, Write};
@@ -11,6 +12,9 @@ use std::sync::OnceLock;
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, Lines};
 use tokio::process::Child;
+
+/// The largest pictures that inkling reads take two thirds of it.
+const MOST_MEMORY: isize = 3 * 1024 * 1024 * 1024;
 
 /// The contract tests' own readers: a file with the local port they answer on, and which readers
 /// they take the place of. While it is not there, no job runs.
@@ -134,6 +138,7 @@ pub fn say(message: &Value) -> Option<()> {
 
 /// Runs a reader with a stack for files that nest deeply, each level being a call.
 pub fn run(stack: usize, read: impl FnOnce() -> Option<()> + Send + 'static) -> ExitCode {
+    memory::limit(MOST_MEMORY);
     let reading = std::thread::Builder::new().stack_size(stack).spawn(read);
     match reading.map(std::thread::JoinHandle::join) {
         Ok(Ok(Some(()))) => ExitCode::SUCCESS,
