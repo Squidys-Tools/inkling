@@ -329,7 +329,7 @@ fn own_text<'a>(page: &Page<'a>, fonts: &InterpreterCache<'a>) -> (String, bool)
         ..InterpreterSettings::default()
     };
     let mut writing = Writing::on(Rect::new(0.0, 0.0, width.into(), height.into()));
-    writing.has_lettered_codes = has_lettered_codes(page);
+    writing.lettered_codes = lettered_codes(page);
     show(page, fonts, settings, &mut writing);
     (writing.finish(), writing.has_picture)
 }
@@ -344,7 +344,7 @@ struct Writing {
     right_to_left: Vec<(String, Placed)>,
     last: Option<Placed>,
     has_picture: bool,
-    has_lettered_codes: bool,
+    lettered_codes: BTreeSet<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -400,7 +400,7 @@ impl Writing {
             right_to_left: Vec::new(),
             last: None,
             has_picture: false,
-            has_lettered_codes: false,
+            lettered_codes: BTreeSet::new(),
         }
     }
 
@@ -470,7 +470,7 @@ impl<'a> Device<'a> for Writing {
                 // Letters are drawn a thousand units high.
                 size: (up.hypot(over) * 1000.0).max(0.01),
             };
-            let by_code = || letter_of_code(glyph).filter(|_| self.has_lettered_codes);
+            let by_code = || letter_of_code(glyph, &self.lettered_codes);
             match glyph.as_unicode().or_else(by_code) {
                 Some(BfString::Char(letter)) => {
                     self.letter(letter.encode_utf8(&mut [0; 4]), placed);
@@ -500,50 +500,62 @@ impl<'a> Device<'a> for Writing {
     fn pop_transparency_group(&mut self) {}
 }
 
-/// Whether the letters that a page draws by hand, under names that say nothing, have their own
-/// codes. Other files number them in the order they come up, and those say nothing at all.
-fn has_lettered_codes(page: &Page) -> bool {
+/// The codes that are the letters' own, among those that a page draws by hand under names that say
+/// nothing. Other files number their glyphs in the order they come up, or give them other names,
+/// and a code of theirs says nothing either.
+fn lettered_codes(page: &Page) -> BTreeSet<u32> {
     let fonts = &page.resources().fonts;
-    let drawn: Vec<_> = fonts
-        .keys()
-        .filter_map(|name| fonts.get::<Dict>(name.as_ref()))
-        .filter(|font| font.get::<Name>("Subtype").as_deref() == Some(b"Type3"))
-        .map(|font| numbered_codes(&font).unwrap_or_default())
-        .collect();
-    let is_counted = |codes: &Vec<u32>| {
-        let is_low = |code: &u32| *code < 9;
-        codes.iter().any(is_low) && codes.iter().any(|code| *code > 32)
-    };
-    drawn.iter().any(|codes| !codes.is_empty()) && !drawn.iter().any(is_counted)
+    let mut lettered = BTreeSet::new();
+    let mut unsure = BTreeSet::new();
+    for name in fonts.keys() {
+        let Some(font) = fonts.get::<Dict>(name.as_ref()) else {
+            continue;
+        };
+        if font.get::<Name>("Subtype").as_deref() != Some(b"Type3") {
+            continue;
+        }
+        let (numbered, named) = drawn_codes(&font).unwrap_or_default();
+        let is_counted = numbered.iter().any(|code| *code < 9);
+        if is_counted {
+            unsure.extend(numbered);
+        } else {
+            lettered.extend(numbered);
+        }
+        unsure.extend(named);
+    }
+    &lettered - &unsure
 }
 
-/// The codes of a font whose glyphs' names are those same codes.
-fn numbered_codes(font: &Dict) -> Option<Vec<u32>> {
+/// The codes of a font whose glyphs' names are those same codes, and its other ones.
+fn drawn_codes(font: &Dict) -> Option<(Vec<u32>, Vec<u32>)> {
     let names: Array = font.get::<Dict>("Encoding")?.get("Differences")?;
-    let mut codes = Vec::new();
+    let (mut numbered, mut named) = (Vec::new(), Vec::new());
     let mut code = 0;
     for entry in names.iter::<Object>() {
         match entry {
             Object::Number(first) => code = first.as_i64().try_into().ok()?,
             Object::Name(name) => {
                 if name.as_str().parse() == Ok(code) {
-                    codes.push(code);
+                    numbered.push(code);
+                } else {
+                    named.push(code);
                 }
                 code += 1;
             }
             _ => {}
         }
     }
-    Some(codes)
+    Some((numbered, named))
 }
 
 /// The letter that a glyph drawn by hand has for its code.
-fn letter_of_code(glyph: &Glyph) -> Option<BfString> {
+fn letter_of_code(glyph: &Glyph, lettered: &BTreeSet<u32>) -> Option<BfString> {
     let Glyph::Type3(glyph) = glyph else {
         return None;
     };
     let code = u8::try_from(glyph.char_code()).ok()?;
     let is_letter = code == b' ' || code.is_ascii_graphic();
+    let is_letter = is_letter && lettered.contains(&code.into());
     is_letter.then(|| BfString::Char(code.into()))
 }
 
@@ -634,6 +646,7 @@ mod tests {
             text_in(page_in(&[&font], "(HI)"))
         };
         assert_eq!(drawn(72, "72/72/73"), "HI");
+        assert_eq!(drawn(72, "72/72/shape1"), "H");
         assert_eq!(drawn(1, "1/1/2 72/72/73"), "");
         assert_eq!(drawn(72, "72/shape1/shape2"), "");
     }

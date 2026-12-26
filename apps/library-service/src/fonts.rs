@@ -2,6 +2,7 @@
 //! with the reader write Latin letters alone, so a page in another script would show nothing.
 
 use hayro::hayro_interpret::font::{FontData, FontQuery, StandardFont};
+use hayro::hayro_interpret::hayro_cmap::CidFamily;
 use hayro::hayro_interpret::FontResolverFn;
 use resvg::usvg::fontdb::{Database, FaceInfo, Style, Weight, ID};
 use skrifa::{FontRef, MetadataProvider};
@@ -12,7 +13,17 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 /// Fonts that can write `letters`, for a page whose own fonts and the usual ones cannot.
 pub fn that_write(letters: BTreeSet<char>) -> FontResolverFn {
-    let able: OnceLock<Vec<&'static FaceInfo>> = OnceLock::new();
+    // One font seldom writes both Chinese and Russian, so each font of the file is matched by the
+    // letters it can have.
+    let (eastern, others): (BTreeSet<_>, _) = letters.iter().copied().partition(is_eastern);
+    let kinds = [others, eastern].map(|kind| {
+        if kind.is_empty() {
+            letters.clone()
+        } else {
+            kind
+        }
+    });
+    let able: [OnceLock<Vec<&'static FaceInfo>>; 2] = Default::default();
     let read: Mutex<HashMap<ID, FontData>> = Mutex::default();
     Arc::new(move |query| {
         if matches!(
@@ -21,7 +32,8 @@ pub fn that_write(letters: BTreeSet<char>) -> FontResolverFn {
         ) {
             return Some(usual(query).get_font_data());
         }
-        let able = able.get_or_init(|| faces_that_write(&letters));
+        let kind = usize::from(is_for_eastern(query));
+        let able = able[kind].get_or_init(|| faces_that_write(&kinds[kind]));
         let Some(face) = able.iter().min_by_key(|face| distance(face, query)) else {
             return Some(usual(query).get_font_data());
         };
@@ -35,6 +47,27 @@ pub fn that_write(letters: BTreeSet<char>) -> FontResolverFn {
         };
         Some((bytes.clone(), face.index))
     })
+}
+
+fn is_eastern(letter: &char) -> bool {
+    matches!(letter, '\u{1100}'..='\u{11ff}' | '\u{2e80}'..='\u{d7ff}' | '\u{f900}'..='\u{faff}'
+        | '\u{ff00}'..='\u{ffef}' | '\u{20000}'..='\u{3ffff}')
+}
+
+fn is_for_eastern(query: &FontQuery) -> bool {
+    use CidFamily::{AdobeCNS1, AdobeGB1, AdobeJapan1, AdobeKorea1};
+    let FontQuery::Fallback(asked) = query else {
+        return false;
+    };
+    asked
+        .character_collection
+        .as_ref()
+        .is_some_and(|collection| {
+            matches!(
+                collection.family,
+                AdobeCNS1 | AdobeGB1 | AdobeJapan1 | AdobeKorea1
+            )
+        })
 }
 
 fn installed() -> &'static Database {
