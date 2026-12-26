@@ -150,10 +150,6 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
         unpacked.join("dist/renderer").into(),
     );
     add(
-        "--page-reader",
-        unpacked.join("dist/page-reader/page-reader.js").into(),
-    );
-    add(
         "--model-runtime",
         modules
             .join("onnxruntime-node/bin/napi-v6")

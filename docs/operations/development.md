@@ -18,9 +18,8 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   General, "Rust background service" (`service.json` in the library folder); an AppImage
   has no such switch. The `inkling` command and MCP server are built with it, and are Rust either way. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
   `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
-  (`tools/contract`). It reads saved pages with `ingestUrl`, bundled as
-  `dist/page-reader/page-reader.js`, in a JavaScript engine (QuickJS) in a process per page.
-  It reads PDFs in a process each, and the text in pictures with
+  (`tools/contract`). It reads saved pages and PDFs
+  in a process each, and the text in pictures with
   Tesseract, whose sources its build downloads and compiles with CMake. It runs the search models
   on the ONNX Runtime library of `onnxruntime-node`. No part of it needs Node. The card image of an SVG is drawn in a process of its
   own, and the first frame of a video on Linux comes from the system's FFmpeg.

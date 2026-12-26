@@ -30,9 +30,6 @@
     "packages/rpc-electron": {
       "entry": ["src/fixtures/ipc-echo.ts"]
     },
-    "packages/ingestion": {
-      "entry": ["src/page-reader/page-reader.ts", "src/page-reader/downloads.ts"]
-    },
     "packages/*": {},
     "tools/*": {
       "entry": ["*.ts"]
