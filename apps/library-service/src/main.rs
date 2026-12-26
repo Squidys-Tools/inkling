@@ -82,7 +82,6 @@ fn options() -> Result<Options, String> {
             Some("--renderer-directory") => {
                 programs.renderer_directory = Some(PathBuf::from(value));
             }
-            Some("--page-reader") => programs.page_reader = Some(PathBuf::from(value)),
             Some("--pictures-directory") => {
                 programs.pictures_directory = Some(PathBuf::from(value));
             }
@@ -279,7 +278,7 @@ fn main() -> ExitCode {
     let mut arguments = std::env::args_os().skip(1);
     match arguments.next() {
         Some(first) if first == page::READ_PAGE => {
-            return page::read_here(arguments.next().map(PathBuf::from).as_deref());
+            return page::read_here();
         }
         Some(first) if first == models::RUN_MODEL => return models::run_here(arguments.collect()),
         Some(first) if first == formats::DRAW => return formats::draw_here(lanes::small_of_any),

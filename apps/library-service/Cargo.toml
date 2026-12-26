@@ -9,16 +9,22 @@ publish = false
 name = "inkling-command"
 path = "src/command/main.rs"
 
+[workspace]
+members = ["decruft"]
+
 [dependencies]
 base64 = "0.23.1"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 fast_image_resize = { version = "6.2.0", features = ["image"] }
+decruft = { path = "decruft" }
+ego-tree = "0.11.0"
 fancy-regex = "0.22.0"
 flate2 = "1.1.11"
 futures-util = { version = "0.3", default-features = false, features = ["sink"] }
 getrandom = "0.4.4"
 hayro = "0.10.0"
 hmac = "0.13.0"
+html5ever = "0.39.0"
 html-escape = "0.3.1"
 http-body-util = "0.1.5"
 httpdate = "1.0.4"
@@ -45,9 +51,9 @@ percent-encoding = "2.3.2"
 quick-xml = "0.43.0"
 regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["brotli", "gzip", "rustls"] }
-rquickjs = "0.15.0"
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 ryu-js = "1.0.4"
+scraper = { version = "0.26.0", features = ["deterministic"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 skrifa = "0.50.0"

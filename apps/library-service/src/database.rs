@@ -40,8 +40,6 @@ pub struct Programs {
     pub app_version: String,
     /// The built page a browser gets.
     pub renderer_directory: Option<PathBuf>,
-    /// The script that reads saved pages.
-    pub page_reader: Option<PathBuf>,
     pub models: Places,
     /// The model, compressed, that text in pictures is read with.
     pub text_model: Option<PathBuf>,
