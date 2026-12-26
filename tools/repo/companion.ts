@@ -56,9 +56,16 @@ export function companionCargo(
   return ["cargo", `+stable-${companionTarget(platform, arch, name)}`, ...args];
 }
 
-/** Has Windows find the C runtime in the program itself, as V8 does, and not on the computer. */
+/**
+ * Puts Visual C++'s runtime in the program, as a computer may not have it. The rest of C's comes
+ * with Windows, and is linked from there because Tesseract's own build expects it to be.
+ */
 export const cargoEnvironment = {
-  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: "-C target-feature=+crt-static",
+  CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: [
+    "-Ctarget-feature=+crt-static",
+    "-Clink-arg=/NODEFAULTLIB:libucrt.lib",
+    "-Clink-arg=/DEFAULTLIB:ucrt.lib",
+  ].join(" "),
 };
 
 export function companionCheckCommand(
