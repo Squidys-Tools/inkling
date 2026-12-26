@@ -420,9 +420,10 @@ export const startRustIn = (directory: string, ...more: string[]) =>
       "--reader-stand-in",
       standInFile(directory),
       // Never opened: what stands in for them needs no files.
-      ...["--page-reader", "--text-model", "--model-runtime", "--model-cache-directory"].flatMap(
-        (flag) => [flag, "unused"],
-      ),
+      ...["--text-model", "--model-runtime", "--model-cache-directory"].flatMap((flag) => [
+        flag,
+        "unused",
+      ]),
       ...more,
     ],
     { stdio: ["ignore", "ignore", "inherit"] },

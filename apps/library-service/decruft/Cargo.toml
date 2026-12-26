@@ -1,0 +1,17 @@
+[package]
+name = "decruft"
+version = "0.2.0"
+edition = "2024"
+description = "The article reader: a Rust port of defuddle, changed for inkling. See README.md."
+license = "MIT"
+repository = "https://github.com/jamtur01/decruft"
+publish = false
+
+[dependencies]
+ego-tree = "0.11.0"
+fancy-regex = "0.22.0"
+markup5ever = "0.39.0"
+regex = "1.13.2"
+scraper = { version = "0.26.0", features = ["deterministic"] }
+serde_json = "1.0.157"
+url = "2.5.9"

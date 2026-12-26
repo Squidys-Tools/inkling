@@ -67,8 +67,6 @@ export function rustProgram({
       picturesDirectory,
       "--renderer-directory",
       unpacked("renderer"),
-      "--page-reader",
-      unpacked("page-reader/page-reader.js"),
       "--model-runtime",
       installed("onnxruntime-node", modelRuntime()),
       ...modelDirectories,

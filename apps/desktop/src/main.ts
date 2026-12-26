@@ -183,8 +183,7 @@ function createService() {
   const chosenBuild = () => {
     const rust = serviceChoice.executable();
     if (!rust) return build;
-    const files = [rust, ...bundled("../page-reader/page-reader.js")];
-    return (rustBuild ??= serviceBuild(version, files));
+    return (rustBuild ??= serviceBuild(version, [rust]));
   };
   const appExecutable = process.env.APPIMAGE ?? process.execPath;
   // How the service opens inkling again, to ask the user something.

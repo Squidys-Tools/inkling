@@ -33,9 +33,9 @@ async function main() {
         ...args,
       ]),
     );
-  await run(companionCargo(["fmt", "--check", "--manifest-path", manifest]));
-  await cargo("clippy", "--all-targets", "--", "-D", "warnings");
-  await cargo("test");
+  await run(companionCargo(["fmt", "--all", "--check", "--manifest-path", manifest]));
+  await cargo("clippy", "--workspace", "--all-targets", "--", "-D", "warnings");
+  await cargo("test", "--workspace");
   // Not the release build, which would compile every dependency again. The package jobs run that one.
   await cargo("build");
   const binary = process.platform === "win32" ? "inkling-library.exe" : "inkling-library";

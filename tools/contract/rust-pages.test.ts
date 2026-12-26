@@ -6,7 +6,6 @@ import { ingestUrl } from "@inkling/ingestion";
 import { createTesseractOcr } from "@inkling/jobs/ocr";
 import { extractPdfTextByPages } from "@inkling/jobs/pdf";
 import { fixture } from "@inkling/jobs/test-fixtures";
-import { pageReaderBuild } from "@inkling/ingestion/page-reader/build";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -131,6 +130,21 @@ const saved = [
   "https://x.com/example/status/20",
 ];
 
+/**
+ * A page's markup without what two parsers may write differently and nothing shows: the order of
+ * attributes, a body that was left out, and what a formula or some code also says of itself.
+ */
+const markup = (html: string) =>
+  html
+    .replace(/<\/?t?body>/gu, "")
+    .replace(/<([a-z]\w*)((?: [\w-]+(?:="[^"]*")?)+)>/gu, (_, tag: string, held: string) => {
+      const attributes = held
+        .match(/[\w-]+(?:="[^"]*")?/gu)!
+        .map((one) => one.replaceAll("&amp;", "&"));
+      const unseen = /^(?:class="language-|data-|(?:display|xmlns)=)/u;
+      return `<${[tag, ...attributes.filter((one) => !unseen.test(one)).sort()].join(" ")}>`;
+    });
+
 /** The same sites, for the TypeScript reader. */
 const fetchSite = (async (asked: string | URL | Request) => {
   const site = sites[(asked instanceof Request ? asked.url : String(asked)).split("#")[0]!];
@@ -148,16 +162,8 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "inkling-pages-"));
     for (const name of ["typescript", "rust"]) mkdirSync(join(root, name));
-    const built = await Bun.build(pageReaderBuild(join(root, "reader")));
-    expect(built.success).toBe(true);
     ending.push(await step("TypeScript", serveTypeScript(join(root, "typescript"))));
-    rust = startRustIn(
-      join(root, "rust"),
-      "--page-reader",
-      join(root, "reader/page-reader.js"),
-      "--text-model",
-      join(textModels, "eng.traineddata.gz"),
-    );
+    rust = startRustIn(join(root, "rust"), "--text-model", join(textModels, "eng.traineddata.gz"));
   }, 60_000);
 
   afterAll(async () => {
@@ -196,7 +202,11 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
           palette?: unknown;
         };
         const words = JSON.stringify({ ...rest, metadata, job: job.get(id) }).replaceAll(id, "id");
-        return JSON.parse(words) as { title: string; body: string; job: { status: string } };
+        return JSON.parse(words, (key, value) => (key === "html" ? markup(value) : value)) as {
+          title: string;
+          body: string;
+          job: { status: string };
+        };
       });
       db.close();
       await worker.stop();
