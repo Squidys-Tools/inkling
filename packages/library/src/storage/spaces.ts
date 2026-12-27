@@ -422,6 +422,23 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     return pool.slice(0, cap);
   });
 
+  /** The ids of the items a Space shows. A Smart Space runs its search. */
+  const spaceItemIds = Effect.fnUntraced(function* (
+    id: string,
+    queryVector: QueryVector = null,
+    subjectVectors: SubjectVectors | null = null,
+  ) {
+    const space = yield* getSpace(id);
+    if (!space) return yield* spaceNotFound(id);
+    if (space.kind !== "regular")
+      return (yield* smartMatches(space, SMART_SPACE_CAP, queryVector, subjectVectors)).cards.map(
+        (card) => card.id,
+      );
+    const rows = yield* sql<{ id: string }>`SELECT item_id AS id FROM space_items
+      WHERE space_id = ${id}`;
+    return rows.map((row) => row.id);
+  });
+
   const addSpaceItem = Effect.fnUntraced(function* (spaceId: string, itemId: string) {
     const space = yield* getSpace(spaceId);
     if (!space) return yield* spaceNotFound(spaceId);
@@ -520,6 +537,7 @@ export function makeSpaces(ctx: StorageContext, search: ReturnType<typeof makeSe
     addSpaceItems,
     removeSpaceItems,
     listItemSpaces,
+    spaceItemIds,
     listSpaceExclusions,
   };
 }

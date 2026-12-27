@@ -8,7 +8,7 @@ import WebSocket from "ws";
 import { ImportLinksInput, WebLibraryRpcs } from "@inkling/contracts";
 import { connectWith } from "@inkling/rpc-electron/promise-client";
 import { layerWebSocket } from "@inkling/rpc-electron/client-websocket";
-import { runStates } from "./clean-dev.ts";
+import { pickRun, runStates } from "./clean-dev.ts";
 
 const WebAccessFile = Schema.Struct({
   enabled: Schema.Boolean,
@@ -22,12 +22,6 @@ function fail(message: string): never {
   console.error(`verify-inkling library-rpc: ${message}`);
   process.exit(1);
 }
-
-const currentRun = () => {
-  const runs = runStates().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
-  if (runs.length === 0) fail("no run found under .dev; start one with `launch`");
-  return runs[0];
-};
 
 const openSocket = async (url: string, headers: Record<string, string>) => {
   const socket = new WebSocket(url, { headers });
@@ -50,7 +44,7 @@ const openSocket = async (url: string, headers: Record<string, string>) => {
 
 /** Pairs without printing the token, then opens the web-safe library RPC group. */
 async function connectLibrary() {
-  const run = currentRun();
+  const run = pickRun(runStates(), process.env.INKLING_RUN);
   const settingsPath = join(run.library, "web-access.json");
   let settings: typeof WebAccessFile.Type;
   try {

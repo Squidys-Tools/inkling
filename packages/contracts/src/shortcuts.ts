@@ -139,7 +139,21 @@ export type PageAction =
 /** Keyboard input, delivered as real key events to whatever has focus. */
 export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
 
-export type Action = { command: Command } | PageAction | InputAction;
+/** Only an app run with `--offscreen` takes these: they reach its stand-ins for the desktop. */
+export type DesktopAction =
+  /** Gives the open file or folder picker a path; `answer` with `confirm: false` cancels it. */
+  | { command: "pick"; path: string }
+  /** Fills the stand-in clipboard, for a `press` of Ctrl+V to paste. */
+  | { command: "setClipboard"; text: string }
+  /** Records the window to an MP4 file until `stopRecording`, for a few minutes at most. */
+  | { command: "record"; path: string }
+  | { command: "stopRecording" };
+
+export type Action = { command: Command } | PageAction | InputAction | DesktopAction;
+
+const desktopActions = new Set<string>(["pick", "setClipboard", "record", "stopRecording"]);
+export const isDesktopAction = (action: Action): action is DesktopAction =>
+  desktopActions.has(action.command);
 
 export const isShortcutAction = (action: Action): action is { command: Command } =>
   isCommand(action.command);
@@ -186,6 +200,7 @@ export function parseAction(value: unknown): Action | null {
       return to && /^\/(?!\/)[^\s\\]*$/u.test(to) ? { command, to } : null;
     }
     case "newSpace":
+    case "stopRecording":
       return { command };
     case "openMenu": {
       const item = text("item");
@@ -215,6 +230,15 @@ export function parseAction(value: unknown): Action | null {
     case "type": {
       const typed = text("text");
       return typed && typed.length <= MAX_TYPED ? { command, text: typed } : null;
+    }
+    case "pick":
+    case "record": {
+      const path = text("path");
+      return path ? { command, path } : null;
+    }
+    case "setClipboard": {
+      const copied = text("text");
+      return copied && copied.length <= MAX_TYPED ? { command, text: copied } : null;
     }
     case "press": {
       const key = text("key");

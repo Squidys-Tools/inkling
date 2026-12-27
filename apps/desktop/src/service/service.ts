@@ -20,7 +20,7 @@ import { layerLog } from "@inkling/rpc-electron/logger";
 import { createPeer, type Peer } from "@inkling/rpc-electron/peer";
 import { connect } from "@inkling/rpc-electron/promise-client";
 import { latestPort, layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
-import { socketPort, type SocketPort } from "@inkling/rpc-electron/socket-port";
+import { hangUp, socketPort, type SocketPort } from "@inkling/rpc-electron/socket-port";
 import { watchStalls } from "@inkling/rpc-electron/stalls";
 import { Cause, Effect, Exit, Fiber, Layer } from "effect";
 import { spawn } from "node:child_process";
@@ -32,6 +32,7 @@ import { prepareSocketDirectory, serviceAddress, serviceToken } from "./address.
 import { acceptConnection, greetService } from "./handshake.ts";
 import { createIdleWorker } from "./idle-worker.ts";
 import { createIntake } from "./intake.ts";
+import { writeServiceLaunch } from "./launch.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "./protocol.ts";
 import { createTray } from "./tray.ts";
 
@@ -68,7 +69,11 @@ const trayExecutable = join(
 // How long an app that just left has to come back, and a new service to hear from one.
 const reconnectMillis = 10_000;
 const firstAppMillis = 30_000;
+// How long the service stays after the last AI tool or command, for its next one.
+const agentLingerMillis = 3 * 60_000;
 const stopMillis = 30_000;
+// How long a connection has to close its side once the service has ended its own.
+const hangUpMillis = 2_000;
 
 // The app writes the log while it is connected; otherwise the service does.
 let app: Peer<AppCalls> | undefined;
@@ -97,6 +102,9 @@ const identity = { build, pid: process.pid };
 
 const sockets = new Set<Socket>();
 const clients = queuedPorts();
+// AI tools and the `inkling` command, which get a narrow library of their own.
+const agents = queuedPorts();
+const agentSockets = new Set<Socket>();
 // A connection made while the library is being set up waits its turn.
 const early: Socket[] = [];
 let accept: (socket: Socket) => void = (socket) => early.push(socket);
@@ -137,6 +145,12 @@ if (failure) {
   process.exit(1);
 }
 if (process.platform !== "win32") await chmod(address, 0o600);
+await writeServiceLaunch(libraryDirectory, {
+  appExecutable,
+  appArguments,
+  picturesDirectory,
+  packaged,
+}).catch((error) => log("warn", "how to start the service was not noted", {}, error));
 
 const worker = latestPort();
 const idleWorker = createIdleWorker({
@@ -168,9 +182,10 @@ workers.onMessage((message, reply) => {
   const answer = (png: Uint8Array | null) =>
     reply({ type: "shell-thumbnail", id: request.id, png } satisfies ShellThumbnailReply);
   if (!app) return answer(null);
-  void app
-    .call("shellThumbnail", { path: request.path, edge: request.edge })
-    .then(answer, () => answer(null));
+  void app.call("shellThumbnail", { path: request.path, edge: request.edge }).then(
+    (png) => answer(png === null ? null : Buffer.from(png, "base64")),
+    () => answer(null),
+  );
 });
 
 const { server: libraryServer } = await makeLibraryServer({
@@ -179,6 +194,7 @@ const { server: libraryServer } = await makeLibraryServer({
   rendererDirectory: join(bundleDirectory, "..", "renderer"),
   workerPorts: worker.source,
   desktopProtocol: layerProtocol(clients.source),
+  agentProtocol: layerProtocol(agents.source),
 });
 const launched: Effect.Effect<never, unknown> = Layer.launch(libraryServer);
 const fiber = Effect.runFork(launched.pipe(Effect.provide(layerLog)));
@@ -198,12 +214,43 @@ let cannotOpen: string | undefined;
 let exitTimer: NodeJS.Timeout | undefined;
 const appWaiters: ((connected: Peer<AppCalls>) => void)[] = [];
 
-/** With no app connected, the service stays only for a user who asked it to. */
-function exitWithoutAnApp(after: number) {
+/** Keeps a planned exit from happening, also one that is waiting for jobs to finish. */
+let exitPlan = 0;
+function stay() {
   clearTimeout(exitTimer);
-  exitTimer = setTimeout(() => {
-    if (!app && (!keepRunning || cannotOpen)) void stop();
+  exitPlan++;
+}
+
+/**
+ * With no app connected, the service stays only for a user who asked it to, or while an AI
+ * tool or command is connected. After one of those, it first finishes what that one saved.
+ */
+function exitWithoutAnApp(after: number, { afterJobs = false } = {}) {
+  stay();
+  const plan = exitPlan;
+  const unused = () =>
+    plan === exitPlan && !app && !agentSockets.size && (!keepRunning || Boolean(cannotOpen));
+  exitTimer = setTimeout(async () => {
+    if (!unused()) return;
+    if (afterJobs && !cannotOpen)
+      await library()
+        .then((client) => client.waitForIdleJobs({}))
+        .catch((error) => log("warn", "could not wait for jobs before stopping", {}, error));
+    if (unused()) void stop();
   }, after);
+}
+
+function admitAgent(socket: Socket, port: SocketPort) {
+  // With no library open, nothing would ever answer: closing tells the caller so.
+  if (cannotOpen) return void socket.destroy();
+  stay();
+  agentSockets.add(socket);
+  socket.once("close", () => {
+    agentSockets.delete(socket);
+    if (!app && !agentSockets.size && !stopping)
+      exitWithoutAnApp(agentLingerMillis, { afterJobs: true });
+  });
+  agents.offer(port);
 }
 
 const openApp = async () => {
@@ -256,7 +303,7 @@ function adopt(port: SocketPort) {
   const connected = createPeer<AppCalls>(port, serviceCalls);
   app?.close();
   app = connected;
-  clearTimeout(exitTimer);
+  stay();
   // The app writes the log from here on.
   logFile?.close();
   logFile = undefined;
@@ -277,6 +324,7 @@ accept = (socket) => {
     .then((role) => {
       if (role === "library") clients.offer(port);
       else if (role === "host") adopt(port);
+      else if (role === "agent") admitAgent(socket, port);
       else socket.destroy();
     })
     .catch(() => socket.destroy());
@@ -287,7 +335,7 @@ exitWithoutAnApp(firstAppMillis);
 async function stop(code = 0) {
   if (stopping) return;
   stopping = true;
-  clearTimeout(exitTimer);
+  stay();
   // A step that hangs must not leave a process nobody can see holding the library.
   setTimeout(() => process.exit(1), stopMillis).unref();
   tray.set(false);
@@ -299,8 +347,8 @@ async function stop(code = 0) {
   log("info", "library process closed");
   // Closing every connection is how the app learns the library is closed.
   server.close();
-  for (const socket of sockets) socket.destroySoon();
-  setImmediate(() => process.exit(code));
+  await hangUp(sockets, hangUpMillis);
+  process.exit(code);
 }
 
 // A library that fails to open, such as one from a newer schema, leaves this process
@@ -310,6 +358,7 @@ fiber.addObserver((exit) => {
   log("error", "the library stopped", {}, Cause.squash(exit.cause));
   const reason = Cause.squash(exit.cause);
   cannotOpen = reason instanceof Error ? reason.message : String(reason);
+  for (const socket of agentSockets) socket.destroy();
   void app?.call("cannotOpen", cannotOpen).catch(() => {});
 });
 

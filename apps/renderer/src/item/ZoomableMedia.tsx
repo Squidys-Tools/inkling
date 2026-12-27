@@ -288,6 +288,7 @@ export function ZoomableMedia({
       {ready && !still && (
         <Glass style={styles.pill}>
           <SizeStepper
+            control="media-zoom"
             label="Zoom"
             percent={Math.round(zoom * 100)}
             canShrink={isZoomed}

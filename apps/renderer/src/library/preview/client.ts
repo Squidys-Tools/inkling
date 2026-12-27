@@ -734,6 +734,8 @@ export function createPreviewClient(): LibraryClient {
     webAccess: () => unavailable("Web access"),
     setWebAccess: () => unavailable("Web access"),
     resetWebAccess: () => unavailable("Web access"),
+    agentAccess: () => unavailable("AI tools"),
+    setAgentAccess: () => unavailable("AI tools"),
 
     changes: (onValue) => {
       listeners.add(onValue);

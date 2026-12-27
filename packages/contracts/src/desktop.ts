@@ -68,6 +68,12 @@ export type BackgroundState = {
   /** Why it is unavailable or degraded, for the user. */
   message: string | null;
 };
+/** Whether the library runs on the Rust service instead of the TypeScript one it is replacing. */
+export type RustServiceState = {
+  /** This copy of inkling carries it and can run it. */
+  available: boolean;
+  enabled: boolean;
+};
 export type ScreenshotFolder = {
   directory: string;
   status: "off" | "watching" | "missing-folder" | "error";
@@ -134,6 +140,17 @@ export type WindowState = {
    * A `<select>` or radio group also lists its `value` and the enabled `options` `select` takes.
    */
   controls: { id: string; label: string; enabled: boolean; value?: string; options?: string[] }[];
+  /**
+   * Only from an app run with `--offscreen`: what it would have done on the person's desktop. The
+   * picker it waits on takes `pick`, and a native question shows as `confirm`.
+   */
+  desktop?: {
+    picker: string | null;
+    opened: string[];
+    clipboard: string;
+    /** The file a recording goes to, until it is written. */
+    recording: string | null;
+  };
 };
 
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */
@@ -210,12 +227,53 @@ export type DesktopBridge = {
     /** Main asks the receiver's health URL itself: the page's CSP blocks loopback requests. */
     testReceiver: () => Promise<boolean>;
   };
+  agents: {
+    /** How to start inkling for an AI app, to copy from Settings. */
+    setup: () => Promise<AgentSetup>;
+    /** The AI apps that have inkling now. */
+    connected: () => Promise<AiApp[]>;
+    /** Adds inkling to one AI app, or takes it out again. */
+    set: (app: AiApp, connected: boolean) => Promise<AiConnection>;
+  };
   background: {
     state: () => Promise<BackgroundState>;
     /** Starts inkling at sign-in too, so saves are caught without opening it. */
     set: (enabled: boolean) => Promise<BackgroundState>;
     onState: (listener: (state: BackgroundState) => void) => () => void;
   };
+  rustService: {
+    state: () => Promise<RustServiceState>;
+    /** Replaces the running service, and settles once the chosen one has the library. */
+    set: (enabled: boolean) => Promise<RustServiceState>;
+  };
+};
+
+/** The AI apps inkling can add itself to. */
+export const aiApps = [
+  "claude",
+  "claude-code",
+  "codex",
+  "antigravity",
+  "grok",
+  "cursor",
+  "vscode",
+  "lmstudio",
+] as const;
+
+export type AiApp = (typeof aiApps)[number];
+
+/**
+ * What connecting or disconnecting an AI app did. `opened`: the app is asking the user to
+ * confirm. `copied`: the command is on the clipboard to run by hand. `unreadable`: its settings
+ * file was left alone.
+ */
+export type AiConnection = "added" | "removed" | "opened" | "copied" | "missing" | "unreadable";
+
+/** The program an AI app runs to use this library over MCP. */
+export type AgentSetup = {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
 };
 
 /** The window message that carries the library port from the preload to the page. */

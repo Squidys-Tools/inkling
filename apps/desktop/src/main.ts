@@ -1,7 +1,8 @@
 import type { ContextMenuItem, Platform } from "@inkling/contracts/desktop";
+import { WORKER_ENVIRONMENT } from "@inkling/contracts/jobs";
 import { launchStep, log } from "@inkling/rpc-electron/log";
 import { isWebUrl } from "@inkling/ingestion/url";
-import { app, BrowserWindow, dialog, ipcMain, Menu, nativeTheme, session, shell } from "electron";
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, session } from "electron";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
@@ -33,26 +34,43 @@ import { mainLibraryClient } from "./library-client.ts";
 import { setLoginEntry } from "./login-entry.ts";
 import { installMenu } from "./menu.ts";
 import { registerNativeHandlers } from "./native-handlers.ts";
+import {
+  offscreen,
+  openExternal,
+  openPath,
+  showErrorBox,
+  showWindow,
+  stage,
+  standIns,
+  unfocused,
+} from "./offscreen.ts";
 import { createQuitDrain } from "./quit-drain.ts";
 import { createQuittingHandoffRelay } from "./quitting-handoff.ts";
+import { createServiceChoice, rustProgram, rustService } from "./rust-service.ts";
 import { createScreenCapture } from "./screen-capture.ts";
-import { createServiceClient, serviceBuild, serviceProgram } from "./service-client.ts";
+import { isAgentCommand, isTerminalCommand } from "./agent/commands.ts";
+import { agentProgram } from "./agent/program.ts";
+import { agentSetup } from "./agent/setup.ts";
+import { createServiceClient } from "./service-client.ts";
+import { serviceArguments, serviceBuild, serviceProgram } from "./service/launch.ts";
 import { appUrl, assetsDirectoryOf, handleAppScheme, registerAppScheme } from "./protocol.ts";
 
 const bundleDirectory = dirname(fileURLToPath(import.meta.url));
+const resourcesDirectory = app.isPackaged
+  ? process.resourcesPath
+  : resolve(bundleDirectory, "../../.artifacts/electron-resources");
 const commandLine = process.argv.slice(app.isPackaged ? 1 : 2);
 const firstWord = commandLine.findIndex((argument) => !argument.startsWith("-"));
 // On macOS and Linux the app is its own terminal command. A Windows app has no terminal, so
-// `resources/bin/inkling.cmd` starts the same file there.
-if (process.platform !== "win32" && commandLine[firstWord] === "triage") {
-  const { status } = spawnSync(
-    process.execPath,
-    [join(bundleDirectory, "cli.mjs"), ...commandLine.slice(firstWord)],
-    {
-      stdio: "inherit",
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INKLING_LAUNCHED_AS: process.argv0 },
-    },
-  );
+// `resources/bin/inkling.cmd` starts the same programs there.
+if (process.platform !== "win32" && isTerminalCommand(commandLine[firstWord])) {
+  const words = commandLine.slice(firstWord);
+  const { status } = isAgentCommand(words[0])
+    ? spawnSync(agentProgram(resourcesDirectory), words, { stdio: "inherit" })
+    : spawnSync(process.execPath, [join(bundleDirectory, "cli.mjs"), ...words], {
+        stdio: "inherit",
+        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", INKLING_LAUNCHED_AS: process.argv0 },
+      });
   process.exit(status ?? 1);
 }
 app.setName("inkling");
@@ -87,6 +105,11 @@ if (platform === "linux") app.commandLine.appendSwitch("enable-features", "WebRT
 const libraryClient = mainLibraryClient();
 let service: ReturnType<typeof createServiceClient>;
 let background: ReturnType<typeof createBackgroundSetting>;
+const serviceChoice = createServiceChoice({
+  libraryDirectory,
+  executable: rustService({ resourcesDirectory, appImage: process.env.APPIMAGE }),
+  restart: restartService,
+});
 const initialInvocation = classifyLaunchInvocation(process.argv);
 const lifecycle = createAppLifecycle({
   background: !initialInvocation.opensWindow,
@@ -109,7 +132,7 @@ const captures = outsideCaptures({
   library: libraryClient.client,
   service: () => service.service(),
   onUserVisibleIntent: () => lifecycle.userWindowRequested(),
-  overlay: screenCapture,
+  overlays: [screenCapture, standIns],
 });
 const quittingHandoffs = createQuittingHandoffRelay({
   baseArgv: process.argv.slice(1),
@@ -129,54 +152,91 @@ let quitRequested = false;
 function cannotOpen(reason: string) {
   log("error", "the library cannot open", {}, reason);
   if (lifecycle.state().mode === "foreground") {
-    dialog.showErrorBox("inkling can't open your library", reason);
+    showErrorBox("inkling can't open your library", reason);
   } else {
     app.quit();
   }
 }
 
+/** Stops the service and starts the one now chosen. */
+async function restartService() {
+  await service.stop();
+  service.resume();
+  await service.service();
+}
+
+/** The TypeScript service takes over from a Rust one that cannot run this library. */
+function serviceCannotOpen(reason: string) {
+  if (!serviceChoice.executable()) return cannotOpen(reason);
+  log("error", "the Rust library service was given up", {}, reason);
+  serviceChoice.giveUp();
+  void restartService().catch(() => {});
+}
+
 /** The service for this library, in this build of inkling. */
 function createService() {
+  const bundled = (...names: string[]) => names.map((name) => join(bundleDirectory, name));
+  const version = app.getVersion();
   // Read once: a rebuild under a running development app must not set it replacing services.
-  const build = serviceBuild(app.getVersion(), bundleDirectory);
+  const build = serviceBuild(version, bundled("service.mjs", "worker.mjs"));
+  let rustBuild: string | undefined;
+  const chosenBuild = () => {
+    const rust = serviceChoice.executable();
+    if (!rust) return build;
+    return (rustBuild ??= serviceBuild(version, [rust]));
+  };
+  const appExecutable = process.env.APPIMAGE ?? process.execPath;
+  // How the service opens inkling again, to ask the user something.
+  const reopen = [
+    ...(app.isPackaged ? [] : [app.getAppPath()]),
+    `--user-data-dir=${libraryDirectory}`,
+    ...(offscreen ? ["--offscreen"] : []),
+    ...(unfocused ? ["--unfocused"] : []),
+  ];
   return createServiceClient({
     libraryDirectory,
-    build,
+    build: chosenBuild,
     program: () => {
+      const rust = serviceChoice.executable();
+      if (rust)
+        return rustProgram({
+          executable: rust,
+          libraryDirectory,
+          build: chosenBuild(),
+          appVersion: version,
+          bundleDirectory,
+          picturesDirectory: app.getPath("pictures"),
+          appCommand: [appExecutable, ...reopen],
+          resourcesDirectory: app.isPackaged ? process.resourcesPath : undefined,
+        });
       const { executable, args } = serviceProgram({
         execPath: process.execPath,
         appImage: process.env.APPIMAGE,
         bundleDirectory,
       });
-      // How the service opens inkling again, to ask the user something.
-      const reopen = [
-        ...(app.isPackaged ? [] : [app.getAppPath()]),
-        `--user-data-dir=${libraryDirectory}`,
-      ];
       return {
         executable,
         args: [
           ...args,
-          "--library-directory",
-          libraryDirectory,
-          "--app-version",
-          app.getVersion(),
-          "--build",
-          build,
-          "--pictures-directory",
-          app.getPath("pictures"),
-          "--app-executable",
-          process.env.APPIMAGE ?? process.execPath,
-          ...reopen.flatMap((argument) => ["--app-argument", argument]),
-          ...(app.isPackaged ? ["--packaged"] : []),
+          ...serviceArguments({
+            libraryDirectory,
+            version,
+            build,
+            launch: {
+              appExecutable,
+              appArguments: reopen,
+              picturesDirectory: app.getPath("pictures"),
+              packaged: app.isPackaged,
+            },
+          }),
         ],
       };
     },
-    environment: () => ({ ...process.env, ...logEnvironment() }),
+    environment: () => ({ ...process.env, ...logEnvironment(), ...WORKER_ENVIRONMENT }),
     handlers: {
       ...captures.calls,
       log: ({ source, record }) => writeLog(source, record),
-      cannotOpen,
+      cannotOpen: serviceCannotOpen,
       quit: () => {
         quitRequested = true;
         setImmediate(() => app.quit());
@@ -187,7 +247,7 @@ function createService() {
         .then(() => peer.call("setKeepRunning", background.enabled()))
         .catch((error) => log("error", "the service did not take the setting", {}, error));
     },
-    onCannotOpen: cannotOpen,
+    onCannotOpen: serviceCannotOpen,
   });
 }
 
@@ -238,6 +298,8 @@ async function leaveService() {
   await service.detach();
 }
 
+const windowSize = { width: 1280, height: 800 };
+
 function createWindow() {
   const openedAt = Date.now();
   const took = () => ({ took: Date.now() - openedAt });
@@ -245,8 +307,7 @@ function createWindow() {
   const window = new BrowserWindow({
     title: "inkling",
     icon: applicationIcon,
-    width: 1280,
-    height: 800,
+    ...windowSize,
     minWidth: 360,
     minHeight: 400,
     ...options,
@@ -258,11 +319,12 @@ function createWindow() {
       nodeIntegration: false,
       sandbox: true,
       spellcheck: true,
+      offscreen,
     },
   });
   if (platform !== "darwin") bindMaximizedState(window);
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isWebUrl(url)) void shell.openExternal(url);
+    if (isWebUrl(url)) void openExternal(url);
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, target) => {
@@ -274,9 +336,9 @@ function createWindow() {
   // timer only covers a renderer that never does: the window must appear.
   window.once("ready-to-show", () => {
     setTimeout(() => {
-      if (window.isDestroyed() || window.isVisible()) return;
+      if (offscreen || window.isDestroyed() || window.isVisible()) return;
       launchStep("window shown by the fallback timer", took());
-      window.show();
+      showWindow(window);
     }, 3000);
   });
   window.webContents.once("dom-ready", () => launchStep("page loaded", took()));
@@ -286,12 +348,14 @@ function createWindow() {
     // Remote access keeps a hidden window, so "window-all-closed" never fires while it is on.
     if (platform !== "darwin") app.quit();
   });
-  void window.loadURL(appUrl);
   mainWindow = window;
+  if (offscreen) stage(window, windowSize);
+  void window.loadURL(appUrl);
 }
 
 function showMainWindow() {
   if (!mainWindow) return createWindow();
+  if (offscreen || unfocused) return;
   if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.focus();
 }
@@ -302,10 +366,14 @@ const windowOf = (event: Electron.IpcMainInvokeEvent) =>
 function registerIpc() {
   ipcMain.on(channels.libraryConnect, (event) => service.attach(event.sender));
   ipcMain.handle(channels.appVersion, () => app.getVersion());
-  ipcMain.handle(channels.windowMinimize, (event) => windowOf(event)?.minimize());
+  ipcMain.handle(channels.windowMinimize, (event) => {
+    if (!offscreen) windowOf(event)?.minimize();
+  });
   ipcMain.handle(channels.windowIsMaximized, (event) => windowOf(event)?.isMaximized() ?? false);
   ipcMain.handle(channels.windowToggleMaximize, (event) => {
     const window = windowOf(event);
+    // Either would show the window.
+    if (offscreen) return;
     if (window?.isMaximized()) window.unmaximize();
     else window?.maximize();
   });
@@ -320,7 +388,7 @@ function registerIpc() {
   });
   ipcMain.handle(channels.windowReady, (event) => {
     const window = windowOf(event);
-    if (window && !window.isVisible()) window.show();
+    if (window && !offscreen && !window.isVisible()) showWindow(window);
     captures.windowReady(event.sender);
   });
   ipcMain.once(channels.windowCardsShown, () => launchStep("first cards shown"));
@@ -350,14 +418,14 @@ function registerIpc() {
       }),
   );
   ipcMain.handle(channels.showLibraryFolder, async () => {
-    const error = await shell.openPath(libraryDirectory);
+    const error = await openPath(libraryDirectory);
     if (error) throw new Error(error);
   });
   ipcMain.handle(channels.diagnosticsReport, logReport);
   ipcMain.handle(channels.diagnosticsShowFolder, showLogFolder);
   ipcMain.handle(channels.openExternal, (_event, url: string) => {
     if (!isWebUrl(url)) throw new Error("Only web links open in the browser.");
-    return shell.openExternal(url);
+    return openExternal(url);
   });
 }
 
@@ -422,6 +490,9 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
       mainWindow: () => mainWindow,
       screenCapture,
       background,
+      agentSetup: () =>
+        agentSetup({ resourcesDirectory, appImage: process.env.APPIMAGE, libraryDirectory }),
+      serviceChoice,
       service: {
         stopBeforeInstall: () => service.stop(),
         restore: async () => {
@@ -463,7 +534,7 @@ if (!app.requestSingleInstanceLock({ createdAt })) {
         log("error", "inkling could not close cleanly", {}, error);
         if (lifecycle.state().mode === "foreground") {
           native.cancelUpdatesQuit();
-          dialog.showErrorBox(
+          showErrorBox(
             "inkling could not close",
             "Cleanup could not finish. Please try quitting again.",
           );

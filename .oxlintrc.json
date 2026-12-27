@@ -118,6 +118,7 @@
       "files": ["apps/renderer/**"],
       "rules": {
         "inkling/named-control": "error",
+        "inkling/unique-control": "error",
         "inkling/type-scale": "error",
         "inkling/motion-budget": "error",
         "inkling/one-glass": "error",
@@ -214,6 +215,7 @@
       "rules": {
         "inkling/no-html-injection": "off",
         "inkling/named-control": "off",
+        "inkling/unique-control": "off",
         "inkling/type-scale": "off",
         "inkling/motion-budget": "off",
         "inkling/one-glass": "off"

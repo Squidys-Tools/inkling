@@ -4,6 +4,7 @@
 
 use rayon::prelude::*;
 use sevenz_rust2::{Archive, BlockDecoder, Password};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -175,6 +176,17 @@ impl Package {
             .collect()
     }
 
+    /// The `files` that `target` does not hold yet. Whatever else it holds, such as the files of a
+    /// version that was never installed or one whose unpacking was cut short, is removed.
+    pub fn missing<'a>(&self, files: &[&'a PackedFile], target: &Path) -> Vec<&'a PackedFile> {
+        let (ready, missing): (Vec<&PackedFile>, Vec<_>) = files
+            .par_iter()
+            .partition(|file| matches(&target.join(&file.path), file));
+        let ready: HashSet<PathBuf> = ready.iter().map(|file| target.join(&file.path)).collect();
+        remove_others(target, &ready);
+        missing
+    }
+
     /// Unpacks `files` below `target`, each checked against the archive's checksum and flushed
     /// to disk before it counts. `written` is told about bytes as they land.
     pub fn unpack(
@@ -212,6 +224,17 @@ impl Package {
             }
             Ok(())
         })
+    }
+}
+
+fn remove_others(folder: &Path, keep: &HashSet<PathBuf>) {
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            remove_others(&path, keep);
+        } else if !keep.contains(&path) {
+            let _ = fs::remove_file(path);
+        }
     }
 }
 
@@ -301,6 +324,34 @@ pub mod tests {
         assert_eq!(fs::read(dir.join("next/app.exe")).unwrap(), b"new");
         assert_eq!(fs::read(dir.join("next/empty")).unwrap(), b"");
         assert!(!dir.join("next/resources").exists());
+    }
+
+    #[test]
+    fn unpacking_goes_on_from_what_is_there_and_whole() {
+        let dir = crate::scratch("package-missing");
+        let (setup, next) = (dir.join("setup.exe"), dir.join("next"));
+        installer(
+            &setup,
+            &[
+                ("whole", b"whole"),
+                ("cut", b"cut short"),
+                ("none", b"none"),
+            ],
+        );
+        fs::create_dir_all(next.join("old")).unwrap();
+        fs::write(next.join("whole"), "whole").unwrap();
+        fs::write(next.join("cut"), "cut").unwrap();
+        fs::write(next.join("old/version"), "of another version").unwrap();
+        let package = Package::open(&setup).unwrap();
+        let mut missing: Vec<_> = package
+            .missing(&package.changed(&dir.join("root")), &next)
+            .iter()
+            .map(|file| file.path.clone())
+            .collect();
+        missing.sort();
+        assert_eq!(missing, [PathBuf::from("cut"), PathBuf::from("none")]);
+        assert!(next.join("whole").exists());
+        assert!(!next.join("old/version").exists());
     }
 
     #[test]

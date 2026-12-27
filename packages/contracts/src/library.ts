@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
+import { AgentAccess } from "./agent.ts";
 import {
   CardPage,
   ExportReport,
@@ -268,6 +269,10 @@ export const LibraryRpcs = RpcGroup.make(
   /** Issues a new pairing link and signs out every browser paired with the old one. */
   call("resetWebAccess", {}, WebAccess),
 
+  // Whether the user's AI tools may read the library, and save to it. See `agent.ts`.
+  call("agentAccess", {}, AgentAccess),
+  call("setAgentAccess", AgentAccess.fields, AgentAccess),
+
   Rpc.make("changes", { success: LibraryChange, stream: true }),
 );
 
@@ -285,6 +290,8 @@ export const desktopOnlyRpcs = [
   "webAccess",
   "setWebAccess",
   "resetWebAccess",
+  "agentAccess",
+  "setAgentAccess",
 ] as const;
 export const WebLibraryRpcs = LibraryRpcs.omit(...desktopOnlyRpcs);
 
