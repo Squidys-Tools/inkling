@@ -1,121 +1,22 @@
-//! Untrusted HTML sanitizer and embed allowlist backed by `ammonia`.
+//! Untrusted HTML sanitization delegating directly to `ammonia::Builder::default()`
+//! with an additional HTTPS embed host filter for `<iframe>` elements.
 
+use crate::providers::is_allowed_embed_url;
 use ammonia::{Builder, UrlRelative};
-use std::collections::{HashMap, HashSet};
 use url::Url;
 
-const ALLOWED_EMBED_HOSTS: &[&str] = &[
-    "youtube.com",
-    "www.youtube.com",
-    "youtube-nocookie.com",
-    "www.youtube-nocookie.com",
-    "player.vimeo.com",
-    "open.spotify.com",
-    "bandcamp.com",
-];
-
-/// Returns true only when `raw_url` is an HTTPS URL pointing at an allowlisted embed host.
-pub fn is_allowed_embed_url(raw_url: &str) -> bool {
-    let Ok(parsed) = Url::parse(raw_url.trim()) else {
-        return false;
-    };
-    if parsed.scheme() != "https" {
-        return false;
-    }
-    let Some(host) = parsed.host_str() else {
-        return false;
-    };
-    let lower = host.to_ascii_lowercase();
-    ALLOWED_EMBED_HOSTS.contains(&lower.as_str())
-}
-
-/// Sanitizes untrusted article HTML, stripping scripts, event handlers, styles,
-/// and non-allowlisted embeds while resolving relative URLs against `base_url`.
+/// Sanitizes untrusted article HTML using `ammonia`'s maintained HTML5 safe defaults,
+/// adding allowlisted HTTPS `<iframe>` embeds and rewriting relative links to `base_url`.
 pub fn sanitize_article_html(html: &str, base_url: Option<&Url>) -> String {
-    let tags: HashSet<&str> = HashSet::from([
-        "a",
-        "abbr",
-        "article",
-        "aside",
-        "b",
-        "blockquote",
-        "br",
-        "caption",
-        "cite",
-        "code",
-        "col",
-        "colgroup",
-        "dd",
-        "del",
-        "details",
-        "dfn",
-        "div",
-        "dl",
-        "dt",
-        "em",
-        "figcaption",
-        "figure",
-        "h1",
-        "h2",
-        "h3",
-        "h4",
-        "h5",
-        "h6",
-        "hr",
-        "i",
-        "iframe",
-        "img",
-        "ins",
-        "kbd",
-        "li",
-        "mark",
-        "ol",
-        "p",
-        "pre",
-        "q",
-        "s",
-        "samp",
-        "section",
-        "small",
-        "span",
-        "strong",
-        "sub",
-        "summary",
-        "sup",
-        "table",
-        "tbody",
-        "td",
-        "tfoot",
-        "th",
-        "thead",
-        "time",
-        "tr",
-        "u",
-        "ul",
-        "var",
-        "wbr",
-    ]);
-    let mut attrs: HashMap<&str, HashSet<&str>> = HashMap::new();
-    attrs.insert("a", HashSet::from(["href", "title"]));
-    attrs.insert(
-        "img",
-        HashSet::from(["src", "alt", "title", "width", "height"]),
-    );
-    attrs.insert(
-        "iframe",
-        HashSet::from(["src", "title", "width", "height", "allowfullscreen"]),
-    );
-    attrs.insert("time", HashSet::from(["datetime"]));
-    attrs.insert("code", HashSet::from(["class"]));
-    attrs.insert("pre", HashSet::from(["class"]));
-    attrs.insert("td", HashSet::from(["colspan", "rowspan"]));
-    attrs.insert("th", HashSet::from(["colspan", "rowspan", "scope"]));
-
-    let mut builder = Builder::empty();
+    let mut builder = Builder::default();
     builder
-        .tags(tags)
-        .tag_attributes(attrs)
-        .url_schemes(HashSet::from(["http", "https", "mailto"]))
+        .add_tags(["iframe"])
+        .add_tag_attributes(
+            "iframe",
+            ["src", "title", "width", "height", "allowfullscreen"],
+        )
+        .add_tag_attributes("code", ["class"])
+        .add_tag_attributes("pre", ["class"])
         .link_rel(Some("noopener noreferrer"))
         .attribute_filter(|element, attribute, value| {
             if element == "iframe" && attribute == "src" && !is_allowed_embed_url(value) {

@@ -1,5 +1,6 @@
 //! HTML metadata, OpenGraph/JSON-LD, and readable article body extraction.
 
+use crate::providers::classify_url;
 use crate::sanitize::sanitize_article_html;
 use inkling_protocol::ItemKind;
 use scraper::{Html, Selector};
@@ -19,32 +20,6 @@ pub struct ExtractedDocument {
     pub article_html: Option<String>,
     pub plain_text: String,
     pub reading_minutes: u32,
-}
-
-/// Classifies a URL into an `ItemKind` based on host/path signals.
-pub fn classify_url(url: &Url) -> ItemKind {
-    let host = url.host_str().map_or_default(str::to_ascii_lowercase);
-    let path = url.path().to_ascii_lowercase();
-
-    if matches!(
-        host.as_str(),
-        "x.com" | "www.x.com" | "twitter.com" | "www.twitter.com"
-    ) && path.contains("/status/")
-    {
-        return ItemKind::Post;
-    }
-    if host == "youtube.com"
-        || host == "www.youtube.com"
-        || host == "youtu.be"
-        || host == "vimeo.com"
-        || host == "www.vimeo.com"
-    {
-        return ItemKind::Video;
-    }
-    if path.rsplit('.').next() == Some("pdf") {
-        return ItemKind::Pdf;
-    }
-    ItemKind::Article
 }
 
 /// Extracts metadata, sanitized reader HTML, plain text, and reading time from HTML.
