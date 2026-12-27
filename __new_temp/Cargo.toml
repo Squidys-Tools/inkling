@@ -32,6 +32,7 @@ members = [
   "crates/inkling-jobs",
   "crates/inkling-decruft",
   "crates/inkling-capture-inbox",
+  "crates/inkling-mascot-wasm",
 ]
 
 [workspace.package]
