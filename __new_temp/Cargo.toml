@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "crates/inkling-protocol",
   "crates/inkling-core",
+  "crates/inkling-db",
 ]
 
 [workspace.package]
@@ -29,6 +30,8 @@ must_use_candidate = "allow"
 base64 = "0.23.1"
 getrandom = "0.4.4"
 hmac = "0.13.0"
+sea-orm = { version = "2.0.4", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-json", "sqlite-use-returning-for-3_35"] }
+sea-orm-migration = { version = "2.0.4", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
