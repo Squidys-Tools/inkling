@@ -13,6 +13,3 @@ workspace = true
 buffa.workspace = true
 connectrpc.workspace = true
 serde.workspace = true
-
-[build-dependencies]
-connectrpc-build.workspace = true
