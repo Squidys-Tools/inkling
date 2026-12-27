@@ -2159,6 +2159,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-screenshots"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "inkling-media",
+ "serde",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "inkling-server"
 version = "0.1.0"
 dependencies = [
