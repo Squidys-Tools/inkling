@@ -1,0 +1,23 @@
+[package]
+name = "inkling-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "inkling-library"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+inkling-core = { path = "../inkling-core" }
+inkling-db = { path = "../inkling-db" }
+inkling-server = { path = "../inkling-server" }
+tokio.workspace = true
+tracing.workspace = true
