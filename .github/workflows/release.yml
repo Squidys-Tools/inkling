@@ -2,246 +2,98 @@ name: Release
 
 on:
   push:
-    tags: ["v*.*.*", "!v*-nightly.*", "!v*-preview.*"]
-  # Once a merge's own CI finishes, check whether that commit is due as a nightly. The end of the
-  # gap after each nightly does the same through nightly-follow-up.yml.
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
-  # The fallback: GitHub drops most of these ticks. It also retries a nightly that failed. Off
-  # minute zero, when scheduled jobs are busiest.
-  schedule:
-    - cron: "8,38 * * * *"
+    tags:
+      - "v*"
   workflow_dispatch:
     inputs:
-      channel:
-        description: Release channel (preview builds any branch and publishes nothing; nightly ships main only when due)
-        type: choice
-        options: [preview, stable, nightly]
-        default: preview
-      version:
-        description: Stable version override; defaults to the version the latest nightly previewed
+      tag:
+        description: "Release tag (e.g. v0.2.0 or nightly)"
+        required: true
         type: string
 
-# Merge-following, scheduled, nightly and preview runs share one group and stable gets its own, so
-# a nightly never blocks a stable. Publishers are never canceled, and `queue: max` keeps up to 100
-# pending runs instead of only the newest, so a queued stable tag cannot be dropped. A queued run
-# decides whether a nightly is due only once it leaves the queue, so it sees the nightly that ran
-# ahead of it.
-concurrency:
-  group: >-
-    inkling-release-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
-  cancel-in-progress: false
-  queue: max
-
 permissions:
-  contents: read
-  actions: read
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
 
 jobs:
-  resolve:
-    name: Resolve release
-    if: >-
-      github.repository == 'Squidys-Tools/inkling' &&
-      (github.event_name != 'workflow_run' ||
-        (github.event.workflow_run.event == 'push' &&
-          github.event.workflow_run.head_repository.full_name == github.repository))
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      due: ${{ steps.resolve.outputs.due }}
-      channel: ${{ steps.resolve.outputs.channel }}
-      ref: ${{ steps.resolve.outputs.ref }}
-      version: ${{ steps.version.outputs.version }}
-      tag: ${{ steps.version.outputs.tag }}
-      prerelease: ${{ steps.version.outputs.prerelease }}
+  build:
+    name: Package (${{ matrix.label }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: linux-x86_64
+            os: ubuntu-latest
+            artifact_dir: dist/packages/linux
+          - label: macos-aarch64
+            os: macos-15
+            artifact_dir: dist/packages/macos
+          - label: windows-x86_64
+            os: windows-latest
+            artifact_dir: dist/packages/windows
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: tools
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: actions/checkout@v4
+
+      - name: Install Linux Tauri libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf pkg-config libssl-dev
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
-      - id: resolve
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          DISPATCH_CHANNEL: ${{ inputs.channel }}
-          # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, however it starts.
-          PAUSE_NIGHTLY: ${{ vars.PAUSE_NIGHTLY }}
-        run: bun tools/release/resolve.ts
-      - if: steps.resolve.outputs.due == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ steps.resolve.outputs.ref }}
-      - if: steps.resolve.outputs.due == 'true'
-        run: bun install --frozen-lockfile --ignore-scripts
-      - id: version
-        if: steps.resolve.outputs.due == 'true'
-        env:
-          RELEASE_CHANNEL: ${{ steps.resolve.outputs.channel }}
-          RELEASE_VERSION: ${{ inputs.version || steps.resolve.outputs.nightly_version || github.ref_name }}
-        run: bun tools/release/prepare.ts
 
-  verify:
-    name: Check the commit's main CI
-    needs: resolve
-    if: needs.resolve.outputs.due == 'true' && needs.resolve.outputs.channel != 'preview'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      main_ci: ${{ steps.verify.outputs.main_ci }}
-      run_id: ${{ steps.verify.outputs.run_id }}
-      run_url: ${{ steps.verify.outputs.run_url }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: tools
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - id: verify
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-          RELEASE_COMMIT: ${{ needs.resolve.outputs.ref }}
-        run: bun tools/release/main-ci.ts
+      - name: Install JS dependencies
+        run: bun install --frozen-lockfile
 
-  # A green exact-commit main CI result is enough. Any other result, including a missing,
-  # pending, failed or cancelled one, makes Release run the same checks itself instead of skipping them.
-  checks:
-    needs: [resolve, verify]
-    if: >-
-      !cancelled() &&
-      needs.resolve.outputs.due == 'true' &&
-      (needs.resolve.outputs.channel == 'preview' || needs.verify.outputs.main_ci != 'success')
-    uses: ./.github/workflows/checks.yml
-    with:
-      ref: ${{ needs.resolve.outputs.ref }}
+      - name: Build unsigned Linux packages
+        if: runner.os == 'Linux'
+        run: ./packaging/linux/build.sh
 
-  package:
-    needs: resolve
-    if: needs.resolve.outputs.due == 'true'
-    uses: ./.github/workflows/package.yml
-    with:
-      ref: ${{ needs.resolve.outputs.ref }}
-      channel: ${{ needs.resolve.outputs.channel }}
-      version: ${{ needs.resolve.outputs.version }}
+      - name: Build ad-hoc signed macOS packages
+        if: runner.os == 'macOS'
+        run: ./packaging/macos/build.sh
+
+      - name: Build unsigned Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+
+      - name: Upload platform artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: inkling-${{ matrix.label }}
+          path: ${{ matrix.artifact_dir }}/*
 
   publish:
-    name: Create the GitHub release
-    needs: [resolve, verify, checks, package]
-    if: >-
-      !cancelled() &&
-      needs.resolve.result == 'success' &&
-      needs.package.result == 'success' &&
-      needs.resolve.outputs.channel != 'preview' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&
-      (needs.verify.outputs.main_ci == 'success' || needs.checks.result == 'success')
+    name: Publish GitHub Release
+    needs: build
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
-      RELEASE_COMMIT: ${{ needs.resolve.outputs.ref }}
     steps:
-      # Check out before downloading: a checkout cleans the workspace, which would delete the installers.
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download all platform artifacts
+        uses: actions/download-artifact@v4
         with:
-          sparse-checkout: tools
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: release-*
-          merge-multiple: true
           path: release-assets
-      # Made with the workflow token, which GitHub does not let start the tag-push trigger. A
-      # personal or app token here would start a second run.
-      - run: bun tools/release/tag.ts
-      - run: bun tools/release/feed.ts release-assets
-      - id: notes
-        run: bun tools/release/notes.ts
-      # The release starts as a draft so a channel's feed goes live only once every asset is
-      # attached. A nightly publishes right after; a stable stays a draft a maintainer reviews.
-      - name: Create the release as a draft
-        env:
-          PRERELEASE: ${{ needs.resolve.outputs.prerelease }}
-          NOTES_START_TAG: ${{ steps.notes.outputs.start_tag }}
-        run: |
-          args=(--draft --target "$RELEASE_COMMIT" --title "inkling $RELEASE_TAG" --generate-notes)
-          if [ -n "$NOTES_START_TAG" ]; then args+=(--notes-start-tag "$NOTES_START_TAG"); fi
-          if [ "$PRERELEASE" = true ]; then args+=(--prerelease --latest=false); fi
-          gh release create "$RELEASE_TAG" "${args[@]}" release-assets/*
-      - name: Publish the nightly
-        if: needs.resolve.outputs.channel == 'nightly'
-        run: gh release edit "$RELEASE_TAG" --draft=false
-      # Publishes made with the workflow token emit no release event, so the site deploy that
-      # picks up the new installers is dispatched directly.
-      - name: Deploy the site for the published nightly
-        if: needs.resolve.outputs.channel == 'nightly'
-        run: gh workflow run site-deploy.yml --ref main
-      - name: Deploy the nightly web app
-        if: needs.resolve.outputs.channel == 'nightly'
-        run: gh workflow run web-app-deploy.yml --ref "$RELEASE_TAG" -f channel=nightly
-      - name: Check again when the gap ends
-        if: needs.resolve.outputs.channel == 'nightly'
-        run: gh workflow run nightly-follow-up.yml --ref main
 
-  # What `npx inkling-app@latest triage` runs. Only nightlies publish it, so the newest is always
-  # `latest`. npm knows this workflow by its file name and takes the package without a token.
-  npm:
-    name: Publish inkling triage to npm
-    needs: [resolve, publish]
-    if: needs.resolve.outputs.channel == 'nightly'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish unsigned release assets
+        uses: softprops/action-gh-release@v2
         with:
-          sparse-checkout: tools
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      # npm's trusted publishing needs npm 11.5.1 or later.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm-package
-          path: npm-package
-      - run: bun tools/release/npm.ts npm-package/*.tgz
-
-  # Nightly installs take the first nightly in releases.atom, which lists only the 10 newest tags,
-  # so other tags can hide the newest nightly. Every unpaused tick and every nightly checks it.
-  update_feed:
-    name: Check the nightly update feed
-    needs: [resolve, publish]
-    if: >-
-      !cancelled() && github.repository == 'Squidys-Tools/inkling' && vars.PAUSE_NIGHTLY != 'true' &&
-      (github.event_name == 'schedule' || needs.resolve.outputs.channel == 'nightly')
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: tools
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-      - env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: bun tools/release/nightly-feed.ts
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          prerelease: ${{ contains(inputs.tag || github.ref_name, 'nightly') }}
+          generate_release_notes: true
+          files: |
+            release-assets/**/*
