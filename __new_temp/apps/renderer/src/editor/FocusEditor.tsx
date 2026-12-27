@@ -10,7 +10,7 @@ import { libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { showWrittenCard } from "../library/writes.ts";
 import { confirmDiscard, NoteEditor } from "./NoteEditor.tsx";
-import { noteBodyForEditor, noteBodyForStorage, normalizeNoteBody } from "./notes.ts";
+import { noteBodyForEditor, noteBodyForStorage, normalizeNoteBody } from "inkling-editor/notes";
 
 /** A saved note's page: its text, edited in place and saved only on Save. */
 export function FocusEditor({ id }: { id: string }) {
