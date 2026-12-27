@@ -1,0 +1,200 @@
+//! Paired web/remote access token controller, constant-time bearer verifier,
+//! and desktop-only RPC boundary enforcement.
+
+use inkling_core::random_alphanumeric_token;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+use std::sync::Arc;
+use subtle::ConstantTimeEq;
+use tokio::sync::RwLock;
+
+/// Token length (32 alphanumeric chars ≈ 190 bits of entropy).
+pub const PAIRING_TOKEN_LEN: usize = 32;
+
+/// `ConnectRPC` method suffixes that paired remote browsers are strictly forbidden from calling.
+pub const DESKTOP_ONLY_METHODS: &[&str] = &[
+    "SaveScreenshot",
+    "WaitForIdleJobs",
+    "ExportLibrary",
+    "ImportLibrary",
+    "GetWebAccess",
+    "SetWebAccess",
+    "ResetWebAccess",
+    "GetAgentAccess",
+    "SetAgentAccess",
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemoteAccessState {
+    pub web_enabled: bool,
+    pub remote_enabled: bool,
+    pub signaling_url: Option<String>,
+    pub pairing_url: Option<String>,
+    pub error: Option<String>,
+}
+
+/// Manages pairing tokens and active paired browser sessions in memory with constant-time checks.
+#[derive(Debug, Clone)]
+pub struct RemoteAccessController {
+    inner: Arc<RwLock<Inner>>,
+}
+
+#[derive(Debug)]
+struct Inner {
+    web_enabled: bool,
+    remote_enabled: bool,
+    base_url: String,
+    signaling_url: Option<String>,
+    pairing_token: String,
+    active_sessions: HashSet<String>,
+}
+
+impl RemoteAccessController {
+    #[must_use]
+    pub fn new(base_url: impl Into<String>) -> Self {
+        Self {
+            inner: Arc::new(RwLock::new(Inner {
+                web_enabled: false,
+                remote_enabled: false,
+                base_url: base_url.into(),
+                signaling_url: None,
+                pairing_token: random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG"),
+                active_sessions: HashSet::new(),
+            })),
+        }
+    }
+
+    pub async fn state(&self) -> RemoteAccessState {
+        let g = self.inner.read().await;
+        let pairing_url = g.web_enabled.then(|| {
+            format!(
+                "{}/#pair={}",
+                g.base_url.trim_end_matches('/'),
+                g.pairing_token
+            )
+        });
+        RemoteAccessState {
+            web_enabled: g.web_enabled,
+            remote_enabled: g.remote_enabled,
+            signaling_url: g.signaling_url.clone(),
+            pairing_url,
+            error: None,
+        }
+    }
+
+    pub async fn set_web_enabled(&self, enabled: bool) -> RemoteAccessState {
+        {
+            let mut g = self.inner.write().await;
+            g.web_enabled = enabled;
+            if !enabled {
+                g.remote_enabled = false;
+                g.active_sessions.clear();
+            }
+        }
+        self.state().await
+    }
+
+    pub async fn set_remote(
+        &self,
+        enabled: bool,
+        signaling_url: Option<String>,
+    ) -> RemoteAccessState {
+        {
+            let mut g = self.inner.write().await;
+            g.remote_enabled = enabled;
+            g.signaling_url = signaling_url;
+            if enabled {
+                g.web_enabled = true;
+            }
+        }
+        self.state().await
+    }
+
+    /// Rotates the pairing token and revokes every previously paired browser session.
+    pub async fn reset_pairing(&self) -> RemoteAccessState {
+        {
+            let mut g = self.inner.write().await;
+            g.pairing_token = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
+            g.active_sessions.clear();
+        }
+        self.state().await
+    }
+
+    /// Exchanges a valid pairing token for a fresh session token using constant-time comparison.
+    pub async fn exchange_pairing_token(&self, candidate: &str) -> Option<String> {
+        let mut g = self.inner.write().await;
+        if !g.web_enabled || !constant_time_str_eq(&g.pairing_token, candidate) {
+            return None;
+        }
+        let session = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
+        g.active_sessions.insert(session.clone());
+        Some(session)
+    }
+
+    /// Verifies a session token in constant time across active sessions.
+    pub async fn verify_session(&self, candidate: &str) -> bool {
+        let g = self.inner.read().await;
+        if !g.web_enabled {
+            return false;
+        }
+        let mut matched = subtle::Choice::from(0_u8);
+        for session in &g.active_sessions {
+            matched |= constant_time_choice(session.as_bytes(), candidate.as_bytes());
+        }
+        bool::from(matched)
+    }
+}
+
+/// Returns true if a `ConnectRPC` procedure path is restricted to local desktop callers only.
+#[must_use]
+pub fn is_desktop_only_procedure(path: &str) -> bool {
+    let method = path.rsplit('/').next().unwrap_or(path);
+    DESKTOP_ONLY_METHODS.contains(&method)
+}
+
+fn constant_time_str_eq(a: &str, b: &str) -> bool {
+    bool::from(constant_time_choice(a.as_bytes(), b.as_bytes()))
+}
+
+fn constant_time_choice(a: &[u8], b: &[u8]) -> subtle::Choice {
+    if a.len() != b.len() {
+        return subtle::Choice::from(0_u8);
+    }
+    a.ct_eq(b)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn pairing_exchange_verification_and_reset_revoke_sessions() {
+        let ctrl = RemoteAccessController::new("http://127.0.0.1:41930");
+        let st = ctrl.set_web_enabled(true).await;
+        let url = st.pairing_url.expect("pairing url");
+        let token = url.split("#pair=").nth(1).expect("token");
+
+        assert!(ctrl.exchange_pairing_token("wrong-token").await.is_none());
+        let session = ctrl
+            .exchange_pairing_token(token)
+            .await
+            .expect("valid session");
+        assert!(ctrl.verify_session(&session).await);
+
+        let _ = ctrl.reset_pairing().await;
+        assert!(!ctrl.verify_session(&session).await);
+    }
+
+    #[test]
+    fn identifies_desktop_only_connectrpc_procedures() {
+        assert!(is_desktop_only_procedure(
+            "/dev.getinkling.v1.LibraryService/ExportLibrary"
+        ));
+        assert!(is_desktop_only_procedure(
+            "/dev.getinkling.v1.LibraryService/ResetWebAccess"
+        ));
+        assert!(!is_desktop_only_procedure(
+            "/dev.getinkling.v1.LibraryService/ListCards"
+        ));
+    }
+}

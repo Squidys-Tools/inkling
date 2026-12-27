@@ -2141,6 +2141,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-remote"
+version = "0.1.0"
+dependencies = [
+ "inkling-core",
+ "serde",
+ "subtle",
+ "tokio",
+]
+
+[[package]]
 name = "inkling-server"
 version = "0.1.0"
 dependencies = [
