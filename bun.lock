@@ -40,7 +40,7 @@
         "@fontsource/gelasio": "6.0.0",
         "@fontsource/ibm-plex-serif": "6.0.0",
         "@fontsource/inter": "6.0.0",
-        "@fontsource/libre-baskerville": "5.3.1",
+        "@fontsource/libre-baskerville": "6.0.0",
         "@fontsource/literata": "6.0.0",
         "@fontsource/lora": "5.3.1",
         "@fontsource/newsreader": "6.0.0",
@@ -371,7 +371,7 @@
 
     "@fontsource/inter": ["@fontsource/inter@6.0.0", "", {}, "sha512-Czbu4oqh7nsu/uczFIfuTZue8ErqDNBOeIAb88RxiXkmVIEI2SHxWH/aIMO0XXqKx8FNDvLBAoA6pEgJjMILDw=="],
 
-    "@fontsource/libre-baskerville": ["@fontsource/libre-baskerville@5.3.1", "", {}, "sha512-U+fZ5mF52rvVFLKxrijvwPV6PBgZ2h5eD1ULvzc16RXnv0d6zX935qkTx0b684VuF04dN/t20WQXGHdr4F4Onw=="],
+    "@fontsource/libre-baskerville": ["@fontsource/libre-baskerville@6.0.0", "", {}, "sha512-2+OGb+IR5BYrme+mZxzssx+y+X3sJa0WUyB6p/7J6MQG0sg7GvV4IuW8VPoBOpAAteyat24bFGlMydE/XC/4nA=="],
 
     "@fontsource/literata": ["@fontsource/literata@6.0.0", "", {}, "sha512-bWWaLKhHOvplEF9M8hZHrD3CjIXep6CGZz7Va7YxXc9URaDHI9JVSSvPc33tl81LjR9zIB09oGQJHxZI/dLgrg=="],
 
