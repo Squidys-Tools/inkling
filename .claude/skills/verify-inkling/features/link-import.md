@@ -28,7 +28,7 @@ Preconditions: seeded desktop run with **Web access turned on** (the helper pair
 
 - **Dry run.** `import-links` with `dryRun: true` saves nothing and prints `{"added": 2, "existing": 2, "rejected": 1}`-style counts; `db` item count unchanged.
 - **Real import.** The same file without `dryRun` prints the report with a `batch` id. `$I db "SELECT title, json_extract(metadata,'\$.captureSource') cs, json_extract(metadata,'\$.imported.from') ifrom, json_extract(metadata,'\$.imported.batch') batch, created_at FROM items WHERE json_extract(metadata,'\$.captureSource')='import'"` → the new rows with `cs` `import`, the `from` you sent, one shared batch id, and `created_at` equal to the link's `savedAt`. `$I snap <name>` once the cards render.
-- **Details.** `$I command navigate to=/item/<imported id>`; `$I snap <name>` shows Details rows Saved, From, Imported from, Folder (` › `-joined) and the tag buttons. Clicking a tag button runs a library search for the tag and closes the item (proven 2026-12-23).
+- **Details.** `$I command navigate to=/item/<imported id>`; `$I snap <name>` shows Details rows Saved, From, Imported from, Folder (` › `-joined) and the tag buttons. The tag buttons intentionally carry no control id, so this harness proves their labels in the snapshot; the physical tag-button click is outside the routine drive.
 - **Last import.** `last-link-import` prints `{batch, from, importedAt, count, kept}` — count is what undo can still remove. In Settings the row shows `<from> · <date> · <n> links` and `undo-link-import`.
 - **Undo through the UI.** `openSettings` → `settings-library` → `click control=undo-link-import` → `state.confirm` reads `Remove <n> imported links?` with the detail above and confirmLabel `Remove`. `answer confirm=true` → the rows are gone from `db`, `last-link-import` prints `null`, and the toast reads `Import undone`. `$I snap <name>` of the confirm before answering.
 - **Kept links.** Rename, trash or file one imported card before undo and it survives (`kept` counts it); its `imported` metadata stays but undo no longer targets it.
@@ -36,6 +36,7 @@ Preconditions: seeded desktop run with **Web access turned on** (the helper pair
 ## Gotchas
 
 - `importLinks` never touches the network: cards appear at once and the pages are read by ordinary enrichment jobs afterwards, through the same lanes as any capture.
+- In Git Bash on Windows pass `<input.json>` as a relative path or `C:/…`; Bun on Windows does not open Git Bash’s `/c/…` form.
 - `imported.from` is capped at 60 characters and each tag/folder label at 100, at most 30 labels; `batch` groups one call's rows.
 - The `importedAt` clock is the library's, not the export's: `savedAt` becomes `created_at`, but the undo row's date is when the import ran.
 - A URL already in the library — even in the Trash — counts as `existing`, not `added`, and so does a repeat inside the file itself (the first occurrence is the one kept); `rejected` is only for entries that are not web links at all.

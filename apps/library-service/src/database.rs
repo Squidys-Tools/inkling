@@ -45,6 +45,8 @@ pub struct Programs {
     pub text_model: Option<PathBuf>,
     /// Where screenshots usually go. Without it, nothing is taken in from outside the app.
     pub pictures_directory: Option<PathBuf>,
+    /// Set when no app starts this service and it serves browsers only.
+    pub listen: Option<web::Listen>,
     /// The contract tests' own server, asked instead of the web.
     pub web_stand_in: Option<String>,
 }
@@ -146,7 +148,11 @@ pub fn open(
         deleted_spaces: RefCell::default(),
         subscribers: RefCell::default(),
         models: Models::new(std::mem::take(&mut programs.models)),
-        web: web::Host::new(library_directory, programs.renderer_directory.clone()),
+        web: web::Host::new(
+            library_directory,
+            programs.renderer_directory.clone(),
+            programs.listen.take(),
+        )?,
         internet: Web::new(programs.web_stand_in.clone()),
         app,
         agents: Access::new(library_directory),

@@ -2,7 +2,6 @@
 // models and readers that make up their answers. Needs the Rust binary: set INKLING_RUST_LIBRARY to it,
 // as CI and check:changed do.
 
-import { Database } from "bun:sqlite";
 import { LibraryRpcs } from "@inkling/contracts";
 import { AgentRpcs } from "@inkling/contracts/agent";
 import { IMAGE_MODEL, TEXT_MODEL, WorkerRpcs } from "@inkling/contracts/jobs";
@@ -32,13 +31,11 @@ import {
 import {
   acceptConnection,
   greetService,
+  LibraryServedElsewhere,
   type Role,
 } from "../../apps/desktop/src/service/handshake.ts";
 import { makeLibraryServer } from "../../packages/library/src/library-server.ts";
-
-// Bun uses the system's SQLite on macOS, which leaves out what the TypeScript library needs.
-if (process.platform === "darwin")
-  Database.setCustomSQLite("/opt/homebrew/opt/sqlite/lib/libsqlite3.dylib");
+import "./mac-sqlite.ts";
 
 export const binary = process.env.INKLING_RUST_LIBRARY && resolve(process.env.INKLING_RUST_LIBRARY);
 
@@ -74,7 +71,7 @@ export async function dial(libraryDirectory: string, role: Role) {
       return { port, identity };
     } catch (error) {
       socket.destroy();
-      if (Date.now() > deadline) throw error;
+      if (error instanceof LibraryServedElsewhere || Date.now() > deadline) throw error;
       await new Promise((retry) => setTimeout(retry, 50));
     }
   }

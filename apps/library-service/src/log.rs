@@ -8,7 +8,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write as _};
+use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
@@ -27,6 +27,8 @@ struct Log {
     app: UnboundedSender<(String, Value)>,
     is_handed_over: bool,
     directory: PathBuf,
+    /// Each line goes to the terminal too.
+    is_echoed: bool,
     file: Option<(File, u64)>,
     recent: HashMap<String, (Instant, usize)>,
 }
@@ -46,6 +48,24 @@ pub fn open(directory: &Path) -> UnboundedReceiver<(String, Value)> {
     let log = Log::new(directory, app);
     *LOG.lock().unwrap_or_else(|held| held.into_inner()) = Some(log);
     records
+}
+
+pub fn echo() {
+    with_log(|log| log.is_echoed = true);
+}
+
+/// Whether the last run in this log closed, or `None` when there was none. Ask before this run
+/// writes.
+pub fn last_run_closed(directory: &Path) -> Option<bool> {
+    const LAST_WORDS: u64 = 16 * 1024;
+    let mut file = File::open(directory.join("inkling.log")).ok()?;
+    let size = file.metadata().ok().filter(|file| file.len() > 0)?.len();
+    file.seek(SeekFrom::Start(size.saturating_sub(LAST_WORDS)))
+        .ok()?;
+    let mut end = Vec::new();
+    file.read_to_end(&mut end).ok()?;
+    let end = String::from_utf8_lossy(&end);
+    Some(end.rfind("  inkling closed  ") > end.rfind("  inkling started  "))
 }
 
 pub fn hand_over() {
@@ -147,6 +167,7 @@ impl Log {
             app,
             is_handed_over: false,
             directory: directory.to_path_buf(),
+            is_echoed: false,
             file: None,
             recent: HashMap::new(),
         }
@@ -174,6 +195,9 @@ impl Log {
             text += &line(source, &missing);
         }
         text += &line(source, record);
+        if self.is_echoed {
+            let _ = io::stderr().write_all(text.as_bytes());
+        }
         // A full disk or a folder that cannot be written must not stop the service.
         let _ = self.append(&text);
     }

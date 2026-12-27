@@ -107,7 +107,7 @@ let service: ReturnType<typeof createServiceClient>;
 let background: ReturnType<typeof createBackgroundSetting>;
 const serviceChoice = createServiceChoice({
   libraryDirectory,
-  executable: rustService({ resourcesDirectory, appImage: process.env.APPIMAGE }),
+  executable: rustService({ resourcesDirectory }),
   restart: restartService,
 });
 const initialInvocation = classifyLaunchInvocation(process.argv);
@@ -208,6 +208,7 @@ function createService() {
           picturesDirectory: app.getPath("pictures"),
           appCommand: [appExecutable, ...reopen],
           resourcesDirectory: app.isPackaged ? process.resourcesPath : undefined,
+          appImage: process.env.APPIMAGE,
         });
       const { executable, args } = serviceProgram({
         execPath: process.execPath,
@@ -248,6 +249,7 @@ function createService() {
         .catch((error) => log("error", "the service did not take the setting", {}, error));
     },
     onCannotOpen: serviceCannotOpen,
+    onServedElsewhere: cannotOpen,
   });
 }
 

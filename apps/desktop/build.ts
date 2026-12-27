@@ -19,6 +19,8 @@ const results = await Promise.all([
     main: "apps/desktop/src/main.ts",
     // The library's background service and the worker it runs, both under Electron as Node.
     service: "apps/desktop/src/service/service.ts",
+    // Runs the Rust service in its place from an AppImage.
+    "app-image": "apps/desktop/src/service/app-image.ts",
     worker: "packages/jobs/src/serve-worker.ts",
     // `inkling triage`, which runs without the app: see build/bin/inkling.cmd.
     cli: "apps/desktop/src/triage/cli.ts",
