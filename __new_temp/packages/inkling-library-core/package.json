@@ -1,0 +1,19 @@
+{
+  "name": "inkling-library-core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./item-kinds": "./src/item-kinds.ts",
+    "./shortcuts": "./src/shortcuts.ts",
+    "./search": "./src/search.ts",
+    "./updater": "./src/updater.ts",
+    "./mascot-worker": "./src/mascot-worker.ts"
+  },
+  "dependencies": {
+    "@bufbuild/protobuf": "^2.2.5",
+    "inkling-rpc": "workspace:*",
+    "inkling-ui": "workspace:*"
+  }
+}
