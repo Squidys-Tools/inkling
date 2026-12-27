@@ -50,4 +50,34 @@ describe("pdfLayout", () => {
     expect(computePageJumpTop(400, 300, 800, 2000)).toBe(150);
     expect(computePageJumpTop(400, 1000, 800, 2000)).toBe(400 - PDF_PAD_TOP / 2);
   });
+
+  test("guards NaN, Infinity, negative zoom/widths, and zero-height pages safely", () => {
+    expect(clampPdfZoom(Number.NaN)).toBe(1);
+    expect(clampPdfZoom(Number.POSITIVE_INFINITY)).toBe(1);
+    expect(clampPdfZoom(Number.NEGATIVE_INFINITY)).toBe(1);
+    expect(clampPdfZoom(-5)).toBe(PDF_MIN_ZOOM);
+
+    expect(computeFitZoom([{ width: 600, height: 800 }], Number.NaN)).toBe(1);
+    expect(computeFitZoom([{ width: 600, height: 800 }], -400)).toBe(1);
+    expect(computeFitZoom([{ width: Number.NaN, height: 800 }], 1000)).toBe(1);
+
+    const { heights, tops } = computePageColumn(
+      [
+        { width: 600, height: 0 },
+        { width: 600, height: -200 },
+        { width: 600, height: Number.NaN },
+        { width: 600, height: 500 },
+      ],
+      Number.NaN,
+    );
+    expect(heights).toEqual([0, 0, 0, 500]);
+    expect(tops).toEqual([
+      PDF_PAD_TOP,
+      PDF_PAD_TOP + PDF_PAGE_GAP,
+      PDF_PAD_TOP + PDF_PAGE_GAP * 2,
+      PDF_PAD_TOP + PDF_PAGE_GAP * 3,
+    ]);
+    expect(computePageJumpTop(Number.NaN, 300, 800, 2000)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, Number.NaN, 500, 1400)).toBe(0);
+  });
 });
