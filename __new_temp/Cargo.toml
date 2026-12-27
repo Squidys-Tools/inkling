@@ -6,6 +6,7 @@ members = [
   "crates/inkling-db",
   "crates/inkling-ingest",
   "crates/inkling-media",
+  "crates/inkling-server",
 ]
 
 [workspace.package]
@@ -30,6 +31,7 @@ must_use_candidate = "allow"
 
 [workspace.dependencies]
 ammonia = "4.1.2"
+axum = { version = "0.8.9", features = ["ws"] }
 base64 = "0.23.1"
 fast_image_resize = { version = "6.2.0", features = ["image"] }
 getrandom = "0.4.4"
@@ -44,7 +46,9 @@ sha2 = "0.11.3"
 subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
-tokio = { version = "1.55.1", features = ["io-util", "macros", "rt", "time"] }
+tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tower = { version = "0.5.3", features = ["util"] }
+tower-http = { version = "0.6.11", features = ["limit", "trace"] }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
 url = "2.5.9"
 uuid = { version = "1.23.0", features = ["v7"] }
