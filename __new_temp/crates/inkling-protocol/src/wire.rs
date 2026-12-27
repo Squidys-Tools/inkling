@@ -255,7 +255,11 @@ mod tests {
         };
 
         let (server_res, client_res) = tokio::join!(
-            accept_handshake(&mut server_io, &identity),
+            async {
+                let res = accept_handshake(&mut server_io, &identity).await;
+                drop(server_io);
+                res
+            },
             initiate_handshake(&mut client_io, "wrong-token", PeerRole::Agent),
         );
 
