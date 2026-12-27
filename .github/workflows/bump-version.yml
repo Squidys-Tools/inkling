@@ -1,0 +1,81 @@
+name: Bump version
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: "Semver increment type"
+        type: choice
+        options:
+          - patch
+          - minor
+          - major
+          - custom
+        default: patch
+        required: true
+      version:
+        description: "Exact semver version (only used when bump=custom, e.g. 0.2.0)"
+        type: string
+        required: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  bump:
+    name: Bump VERSION and merge PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          token: ${{ secrets.RELEASE_BOT_TOKEN || github.token }}
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+
+      - name: Compute and sync next VERSION
+        id: ver
+        shell: bash
+        run: |
+          current=$(tr -d '[:space:]' < VERSION)
+          IFS='.' read -r major minor patch <<< "${current%%[-+]*}"
+          case "${{ inputs.bump }}" in
+            major) next="$((major + 1)).0.0" ;;
+            minor) next="${major}.$((minor + 1)).0" ;;
+            patch) next="${major}.${minor}.$((patch + 1))" ;;
+            custom)
+              next="${{ inputs.version }}"
+              if [[ ! "$next" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.]+)?$ ]]; then
+                echo "Invalid custom semver version: $next" >&2
+                exit 1
+              fi
+              ;;
+          esac
+          printf '%s\n' "$next" > VERSION
+          bun tools/repo/version.ts --sync
+          bun tools/repo/version.ts --check
+          echo "previous=${current}" >> "$GITHUB_OUTPUT"
+          echo "next=${next}" >> "$GITHUB_OUTPUT"
+
+      - name: Create and merge version bump PR
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_BOT_TOKEN || github.token }}
+        run: |
+          ver="${{ steps.ver.outputs.next }}"
+          branch="chore/version-${ver}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add VERSION Cargo.toml package.json packages apps crates/inkling-desktop/tauri.conf.json
+          git commit -m "chore(release): bump version to ${ver}"
+          git push -u origin "$branch"
+          pr_url=$(gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore(release): bump version to v${ver}" \
+            --body "Automated version bump from \`${{ steps.ver.outputs.previous }}\` to \`${ver}\` across \`VERSION\` and all workspace manifests.")
+          gh pr merge "$pr_url" --squash --delete-branch --admin || gh pr merge "$pr_url" --squash --delete-branch
