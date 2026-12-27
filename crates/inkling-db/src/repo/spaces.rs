@@ -1,8 +1,9 @@
 use crate::entities::{item, space, space_exclusion, space_item};
+use crate::repo::mapping::model_to_card;
 use crate::{DbError, LibraryDb};
 use inkling_core::{new_id, now_millis};
 use inkling_protocol::rpc::{CreateSpaceInput, UpdateSpaceInput};
-use inkling_protocol::{Space, SpaceColor, SpaceKind, SpaceQuery};
+use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
@@ -422,6 +423,69 @@ impl LibraryDb {
             .collect())
     }
 
+    /// Evaluates a Smart Space query against active (non-archived) items,
+    /// matching `query.kind` case-insensitively and honoring space exclusions.
+    pub async fn query_smart_space(
+        &self,
+        space_id: &str,
+        limit: u32,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let Some(sp) = space::Entity::find_by_id(space_id.to_owned())
+            .one(self.conn())
+            .await?
+        else {
+            return Ok(Vec::new());
+        };
+        if parse_kind(&sp.kind) != SpaceKind::Smart {
+            return Ok(Vec::new());
+        }
+
+        let query: SpaceQuery = serde_json::from_str(&sp.query).unwrap_or_default();
+        let excluded: HashSet<String> = space_exclusion::Entity::find()
+            .filter(space_exclusion::Column::SpaceId.eq(space_id))
+            .all(self.conn())
+            .await?
+            .into_iter()
+            .map(|row| row.item_id)
+            .collect();
+
+        let kind_filter = query
+            .kind
+            .as_deref()
+            .map(str::trim)
+            .filter(|k| !k.is_empty());
+        let text_filter = query
+            .text
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty());
+
+        let cap = usize::try_from(limit.clamp(1, 200)).unwrap_or(200);
+
+        let candidates: Vec<LibraryCard> = if let Some(text) = text_filter {
+            self.search_text(text, 200, false).await?
+        } else {
+            item::Entity::find()
+                .filter(item::Column::Archived.eq(0))
+                .order_by_desc(item::Column::UpdatedAt)
+                .order_by_desc(item::Column::Id)
+                .all(self.conn())
+                .await?
+                .iter()
+                .map(model_to_card)
+                .collect()
+        };
+
+        Ok(candidates
+            .into_iter()
+            .filter(|card| !card.archived && !excluded.contains(&card.id))
+            .filter(|card| {
+                kind_filter.is_none_or(|expected| card.kind.eq_ignore_ascii_case(expected))
+            })
+            .take(cap)
+            .collect())
+    }
+
     pub async fn item_space_exclusions(&self, item_id: &str) -> Result<Vec<String>, DbError> {
         Ok(space_exclusion::Entity::find()
             .filter(space_exclusion::Column::ItemId.eq(item_id))
@@ -502,5 +566,79 @@ mod tests {
             db.item_spaces(&note.detail.id).await.expect("restored"),
             vec![s1.id]
         );
+    }
+
+    #[tokio::test]
+    async fn smart_space_excludes_archived_and_matches_kind_case_insensitively() {
+        use inkling_protocol::rpc::CreateQuoteInput;
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let active_note = db
+            .create_note(CreateNoteInput {
+                title: Some("Rust Design".to_owned()),
+                body: "systems notes".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("active note");
+        let archived_note = db
+            .create_note(CreateNoteInput {
+                title: Some("Old Rust Draft".to_owned()),
+                body: "systems notes archived".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("archived note");
+        db.set_archived(&archived_note.detail.id, true)
+            .await
+            .expect("archive");
+
+        let excluded_note = db
+            .create_note(CreateNoteInput {
+                title: Some("Muted Rust Note".to_owned()),
+                body: "systems notes excluded".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("excluded note");
+
+        let _quote = db
+            .create_quote(CreateQuoteInput {
+                body: "Rust systems quote".to_owned(),
+                attribution: Some("Author".to_owned()),
+                source_url: None,
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("quote");
+
+        // Lowercase "note" must match stored "Note" kind case-insensitively.
+        let smart = db
+            .create_space(CreateSpaceInput {
+                name: "Rust Notes".to_owned(),
+                color: Some(SpaceColor::Blue),
+                query: Some(SpaceQuery {
+                    text: Some("systems".to_owned()),
+                    kind: Some("nOtE".to_owned()),
+                }),
+                kind: Some(SpaceKind::Smart),
+            })
+            .await
+            .expect("smart space");
+
+        db.remove_from_space(&smart.id, &excluded_note.detail.id)
+            .await
+            .expect("exclude");
+
+        let cards = db
+            .query_smart_space(&smart.id, 50)
+            .await
+            .expect("query smart space");
+        assert_eq!(cards.len(), 1);
+        assert_eq!(cards[0].id, active_note.detail.id);
     }
 }
