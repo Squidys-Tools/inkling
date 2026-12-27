@@ -13,6 +13,7 @@ members = [
   "crates/inkling-sync",
   "crates/inkling-signal",
   "crates/inkling-ai",
+  "crates/inkling-fetch",
 ]
 
 [workspace.package]

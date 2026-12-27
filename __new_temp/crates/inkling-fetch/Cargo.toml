@@ -1,0 +1,16 @@
+[package]
+name = "inkling-fetch"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-core = { path = "../inkling-core" }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "gzip", "brotli", "deflate"] }
+thiserror.workspace = true
+tokio.workspace = true
+url.workspace = true
