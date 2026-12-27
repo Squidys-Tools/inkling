@@ -2,7 +2,7 @@ use crate::query::{INSTANT_SEARCH_LIMIT, parse_query};
 use inkling_ai::{Embedder, rrf_fuse};
 use inkling_db::{DbError, LibraryDb};
 use inkling_protocol::{LibraryCard, SimilarityBy};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -49,23 +49,25 @@ pub async fn search_library(
     }
 
     let cap = if opts.instant {
-        opts.limit.min(INSTANT_SEARCH_LIMIT)
+        opts.limit.clamp(1, INSTANT_SEARCH_LIMIT)
     } else {
         opts.limit.clamp(1, 200)
     };
 
     if opts.instant {
-        return Ok(db.search_text(&parsed.normalized, cap, true).await?);
+        return Ok(dedupe_cards(
+            db.search_text(&parsed.normalized, cap, true).await?,
+        ));
     }
 
     if let Some(color) = parsed.color_family {
         let by_color = db.search_by_color(color, cap).await?;
         if !by_color.is_empty() {
-            return Ok(by_color);
+            return Ok(dedupe_cards(by_color));
         }
     }
 
-    let lexical = db.search_text(&parsed.normalized, cap, false).await?;
+    let lexical = dedupe_cards(db.search_text(&parsed.normalized, cap, false).await?);
     if !opts.semantic {
         return Ok(lexical);
     }
@@ -85,10 +87,12 @@ pub async fn search_library(
     // Score against stored embeddings if any exist.
     let semantic_ids = rank_stored_vectors(db, &query_vec, cap).await?;
     if semantic_ids.is_empty() {
-        return Ok(lexical_ids
-            .into_iter()
-            .filter_map(|id| by_id.remove(&id))
-            .collect());
+        return Ok(dedupe_cards(
+            lexical_ids
+                .into_iter()
+                .filter_map(|id| by_id.remove(&id))
+                .collect(),
+        ));
     }
 
     let fused = rrf_fuse(&[(1.2, &lexical_ids), (1.0, &semantic_ids)], cap as usize);
@@ -103,10 +107,20 @@ pub async fn search_library(
         }
     }
 
-    Ok(fused
+    Ok(dedupe_cards(
+        fused
+            .into_iter()
+            .filter_map(|(id, _)| by_id.remove(&id))
+            .collect(),
+    ))
+}
+
+fn dedupe_cards(cards: Vec<LibraryCard>) -> Vec<LibraryCard> {
+    let mut seen = HashSet::with_capacity(cards.len());
+    cards
         .into_iter()
-        .filter_map(|(id, _)| by_id.remove(&id))
-        .collect())
+        .filter(|card| seen.insert(card.id.clone()))
+        .collect()
 }
 
 async fn rank_stored_vectors(
@@ -118,4 +132,81 @@ async fn rank_stored_vectors(
         .search_by_vector(query_vec, SimilarityBy::Text, limit)
         .await?;
     Ok(cards.into_iter().map(|c| c.id).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_ai::HashingEmbedder;
+    use inkling_protocol::rpc::CreateNoteInput;
+
+    #[tokio::test]
+    async fn zero_limit_clamps_to_one_and_deduplicates_results() {
+        let db = LibraryDb::open_in_memory().await.expect("open db");
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("Ceramics guide".to_owned()),
+                body: "Porcelain glaze notes".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("n1");
+        let _n2 = db
+            .create_note(CreateNoteInput {
+                title: Some("Ceramics studio".to_owned()),
+                body: "More porcelain kiln firing notes".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("n2");
+
+        let embedder = HashingEmbedder::default();
+        let vec = embedder.embed("porcelain").expect("embed");
+        db.upsert_embedding(&n1.detail.id, SimilarityBy::Text, "hash", &vec)
+            .await
+            .expect("upsert");
+
+        let instant_hits = search_library(
+            &db,
+            Some(&embedder),
+            "porcelain",
+            &SearchOptions {
+                limit: 0,
+                semantic: false,
+                instant: true,
+            },
+        )
+        .await
+        .expect("instant search");
+        assert_eq!(instant_hits.len(), 1);
+
+        let hybrid_hits = search_library(
+            &db,
+            Some(&embedder),
+            "porcelain",
+            &SearchOptions {
+                limit: 10,
+                semantic: true,
+                instant: false,
+            },
+        )
+        .await
+        .expect("hybrid search");
+        let unique_ids: HashSet<&str> = hybrid_hits.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(unique_ids.len(), hybrid_hits.len());
+        assert_eq!(hybrid_hits.len(), 2);
+
+        // Verify dedupe_cards directly removes duplicates while preserving order.
+        let duped = vec![
+            hybrid_hits[0].clone(),
+            hybrid_hits[0].clone(),
+            hybrid_hits[1].clone(),
+        ];
+        let deduped = dedupe_cards(duped);
+        assert_eq!(deduped.len(), 2);
+        assert_eq!(deduped[0].id, hybrid_hits[0].id);
+        assert_eq!(deduped[1].id, hybrid_hits[1].id);
+    }
 }
