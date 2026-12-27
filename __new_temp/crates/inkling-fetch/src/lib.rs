@@ -1,0 +1,275 @@
+//! SSRF-hardened async HTTP fetcher with DNS IP validation, bounded redirect
+//! walking, streaming response size caps, and strict timeouts.
+
+use inkling_core::{UrlError, is_safe_fetch_ip, parse_safe_http_url};
+use reqwest::header::{CONTENT_TYPE, LOCATION};
+use reqwest::{Client, redirect};
+use std::net::SocketAddr;
+use std::time::Duration;
+use thiserror::Error;
+use url::Url;
+
+/// Maximum response body size accepted for HTML/text fetches (8 MiB).
+pub const MAX_HTML_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum response body size accepted for binary media fetches (32 MiB).
+pub const MAX_MEDIA_BYTES: usize = 32 * 1024 * 1024;
+/// Maximum number of HTTP redirects followed per fetch.
+pub const MAX_REDIRECTS: usize = 5;
+
+#[derive(Debug, Error)]
+pub enum FetchError {
+    #[error("blocked unsafe url: {0}")]
+    UnsafeUrl(#[from] UrlError),
+    #[error("dns resolution returned blocked or private ip address")]
+    BlockedIp,
+    #[error("too many redirects (limit {MAX_REDIRECTS})")]
+    TooManyRedirects,
+    #[error("response body exceeded limit of {limit} bytes")]
+    ResponseTooLarge { limit: usize },
+    #[error("http status {status}")]
+    HttpStatus { status: u16 },
+    #[error("network error: {0}")]
+    Transport(#[from] reqwest::Error),
+    #[error("dns error: {0}")]
+    Dns(#[from] std::io::Error),
+}
+
+#[derive(Debug, Clone)]
+pub struct FetchOptions {
+    pub timeout: Duration,
+    pub max_bytes: usize,
+    pub user_agent: String,
+    /// Allow loopback targets only in explicit local integration tests.
+    pub allow_private_ips: bool,
+}
+
+impl Default for FetchOptions {
+    fn default() -> Self {
+        Self {
+            timeout: Duration::from_secs(15),
+            max_bytes: MAX_HTML_BYTES,
+            user_agent: format!(
+                "Inkling/{} (+https://getinkling.dev)",
+                env!("CARGO_PKG_VERSION")
+            ),
+            allow_private_ips: false,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct FetchedDocument {
+    pub final_url: String,
+    pub status: u16,
+    pub content_type: Option<String>,
+    pub bytes: Vec<u8>,
+}
+
+impl FetchedDocument {
+    /// Decodes the response body as lossy UTF-8 text.
+    #[must_use]
+    pub fn text_lossy(&self) -> String {
+        String::from_utf8_lossy(&self.bytes).into_owned()
+    }
+}
+
+/// Validates every resolved socket address for `url` against `is_safe_fetch_ip`.
+///
+/// # Errors
+/// Returns [`FetchError::BlockedIp`] if any resolved IP is private, loopback,
+/// link-local, or otherwise unsafe, or [`FetchError::Dns`] on lookup failure.
+pub async fn resolve_and_validate_host(
+    url: &Url,
+    allow_private_ips: bool,
+) -> Result<Vec<SocketAddr>, FetchError> {
+    let host = url
+        .host_str()
+        .ok_or_else(|| FetchError::UnsafeUrl(UrlError::Invalid("missing host".to_owned())))?;
+    let port = url.port_or_known_default().unwrap_or(80);
+    let addrs: Vec<SocketAddr> = tokio::net::lookup_host((host, port)).await?.collect();
+    if addrs.is_empty() {
+        return Err(FetchError::BlockedIp);
+    }
+    if !allow_private_ips && addrs.iter().any(|addr| !is_safe_fetch_ip(addr.ip())) {
+        return Err(FetchError::BlockedIp);
+    }
+    Ok(addrs)
+}
+
+/// Fetches a URL while validating the initial URL, every redirect hop, every
+/// resolved IP address, and streaming body size against `options.max_bytes`.
+///
+/// # Errors
+/// Returns [`FetchError`] on SSRF violations, redirect overflow, HTTP error
+/// status, size overflow, or transport errors.
+pub async fn fetch_url(
+    raw_url: &str,
+    options: &FetchOptions,
+) -> Result<FetchedDocument, FetchError> {
+    let mut current = if options.allow_private_ips {
+        Url::parse(raw_url)
+            .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?
+    } else {
+        parse_safe_http_url(raw_url)?
+    };
+
+    for _hop in 0..=MAX_REDIRECTS {
+        let addrs = resolve_and_validate_host(&current, options.allow_private_ips).await?;
+        let host = current
+            .host_str()
+            .ok_or_else(|| FetchError::UnsafeUrl(UrlError::Invalid("missing host".to_owned())))?;
+
+        // Pin DNS resolution to the already-validated IP addresses to prevent DNS rebinding.
+        let mut builder = Client::builder()
+            .redirect(redirect::Policy::none())
+            .timeout(options.timeout)
+            .user_agent(&options.user_agent);
+        builder = builder.resolve_to_addrs(host, &addrs);
+        let client = builder.build()?;
+
+        let mut resp = client.get(current.clone()).send().await?;
+        let status = resp.status();
+
+        if status.is_redirection() {
+            let Some(loc) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()) else {
+                return Err(FetchError::HttpStatus {
+                    status: status.as_u16(),
+                });
+            };
+            let next_raw = current
+                .join(loc)
+                .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?;
+            current = if options.allow_private_ips {
+                next_raw
+            } else {
+                parse_safe_http_url(next_raw.as_str())?
+            };
+            continue;
+        }
+
+        if !status.is_success() {
+            return Err(FetchError::HttpStatus {
+                status: status.as_u16(),
+            });
+        }
+
+        let content_type = resp
+            .headers()
+            .get(CONTENT_TYPE)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+
+        if let Some(len) = resp.content_length()
+            && usize::try_from(len).unwrap_or(usize::MAX) > options.max_bytes
+        {
+            return Err(FetchError::ResponseTooLarge {
+                limit: options.max_bytes,
+            });
+        }
+
+        let mut bytes = Vec::new();
+        while let Some(chunk) = resp.chunk().await? {
+            if bytes.len().saturating_add(chunk.len()) > options.max_bytes {
+                return Err(FetchError::ResponseTooLarge {
+                    limit: options.max_bytes,
+                });
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+
+        return Ok(FetchedDocument {
+            final_url: current.into(),
+            status: status.as_u16(),
+            content_type,
+            bytes,
+        });
+    }
+
+    Err(FetchError::TooManyRedirects)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn blocks_private_and_loopback_urls_by_default() {
+        let opts = FetchOptions::default();
+        assert!(matches!(
+            fetch_url("http://127.0.0.1:8080/secret", &opts).await,
+            Err(FetchError::UnsafeUrl(_))
+        ));
+        assert!(matches!(
+            fetch_url("http://169.254.169.254/latest/meta-data/", &opts).await,
+            Err(FetchError::UnsafeUrl(_))
+        ));
+        assert!(matches!(
+            fetch_url("file:///etc/passwd", &opts).await,
+            Err(FetchError::UnsafeUrl(_))
+        ));
+    }
+
+    #[tokio::test]
+    async fn enforces_max_bytes_limit_on_streaming_response() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0_u8; 512];
+                let _ = sock.read(&mut buf).await;
+                let body = "x".repeat(256);
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let opts = FetchOptions {
+            max_bytes: 64,
+            allow_private_ips: true,
+            ..Default::default()
+        };
+        let err = fetch_url(&format!("http://{addr}/big"), &opts)
+            .await
+            .expect_err("must reject oversized body");
+        assert!(matches!(err, FetchError::ResponseTooLarge { limit: 64 }));
+    }
+
+    #[tokio::test]
+    async fn follows_safe_redirect_and_returns_body() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            for idx in 0..2 {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = [0_u8; 512];
+                    let _ = sock.read(&mut buf).await;
+                    let resp = if idx == 0 {
+                        format!(
+                            "HTTP/1.1 302 Found\r\nLocation: http://{addr}/final\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        )
+                    } else {
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 12\r\nConnection: close\r\n\r\n<h1>Hi!</h1>".to_owned()
+                    };
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+
+        let opts = FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        };
+        let doc = fetch_url(&format!("http://{addr}/start"), &opts)
+            .await
+            .expect("fetch");
+        assert_eq!(doc.status, 200);
+        assert!(doc.final_url.ends_with("/final"));
+        assert_eq!(doc.text_lossy(), "<h1>Hi!</h1>");
+    }
+}
