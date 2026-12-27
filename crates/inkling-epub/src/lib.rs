@@ -2,8 +2,8 @@
 //! Enforces strict decompression caps and path-traversal checks against zip bombs
 //! and malicious archive entries.
 
-use quick_xml::Reader;
 use quick_xml::events::Event;
+use quick_xml::{Reader, XmlVersion};
 use std::collections::HashMap;
 use std::io::{Cursor, Read};
 use std::path::{Component, Path, PathBuf};
@@ -196,11 +196,11 @@ fn parse_rootfile_path(container_xml: &str) -> Option<String> {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Empty(e) | Event::Start(e))
-                if local_name(e.name().as_ref()) == b"rootfile" =>
+                if local_name(e.name().as_ref()) == "rootfile" =>
             {
                 for attr in e.attributes().flatten() {
-                    if attr.key.as_ref() == b"full-path"
-                        && let Ok(val) = attr.unescape_value()
+                    if attr.key.as_ref() == "full-path"
+                        && let Ok(val) = attr.normalized_value(XmlVersion::default())
                     {
                         return Some(val.into_owned());
                     }
@@ -251,18 +251,17 @@ fn parse_opf(opf_xml: &str) -> ParsedOpf {
     loop {
         match reader.read_event_into(&mut buf) {
             Ok(Event::Start(e)) => {
-                let name = String::from_utf8_lossy(local_name(e.name().as_ref())).into_owned();
+                let name = local_name(e.name().as_ref()).to_owned();
                 handle_opf_element(&mut parsed, &name, &e);
                 current_tag = Some(name);
             }
             Ok(Event::Empty(e)) => {
-                let name = String::from_utf8_lossy(local_name(e.name().as_ref())).into_owned();
+                let name = local_name(e.name().as_ref()).to_owned();
                 handle_opf_element(&mut parsed, &name, &e);
             }
             Ok(Event::Text(e)) => {
-                if let Some(tag) = current_tag.as_deref()
-                    && let Ok(raw) = e.unescape()
-                {
+                if let Some(tag) = current_tag.as_deref() {
+                    let raw = e.xml_content(XmlVersion::default());
                     let trimmed = raw.trim();
                     if !trimmed.is_empty() {
                         match tag {
@@ -317,10 +316,10 @@ fn handle_opf_element(
             let mut content = None;
             for attr in elem.attributes().flatten() {
                 let key = attr.key.as_ref();
-                if let Ok(val) = attr.unescape_value() {
-                    if key == b"name" {
+                if let Ok(val) = attr.normalized_value(XmlVersion::default()) {
+                    if key == "name" {
                         meta_name = Some(val.into_owned());
-                    } else if key == b"content" {
+                    } else if key == "content" {
                         content = Some(val.into_owned());
                     }
                 }
@@ -336,12 +335,12 @@ fn handle_opf_element(
             let mut is_cover_property = false;
             for attr in elem.attributes().flatten() {
                 let key = attr.key.as_ref();
-                if let Ok(val) = attr.unescape_value() {
+                if let Ok(val) = attr.normalized_value(XmlVersion::default()) {
                     match key {
-                        b"id" => id = Some(val.into_owned()),
-                        b"href" => href = Some(val.into_owned()),
-                        b"media-type" => media_type = Some(val.into_owned()),
-                        b"properties" => {
+                        "id" => id = Some(val.into_owned()),
+                        "href" => href = Some(val.into_owned()),
+                        "media-type" => media_type = Some(val.into_owned()),
+                        "properties" => {
                             is_cover_property = val.split_whitespace().any(|p| p == "cover-image");
                         }
                         _ => {}
@@ -361,8 +360,8 @@ fn handle_opf_element(
         }
         "itemref" => {
             for attr in elem.attributes().flatten() {
-                if attr.key.as_ref() == b"idref"
-                    && let Ok(val) = attr.unescape_value()
+                if attr.key.as_ref() == "idref"
+                    && let Ok(val) = attr.normalized_value(XmlVersion::default())
                 {
                     parsed.spine.push(val.into_owned());
                 }
@@ -372,8 +371,8 @@ fn handle_opf_element(
     }
 }
 
-fn local_name(raw: &[u8]) -> &[u8] {
-    raw.rsplit(|&b| b == b':').next().unwrap_or(raw)
+fn local_name(raw: &str) -> &str {
+    raw.rsplit(':').next().unwrap_or(raw)
 }
 
 fn strip_xml_text(xml: &str) -> String {
@@ -386,26 +385,25 @@ fn strip_xml_text(xml: &str) -> String {
             Ok(Event::Start(e)) => {
                 let qname = e.name();
                 let tag = local_name(qname.as_ref());
-                if tag.eq_ignore_ascii_case(b"script") || tag.eq_ignore_ascii_case(b"style") {
+                if tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style") {
                     in_skip = true;
                 }
             }
             Ok(Event::End(e)) => {
                 let qname = e.name();
                 let tag = local_name(qname.as_ref());
-                if tag.eq_ignore_ascii_case(b"script") || tag.eq_ignore_ascii_case(b"style") {
+                if tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style") {
                     in_skip = false;
                 }
             }
             Ok(Event::Text(e)) if !in_skip => {
-                if let Ok(text) = e.unescape() {
-                    let trimmed = text.trim();
-                    if !trimmed.is_empty() {
-                        if !out.is_empty() {
-                            out.push(' ');
-                        }
-                        out.push_str(trimmed);
+                let text = e.xml_content(XmlVersion::default());
+                let trimmed = text.trim();
+                if !trimmed.is_empty() {
+                    if !out.is_empty() {
+                        out.push(' ');
                     }
+                    out.push_str(trimmed);
                 }
             }
             Ok(Event::Eof) | Err(_) => break,
