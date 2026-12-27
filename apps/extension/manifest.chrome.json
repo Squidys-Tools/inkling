@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "inkling — save to your library",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Save pages, links, quotes and images to your local inkling library.",
   "minimum_chrome_version": "116",
   "action": {
@@ -27,8 +27,15 @@
     "type": "module"
   },
   "options_page": "options.html",
-  "permissions": ["storage", "activeTab", "contextMenus", "scripting"],
-  "host_permissions": ["http://127.0.0.1/*"],
+  "permissions": [
+    "storage",
+    "activeTab",
+    "contextMenus",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
