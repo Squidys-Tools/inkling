@@ -24,6 +24,7 @@ members = [
   "crates/inkling-bookmarks",
   "crates/inkling-mcp",
   "crates/inkling-deeplink",
+  "crates/inkling-agents-config",
 ]
 
 [workspace.package]
