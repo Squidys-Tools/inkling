@@ -1,0 +1,16 @@
+[package]
+name = "inkling-media"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+fast_image_resize.workspace = true
+image.workspace = true
+inkling-protocol = { path = "../inkling-protocol" }
+thiserror.workspace = true
