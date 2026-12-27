@@ -2080,6 +2080,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-jobs"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "inkling-ai",
+ "inkling-core",
+ "inkling-db",
+ "inkling-epub",
+ "inkling-fetch",
+ "inkling-ingest",
+ "inkling-media",
+ "inkling-ocr",
+ "inkling-pdf",
+ "inkling-protocol",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "inkling-mcp"
 version = "0.1.0"
 dependencies = [

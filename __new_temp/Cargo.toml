@@ -29,6 +29,7 @@ members = [
   "crates/inkling-diagnostics",
   "crates/inkling-screenshots",
   "crates/inkling-search",
+  "crates/inkling-jobs",
 ]
 
 [workspace.package]
