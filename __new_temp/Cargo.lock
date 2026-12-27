@@ -1972,6 +1972,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-capture-inbox"
+version = "0.1.0"
+dependencies = [
+ "inkling-core",
+ "inkling-protocol",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "inkling-cli"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,19 @@
+[package]
+name = "inkling-capture-inbox"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-core = { path = "../inkling-core" }
+inkling-protocol = { path = "../inkling-protocol" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
