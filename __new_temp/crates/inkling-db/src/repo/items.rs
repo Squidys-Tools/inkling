@@ -1,0 +1,569 @@
+use crate::entities::{item, space_item};
+use crate::repo::mapping::{
+    decode_cursor, encode_cursor, model_to_card, model_to_detail, model_to_record, parse_metadata,
+};
+use crate::{DbError, LibraryDb};
+use inkling_core::{display_source_label, new_id, now_millis};
+use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput, UpdateItemInput};
+use inkling_protocol::{
+    CapturedItem, CardPage, CardScope, ItemContent, ItemKind, ItemRecord, KindCount, LibraryCard,
+};
+use sea_orm::sea_query::Expr;
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, Condition, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
+    QuerySelect, Set,
+};
+use serde_json::{Map, Value};
+use std::collections::HashMap;
+
+const MAX_PAGE_LIMIT: u64 = 200;
+
+impl LibraryDb {
+    /// Creates a new Note item via `SeaORM` `ActiveModel`.
+    pub async fn create_note(&self, input: CreateNoteInput) -> Result<CapturedItem, DbError> {
+        let now = now_millis();
+        let mut meta = input.metadata.unwrap_or_default();
+        if input.sample == Some(true) {
+            meta.insert("sample".to_owned(), Value::Bool(true));
+        }
+        let id = new_id();
+        let inserted = item::ActiveModel {
+            id: Set(id),
+            kind: Set(ItemKind::Note.as_str().to_owned()),
+            title: Set(input.title.filter(|t| !t.trim().is_empty())),
+            description: Set(None),
+            body: Set(input.body),
+            body_format: Set("md".to_owned()),
+            note: Set(String::new()),
+            source_url: Set(None),
+            source_label: Set(None),
+            local_asset_path: Set(None),
+            thumbnail_path: Set(None),
+            ocr_text: Set(String::new()),
+            metadata: Set(serde_json::to_string(&meta)?),
+            created_at: Set(now),
+            updated_at: Set(now),
+            archived: Set(0),
+            favorite: Set(0),
+        }
+        .insert(self.conn())
+        .await?;
+
+        Ok(CapturedItem {
+            detail: model_to_detail(inserted),
+            existing: false,
+        })
+    }
+
+    /// Creates a new Quote item via `SeaORM`.
+    pub async fn create_quote(&self, input: CreateQuoteInput) -> Result<CapturedItem, DbError> {
+        let now = now_millis();
+        let mut meta = input.metadata.unwrap_or_default();
+        if input.sample == Some(true) {
+            meta.insert("sample".to_owned(), Value::Bool(true));
+        }
+        let source_label = input
+            .attribution
+            .filter(|a| !a.trim().is_empty())
+            .or_else(|| input.source_url.as_deref().and_then(display_source_label));
+        let inserted = item::ActiveModel {
+            id: Set(new_id()),
+            kind: Set(ItemKind::Quote.as_str().to_owned()),
+            title: Set(None),
+            description: Set(None),
+            body: Set(input.body),
+            body_format: Set("plain".to_owned()),
+            note: Set(String::new()),
+            source_url: Set(input.source_url),
+            source_label: Set(source_label),
+            local_asset_path: Set(None),
+            thumbnail_path: Set(None),
+            ocr_text: Set(String::new()),
+            metadata: Set(serde_json::to_string(&meta)?),
+            created_at: Set(now),
+            updated_at: Set(now),
+            archived: Set(0),
+            favorite: Set(0),
+        }
+        .insert(self.conn())
+        .await?;
+
+        Ok(CapturedItem {
+            detail: model_to_detail(inserted),
+            existing: false,
+        })
+    }
+
+    /// Captures a URL instantaneously (rule 1: capture is instant), deduplicating by `source_url`.
+    pub async fn capture_url(&self, input: CaptureUrlInput) -> Result<CapturedItem, DbError> {
+        let trimmed = input.source_url.trim().to_owned();
+        if trimmed.is_empty() {
+            return Err(DbError::InvalidArgument(
+                "sourceUrl cannot be empty".to_owned(),
+            ));
+        }
+
+        if let Some(existing) = item::Entity::find()
+            .filter(item::Column::SourceUrl.eq(&trimmed))
+            .filter(item::Column::Archived.eq(0))
+            .one(self.conn())
+            .await?
+        {
+            return Ok(CapturedItem {
+                detail: model_to_detail(existing),
+                existing: true,
+            });
+        }
+
+        let now = now_millis();
+        let mut meta = Map::new();
+        if let Some(src) = input.capture_source {
+            meta.insert("captureSource".to_owned(), Value::String(src));
+        }
+        let source_label = display_source_label(&trimmed);
+        let inserted = item::ActiveModel {
+            id: Set(new_id()),
+            kind: Set(ItemKind::Article.as_str().to_owned()),
+            title: Set(input.title.filter(|t| !t.trim().is_empty())),
+            description: Set(None),
+            body: Set(String::new()),
+            body_format: Set("md".to_owned()),
+            note: Set(String::new()),
+            source_url: Set(Some(trimmed)),
+            source_label: Set(source_label),
+            local_asset_path: Set(None),
+            thumbnail_path: Set(None),
+            ocr_text: Set(String::new()),
+            metadata: Set(serde_json::to_string(&meta)?),
+            created_at: Set(now),
+            updated_at: Set(now),
+            archived: Set(0),
+            favorite: Set(0),
+        }
+        .insert(self.conn())
+        .await?;
+
+        Ok(CapturedItem {
+            detail: model_to_detail(inserted),
+            existing: false,
+        })
+    }
+
+    /// Returns a single `ItemRecord` by ID, or `None` if absent.
+    pub async fn get_item(&self, id: &str) -> Result<Option<ItemRecord>, DbError> {
+        Ok(item::Entity::find_by_id(id.to_owned())
+            .one(self.conn())
+            .await?
+            .map(model_to_record))
+    }
+
+    /// Returns the raw body and format of an item.
+    pub async fn get_item_content(&self, id: &str) -> Result<ItemContent, DbError> {
+        let model = item::Entity::find_by_id(id.to_owned())
+            .one(self.conn())
+            .await?
+            .ok_or_else(|| DbError::NotFound(id.to_owned()))?;
+        Ok(ItemContent {
+            id: model.id,
+            body: model.body,
+            body_format: model.body_format,
+        })
+    }
+
+    /// Returns sanitized article HTML stored in item metadata, if present.
+    pub async fn get_article_html(&self, id: &str) -> Result<Option<String>, DbError> {
+        let Some(model) = item::Entity::find_by_id(id.to_owned())
+            .one(self.conn())
+            .await?
+        else {
+            return Ok(None);
+        };
+        let meta = parse_metadata(&model.metadata);
+        Ok(meta
+            .get("articleHtml")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(ToOwned::to_owned))
+    }
+
+    /// Applies partial updates to an item, preserving untouched fields and merging `metadata_patch`.
+    pub async fn update_item(&self, input: UpdateItemInput) -> Result<LibraryCard, DbError> {
+        let existing = item::Entity::find_by_id(input.id.clone())
+            .one(self.conn())
+            .await?
+            .ok_or_else(|| DbError::NotFound(input.id.clone()))?;
+
+        let mut active: item::ActiveModel = existing.clone().into();
+        if let Some(title) = input.title {
+            active.title = Set(Some(title));
+        }
+        if let Some(description) = input.description {
+            active.description = Set(Some(description));
+        }
+        if let Some(body) = input.body {
+            active.body = Set(body);
+        }
+        if let Some(body_format) = input.body_format {
+            active.body_format = Set(body_format);
+        }
+        if let Some(note) = input.note {
+            active.note = Set(note);
+        }
+        if let Some(source_url) = input.source_url {
+            active.source_url = Set(Some(source_url));
+        }
+        if let Some(source_label) = input.source_label {
+            active.source_label = Set(Some(source_label));
+        }
+        if let Some(local_asset_path) = input.local_asset_path {
+            active.local_asset_path = Set(Some(local_asset_path));
+        }
+        if let Some(thumbnail_path) = input.thumbnail_path {
+            active.thumbnail_path = Set(Some(thumbnail_path));
+        }
+        if let Some(metadata) = input.metadata {
+            active.metadata = Set(serde_json::to_string(&metadata)?);
+        } else if let Some(patch) = input.metadata_patch {
+            let mut merged = parse_metadata(&existing.metadata);
+            for (k, v) in patch {
+                if v.is_null() {
+                    merged.remove(&k);
+                } else {
+                    merged.insert(k, v);
+                }
+            }
+            active.metadata = Set(serde_json::to_string(&merged)?);
+        }
+        active.updated_at = Set(now_millis());
+        let updated = active.update(self.conn()).await?;
+        Ok(model_to_card(&updated))
+    }
+
+    /// Archives or restores a single item.
+    pub async fn set_archived(&self, id: &str, archived: bool) -> Result<LibraryCard, DbError> {
+        let existing = item::Entity::find_by_id(id.to_owned())
+            .one(self.conn())
+            .await?
+            .ok_or_else(|| DbError::NotFound(id.to_owned()))?;
+        let mut active: item::ActiveModel = existing.into();
+        active.archived = Set(i32::from(archived));
+        active.updated_at = Set(now_millis());
+        let updated = active.update(self.conn()).await?;
+        Ok(model_to_card(&updated))
+    }
+
+    /// Archives or restores multiple items, returning only the cards whose state actually changed.
+    pub async fn set_archived_many(
+        &self,
+        ids: &[String],
+        archived: bool,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let target = i32::from(archived);
+        let to_change = item::Entity::find()
+            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .filter(item::Column::Archived.ne(target))
+            .all(self.conn())
+            .await?;
+
+        let now = now_millis();
+        let mut moved = Vec::with_capacity(to_change.len());
+        for row in to_change {
+            let mut active: item::ActiveModel = row.into();
+            active.archived = Set(target);
+            active.updated_at = Set(now);
+            let updated = active.update(self.conn()).await?;
+            moved.push(model_to_card(&updated));
+        }
+        Ok(moved)
+    }
+
+    /// Permanently deletes a single item by ID.
+    pub async fn delete_item(&self, id: &str) -> Result<(), DbError> {
+        item::Entity::delete_by_id(id.to_owned())
+            .exec(self.conn())
+            .await?;
+        Ok(())
+    }
+
+    /// Permanently deletes all archived items and returns the deleted IDs.
+    pub async fn delete_archived(&self) -> Result<Vec<String>, DbError> {
+        let rows = item::Entity::find()
+            .filter(item::Column::Archived.eq(1))
+            .all(self.conn())
+            .await?;
+        let ids: Vec<String> = rows.into_iter().map(|r| r.id).collect();
+        if !ids.is_empty() {
+            item::Entity::delete_many()
+                .filter(item::Column::Id.is_in(ids.iter().cloned()))
+                .exec(self.conn())
+                .await?;
+        }
+        Ok(ids)
+    }
+
+    /// Counts all items marked as onboarding samples.
+    pub async fn sample_count(&self) -> Result<u64, DbError> {
+        let rows = item::Entity::find().all(self.conn()).await?;
+        let count = rows
+            .into_iter()
+            .filter(|r| parse_metadata(&r.metadata).get("sample") == Some(&Value::Bool(true)))
+            .count();
+        Ok(u64::try_from(count).unwrap_or(0))
+    }
+
+    /// Deletes all onboarding sample items and returns their IDs.
+    pub async fn remove_samples(&self) -> Result<Vec<String>, DbError> {
+        let rows = item::Entity::find().all(self.conn()).await?;
+        let ids: Vec<String> = rows
+            .into_iter()
+            .filter(|r| parse_metadata(&r.metadata).get("sample") == Some(&Value::Bool(true)))
+            .map(|r| r.id)
+            .collect();
+        if !ids.is_empty() {
+            item::Entity::delete_many()
+                .filter(item::Column::Id.is_in(ids.iter().cloned()))
+                .exec(self.conn())
+                .await?;
+        }
+        Ok(ids)
+    }
+
+    /// Returns cards by ID preserving requested order and omitting deleted IDs.
+    pub async fn cards_by_id(&self, ids: &[String]) -> Result<Vec<LibraryCard>, DbError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = item::Entity::find()
+            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .all(self.conn())
+            .await?;
+        let by_id: HashMap<String, LibraryCard> = rows
+            .iter()
+            .map(|m| (m.id.clone(), model_to_card(m)))
+            .collect();
+        Ok(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect())
+    }
+
+    /// Keyset-paginated card query for Active, Archived, or Regular Space scopes.
+    pub async fn list_cards(
+        &self,
+        scope: &CardScope,
+        cursor: Option<&str>,
+        limit: u32,
+    ) -> Result<CardPage, DbError> {
+        let page_size = u64::from(limit.max(1)).min(MAX_PAGE_LIMIT);
+        let mut base = item::Entity::find();
+        match scope {
+            CardScope::Active {} => {
+                base = base.filter(item::Column::Archived.eq(0));
+            }
+            CardScope::Archived {} => {
+                base = base.filter(item::Column::Archived.eq(1));
+            }
+            CardScope::Space { space_id } => {
+                let member_ids: Vec<String> = space_item::Entity::find()
+                    .filter(space_item::Column::SpaceId.eq(space_id))
+                    .all(self.conn())
+                    .await?
+                    .into_iter()
+                    .map(|m| m.item_id)
+                    .collect();
+                if member_ids.is_empty() {
+                    return Ok(CardPage {
+                        cards: Vec::new(),
+                        next: None,
+                        total: 0,
+                    });
+                }
+                base = base
+                    .filter(item::Column::Archived.eq(0))
+                    .filter(item::Column::Id.is_in(member_ids));
+            }
+        }
+
+        let total = base.clone().count(self.conn()).await?;
+        let mut page_query = base;
+        if let Some(raw_cursor) = cursor {
+            let (ts, id) = decode_cursor(raw_cursor)?;
+            page_query = page_query.filter(
+                Condition::any().add(item::Column::UpdatedAt.lt(ts)).add(
+                    Condition::all()
+                        .add(item::Column::UpdatedAt.eq(ts))
+                        .add(item::Column::Id.lt(id)),
+                ),
+            );
+        }
+
+        let mut rows = page_query
+            .order_by_desc(item::Column::UpdatedAt)
+            .order_by_desc(item::Column::Id)
+            .limit(page_size + 1)
+            .all(self.conn())
+            .await?;
+
+        let has_more = rows.len() as u64 > page_size;
+        if has_more {
+            rows.truncate(usize::try_from(page_size).unwrap_or(0));
+        }
+        let next = if has_more {
+            rows.last()
+                .map(|last| encode_cursor(last.updated_at, &last.id))
+        } else {
+            None
+        };
+        let cards = rows.iter().map(model_to_card).collect();
+        Ok(CardPage { cards, next, total })
+    }
+
+    /// Returns unarchived item counts per known `ItemKind`, sorted largest first.
+    pub async fn kind_counts(&self) -> Result<Vec<KindCount>, DbError> {
+        let rows = item::Entity::find()
+            .filter(item::Column::Archived.eq(0))
+            .all(self.conn())
+            .await?;
+        let mut counts: HashMap<ItemKind, u64> = HashMap::new();
+        for row in rows {
+            if let Some(kind) = ItemKind::parse(&row.kind) {
+                *counts.entry(kind).or_insert(0) += 1;
+            }
+        }
+        let mut result: Vec<KindCount> = counts
+            .into_iter()
+            .map(|(kind, count)| KindCount { kind, count })
+            .collect();
+        result.sort_by(|a, b| {
+            b.count
+                .cmp(&a.count)
+                .then_with(|| a.kind.as_str().cmp(b.kind.as_str()))
+        });
+        Ok(result)
+    }
+
+    /// Returns up to `limit` distinct unarchived items in random order.
+    pub async fn shuffle(
+        &self,
+        space_id: Option<&str>,
+        limit: u32,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let take = u64::from(limit.max(1)).min(MAX_PAGE_LIMIT);
+        let mut query = item::Entity::find().filter(item::Column::Archived.eq(0));
+        if let Some(sid) = space_id {
+            let member_ids: Vec<String> = space_item::Entity::find()
+                .filter(space_item::Column::SpaceId.eq(sid))
+                .all(self.conn())
+                .await?
+                .into_iter()
+                .map(|m| m.item_id)
+                .collect();
+            if member_ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            query = query.filter(item::Column::Id.is_in(member_ids));
+        }
+        let rows = query
+            .order_by_asc(Expr::cust("RANDOM()"))
+            .limit(take)
+            .all(self.conn())
+            .await?;
+        Ok(rows.iter().map(model_to_card).collect())
+    }
+
+    pub async fn onboarding_completed(&self) -> Result<bool, DbError> {
+        Ok(self.get_setting("onboarding_completed").await?.as_deref() == Some("1"))
+    }
+
+    pub async fn complete_onboarding(&self) -> Result<(), DbError> {
+        self.set_setting("onboarding_completed", "1").await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn crud_pagination_archive_and_samples_work_end_to_end() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("First Note".to_owned()),
+                body: "hello".to_owned(),
+                metadata: None,
+                sample: Some(true),
+            })
+            .await
+            .expect("create n1");
+        assert!(!n1.existing);
+
+        let q1 = db
+            .create_quote(CreateQuoteInput {
+                body: "Stay hungry".to_owned(),
+                attribution: Some("Example".to_owned()),
+                source_url: None,
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("create q1");
+
+        let u1 = db
+            .capture_url(CaptureUrlInput {
+                source_url: "https://www.rust-lang.org".to_owned(),
+                capture_source: Some("extension".to_owned()),
+                title: Some("Rust".to_owned()),
+            })
+            .await
+            .expect("capture u1");
+        assert!(!u1.existing);
+        assert_eq!(u1.detail.source_label.as_deref(), Some("rust-lang.org"));
+
+        // Duplicate URL capture returns existing item cleanly.
+        let u1_dup = db
+            .capture_url(CaptureUrlInput {
+                source_url: "https://www.rust-lang.org".to_owned(),
+                capture_source: None,
+                title: None,
+            })
+            .await
+            .expect("dup");
+        assert!(u1_dup.existing);
+        assert_eq!(u1_dup.detail.id, u1.detail.id);
+
+        // Keyset pagination across 3 items with page size 2.
+        let page1 = db
+            .list_cards(&CardScope::Active {}, None, 2)
+            .await
+            .expect("page1");
+        assert_eq!(page1.total, 3);
+        assert_eq!(page1.cards.len(), 2);
+        assert!(page1.next.is_some());
+
+        let page2 = db
+            .list_cards(&CardScope::Active {}, page1.next.as_deref(), 2)
+            .await
+            .expect("page2");
+        assert_eq!(page2.cards.len(), 1);
+        assert!(page2.next.is_none());
+
+        // Archive & restore batching only reports moved cards.
+        let moved = db
+            .set_archived_many(&[q1.detail.id.clone(), "missing".to_owned()], true)
+            .await
+            .expect("archive many");
+        assert_eq!(moved.len(), 1);
+        assert!(moved[0].archived);
+
+        let deleted_archived = db.delete_archived().await.expect("delete archived");
+        assert_eq!(deleted_archived, vec![q1.detail.id]);
+
+        // Sample count and removal.
+        assert_eq!(db.sample_count().await.expect("sample count"), 1);
+        let removed = db.remove_samples().await.expect("remove samples");
+        assert_eq!(removed, vec![n1.detail.id]);
+        assert_eq!(db.sample_count().await.expect("sample count after"), 0);
+    }
+}

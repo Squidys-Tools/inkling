@@ -5,6 +5,7 @@
 pub mod entities;
 pub mod error;
 pub mod migration;
+pub mod repo;
 
 pub use error::DbError;
 pub use migration::Migrator;
