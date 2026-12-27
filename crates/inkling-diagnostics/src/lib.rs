@@ -45,7 +45,7 @@ impl DiagnosticsBuffer {
             timestamp_ms: now_millis(),
             level: level.to_ascii_uppercase(),
             component: component.to_owned(),
-            message: scrub_sensitive(raw_message),
+            message: scrub_text(raw_message),
         };
         if let Ok(mut guard) = self.inner.lock() {
             if guard.len() >= self.capacity {
@@ -86,9 +86,41 @@ impl DiagnosticsBuffer {
     }
 }
 
-/// Redacts bearer tokens, URL query strings/hashes, and Unix/Windows home paths.
+fn looks_like_secret_token(raw: &str) -> bool {
+    let trimmed = raw.trim_matches(|c: char| {
+        matches!(
+            c,
+            '.' | ',' | ';' | ':' | '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>'
+        )
+    });
+    if trimmed.len() < 32 || trimmed.contains('/') || trimmed.contains('\\') {
+        return false;
+    }
+    if trimmed.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return true;
+    }
+    let valid_token_chars = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    let has_alpha = trimmed.bytes().any(|b| b.is_ascii_alphabetic());
+    let has_digit = trimmed.bytes().any(|b| b.is_ascii_digit());
+    valid_token_chars && has_alpha && has_digit
+}
+
+fn contains_sensitive_path_or_param(lower: &str) -> bool {
+    lower.contains("/users/")
+        || lower.contains("/home/")
+        || lower.contains("\\users\\")
+        || lower.contains("token=")
+        || lower.contains("key=")
+        || lower.contains("secret=")
+        || lower.contains("password=")
+        || lower.contains("pair=")
+}
+
+/// Redacts bearer tokens, hex API keys, URL query strings/hashes, and Unix/Windows home paths.
 #[must_use]
-pub fn scrub_sensitive(input: &str) -> String {
+pub fn scrub_text(input: &str) -> String {
     let mut words = Vec::new();
     let mut redact_next = false;
     for token in input.split_whitespace() {
@@ -103,23 +135,32 @@ pub fn scrub_sensitive(input: &str) -> String {
             redact_next = true;
             continue;
         }
-        if lower.starts_with("http://") || lower.starts_with("https://") {
-            let stripped = token.split(['?', '#']).next().unwrap_or(token);
-            words.push(format!("{stripped}[REDACTED_QUERY]"));
+        if lower.starts_with("bearer:") || lower.starts_with("bearer=") {
+            words.push("Bearer [REDACTED]".to_owned());
             continue;
         }
-        if token.contains("/Users/")
-            || token.contains("/home/")
-            || token.contains("\\Users\\")
-            || lower.contains("token=")
-            || lower.contains("pair=")
-        {
+        if lower.starts_with("http://") || lower.starts_with("https://") {
+            let stripped = token.split(['?', '#']).next().unwrap_or(token);
+            if token.contains('?') || token.contains('#') {
+                words.push(format!("{stripped}[REDACTED_QUERY]"));
+            } else {
+                words.push(stripped.to_owned());
+            }
+            continue;
+        }
+        if contains_sensitive_path_or_param(&lower) || looks_like_secret_token(token) {
             words.push("[REDACTED_PATH_OR_SECRET]".to_owned());
             continue;
         }
         words.push(token.to_owned());
     }
     words.join(" ")
+}
+
+/// Alias for [`scrub_text`] retained for backwards compatibility.
+#[must_use]
+pub fn scrub_sensitive(input: &str) -> String {
+    scrub_text(input)
 }
 
 #[cfg(test)]
@@ -135,6 +176,24 @@ mod tests {
         assert!(!clean.contains("token=abc"));
         assert!(!clean.contains("pair=xyz"));
         assert!(clean.contains("https://example.com/item"));
+    }
+
+    #[test]
+    fn scrubs_windows_user_paths_hex_api_keys_and_query_tokens() {
+        let hex_key = "0123456789abcdef0123456789abcdef01234567";
+        let bearer = "AbCdEfGhIjKlMnOpQrStUvWxYz0123456789abcd";
+        let raw = format!(
+            r"opened C:\Users\Alice\AppData\Roaming\inkling\db.sqlite with key=sk_live_999 token=tok_abc {hex_key} {bearer} ok"
+        );
+        let clean = scrub_text(&raw);
+        assert!(!clean.contains("Alice"));
+        assert!(!clean.contains(r"C:\Users"));
+        assert!(!clean.contains("sk_live_999"));
+        assert!(!clean.contains("tok_abc"));
+        assert!(!clean.contains(hex_key));
+        assert!(!clean.contains(bearer));
+        assert!(clean.starts_with("opened "));
+        assert!(clean.ends_with(" ok"));
     }
 
     #[test]
