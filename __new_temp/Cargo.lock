@@ -2104,6 +2104,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-goo-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "inkling-ingest"
 version = "0.1.0"
 dependencies = [
