@@ -7,7 +7,7 @@
     "beforeDevCommand": "bun run --cwd ../../apps/renderer dev",
     "devUrl": "http://127.0.0.1:5173",
     "beforeBuildCommand": "bun run --cwd ../../apps/renderer build",
-    "frontendDist": "../../apps/renderer/dist"
+    "frontendDist": "../../dist/renderer"
   },
   "app": {
     "windows": [
@@ -27,7 +27,13 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["dmg", "app", "deb", "appimage", "nsis"],
+    "targets": [
+      "dmg",
+      "app",
+      "deb",
+      "appimage",
+      "nsis"
+    ],
     "macOS": {
       "signingIdentity": "-",
       "minimumSystemVersion": "12.0"
@@ -44,6 +50,11 @@
       "nsis": {
         "installMode": "currentUser"
       }
-    }
+    },
+    "icon": [
+      "../../packaging/icons/icon.png",
+      "../../packaging/icons/icon.icns",
+      "../../packaging/icons/icon.ico"
+    ]
   }
 }
