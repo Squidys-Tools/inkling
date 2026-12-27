@@ -1857,9 +1857,13 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "clap",
+ "connectrpc",
+ "connectrpc-health",
+ "futures-util",
  "inkling-core",
- "serde_json",
+ "inkling-proto",
  "tokio",
+ "tokio-stream",
  "tower",
  "tracing",
 ]
