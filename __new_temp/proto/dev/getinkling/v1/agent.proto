@@ -26,6 +26,63 @@ message AgentSearchResponse {
   repeated AgentItemSummary items = 1;
 }
 
+message AgentListRequest {
+  optional string cursor = 1;
+  optional uint32 limit = 2;
+  optional ItemKind kind = 3;
+  optional string space_id = 4;
+  optional int64 since = 5;
+  optional int64 until = 6;
+}
+
+message AgentListResponse {
+  repeated AgentItemSummary items = 1;
+  optional string next = 2;
+}
+
+message AgentGetItemRequest {
+  string id = 1;
+  optional uint32 text_offset = 2;
+}
+
+message AgentGetItemResponse {
+  string id = 1;
+  ItemKind kind = 2;
+  string title = 3;
+  optional string url = 4;
+  string excerpt = 5;
+  int64 saved_at = 6;
+  string note = 7;
+  string text = 8;
+  uint32 text_offset = 9;
+  uint32 text_length = 10;
+  optional uint32 next_text_offset = 11;
+  optional string attribution = 12;
+  repeated string spaces = 13;
+  optional string file_name = 14;
+  bool has_image = 15;
+}
+
+message AgentGetImageRequest {
+  string id = 1;
+}
+
+message AgentGetImageResponse {
+  string file_name = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
+message AgentGetFileRequest {
+  string id = 1;
+}
+
+message AgentGetFileResponse {
+  string file_name = 1;
+  string mime_type = 2;
+  bytes data = 3;
+}
+
 message AgentListSpacesRequest {}
 
 message AgentSpace {
@@ -59,9 +116,36 @@ message AgentSaveNoteResponse {
   string status = 2;
 }
 
+message AgentSaveQuoteRequest {
+  string text = 1;
+  optional string attribution = 2;
+  optional string url = 3;
+}
+
+message AgentSaveQuoteResponse {
+  string id = 1;
+  string status = 2;
+}
+
+message AgentSaveFileRequest {
+  string file_name = 1;
+  bytes data = 2;
+}
+
+message AgentSaveFileResponse {
+  string id = 1;
+  string status = 2;
+}
+
 service AgentService {
   rpc AgentSearch(AgentSearchRequest) returns (AgentSearchResponse);
+  rpc AgentList(AgentListRequest) returns (AgentListResponse);
+  rpc AgentGetItem(AgentGetItemRequest) returns (AgentGetItemResponse);
+  rpc AgentGetImage(AgentGetImageRequest) returns (AgentGetImageResponse);
+  rpc AgentGetFile(AgentGetFileRequest) returns (AgentGetFileResponse);
   rpc AgentListSpaces(AgentListSpacesRequest) returns (AgentListSpacesResponse);
   rpc AgentSaveLink(AgentSaveLinkRequest) returns (AgentSaveLinkResponse);
   rpc AgentSaveNote(AgentSaveNoteRequest) returns (AgentSaveNoteResponse);
+  rpc AgentSaveQuote(AgentSaveQuoteRequest) returns (AgentSaveQuoteResponse);
+  rpc AgentSaveFile(AgentSaveFileRequest) returns (AgentSaveFileResponse);
 }

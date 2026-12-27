@@ -1,0 +1,174 @@
+syntax = "proto3";
+
+package dev.getinkling.v1;
+
+enum UpdateChannel {
+  UPDATE_CHANNEL_UNSPECIFIED = 0;
+  UPDATE_CHANNEL_STABLE = 1;
+  UPDATE_CHANNEL_NIGHTLY = 2;
+}
+
+enum UpdateStatus {
+  UPDATE_STATUS_UNSPECIFIED = 0;
+  UPDATE_STATUS_IDLE = 1;
+  UPDATE_STATUS_CHECKING = 2;
+  UPDATE_STATUS_UP_TO_DATE = 3;
+  UPDATE_STATUS_AVAILABLE = 4;
+  UPDATE_STATUS_DOWNLOADING = 5;
+  UPDATE_STATUS_READY = 6;
+  UPDATE_STATUS_ERROR = 7;
+}
+
+message ReleaseSummary {
+  string version = 1;
+  string tag_name = 2;
+  string notes = 3;
+  optional string published_at = 4;
+  string asset_name = 5;
+  uint64 asset_size = 6;
+}
+
+message UpdateSnapshot {
+  string current_version = 1;
+  UpdateChannel channel = 2;
+  bool automatic_checks = 3;
+  UpdateStatus status = 4;
+  optional ReleaseSummary release = 5;
+  uint64 downloaded_bytes = 6;
+  uint64 total_bytes = 7;
+  optional string staged_path = 8;
+  optional string error_message = 9;
+}
+
+message GetUpdateStateRequest {}
+
+message GetUpdateStateResponse {
+  UpdateSnapshot state = 1;
+}
+
+message CheckForUpdatesRequest {}
+
+message CheckForUpdatesResponse {
+  UpdateSnapshot state = 1;
+}
+
+message DownloadUpdateRequest {}
+
+message DownloadUpdateResponse {
+  UpdateSnapshot state = 1;
+}
+
+message CancelUpdateDownloadRequest {}
+
+message CancelUpdateDownloadResponse {
+  UpdateSnapshot state = 1;
+}
+
+message SetUpdateChannelRequest {
+  UpdateChannel channel = 1;
+}
+
+message SetUpdateChannelResponse {
+  UpdateSnapshot state = 1;
+}
+
+message SetAutomaticUpdatesRequest {
+  bool enabled = 1;
+}
+
+message SetAutomaticUpdatesResponse {
+  UpdateSnapshot state = 1;
+}
+
+message WatchUpdateStateRequest {}
+
+message WatchUpdateStateResponse {
+  UpdateSnapshot state = 1;
+}
+
+message GetDiagnosticsReportRequest {}
+
+message GetDiagnosticsReportResponse {
+  string report = 1;
+}
+
+message GetScreenshotSettingsRequest {}
+
+message GetScreenshotSettingsResponse {
+  bool enabled = 1;
+  repeated string directories = 2;
+}
+
+message SetScreenshotSettingsRequest {
+  bool enabled = 1;
+  repeated string directories = 2;
+}
+
+message SetScreenshotSettingsResponse {
+  bool enabled = 1;
+  repeated string directories = 2;
+}
+
+message ListConnectedAiAppsRequest {}
+
+message ListConnectedAiAppsResponse {
+  repeated string apps = 1;
+  string mcp_http_url = 2;
+}
+
+message SetAiAppConnectionRequest {
+  string app = 1;
+  bool connected = 2;
+}
+
+message SetAiAppConnectionResponse {
+  string outcome = 1;
+}
+
+message GetRemoteAccessRequest {}
+
+message GetRemoteAccessResponse {
+  bool web_enabled = 1;
+  bool remote_enabled = 2;
+  optional string signaling_url = 3;
+  optional string pairing_url = 4;
+}
+
+message SetRemoteAccessRequest {
+  bool enabled = 1;
+  optional string signaling_url = 2;
+}
+
+message SetRemoteAccessResponse {
+  bool web_enabled = 1;
+  bool remote_enabled = 2;
+  optional string signaling_url = 3;
+  optional string pairing_url = 4;
+}
+
+message HandleDeepLinkRequest {
+  string url = 1;
+}
+
+message HandleDeepLinkResponse {
+  string action = 1;
+  optional string item_id = 2;
+}
+
+service DesktopService {
+  rpc GetUpdateState(GetUpdateStateRequest) returns (GetUpdateStateResponse);
+  rpc CheckForUpdates(CheckForUpdatesRequest) returns (CheckForUpdatesResponse);
+  rpc DownloadUpdate(DownloadUpdateRequest) returns (DownloadUpdateResponse);
+  rpc CancelUpdateDownload(CancelUpdateDownloadRequest) returns (CancelUpdateDownloadResponse);
+  rpc SetUpdateChannel(SetUpdateChannelRequest) returns (SetUpdateChannelResponse);
+  rpc SetAutomaticUpdates(SetAutomaticUpdatesRequest) returns (SetAutomaticUpdatesResponse);
+  rpc WatchUpdateState(WatchUpdateStateRequest) returns (stream WatchUpdateStateResponse);
+  rpc GetDiagnosticsReport(GetDiagnosticsReportRequest) returns (GetDiagnosticsReportResponse);
+  rpc GetScreenshotSettings(GetScreenshotSettingsRequest) returns (GetScreenshotSettingsResponse);
+  rpc SetScreenshotSettings(SetScreenshotSettingsRequest) returns (SetScreenshotSettingsResponse);
+  rpc ListConnectedAiApps(ListConnectedAiAppsRequest) returns (ListConnectedAiAppsResponse);
+  rpc SetAiAppConnection(SetAiAppConnectionRequest) returns (SetAiAppConnectionResponse);
+  rpc GetRemoteAccess(GetRemoteAccessRequest) returns (GetRemoteAccessResponse);
+  rpc SetRemoteAccess(SetRemoteAccessRequest) returns (SetRemoteAccessResponse);
+  rpc HandleDeepLink(HandleDeepLinkRequest) returns (HandleDeepLinkResponse);
+}

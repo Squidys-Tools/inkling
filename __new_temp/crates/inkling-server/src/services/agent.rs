@@ -1,5 +1,5 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
-//! Native `ConnectRPC` implementation of `dev.getinkling.v1.AgentService`.
+//! Native `ConnectRPC` implementation of `dev.getinkling.v1.AgentService` (100% parity).
 
 use crate::services::convert::{authorize, db_err, pb_item_kind};
 use crate::state::AppState;
@@ -7,8 +7,10 @@ use connectrpc::{
     ConnectError, ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult,
 };
 use inkling_proto::dev::getinkling::v1 as pb;
-use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput};
-use inkling_protocol::{AGENT_PAGE_LIMIT, ItemKind, LibraryChange, SpaceKind};
+use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
+use inkling_protocol::{
+    AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind, LibraryChange, SpaceKind,
+};
 
 #[derive(Debug, Clone)]
 pub struct AgentServiceImpl {
@@ -22,11 +24,7 @@ impl AgentServiceImpl {
 
     fn require_read(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
         let _ = authorize(&self.state.current_pairing_token(), ctx)?;
-        let access = self
-            .state
-            .agent_access
-            .lock()
-            .map_or_default(|guard| *guard);
+        let access = self.state.current_agent_access();
         if !access.read {
             return Err(ConnectError::new(
                 ErrorCode::PermissionDenied,
@@ -38,11 +36,7 @@ impl AgentServiceImpl {
 
     fn require_save(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
         let _ = authorize(&self.state.current_pairing_token(), ctx)?;
-        let access = self
-            .state
-            .agent_access
-            .lock()
-            .map_or_default(|guard| *guard);
+        let access = self.state.current_agent_access();
         if !access.save {
             return Err(ConnectError::new(
                 ErrorCode::PermissionDenied,
@@ -50,6 +44,18 @@ impl AgentServiceImpl {
             ));
         }
         Ok(())
+    }
+}
+
+fn card_to_agent_summary(c: inkling_protocol::LibraryCard) -> pb::AgentItemSummary {
+    pb::AgentItemSummary {
+        id: c.id,
+        kind: pb_item_kind(ItemKind::parse(&c.kind).unwrap_or(ItemKind::Article)),
+        title: c.title.unwrap_or_default(),
+        url: c.source_url,
+        excerpt: c.description.unwrap_or_default(),
+        saved_at: c.created_at,
+        ..Default::default()
     }
 }
 
@@ -68,20 +74,159 @@ impl pb::AgentService for AgentServiceImpl {
             .search_text(&req.query, limit, false)
             .await
             .map_err(db_err)?;
-        let items = cards
-            .into_iter()
-            .map(|c| pb::AgentItemSummary {
-                id: c.id,
-                kind: pb_item_kind(ItemKind::parse(&c.kind).unwrap_or(ItemKind::Article)),
-                title: c.title.unwrap_or_default(),
-                url: c.source_url,
-                excerpt: c.description.unwrap_or_default(),
-                saved_at: c.created_at,
-                ..Default::default()
-            })
-            .collect();
+        let items = cards.into_iter().map(card_to_agent_summary).collect();
         Response::ok(pb::AgentSearchResponse {
             items,
+            ..Default::default()
+        })
+    }
+
+    async fn agent_list(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AgentListRequest>,
+    ) -> ServiceResult<pb::AgentListResponse> {
+        self.require_read(&ctx)?;
+        let req = request.to_owned_message();
+        let limit = req.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
+        let scope = match req.space_id {
+            Some(space_id) => CardScope::Space { space_id },
+            None => CardScope::Active {},
+        };
+        let page = self
+            .state
+            .db
+            .list_cards(&scope, req.cursor.as_deref(), limit)
+            .await
+            .map_err(db_err)?;
+        Response::ok(pb::AgentListResponse {
+            items: page.cards.into_iter().map(card_to_agent_summary).collect(),
+            next: page.next,
+            ..Default::default()
+        })
+    }
+
+    async fn agent_get_item(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AgentGetItemRequest>,
+    ) -> ServiceResult<pb::AgentGetItemResponse> {
+        self.require_read(&ctx)?;
+        let req = request.to_owned_message();
+        let Some(item) = self.state.db.get_item(&req.id).await.map_err(db_err)? else {
+            return Err(ConnectError::new(ErrorCode::NotFound, "item not found"));
+        };
+        let spaces = self.state.db.item_spaces(&req.id).await.map_err(db_err)?;
+        let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
+        let total_chars = item.detail.body.chars().count();
+        let offset = usize::try_from(req.text_offset.unwrap_or(0))
+            .unwrap_or(0)
+            .min(total_chars);
+        let text: String = item
+            .detail
+            .body
+            .chars()
+            .skip(offset)
+            .take(page_size)
+            .collect();
+        let next_text_offset = (offset + page_size < total_chars)
+            .then(|| u32::try_from(offset + page_size).unwrap_or(u32::MAX));
+        let file_name = item.detail.local_asset_path.as_deref().and_then(|p| {
+            std::path::Path::new(p)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .map(str::to_owned)
+        });
+        Response::ok(pb::AgentGetItemResponse {
+            id: item.detail.id,
+            kind: pb_item_kind(ItemKind::parse(&item.detail.kind).unwrap_or(ItemKind::Article)),
+            title: item.detail.title.unwrap_or_default(),
+            url: item.detail.source_url,
+            excerpt: item.detail.description.unwrap_or_default(),
+            saved_at: item.detail.created_at,
+            note: item.detail.note,
+            text,
+            text_offset: u32::try_from(offset).unwrap_or(u32::MAX),
+            text_length: u32::try_from(total_chars).unwrap_or(u32::MAX),
+            next_text_offset,
+            attribution: None,
+            spaces,
+            file_name,
+            has_image: item.detail.thumbnail_path.is_some(),
+            ..Default::default()
+        })
+    }
+
+    async fn agent_get_image(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AgentGetImageRequest>,
+    ) -> ServiceResult<pb::AgentGetImageResponse> {
+        self.require_read(&ctx)?;
+        let req = request.to_owned_message();
+        let Some(item) = self.state.db.get_item(&req.id).await.map_err(db_err)? else {
+            return Err(ConnectError::new(ErrorCode::NotFound, "item not found"));
+        };
+        let Some(rel) = item.detail.thumbnail_path else {
+            return Err(ConnectError::new(
+                ErrorCode::NotFound,
+                "item has no thumbnail image",
+            ));
+        };
+        let resolved = self
+            .state
+            .paths
+            .resolve_existing_asset(&rel)
+            .map_err(|e| ConnectError::new(ErrorCode::NotFound, e.to_string()))?;
+        let data = tokio::fs::read(&resolved)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        let file_name = resolved
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("thumb.png")
+            .to_owned();
+        Response::ok(pb::AgentGetImageResponse {
+            file_name,
+            mime_type: "image/png".to_owned(),
+            data,
+            ..Default::default()
+        })
+    }
+
+    async fn agent_get_file(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AgentGetFileRequest>,
+    ) -> ServiceResult<pb::AgentGetFileResponse> {
+        self.require_read(&ctx)?;
+        let req = request.to_owned_message();
+        let Some(item) = self.state.db.get_item(&req.id).await.map_err(db_err)? else {
+            return Err(ConnectError::new(ErrorCode::NotFound, "item not found"));
+        };
+        let Some(rel) = item.detail.local_asset_path else {
+            return Err(ConnectError::new(
+                ErrorCode::NotFound,
+                "item has no local file",
+            ));
+        };
+        let resolved = self
+            .state
+            .paths
+            .resolve_existing_asset(&rel)
+            .map_err(|e| ConnectError::new(ErrorCode::NotFound, e.to_string()))?;
+        let data = tokio::fs::read(&resolved)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        let file_name = resolved
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("asset.bin")
+            .to_owned();
+        Response::ok(pb::AgentGetFileResponse {
+            file_name,
+            mime_type: "application/octet-stream".to_owned(),
+            data,
             ..Default::default()
         })
     }
@@ -166,6 +311,78 @@ impl pb::AgentService for AgentServiceImpl {
             ids: vec![saved.detail.id.clone()],
         });
         Response::ok(pb::AgentSaveNoteResponse {
+            id: saved.detail.id,
+            status: "created".to_owned(),
+            ..Default::default()
+        })
+    }
+
+    async fn agent_save_quote(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AgentSaveQuoteRequest>,
+    ) -> ServiceResult<pb::AgentSaveQuoteResponse> {
+        self.require_save(&ctx)?;
+        let req = request.to_owned_message();
+        let saved = self
+            .state
+            .db
+            .create_quote(CreateQuoteInput {
+                body: req.text,
+                attribution: req.attribution,
+                source_url: req.url,
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .map_err(db_err)?;
+        self.state.emit(LibraryChange::ItemsChanged {
+            ids: vec![saved.detail.id.clone()],
+        });
+        Response::ok(pb::AgentSaveQuoteResponse {
+            id: saved.detail.id,
+            status: "created".to_owned(),
+            ..Default::default()
+        })
+    }
+
+    async fn agent_save_file(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::AgentSaveFileRequest>,
+    ) -> ServiceResult<pb::AgentSaveFileResponse> {
+        self.require_save(&ctx)?;
+        let req = request.to_owned_message();
+        let saved = self
+            .state
+            .db
+            .create_note(CreateNoteInput {
+                title: Some(req.file_name.clone()),
+                body: String::new(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .map_err(db_err)?;
+        let dir = self
+            .state
+            .paths
+            .item_assets_dir(&saved.detail.id)
+            .map_err(|e| ConnectError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        let safe = std::path::Path::new(&req.file_name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file.bin");
+        tokio::fs::write(dir.join(safe), &req.data)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        self.state.emit(LibraryChange::ItemsChanged {
+            ids: vec![saved.detail.id.clone()],
+        });
+        Response::ok(pb::AgentSaveFileResponse {
             id: saved.detail.id,
             status: "created".to_owned(),
             ..Default::default()

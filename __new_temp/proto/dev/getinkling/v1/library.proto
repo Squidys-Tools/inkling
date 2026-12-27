@@ -442,6 +442,175 @@ message IdsChange {
   repeated string ids = 1;
 }
 
+
+message GetItemContentRequest {
+  string id = 1;
+}
+
+message GetItemContentResponse {
+  string body = 1;
+  string body_format = 2;
+  string note = 3;
+}
+
+message SaveScreenshotRequest {
+  string file_name = 1;
+  optional string mime_type = 2;
+  bytes data = 3;
+}
+
+message SaveScreenshotResponse {
+  bool saved = 1;
+}
+
+message GetSampleCountRequest {}
+
+message GetSampleCountResponse {
+  uint64 count = 1;
+}
+
+message RemoveSamplesRequest {}
+
+message RemoveSamplesResponse {
+  repeated string deleted_ids = 1;
+}
+
+message ListItemSpacesRequest {
+  string item_id = 1;
+}
+
+message ListItemSpacesResponse {
+  repeated string space_ids = 1;
+}
+
+message ListItemSpaceExclusionsRequest {
+  string item_id = 1;
+}
+
+message ListItemSpaceExclusionsResponse {
+  repeated string space_ids = 1;
+}
+
+message WaitForIdleJobsRequest {}
+
+message WaitForIdleJobsResponse {}
+
+message RunOcrRequest {
+  string item_id = 1;
+}
+
+message RunOcrResponse {
+  string text = 1;
+}
+
+message ExportLibraryRequest {
+  string destination = 1;
+  int32 timezone_offset_minutes = 2;
+}
+
+message ExportLibraryResponse {
+  uint64 items = 1;
+  uint64 spaces = 2;
+  string directory = 3;
+  int64 exported_at = 4;
+}
+
+message ImportLibraryRequest {
+  string export_directory = 1;
+}
+
+message ImportLibraryResponse {
+  uint64 imported = 1;
+  uint64 skipped = 2;
+  uint64 spaces = 3;
+}
+
+message ImportedLinkEntry {
+  string url = 1;
+  optional string title = 2;
+  optional int64 saved_at = 3;
+  repeated string tags = 4;
+  repeated string folder = 5;
+  optional string note = 6;
+}
+
+message ImportLinksRequest {
+  string from = 1;
+  repeated ImportedLinkEntry links = 2;
+  bool dry_run = 3;
+}
+
+message ImportLinksResponse {
+  string batch = 1;
+  uint64 imported = 2;
+  uint64 skipped = 3;
+  uint64 invalid = 4;
+}
+
+message UndoLinkImportRequest {
+  string batch = 1;
+}
+
+message UndoLinkImportResponse {
+  uint64 deleted = 1;
+  uint64 kept = 2;
+}
+
+message GetLastLinkImportRequest {}
+
+message GetLastLinkImportResponse {
+  optional string batch = 1;
+  optional string from = 2;
+  optional uint64 count = 3;
+  optional int64 imported_at = 4;
+}
+
+message GetLastExportRequest {}
+
+message GetLastExportResponse {
+  optional string directory = 1;
+  optional int64 exported_at = 2;
+  optional uint64 items = 3;
+}
+
+message GetLibrarySizeRequest {
+  bool refresh = 1;
+}
+
+message GetLibrarySizeResponse {
+  uint64 bytes = 1;
+}
+
+message GetOnboardingCompletedRequest {}
+
+message GetOnboardingCompletedResponse {
+  bool completed = 1;
+}
+
+message CompleteOnboardingRequest {}
+
+message CompleteOnboardingResponse {}
+
+message AgentAccessState {
+  bool read = 1;
+  bool save = 2;
+}
+
+message GetAgentAccessRequest {}
+
+message GetAgentAccessResponse {
+  AgentAccessState access = 1;
+}
+
+message SetAgentAccessRequest {
+  bool read = 1;
+  bool save = 2;
+}
+
+message SetAgentAccessResponse {
+  AgentAccessState access = 1;
+}
+
 service LibraryService {
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
   rpc GetKindCounts(GetKindCountsRequest) returns (GetKindCountsResponse);
@@ -479,6 +648,26 @@ service LibraryService {
   rpc GetWebAccess(GetWebAccessRequest) returns (GetWebAccessResponse);
   rpc SetWebAccess(SetWebAccessRequest) returns (SetWebAccessResponse);
   rpc ResetWebAccess(ResetWebAccessRequest) returns (ResetWebAccessResponse);
+
+  rpc GetItemContent(GetItemContentRequest) returns (GetItemContentResponse);
+  rpc SaveScreenshot(SaveScreenshotRequest) returns (SaveScreenshotResponse);
+  rpc GetSampleCount(GetSampleCountRequest) returns (GetSampleCountResponse);
+  rpc RemoveSamples(RemoveSamplesRequest) returns (RemoveSamplesResponse);
+  rpc ListItemSpaces(ListItemSpacesRequest) returns (ListItemSpacesResponse);
+  rpc ListItemSpaceExclusions(ListItemSpaceExclusionsRequest) returns (ListItemSpaceExclusionsResponse);
+  rpc WaitForIdleJobs(WaitForIdleJobsRequest) returns (WaitForIdleJobsResponse);
+  rpc RunOcr(RunOcrRequest) returns (RunOcrResponse);
+  rpc ExportLibrary(ExportLibraryRequest) returns (ExportLibraryResponse);
+  rpc ImportLibrary(ImportLibraryRequest) returns (ImportLibraryResponse);
+  rpc ImportLinks(ImportLinksRequest) returns (ImportLinksResponse);
+  rpc UndoLinkImport(UndoLinkImportRequest) returns (UndoLinkImportResponse);
+  rpc GetLastLinkImport(GetLastLinkImportRequest) returns (GetLastLinkImportResponse);
+  rpc GetLastExport(GetLastExportRequest) returns (GetLastExportResponse);
+  rpc GetLibrarySize(GetLibrarySizeRequest) returns (GetLibrarySizeResponse);
+  rpc GetOnboardingCompleted(GetOnboardingCompletedRequest) returns (GetOnboardingCompletedResponse);
+  rpc CompleteOnboarding(CompleteOnboardingRequest) returns (CompleteOnboardingResponse);
+  rpc GetAgentAccess(GetAgentAccessRequest) returns (GetAgentAccessResponse);
+  rpc SetAgentAccess(SetAgentAccessRequest) returns (SetAgentAccessResponse);
 
   rpc WatchChanges(WatchChangesRequest) returns (stream WatchChangesResponse);
 }

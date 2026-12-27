@@ -1,13 +1,18 @@
 use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token};
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::DeletedSpaceSnapshot;
+use inkling_diagnostics::DiagnosticsBuffer;
 use inkling_protocol::{AgentAccess, LibraryChange, WebAccess};
+use inkling_remote::RemoteAccessController;
+use inkling_screenshots::ScreenshotConfig;
+use inkling_updater::UpdateController;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
 
-/// Shared application state for the Axum HTTP/WS server and RPC dispatcher.
+/// Shared application state for the native `ConnectRPC` + `/mcp` Axum server.
 #[derive(Debug, Clone)]
 pub struct AppState {
     pub db: LibraryDb,
@@ -18,12 +23,23 @@ pub struct AppState {
     pub capture_limiter: Arc<Mutex<SlidingWindowLimiter>>,
     pub agent_access: Arc<Mutex<AgentAccess>>,
     pub web_access: Arc<Mutex<WebAccess>>,
+    pub updater: Arc<UpdateController>,
+    pub diagnostics: DiagnosticsBuffer,
+    pub screenshots: Arc<Mutex<ScreenshotConfig>>,
+    pub remote: RemoteAccessController,
+    pub mcp_http_url: String,
+    pub shutdown: CancellationToken,
 }
 
 impl AppState {
     pub fn new(db: LibraryDb, paths: LibraryPaths) -> Self {
         let (changes, _) = broadcast::channel(256);
         let token = random_alphanumeric_token(32).unwrap_or_else(|_| "dev-token".to_owned());
+        let staging_dir = paths.root().join(".updates");
+        let updater = Arc::new(UpdateController::new(
+            env!("CARGO_PKG_VERSION"),
+            staging_dir,
+        ));
         Self {
             db,
             paths,
@@ -40,6 +56,12 @@ impl AppState {
                 url: None,
                 error: None,
             })),
+            updater,
+            diagnostics: DiagnosticsBuffer::default(),
+            screenshots: Arc::new(Mutex::new(ScreenshotConfig::default())),
+            remote: RemoteAccessController::new("http://127.0.0.1:41930"),
+            mcp_http_url: "http://127.0.0.1:41930/mcp".to_owned(),
+            shutdown: CancellationToken::new(),
         }
     }
 
@@ -60,9 +82,7 @@ impl AppState {
         }
         next
     }
-}
 
-impl AppState {
     pub fn current_web_access(&self) -> WebAccess {
         self.web_access.lock().map_or(
             WebAccess {
@@ -72,5 +92,9 @@ impl AppState {
             },
             |guard| guard.clone(),
         )
+    }
+
+    pub fn current_agent_access(&self) -> AgentAccess {
+        self.agent_access.lock().map_or_default(|guard| *guard)
     }
 }

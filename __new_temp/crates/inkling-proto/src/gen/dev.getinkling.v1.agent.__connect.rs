@@ -6,6 +6,38 @@ pub type OwnedAgentSearchRequestView = ::buffa::view::OwnedView<
 pub type OwnedAgentSearchResponseView = ::buffa::view::OwnedView<
     __buffa::view::AgentSearchResponseView<'static>,
 >;
+///Shorthand for `OwnedView<AgentListRequestView<'static>>`.
+pub type OwnedAgentListRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AgentListRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentListResponseView<'static>>`.
+pub type OwnedAgentListResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AgentListResponseView<'static>,
+>;
+///Shorthand for `OwnedView<AgentGetItemRequestView<'static>>`.
+pub type OwnedAgentGetItemRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AgentGetItemRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentGetItemResponseView<'static>>`.
+pub type OwnedAgentGetItemResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AgentGetItemResponseView<'static>,
+>;
+///Shorthand for `OwnedView<AgentGetImageRequestView<'static>>`.
+pub type OwnedAgentGetImageRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AgentGetImageRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentGetImageResponseView<'static>>`.
+pub type OwnedAgentGetImageResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AgentGetImageResponseView<'static>,
+>;
+///Shorthand for `OwnedView<AgentGetFileRequestView<'static>>`.
+pub type OwnedAgentGetFileRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AgentGetFileRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentGetFileResponseView<'static>>`.
+pub type OwnedAgentGetFileResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AgentGetFileResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<AgentListSpacesRequestView<'static>>`.
 pub type OwnedAgentListSpacesRequestView = ::buffa::view::OwnedView<
     __buffa::view::AgentListSpacesRequestView<'static>,
@@ -30,6 +62,22 @@ pub type OwnedAgentSaveNoteRequestView = ::buffa::view::OwnedView<
 pub type OwnedAgentSaveNoteResponseView = ::buffa::view::OwnedView<
     __buffa::view::AgentSaveNoteResponseView<'static>,
 >;
+///Shorthand for `OwnedView<AgentSaveQuoteRequestView<'static>>`.
+pub type OwnedAgentSaveQuoteRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AgentSaveQuoteRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentSaveQuoteResponseView<'static>>`.
+pub type OwnedAgentSaveQuoteResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AgentSaveQuoteResponseView<'static>,
+>;
+///Shorthand for `OwnedView<AgentSaveFileRequestView<'static>>`.
+pub type OwnedAgentSaveFileRequestView = ::buffa::view::OwnedView<
+    __buffa::view::AgentSaveFileRequestView<'static>,
+>;
+///Shorthand for `OwnedView<AgentSaveFileResponseView<'static>>`.
+pub type OwnedAgentSaveFileResponseView = ::buffa::view::OwnedView<
+    __buffa::view::AgentSaveFileResponseView<'static>,
+>;
 impl ::connectrpc::Encodable<AgentSearchResponse>
 for __buffa::view::AgentSearchResponseView<'_> {
     fn encode(
@@ -41,6 +89,134 @@ for __buffa::view::AgentSearchResponseView<'_> {
 }
 impl ::connectrpc::Encodable<AgentSearchResponse>
 for ::buffa::view::OwnedView<__buffa::view::AgentSearchResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<AgentListResponse>
+for __buffa::view::AgentListResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AgentListResponse>
+for ::buffa::view::OwnedView<__buffa::view::AgentListResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<AgentGetItemResponse>
+for __buffa::view::AgentGetItemResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AgentGetItemResponse>
+for ::buffa::view::OwnedView<__buffa::view::AgentGetItemResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<AgentGetImageResponse>
+for __buffa::view::AgentGetImageResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AgentGetImageResponse>
+for ::buffa::view::OwnedView<__buffa::view::AgentGetImageResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<AgentGetFileResponse>
+for __buffa::view::AgentGetFileResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AgentGetFileResponse>
+for ::buffa::view::OwnedView<__buffa::view::AgentGetFileResponseView<'static>> {
     fn encode(
         &self,
         codec: ::connectrpc::CodecFormat,
@@ -158,11 +334,99 @@ for ::buffa::view::OwnedView<__buffa::view::AgentSaveNoteResponseView<'static>> 
         )
     }
 }
+impl ::connectrpc::Encodable<AgentSaveQuoteResponse>
+for __buffa::view::AgentSaveQuoteResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AgentSaveQuoteResponse>
+for ::buffa::view::OwnedView<__buffa::view::AgentSaveQuoteResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<AgentSaveFileResponse>
+for __buffa::view::AgentSaveFileResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<AgentSaveFileResponse>
+for ::buffa::view::OwnedView<__buffa::view::AgentSaveFileResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 /// Full service name for this service.
 pub const AGENT_SERVICE_SERVICE_NAME: &str = "dev.getinkling.v1.AgentService";
 /// Static [`Spec`](::connectrpc::Spec) for the `AgentSearch` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const AGENT_SERVICE_AGENT_SEARCH_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.AgentService/AgentSearch",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AgentList` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const AGENT_SERVICE_AGENT_LIST_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.AgentService/AgentList",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AgentGetItem` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const AGENT_SERVICE_AGENT_GET_ITEM_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.AgentService/AgentGetItem",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AgentGetImage` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const AGENT_SERVICE_AGENT_GET_IMAGE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.AgentService/AgentGetImage",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AgentGetFile` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const AGENT_SERVICE_AGENT_GET_FILE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.AgentService/AgentGetFile",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -181,6 +445,18 @@ pub const AGENT_SERVICE_AGENT_SAVE_LINK_SPEC: ::connectrpc::Spec = ::connectrpc:
 /// Static [`Spec`](::connectrpc::Spec) for the `AgentSaveNote` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const AGENT_SERVICE_AGENT_SAVE_NOTE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.AgentService/AgentSaveNote",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AgentSaveQuote` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const AGENT_SERVICE_AGENT_SAVE_QUOTE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.AgentService/AgentSaveQuote",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `AgentSaveFile` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const AGENT_SERVICE_AGENT_SAVE_FILE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.AgentService/AgentSaveFile",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -255,6 +531,86 @@ pub trait AgentService: ::std::marker::Send + ::std::marker::Sync + 'static {
             > + ::std::marker::Send + use<'a, Self>,
         >,
     > + ::std::marker::Send;
+    /// Handle the AgentList RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn agent_list<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AgentListRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AgentListResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the AgentGetItem RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn agent_get_item<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AgentGetItemRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AgentGetItemResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the AgentGetImage RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn agent_get_image<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AgentGetImageRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AgentGetImageResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the AgentGetFile RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn agent_get_file<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AgentGetFileRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AgentGetFileResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
     /// Handle the AgentListSpaces RPC.
     ///
     /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
@@ -315,6 +671,46 @@ pub trait AgentService: ::std::marker::Send + ::std::marker::Sync + 'static {
             > + ::std::marker::Send + use<'a, Self>,
         >,
     > + ::std::marker::Send;
+    /// Handle the AgentSaveQuote RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn agent_save_quote<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AgentSaveQuoteRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AgentSaveQuoteResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the AgentSaveFile RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn agent_save_file<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, AgentSaveFileRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                AgentSaveFileResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
 }
 /// Extension trait for registering a service implementation with a Router.
 ///
@@ -372,6 +768,106 @@ impl<S: AgentService> AgentServiceExt for S {
                 },
             )
             .with_spec(AGENT_SERVICE_AGENT_SEARCH_SPEC)
+            .route_view(
+                AGENT_SERVICE_SERVICE_NAME,
+                "AgentList",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AgentListRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AgentListRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.agent_list(ctx, sreq)
+                                .await?
+                                .encode::<AgentListResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(AGENT_SERVICE_AGENT_LIST_SPEC)
+            .route_view(
+                AGENT_SERVICE_SERVICE_NAME,
+                "AgentGetItem",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AgentGetItemRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AgentGetItemRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.agent_get_item(ctx, sreq)
+                                .await?
+                                .encode::<AgentGetItemResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(AGENT_SERVICE_AGENT_GET_ITEM_SPEC)
+            .route_view(
+                AGENT_SERVICE_SERVICE_NAME,
+                "AgentGetImage",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AgentGetImageRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AgentGetImageRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.agent_get_image(ctx, sreq)
+                                .await?
+                                .encode::<AgentGetImageResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(AGENT_SERVICE_AGENT_GET_IMAGE_SPEC)
+            .route_view(
+                AGENT_SERVICE_SERVICE_NAME,
+                "AgentGetFile",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AgentGetFileRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AgentGetFileRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.agent_get_file(ctx, sreq)
+                                .await?
+                                .encode::<AgentGetFileResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(AGENT_SERVICE_AGENT_GET_FILE_SPEC)
             .route_view(
                 AGENT_SERVICE_SERVICE_NAME,
                 "AgentListSpaces",
@@ -447,6 +943,56 @@ impl<S: AgentService> AgentServiceExt for S {
                 },
             )
             .with_spec(AGENT_SERVICE_AGENT_SAVE_NOTE_SPEC)
+            .route_view(
+                AGENT_SERVICE_SERVICE_NAME,
+                "AgentSaveQuote",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AgentSaveQuoteRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AgentSaveQuoteRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.agent_save_quote(ctx, sreq)
+                                .await?
+                                .encode::<AgentSaveQuoteResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(AGENT_SERVICE_AGENT_SAVE_QUOTE_SPEC)
+            .route_view(
+                AGENT_SERVICE_SERVICE_NAME,
+                "AgentSaveFile",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::AgentSaveFileRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                AgentSaveFileRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.agent_save_file(ctx, sreq)
+                                .await?
+                                .encode::<AgentSaveFileResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(AGENT_SERVICE_AGENT_SAVE_FILE_SPEC)
     }
 }
 /// Type-inference marker used by [`Router::add_service`](::connectrpc::Router::add_service).
@@ -507,6 +1053,30 @@ impl<T: AgentService> ::connectrpc::Dispatcher for AgentServiceServer<T> {
                         .with_spec(AGENT_SERVICE_AGENT_SEARCH_SPEC),
                 )
             }
+            "AgentList" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(AGENT_SERVICE_AGENT_LIST_SPEC),
+                )
+            }
+            "AgentGetItem" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(AGENT_SERVICE_AGENT_GET_ITEM_SPEC),
+                )
+            }
+            "AgentGetImage" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(AGENT_SERVICE_AGENT_GET_IMAGE_SPEC),
+                )
+            }
+            "AgentGetFile" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(AGENT_SERVICE_AGENT_GET_FILE_SPEC),
+                )
+            }
             "AgentListSpaces" => {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -523,6 +1093,18 @@ impl<T: AgentService> ::connectrpc::Dispatcher for AgentServiceServer<T> {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(AGENT_SERVICE_AGENT_SAVE_NOTE_SPEC),
+                )
+            }
+            "AgentSaveQuote" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(AGENT_SERVICE_AGENT_SAVE_QUOTE_SPEC),
+                )
+            }
+            "AgentSaveFile" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(AGENT_SERVICE_AGENT_SAVE_FILE_SPEC),
                 )
             }
             _ => ::std::option::Option::None,
@@ -557,6 +1139,76 @@ impl<T: AgentService> ::connectrpc::Dispatcher for AgentServiceServer<T> {
                     svc.agent_search(ctx, req)
                         .await?
                         .encode::<AgentSearchResponse>(format)
+                })
+            }
+            "AgentList" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AgentListRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AgentListRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AgentListRequest,
+                    >::from_parts(&req, &body);
+                    svc.agent_list(ctx, req).await?.encode::<AgentListResponse>(format)
+                })
+            }
+            "AgentGetItem" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AgentGetItemRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AgentGetItemRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AgentGetItemRequest,
+                    >::from_parts(&req, &body);
+                    svc.agent_get_item(ctx, req)
+                        .await?
+                        .encode::<AgentGetItemResponse>(format)
+                })
+            }
+            "AgentGetImage" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AgentGetImageRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AgentGetImageRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AgentGetImageRequest,
+                    >::from_parts(&req, &body);
+                    svc.agent_get_image(ctx, req)
+                        .await?
+                        .encode::<AgentGetImageResponse>(format)
+                })
+            }
+            "AgentGetFile" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AgentGetFileRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AgentGetFileRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AgentGetFileRequest,
+                    >::from_parts(&req, &body);
+                    svc.agent_get_file(ctx, req)
+                        .await?
+                        .encode::<AgentGetFileResponse>(format)
                 })
             }
             "AgentListSpaces" => {
@@ -611,6 +1263,42 @@ impl<T: AgentService> ::connectrpc::Dispatcher for AgentServiceServer<T> {
                     svc.agent_save_note(ctx, req)
                         .await?
                         .encode::<AgentSaveNoteResponse>(format)
+                })
+            }
+            "AgentSaveQuote" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AgentSaveQuoteRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AgentSaveQuoteRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AgentSaveQuoteRequest,
+                    >::from_parts(&req, &body);
+                    svc.agent_save_quote(ctx, req)
+                        .await?
+                        .encode::<AgentSaveQuoteResponse>(format)
+                })
+            }
+            "AgentSaveFile" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        AgentSaveFileRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::AgentSaveFileRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        AgentSaveFileRequest,
+                    >::from_parts(&req, &body);
+                    svc.agent_save_file(ctx, req)
+                        .await?
+                        .encode::<AgentSaveFileResponse>(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -789,6 +1477,154 @@ where
             )
             .await
     }
+    /// Call the AgentList RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentList.
+    pub async fn agent_list(
+        &self,
+        request: AgentListRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentListResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.agent_list_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AgentList RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn agent_list_with_options(
+        &self,
+        request: AgentListRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentListResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                AGENT_SERVICE_AGENT_LIST_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the AgentGetItem RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentGetItem.
+    pub async fn agent_get_item(
+        &self,
+        request: AgentGetItemRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentGetItemResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.agent_get_item_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AgentGetItem RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn agent_get_item_with_options(
+        &self,
+        request: AgentGetItemRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentGetItemResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                AGENT_SERVICE_AGENT_GET_ITEM_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the AgentGetImage RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentGetImage.
+    pub async fn agent_get_image(
+        &self,
+        request: AgentGetImageRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentGetImageResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.agent_get_image_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AgentGetImage RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn agent_get_image_with_options(
+        &self,
+        request: AgentGetImageRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentGetImageResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                AGENT_SERVICE_AGENT_GET_IMAGE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the AgentGetFile RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentGetFile.
+    pub async fn agent_get_file(
+        &self,
+        request: AgentGetFileRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentGetFileResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.agent_get_file_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AgentGetFile RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn agent_get_file_with_options(
+        &self,
+        request: AgentGetFileRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentGetFileResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                AGENT_SERVICE_AGENT_GET_FILE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
     /// Call the AgentListSpaces RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentListSpaces.
     pub async fn agent_list_spaces(
         &self,
@@ -894,6 +1730,80 @@ where
                 &self.transport,
                 &self.config,
                 AGENT_SERVICE_AGENT_SAVE_NOTE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the AgentSaveQuote RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentSaveQuote.
+    pub async fn agent_save_quote(
+        &self,
+        request: AgentSaveQuoteRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentSaveQuoteResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.agent_save_quote_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AgentSaveQuote RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn agent_save_quote_with_options(
+        &self,
+        request: AgentSaveQuoteRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentSaveQuoteResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                AGENT_SERVICE_AGENT_SAVE_QUOTE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the AgentSaveFile RPC. Sends a request to /dev.getinkling.v1.AgentService/AgentSaveFile.
+    pub async fn agent_save_file(
+        &self,
+        request: AgentSaveFileRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentSaveFileResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.agent_save_file_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the AgentSaveFile RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn agent_save_file_with_options(
+        &self,
+        request: AgentSaveFileRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::AgentSaveFileResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                AGENT_SERVICE_AGENT_SAVE_FILE_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

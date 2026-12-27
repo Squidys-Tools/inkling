@@ -795,6 +795,361 @@ impl pb::LibraryService for LibraryServiceImpl {
         })
     }
 
+    async fn get_item_content(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::GetItemContentRequest>,
+    ) -> ServiceResult<pb::GetItemContentResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let req = request.to_owned_message();
+        let content = self
+            .state
+            .db
+            .get_item_content(&req.id)
+            .await
+            .map_err(db_err)?;
+        Response::ok(pb::GetItemContentResponse {
+            body: content.body,
+            body_format: content.body_format,
+            note: String::new(),
+            ..Default::default()
+        })
+    }
+
+    async fn save_screenshot(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::SaveScreenshotRequest>,
+    ) -> ServiceResult<pb::SaveScreenshotResponse> {
+        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        require_desktop(scope, "SaveScreenshot")?;
+        let req = request.to_owned_message();
+        let saved = self
+            .state
+            .db
+            .create_note(CreateNoteInput {
+                title: Some(req.file_name.clone()),
+                body: String::new(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .map_err(db_err)?;
+        let dir = self
+            .state
+            .paths
+            .item_assets_dir(&saved.detail.id)
+            .map_err(|e| ConnectError::new(ErrorCode::InvalidArgument, e.to_string()))?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        let safe = std::path::Path::new(&req.file_name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("screenshot.png");
+        tokio::fs::write(dir.join(safe), &req.data)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        self.state.emit(LibraryChange::ItemsChanged {
+            ids: vec![saved.detail.id],
+        });
+        Response::ok(pb::SaveScreenshotResponse {
+            saved: true,
+            ..Default::default()
+        })
+    }
+
+    async fn get_sample_count(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::GetSampleCountRequest>,
+    ) -> ServiceResult<pb::GetSampleCountResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let count = self.state.db.sample_count().await.map_err(db_err)?;
+        Response::ok(pb::GetSampleCountResponse {
+            count,
+            ..Default::default()
+        })
+    }
+
+    async fn remove_samples(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::RemoveSamplesRequest>,
+    ) -> ServiceResult<pb::RemoveSamplesResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let deleted_ids = self.state.db.remove_samples().await.map_err(db_err)?;
+        if !deleted_ids.is_empty() {
+            self.state.emit(LibraryChange::ItemsRemoved {
+                ids: deleted_ids.clone(),
+            });
+        }
+        Response::ok(pb::RemoveSamplesResponse {
+            deleted_ids,
+            ..Default::default()
+        })
+    }
+
+    async fn list_item_spaces(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::ListItemSpacesRequest>,
+    ) -> ServiceResult<pb::ListItemSpacesResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let req = request.to_owned_message();
+        let space_ids = self
+            .state
+            .db
+            .item_spaces(&req.item_id)
+            .await
+            .map_err(db_err)?;
+        Response::ok(pb::ListItemSpacesResponse {
+            space_ids,
+            ..Default::default()
+        })
+    }
+
+    async fn list_item_space_exclusions(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::ListItemSpaceExclusionsRequest>,
+    ) -> ServiceResult<pb::ListItemSpaceExclusionsResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let req = request.to_owned_message();
+        let space_ids = self
+            .state
+            .db
+            .item_space_exclusions(&req.item_id)
+            .await
+            .map_err(db_err)?;
+        Response::ok(pb::ListItemSpaceExclusionsResponse {
+            space_ids,
+            ..Default::default()
+        })
+    }
+
+    async fn wait_for_idle_jobs(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::WaitForIdleJobsRequest>,
+    ) -> ServiceResult<pb::WaitForIdleJobsResponse> {
+        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        require_desktop(scope, "WaitForIdleJobs")?;
+        for _ in 0..200 {
+            if self.state.db.active_jobs().await.map_err(db_err)? == 0 {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        Response::ok(pb::WaitForIdleJobsResponse::default())
+    }
+
+    async fn run_ocr(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::RunOcrRequest>,
+    ) -> ServiceResult<pb::RunOcrResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let req = request.to_owned_message();
+        let text = crate::services::library_ops::run_item_ocr(&self.state, &req.item_id).await?;
+        Response::ok(pb::RunOcrResponse {
+            text,
+            ..Default::default()
+        })
+    }
+
+    async fn export_library(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::ExportLibraryRequest>,
+    ) -> ServiceResult<pb::ExportLibraryResponse> {
+        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        require_desktop(scope, "ExportLibrary")?;
+        let req = request.to_owned_message();
+        let report = inkling_sync::export_library(
+            &self.state.db,
+            &self.state.paths,
+            std::path::Path::new(&req.destination),
+        )
+        .await
+        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        Response::ok(pb::ExportLibraryResponse {
+            items: report.items,
+            spaces: report.spaces,
+            directory: report.directory,
+            exported_at: inkling_core::now_millis(),
+            ..Default::default()
+        })
+    }
+
+    async fn import_library(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::ImportLibraryRequest>,
+    ) -> ServiceResult<pb::ImportLibraryResponse> {
+        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        require_desktop(scope, "ImportLibrary")?;
+        let req = request.to_owned_message();
+        let report = inkling_sync::import_library(
+            &self.state.db,
+            std::path::Path::new(&req.export_directory),
+        )
+        .await
+        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        self.state.emit(LibraryChange::LibraryReplaced {});
+        Response::ok(pb::ImportLibraryResponse {
+            imported: report.imported_items,
+            skipped: report.skipped_duplicate_items,
+            spaces: report.imported_spaces,
+            ..Default::default()
+        })
+    }
+
+    async fn import_links(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::ImportLinksRequest>,
+    ) -> ServiceResult<pb::ImportLinksResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let resp = crate::services::library_ops::handle_import_links(
+            &self.state,
+            request.to_owned_message(),
+        )
+        .await?;
+        Response::ok(resp)
+    }
+
+    async fn undo_link_import(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::UndoLinkImportRequest>,
+    ) -> ServiceResult<pb::UndoLinkImportResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let req = request.to_owned_message();
+        let undo = inkling_sync::undo_link_import(&self.state.db, &req.batch)
+            .await
+            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        if !undo.removed.is_empty() {
+            self.state.emit(LibraryChange::ItemsRemoved {
+                ids: undo.removed.clone(),
+            });
+        }
+        Response::ok(pb::UndoLinkImportResponse {
+            deleted: u64::try_from(undo.removed.len()).unwrap_or(u64::MAX),
+            kept: undo.kept,
+            ..Default::default()
+        })
+    }
+
+    async fn get_last_link_import(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::GetLastLinkImportRequest>,
+    ) -> ServiceResult<pb::GetLastLinkImportResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        Response::ok(pb::GetLastLinkImportResponse::default())
+    }
+
+    async fn get_last_export(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::GetLastExportRequest>,
+    ) -> ServiceResult<pb::GetLastExportResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        Response::ok(pb::GetLastExportResponse::default())
+    }
+
+    async fn get_library_size(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::GetLibrarySizeRequest>,
+    ) -> ServiceResult<pb::GetLibrarySizeResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let root = self.state.paths.root().to_path_buf();
+        let bytes = tokio::task::spawn_blocking(move || {
+            crate::services::library_ops::compute_dir_size(&root)
+        })
+        .await
+        .unwrap_or(0);
+        Response::ok(pb::GetLibrarySizeResponse {
+            bytes,
+            ..Default::default()
+        })
+    }
+
+    async fn get_onboarding_completed(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::GetOnboardingCompletedRequest>,
+    ) -> ServiceResult<pb::GetOnboardingCompletedResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let completed = self.state.db.onboarding_completed().await.map_err(db_err)?;
+        Response::ok(pb::GetOnboardingCompletedResponse {
+            completed,
+            ..Default::default()
+        })
+    }
+
+    async fn complete_onboarding(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::CompleteOnboardingRequest>,
+    ) -> ServiceResult<pb::CompleteOnboardingResponse> {
+        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        self.state.db.complete_onboarding().await.map_err(db_err)?;
+        Response::ok(pb::CompleteOnboardingResponse::default())
+    }
+
+    async fn get_agent_access(
+        &self,
+        ctx: RequestContext,
+        _request: ServiceRequest<'_, pb::GetAgentAccessRequest>,
+    ) -> ServiceResult<pb::GetAgentAccessResponse> {
+        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        require_desktop(scope, "GetAgentAccess")?;
+        let access = self.state.current_agent_access();
+        Response::ok(pb::GetAgentAccessResponse {
+            access: MessageField::some(pb::AgentAccessState {
+                read: access.read,
+                save: access.save,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
+    async fn set_agent_access(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::SetAgentAccessRequest>,
+    ) -> ServiceResult<pb::SetAgentAccessResponse> {
+        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        require_desktop(scope, "SetAgentAccess")?;
+        let req = request.to_owned_message();
+        if let Ok(mut guard) = self.state.agent_access.lock() {
+            guard.read = req.read;
+            guard.save = req.save;
+        }
+        let _ = self
+            .state
+            .db
+            .set_setting("agent_access_read", if req.read { "true" } else { "false" })
+            .await;
+        let _ = self
+            .state
+            .db
+            .set_setting("agent_access_save", if req.save { "true" } else { "false" })
+            .await;
+        Response::ok(pb::SetAgentAccessResponse {
+            access: MessageField::some(pb::AgentAccessState {
+                read: req.read,
+                save: req.save,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+    }
+
     async fn watch_changes(
         &self,
         ctx: RequestContext,
