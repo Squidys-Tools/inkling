@@ -25,6 +25,7 @@ members = [
   "crates/inkling-mcp",
   "crates/inkling-deeplink",
   "crates/inkling-agents-config",
+  "crates/inkling-remote",
 ]
 
 [workspace.package]
