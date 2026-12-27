@@ -110,18 +110,31 @@ impl RemoteAccessController {
         self.state().await
     }
 
-    /// Rotates the pairing token and revokes every previously paired browser session.
+    /// Rotates the pairing token to a guaranteed fresh value and immediately revokes
+    /// every previously paired browser session.
     pub async fn reset_pairing(&self) -> RemoteAccessState {
         {
             let mut g = self.inner.write().await;
-            g.pairing_token = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
+            let mut next = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
+            while constant_time_str_eq(&g.pairing_token, &next) {
+                next = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
+            }
+            g.pairing_token = next;
             g.active_sessions.clear();
         }
         self.state().await
     }
 
+    /// Returns the number of currently active paired sessions.
+    pub async fn active_session_count(&self) -> usize {
+        self.inner.read().await.active_sessions.len()
+    }
+
     /// Exchanges a valid pairing token for a fresh session token using constant-time comparison.
     pub async fn exchange_pairing_token(&self, candidate: &str) -> Option<String> {
+        if candidate.is_empty() {
+            return None;
+        }
         let mut g = self.inner.write().await;
         if !g.web_enabled || !constant_time_str_eq(&g.pairing_token, candidate) {
             return None;
@@ -133,6 +146,9 @@ impl RemoteAccessController {
 
     /// Verifies a session token in constant time across active sessions.
     pub async fn verify_session(&self, candidate: &str) -> bool {
+        if candidate.is_empty() {
+            return false;
+        }
         let g = self.inner.read().await;
         if !g.web_enabled {
             return false;
@@ -183,6 +199,53 @@ mod tests {
 
         let _ = ctrl.reset_pairing().await;
         assert!(!ctrl.verify_session(&session).await);
+    }
+
+    #[tokio::test]
+    async fn rotating_pairing_token_revokes_all_active_sessions_immediately() {
+        let ctrl = RemoteAccessController::new("http://127.0.0.1:41930/");
+        let st1 = ctrl.set_web_enabled(true).await;
+        let old_token = st1
+            .pairing_url
+            .expect("pairing url")
+            .split("#pair=")
+            .nth(1)
+            .expect("token")
+            .to_owned();
+
+        let session_a = ctrl
+            .exchange_pairing_token(&old_token)
+            .await
+            .expect("session a");
+        let session_b = ctrl
+            .exchange_pairing_token(&old_token)
+            .await
+            .expect("session b");
+        assert_eq!(ctrl.active_session_count().await, 2);
+        assert!(ctrl.verify_session(&session_a).await);
+        assert!(ctrl.verify_session(&session_b).await);
+
+        let st2 = ctrl.reset_pairing().await;
+        let new_token = st2
+            .pairing_url
+            .expect("rotated pairing url")
+            .split("#pair=")
+            .nth(1)
+            .expect("rotated token")
+            .to_owned();
+
+        assert_ne!(new_token, old_token);
+        assert_eq!(ctrl.active_session_count().await, 0);
+        assert!(!ctrl.verify_session(&session_a).await);
+        assert!(!ctrl.verify_session(&session_b).await);
+        assert!(ctrl.exchange_pairing_token(&old_token).await.is_none());
+
+        let session_c = ctrl
+            .exchange_pairing_token(&new_token)
+            .await
+            .expect("session c");
+        assert_eq!(ctrl.active_session_count().await, 1);
+        assert!(ctrl.verify_session(&session_c).await);
     }
 
     #[test]
