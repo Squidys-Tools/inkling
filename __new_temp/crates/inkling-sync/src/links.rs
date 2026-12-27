@@ -1,0 +1,120 @@
+//! Bulk bookmark/link import with dry-run summary, batch tracking, and selective undo.
+
+use crate::SyncError;
+use inkling_core::{new_id, now_millis, parse_safe_http_url};
+use inkling_db::LibraryDb;
+use inkling_db::entities::item;
+use inkling_protocol::rpc::{CaptureUrlInput, ImportLinksInput, UpdateItemInput};
+use inkling_protocol::{LinkImportReport, LinkImportUndo};
+use sea_orm::EntityTrait;
+use serde_json::{Map, Value};
+
+/// Imports external links into the library, skipping invalid or duplicate URLs.
+pub async fn import_links(
+    db: &LibraryDb,
+    input: ImportLinksInput,
+) -> Result<LinkImportReport, SyncError> {
+    let dry_run = input.dry_run.unwrap_or(false);
+    let batch_id = new_id();
+    let mut added = 0u64;
+    let mut existing = 0u64;
+    let mut rejected = 0u64;
+
+    for link in input.links {
+        let Ok(parsed) = parse_safe_http_url(&link.url) else {
+            rejected += 1;
+            continue;
+        };
+        if dry_run {
+            let found = item::Entity::find()
+                .all(db.conn())
+                .await?
+                .into_iter()
+                .any(|row| row.archived == 0 && row.source_url.as_deref() == Some(parsed.as_str()));
+            if found {
+                existing += 1;
+            } else {
+                added += 1;
+            }
+            continue;
+        }
+
+        let captured = db
+            .capture_url(CaptureUrlInput {
+                source_url: parsed.to_string(),
+                capture_source: Some(format!("import:{}", input.from)),
+                title: link.title,
+            })
+            .await?;
+        if captured.existing {
+            existing += 1;
+            continue;
+        }
+
+        let mut patch = Map::new();
+        patch.insert("importBatch".to_owned(), Value::String(batch_id.clone()));
+        patch.insert("importFrom".to_owned(), Value::String(input.from.clone()));
+        patch.insert(
+            "importUntouchedAt".to_owned(),
+            Value::Number(now_millis().into()),
+        );
+        if let Some(tags) = link.tags {
+            patch.insert(
+                "tags".to_owned(),
+                Value::Array(tags.into_iter().map(Value::String).collect()),
+            );
+        }
+        let _ = db
+            .update_item(UpdateItemInput {
+                id: captured.detail.id,
+                title: None,
+                description: None,
+                body: None,
+                body_format: None,
+                note: link.note,
+                source_url: None,
+                source_label: None,
+                local_asset_path: None,
+                thumbnail_path: None,
+                metadata: None,
+                metadata_patch: Some(patch),
+            })
+            .await?;
+        added += 1;
+    }
+
+    Ok(LinkImportReport {
+        batch: if !dry_run && added > 0 {
+            Some(batch_id)
+        } else {
+            None
+        },
+        added,
+        existing,
+        rejected,
+    })
+}
+
+/// Removes untouched links from `batch`, preserving any item the user edited, archived, or filed.
+pub async fn undo_link_import(db: &LibraryDb, batch: &str) -> Result<LinkImportUndo, SyncError> {
+    let rows = item::Entity::find().all(db.conn()).await?;
+    let mut removed = Vec::new();
+    let mut kept = 0u64;
+
+    for row in rows {
+        let meta: Map<String, Value> = serde_json::from_str(&row.metadata).unwrap_or_default();
+        if meta.get("importBatch").and_then(Value::as_str) != Some(batch) {
+            continue;
+        }
+        let spaces = db.item_spaces(&row.id).await?;
+        let user_touched = row.archived != 0 || !spaces.is_empty() || !row.note.is_empty();
+        if user_touched {
+            kept += 1;
+        } else {
+            db.delete_item(&row.id).await?;
+            removed.push(row.id);
+        }
+    }
+
+    Ok(LinkImportUndo { removed, kept })
+}
