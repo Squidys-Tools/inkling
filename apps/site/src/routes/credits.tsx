@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, radius } from "@inkling/ui/tokens.stylex";
+import { color, radius } from "inkling-ui/tokens.stylex";
 import { createFileRoute } from "@tanstack/react-router";
 import { seedItems } from "../../../renderer/src/library/preview/site/seed-data.ts";
 import { page } from "../layout/page.ts";

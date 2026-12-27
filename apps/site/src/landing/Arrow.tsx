@@ -1,4 +1,4 @@
-import { ArrowRightIcon, Icon } from "@inkling/ui/icons";
+import { ArrowRightIcon, Icon } from "inkling-ui/icons";
 
 // Same arrow as the footer, mirrored about its centre for Previous.
 export function Arrow({ previous = false }: { previous?: boolean }) {

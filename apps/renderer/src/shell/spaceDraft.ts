@@ -1,4 +1,4 @@
-import type { SpaceKind } from "@inkling/contracts";
+import type { SpaceKind } from "inkling-library-core";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { setSidebarOpen } from "../libraryView/viewState.ts";
 

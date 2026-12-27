@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, text } from "inkling-ui/tokens.stylex";
 import { type CardView, quoteAttribution } from "../library/cardModel.ts";
 
 /** The quote artwork and the item's Info panel read a quote from the same fields. */

@@ -1,7 +1,7 @@
-import { ChevronLeftIcon, ExternalLinkIcon, Icon } from "@inkling/ui/icons";
+import { ChevronLeftIcon, ExternalLinkIcon, Icon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { IconButton } from "@inkling/ui";
-import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { IconButton } from "inkling-ui";
+import { color, font, itemColor, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { controlsOnRight } from "../desktop.ts";

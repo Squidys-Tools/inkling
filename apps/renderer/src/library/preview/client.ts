@@ -5,14 +5,14 @@ import type {
   LibraryCard,
   LibraryChange,
   Space,
-} from "@inkling/contracts";
-import { instantSearchLimit } from "@inkling/contracts/search";
-import { colorQuery, rankByColor } from "@inkling/ingestion/colors";
-import { ITEM_KINDS, type ItemKind } from "@inkling/ingestion/item-kind";
-import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
-import { mentionsSubject, smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
-import { nearestTerms } from "@inkling/ingestion/typos";
-import { normalizeHttpUrl, urlKey } from "@inkling/ingestion/url";
+} from "inkling-library-core";
+import { instantSearchLimit } from "inkling-library-core/search";
+import { colorQuery, rankByColor } from "inkling-library-core/web/colors";
+import { ITEM_KINDS, type ItemKind } from "inkling-library-core/web/item-kind";
+import { markdownToPlainText } from "inkling-library-core/web/markdown-text";
+import { mentionsSubject, smartSpaceSubjects } from "inkling-library-core/web/photo-subjects";
+import { nearestTerms } from "inkling-library-core/web/typos";
+import { normalizeHttpUrl, urlKey } from "inkling-library-core/web/url";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
 import {

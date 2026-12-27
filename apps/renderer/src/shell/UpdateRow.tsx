@@ -7,7 +7,7 @@ import {
   ShieldCheckIcon,
   XIcon,
   type IconComponent,
-} from "@inkling/ui/icons";
+} from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef } from "react";
 import {
@@ -18,7 +18,7 @@ import {
   motion,
   radius,
   text,
-} from "@inkling/ui/tokens.stylex";
+} from "inkling-ui/tokens.stylex";
 import { Beam, Dim } from "../cards/CardState.tsx";
 import { useAppUpdate } from "../settings/useAppUpdate.ts";
 import type { UpdateNavPhase } from "../settings/updateModel.ts";

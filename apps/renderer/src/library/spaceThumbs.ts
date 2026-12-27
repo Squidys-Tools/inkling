@@ -1,4 +1,4 @@
-import type { LibraryCard, Space } from "@inkling/contracts";
+import type { LibraryCard, Space } from "inkling-library-core";
 import { useQuery } from "@tanstack/react-query";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { libraryQuery } from "../queryClient.ts";

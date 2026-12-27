@@ -1,7 +1,7 @@
-import type { ControlId } from "@inkling/contracts/controls";
-import type { Space } from "@inkling/contracts";
+import type { ControlId } from "inkling-ui/controls";
+import type { Space } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
-import { Button } from "@inkling/ui";
+import { Button } from "inkling-ui";
 import {
   BookmarkIcon,
   ExternalLinkIcon,
@@ -10,8 +10,8 @@ import {
   TrashIcon,
   UndoIcon,
   type IconComponent,
-} from "@inkling/ui/icons";
-import { color, space, text } from "@inkling/ui/tokens.stylex";
+} from "inkling-ui/icons";
+import { color, space, text } from "inkling-ui/tokens.stylex";
 import type { MouseEvent } from "react";
 import { desktop } from "../desktop.ts";
 import { reportActionError } from "../cards/actionError.ts";

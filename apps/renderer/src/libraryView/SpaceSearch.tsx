@@ -1,10 +1,10 @@
-import type { Space } from "@inkling/contracts";
-import { smartSpaceSubjects } from "@inkling/ingestion/photo-subjects";
-import { Glass } from "@inkling/ui";
-import { EditIcon, Icon, SearchIcon } from "@inkling/ui/icons";
+import type { Space } from "inkling-library-core";
+import { smartSpaceSubjects } from "inkling-library-core/web/photo-subjects";
+import { Glass } from "inkling-ui";
+import { EditIcon, Icon, SearchIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useRef, useState } from "react";
-import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "inkling-ui/tokens.stylex";
 import { reloadSpaceScopes } from "../library/cards.ts";
 import { changeSpaceSearch } from "../library/spaces.ts";
 

@@ -1,5 +1,5 @@
-import type { Space, SpaceColor } from "@inkling/contracts";
-import type { ContextMenuItem } from "@inkling/contracts/desktop";
+import type { Space, SpaceColor } from "inkling-library-core";
+import type { ContextMenuItem } from "inkling-library-core/desktop";
 import type { KeyboardEvent, MouseEvent } from "react";
 import { spaceColors } from "../library/spaces.ts";
 import { menuPoint, showContextMenu } from "../menu/contextMenu.tsx";

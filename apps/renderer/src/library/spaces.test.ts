@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import type { Space } from "@inkling/contracts";
+import type { Space } from "inkling-library-core";
 import { editedSpaceQuery } from "./spaces.ts";
 
 const space = (patch: Partial<Space>): Space => ({

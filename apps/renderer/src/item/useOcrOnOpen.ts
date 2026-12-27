@@ -1,4 +1,4 @@
-import type { ItemRecord } from "@inkling/contracts";
+import type { ItemRecord } from "inkling-library-core";
 import { useEffect } from "react";
 import { libraryClient } from "../library/connection.ts";
 

@@ -1,8 +1,8 @@
-import { Button } from "@inkling/ui";
-import { Icon, SearchIcon } from "@inkling/ui/icons";
+import { Button } from "inkling-ui";
+import { Icon, SearchIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps, ReactNode } from "react";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 
 export function EmptyState({
   title,

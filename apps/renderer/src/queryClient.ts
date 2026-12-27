@@ -1,4 +1,4 @@
-import type { LibraryChange } from "@inkling/contracts";
+import type { LibraryChange } from "inkling-library-core";
 import { QueryClient, type QueryFilters, queryOptions } from "@tanstack/react-query";
 import { type LibraryClient, libraryClient, onReconnect } from "./library/connection.ts";
 

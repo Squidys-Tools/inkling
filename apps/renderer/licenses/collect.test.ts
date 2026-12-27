@@ -60,8 +60,7 @@ describe("collectThirdPartyLicenses", () => {
     ]);
     expect(entries.find((entry) => entry.version === "2.0.0")?.noticeText).toBe("c2 license");
     expect(entries.at(-1)?.noticeText).toBe("Vendored license");
-    // electron is always followed, and is missing in this fixture.
-    expect(warnings).toEqual(["electron is a dependency but is not installed."]);
+    expect(warnings).toEqual([]);
   });
 
   test("adds the packages the renderer bundled, once per version, without first-party ones", () => {
@@ -79,7 +78,7 @@ describe("collectThirdPartyLicenses", () => {
       version: "19.0.0",
       license: "MIT",
     });
-    write("node_modules/@inkling/ui/package.json", { name: "@inkling/ui" });
+    write("node_modules/@inkling/ui/package.json", { name: "inkling-ui" });
     // Module ids as Vite writes them: forward slashes, queries, virtual prefixes.
     const id = (path: string) => `${root.replaceAll("\\", "/")}/${path}`;
     const bundled = packageDirsOf([

@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { JSDOM } from "jsdom";
 import { Toast } from "@base-ui/react/toast";
-import { type PageAction, bindingsFor, menuBinding, shortcuts } from "@inkling/contracts/shortcuts";
+import { type PageAction, bindingsFor, menuBinding, shortcuts } from "inkling-library-core/shortcuts";
 import { chooseMenuItem, showContextMenu } from "../menu/contextMenu.tsx";
 import { answerConfirm, confirm } from "../shell/confirm.ts";
 import { modal } from "../shell/commands.ts";

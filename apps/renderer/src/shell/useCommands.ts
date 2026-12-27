@@ -5,7 +5,7 @@ import {
   isShortcutAction,
   menuBinding,
   shortcuts,
-} from "@inkling/contracts/shortcuts";
+} from "inkling-library-core/shortcuts";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";

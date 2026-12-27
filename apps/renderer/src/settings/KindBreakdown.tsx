@@ -1,6 +1,6 @@
-import type { KindCount } from "@inkling/contracts";
+import type { KindCount } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, kindColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, kindColor, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useState } from "react";
 import { KindIcon } from "../cards/KindIcon.tsx";
 import type { ItemKind } from "../library/cardModel.ts";

@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { itemColor } from "@inkling/ui/tokens.stylex";
+import { itemColor } from "inkling-ui/tokens.stylex";
 import { useState } from "react";
 import { reader } from "./readerTheme.stylex.ts";
 

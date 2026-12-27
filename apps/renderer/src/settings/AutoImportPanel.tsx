@@ -5,11 +5,11 @@ import {
   Icon,
   PlusIcon,
   TrashIcon,
-} from "@inkling/ui/icons";
-import type { ScreenshotFolder, ScreenshotImportState } from "@inkling/contracts/desktop";
-import { SegmentedControl } from "@inkling/ui";
+} from "inkling-ui/icons";
+import type { ScreenshotFolder, ScreenshotImportState } from "inkling-library-core/desktop";
+import { SegmentedControl } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { desktop } from "../desktop.ts";
 import {

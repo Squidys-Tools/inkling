@@ -1,7 +1,7 @@
 import { Menu } from "@base-ui/react/menu";
-import { CheckIcon, Icon, PlusCircleIcon } from "@inkling/ui/icons";
+import { CheckIcon, Icon, PlusCircleIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { ScrollArea } from "../reader/ScrollArea.tsx";
 
 const MAX_BADGES = 2;

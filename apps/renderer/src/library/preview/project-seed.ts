@@ -1,5 +1,5 @@
-import type { LibraryCard } from "@inkling/contracts";
-import type { XPost } from "@inkling/contracts/jobs";
+import type { LibraryCard } from "inkling-library-core";
+import type { XPost } from "inkling-library-core/models";
 import type { SeedItem } from "./seed-data.ts";
 
 // Apart from seed-data.ts, which the site demo must not bundle: its posts are built by calls

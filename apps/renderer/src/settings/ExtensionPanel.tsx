@@ -1,11 +1,11 @@
-import { DropletIcon, FlashIcon, LinkIcon, UnlinkIcon, WebPageIcon } from "@inkling/ui/icons";
-import { captureReceiverPorts } from "@inkling/contracts/capture";
-import type { BackgroundState, DesktopBridge } from "@inkling/contracts/desktop";
+import { DropletIcon, FlashIcon, LinkIcon, UnlinkIcon, WebPageIcon } from "inkling-ui/icons";
+import { captureReceiverPorts } from "inkling-library-core/capture";
+import type { BackgroundState, DesktopBridge } from "inkling-library-core/desktop";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { SegmentedControl } from "@inkling/ui";
+import { SegmentedControl } from "inkling-ui";
 import { desktop } from "../desktop.ts";
 import {
   ActionButton,

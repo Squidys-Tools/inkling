@@ -1,6 +1,6 @@
-import type { Space } from "@inkling/contracts";
+import type { Space } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, text } from "@inkling/ui/tokens.stylex";
+import { color, font, text } from "inkling-ui/tokens.stylex";
 import { SpaceSwatch } from "../shell/SpaceCover.tsx";
 
 /** The Regular Spaces the item is filed in. */

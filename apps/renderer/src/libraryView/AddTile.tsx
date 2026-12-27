@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
-import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { captureFiles, captureText } from "../capture/capture.ts";
 
 // The grid unmounts cells scrolled out of view, so the words wait here instead of in the cell.

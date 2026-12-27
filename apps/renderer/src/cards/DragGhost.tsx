@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { DragEvent } from "react";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 
 let ghost: HTMLDivElement | null = null;

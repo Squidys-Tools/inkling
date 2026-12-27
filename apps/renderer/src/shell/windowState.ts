@@ -1,4 +1,4 @@
-import type { DesktopBridge } from "@inkling/contracts/desktop";
+import type { DesktopBridge } from "inkling-library-core/desktop";
 
 type WindowState = Pick<DesktopBridge["window"], "isMaximized" | "onMaximized">;
 

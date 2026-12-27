@@ -1,7 +1,7 @@
 import { afterEach, expect, mock, test } from "bun:test";
 
 // The StyleX tokens only exist once the compiler has run, and this test needs none of them.
-mock.module("@inkling/ui/tokens.stylex", () => ({
+mock.module("inkling-ui/tokens.stylex", () => ({
   loadingColor: new Proxy({}, { get: () => "#000000" }),
 }));
 const { animate, animateUncapped } = await import("./cardFx.ts");

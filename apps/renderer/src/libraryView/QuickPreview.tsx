@@ -1,9 +1,9 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Button, Kbd } from "@inkling/ui";
-import { Icon, XIcon } from "@inkling/ui/icons";
+import { Button, Kbd } from "inkling-ui";
+import { Icon, XIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useRef } from "react";
-import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, itemColor, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { BookArtwork } from "../cards/BookArtwork.tsx";
 import { PostArtwork } from "../cards/PostArtwork.tsx";
 import { QuoteArtwork } from "../cards/QuoteArtwork.tsx";

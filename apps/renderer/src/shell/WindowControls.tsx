@@ -1,8 +1,8 @@
-import type { DesktopBridge } from "@inkling/contracts/desktop";
+import type { DesktopBridge } from "inkling-library-core/desktop";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
-import { CopyIcon, Icon, MinusIcon, SquareIcon, XIcon } from "@inkling/ui/icons";
-import { color, motion } from "@inkling/ui/tokens.stylex";
+import { CopyIcon, Icon, MinusIcon, SquareIcon, XIcon } from "inkling-ui/icons";
+import { color, motion } from "inkling-ui/tokens.stylex";
 import { observeMaximized } from "./windowState.ts";
 
 /** The inset caption pill, drawn on Windows and Linux. */

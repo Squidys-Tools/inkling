@@ -1,7 +1,7 @@
-import { bindingLabel } from "@inkling/contracts/shortcuts";
-import { Kbd } from "@inkling/ui";
-import { DownloadIcon, Icon, PlusIcon } from "@inkling/ui/icons";
-import { color, font, space, text } from "@inkling/ui/tokens.stylex";
+import { bindingLabel } from "inkling-library-core/shortcuts";
+import { Kbd } from "inkling-ui";
+import { DownloadIcon, Icon, PlusIcon } from "inkling-ui/icons";
+import { color, font, space, text } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { platform } from "../desktop.ts";
 

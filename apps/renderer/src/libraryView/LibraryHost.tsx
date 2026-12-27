@@ -1,10 +1,10 @@
-import { DownloadIcon, Icon, SidebarIcon } from "@inkling/ui/icons";
+import { DownloadIcon, Icon, SidebarIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { type ComponentProps, useEffect } from "react";
-import { srOnly } from "@inkling/ui";
-import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { srOnly } from "inkling-ui";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { loadScope, loadWholeScope, showScope, shownScope, useScope } from "../library/cards.ts";
 import { scopeFromPath, scopeKey } from "../library/scope.ts";
 import { search, useSearch } from "../library/search.ts";

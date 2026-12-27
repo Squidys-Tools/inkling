@@ -1,4 +1,4 @@
-import type { LibraryCard } from "@inkling/contracts";
+import type { LibraryCard } from "inkling-library-core";
 import { describe, expect, it } from "bun:test";
 import { assetUrl } from "./assets.ts";
 import { cardView, metaDate, postParts, toCardView } from "./cardModel.ts";

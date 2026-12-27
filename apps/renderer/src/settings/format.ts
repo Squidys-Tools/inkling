@@ -1,4 +1,4 @@
-import type { ExportReport, ImportReport, LastExport, LastLinkImport } from "@inkling/contracts";
+import type { ExportReport, ImportReport, LastExport, LastLinkImport } from "inkling-library-core";
 import { dayAndMonth, formatByteSize } from "../format.ts";
 
 // "1 item", "3 items". Every noun counted in Settings takes a plain -s.

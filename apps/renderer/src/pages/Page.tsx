@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, space, text } from "inkling-ui/tokens.stylex";
 import type { ReactNode } from "react";
 
 /** The frame every full page shares: a title and a scrolling body. */

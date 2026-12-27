@@ -1,4 +1,4 @@
-import type { CapturedItem } from "@inkling/contracts";
+import type { CapturedItem } from "inkling-library-core";
 import { showNewCards } from "../library/cards.ts";
 import { cardFromDetail } from "../library/cardModel.ts";
 import { libraryClient, type LibraryClient } from "../library/connection.ts";

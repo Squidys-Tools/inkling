@@ -1,4 +1,4 @@
-import type { CardPage, LibraryCard } from "@inkling/contracts";
+import type { CardPage, LibraryCard } from "inkling-library-core";
 import type { ScopeKey } from "./scope.ts";
 
 // The library's order, newest first: updated_at, then created_at, then id.

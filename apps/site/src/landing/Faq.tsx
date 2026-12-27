@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "../tokens.stylex.ts";
-import { Icon, PlusIcon } from "@inkling/ui/icons";
+import { Icon, PlusIcon } from "inkling-ui/icons";
 import { useState, useId } from "react";
 import { site } from "./site.stylex.ts";
 import { type } from "./type.ts";

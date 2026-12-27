@@ -1,5 +1,5 @@
-import type { DesktopBridge } from "@inkling/contracts/desktop";
-import { SegmentedControl } from "@inkling/ui";
+import type { DesktopBridge } from "inkling-library-core/desktop";
+import { SegmentedControl } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { CardRow, inset, Section, settingsText } from "./parts.tsx";

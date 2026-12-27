@@ -1,6 +1,6 @@
-import { CopyIcon, ExternalLinkIcon } from "@inkling/ui/icons";
-import type { DesktopBridge, RemoteAccess } from "@inkling/contracts/desktop";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { CopyIcon, ExternalLinkIcon } from "inkling-ui/icons";
+import type { DesktopBridge, RemoteAccess } from "inkling-library-core/desktop";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";

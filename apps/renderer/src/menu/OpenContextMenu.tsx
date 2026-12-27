@@ -17,9 +17,9 @@ import {
   ShuffleIcon,
   TrashIcon,
   UndoIcon,
-} from "@inkling/ui/icons";
+} from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, motion, radius, space, spaceColor, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, spaceColor, text } from "inkling-ui/tokens.stylex";
 import { useEffect, useMemo, useRef } from "react";
 import { closeContextMenu as close, type OpenMenu as Open } from "./contextMenu.tsx";
 import { presentMenu, type MenuAction } from "./presentation.ts";

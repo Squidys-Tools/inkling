@@ -1,5 +1,5 @@
 import { Toast } from "@base-ui/react/toast";
-import type { Space } from "@inkling/contracts";
+import type { Space } from "inkling-library-core";
 import type { CardView, ItemKind } from "../library/cardModel.ts";
 import { errorMessage } from "../library/errors.ts";
 

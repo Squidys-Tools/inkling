@@ -1,4 +1,4 @@
-import type { Space, SpaceColor, SpaceKind, SpaceQuery } from "@inkling/contracts";
+import type { Space, SpaceColor, SpaceKind, SpaceQuery } from "inkling-library-core";
 import { libraryClient } from "./connection.ts";
 import { errorMessage } from "./errors.ts";
 import { forgetSpaceCount } from "./spaceCounts.ts";

@@ -1,4 +1,4 @@
-import type { ColorFamily } from "@inkling/ingestion/colors";
+import type { ColorFamily } from "inkling-library-core/web/colors";
 
 // The color families each demo image covers, as the full app's palette job measures
 // them from the same files. The preview has no worker, so it reads them from here.

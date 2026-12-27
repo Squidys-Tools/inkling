@@ -1,4 +1,4 @@
-import type { IceServer, SignalData } from "@inkling/contracts/signal";
+import type { IceServer, SignalData } from "inkling-library-core/signal";
 import { checkProof, fingerprintOf, type PeerRole, proveKey } from "./keys.ts";
 
 // Both ends create these with fixed ids, so neither waits on the other to announce them.

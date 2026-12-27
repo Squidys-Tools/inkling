@@ -1,7 +1,7 @@
-import { BookmarkIcon, Icon, XIcon } from "@inkling/ui/icons";
-import { Glass } from "@inkling/ui";
+import { BookmarkIcon, Icon, XIcon } from "inkling-ui/icons";
+import { Glass } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "inkling-ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { openSpaceDraft } from "../shell/spaceDraft.ts";
 import { AnimatedCount } from "./AnimatedCount.tsx";

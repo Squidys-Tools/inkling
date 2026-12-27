@@ -1,10 +1,10 @@
 import { Dialog } from "@base-ui/react/dialog";
-import { Icon, XIcon } from "@inkling/ui/icons";
-import { type Command, bindingLabel, bindingsFor, shortcuts } from "@inkling/contracts/shortcuts";
-import { Kbd } from "@inkling/ui";
+import { Icon, XIcon } from "inkling-ui/icons";
+import { type Command, bindingLabel, bindingsFor, shortcuts } from "inkling-library-core/shortcuts";
+import { Kbd } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useState } from "react";
-import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { platform } from "../desktop.ts";
 import { handleCommand } from "./commands.ts";
 

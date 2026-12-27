@@ -9,7 +9,7 @@ import {
   PlayIcon,
   SparklesIcon,
   type IconComponent,
-} from "@inkling/ui/icons";
+} from "inkling-ui/icons";
 import type { ItemKind } from "../library/cardModel.ts";
 
 const icons: Record<ItemKind, IconComponent> = {

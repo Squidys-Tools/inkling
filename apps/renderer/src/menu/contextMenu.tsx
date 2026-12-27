@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@inkling/contracts/desktop";
+import type { ContextMenuItem } from "inkling-library-core/desktop";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { lazy, Suspense } from "react";
 import { commandList } from "../libraryView/commandMode.ts";

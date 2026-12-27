@@ -1,5 +1,5 @@
-import type { CardScope } from "@inkling/contracts";
-import { Button, Glass, IconButton } from "@inkling/ui";
+import type { CardScope } from "inkling-library-core";
+import { Button, Glass, IconButton } from "inkling-ui";
 import {
   BookmarkIcon,
   Icon,
@@ -8,11 +8,11 @@ import {
   TrashIcon,
   UndoIcon,
   XIcon,
-} from "@inkling/ui/icons";
+} from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useSelector } from "@tanstack/react-store";
 import { useState } from "react";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { copyLinks, linksOf, setManyArchived, setManyInSpace } from "../cards/cardActions.ts";
 import { useSpaces } from "../library/spaces.ts";
 import { showContextMenu } from "../menu/contextMenu.tsx";

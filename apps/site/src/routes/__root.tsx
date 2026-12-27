@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font } from "@inkling/ui/tokens.stylex";
+import { color, font } from "inkling-ui/tokens.stylex";
 import { paintColor, siteColor } from "../tokens.stylex.ts";
 import {
   createRootRoute,
@@ -14,7 +14,7 @@ import { Header } from "../layout/Header.tsx";
 import { NotFound } from "../layout/NotFound.tsx";
 import { shareImage, shareImageAlt } from "../layout/seo.ts";
 import { site, media } from "../landing/site.stylex.ts";
-import { registerFonts } from "@inkling/ui";
+import { registerFonts } from "inkling-ui";
 import { stylesFor } from "../allStyles.ts";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
 import lora from "@fontsource/lora/files/lora-latin-500-italic.woff2?url";

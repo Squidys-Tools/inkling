@@ -1,4 +1,4 @@
-import type { FromLibrary, IceServer, SignalData, ToLibrary } from "@inkling/contracts/signal";
+import type { FromLibrary, IceServer, SignalData, ToLibrary } from "inkling-library-core/signal";
 import { assetChannelLabel, serveAsset } from "./assetChannel.ts";
 import { channelSocket, maxRemoteMessageBytes } from "./channel.ts";
 import { roomFor } from "./keys.ts";

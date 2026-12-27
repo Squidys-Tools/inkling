@@ -1,7 +1,7 @@
-import type { Space } from "@inkling/contracts";
+import type { Space } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
 import { Link } from "@tanstack/react-router";
-import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, motion, radius } from "inkling-ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { railRow } from "./railRow.stylex.ts";
 import { SelectionFill } from "./NavRow.tsx";

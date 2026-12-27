@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useEffect, useRef } from "react";
-import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { failSave, noteDraft, receiveNote, startSave } from "./noteDraft.ts";
 
 // Long enough that a save does not land mid-word, short enough that little waits on a close.

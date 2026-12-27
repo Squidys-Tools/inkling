@@ -1,9 +1,9 @@
-import { Icon, SearchIcon } from "@inkling/ui/icons";
-import { Glass, Kbd } from "@inkling/ui";
+import { Icon, SearchIcon } from "inkling-ui/icons";
+import { Glass, Kbd } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { chrome } from "../desktop.ts";
 import { search, useSearch } from "../library/search.ts";
 import { MascotEyes } from "../mascot/Mascot.tsx";

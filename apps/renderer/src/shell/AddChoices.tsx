@@ -6,10 +6,10 @@ import {
   Icon,
   ImageIcon,
   type IconComponent,
-} from "@inkling/ui/icons";
+} from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import type { ComponentProps, ReactNode } from "react";
-import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 
 export type Choice = {
   id: "note" | "quote" | "file" | "screen";

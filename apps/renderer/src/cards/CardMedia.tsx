@@ -1,7 +1,7 @@
-import { Icon, PlayIcon } from "@inkling/ui/icons";
+import { Icon, PlayIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useLayoutEffect, useRef } from "react";
-import { cardColor, color, font, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius, text } from "inkling-ui/tokens.stylex";
 import { desktop } from "../desktop.ts";
 import { flightMedia } from "../item/flightGeometry.ts";
 import { type CardView, formatDuration } from "../library/cardModel.ts";

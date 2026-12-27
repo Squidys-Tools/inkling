@@ -1,11 +1,11 @@
-import type { Space } from "@inkling/contracts";
-import { bindingLabel, bindingsFor, isShortcutAction } from "@inkling/contracts/shortcuts";
-import { Kbd } from "@inkling/ui";
-import { Icon, TrashIcon } from "@inkling/ui/icons";
+import type { Space } from "inkling-library-core";
+import { bindingLabel, bindingsFor, isShortcutAction } from "inkling-library-core/shortcuts";
+import { Kbd } from "inkling-ui";
+import { Icon, TrashIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { platform } from "../desktop.ts";
 import { useSpaces } from "../library/spaces.ts";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";

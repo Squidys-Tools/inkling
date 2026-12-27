@@ -15,8 +15,8 @@ import {
   useRef,
   useState,
 } from "react";
-import { color } from "@inkling/ui/tokens.stylex";
-import { bindingsFor, type Command } from "@inkling/contracts/shortcuts";
+import { color } from "inkling-ui/tokens.stylex";
+import { bindingsFor, type Command } from "inkling-library-core/shortcuts";
 import { GridCell, type Pick } from "../cards/Card.tsx";
 import { CardTabIndex } from "../cards/cardKeys.ts";
 import { DragGhost } from "../cards/DragGhost.tsx";

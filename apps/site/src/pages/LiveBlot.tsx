@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { mascotColor } from "@inkling/ui/tokens.stylex";
+import { mascotColor } from "inkling-ui/tokens.stylex";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { drawFigure } from "../../../renderer/src/mascot/draw.ts";
 import {

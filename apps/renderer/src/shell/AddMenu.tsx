@@ -1,8 +1,8 @@
-import { Icon, PlusIcon } from "@inkling/ui/icons";
+import { Icon, PlusIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import { type ComponentProps, lazy, Suspense, useEffect, useRef } from "react";
-import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { captureFiles, captureScreenshot, useCaptureState } from "../capture/capture.ts";
 import type { Choice } from "./AddChoices.tsx";
 import { railRow } from "./railRow.stylex.ts";

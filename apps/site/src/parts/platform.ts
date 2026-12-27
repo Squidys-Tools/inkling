@@ -1,4 +1,4 @@
-import type { Platform } from "@inkling/contracts/desktop";
+import type { Platform } from "inkling-library-core/desktop";
 import { useSyncExternalStore } from "react";
 
 // Phones and tablets run none of the builds; iOS also says "Mac OS X" and Android "Linux".

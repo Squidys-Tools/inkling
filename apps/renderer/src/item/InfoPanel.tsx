@@ -1,8 +1,8 @@
-import { BookOpenIcon, FileTextIcon, Icon } from "@inkling/ui/icons";
-import type { Space } from "@inkling/contracts";
+import { BookOpenIcon, FileTextIcon, Icon } from "inkling-ui/icons";
+import type { Space } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
-import { Button } from "@inkling/ui";
-import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { Button } from "inkling-ui";
+import { color, font, itemColor, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { retryProcessing } from "../cards/cardActions.ts";
 import { ProcessingRows } from "../cards/Processing.tsx";
 import { quoteArtworkText } from "../cards/QuoteArtwork.tsx";

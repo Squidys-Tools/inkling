@@ -1,291 +1,31 @@
 {
-  "name": "inkling",
-  "version": "0.1.0",
+  "name": "inkling-workspace",
   "private": true,
-  "description": "A private local library for everything worth keeping",
-  "homepage": "https://github.com/Squidys-Tools/inkling",
-  "license": "MIT",
-  "author": "exodus712",
-  "workspaces": [
-    "apps/*",
-    "packages/*",
-    "tools/*",
-    "extension"
-  ],
   "type": "module",
-  "main": "dist/desktop/main.mjs",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
   "scripts": {
-    "dev": "vite --config apps/renderer/vite.config.ts",
-    "dev:app": "bun tools/dev/build-app-cached.ts && bun tools/dev/dev-app.ts",
-    "dev:site": "bun run --cwd apps/site dev",
-    "dev:site:tunnel": "INKLING_TUNNEL=1 bun run --cwd apps/site dev",
-    "serve": "vite build --config apps/renderer/vite.config.ts && bun packages/library/src/serve.ts",
-    "serve:rust": "vite build --config apps/renderer/vite.config.ts && bun tools/dev/serve-rust.ts",
-    "build:app": "vite build --config apps/renderer/vite.config.ts && bun apps/desktop/build.ts && bun tools/repo/assert-no-demo-seed.ts",
-    "build:web": "vite build --config apps/renderer/vite.config.ts --mode preview",
-    "build:hosted": "vite build --config apps/renderer/vite.config.ts --mode hosted",
-    "dev:signal": "bun packages/signal/src/serve.ts",
+    "proto:ts": "buf generate proto --template proto/buf.gen.yaml",
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "test": "bun test packages apps/extension apps/site apps/renderer/licenses",
+    "typecheck": "bun run --cwd packages/inkling-rpc typecheck && bun run --cwd packages/inkling-library-core typecheck && bun run --cwd packages/inkling-editor typecheck && bun run --cwd packages/inkling-media typecheck && bun run --cwd apps/extension typecheck",
+    "build:renderer": "bun run --cwd apps/renderer build",
+    "build:web": "bun run --cwd apps/renderer build:web",
     "build:site": "bun run --cwd apps/site build",
-    "build:triage": "bun apps/desktop/build-triage.ts",
-    "build:extension": "bun run --cwd extension build",
-    "package:extension": "bun tools/repo/package-extension.ts",
-    "triage": "bun apps/desktop/src/triage/cli.ts triage",
-    "dist": "bun run build:app && bun tools/models/prepare.ts && bun tools/repo/dist.ts",
-    "test": "bun test --timeout 5000",
-    "typecheck": "tsc-rs -p apps/renderer --noEmit && tsc-rs -p apps/desktop --noEmit && tsc-rs -p apps/site --noEmit && tsc-rs -p packages/library --noEmit && tsc-rs -p packages/jobs --noEmit && tsc-rs -p packages/ingestion --noEmit && tsc-rs -p packages/signal --noEmit && tsc-rs -p tools --noEmit && tsc-rs -p extension --noEmit && tsc-rs -p benchmarks --noEmit",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives && oxfmt --check",
-    "lint:fix": "oxlint --deny-warnings --report-unused-disable-directives --fix && oxfmt",
-    "knip": "knip --no-progress",
-    "check": "bun tools/repo/check-bun-version.ts && bun run typecheck && bun tools/repo/command-refs.ts && bun run lint && bun run test && bun run knip && bun run build:app && bun run build:web && bun run build:site && bun run build:extension",
-    "check:changed": "bun tools/repo/check-changed.ts",
-    "bench": "bun tools/bench/index.ts"
-  },
-  "dependencies": {
-    "@huggingface/tokenizers": "0.3.0",
-    "@img/sharp-wasm32": "0.35.6",
-    "@napi-rs/canvas": "1.2.1",
-    "@tesseract.js-data/eng": "1.0.0",
-    "builder-util-runtime": "9.7.0",
-    "defuddle": "0.19.13",
-    "dompurify": "3.5.2",
-    "electron-updater": "6.8.11",
-    "entities": "9.0.0",
-    "ipaddr.js": "2.5.0",
-    "linkedom": "0.18.15",
-    "onnxruntime-node": "1.31.1",
-    "pdfjs-dist": "6.5.438",
-    "semver": "7.8.6",
-    "sharp": "0.35.6",
-    "smol-toml": "1.9.1",
-    "tesseract.js": "7.0.0",
-    "ws": "8.23.4"
+    "build:extension": "bun run --cwd apps/extension build"
   },
   "devDependencies": {
-    "@base-ui/react": "1.10.0",
-    "@clerk/react": "6.22.4",
-    "@effect/platform-browser": "4.2.2",
-    "@effect/sql-sqlite-node": "4.2.2",
-    "@fontsource-variable/dm-sans": "6.0.0",
-    "@fontsource/arimo": "6.0.0",
-    "@fontsource/bitter": "6.0.0",
-    "@fontsource/cormorant-garamond": "6.0.0",
-    "@fontsource/crimson-pro": "6.0.0",
-    "@fontsource/dm-mono": "6.0.0",
-    "@fontsource/eb-garamond": "6.0.0",
-    "@fontsource/fraunces": "6.0.0",
-    "@fontsource/gelasio": "6.0.0",
-    "@fontsource/ibm-plex-serif": "6.0.0",
-    "@fontsource/inter": "6.0.0",
-    "@fontsource/libre-baskerville": "6.0.0",
-    "@fontsource/literata": "6.0.0",
-    "@fontsource/lora": "6.0.0",
-    "@fontsource/newsreader": "6.0.0",
-    "@fontsource/noto-sans": "6.0.0",
-    "@fontsource/nunito-sans": "6.0.0",
-    "@fontsource/playfair-display": "6.0.0",
-    "@fontsource/pt-sans": "6.0.0",
-    "@fontsource/pt-serif": "6.0.0",
-    "@fontsource/roboto": "6.0.0",
-    "@fontsource/source-sans-3": "6.0.0",
-    "@fontsource/source-serif-4": "6.0.0",
-    "@fontsource/space-grotesk": "6.0.0",
-    "@fontsource/spectral": "6.0.0",
-    "@fontsource/vollkorn": "6.0.0",
-    "@fontsource/zilla-slab": "6.0.0",
-    "@inkling/contracts": "workspace:*",
-    "@inkling/ingestion": "workspace:*",
-    "@inkling/jobs": "workspace:*",
-    "@inkling/library": "workspace:*",
-    "@inkling/rpc-electron": "workspace:*",
-    "@inkling/ui": "workspace:*",
-    "@oxlint/plugins": "1.99.0",
-    "@stylexjs/stylex": "0.19.2",
-    "@stylexjs/unplugin": "0.19.2",
-    "@tanstack/react-hotkeys": "1.1.0",
-    "@tanstack/react-query": "5.108.10",
-    "@tanstack/react-router": "1.172.1",
-    "@tanstack/react-start": "1.170.3",
-    "@tanstack/react-store": "0.11.4",
-    "@tanstack/react-virtual": "3.15.4",
-    "@tiptap/core": "3.35.3",
-    "@tiptap/extension-list": "3.35.3",
-    "@tiptap/markdown": "3.35.3",
-    "@tiptap/pm": "3.35.3",
-    "@tiptap/react": "3.35.3",
-    "@tiptap/starter-kit": "3.35.3",
-    "@types/bun": "1.5.0",
-    "@types/jsdom": "30.0.0",
-    "@types/react": "19.3.4",
-    "@types/react-dom": "19.3.0",
-    "@types/semver": "7.8.0",
-    "@types/ws": "8.18.2",
-    "@vitejs/plugin-react": "6.4.0",
-    "effect": "4.2.2",
-    "electron": "45.8.2",
-    "electron-builder": "26.18.0",
-    "jose": "6.3.1",
-    "jsdom": "31.0.1",
-    "knip": "6.58.0",
-    "oxc-transform-react": "0.164.0",
-    "oxfmt": "0.84.0",
-    "oxlint": "1.99.0",
-    "react": "19.3.1",
-    "react-dom": "19.3.1",
-    "tsc-rs": "0.9.0",
-    "vite": "8.4.6",
-    "vite-imagetools": "12.0.2",
-    "wrangler": "4.177.0"
-  },
-  "overrides": {
-    "isbinaryfile": "6.0.0"
-  },
-  "build": {
-    "appId": "com.inkling.library",
-    "productName": "inkling",
-    "directories": {
-      "buildResources": "build",
-      "output": ".artifacts/electron"
-    },
-    "files": [
-      "dist/desktop/**/*",
-      "dist/renderer/**/*",
-      "package.json",
-      "!**/node_modules/**/*.{map,ts,mts,cts}",
-      "!**/node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**",
-      "!**/node_modules/onnxruntime-node/bin/napi-v6/*/!(${arch})/**",
-      "!**/node_modules/@napi-rs/canvas-linux-*-musl/**",
-      "!**/node_modules/tesseract.js-core/*.wasm.js",
-      "!**/node_modules/@img/sharp-{linux,linuxmusl,libvips-linux,libvips-linuxmusl}-*/**"
-    ],
-    "asarUnpack": [
-      "dist/renderer/**/*",
-      "**/tesseract.js/**/*",
-      "**/tesseract.js-core/**/*",
-      "**/node_modules/regenerator-runtime/**/*",
-      "**/node_modules/is-url/**/*",
-      "**/node_modules/bmp-js/**/*",
-      "**/node_modules/wasm-feature-detect/**/*",
-      "**/node_modules/node-fetch/**/*",
-      "**/node_modules/whatwg-url/**/*",
-      "**/node_modules/tr46/**/*",
-      "**/node_modules/webidl-conversions/**/*",
-      "**/@tesseract.js-data/eng/**/*",
-      "**/onnxruntime-node/bin/**/*",
-      "**/@img/sharp-*/**/*"
-    ],
-    "extraResources": [
-      {
-        "from": "build/icon.ico",
-        "to": "icon.ico"
-      },
-      {
-        "from": "build/icon.png",
-        "to": "icon.png"
-      },
-      {
-        "from": "apps/desktop/src/updates/update-helper.py",
-        "to": "update-helper.py"
-      },
-      {
-        "from": ".artifacts/electron-resources/companion",
-        "to": "companion",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": ".artifacts/electron-resources/library-service",
-        "to": "library-service",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": ".artifacts/electron-resources/models",
-        "to": "models",
-        "filter": [
-          "**/*"
-        ]
-      }
-    ],
-    "afterPack": "apps/desktop/after-pack.ts",
-    "win": {
-      "icon": "build/icon.ico",
-      "extraResources": [
-        {
-          "from": "build/bin",
-          "to": "bin"
-        },
-        {
-          "from": ".artifacts/installer",
-          "to": "bin"
-        }
-      ],
-      "target": [
-        "nsis"
-      ],
-      "artifactName": "${name}-${version}-win-${arch}.${ext}"
-    },
-    "mac": {
-      "icon": "build/icon.icns",
-      "category": "public.app-category.productivity",
-      "target": [
-        "dmg"
-      ],
-      "identity": "-",
-      "hardenedRuntime": false,
-      "artifactName": "${name}-${version}-mac-${arch}.${ext}"
-    },
-    "linux": {
-      "icon": "build/icon.png",
-      "syncDesktopName": true,
-      "category": "Utility",
-      "target": [
-        "deb",
-        "AppImage"
-      ],
-      "artifactName": "${name}-${version}-linux-${arch}.${ext}",
-      "desktop": {
-        "entry": {
-          "StartupWMClass": "inkling",
-          "MimeType": "x-scheme-handler/inkling;"
-        }
-      }
-    },
-    "deb": {
-      "maintainer": "inkling contributors",
-      "fpm": [
-        "--depends",
-        "pkexec | policykit-1",
-        "--depends",
-        "python3",
-        "--depends",
-        "ffmpeg (>= 4.4)",
-        "--depends",
-        "libayatana-appindicator3-1 | libappindicator3-1"
-      ],
-      "afterRemove": "build/linux/after-remove.tpl"
-    },
-    "protocols": [
-      {
-        "name": "Inkling capture link",
-        "schemes": [
-          "inkling"
-        ]
-      }
-    ],
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "Squidys-Tools",
-        "repo": "inkling",
-        "releaseType": "release"
-      }
-    ]
-  },
-  "desktopName": "inkling.desktop",
-  "patchedDependencies": {
-    "app-builder-lib@26.18.0": "patches/app-builder-lib@26.18.0.patch",
-    "sharp@0.35.6": "patches/sharp@0.35.6.patch"
+    "@bufbuild/protoc-gen-es": "^2.2.5",
+    "@types/bun": "^1.2.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "oxfmt": "^0.45.0",
+    "oxlint": "^1.60.0",
+    "typescript": "^5.8.2",
+    "vite": "8.4.6"
   }
 }

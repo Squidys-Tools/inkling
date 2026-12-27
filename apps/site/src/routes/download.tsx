@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { downloadColor as d, paintColor as c } from "../tokens.stylex.ts";
-import { DownloadIcon, Icon } from "@inkling/ui/icons";
+import { DownloadIcon, Icon } from "inkling-ui/icons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef, useState, useSyncExternalStore } from "react";
 import release from "virtual:latest-release";

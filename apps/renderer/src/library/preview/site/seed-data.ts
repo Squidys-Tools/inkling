@@ -1,4 +1,4 @@
-import type { Space } from "@inkling/contracts";
+import type { Space } from "inkling-library-core";
 import type { SeedItem, SeedJob } from "../seed-data.ts";
 
 // The site demo's library (`vite build --mode site`). The marketing site may

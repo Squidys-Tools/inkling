@@ -1,4 +1,4 @@
-import { type Command, shortcuts } from "@inkling/contracts/shortcuts";
+import { type Command, shortcuts } from "inkling-library-core/shortcuts";
 import { createAtom } from "@tanstack/react-store";
 import { railSections } from "../settings/sections.ts";
 

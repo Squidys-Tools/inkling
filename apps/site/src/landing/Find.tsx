@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Icon, SearchIcon } from "@inkling/ui/icons";
+import { Icon, SearchIcon } from "inkling-ui/icons";
 import { paintColor as c, siteCardColor as card } from "../tokens.stylex.ts";
 import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
 import type { MascotPose } from "../../../renderer/src/mascot/player.ts";
@@ -12,6 +12,7 @@ import { reveal, useReveal } from "./scrollMotion.ts";
 import { PRINTS, type Print } from "./keepsakes.ts";
 import { Mark } from "./Mark.tsx";
 import { cover, picture } from "../media.ts";
+import { s } from "./findStyles.ts";
 
 type Item = {
   id: string;
@@ -452,141 +453,3 @@ export function Find({
     </section>
   );
 }
-
-const s = stylex.create({
-  find: {
-    position: "relative",
-    padding: "clamp(90px,12vh,150px) 0 clamp(80px,10vh,130px)",
-    scrollMarginTop: 20,
-  },
-  head: { display: "grid", justifyItems: "center", gap: 18, textAlign: "center" },
-  lede: { maxWidth: 520, fontSize: 18, color: c.ink64 },
-  bar: {
-    boxSizing: "border-box",
-    position: "relative",
-    display: "flex",
-    alignItems: "center",
-    gap: 14,
-    width: "min(660px,100%)",
-    height: { default: 70, [media.compact]: 58 },
-    margin: "64px auto 0",
-    paddingInline: { default: 24, [media.compact]: 18 },
-    borderRadius: 999,
-    backgroundColor: c.cream,
-    boxShadow: {
-      default: `0 24px 50px -26px ${c.umber50},0 0 0 1px ${c.ink12}`,
-      ":focus-within": `0 30px 60px -26px ${c.cobalt50},0 0 0 2px ${c.cobalt}`,
-    },
-    transitionProperty: "box-shadow",
-    transitionDuration: ".3s",
-  },
-  icon: { flex: "none", color: c.ink64 },
-  input: {
-    flex: 1,
-    minWidth: 0,
-    borderStyle: "none",
-    outline: "none",
-    backgroundColor: "transparent",
-    fontWeight: 500,
-    fontSize: { default: 20, [media.compact]: 16 },
-    fontFamily: site.sans,
-    color: c.ink,
-  },
-  clear: {
-    flex: "none",
-    backgroundColor: { default: c.paperDeep, ":hover": c.peach },
-    display: "grid",
-    placeItems: "center",
-    width: 32,
-    height: 32,
-    borderRadius: "50%",
-  },
-  blot: { position: "absolute", right: 56, bottom: "calc(100% - 4px)" },
-  count: {
-    flex: "none",
-    fontFamily: site.mono,
-    fontSize: 12,
-    color: c.ink64,
-    display: { default: "block", [media.compact]: "none" },
-  },
-  chips: { display: "flex", flexWrap: "wrap", justifyContent: "center", gap: 8, marginTop: 20 },
-  chip: {
-    height: 36,
-    paddingInline: 15,
-    border: `1px solid ${c.ink12}`,
-    borderRadius: 99,
-    fontSize: 13,
-    fontWeight: 500,
-    backgroundColor: { default: "transparent", ":hover": c.cream },
-    transform: { default: null, ":hover": "translateY(-2px)" },
-    transitionProperty: "background-color,color,transform",
-    transitionDuration: ".24s",
-  },
-  on: { backgroundColor: c.ink, borderColor: c.ink, color: c.cream },
-  wall: {
-    position: "relative",
-    display: "grid",
-    gridTemplateColumns: {
-      default: "repeat(5,minmax(0,1fr))",
-      [media.compact]: "repeat(3,minmax(0,1fr))",
-    },
-    gridAutoRows: { default: "150px", [media.compact]: "112px" },
-    gap: { default: 16, [media.compact]: 10 },
-    marginTop: { default: 52, [media.compact]: 36 },
-  },
-  card: {
-    position: "relative",
-    display: "flex",
-    flexDirection: "column",
-    gap: 8,
-    borderRadius: 14,
-    overflow: "hidden",
-    backgroundColor: c.cream,
-    textAlign: "left",
-    boxShadow: `0 14px 30px -22px ${c.umber70},0 0 0 1px ${c.ink12}`,
-    transitionProperty: "transform,opacity,filter,box-shadow",
-    transitionDuration: { default: ".85s,.5s,.5s,.5s", [media.reduced]: "0s" },
-    transitionTimingFunction: "cubic-bezier(.2,.9,.2,1.08),ease,ease,ease",
-  },
-  image: { display: "block", width: "100%", height: "100%", objectFit: "cover" },
-  text: { padding: { default: 16, [media.compact]: 10 }, justifyContent: "space-between" },
-  bold: {
-    fontSize: { default: 14, [media.compact]: 11.5 },
-    lineHeight: 1.25,
-    letterSpacing: "-.01em",
-  },
-  body: {
-    fontSize: { default: 12.5, [media.compact]: 10 },
-    fontWeight: 500,
-    color: c.ink76,
-    lineHeight: 1.35,
-  },
-  hide: { display: { default: "block", [media.compact]: "none" } },
-  quote: { backgroundColor: card.quote },
-  italic: { fontFamily: site.serif, fontStyle: "italic", fontWeight: 500, lineHeight: 1.35 },
-  pdf: { backgroundColor: card.pdf },
-  shot: { backgroundColor: card.screenshot, color: c.cream },
-  check: { color: card.check },
-  faint: { color: c.cream72 },
-  title: {
-    position: "absolute",
-    left: 6,
-    right: 6,
-    bottom: 6,
-    padding: "4px 8px",
-    borderRadius: 7,
-    backgroundColor: c.cream94,
-    fontSize: 10.5,
-    fontWeight: 600,
-    whiteSpace: "nowrap",
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    opacity: 0,
-    transform: "translateY(6px)",
-    transitionProperty: "opacity,transform",
-    transitionDuration: ".3s",
-  },
-  active: { opacity: 1, transform: "none" },
-  blur: { opacity: 0.16, filter: "blur(3px) saturate(.4)" },
-  hit: { zIndex: 5, boxShadow: `0 30px 50px -20px ${c.indigo55},0 0 0 1px ${c.cobalt50}` },
-});

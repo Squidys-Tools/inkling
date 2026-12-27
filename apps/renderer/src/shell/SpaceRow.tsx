@@ -1,9 +1,9 @@
-import { Icon, MoreHorizontalIcon } from "@inkling/ui/icons";
-import type { Space, SpaceColor } from "@inkling/contracts";
+import { Icon, MoreHorizontalIcon } from "inkling-ui/icons";
+import type { Space, SpaceColor } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type PointerEvent, useRef, useState } from "react";
-import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { search } from "../library/search.ts";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";
 import { deleteSpace, moveSpace, recolorSpace, renameSpace } from "../library/spaces.ts";

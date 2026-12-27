@@ -4,9 +4,9 @@ import {
   ChevronRightIcon,
   Icon,
   SearchIcon,
-} from "@inkling/ui/icons";
+} from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useDeferredValue, useState } from "react";
 import { desktop } from "../desktop.ts";

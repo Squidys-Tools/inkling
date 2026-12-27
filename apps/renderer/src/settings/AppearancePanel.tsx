@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { SegmentedControl } from "@inkling/ui";
+import { SegmentedControl } from "inkling-ui";
 import { chrome } from "../desktop.ts";
 import { setAppearance, useAppearance } from "./appearance.ts";
 import { appearanceOptions } from "./appearanceModel.ts";

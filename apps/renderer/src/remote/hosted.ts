@@ -1,4 +1,4 @@
-import { parseRemoteLink } from "@inkling/contracts/signal";
+import { parseRemoteLink } from "inkling-library-core/signal";
 import { connectRemote, type RemoteSocket, type RemoteStatus } from "./browserPeer.ts";
 import type { AssetAsk, AssetReply } from "./sw.ts";
 

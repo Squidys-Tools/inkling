@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent, useRef, useState } from "react";
-import { bookColor, color, font, text } from "@inkling/ui/tokens.stylex";
+import { bookColor, color, font, text } from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import { CardImage } from "./CardMedia.tsx";
 

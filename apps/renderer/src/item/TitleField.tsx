@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useLayoutEffect, useRef, useState } from "react";
-import { color, font, motion, radius, space } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space } from "inkling-ui/tokens.stylex";
 import { ScrollArea } from "../reader/ScrollArea.tsx";
 import { fitsTitleEdit, nameEnd, singleLine } from "./titleEdit.ts";
 

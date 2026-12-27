@@ -1,8 +1,8 @@
-import type { ControlId } from "@inkling/contracts/controls";
+import type { ControlId } from "inkling-ui/controls";
 import * as stylex from "@stylexjs/stylex";
 import { Link, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
-import { color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { railRow } from "./railRow.stylex.ts";
 
 type RowLook = { active?: boolean; tone?: "nav" | "footer"; compact: boolean; rail?: boolean };

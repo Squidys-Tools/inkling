@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef } from "react";
-import { color } from "@inkling/ui/tokens.stylex";
+import { color } from "inkling-ui/tokens.stylex";
 import { animateUncapped } from "../cards/cardFx.ts";
 import { paintGooAlpha } from "./gooCpu.ts";
 import { gooHeight, inkRgb } from "./gooField.ts";

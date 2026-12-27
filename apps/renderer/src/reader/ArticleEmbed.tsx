@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { FRAME_ORIGINS } from "@inkling/ingestion/frame-origins";
-import { autoplayEmbedUrl } from "@inkling/ingestion/video-links";
+import { FRAME_ORIGINS } from "inkling-library-core/web/frame-origins";
+import { autoplayEmbedUrl } from "inkling-library-core/web/video-links";
 import { useState } from "react";
 import { FRAME_ALLOW, PlayPoster } from "../item/PlayPoster.tsx";
 

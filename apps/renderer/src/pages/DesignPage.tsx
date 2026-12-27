@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button, Glass, IconButton, Kbd, TextArea, TextField } from "@inkling/ui";
-import { color, font, radius, space, spaceColor, text } from "@inkling/ui/tokens.stylex";
+import { Button, Glass, IconButton, Kbd, TextArea, TextField } from "inkling-ui";
+import { color, font, radius, space, spaceColor, text } from "inkling-ui/tokens.stylex";
 import { Page } from "./Page.tsx";
 
 // Preview-only reference sheet: every color role and primitive, for visual checks.

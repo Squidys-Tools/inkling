@@ -1,6 +1,6 @@
-import type { LibraryCard } from "@inkling/contracts";
+import type { LibraryCard } from "inkling-library-core";
 import { afterEach, beforeEach, describe, expect, it, jest } from "bun:test";
-import { instantSearchLimit } from "@inkling/contracts/search";
+import { instantSearchLimit } from "inkling-library-core/search";
 import { createSearch, type SearchRequest } from "./searchQuery.ts";
 
 const card = (id: string) => ({ id }) as LibraryCard;

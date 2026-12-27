@@ -1,5 +1,5 @@
 import { ClerkProvider, Show, SignIn, useAuth } from "@clerk/react";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { type ReactNode, useEffect, useSyncExternalStore } from "react";
 import { forgetLibrary, type HostedStatus, hostedStatus, provideSessionToken } from "./hosted.ts";

@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button } from "@inkling/ui";
-import { color, font, itemColor, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { Button } from "inkling-ui";
+import { color, font, itemColor, radius, space, text } from "inkling-ui/tokens.stylex";
 import { lazy, type ReactNode, Suspense } from "react";
 import { BookStage } from "../cards/BookArtwork.tsx";
 import { PostArtwork } from "../cards/PostArtwork.tsx";

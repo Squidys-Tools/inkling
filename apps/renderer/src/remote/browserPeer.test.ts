@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
-import type { ToBrowser } from "@inkling/contracts/signal";
+import type { ToBrowser } from "inkling-library-core/signal";
 
 type FakePeer = { connection: EventTarget & { connectionState: string } };
 const peers: FakePeer[] = [];

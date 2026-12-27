@@ -1,6 +1,6 @@
-import type { ItemDetail, ItemRecord, LibraryCard } from "@inkling/contracts";
-import { displayKind, itemKind, type ItemKind } from "@inkling/ingestion/item-kind";
-import { videoLinkFromSourceUrl } from "@inkling/ingestion/video-links";
+import type { ItemDetail, ItemRecord, LibraryCard } from "inkling-library-core";
+import { displayKind, itemKind, type ItemKind } from "inkling-library-core/web/item-kind";
+import { videoLinkFromSourceUrl } from "inkling-library-core/web/video-links";
 import { dayAndMonth, dayMonthYear, monthDayStamp } from "../format.ts";
 import { assetUrl, hostname, webUrl } from "./assets.ts";
 import { expireLabelAt } from "./labelClock.ts";

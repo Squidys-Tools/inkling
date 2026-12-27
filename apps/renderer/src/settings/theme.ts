@@ -1,4 +1,4 @@
-import { applyTheme } from "@inkling/ui";
+import { applyTheme } from "inkling-ui";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { desktop } from "../desktop.ts";
 import { appearance } from "./appearance.ts";

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { UpdateState } from "@inkling/contracts/desktop";
+import type { UpdateState } from "inkling-library-core/desktop";
 import { createUpdateStore, updateNavRow, updateView } from "./updateModel.ts";
 
 const idle: UpdateState = {

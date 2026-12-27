@@ -1,4 +1,4 @@
-import type { ControlId } from "@inkling/contracts/controls";
+import type { ControlId } from "inkling-ui/controls";
 
 declare module "react" {
   interface HTMLAttributes<T> {

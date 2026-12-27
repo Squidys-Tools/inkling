@@ -1,32 +1,16 @@
 *.log
 node_modules
 dist
+target
 *.local
 .artifacts/
-apps/companion/target/
-apps/library-service/target/
-apps/installer/target/
-
-# Chrome Web Store upload from `bun run package:extension`
-extension/*.zip
-
-# The site's /demo/, built from the renderer by apps/site's `demo` script
+apps/extension/*.zip
 apps/site/public/demo/
-
-# dev:app's seeded scratch library
+apps/site/.tanstack/
+apps/site/.output/
 .dev-library/
-
-# Verification-only app data (verify-inkling skill); deleted by its cleanup
 .dev/
-
-# Benchmark run artifacts (only results-latest.json and summary.md are tracked)
-benchmarks/results/results-*.json
-!benchmarks/results/results-latest.json
-
-# Agent scratch and implementation plans stay out of the repo
 .plans/
-
-# Editor directories and files
 .vscode/*
 !.vscode/extensions.json
 .idea

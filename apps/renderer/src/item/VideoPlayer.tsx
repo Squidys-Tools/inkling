@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { autoplayEmbedUrl, providerLabel } from "@inkling/ingestion/video-links";
-import { color } from "@inkling/ui/tokens.stylex";
+import { autoplayEmbedUrl, providerLabel } from "inkling-library-core/web/video-links";
+import { color } from "inkling-ui/tokens.stylex";
 import { useState } from "react";
 import { TypedArtworkFor } from "../cards/TypedArtwork.tsx";
 import type { DescribedItem } from "./model.ts";

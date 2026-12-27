@@ -1,7 +1,7 @@
-import type { Space } from "@inkling/contracts";
+import type { Space } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
 import type { ImgHTMLAttributes } from "react";
-import { color, spaceColor } from "@inkling/ui/tokens.stylex";
+import { color, spaceColor } from "inkling-ui/tokens.stylex";
 
 /**
  * A Space's picture in its color, drawn by kind: a Regular Space's newest picture in a dashed

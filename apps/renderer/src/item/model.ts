@@ -1,5 +1,5 @@
-import type { ItemRecord } from "@inkling/contracts";
-import { videoLinkFromSourceUrl } from "@inkling/ingestion/video-links";
+import type { ItemRecord } from "inkling-library-core";
+import { videoLinkFromSourceUrl } from "inkling-library-core/web/video-links";
 import { assetUrl } from "../library/assets.ts";
 import { cardFromDetail, noDescription, toCardView } from "../library/cardModel.ts";
 import { infoText } from "./infoText.ts";
