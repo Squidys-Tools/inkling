@@ -19,7 +19,7 @@
     "@fontsource/dm-mono": "^5.2.5",
     "@fontsource/eb-garamond": "^5.2.6",
     "@fontsource/libre-baskerville": "^5.2.5",
-    "@stylexjs/stylex": "^0.17.5",
-    "react": "^19.1.0"
+    "@stylexjs/stylex": "0.19.2",
+    "react": "19.3.1"
   }
 }
