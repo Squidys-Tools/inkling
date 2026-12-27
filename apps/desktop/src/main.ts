@@ -248,6 +248,7 @@ function createService() {
         .catch((error) => log("error", "the service did not take the setting", {}, error));
     },
     onCannotOpen: serviceCannotOpen,
+    onServedElsewhere: cannotOpen,
   });
 }
 
