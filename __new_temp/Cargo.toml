@@ -18,6 +18,7 @@ members = [
   "crates/inkling-pdf",
   "crates/inkling-ocr",
   "crates/inkling-companion",
+  "crates/inkling-installer",
 ]
 
 [workspace.package]
