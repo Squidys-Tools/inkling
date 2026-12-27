@@ -72,9 +72,9 @@ const fn node_platform() -> (&'static str, &'static str, &'static str) {
 /// The command that runs the service this library is on: what `rustProgram` in
 /// `apps/desktop/src/rust-service.ts` or `serviceArguments` in `service/launch.ts` gives the app.
 fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> {
-    let resources = resources()?;
+    let mut resources = resources()?;
     // A development build's resources are in `.artifacts/electron-resources` of its checkout.
-    let (bundled, unpacked) = if launch.is_packaged {
+    let (bundled, mut unpacked) = if launch.is_packaged {
         (
             resources.join("app.asar"),
             // Only Electron can read inside app.asar.
@@ -99,7 +99,7 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
         .ok()
         .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
         .is_some_and(|choice| choice["rust"] == true);
-    let is_rust = is_chosen && app_image.is_none() && rust.is_file();
+    let is_rust = is_chosen && rust.is_file();
 
     add("--library-directory", library.into());
     add("--app-version", crate::VERSION.into());
@@ -114,27 +114,17 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
             arguments.push("--packaged".into());
         }
         let (program, mut script) = match app_image {
-            // An AppImage's files go when it exits, so the service is a run of its own, which
-            // finds its script in its own mount.
-            Some(image) => {
-                let script = "import(require('node:url').pathToFileURL(require('node:path')\
-                    .join(process.resourcesPath,'app.asar/dist/desktop/service.mjs')))";
-                (
-                    image,
-                    vec![
-                        "-e".into(),
-                        script.into(),
-                        "--".into(),
-                        "--no-sandbox".into(),
-                    ],
-                )
-            }
+            Some(image) => (image, in_app_image("service.mjs")),
             None => (launch.app.clone().into(), vec![script("service.mjs")]),
         };
         script.append(&mut arguments);
         return Some((program.into(), script));
     }
 
+    if app_image.is_some() {
+        resources = MOUNTED.into();
+        unpacked = resources.join("app.asar.unpacked");
+    }
     let (platform, arch, runtime) = node_platform();
     let modules = unpacked.join("node_modules");
     let models: Vec<OsString> = [
@@ -184,7 +174,28 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
         }
     }
     arguments.extend(models);
-    Some((rust, arguments))
+    let Some(image) = app_image else {
+        return Some((rust, arguments));
+    };
+    let mut script = in_app_image("app-image.mjs");
+    script.append(&mut arguments);
+    Some((image.into(), script))
+}
+
+/// Stands for the resources in the service's own mount, which `service/app-image.ts` puts in its
+/// place.
+const MOUNTED: &str = "{resources}";
+
+/// What runs `script` on an AppImage. Its files go when it exits, so a service is a run of its own,
+/// which finds its script in its own mount.
+fn in_app_image(script: &str) -> Vec<OsString> {
+    let script = format!(
+        "import(require('node:url').pathToFileURL(require('node:path')\
+         .join(process.resourcesPath,'app.asar/dist/desktop/{script}')))"
+    );
+    ["-e", &script, "--", "--no-sandbox"]
+        .map(OsString::from)
+        .into()
 }
 
 fn start(library: &Path) -> Result<Child, String> {

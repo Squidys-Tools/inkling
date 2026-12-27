@@ -24,7 +24,7 @@ futures-util = { version = "0.3", default-features = false, features = ["sink"] 
 getrandom = "0.4.4"
 hayro = "0.10.0"
 hmac = "0.13.0"
-html5ever = "0.39.0"
+html5ever = "0.40.1"
 html-escape = "0.3.1"
 http-body-util = "0.1.5"
 httpdate = "1.0.4"

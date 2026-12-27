@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { createConnection } from "node:net";
 import { channels } from "./channels.ts";
 import { prepareSocketDirectory, serviceAddress, serviceToken } from "./service/address.ts";
-import { greetService, type Role } from "./service/handshake.ts";
+import { greetService, LibraryServedElsewhere, type Role } from "./service/handshake.ts";
 import { startService } from "./service/launch.ts";
 import type { AppCalls, Handlers, ServiceCalls } from "./service/protocol.ts";
 import { reachService } from "./service/reach.ts";
@@ -26,6 +26,7 @@ export function createServiceClient({
   handlers,
   onConnected,
   onCannotOpen,
+  onServedElsewhere,
 }: {
   libraryDirectory: string;
   build: () => string;
@@ -35,6 +36,8 @@ export function createServiceClient({
   /** Each time a service is reached, to tell it what this app wants of it. */
   onConnected: (service: Peer<ServiceCalls>) => void;
   onCannotOpen: (reason: string) => void;
+  /** Another program serves this library, which no other service could open either. */
+  onServedElsewhere: (reason: string) => void;
 }) {
   const address = serviceAddress(libraryDirectory);
   const windows = new Set<WebContents>();
@@ -135,7 +138,9 @@ export function createServiceClient({
       },
       (error) => {
         log("error", "the library service could not be reached", {}, error);
-        if (!closing) giveUp();
+        if (closing) return;
+        if (error instanceof LibraryServedElsewhere) onServedElsewhere(error.message);
+        else giveUp();
       },
     );
   };

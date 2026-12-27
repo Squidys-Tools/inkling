@@ -21,4 +21,6 @@ The server speaks plain HTTP. Put TLS in front of it with Tailscale Serve or a r
 
 The server keeps the same log as the desktop app, in `<library-directory>/logs/inkling.log`, and prints it to stderr. It never holds the pairing link or anything saved in the library.
 
+`bun run serve:rust` takes the same flags and runs the library on the Rust service instead. It needs a Rust toolchain, and its first build takes several minutes. On macOS, use this one: Bun runs on the system's SQLite there, which cannot load the search extension that `serve` needs. Both open the same library folder, one at a time, and keep the same pairing link, so you can switch back.
+
 `Ctrl+C` or `SIGTERM` stops it cleanly: running jobs go back on the queue and resume on the next start. Back the library up by stopping the server and copying the directory.
