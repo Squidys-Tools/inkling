@@ -1,0 +1,37 @@
+[package]
+name = "inkling-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Enable full native WebView windowing via Tauri v2 on GUI build hosts (macOS/Windows/Linux with webkitgtk).
+tauri-gui = []
+
+[[bin]]
+name = "inkling-desktop"
+path = "src/main.rs"
+
+[dependencies]
+axum.workspace = true
+clap.workspace = true
+inkling-ai = { path = "../inkling-ai" }
+inkling-core = { path = "../inkling-core" }
+inkling-db = { path = "../inkling-db" }
+inkling-fetch = { path = "../inkling-fetch" }
+inkling-jobs = { path = "../inkling-jobs" }
+inkling-server = { path = "../inkling-server" }
+inkling-updater = { path = "../inkling-updater" }
+serde.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+tempfile.workspace = true

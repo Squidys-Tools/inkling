@@ -1,0 +1,29 @@
+use serde::{Deserialize, Serialize};
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::time::Duration;
+
+/// Runtime configuration for the embedded desktop host.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DesktopConfig {
+    pub library_directory: PathBuf,
+    pub bind_addr: SocketAddr,
+    pub fast_workers: usize,
+    pub heavy_workers: usize,
+    pub update_check_interval: Duration,
+    pub check_updates_on_start: bool,
+}
+
+impl DesktopConfig {
+    #[must_use]
+    pub fn for_library(library_directory: PathBuf) -> Self {
+        Self {
+            library_directory,
+            bind_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
+            fast_workers: 3,
+            heavy_workers: 1,
+            update_check_interval: inkling_updater::DEFAULT_CHECK_INTERVAL,
+            check_updates_on_start: true,
+        }
+    }
+}
