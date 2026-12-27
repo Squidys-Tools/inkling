@@ -33,6 +33,7 @@ members = [
   "crates/inkling-decruft",
   "crates/inkling-capture-inbox",
   "crates/inkling-mascot-wasm",
+  "crates/inkling-layout-wasm",
 ]
 
 [workspace.package]

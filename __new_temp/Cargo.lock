@@ -2127,6 +2127,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-layout-wasm"
+version = "0.1.0"
+dependencies = [
+ "serde",
+]
+
+[[package]]
 name = "inkling-mascot-wasm"
 version = "0.1.0"
 dependencies = [
