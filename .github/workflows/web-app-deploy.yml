@@ -1,0 +1,43 @@
+name: Deploy web app
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Which web app to deploy from the chosen ref
+        type: choice
+        options: [stable, nightly]
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-app-deploy-${{ inputs.channel || 'stable' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.channel || 'stable' }}
+    if: github.event_name == 'workflow_dispatch' || !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment:
+      name: web-app-${{ inputs.channel || 'stable' }}
+      url: https://${{ (inputs.channel || 'stable') == 'nightly' && 'nightly' || 'app' }}.getinkling.dev
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun tools/ci/web-app-deploy.ts ${{ inputs.channel || 'stable' }}
+        env:
+          VITE_CLERK_PUBLISHABLE_KEY: ${{ vars.CLERK_PUBLISHABLE_KEY }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_WEB_APP_PROJECT_ID }}
