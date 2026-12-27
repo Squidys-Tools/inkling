@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor } from "@inkling/ui/tokens.stylex";
+import { paintColor } from "../tokens.stylex.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { media, site } from "../landing/site.stylex.ts";

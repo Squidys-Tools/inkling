@@ -9,7 +9,7 @@ function readAppearance() {
   }
 }
 
-const appearance = createAtom(readAppearance());
+export const appearance = createAtom(readAppearance());
 
 export const useAppearance = () => useSelector(appearance);
 

@@ -1,21 +1,26 @@
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, openSync, readFileSync, readSync } from "node:fs";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { isatty } from "node:tty";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { libraryDirectory as resolveLibraryDirectory } from "../data-directory.ts";
+import { commandLibraryDirectory } from "../agent/library-directory.ts";
 import { type Agent, agentCommand, agents, findCommand, isModelName } from "./agents.ts";
 import { writeTriageSession } from "./session.ts";
 
 // `inkling triage`: finds out what is wrong with this computer's inkling, with the user's own coding
-// agent. It ships in the app and runs on its runtime, but starts none of it, so it also works when
-// inkling does not open.
+// agent. It ships twice from this file. The app has it, on its own runtime but starting none of the app,
+// so it also works when inkling does not open. And `npx inkling-app@latest triage` (build-triage.ts)
+// runs it on the user's Node.js, for when inkling is damaged or not there at all.
+
+// Node.js warns that its SQLite is experimental, which says nothing to someone looking for help.
+process.removeAllListeners("warning");
 
 const version = process.env.INKLING_VERSION ?? "development";
 const commit = process.env.INKLING_COMMIT ?? "unknown";
 const launchedAs = process.env.INKLING_LAUNCHED_AS || "inkling";
+const isApp = process.versions.electron !== undefined;
+const usage = isApp ? "inkling" : launchedAs;
 const prompt = "Read PLAYBOOK.md in this folder and follow it.";
 
 /** Only the installed Windows app has it: elsewhere the app's own binary is the command. */
@@ -23,11 +28,13 @@ const pathScript = join(dirname(process.execPath), "resources", "bin", "user-pat
 const canChangePath =
   process.platform === "win32" && process.env.INKLING_PORTABLE !== "1" && existsSync(pathScript);
 
-const help = `inkling ${version}
+const help = `${isApp ? "inkling" : "inkling-app"} ${version}
 
-  inkling triage    Find out what is wrong with inkling, with your own coding agent,
-                    then get it working again or write a good report.
+  ${usage} triage
 
+  Find out what is wrong with inkling, with your own coding agent, then get it working again
+  or write a good report.
+${isApp ? `\n  ${usage} search <words>  and list, get, file, spaces, add, mcp: see "${usage} search --help".\n` : ""}
     --agent <name>              ${agents.map(({ id }) => id).join(", ")}. Asks when you have several.
     --model <name>              A model for the agent. Its own default otherwise.
     --library-directory <dir>   Another library than the one inkling opens.
@@ -61,13 +68,6 @@ function readArguments() {
   } catch (error) {
     return fail(`${error instanceof Error ? error.message : String(error)}\n\n${help}`);
   }
-}
-
-function appDataDirectory() {
-  if (process.platform === "win32")
-    return process.env.APPDATA ?? join(homedir(), "AppData", "Roaming");
-  if (process.platform === "darwin") return join(homedir(), "Library", "Application Support");
-  return process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
 }
 
 /**
@@ -123,10 +123,11 @@ function readPlaybook() {
 
 function start(agent: Agent, path: string, cwd: string, terminal: number | null, model?: string) {
   const { command, args, shell } = agentCommand(agent, path, prompt, model);
-  // The agent and what it runs must not mistake themselves for inkling's own runtime.
+  // The agent and what it runs must not mistake themselves for inkling's own runtime, or take the
+  // settings npx has for this one command as theirs.
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
-      ([name]) => name !== "ELECTRON_RUN_AS_NODE" && !name.startsWith("INKLING_"),
+      ([name]) => !/^(?:INKLING_|npm_|(?:ELECTRON_RUN_AS_NODE|INIT_CWD)$)/u.test(name),
     ),
   );
   // Ctrl+C belongs to the agent while it runs.
@@ -148,21 +149,20 @@ async function triage(options: { agent?: string; model?: string; "library-direct
   if (wanted !== undefined && !agents.some(({ id }) => id === wanted))
     fail(`There is no agent called "${wanted}". Choose ${agents.map(({ id }) => id).join(", ")}.`);
   if (model !== undefined && !isModelName(model)) fail("That is not a model name.");
-  const libraryDirectory = resolveLibraryDirectory({
-    executablePath: process.execPath,
-    appDataDirectory: appDataDirectory(),
-    portable: process.env.INKLING_PORTABLE === "1",
-    overrideDirectory: options["library-directory"],
-  });
-  if (!existsSync(libraryDirectory))
-    fail(
-      `inkling has no library in ${libraryDirectory}.\nPass --library-directory if yours is somewhere else.`,
-    );
+  const libraryDirectory = commandLibraryDirectory(options["library-directory"]);
+  // Only a folder they named has to be there: an install that failed never made one.
+  if (options["library-directory"] !== undefined && !existsSync(libraryDirectory))
+    fail(`There is no folder ${libraryDirectory}.`);
 
   say("Checking inkling on this computer…");
+  if (!existsSync(libraryDirectory))
+    say(
+      `There is no library in ${libraryDirectory}, so this looks at the rest.\nPass --library-directory if yours is somewhere else.`,
+    );
   const folder = await writeTriageSession({
     version,
     commit,
+    isApp,
     launchedAs,
     libraryDirectory,
     playbook: readPlaybook(),
@@ -220,11 +220,16 @@ function changePath(action: string) {
   );
 }
 
-const { values, positionals } = readArguments();
-const [command, action] = positionals;
-if (values.version) say(`inkling ${version} (${commit})`);
-else if (values.help || !command) say(help);
-else if (command === "triage" && positionals.length === 1) process.exitCode = await triage(values);
-else if (command === "path" && positionals.length === 2 && ["add", "remove"].includes(action))
-  changePath(action);
-else fail(help);
+async function runTriageCommand() {
+  const { values, positionals } = readArguments();
+  const [command, action] = positionals;
+  if (values.version) say(`${isApp ? "inkling" : "inkling-app"} ${version} (${commit})`);
+  else if (values.help || !command) say(help);
+  else if (command === "triage" && positionals.length === 1)
+    process.exitCode = await triage(values);
+  else if (command === "path" && positionals.length === 2 && ["add", "remove"].includes(action))
+    changePath(action);
+  else fail(help);
+}
+
+await runTriageCommand();

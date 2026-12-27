@@ -3,7 +3,6 @@ import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
 import {
-  ArchiveIcon,
   BookmarkIcon,
   ExternalLinkIcon,
   FolderIcon,
@@ -25,7 +24,7 @@ const glyphs = {
   space: BookmarkIcon,
   open: ExternalLinkIcon,
   folder: FolderIcon,
-  archive: ArchiveIcon,
+  trash: TrashIcon,
   restore: UndoIcon,
   delete: TrashIcon,
 };
@@ -60,13 +59,13 @@ function Action({
   );
 }
 
-/** The item's actions: file in a Space, open the original, show the file, archive or restore, delete. */
+/** The item's actions: file in a Space, open the original, show the file, move to the Trash or restore, delete. */
 export function ActionBar({
   item,
   spaces,
   memberOf,
   onToggleSpace,
-  onArchive,
+  onTrash,
   onRestore,
   onDelete,
 }: {
@@ -74,7 +73,7 @@ export function ActionBar({
   spaces: readonly Space[];
   memberOf: readonly string[];
   onToggleSpace: (spaceId: string, filed: boolean) => void;
-  onArchive: () => void;
+  onTrash: () => void;
   onRestore: () => void;
   onDelete: () => void;
 }) {
@@ -100,7 +99,7 @@ export function ActionBar({
       {!item.archived && spaces.length > 0 && (
         <Action
           control="keep-in-space"
-          label="Keep in a Space"
+          label="Add to Space"
           word="Space"
           glyph={glyphs.space}
           onClick={(event) => void chooseSpace(menuPoint(event))}
@@ -155,11 +154,11 @@ export function ActionBar({
       ) : (
         <Action
           control="archive"
-          label="Archive"
-          word="Archive"
-          glyph={glyphs.archive}
+          label="Move to Trash"
+          word="Move to Trash"
+          glyph={glyphs.trash}
           style={styles.end}
-          onClick={onArchive}
+          onClick={onTrash}
         />
       )}
     </footer>

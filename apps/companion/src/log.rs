@@ -1,5 +1,5 @@
-//! The companion's own log. It runs while inkling is closed, so it cannot hand its lines to the
-//! app, which owns `inkling.log`. Like that one it is made to be shared: an event is fixed text,
+//! The companion's own log. It is a process of its own that does not write `inkling.log`,
+//! which belongs to the app or the library service. Like that one it is made to be shared: an event is fixed text,
 //! and of an error only its kind and the system's number are kept, never a path or a message.
 
 use std::fmt::Write as _;

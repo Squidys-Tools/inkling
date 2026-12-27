@@ -107,6 +107,8 @@ const mosaic = (width: number, height: number, base: boolean): Mosaic => ({
   phases: mosaicPhases(7),
   image: new ImageData(width, height),
   base,
+  // The dark theme's mosaic base and ring ink.
+  ink: { base: [22, 20, 18], ring: [218, 209, 196] },
 });
 
 function coverCase(width: number, height: number, progress: number, ring: number, base: boolean) {

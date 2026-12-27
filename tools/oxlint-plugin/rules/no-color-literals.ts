@@ -35,7 +35,10 @@ const COLOR_PROPERTY =
 export default defineRule({
   meta: {
     type: "problem",
-    docs: { description: "Colors live in packages/ui/src/tokens.stylex.ts; use a role from it." },
+    docs: {
+      description:
+        "Colors live in packages/ui/src/tokens.stylex.ts and themes.ts, and the site's in apps/site/src/tokens.stylex.ts; use a role from them.",
+    },
   },
   create(context) {
     const namedColor = (node: Ranged, value: string) => {

@@ -16,7 +16,7 @@ const statusText: Record<RemoteAccess["status"], string> = {
 };
 
 /**
- * Reaching the library from the hosted app, anywhere. The browser connects to this
+ * Access from other devices, through the hosted app. The browser connects to this
  * computer directly; the signaling server only introduces them.
  */
 export function RemoteAccessSection({
@@ -67,9 +67,9 @@ export function RemoteAccessSection({
     );
 
   return (
-    <Section label="From anywhere">
+    <Section label="Other devices">
       <CardRow
-        title="Reach from anywhere"
+        title="Access from other devices"
         description={
           <span role="status">
             {remote.isPending
@@ -82,7 +82,9 @@ export function RemoteAccessSection({
         action={
           <ActionButton
             look={enabled ? "plain" : "primary"}
-            aria-label={enabled ? "Turn off reach from anywhere" : "Turn on reach from anywhere"}
+            aria-label={
+              enabled ? "Turn off access from other devices" : "Turn on access from other devices"
+            }
             disabled={remote.isPending || change.isPending}
             data-control="remote-access"
             onClick={() => change.mutate({ enabled: !enabled, signalingUrl })}

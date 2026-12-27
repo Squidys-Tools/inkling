@@ -13,13 +13,14 @@ import { spacesStore, useSpace } from "../library/spaces.ts";
 import { addSamples, sampleCountQuery } from "../onboarding/samples.ts";
 import { WaysToSave } from "../onboarding/WaysToSave.tsx";
 import { useSelector } from "@tanstack/react-store";
-import { ArchiveHeader } from "./ArchiveHeader.tsx";
+import { TrashHeader } from "./TrashHeader.tsx";
 import { EmptyState } from "./EmptyState.tsx";
 import { FilterRow } from "./FilterRow.tsx";
 import { Grid } from "./Grid.tsx";
 import { SamplesBanner } from "./SamplesBanner.tsx";
 import { SearchBar } from "./SearchBar.tsx";
 import { SelectionBar } from "./SelectionBar.tsx";
+import { SpaceSearch } from "./SpaceSearch.tsx";
 import { setSidebarOpen, useViewState } from "./viewState.ts";
 
 /**
@@ -73,9 +74,13 @@ export function LibraryHost({
     ? results !== null || state?.status === "ready"
     : state?.status === "ready";
   const pinned = searching && !focused;
-  const viewName = archive ? "Archive" : (space?.name ?? "Everything");
-  // A new scope or search starts a new grid at the top; anything else keeps the scroll.
-  const gridKey = searching ? `search:${results === null ? "" : ran}` : scopeKey(scope);
+  // A Smart Space shows the search it runs, under the bar where a pinned search would sit.
+  const smartSpace = !searching && !spaceGone && space?.kind === "smart" ? space : null;
+  const viewName = archive ? "Trash" : (space?.name ?? "Everything");
+  // A new scope or search starts a new grid at the top; anything else keeps the scroll. Typing
+  // keeps the search's grid, so the cards still matching stay mounted between keystrokes, and
+  // only scrolls it back to the top.
+  const gridKey = searching ? `search:${results === null ? "" : "results"}` : scopeKey(scope);
 
   let empty: ComponentProps<typeof EmptyState> | null = null;
   if (ready && ids.length === 0) {
@@ -93,13 +98,14 @@ export function LibraryHost({
       };
     else if (archive)
       empty = {
-        title: "Nothing archived.",
-        detail: "Archived items wait here until you restore them or delete them for good.",
+        title: "Trash is empty.",
+        detail:
+          "Items you move to the Trash wait here until you restore them or delete them for good.",
       };
     else if (space?.kind === "regular")
       empty = {
         title: `${space.name} is empty.`,
-        detail: `Right-click anything in your library and choose Add to ${space.name} to file it here.`,
+        detail: "Right-click anything in your library and choose Add to Space.",
       };
     else if (space)
       empty = {
@@ -134,15 +140,16 @@ export function LibraryHost({
         <Grid
           key={gridKey}
           ids={ids}
+          top={searching ? ran : undefined}
           header={
             archive && ready ? (
-              <ArchiveHeader count={count} />
+              <TrashHeader count={count} />
             ) : scope._tag === "Active" && !searching && ready && samples > 0 ? (
               <SamplesBanner />
             ) : undefined
           }
           addTile={scope._tag === "Active" && !searching && ready}
-          pinnedOffset={pinned}
+          pinnedOffset={pinned || smartSpace !== null}
           onNearEnd={() => {
             if (!searching) void loadScope(scope, "more");
           }}
@@ -173,6 +180,14 @@ export function LibraryHost({
 
       {/* No count on zero results: the empty state already says so. */}
       {pinned && <FilterRow query={query} count={results?.length || null} />}
+
+      {smartSpace && (
+        <SpaceSearch
+          key={smartSpace.id}
+          space={smartSpace}
+          count={state?.status === "ready" ? state.total : null}
+        />
+      )}
 
       {searching && searchFailed && (
         <p role="alert" {...stylex.props(styles.error, pinned && styles.errorBelowFilter)}>

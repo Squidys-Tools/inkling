@@ -2,14 +2,16 @@ import type { LibraryCard } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button, Kbd } from "@inkling/ui";
 import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { controlsOnRight } from "../desktop.ts";
 import { reportActionError } from "../cards/actionError.ts";
 import { confirmDeleteForever, setArchived } from "../cards/cardActions.ts";
+import { handleCommand } from "../shell/commands.ts";
 import { notify } from "../notifications/toasts.ts";
 import { type LibraryClient, libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { refreshJobs } from "../library/jobs.ts";
+import { search } from "../library/search.ts";
 import { setInSpace, useSpaces } from "../library/spaces.ts";
 import { showWrittenCard } from "../library/writes.ts";
 import { revealCard } from "../libraryView/gridSequence.ts";
@@ -53,6 +55,7 @@ export function ItemView({ id }: { id: string }) {
       <ItemBody
         key={id}
         id={id}
+        viewRef={viewRef}
         onClose={navigation.close}
         onOpenSimilar={navigation.openSimilar}
         onStep={navigation.step}
@@ -64,11 +67,13 @@ export function ItemView({ id }: { id: string }) {
 
 function ItemBody({
   id,
+  viewRef,
   onClose,
   onOpenSimilar,
   onStep,
 }: {
   id: string;
+  viewRef: RefObject<HTMLDivElement | null>;
   onClose: () => void;
   onOpenSimilar: (id: string) => void;
   onStep: (id: string) => void;
@@ -128,6 +133,18 @@ function ItemBody({
   /** A write that answers with the item's card, shown at once. */
   const write = (action: (client: LibraryClient) => Promise<LibraryCard>) =>
     act(async (client) => showWrittenCard(await action(client)));
+
+  const trash = () => void setArchived(id, true).then((moved) => moved && onClose());
+  const trashFromKeys = useEffectEvent(() => {
+    // Not while a menu or dialog it opened, which render outside the view, has focus.
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || viewRef.current?.contains(focused)) trash();
+  });
+  const trashable = item !== null && !item.archived;
+  useEffect(
+    () => (trashable ? handleCommand("moveToTrash", () => trashFromKeys()) : undefined),
+    [trashable],
+  );
 
   // Not the card menu's deleteForever: a failure here also shows in the Info panel.
   const deleteForever = async (title: string) => {
@@ -262,9 +279,15 @@ function ItemBody({
                     <InfoPanel
                       item={item}
                       filedIn={regularSpaces.filter((space) => memberOf.includes(space.id))}
+                      onSaveNote={(note) => write((client) => client.updateItem({ id, note }))}
                       onEditNote={() => readerNavigation.openFromItem(id, "/item/$id/write")}
                       onOpenPdf={() => setPdfOpen(true)}
                       onRead={() => readerNavigation.openFromItem(id)}
+                      onSearch={(text) => {
+                        search.setQuery(text);
+                        void search.submit();
+                        onClose();
+                      }}
                     />
                     {actionError && <p {...stylex.props(styles.error)}>{actionError}</p>}
                   </div>
@@ -282,9 +305,7 @@ function ItemBody({
                 spaces={regularSpaces}
                 memberOf={memberOf}
                 onToggleSpace={(spaceId, filed) => void setInSpace(spaceId, id, filed)}
-                onArchive={() =>
-                  void setArchived(id, true).then((archived) => archived && onClose())
-                }
+                onTrash={trash}
                 onRestore={() => void setArchived(id, false)}
                 onDelete={() => void deleteForever(item.title)}
               />

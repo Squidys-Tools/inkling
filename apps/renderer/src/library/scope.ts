@@ -15,7 +15,8 @@ export const scopeKey = (scope: CardScope): ScopeKey =>
  */
 export function scopeFromPath(pathname: string): CardScope | null {
   if (pathname === "/" || pathname === "") return activeScope;
-  if (pathname === "/archive") return archivedScope;
+  // "/archive" is the Trash's old address; it redirects to "/trash".
+  if (pathname === "/trash" || pathname === "/archive") return archivedScope;
   const space = /^\/space\/([^/]+)\/?$/u.exec(pathname);
   return space ? spaceScope(decodeURIComponent(space[1])) : null;
 }

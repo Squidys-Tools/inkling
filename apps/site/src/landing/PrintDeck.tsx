@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor } from "@inkling/ui/tokens.stylex";
+import { paintColor } from "../tokens.stylex.ts";
 import { useLayoutEffect, useRef, useState, useEffectEvent } from "react";
 import { Arrow } from "./Arrow.tsx";
 import { draggableCardStack } from "./draggableCardStack.ts";

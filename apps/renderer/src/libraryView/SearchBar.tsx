@@ -152,8 +152,8 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           ref={input}
           type="search"
           value={fieldValue(mode, query)}
-          placeholder={mode ? "Type a command…" : captionPill ? "Search" : "Search your mind"}
-          aria-label="Search your mind"
+          placeholder={mode ? "Type a command…" : captionPill ? "Search" : "Search your library"}
+          aria-label="Search your library"
           aria-controls={mode ? "search-commands" : undefined}
           aria-activedescendant={active >= 0 ? `search-command-${active}` : undefined}
           spellCheck={false}

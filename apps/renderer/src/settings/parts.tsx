@@ -1,8 +1,9 @@
-import { Icon, XIcon, type IconComponent } from "@inkling/ui/icons";
+import type { ControlId } from "@inkling/contracts/controls";
+import { ChevronRightIcon, Icon, XIcon, type IconComponent } from "@inkling/ui/icons";
 import { Button } from "@inkling/ui";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
-import { type ComponentProps, type ReactNode, useId } from "react";
+import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { ScrollArea } from "../reader/ScrollArea.tsx";
 
 /** One settings section: a header with the close button, then a scrolling body. */
@@ -78,16 +79,52 @@ export function EmptyState({
   );
 }
 
-/** A labeled group of settings on one card, like the details panel's Details. */
-export function Section({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * A labeled group of settings on one card, like the details panel's Details. `bare` leaves the
+ * card out, for controls that are each a box of their own.
+ */
+export function Section({
+  label,
+  bare,
+  children,
+}: {
+  label: string;
+  bare?: boolean;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
     <section aria-labelledby={id} {...stylex.props(styles.section)}>
       <h3 id={id} {...stylex.props(styles.sectionLabel)}>
         {label}
       </h3>
-      <Card>{children}</Card>
+      {bare ? children : <Card>{children}</Card>}
     </section>
+  );
+}
+
+/**
+ * Settings few people need, folded under one disclosure at the end of a panel. Closed, its
+ * contents are out of a program's reach too, so the summary carries a control id to open it.
+ */
+export function Advanced({ control, children }: { control: ControlId; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+      {...stylex.props(styles.section)}
+    >
+      <summary data-control={control} {...stylex.props(styles.sectionLabel, styles.advanced)}>
+        <span
+          aria-hidden="true"
+          {...stylex.props(styles.advancedIcon, open && styles.advancedOpen)}
+        >
+          <Icon icon={ChevronRightIcon} size={12} />
+        </span>
+        Advanced
+      </summary>
+      <Card>{children}</Card>
+    </details>
   );
 }
 
@@ -439,6 +476,26 @@ const styles = stylex.create({
     textTransform: "uppercase",
     color: color.muted,
   },
+  advanced: {
+    display: "flex",
+    alignItems: "center",
+    gap: space.s1,
+    width: "fit-content",
+    listStyle: "none",
+    color: { default: color.muted, ":hover": color.ink },
+    cursor: "pointer",
+    transitionProperty: "color",
+    transitionDuration: motion.micro,
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "2px",
+  },
+  advancedIcon: {
+    display: "inline-flex",
+    transitionProperty: "transform",
+    transitionDuration: motion.micro,
+    transitionTimingFunction: motion.standard,
+  },
+  advancedOpen: { transform: "rotate(90deg)" },
   card: {
     display: "flex",
     flexShrink: 0,

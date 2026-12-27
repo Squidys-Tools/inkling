@@ -1,4 +1,5 @@
 import type { Command, PageAction, Platform } from "./shortcuts.ts";
+import type { ScreenCaptureResult } from "./screenshot.ts";
 
 export type { Platform } from "./shortcuts.ts";
 
@@ -14,8 +15,19 @@ export type WindowChrome = {
   controlsInset: number;
 };
 
+/** The Appearance theme: System follows the operating system's light or dark setting. */
+export type ThemeSource = "system" | "light" | "dark";
+
 export type ContextMenuItem =
-  | { type: "item"; id: string; label: string; enabled?: boolean; destructive?: boolean }
+  | {
+      type: "item";
+      id: string;
+      label: string;
+      enabled?: boolean;
+      destructive?: boolean;
+      /** Marks the current choice among siblings, such as a Space's color. */
+      checked?: boolean;
+    }
   | { type: "separator" };
 
 export type UpdateChannel = "latest" | "nightly";
@@ -49,18 +61,18 @@ export type UpdateState = {
 
 export type CaptureReceiver = { running: boolean; port: number | null };
 
-/** Whether the companion opens inkling when a capture arrives, or leaves it in the inbox. */
-export type CaptureCompanionWake = "wake" | "defer";
-export type CaptureCompanionState = {
+/** Whether inkling keeps its library service running, with a tray icon, after it quits. */
+export type BackgroundState = {
   enabled: boolean;
-  wake: CaptureCompanionWake;
-  status: "unsupported" | "off" | "starting" | "running" | "stopping" | "error";
-  /** The concise user-facing reason a state is unavailable, degraded or failed. */
+  status: "unsupported" | "off" | "on" | "error";
+  /** Why it is unavailable or degraded, for the user. */
   message: string | null;
 };
-export type CaptureCompanionChange = {
-  enabled?: boolean;
-  wake?: CaptureCompanionWake;
+/** Whether the library runs on the Rust service instead of the TypeScript one it is replacing. */
+export type RustServiceState = {
+  /** This copy of inkling carries it and can run it. */
+  available: boolean;
+  enabled: boolean;
 };
 export type ScreenshotFolder = {
   directory: string;
@@ -115,7 +127,10 @@ export type WindowState = {
    * The open context menu, or else the search field's command list (typed after `>`):
    * `choose` takes one of its item ids.
    */
-  menu: { label: string; items: { id: string; label: string; enabled: boolean }[] } | null;
+  menu: {
+    label: string;
+    items: { id: string; label: string; enabled: boolean; checked?: boolean }[];
+  } | null;
   /** The open confirm dialog, which `answer` settles. */
   confirm: { message: string; detail: string | null; confirmLabel: string } | null;
   /** Titles of the toasts on screen, errors included. */
@@ -125,6 +140,17 @@ export type WindowState = {
    * A `<select>` or radio group also lists its `value` and the enabled `options` `select` takes.
    */
   controls: { id: string; label: string; enabled: boolean; value?: string; options?: string[] }[];
+  /**
+   * Only from an app run with `--offscreen`: what it would have done on the person's desktop. The
+   * picker it waits on takes `pick`, and a native question shows as `confirm`.
+   */
+  desktop?: {
+    picker: string | null;
+    opened: string[];
+    clipboard: string;
+    /** The file a recording goes to, until it is written. */
+    recording: string | null;
+  };
 };
 
 /** What the preload exposes as `window.inkling`. Nothing here reaches files or the shell directly. */
@@ -144,6 +170,8 @@ export type DesktopBridge = {
     ready: () => Promise<void>;
     /** Says the first cards are on screen, the last step of a launch the log times. */
     cardsShown: () => void;
+    /** Matches the title bar, native dialogs and the next launch's first frame to the theme. */
+    setTheme: (theme: ThemeSource) => Promise<void>;
   };
   onCommand: (listener: (command: Command) => void) => () => void;
   /** Actions a local program asked the window to take through the capture receiver. */
@@ -159,6 +187,8 @@ export type DesktopBridge = {
   copyItemImage: (itemId: string) => Promise<{ scaled: boolean }>;
   startItemDrag: (itemId: string) => Promise<void>;
   showLibraryFolder: () => Promise<void>;
+  /** Hides inkling, lets the person drag a region over a frozen screen, and answers its PNG. */
+  captureScreen: () => Promise<ScreenCaptureResult>;
   openExternal: (url: string) => Promise<void>;
   updates: {
     state: () => Promise<UpdateState>;
@@ -196,12 +226,54 @@ export type DesktopBridge = {
     regeneratePairingToken: () => Promise<void>;
     /** Main asks the receiver's health URL itself: the page's CSP blocks loopback requests. */
     testReceiver: () => Promise<boolean>;
-    companion: {
-      state: () => Promise<CaptureCompanionState>;
-      set: (change: CaptureCompanionChange) => Promise<CaptureCompanionState>;
-      onState: (listener: (state: CaptureCompanionState) => void) => () => void;
-    };
   };
+  agents: {
+    /** How to start inkling for an AI app, to copy from Settings. */
+    setup: () => Promise<AgentSetup>;
+    /** The AI apps that have inkling now. */
+    connected: () => Promise<AiApp[]>;
+    /** Adds inkling to one AI app, or takes it out again. */
+    set: (app: AiApp, connected: boolean) => Promise<AiConnection>;
+  };
+  background: {
+    state: () => Promise<BackgroundState>;
+    /** Starts inkling at sign-in too, so saves are caught without opening it. */
+    set: (enabled: boolean) => Promise<BackgroundState>;
+    onState: (listener: (state: BackgroundState) => void) => () => void;
+  };
+  rustService: {
+    state: () => Promise<RustServiceState>;
+    /** Replaces the running service, and settles once the chosen one has the library. */
+    set: (enabled: boolean) => Promise<RustServiceState>;
+  };
+};
+
+/** The AI apps inkling can add itself to. */
+export const aiApps = [
+  "claude",
+  "claude-code",
+  "codex",
+  "antigravity",
+  "grok",
+  "cursor",
+  "vscode",
+  "lmstudio",
+] as const;
+
+export type AiApp = (typeof aiApps)[number];
+
+/**
+ * What connecting or disconnecting an AI app did. `opened`: the app is asking the user to
+ * confirm. `copied`: the command is on the clipboard to run by hand. `unreadable`: its settings
+ * file was left alone.
+ */
+export type AiConnection = "added" | "removed" | "opened" | "copied" | "missing" | "unreadable";
+
+/** The program an AI app runs to use this library over MCP. */
+export type AgentSetup = {
+  command: string;
+  args: string[];
+  env: Record<string, string>;
 };
 
 /** The window message that carries the library port from the preload to the page. */

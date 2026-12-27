@@ -3,6 +3,7 @@ import { FRAME_ORIGINS, xPostFrameUrl } from "@inkling/ingestion/frame-origins";
 import { Button } from "@inkling/ui";
 import { cardColor, space } from "@inkling/ui/tokens.stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useScheme } from "../settings/theme.ts";
 import { frameMessage } from "./xFrameMessage.ts";
 
 const FRAME_TIMEOUT_MS = 15_000;
@@ -14,6 +15,7 @@ const FRAME_TIMEOUT_MS = 15_000;
 export function XPostFrame({ postId, fallback }: { postId?: string; fallback: ReactNode }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
+  const scheme = useScheme();
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "failed">("idle");
   const [height, setHeight] = useState<number | null>(null);
   const mounted = status === "loading" || status === "ready";
@@ -49,7 +51,7 @@ export function XPostFrame({ postId, fallback }: { postId?: string; fallback: Re
           <div {...stylex.props(styles.frameWrap, !shown && styles.hidden)}>
             <iframe
               ref={frameRef}
-              src={xPostFrameUrl(postId)}
+              src={xPostFrameUrl(postId, scheme)}
               title="Post from X"
               // oxlint-disable-next-line react/iframe-missing-sandbox -- X's frame is cross-origin: allow-same-origin keeps X's own origin for its CORS fetch and grants nothing in the app.
               sandbox="allow-scripts allow-same-origin allow-popups"
@@ -59,7 +61,7 @@ export function XPostFrame({ postId, fallback }: { postId?: string; fallback: Re
               aria-hidden={!shown}
               {...stylex.props(styles.frame, shown ? styles.frameHeight(height ?? 0) : styles.fill)}
             />
-            {shown && (
+            {shown && scheme === "dark" && (
               <>
                 <span {...stylex.props(styles.tone, styles.subtractDim)} />
                 <span {...stylex.props(styles.tone, styles.stretchToWhite)} />
@@ -106,6 +108,7 @@ const styles = stylex.create({
   },
   // X's only dark embed is its blue "Dim" theme, and Chromium ignores url() filters on a
   // cross-origin frame. Per channel, the blends below map Dim's paper to ours and keep white white.
+  // X's light embed is already our light post paper, so light needs none.
   // X's own edge is clipped off, so the box's edge stands in for it as it does for the drawn post.
   frameWrap: { position: "relative", isolation: "isolate", clipPath: "inset(1px round 11px)" },
   frame: { display: "block", width: "100%", borderWidth: 0 },

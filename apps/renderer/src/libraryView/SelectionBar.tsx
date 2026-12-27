@@ -1,11 +1,11 @@
 import type { CardScope } from "@inkling/contracts";
 import { Button, Glass, IconButton } from "@inkling/ui";
 import {
-  ArchiveIcon,
   BookmarkIcon,
   Icon,
   LinkIcon,
   MinusIcon,
+  TrashIcon,
   UndoIcon,
   XIcon,
 } from "@inkling/ui/icons";
@@ -20,7 +20,7 @@ import { clearSelection, inOrder, selection } from "./selection.ts";
 
 /**
  * Floats over the grid while cards are picked: how many, and what can be done to all of them at
- * once. Archive applies at once and offers Undo, as archiving one card does.
+ * once. Move to Trash applies at once and offers Undo, as trashing one card does.
  */
 export function SelectionBar({ order, scope }: { order: readonly string[]; scope: CardScope }) {
   const picked = useSelector(selection, (state) => inOrder(state, order), {
@@ -96,10 +96,10 @@ export function SelectionBar({ order, scope }: { order: readonly string[]; scope
         ) : (
           <Button
             data-control="selection-archive"
-            icon={<Icon icon={ArchiveIcon} size={14} />}
+            icon={<Icon icon={TrashIcon} size={14} />}
             onClick={() => void setManyArchived(picked, true)}
           >
-            Archive
+            Move to Trash
           </Button>
         )}
         <Button

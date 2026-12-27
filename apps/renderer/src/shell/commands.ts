@@ -19,4 +19,9 @@ export function handleCommand(command: Command, handler: () => void) {
 
 export const handledCommands = (): ReadonlySet<Command> => new Set(handlers.keys());
 
-export const runHandledCommand = (command: Command) => handlers.get(command)?.();
+/** Runs the command's handler, and says whether one was registered. */
+export function runHandledCommand(command: Command) {
+  const handler = handlers.get(command);
+  handler?.();
+  return Boolean(handler);
+}

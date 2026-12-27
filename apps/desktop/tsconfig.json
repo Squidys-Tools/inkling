@@ -4,10 +4,12 @@
   "include": [
     "src",
     "build.ts",
+    "build-triage.ts",
     "after-pack.ts",
     "../../packages/contracts/src",
     "../../packages/rpc-electron/src/server.ts",
     "../../packages/rpc-electron/src/client-main.ts",
-    "../../packages/rpc-electron/src/promise-client.ts"
+    "../../packages/rpc-electron/src/promise-client.ts",
+    "../../packages/jobs/src/modules.d.ts"
   ]
 }

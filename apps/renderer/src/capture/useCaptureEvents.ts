@@ -3,6 +3,14 @@ import { useEffect, useState } from "react";
 import { desktop } from "../desktop.ts";
 import { captureFiles, captureText, reportCaptureError, setCaptureItemOpener } from "./capture.ts";
 import { watchDrops } from "./drops.ts";
+import { importLinksFile, isLinkExport } from "./linkImport.ts";
+
+// A single dropped export from another app imports its links; anything else is saved as files.
+async function saveDropped(files: File[]) {
+  const [only] = files;
+  if (files.length === 1 && (await isLinkExport(only))) void importLinksFile(only);
+  else captureFiles(files);
+}
 
 const isEditable = (target: EventTarget | null) =>
   target instanceof HTMLElement &&
@@ -41,7 +49,7 @@ export function useCaptureEvents(libraryShown: boolean) {
     };
 
     const stopDrops = watchDrops(window, libraryShown, setDragging, {
-      files: captureFiles,
+      files: (files) => void saveDropped(files),
       text: (text) => void captureText(text, "drag and drop"),
     });
     window.addEventListener("paste", onPaste);

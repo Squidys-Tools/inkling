@@ -10,7 +10,7 @@ export const FRAME_ORIGINS = {
   x: "https://platform.twitter.com",
 } as const;
 
-export function xPostFrameUrl(postId: string) {
-  const params = new URLSearchParams({ id: postId, dnt: "true", theme: "dark" });
+export function xPostFrameUrl(postId: string, theme: "dark" | "light" = "dark") {
+  const params = new URLSearchParams({ id: postId, dnt: "true", theme });
   return `${FRAME_ORIGINS.x}/embed/Tweet.html?${params.toString()}`;
 }

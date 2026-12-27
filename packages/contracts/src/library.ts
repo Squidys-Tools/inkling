@@ -1,5 +1,6 @@
 import { Schema } from "effect";
 import { Rpc, RpcGroup } from "effect/rpc";
+import { AgentAccess } from "./agent.ts";
 import {
   CardPage,
   ExportReport,
@@ -12,6 +13,9 @@ import {
   LibraryCard,
   LibraryChange,
   LibraryStatus,
+  LastLinkImport,
+  LinkImportReport,
+  LinkImportUndo,
   Space,
   SpaceColor,
   SpaceKind,
@@ -69,6 +73,30 @@ export const CaptureUrlInput = Schema.Struct({
 });
 export type CaptureUrlInput = typeof CaptureUrlInput.Type;
 
+/** One link read from another app's export, as `@inkling/ingestion/link-import` reads it. */
+export const ImportedLink = Schema.Struct({
+  url: Text,
+  title: OptionalText,
+  savedAt: Schema.optional(Schema.Number),
+  tags: Schema.optional(Schema.Array(Text)),
+  /** The folder it was filed in, outermost first. */
+  folder: Schema.optional(Schema.Array(Text)),
+  note: OptionalText,
+});
+export type ImportedLink = typeof ImportedLink.Type;
+
+/**
+ * Saves links from another app. `from` names the app in the item view ("Pocket"). Each new
+ * page is a link card at once, dated when it was saved there; pages the library already
+ * holds are skipped. `dryRun` counts without saving, for the summary before an import.
+ */
+export const ImportLinksInput = Schema.Struct({
+  from: Text,
+  links: Schema.Array(ImportedLink),
+  dryRun: Schema.optional(Schema.Boolean),
+});
+export type ImportLinksInput = typeof ImportLinksInput.Type;
+
 export const SaveFileInput = Schema.Struct({
   fileName: Text,
   mimeType: Schema.optional(Schema.NullOr(Text)),
@@ -84,6 +112,8 @@ export const UpdateItemInput = Schema.Struct({
   description: OptionalText,
   body: OptionalText,
   bodyFormat: OptionalText,
+  // The user's note on an item that is not a note, stored as given; "" clears it.
+  note: OptionalText,
   sourceUrl: OptionalText,
   sourceLabel: OptionalText,
   localAssetPath: OptionalText,
@@ -152,11 +182,17 @@ export const LibraryRpcs = RpcGroup.make(
   // The reader's sanitizer is the trust boundary for this HTML; null when the item has none.
   call("articleHtml", ById, Schema.NullOr(Text)),
   // `query` is plain text with no operators; a Smart Space's `kind` is the structured filter.
-  // `semantic: false` answers from text alone at once and starts the query's embedding
-  // for the semantic pass that follows.
+  // `semantic: false` answers from text alone and starts the query's embedding for the
+  // semantic pass. `instant: true`, sent per keystroke, answers from text alone, at most
+  // `instantSearchLimit` cards, starts nothing, and answers no color query.
   call(
     "search",
-    { query: Text, limit: Schema.Number, semantic: Schema.optional(Schema.Boolean) },
+    {
+      query: Text,
+      limit: Schema.Number,
+      semantic: Schema.optional(Schema.Boolean),
+      instant: Schema.optional(Schema.Boolean),
+    },
     Schema.Array(LibraryCard),
   ),
   call(
@@ -164,6 +200,9 @@ export const LibraryRpcs = RpcGroup.make(
     { id: Text, by: Schema.Literals(["text", "image"]), limit: Schema.Number },
     Schema.Array(LibraryCard),
   ),
+
+  // Up to `limit` distinct unarchived items in random order, from a Space when one is named.
+  call("shuffle", { spaceId: OptionalText, limit: Schema.Number }, Schema.Array(LibraryCard)),
 
   call("createNote", CreateNoteInput.fields, CapturedItem),
   call("createQuote", CreateQuoteInput.fields, CapturedItem),
@@ -216,6 +255,10 @@ export const LibraryRpcs = RpcGroup.make(
 
   call("exportLibrary", { destination: Text, timezoneOffsetMinutes: Schema.Number }, ExportReport),
   call("importLibrary", { exportDirectory: Text }, ImportReport),
+  call("importLinks", ImportLinksInput.fields, LinkImportReport),
+  /** Deletes the items one importLinks call added, except those the user has touched since. */
+  call("undoLinkImport", { batch: Text }, LinkImportUndo),
+  call("lastLinkImport", {}, Schema.NullOr(LastLinkImport)),
   call("lastExport", {}, Schema.NullOr(LastExport)),
   call("librarySize", { refresh: Schema.Boolean }, Schema.Number),
   call("onboardingCompleted", {}, Schema.Boolean),
@@ -225,6 +268,10 @@ export const LibraryRpcs = RpcGroup.make(
   call("setWebAccess", { enabled: Schema.Boolean }, WebAccess),
   /** Issues a new pairing link and signs out every browser paired with the old one. */
   call("resetWebAccess", {}, WebAccess),
+
+  // Whether the user's AI tools may read the library, and save to it. See `agent.ts`.
+  call("agentAccess", {}, AgentAccess),
+  call("setAgentAccess", AgentAccess.fields, AgentAccess),
 
   Rpc.make("changes", { success: LibraryChange, stream: true }),
 );
@@ -243,6 +290,8 @@ export const desktopOnlyRpcs = [
   "webAccess",
   "setWebAccess",
   "resetWebAccess",
+  "agentAccess",
+  "setAgentAccess",
 ] as const;
 export const WebLibraryRpcs = LibraryRpcs.omit(...desktopOnlyRpcs);
 

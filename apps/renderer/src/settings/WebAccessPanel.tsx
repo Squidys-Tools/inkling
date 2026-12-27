@@ -25,15 +25,15 @@ export function WebAccessPanel({ onClose }: { onClose: () => void }) {
   return (
     <Panel
       title="Web access"
-      note="Open this library in a browser while inkling runs here."
+      note="Use your library in a browser while inkling runs on this computer."
       onClose={onClose}
     >
       <PanelBody>
         {desktop ? (
           <WebAccessControls />
         ) : (
-          <EmptyState icon={GlobeIcon} title="Web access is set up on your computer.">
-            Open Settings in the inkling app on the computer that keeps this library.
+          <EmptyState icon={GlobeIcon} title="Turn this on from your computer.">
+            Open Settings in inkling on the computer that keeps your library.
           </EmptyState>
         )}
       </PanelBody>
@@ -104,7 +104,7 @@ function WebAccessControls() {
                   ? state.error
                   : address
                     ? `On at ${address}. Only this computer can reach it.`
-                    : "Off. Nothing listens for browsers."}
+                    : "Off. No browser can open your library."}
             </span>
           }
           action={
@@ -120,7 +120,7 @@ function WebAccessControls() {
         />
         {url && (
           <CardRow
-            title="Pairing link"
+            title="Sign-in link"
             description="Opening it signs that browser in. Anyone with the link can open your library."
             action={
               <div {...stylex.props(styles.actions)}>

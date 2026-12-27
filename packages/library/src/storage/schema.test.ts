@@ -289,7 +289,7 @@ test("the search index follows indexed columns only and each write touches only 
     "favorite = 1",
     "thumbnail_path = 'assets/items/x/thumbnail.webp'",
     "updated_at = 99",
-    "title = title, description = description, metadata = metadata, body = body",
+    "title = title, description = description, metadata = metadata, body = body, note = note",
   ]) {
     expect(write(assignment)).toBe(1);
   }
@@ -301,6 +301,7 @@ test("the search index follows indexed columns only and each write touches only 
     ["ocr_text", "'ocrword'", "ocrword"],
     ["metadata", `'{"text":"metadataword"}'`, "metadataword"],
     ["body", "'bodyword'", "bodyword"],
+    ["note", "'noteword'", "noteword"],
   ]) {
     write(`${column} = ${value}`);
     expect(ids(await library.searchItems(word))).toEqual([note.id]);
@@ -390,4 +391,34 @@ test("an index missing an item is rebuilt on the next open", () => {
   expect(
     db.prepare("SELECT value FROM app_settings WHERE key = 'search_index_pending'").get(),
   ).toEqual({ value: "1" });
+});
+
+test("a v14 library gains an empty note on every item and rebuilds its index to search notes", async () => {
+  const databasePath = join(temporaryRoot(), "v14.sqlite3");
+  await closeLibrary(await trackedLibrary(databasePath));
+  const old = trackDatabase(new DatabaseSync(databasePath));
+  // As v14 left it: no note column, and an index without one.
+  old.exec(`
+    DROP TRIGGER items_fts_after_insert; DROP TRIGGER items_fts_after_update;
+    DROP TRIGGER items_fts_after_delete; DROP TABLE items_fts; DROP TABLE items_fts_vocab;
+    ALTER TABLE items DROP COLUMN note;
+    CREATE VIRTUAL TABLE items_fts USING fts5(
+      item_id UNINDEXED, title, description, source_label, ocr_text, metadata, body
+    );
+    INSERT INTO items (id, kind, title, description, created_at, updated_at) VALUES
+      ('photo', 'image', 'IMG_2041', 'shoreline', 1, 1);
+    INSERT INTO items_fts (rowid, item_id, title, description)
+      SELECT rowid, id, title, description FROM items;
+    PRAGMA user_version = 14;
+  `);
+  closeDatabase(old);
+
+  const migrated = await trackedLibrary(databasePath, { leaveSearchIndexPending: true });
+  expect(migrated.status().searchIndexing).toBe(true);
+  await migrated.buildSearchIndex();
+  expect((await migrated.getItem("photo"))?.note).toBe("");
+  expect(ids(await migrated.searchItems("shoreline"))).toEqual(["photo"]);
+  await migrated.updateItem({ id: "photo", note: "the pier at dusk" });
+  expect(ids(await migrated.searchItems("pier"))).toEqual(["photo"]);
+  migrated.db.exec("INSERT INTO items_fts(items_fts) VALUES('integrity-check')");
 });

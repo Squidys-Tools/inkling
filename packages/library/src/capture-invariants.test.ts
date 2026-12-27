@@ -1,72 +1,19 @@
 import { expect, test } from "bun:test";
-import { EventEmitter } from "node:events";
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { LibraryError, LibraryRpcs, UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
+import { instantSearchLimit } from "@inkling/contracts/search";
 import { layerPlatform } from "@inkling/rpc-electron/client-main";
 import { connect } from "@inkling/rpc-electron/promise-client";
-import { layerProtocol, queuedPorts, type Port } from "@inkling/rpc-electron/server";
+import { layerProtocol, queuedPorts } from "@inkling/rpc-electron/server";
 import { Effect, Exit, Fiber, Layer, PubSub, Scope } from "effect";
 import { makeLibraryServer } from "./library-server.ts";
+import { MemoryPort } from "./test-memory-port.ts";
 
 type ItemSpaceEvent =
   | readonly [tag: "ItemsChanged", ids: readonly string[]]
   | readonly [tag: "SpacesChanged"];
-
-class MemoryPort implements Port {
-  private readonly events = new EventEmitter();
-  private pending: unknown[] | undefined = [];
-  private open = true;
-  private peer!: MemoryPort;
-
-  static pair() {
-    const first = new MemoryPort();
-    const second = new MemoryPort();
-    first.peer = second;
-    second.peer = first;
-    return [first, second] as const;
-  }
-
-  postMessage(message: unknown) {
-    this.peer.receive(message);
-  }
-
-  private receive(message: unknown) {
-    if (!this.open) return;
-    if (this.pending) {
-      this.pending.push(message);
-      return;
-    }
-    queueMicrotask(() => {
-      if (this.open) this.events.emit("message", { data: message });
-    });
-  }
-
-  on(event: "message", listener: (event: { data: unknown }) => void): unknown;
-  on(event: "close", listener: () => void): unknown;
-  on(event: "message" | "close", listener: (event: { data: unknown }) => void) {
-    return this.events.on(event, listener);
-  }
-
-  off(event: "message", listener: (event: { data: unknown }) => void): unknown;
-  off(event: "close", listener: () => void): unknown;
-  off(event: "message" | "close", listener: (event: { data: unknown }) => void) {
-    return this.events.off(event, listener);
-  }
-
-  start() {
-    const pending = this.pending ?? [];
-    this.pending = undefined;
-    for (const message of pending) this.receive(message);
-  }
-
-  close() {
-    if (!this.open) return;
-    this.open = false;
-    queueMicrotask(() => this.events.emit("close"));
-  }
-}
 
 async function captureServer() {
   const root = await mkdtemp(join(tmpdir(), "inkling-capture-invariants-"));
@@ -311,5 +258,19 @@ test("an unsupported image save failure keeps its machine-readable code across R
 
     expect(error).toBeInstanceOf(LibraryError);
     expect(error).toMatchObject({ code: UNSUPPORTED_IMAGE_ERROR });
+  });
+});
+
+// Typing sends one of these per keystroke, so its page stays a screenful however much matches.
+test("a keystroke search answers at most a screenful of text matches and skips color", async () => {
+  await withHarness(async ({ client }) => {
+    for (let index = 0; index <= instantSearchLimit; index += 1)
+      await client.createNote({ title: `Red mountain ${index}`, body: `Ridge ${index}` });
+    const search = (query: string, instant: boolean) =>
+      client.search({ query, limit: 200, semantic: false, instant });
+    expect(await search("moun", false)).toHaveLength(instantSearchLimit + 1);
+    expect(await search("moun", true)).toHaveLength(instantSearchLimit);
+    // Only the full search knows a color query's order.
+    expect(await search("red", true)).toEqual([]);
   });
 });

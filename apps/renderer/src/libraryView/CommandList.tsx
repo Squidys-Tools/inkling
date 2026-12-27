@@ -1,7 +1,7 @@
 import type { Space } from "@inkling/contracts";
 import { bindingLabel, bindingsFor, isShortcutAction } from "@inkling/contracts/shortcuts";
 import { Kbd } from "@inkling/ui";
-import { ArchiveIcon, Icon } from "@inkling/ui/icons";
+import { Icon, TrashIcon } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { useRouter, useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -47,7 +47,7 @@ function RowIcon({ row, spaces }: { row: CommandRow; spaces: readonly Space[] })
   const [kind, id] = row.id.split(/:(.*)/u);
   let icon: ReactNode = null;
   if (row.id === "go:everything") icon = <DotGrid />;
-  else if (row.id === "go:archive") icon = <Icon icon={ArchiveIcon} size={16} />;
+  else if (row.id === "go:trash") icon = <Icon icon={TrashIcon} size={16} />;
   else if (kind === "space") {
     const found = spaces.find((candidate) => candidate.id === id);
     if (found) icon = <SpaceIcon space={found} />;

@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor, siteCardColor, flyColor } from "@inkling/ui/tokens.stylex";
+import { paintColor, siteCardColor, flyColor } from "../tokens.stylex.ts";
 import { useEffect, useRef } from "react";
 import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";

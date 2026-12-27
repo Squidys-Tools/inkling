@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor } from "@inkling/ui/tokens.stylex";
+import { paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef } from "react";
 import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { pixelBlock } from "./pixelSection.ts";

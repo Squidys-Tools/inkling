@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { homeColor, paintColor } from "@inkling/ui/tokens.stylex";
+import { homeColor, paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { playDemo } from "./demoTour.ts";
 import { reveal, useReveal } from "./scrollMotion.ts";

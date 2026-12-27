@@ -170,6 +170,39 @@ test("update_item refuses a source URL that is not HTTP or HTTPS", async () => {
   expect((await library.getItem(note.id))?.sourceUrl).toBeNull();
 });
 
+test("a note on any item is kept verbatim apart from extracted text, found by search and re-embedded", async () => {
+  for (const useFts5 of [true, false]) {
+    const { library } = await temporaryLibrary({ useFts5 });
+    const page = await library.captureUrl({ sourceUrl: "https://example.com/cabins" });
+    const words = "  Where we stayed, ask about the\nlakeside sauna  ";
+    await library.updateItem({ id: page.id, note: words });
+
+    expect(ids(await library.searchItems("sauna"))).toEqual([page.id]);
+    expect(ids(await library.searchItems("lakeside sauna"))).toEqual([page.id]);
+    // Extraction writes the page's own words and never the user's.
+    await enrichUrl(library, page.id, {
+      canonicalUrl: "https://example.com/cabins",
+      title: "Cabins by the lake",
+      description: "Extracted summary",
+      text: "Article text",
+    });
+    const item = await library.getItem(page.id);
+    expect(item).toMatchObject({ note: words, description: "Extracted summary" });
+    expect(await library.jobs.getForItem(page.id)).toContainEqual(
+      expect.objectContaining({ kind: "generate_embedding", status: "pending" }),
+    );
+
+    await library.updateItem({ id: page.id, note: "" });
+    expect((await library.getItem(page.id))?.note).toBe("");
+    expect(ids(await library.searchItems("sauna"))).toEqual([]);
+
+    const note = await library.createNote({ body: "Its words are its body" });
+    await expect(library.updateItem({ id: note.id, note: "A second note" })).rejects.toThrow(
+      "a note keeps its words in its body",
+    );
+  }
+});
+
 test("kind counts follow the card kinds, skip archived items and survive broken metadata", async () => {
   const { library } = await temporaryLibrary();
   await library.createNote({ title: "A note", body: "text" });

@@ -2,7 +2,7 @@ import { BookOpenIcon, FileTextIcon, Icon } from "@inkling/ui/icons";
 import type { Space } from "@inkling/contracts";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@inkling/ui";
-import { color, font, itemColor, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { retryProcessing } from "../cards/cardActions.ts";
 import { ProcessingRows } from "../cards/Processing.tsx";
 import { quoteArtworkText } from "../cards/QuoteArtwork.tsx";
@@ -12,6 +12,7 @@ import { ScrollArea } from "../reader/ScrollArea.tsx";
 import { dayMonthYear } from "../format.ts";
 import { FiledIn } from "./FiledIn.tsx";
 import type { DescribedItem } from "./model.ts";
+import { NoteField } from "./NoteField.tsx";
 import { TitleField } from "./TitleField.tsx";
 
 // A file saved from disk carries its MIME type where a page carries its site.
@@ -83,19 +84,27 @@ export function ItemHeading({
   );
 }
 
-/** The Info section under its heading: where the item came from, and what to do with it. */
+/**
+ * The Info section under its heading: the user's note, where the item came from, and what to do
+ * with it. A note keeps its words in its body, so it has no note field.
+ */
 export function InfoPanel({
   item,
   filedIn,
+  onSaveNote,
   onEditNote,
   onOpenPdf,
   onRead,
+  onSearch,
 }: {
   item: DescribedItem;
   filedIn: readonly Space[];
+  onSaveNote: (note: string) => Promise<boolean>;
   onEditNote: () => void;
   onOpenPdf: () => void;
   onRead: () => void;
+  /** Runs a search in the library, for a tag the item was imported with. */
+  onSearch: (text: string) => void;
 }) {
   const processing = useProcessing(item.id);
   const site = hostname(item.webUrl);
@@ -107,13 +116,20 @@ export function InfoPanel({
 
   return (
     <>
+      {item.kind !== "Note" && <NoteField note={item.note} onSave={onSaveNote} />}
       {/* A note's words, and those of an item the stage reads as a page, are on the stage. */}
       {item.kind !== "Note" && !quote && !item.reading && item.description && (
-        <div {...stylex.props(styles.box)}>
-          <ScrollArea viewportStyle={styles.boxViewport}>
-            <p {...stylex.props(styles.boxText)}>{item.description}</p>
+        <ScrollArea style={styles.extractedRoot} viewportStyle={styles.extractedViewport}>
+          <p {...stylex.props(styles.extracted)}>{item.description}</p>
+        </ScrollArea>
+      )}
+      {item.imported?.note && (
+        <section aria-label="Imported note">
+          <h3 {...stylex.props(styles.sectionTitle)}>Imported note</h3>
+          <ScrollArea style={styles.extractedRoot} viewportStyle={styles.extractedViewport}>
+            <p {...stylex.props(styles.extracted)}>{item.imported.note}</p>
           </ScrollArea>
-        </div>
+        </section>
       )}
       {processing && (
         <ProcessingRows processing={processing} onPaper={false} onRetry={retryProcessing} />
@@ -129,6 +145,32 @@ export function InfoPanel({
           <Detail label="Saved" value={dayMonthYear(item.createdAt)} />
           {from && <Detail label="From" value={from} />}
           {type && <Detail label="Type" value={type} />}
+          {item.imported && <Detail label="Imported from" value={item.imported.from} />}
+          {item.imported && item.imported.folder.length > 0 && (
+            <div {...stylex.props(styles.stacked)}>
+              <dt {...stylex.props(styles.detailLabel)}>Folder</dt>
+              <dd {...stylex.props(styles.stackedValue)}>{item.imported.folder.join(" › ")}</dd>
+            </div>
+          )}
+          {item.imported && item.imported.tags.length > 0 && (
+            <div {...stylex.props(styles.stacked)}>
+              <dt {...stylex.props(styles.detailLabel)}>Tags</dt>
+              <dd {...stylex.props(styles.stackedValue, styles.tags)}>
+                {item.imported.tags.map((tag) => (
+                  // oxlint-disable-next-line inkling/named-control -- the `search` command runs the same search.
+                  <button
+                    key={tag}
+                    type="button"
+                    title={`Search for “${tag}”`}
+                    onClick={() => onSearch(tag)}
+                    {...stylex.props(styles.tag)}
+                  >
+                    {tag}
+                  </button>
+                ))}
+              </dd>
+            </div>
+          )}
           {item.size && (
             <Detail label="Size" value={`${item.size.width} × ${item.size.height}`} mono />
           )}
@@ -198,29 +240,16 @@ const styles = stylex.create({
     lineHeight: 1.5,
     color: color.muted,
   },
-  box: {
-    boxSizing: "border-box",
-    minHeight: "96px",
-    overflow: "hidden",
-    borderRadius: "10px",
-    borderWidth: 1,
-    borderStyle: "solid",
-    borderColor: color.border,
-    backgroundColor: color.surface,
-  },
-  boxViewport: {
-    boxSizing: "border-box",
-    maxHeight: "262px",
-    paddingBlock: "11px",
-    paddingInline: space.s3,
-  },
-  boxText: {
+  // What the item itself says, as quieter prose under the user's note.
+  extractedRoot: { height: "auto" },
+  extractedViewport: { height: "auto", maxHeight: "262px" },
+  extracted: {
     margin: 0,
     whiteSpace: "pre-wrap",
     userSelect: "text",
-    fontSize: text.md,
-    lineHeight: "20px",
-    color: color.inkSoft,
+    fontSize: text.sm,
+    lineHeight: "18px",
+    color: color.muted,
     overflowWrap: "anywhere",
   },
   sectionTitle: {
@@ -245,5 +274,33 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
   },
   mono: { fontFamily: font.mono, fontSize: text.sm },
+  // A value that may run long sits on its own line under its label.
+  stacked: { display: "flex", flexDirection: "column", gap: "6px" },
+  stackedValue: {
+    margin: 0,
+    fontSize: text.md,
+    lineHeight: "18px",
+    color: color.inkSoft,
+    overflowWrap: "anywhere",
+  },
+  tags: { display: "flex", flexWrap: "wrap", gap: "6px" },
+  tag: {
+    paddingInline: space.s2,
+    paddingBlock: "2px",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.border,
+    borderRadius: radius.round,
+    backgroundColor: { default: "transparent", ":hover": color.hover },
+    fontFamily: font.body,
+    fontSize: text.sm,
+    lineHeight: "16px",
+    color: { default: color.inkSoft, ":hover": color.ink },
+    overflowWrap: "anywhere",
+    textAlign: "left",
+    cursor: "pointer",
+    transitionProperty: "background-color, color",
+    transitionDuration: motion.micro,
+  },
   actions: { display: "flex", flexWrap: "wrap", gap: space.s2 },
 });

@@ -53,6 +53,8 @@ const offered: Record<Command, (context: CommandContext) => boolean> = {
   quickPreview: () => false,
   selectAll: () => false,
   clearSelection: () => false,
+  moveToTrash: () => false,
+  shuffle: always,
 };
 
 /** Every row the context offers, in the order an empty filter lists them. */
@@ -84,7 +86,7 @@ export function commandRows(context: CommandContext): CommandRow[] {
         `/space/${encodeURIComponent(space.id)}`,
       ),
     ),
-    go("go:archive", "Archive", "Archive", "/archive"),
+    go("go:trash", "Trash", "Trash", "/trash"),
   ];
   // General is what the Settings command opens.
   const settings = railSections

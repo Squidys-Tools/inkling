@@ -4,7 +4,7 @@ import sharp from "sharp";
 import { Tokenizer } from "@huggingface/tokenizers";
 import * as ort from "onnxruntime-node";
 import { IMAGE_DIMENSION, IMAGE_MODEL, TEXT_DIMENSION, TEXT_MODEL } from "@inkling/contracts/jobs";
-import { downloadModelAsset, hasSha256, type ModelAsset } from "./model-assets.ts";
+import { ensureModelAsset, sharedModelAssetPath, type ModelAsset } from "./model-assets.ts";
 import models from "./model-manifest.json" with { type: "json" };
 import { startTextInference } from "./text-inference.ts";
 import { maxImagePixels, sharpImageInput } from "./thumbnail.ts";
@@ -22,18 +22,6 @@ type TokenizerLike = {
     options: { return_token_type_ids: boolean },
   ): { ids: number[]; token_type_ids?: number[] };
 };
-
-async function ensureAsset(
-  path: string,
-  asset: ModelAsset,
-  allowDownload: boolean,
-  bundledPath?: string,
-) {
-  if (await hasSha256(path, asset.sha256)) return path;
-  if (bundledPath && (await hasSha256(bundledPath, asset.sha256))) return bundledPath;
-  if (!allowDownload) throw new Error("model assets are unavailable for search");
-  return downloadModelAsset(path, asset);
-}
 
 function layerNormalize(vector: Float32Array) {
   let sum = 0;
@@ -122,20 +110,28 @@ async function imageTensor(bytes: Buffer) {
   return values;
 }
 
-type TextRuntime = { tokenizer: TokenizerLike; infer: ReturnType<typeof startTextInference> };
+type TextRuntime = { tokenizer: TokenizerLike; inference: ReturnType<typeof startTextInference> };
 
-export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelDirectory?: string) {
+export function createEmbeddingEngine(
+  modelCacheDirectory: string,
+  bundledModelDirectory?: string,
+  sharedModelCacheDirectory?: string,
+) {
   const modelCache = resolve(modelCacheDirectory);
   const bundledModels = bundledModelDirectory ? resolve(bundledModelDirectory) : null;
+  const sharedModelCache = sharedModelCacheDirectory ? resolve(sharedModelCacheDirectory) : null;
   let imageSessionPromise: Promise<ort.InferenceSession> | undefined;
 
   const modelAsset = (name: string, asset: ModelAsset, allowDownload: boolean) =>
-    ensureAsset(
-      join(modelCache, name, asset.path),
+    ensureModelAsset({
+      path: join(modelCache, name, asset.path),
       asset,
       allowDownload,
-      bundledModels ? join(bundledModels, name, asset.path) : undefined,
-    );
+      bundledPath: bundledModels ? join(bundledModels, name, asset.path) : undefined,
+      sharedPath: sharedModelCache
+        ? sharedModelAssetPath(sharedModelCache, name, asset)
+        : undefined,
+    });
 
   async function openTextModel(allowDownload: boolean) {
     const { name, model, tokenizer: tokenizerAsset } = models.text;
@@ -154,14 +150,16 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
   function textLane(allowDownload: boolean, idleMillis?: number) {
     let runtime: TextRuntime | undefined;
     let opening: Promise<TextRuntime> | undefined;
-    return () =>
+    let closed = false;
+    const open = () =>
       runtime ??
       (opening ??= openTextModel(allowDownload)
         .then(({ tokenizer, modelPath }) => {
+          if (closed) throw new Error("the text model is closed");
           // A stopped thread answers nothing more, so the next embedding opens a new one.
           const started: TextRuntime = {
             tokenizer,
-            infer: startTextInference(
+            inference: startTextInference(
               modelPath,
               () => {
                 if (runtime === started) runtime = undefined;
@@ -175,6 +173,11 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
         .finally(() => {
           opening = undefined;
         }));
+    const close = async () => {
+      closed = true;
+      await runtime?.inference.close();
+    };
+    return { open, close };
   }
   const documentLane = textLane(true, documentLaneIdleMillis);
   const queryLane = textLane(false);
@@ -192,13 +195,13 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
     const content = text.trim();
     if (!content || !hasEmbeddableCharacters(content))
       throw Object.assign(new Error("text contains no embeddable characters"), { permanent: true });
-    const { tokenizer, infer } = await lane();
+    const { tokenizer, inference } = await lane.open();
     // Mean of every token's state across all windows; one window is the plain mean pool.
     const vector = new Float32Array(TEXT_DIMENSION);
     let tokens = 0;
     for (const window of textTokenWindows(tokenizer, `${prefix} ${content}`)) {
       const { ids } = window;
-      const { dims, data: hiddenData } = await infer(window);
+      const { dims, data: hiddenData } = await inference.infer(window);
       if (
         !hiddenData ||
         dims?.length !== 3 ||
@@ -252,6 +255,8 @@ export function createEmbeddingEngine(modelCacheDirectory: string, bundledModelD
     embedText,
     embedQuery: (text: string) => embedText(text, "search_query:", queryLane),
     embedImage,
+    /** Settles once the process can exit without a text model's thread aborting it. */
+    close: () => Promise.all([documentLane.close(), queryLane.close()]),
   };
 }
 

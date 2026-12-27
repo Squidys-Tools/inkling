@@ -1,4 +1,3 @@
-import { loadingColor } from "@inkling/ui/tokens.stylex";
 import { drawCoverGpu } from "./coverGpu.ts";
 
 const mosaicColumns = 9;
@@ -17,12 +16,10 @@ const hash = (left: number, right: number) => {
 
 export type Rgb = readonly [number, number, number];
 
-const rgb = (hex: string): Rgb => {
+export const rgb = (hex: string): Rgb => {
   const value = Number.parseInt(hex.slice(1), 16);
   return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
 };
-const baseInk = rgb(loadingColor.mosaicBase);
-const ringInk = rgb(loadingColor.ringInk);
 
 export const stringSeed = (text: string) => {
   let total = 0;
@@ -123,8 +120,10 @@ export type Mosaic = {
   cells: readonly Rgb[] | null;
   phases: readonly number[];
   image: ImageData;
-  /** Whether the dark base is drawn, or left clear for a ring layer beneath to show through. */
+  /** Whether the base is drawn, or left clear for a ring layer beneath to show through. */
   base: boolean;
+  /** The theme's base and ring colours, read once when the cover starts. */
+  ink: { base: Rgb; ring: Rgb };
   /** Scratch buffers for coverScene, allocated on the first draw and reused after. */
   scene?: CoverScene;
 };
@@ -192,7 +191,7 @@ function coverScene(
     cellData[offset + 2] =
       live <= 0 ? 0 : 0.64 * live * (1 + 0.1 * Math.sin(seconds * 2 + phase * 9));
     cellData[offset + 3] = mosaic.base ? 1 - smooth(growAt + 0.04, growAt + 0.18, eased) : 0;
-    const color = cells?.[cell] ?? baseInk;
+    const color = cells?.[cell] ?? mosaic.ink.base;
     const tint = cell * 3;
     colorData[tint] = color[0];
     colorData[tint + 1] = color[1];
@@ -214,6 +213,7 @@ function coverScene(
 /** The per-pixel pass over a cover scene: sums each pixel's 3x3 cell shares into mosaic.image. */
 function shadeCover(context: CanvasRenderingContext2D, mosaic: Mosaic, scene: CoverScene) {
   const { width, height, image } = mosaic;
+  const { base: baseInk, ring: ringInk } = mosaic.ink;
   const data = image.data;
   const { cells, colors, rings, ringCount, aspect, stretchX, stretchY, idle } = scene;
   for (let row = 0; row < height; row++) {
@@ -295,7 +295,7 @@ function shadeCover(context: CanvasRenderingContext2D, mosaic: Mosaic, scene: Co
 
 /**
  * One frame of the card's cover: the mosaic of thumbnail colours growing and
- * shrinking over a dark base (`progress` 0 is all base), with the ring of blobs on top.
+ * shrinking over the base (`progress` 0 is all base), with the ring of blobs on top.
  */
 export function drawCover(
   context: CanvasRenderingContext2D,
@@ -305,7 +305,7 @@ export function drawCover(
   ringGrow: number,
 ) {
   const scene = coverScene(mosaic, seconds, progress, ringGrow);
-  if (!drawCoverGpu(context, mosaic, scene, { base: baseInk, ring: ringInk })) {
+  if (!drawCoverGpu(context, mosaic, scene, mosaic.ink)) {
     shadeCover(context, mosaic, scene);
   }
 }

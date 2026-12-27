@@ -34,6 +34,21 @@ function readingOf(detail: ItemRecord, card: ReturnType<typeof toCardView>) {
   return reading && reading.blocks.length > 0 ? reading : null;
 }
 
+const strings = (value: unknown) =>
+  Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string") : [];
+
+/** Where an imported link came from, and the tags, folder and note it had there. */
+function importedOf(value: unknown) {
+  if (!value || typeof value !== "object" || !("from" in value) || typeof value.from !== "string")
+    return undefined;
+  return {
+    from: value.from,
+    tags: strings("tags" in value ? value.tags : undefined),
+    folder: strings("folder" in value ? value.folder : undefined),
+    note: "note" in value && typeof value.note === "string" ? value.note.trim() : "",
+  };
+}
+
 /** The card's view of an item, plus what only the item view shows. */
 export function describeItem(detail: ItemRecord) {
   const card = toCardView(cardFromDetail(detail));
@@ -56,11 +71,13 @@ export function describeItem(detail: ItemRecord) {
     size: width && height ? { width, height } : undefined,
     palette: detail.palette ?? [],
     ocrText: detail.ocrText.trim(),
+    note: detail.note,
     xPostId: card.isXPost ? xPostId(detail.metadata.social) : undefined,
     // Rebuilt from the video id alone, so no other part of the saved URL reaches the frame.
     video: card.isVideoLink ? (videoLinkFromSourceUrl(detail.sourceUrl) ?? undefined) : undefined,
     /** Words the stage sets as a page in place of the card's artwork, when it has some. */
     reading: readingOf(detail, card),
+    imported: importedOf(detail.metadata.imported),
   };
 }
 

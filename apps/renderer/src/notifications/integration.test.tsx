@@ -117,6 +117,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
       menuBinding,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
+      trashFocusedCard: () => false,
       modal,
       chooseMenuItem: (id: string) => acted.push(`choose ${id}`),
       answerConfirm: (yes: boolean) => acted.push(`answer ${yes}`),
@@ -356,7 +357,7 @@ test("nonmodal notifications preserve commands and page Escape, but own focused 
   }
 });
 
-test("on macOS desktop, the Cmd shortcuts the menu shows reach commands only through it", async () => {
+test("on macOS desktop, the Cmd shortcuts the menu shows reach commands only through it, but ⌘⌫ stays the renderer's and a field's", async () => {
   const f = fixture();
   const calls: string[] = [];
   const { useCommands } = load<{ useCommands: () => void }>(
@@ -375,6 +376,7 @@ test("on macOS desktop, the Cmd shortcuts the menu shows reach commands only thr
       menuBinding,
       shortcuts,
       runHandledCommand: (command: string) => calls.push(command),
+      trashFocusedCard: () => false,
       modal,
       chooseMenuItem: () => {},
       answerConfirm: () => {},
@@ -401,8 +403,22 @@ test("on macOS desktop, the Cmd shortcuts the menu shows reach commands only thr
       key({ key: "=", metaKey: true });
       // The menu shows Cmd+= for Larger cards; Cmd++ is the renderer's.
       key({ key: "+", code: "Equal", metaKey: true, shiftKey: true });
+      // The menu has no ⌘⌫: an accelerator would take it from text fields too.
+      key({ key: "Backspace", metaKey: true });
     });
-    expect(calls).toEqual(["search", "largerCards"]);
+    expect(calls).toEqual(["search", "largerCards", "moveToTrash"]);
+    // In a field, ⌘⌫ and ⌫ still delete text.
+    const field = document.createElement("input");
+    document.body.append(field);
+    field.focus();
+    await act(async () => {
+      for (const metaKey of [true, false])
+        field.dispatchEvent(
+          new f.dom.window.KeyboardEvent("keydown", { key: "Backspace", metaKey, bubbles: true }),
+        );
+    });
+    expect(calls).toEqual(["search", "largerCards", "moveToTrash"]);
+    field.remove();
   } finally {
     await act(async () => root.unmount());
     f.restore();

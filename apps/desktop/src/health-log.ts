@@ -12,14 +12,10 @@ const megabytes = (kilobytes: number) => Math.round(kilobytes / 1024);
 function logMemory() {
   const held: Record<string, number> = {};
   let total = 0;
-  for (const { type, name = "", serviceName = "", memory } of app.getAppMetrics()) {
+  // The library service and its worker are processes of their own, and log their own.
+  for (const { type, memory } of app.getAppMetrics()) {
     const label =
-      type === "Browser"
-        ? "app"
-        : type === "Tab"
-          ? "page"
-          : (["library", "worker"].find((part) => `${name} ${serviceName}`.includes(part)) ??
-            (type === "GPU" ? "gpu" : "other"));
+      type === "Browser" ? "app" : type === "Tab" ? "page" : type === "GPU" ? "gpu" : "other";
     held[`${label}MB`] = (held[`${label}MB`] ?? 0) + megabytes(memory.workingSetSize);
     total += megabytes(memory.workingSetSize);
   }

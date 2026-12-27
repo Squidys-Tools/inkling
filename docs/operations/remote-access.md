@@ -1,6 +1,6 @@
 # Remote access: hosted app and signaling
 
-Reach from anywhere needs three things we run:
+Access from other devices (Settings → Web access) needs three things we run:
 - the hosted web app, on Vercel;
 - the signaling Worker, on Cloudflare;
 - the Clerk "inkling" application.

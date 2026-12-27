@@ -79,8 +79,8 @@ export function AutoImportPanel({ onClose }: { onClose: () => void }) {
     >
       <PanelBody>
         {!bridge ? (
-          <EmptyState icon={DownloadIcon} title="Auto-import needs the desktop app.">
-            Open Settings in the installed app to pick folders to import from.
+          <EmptyState icon={DownloadIcon} title="Pick folders on your computer.">
+            Open Settings in inkling on the computer that keeps your library.
           </EmptyState>
         ) : (
           <>
@@ -99,7 +99,7 @@ export function AutoImportPanel({ onClose }: { onClose: () => void }) {
               </Flow>
               <CardRow
                 title="Import new images"
-                description="Files already in a folder are skipped when you turn this on or add the folder."
+                description="Only images added from now on. What a folder already holds stays out."
                 action={
                   <SegmentedControl
                     name="auto-import"

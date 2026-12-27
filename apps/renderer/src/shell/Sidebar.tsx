@@ -1,4 +1,4 @@
-import { ArchiveIcon, Icon, SettingsIcon, SidebarIcon } from "@inkling/ui/icons";
+import { Icon, SettingsIcon, ShuffleIcon, SidebarIcon, TrashIcon } from "@inkling/ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
@@ -16,6 +16,7 @@ import { Mascot } from "../mascot/Mascot.tsx";
 import { useMascotMood } from "../mascot/useMascotMood.ts";
 import { libraryQuery } from "../queryClient.ts";
 import { useAppearance } from "../settings/appearance.ts";
+import { endShuffle, useShuffling } from "../shuffle/session.ts";
 import { AddMenu } from "./AddMenu.tsx";
 import { IndexingRing } from "./IndexingRing.tsx";
 import { NavButton, NavLink } from "./NavRow.tsx";
@@ -112,6 +113,7 @@ export function Sidebar({
 }) {
   const total = useActiveTotal();
   const shown = useSelector(shownScope, (scope) => scope._tag);
+  const shuffling = useShuffling();
   const navigate = useNavigate();
   const settingsOpen = useRouteSearch({
     from: "__root__",
@@ -254,7 +256,7 @@ export function Sidebar({
           >
             {strip ? (
               <StripEverything
-                active={shown === "Active"}
+                active={shown === "Active" && !shuffling}
                 count={indexing ? indexingRing : total}
               />
             ) : (
@@ -264,7 +266,7 @@ export function Sidebar({
                 glide="everything"
                 compact={compact}
                 rail={rail}
-                active={shown === "Active"}
+                active={shown === "Active" && !shuffling}
                 slides
                 icon={compact && indexing ? indexingRing : <DotGrid />}
                 label="Everything"
@@ -272,21 +274,34 @@ export function Sidebar({
                 onClick={() => search.clear()}
               />
             )}
+            {/* oxlint-disable-next-line inkling/named-control -- Shuffle opens a route, which the `shuffle` command and `navigate` to /shuffle reach. */}
+            <NavLink
+              to="/shuffle"
+              glide="shuffle"
+              compact={compact}
+              rail={rail}
+              active={shuffling}
+              slides
+              icon={<Icon icon={ShuffleIcon} size={compact ? 18 : 16} />}
+              label="Shuffle"
+              // Each visit from here is a new session.
+              onClick={endShuffle}
+            />
           </nav>
           <SpacesSection compact={compact} rail={rail} strip={strip} />
         </div>
         <div {...stylex.props(styles.footer, rail && styles.railFooter)}>
           <UpdateRow compact={compact} />
-          {/* oxlint-disable-next-line inkling/named-control -- Archive opens a route, which the `navigate` command reaches at /archive. */}
+          {/* oxlint-disable-next-line inkling/named-control -- Trash opens a route, which the `navigate` command reaches at /trash. */}
           <NavLink
-            to="/archive"
+            to="/trash"
             tone="footer"
             glide="archive"
             compact={compact}
             rail={rail}
             active={shown === "Archived"}
-            icon={<Icon icon={ArchiveIcon} size={compact ? 18 : 16} />}
-            label="Archive"
+            icon={<Icon icon={TrashIcon} size={compact ? 18 : 16} />}
+            label="Trash"
             onClick={() => search.clear()}
           />
           <div data-glide="settings">

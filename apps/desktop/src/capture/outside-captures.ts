@@ -1,32 +1,45 @@
 import type { FailedCapture, WindowState } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
-import { type InputAction, isShortcutAction } from "@inkling/contracts/shortcuts";
+import type { Peer } from "@inkling/rpc-electron/peer";
+import {
+  type Action,
+  type InputAction,
+  isDesktopAction,
+  isShortcutAction,
+  parseAction,
+} from "@inkling/contracts/shortcuts";
 import {
   app,
   BrowserWindow,
-  dialog,
   ipcMain,
   type IpcMainInvokeEvent,
+  nativeImage,
   type WebContents,
 } from "electron";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
-import { createScreenshotImporter } from "./screenshot-import.ts";
-import { createSingleFlightDirectoryPicker } from "../native-dialog.ts";
 import { channels } from "../channels.ts";
 import type { LibraryClient } from "../library-client.ts";
-import { downloadImage } from "./image-download.ts";
-import { importInbox } from "./inbox.ts";
-import { deepLinkInbox, saveCapture } from "./save.ts";
-import { startCaptureServer, type WindowDriver } from "./server.ts";
+import {
+  askOverWindow,
+  directoryPicker,
+  lendClipboard,
+  offscreen,
+  painted,
+  unfocused,
+} from "../offscreen.ts";
+import type { AppCalls, Handlers, ServiceCalls } from "../service/protocol.ts";
+import { downloadImage } from "@inkling/ingestion/image-download";
+import { deepLinkInbox } from "./save.ts";
 
 /**
  * Types or presses keys in the page as real input, so the page cannot tell it from a person's.
- * Chromium drops input to an unfocused page, so this focuses it, which raises the window.
+ * Chromium drops input to an unfocused page, so this focuses it, which raises the window. A page
+ * run for a program always counts as focused.
  */
-function sendInput(contents: WebContents, action: InputAction) {
-  if (!contents.isFocused()) contents.focus();
-  if (action.command === "type") return void contents.insertText(action.text).catch(() => {});
+async function sendInput(contents: WebContents, action: InputAction) {
+  if (!offscreen && !unfocused && !contents.isFocused()) contents.focus();
+  if (action.command === "type") return contents.insertText(action.text);
+  if (offscreen && action.mod && action.key.toLowerCase() === "v") await lendClipboard(contents);
   const modifiers: ("control" | "meta" | "shift" | "alt")[] = [];
   if (action.mod) modifiers.push(process.platform === "darwin" ? "meta" : "control");
   if (action.shift) modifiers.push("shift");
@@ -41,19 +54,28 @@ function sendInput(contents: WebContents, action: InputAction) {
   contents.sendInputEvent({ type: "keyUp", keyCode, modifiers });
 }
 
+/** What the service asks of the app about windows; main answers the rest. */
+type WindowCalls = Omit<AppCalls, "log" | "cannotOpen" | "quit">;
+
 /**
- * Captures that come from outside the app: `inkling://` links and the browser
- * extension's loopback receiver. Main saves them itself, so they work with no
- * window open and never open a page; windows see new cards as library changes.
+ * The app's part in captures that come from outside it. `inkling://` links arrive at
+ * the app, which saves them itself. The service takes in the rest and asks here for
+ * what needs a window: showing a card, asking the user, driving the page.
  */
 export function outsideCaptures({
-  libraryDirectory,
   library,
+  service,
   onUserVisibleIntent = () => {},
+  overlays = [],
 }: {
-  libraryDirectory: string;
   library: () => Promise<LibraryClient>;
+  service: () => Promise<Peer<ServiceCalls>>;
   onUserVisibleIntent?: () => void;
+  /** What stands over the page and takes its own actions: the screenshot overlay and the stand-ins. */
+  overlays?: {
+    run: (action: Action) => boolean;
+    describe: (state: WindowState | null) => WindowState | null;
+  }[];
 }) {
   // A failure with no window to show it waits for the next window that is ready.
   const readyWindows = new Set<WebContents>();
@@ -66,113 +88,105 @@ export function outsideCaptures({
     if (live.length === 0) pendingOpen = itemId;
     for (const contents of live) contents.send(channels.openItem, itemId);
   };
+  const showFailures = (failures: FailedCapture[]) => {
+    const live = liveWindows();
+    if (live.length === 0) pendingFailures.push(...failures);
+    for (const contents of live) contents.send(channels.captures, failures);
+  };
   // Node's fetch, not net.fetch: it returns a redirect unfollowed, so each hop is checked first.
   const download = (url: string) => downloadImage(url, fetch);
-  const reportFailure = (failure: FailedCapture) => {
-    // Its `url` is what the user saved, so only the reason goes to the log.
-    log("warn", "a capture from outside the app failed", {}, failure.message);
-    const live = liveWindows();
-    if (live.length === 0) pendingFailures.push(failure);
-    for (const contents of live) contents.send(channels.captures, [failure]);
-  };
   const receive = deepLinkInbox({
     library,
     downloadImage: download,
-    onFailure: reportFailure,
+    onFailure: (failure) => {
+      // Its `url` is what the user saved, so only the reason goes to the log.
+      log("warn", "a capture from outside the app failed", {}, failure.message);
+      showFailures([failure]);
+    },
     onExisting: openExisting,
   });
-  let importingInbox = false;
-  let importInboxAgain = false;
-  let lastInbox = "";
-  let inboxImport = Promise.resolve();
-  let inboxRetry: NodeJS.Timeout | undefined;
-  const inboxIdleWaiters: (() => void)[] = [];
-  const inboxIdle = () => !importingInbox && inboxRetry === undefined;
-  const reportInboxIdle = () => {
-    if (!inboxIdle()) return;
-    for (const resolve of inboxIdleWaiters.splice(0)) resolve();
-  };
-  const queueInboxImport = () => {
-    if (inboxRetry) {
-      clearTimeout(inboxRetry);
-      inboxRetry = undefined;
-    }
-    if (importingInbox) {
-      // A file can finish its atomic rename after the current scan has listed the inbox.
-      importInboxAgain = true;
-      return inboxImport;
-    }
-    importingInbox = true;
-    inboxImport = (async () => {
-      try {
-        let retained = 0;
-        do {
-          importInboxAgain = false;
-          const summary = await importInbox({
-            libraryDirectory,
-            save: (capture, source) =>
-              library().then((client) => saveCapture(capture, client, download, source)),
-            onFailure: reportFailure,
-            onExisting: openExisting,
-          });
-          retained = summary.retained;
-          // A retry every ten seconds finds the same files; only the first says so.
-          const found = JSON.stringify(summary);
-          if (found !== lastInbox && Object.values(summary).some((count) => count > 0))
-            log(retained > 0 ? "warn" : "info", "capture inbox read", summary);
-          lastInbox = found;
-        } while (importInboxAgain);
-        if (retained > 0) {
-          inboxRetry = setTimeout(() => {
-            inboxRetry = undefined;
-            void queueInboxImport();
-          }, 10_000);
-          inboxRetry.unref();
-        }
-      } catch (error) {
-        log("error", "the capture inbox could not be imported", {}, error);
-      } finally {
-        importingInbox = false;
-        reportInboxIdle();
-      }
-    })();
-    return inboxImport;
-  };
+  const askService = <Name extends keyof ServiceCalls>(
+    name: Name,
+    ...input: Parameters<ServiceCalls[Name]>
+  ) => service().then((peer) => peer.call(name, ...input));
+
   const stateReplies = new Map<
     string,
     { resolve: (state: WindowState | null) => void; timer: NodeJS.Timeout }
   >();
-  const driver: WindowDriver = {
-    run(action) {
+  // The request arrives while the user is in the browser, so the app comes forward to ask.
+  let pairing: AbortController | undefined;
+  // Typed text takes longer to land than a key, so each waits for the one before it.
+  let inputs = Promise.resolve();
+  const calls: Handlers<WindowCalls> = {
+    runAction(given) {
+      const action = parseAction(given);
+      if (!action) return null;
+      if (overlays.some((overlay) => overlay.run(action))) return true;
       const contents = liveWindows()[0];
       if (!contents) return false;
       if (isShortcutAction(action)) contents.send(channels.command, action.command);
-      else if (action.command === "type" || action.command === "press") sendInput(contents, action);
+      else if (action.command === "type" || action.command === "press")
+        inputs = inputs.then(() => sendInput(contents, action)).catch(() => {});
+      else if (isDesktopAction(action)) return false;
       else contents.send(channels.action, action);
       return true;
     },
-    state() {
+    windowState() {
       const contents = liveWindows()[0];
-      if (!contents) return Promise.resolve(null);
+      if (!contents) return null;
       const id = randomUUID();
       const { promise, resolve } = Promise.withResolvers<WindowState | null>();
       // A page that is reloading never answers; the request must not hang the receiver.
       const timer = setTimeout(() => stateReplies.delete(id) && resolve(null), 5_000);
       stateReplies.set(id, { resolve, timer });
       contents.send(channels.windowStateRequest, id);
-      return promise;
+      return promise.then((state) =>
+        overlays.reduce((described, overlay) => overlay.describe(described), state),
+      );
     },
-    async screenshot() {
+    async windowScreenshot() {
       const contents = liveWindows()[0];
       if (!contents) return null;
+      if (offscreen && !painted.has(contents)) {
+        contents.invalidate();
+        return null;
+      }
       const image = await contents.capturePage();
-      return image.isEmpty() ? null : image.toPNG();
+      return image.isEmpty() ? null : image.toPNG().toString("base64");
     },
+    async approvePairing() {
+      onUserVisibleIntent();
+      pairing = new AbortController();
+      const approved = await askOverWindow(
+        {
+          message: "Connect the browser extension?",
+          detail:
+            "A browser extension asked to save to this library. Connect it only if you just pressed Connect in the inkling extension.",
+          confirm: "Connect",
+        },
+        pairing.signal,
+      );
+      log("info", "the browser extension asked to connect", { approved });
+      return approved;
+    },
+    cancelPairing: () => pairing?.abort(),
+    // The worker cannot reach nativeImage, so Windows and macOS posters come through here.
+    async shellThumbnail({ path, edge }) {
+      try {
+        const image = await nativeImage.createThumbnailFromPath(path, {
+          width: edge,
+          height: edge,
+        });
+        return image.isEmpty() ? null : image.toPNG().toString("base64");
+      } catch {
+        return null;
+      }
+    },
+    captureFailed: showFailures,
+    openItem: openExisting,
   };
-  let server: Awaited<ReturnType<typeof startCaptureServer>> | undefined;
-  let serverStarting: Promise<void> | undefined;
-  let stopping = false;
-  let screenshots: ReturnType<typeof createScreenshotImporter> | undefined;
+
   const trustedScreenshot = (event: IpcMainInvokeEvent) => {
     if (!readyWindows.has(event.sender) || event.senderFrame !== event.sender.mainFrame)
       throw new Error("Only the library window can configure auto-import.");
@@ -180,45 +194,17 @@ export function outsideCaptures({
     if (!window || window.isDestroyed()) throw new Error("No library window.");
     return window;
   };
-  // The request arrives while the user is in the browser, so the app comes forward to ask.
-  const approvePairing = async (signal: AbortSignal) => {
-    onUserVisibleIntent();
-    app.focus({ steal: true });
-    const options = {
-      type: "question" as const,
-      message: "Connect the browser extension?",
-      detail:
-        "A browser extension asked to save to this library. Connect it only if you just pressed Connect in the inkling extension.",
-      buttons: ["Connect", "Cancel"],
-      defaultId: 1,
-      cancelId: 1,
-      signal,
-    };
-    const parent = BrowserWindow.getAllWindows().find((window) => window.isVisible());
-    const { response } = await (parent
-      ? dialog.showMessageBox(parent, options)
-      : dialog.showMessageBox(options));
-    log("info", "the browser extension asked to connect", { approved: response === 0 });
-    return response === 0;
-  };
-  const runningServer = () => {
-    if (!server) throw new Error("The browser extension receiver is not running.");
-    return server;
-  };
 
   return {
-    /** Resolves when no inbox scan or retained-file retry is still active. */
-    whenInboxIdle: () =>
-      inboxIdle()
-        ? Promise.resolve()
-        : new Promise<void>((resolve) => {
-            inboxIdleWaiters.push(resolve);
-          }),
+    calls,
     /** Takes capture links and `--import-inbox` among launch or second-instance arguments. */
     receive(argv: readonly string[]) {
       for (const argument of argv) {
         if (argument.startsWith("inkling:")) void receive(argument);
-        else if (argument === "--import-inbox") void queueInboxImport();
+        else if (argument === "--import-inbox")
+          void askService("importInbox").catch((error) =>
+            log("error", "the capture inbox could not be imported", {}, error),
+          );
       }
     },
     windowReady(contents: WebContents) {
@@ -230,7 +216,7 @@ export function outsideCaptures({
       if (pendingOpen) contents.send(channels.openItem, pendingOpen);
       pendingOpen = null;
     },
-    async start() {
+    start() {
       // An unpackaged build must not take `inkling://` from the installed app.
       if (app.isPackaged) app.setAsDefaultProtocolClient("inkling");
       ipcMain.on(channels.windowStateReply, (event, id: unknown, state: WindowState | null) => {
@@ -241,85 +227,37 @@ export function outsideCaptures({
         clearTimeout(pending.timer);
         pending.resolve(state);
       });
-      ipcMain.handle(
-        channels.captureReceiver,
-        () => server?.status() ?? { running: false, port: null },
-      );
-      ipcMain.handle(channels.captureRegenerateToken, async () => {
-        await runningServer().regeneratePairingToken();
-      });
-      ipcMain.handle(
-        channels.captureTestReceiver,
-        async () => (await server?.answersHealthCheck()) ?? false,
-      );
-      const importer = createScreenshotImporter({
-        preferencesPath: join(libraryDirectory, "screenshot-import.json"),
-        defaultDirectory: join(app.getPath("pictures"), "Screenshots"),
-        save: async (input) => (await library()).saveScreenshot(input),
-      });
-      screenshots = importer;
-      const choose = createSingleFlightDirectoryPicker<BrowserWindow>((parent, options) =>
-        dialog.showOpenDialog(parent, options),
-      );
+      ipcMain.handle(channels.captureReceiver, () => askService("captureReceiver"));
+      ipcMain.handle(channels.captureRegenerateToken, () => askService("regeneratePairingToken"));
+      ipcMain.handle(channels.captureTestReceiver, () => askService("testReceiver"));
+      const choose = directoryPicker();
       ipcMain.handle(channels.screenshotState, (event) => {
         trustedScreenshot(event);
-        return importer.getState();
+        return askService("screenshotState");
       });
       ipcMain.handle(channels.screenshotSetEnabled, (event, enabled: unknown) => {
         trustedScreenshot(event);
         if (typeof enabled !== "boolean") throw new Error("Enabled must be true or false.");
-        return importer.configure({ enabled });
+        return askService("configureScreenshots", { enabled });
       });
       ipcMain.handle(channels.screenshotAddDirectory, async (event) => {
         const window = trustedScreenshot(event);
         const directory = await choose(window, "Add a folder to auto-import from");
         trustedScreenshot(event);
-        return directory ? importer.configure({ add: directory }) : importer.getState();
+        return directory
+          ? askService("configureScreenshots", { add: directory })
+          : askService("screenshotState");
       });
       ipcMain.handle(channels.screenshotRemoveDirectory, async (event, directory: unknown) => {
         trustedScreenshot(event);
         // Only a folder already on the list can be named; the renderer never adds by path.
-        const listed = (await importer.getState()).folders.some(
+        const listed = (await askService("screenshotState")).folders.some(
           (folder) => folder.directory === directory,
         );
         if (typeof directory !== "string" || !listed)
           throw new Error("That folder is not on the auto-import list.");
-        return importer.configure({ remove: directory });
+        return askService("configureScreenshots", { remove: directory });
       });
-      void queueInboxImport();
-      serverStarting = (async () => {
-        try {
-          const started = await startCaptureServer({
-            libraryDirectory,
-            save: async (capture) => {
-              const saved = await saveCapture(capture, await library(), download);
-              if (saved.existing) openExisting(saved.id);
-              return saved;
-            },
-            driver,
-            approvePairing,
-          });
-          if (stopping) await started.close();
-          else server = started;
-          log("info", "the browser extension receiver started", {
-            port: started.status().port ?? undefined,
-          });
-        } catch (error) {
-          log("error", "the browser extension receiver did not start", {}, error);
-        }
-      })();
-      await serverStarting;
-    },
-    stop: async () => {
-      stopping = true;
-      if (inboxRetry) {
-        clearTimeout(inboxRetry);
-        inboxRetry = undefined;
-        reportInboxIdle();
-      }
-      await serverStarting;
-      await screenshots?.close();
-      await server?.close();
     },
   };
 }

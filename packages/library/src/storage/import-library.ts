@@ -27,6 +27,7 @@ type ImportedItem = {
   description: string | null;
   body: string | null;
   body_format: string | null;
+  note: string;
   source_url: string | null;
   source_label: string | null;
   local_asset_path: string | null;
@@ -141,11 +142,12 @@ export function makeImport(ctx: StorageContext) {
         skippedDuplicateItems += 1;
         continue;
       }
-      yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, source_url,
+      yield* sql`INSERT INTO items (id, kind, title, description, body, body_format, note, source_url,
         source_label, local_asset_path, thumbnail_path, ocr_text, metadata, created_at, updated_at,
         archived, favorite, url_key, content_hash, content_fingerprint)
         VALUES (${item.id}, ${item.kind}, ${item.title},
-        ${item.description}, ${item.body ?? ""}, ${item.body_format ?? "md"}, ${item.source_url},
+        ${item.description}, ${item.body ?? ""}, ${item.body_format ?? "md"}, ${item.note ?? ""},
+        ${item.source_url},
         ${item.source_label}, ${item.local_asset_path}, ${item.thumbnail_path}, ${item.ocr_text},
         ${item.metadata}, ${item.created_at}, ${item.updated_at}, ${item.archived},
         ${item.favorite}, ${pageUrlKey(item.kind, item.source_url)},
@@ -229,7 +231,7 @@ export function makeImport(ctx: StorageContext) {
     });
     const stage = yield* withDatabaseFile({ filename: stageDatabase, disableWAL: true }, (staged) =>
       Effect.all({
-        items: staged<ImportedItem>`SELECT id, kind, title, description, body, body_format,
+        items: staged<ImportedItem>`SELECT id, kind, title, description, body, body_format, note,
           source_url, source_label, local_asset_path, thumbnail_path, ocr_text, metadata,
           created_at, updated_at, archived, favorite, content_hash, content_fingerprint FROM items
           ORDER BY created_at, id`,

@@ -14,6 +14,7 @@ export type Command =
   | "toggleSidebar"
   | "showShortcuts"
   | "openSettings"
+  | "shuffle"
   | "back"
   | "forward"
   | "largerCards"
@@ -23,7 +24,8 @@ export type Command =
   | "previousItem"
   | "nextItem"
   | "selectAll"
-  | "clearSelection";
+  | "clearSelection"
+  | "moveToTrash";
 
 /** `mod` is Cmd on macOS and Ctrl elsewhere. `key` is a KeyboardEvent.key value. */
 export type Binding = { key: string; mod?: boolean; shift?: boolean; alt?: boolean };
@@ -35,6 +37,7 @@ type ShortcutKey =
   | "/"
   | "N"
   | "O"
+  | "S"
   | "\\"
   | "?"
   | ","
@@ -48,7 +51,9 @@ type ShortcutKey =
   | "0"
   | "Space"
   | "A"
-  | "Escape";
+  | "Escape"
+  | "Backspace"
+  | "Delete";
 type ShortcutBinding = Binding & { key: ShortcutKey };
 
 type Shortcut = {
@@ -56,6 +61,12 @@ type Shortcut = {
   /** The first binding is the one menus and hints show. */
   mac: readonly ShortcutBinding[];
   other: readonly ShortcutBinding[];
+  /**
+   * Its keys also edit text, so it runs only outside a text field, even with Cmd or Ctrl,
+   * and the macOS menu leaves it to the renderer: a menu accelerator would take the key
+   * from fields too.
+   */
+  editsText?: true;
   /**
    * Answered by the surface the key belongs to (the focused card, the quick preview, the item
    * view), which knows when the key is free. The window-wide handler leaves its keys alone, so
@@ -74,6 +85,7 @@ export const shortcuts: Record<Command, Shortcut> = {
   toggleSidebar: { label: "Show or hide the sidebar", ...same({ key: "\\", mod: true }) },
   showShortcuts: { label: "Keyboard shortcuts", ...same({ key: "/", mod: true }, { key: "?" }) },
   openSettings: { label: "Settings", ...same({ key: ",", mod: true }) },
+  shuffle: { label: "Shuffle", ...same({ key: "S", mod: true, shift: true }) },
   back: {
     label: "Back",
     mac: [{ key: "[", mod: true }],
@@ -83,6 +95,13 @@ export const shortcuts: Record<Command, Shortcut> = {
     label: "Forward",
     mac: [{ key: "]", mod: true }],
     other: [{ key: "ArrowRight", alt: true }],
+  },
+  // Undo in the toast brings the item back, so the key needs no confirm.
+  moveToTrash: {
+    label: "Move to Trash",
+    mac: [{ key: "Backspace", mod: true }, { key: "Backspace" }],
+    other: [{ key: "Delete" }, { key: "Backspace" }],
+    editsText: true,
   },
   // As a browser zooms. `+` is Shift and `=` on most layouts, so both step up.
   largerCards: { label: "Larger cards", ...same({ key: "=", mod: true }, { key: "+", mod: true }) },
@@ -120,7 +139,21 @@ export type PageAction =
 /** Keyboard input, delivered as real key events to whatever has focus. */
 export type InputAction = { command: "type"; text: string } | ({ command: "press" } & Binding);
 
-export type Action = { command: Command } | PageAction | InputAction;
+/** Only an app run with `--offscreen` takes these: they reach its stand-ins for the desktop. */
+export type DesktopAction =
+  /** Gives the open file or folder picker a path; `answer` with `confirm: false` cancels it. */
+  | { command: "pick"; path: string }
+  /** Fills the stand-in clipboard, for a `press` of Ctrl+V to paste. */
+  | { command: "setClipboard"; text: string }
+  /** Records the window to an MP4 file until `stopRecording`, for a few minutes at most. */
+  | { command: "record"; path: string }
+  | { command: "stopRecording" };
+
+export type Action = { command: Command } | PageAction | InputAction | DesktopAction;
+
+const desktopActions = new Set<string>(["pick", "setClipboard", "record", "stopRecording"]);
+export const isDesktopAction = (action: Action): action is DesktopAction =>
+  desktopActions.has(action.command);
 
 export const isShortcutAction = (action: Action): action is { command: Command } =>
   isCommand(action.command);
@@ -167,6 +200,7 @@ export function parseAction(value: unknown): Action | null {
       return to && /^\/(?!\/)[^\s\\]*$/u.test(to) ? { command, to } : null;
     }
     case "newSpace":
+    case "stopRecording":
       return { command };
     case "openMenu": {
       const item = text("item");
@@ -196,6 +230,15 @@ export function parseAction(value: unknown): Action | null {
     case "type": {
       const typed = text("text");
       return typed && typed.length <= MAX_TYPED ? { command, text: typed } : null;
+    }
+    case "pick":
+    case "record": {
+      const path = text("path");
+      return path ? { command, path } : null;
+    }
+    case "setClipboard": {
+      const copied = text("text");
+      return copied && copied.length <= MAX_TYPED ? { command, text: copied } : null;
     }
     case "press": {
       const key = text("key");
@@ -232,10 +275,12 @@ export function accelerator({ key, mod, shift, alt }: Binding) {
 
 // Arrows read as glyphs everywhere, as the quick preview's keycaps draw them.
 const symbols: Record<string, string> = { ArrowLeft: "←", ArrowRight: "→" };
+const macSymbols: Record<string, string> = { Backspace: "⌫", Delete: "⌦" };
 
 /** How a binding reads in a hint: ⌘⇧N on macOS, Ctrl+Shift+N elsewhere. */
 export function bindingLabel({ key, mod, shift, alt }: Binding, platform: Platform) {
   const name = key.length === 1 ? key.toUpperCase() : (symbols[key] ?? key);
-  if (platform === "darwin") return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${name}`;
+  if (platform === "darwin")
+    return `${alt ? "⌥" : ""}${shift ? "⇧" : ""}${mod ? "⌘" : ""}${macSymbols[key] ?? name}`;
   return [mod && "Ctrl", alt && "Alt", shift && "Shift", name].filter(Boolean).join("+");
 }

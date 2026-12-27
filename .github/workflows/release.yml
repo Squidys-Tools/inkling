@@ -3,8 +3,14 @@ name: Release
 on:
   push:
     tags: ["v*.*.*", "!v*-nightly.*", "!v*-preview.*"]
-  # Every tick checks whether a nightly is due (tools/release/resolve.ts), so a dropped or late
-  # tick is caught by the next one. Off minute zero, when scheduled jobs are busiest.
+  # Once a merge's own CI finishes, check whether that commit is due as a nightly. The end of the
+  # gap after each nightly does the same through nightly-follow-up.yml.
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  # The fallback: GitHub drops most of these ticks. It also retries a nightly that failed. Off
+  # minute zero, when scheduled jobs are busiest.
   schedule:
     - cron: "8,38 * * * *"
   workflow_dispatch:
@@ -18,23 +24,29 @@ on:
         description: Stable version override; defaults to the version the latest nightly previewed
         type: string
 
-# Nightly, scheduled and preview runs share one group and stable gets its own, so a nightly never
-# blocks a stable. Publishers are never canceled, and `queue: max` keeps every pending run instead
-# of only the newest, so a queued stable tag cannot be dropped. A queued tick decides whether a
-# nightly is due only once it leaves the queue, so it sees the nightly that ran ahead of it.
+# Merge-following, scheduled, nightly and preview runs share one group and stable gets its own, so
+# a nightly never blocks a stable. Publishers are never canceled, and `queue: max` keeps up to 100
+# pending runs instead of only the newest, so a queued stable tag cannot be dropped. A queued run
+# decides whether a nightly is due only once it leaves the queue, so it sees the nightly that ran
+# ahead of it.
 concurrency:
   group: >-
-    inkling-release-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
+    inkling-release-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_run' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
   cancel-in-progress: false
   queue: max
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   resolve:
     name: Resolve release
-    if: github.repository == 'Squidys-Tools/inkling'
+    if: >-
+      github.repository == 'Squidys-Tools/inkling' &&
+      (github.event_name != 'workflow_run' ||
+        (github.event.workflow_run.event == 'push' &&
+          github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -56,8 +68,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TRIGGER_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
           DISPATCH_CHANNEL: ${{ inputs.channel }}
-          # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, scheduled or dispatched.
+          # `gh variable set PAUSE_NIGHTLY -b true` stops every nightly, however it starts.
           PAUSE_NIGHTLY: ${{ vars.PAUSE_NIGHTLY }}
         run: bun tools/release/resolve.ts
       - if: steps.resolve.outputs.due == 'true'
@@ -73,9 +86,39 @@ jobs:
           RELEASE_VERSION: ${{ inputs.version || steps.resolve.outputs.nightly_version || github.ref_name }}
         run: bun tools/release/prepare.ts
 
-  checks:
+  verify:
+    name: Check the commit's main CI
     needs: resolve
-    if: needs.resolve.outputs.due == 'true'
+    if: needs.resolve.outputs.due == 'true' && needs.resolve.outputs.channel != 'preview'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      main_ci: ${{ steps.verify.outputs.main_ci }}
+      run_id: ${{ steps.verify.outputs.run_id }}
+      run_url: ${{ steps.verify.outputs.run_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_COMMIT: ${{ needs.resolve.outputs.ref }}
+        run: bun tools/release/main-ci.ts
+
+  # A green exact-commit main CI result is enough. Any other result, including a missing,
+  # pending, failed or cancelled one, makes Release run the same checks itself instead of skipping them.
+  checks:
+    needs: [resolve, verify]
+    if: >-
+      !cancelled() &&
+      needs.resolve.outputs.due == 'true' &&
+      (needs.resolve.outputs.channel == 'preview' || needs.verify.outputs.main_ci != 'success')
     uses: ./.github/workflows/checks.yml
     with:
       ref: ${{ needs.resolve.outputs.ref }}
@@ -91,10 +134,14 @@ jobs:
 
   publish:
     name: Create the GitHub release
-    needs: [resolve, checks, package]
+    needs: [resolve, verify, checks, package]
     if: >-
+      !cancelled() &&
+      needs.resolve.result == 'success' &&
+      needs.package.result == 'success' &&
       needs.resolve.outputs.channel != 'preview' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')) &&
+      (needs.verify.outputs.main_ci == 'success' || needs.checks.result == 'success')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -145,6 +192,37 @@ jobs:
       - name: Deploy the nightly web app
         if: needs.resolve.outputs.channel == 'nightly'
         run: gh workflow run web-app-deploy.yml --ref "$RELEASE_TAG" -f channel=nightly
+      - name: Check again when the gap ends
+        if: needs.resolve.outputs.channel == 'nightly'
+        run: gh workflow run nightly-follow-up.yml --ref main
+
+  # What `npx inkling-app@latest triage` runs. Only nightlies publish it, so the newest is always
+  # `latest`. npm knows this workflow by its file name and takes the package without a token.
+  npm:
+    name: Publish inkling triage to npm
+    needs: [resolve, publish]
+    if: needs.resolve.outputs.channel == 'nightly'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: tools
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      # npm's trusted publishing needs npm 11.5.1 or later.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+          path: npm-package
+      - run: bun tools/release/npm.ts npm-package/*.tgz
 
   # Nightly installs take the first nightly in releases.atom, which lists only the 10 newest tags,
   # so other tags can hide the newest nightly. Every unpaused tick and every nightly checks it.

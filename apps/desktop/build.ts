@@ -17,8 +17,9 @@ const commit = Bun.spawnSync(["git", "rev-parse", "--short=9", "HEAD"]).stdout.t
 const results = await Promise.all([
   ...Object.entries({
     main: "apps/desktop/src/main.ts",
-    library: "packages/library/src/process.ts",
-    worker: "packages/jobs/src/process.ts",
+    // The library's background service and the worker it runs, both under Electron as Node.
+    service: "apps/desktop/src/service/service.ts",
+    worker: "packages/jobs/src/serve-worker.ts",
     // `inkling triage`, which runs without the app: see build/bin/inkling.cmd.
     cli: "apps/desktop/src/triage/cli.ts",
     // The packaged smokes in tools/smoke import these two; the app bundles them inline.
@@ -57,7 +58,7 @@ const results = await Promise.all([
   }),
   // A sandboxed preload must be one CommonJS file that requires only electron.
   Bun.build({
-    entrypoints: ["apps/desktop/src/preload.ts"],
+    entrypoints: ["apps/desktop/src/preload.ts", "apps/desktop/src/screenshot-preload.ts"],
     outdir,
     target: "node",
     format: "cjs",
