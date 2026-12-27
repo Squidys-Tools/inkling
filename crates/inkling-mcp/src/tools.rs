@@ -6,7 +6,7 @@ use base64::Engine as _;
 use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, SpaceKind};
+use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, SpaceKind};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
@@ -16,6 +16,14 @@ use std::sync::Arc;
 
 const SETTING_AGENT_READ: &str = "agent_access_read";
 const SETTING_AGENT_SAVE: &str = "agent_access_save";
+const DEFAULT_TOOL_LIMIT: u32 = 20;
+const MAX_TOOL_LIMIT: u32 = 100;
+
+/// Clamps MCP list/search `limit` parameters into `1..=100`, defaulting to `20`.
+#[must_use]
+pub fn clamp_tool_limit(limit: Option<u32>) -> u32 {
+    limit.unwrap_or(DEFAULT_TOOL_LIMIT).clamp(1, MAX_TOOL_LIMIT)
+}
 
 /// Shared MCP server handler backed directly by `inkling-db` (`SeaORM`) and `LibraryPaths`.
 #[derive(Clone)]
@@ -83,10 +91,14 @@ impl InklingMcpServer {
         Parameters(params): Parameters<SearchParams>,
     ) -> Result<String, McpError> {
         self.require_read().await?;
-        let limit = params.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
+        let query = params.query.trim();
+        if query.is_empty() {
+            return Ok(json!({ "items": [] }).to_string());
+        }
+        let limit = clamp_tool_limit(params.limit);
         let cards = self
             .db
-            .search_text(&params.query, limit, false)
+            .search_text(query, limit, false)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         let filtered: Vec<_> = cards
@@ -109,7 +121,7 @@ impl InklingMcpServer {
     #[tool(description = "List recent items in the Inkling library (newest first)")]
     async fn list(&self, Parameters(params): Parameters<ListParams>) -> Result<String, McpError> {
         self.require_read().await?;
-        let limit = params.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
+        let limit = clamp_tool_limit(params.limit);
         let page = self
             .db
             .list_cards(&CardScope::Active {}, params.cursor.as_deref(), limit)
@@ -393,5 +405,70 @@ impl ServerHandler for InklingMcpServer {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
             .with_instructions("Inkling local-first personal library MCP server.")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn clamps_tool_limits_between_one_and_hundred() {
+        assert_eq!(clamp_tool_limit(None), 20);
+        assert_eq!(clamp_tool_limit(Some(0)), 1);
+        assert_eq!(clamp_tool_limit(Some(1)), 1);
+        assert_eq!(clamp_tool_limit(Some(45)), 45);
+        assert_eq!(clamp_tool_limit(Some(500)), 100);
+    }
+
+    #[tokio::test]
+    async fn search_returns_empty_for_whitespace_query_and_clamps_oversized_limit() {
+        let dir = tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path().to_path_buf()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
+        db.set_setting(SETTING_AGENT_READ, "true")
+            .await
+            .expect("enable read");
+        let _ = db
+            .create_note(CreateNoteInput {
+                title: Some("Rust Architecture".to_owned()),
+                body: "MCP tool handlers with clamped limits".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("note");
+
+        let server = InklingMcpServer::new(Arc::clone(&db), paths);
+
+        let blank = server
+            .search(Parameters(SearchParams {
+                query: "   \t\n ".to_owned(),
+                limit: Some(0),
+                kind: None,
+            }))
+            .await
+            .expect("blank search");
+        let blank_json: serde_json::Value = serde_json::from_str(&blank).expect("json");
+        assert_eq!(
+            blank_json["items"].as_array().expect("items array").len(),
+            0
+        );
+
+        let found = server
+            .search(Parameters(SearchParams {
+                query: "Rust".to_owned(),
+                limit: Some(999),
+                kind: None,
+            }))
+            .await
+            .expect("valid search");
+        let found_json: serde_json::Value = serde_json::from_str(&found).expect("json");
+        assert_eq!(
+            found_json["items"].as_array().expect("items array").len(),
+            1
+        );
     }
 }
