@@ -16,9 +16,13 @@ workspace = true
 [dependencies]
 axum.workspace = true
 clap.workspace = true
+connectrpc.workspace = true
+connectrpc-health.workspace = true
+futures-util.workspace = true
 inkling-core = { path = "../inkling-core" }
-serde_json.workspace = true
+inkling-proto = { path = "../inkling-proto" }
 tokio.workspace = true
+tokio-stream.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
