@@ -8,7 +8,7 @@ BUF ?= buf
 
 .PHONY: help setup proto proto-rust proto-ts fmt fmt-check lint rust-fmt rust-lint rust-test rust-build \
         ts-lint ts-typecheck ts-test build build-renderer build-web build-site build-extension \
-        build-desktop package-linux package-macos check clean
+        build-desktop check clean
 
 help: ## Show available Inkling workspace targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -74,12 +74,6 @@ build-desktop: build-renderer ## Build native Tauri v2 desktop binary
 	$(CARGO) build --release -p inkling-desktop -p inkling-service -p inkling-cli
 
 build: build-renderer build-web build-extension build-desktop ## Build all frontends and native Rust binaries
-
-package-linux: ## Build unsigned Linux .deb, .AppImage, and .tar.gz packages
-	./packaging/linux/build.sh
-
-package-macos: ## Build ad-hoc signed macOS .app, .dmg, and .tar.gz packages
-	./packaging/macos/build.sh
 
 version-check: ## Verify all manifests match root VERSION
 	$(BUN) tools/repo/version.ts --check

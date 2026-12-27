@@ -71,7 +71,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$branch"
           git add VERSION Cargo.toml package.json packages apps crates/inkling-desktop/tauri.conf.json
-          git commit -m "chore(release): bump version to ${ver}"
+          git commit -m "chore(release): bump version to ${ver} [skip ci]"
           git push -u origin "$branch"
           pr_url=$(gh pr create \
             --base main \
