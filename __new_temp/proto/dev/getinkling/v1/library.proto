@@ -1,0 +1,484 @@
+syntax = "proto3";
+
+package dev.getinkling.v1;
+
+enum ItemKind {
+  ITEM_KIND_UNSPECIFIED = 0;
+  ITEM_KIND_ARTICLE = 1;
+  ITEM_KIND_IMAGE = 2;
+  ITEM_KIND_NOTE = 3;
+  ITEM_KIND_PDF = 4;
+  ITEM_KIND_QUOTE = 5;
+  ITEM_KIND_VIDEO = 6;
+  ITEM_KIND_POST = 7;
+  ITEM_KIND_BOOK = 8;
+  ITEM_KIND_FILE = 9;
+}
+
+enum SpaceKind {
+  SPACE_KIND_UNSPECIFIED = 0;
+  SPACE_KIND_SMART = 1;
+  SPACE_KIND_REGULAR = 2;
+}
+
+enum SpaceColor {
+  SPACE_COLOR_UNSPECIFIED = 0;
+  SPACE_COLOR_BLUE = 1;
+  SPACE_COLOR_ORANGE = 2;
+  SPACE_COLOR_GREEN = 3;
+  SPACE_COLOR_PINK = 4;
+  SPACE_COLOR_PURPLE = 5;
+  SPACE_COLOR_YELLOW = 6;
+}
+
+enum JobStatus {
+  JOB_STATUS_UNSPECIFIED = 0;
+  JOB_STATUS_PENDING = 1;
+  JOB_STATUS_PROCESSING = 2;
+  JOB_STATUS_COMPLETED = 3;
+  JOB_STATUS_FAILED = 4;
+}
+
+enum SimilarityBy {
+  SIMILARITY_BY_UNSPECIFIED = 0;
+  SIMILARITY_BY_TEXT = 1;
+  SIMILARITY_BY_IMAGE = 2;
+}
+
+message LibraryCard {
+  string id = 1;
+  string kind = 2;
+  optional string title = 3;
+  optional string description = 4;
+  optional string source_url = 5;
+  optional string source_label = 6;
+  optional string local_asset_path = 7;
+  optional string thumbnail_path = 8;
+  repeated string palette = 9;
+  string ocr_text = 10;
+  int64 created_at = 11;
+  bool archived = 12;
+  bool has_article_content = 13;
+  int64 updated_at = 14;
+  string metadata_json = 15;
+}
+
+message ItemDetail {
+  string id = 1;
+  string kind = 2;
+  optional string title = 3;
+  optional string description = 4;
+  optional string source_url = 5;
+  optional string source_label = 6;
+  optional string local_asset_path = 7;
+  optional string thumbnail_path = 8;
+  repeated string palette = 9;
+  string ocr_text = 10;
+  int64 created_at = 11;
+  bool archived = 12;
+  string body = 13;
+  string body_format = 14;
+  string note = 15;
+  string metadata_json = 16;
+  int64 updated_at = 17;
+  bool has_article_content = 18;
+  bool existing = 19;
+}
+
+message SpaceQuery {
+  optional string text = 1;
+  optional string kind = 2;
+}
+
+message Space {
+  string id = 1;
+  string name = 2;
+  SpaceColor color = 3;
+  SpaceQuery query = 4;
+  SpaceKind kind = 5;
+  int64 position = 6;
+  int64 created_at = 7;
+  int64 updated_at = 8;
+  optional uint64 item_count = 9;
+}
+
+message Job {
+  string id = 1;
+  string item_id = 2;
+  string kind = 3;
+  JobStatus status = 4;
+  uint32 retry_count = 5;
+  uint32 max_retries = 6;
+  optional string error_message = 7;
+  int64 created_at = 8;
+  optional int64 started_at = 9;
+  optional int64 completed_at = 10;
+  uint64 progress_current = 11;
+  optional uint64 progress_total = 12;
+  optional string progress_message = 13;
+}
+
+message KindCount {
+  ItemKind kind = 1;
+  uint64 count = 2;
+}
+
+message CardScope {
+  oneof scope {
+    bool active = 1;
+    bool archived = 2;
+    string space_id = 3;
+  }
+}
+
+message GetStatusRequest {}
+
+message GetStatusResponse {
+  string database_path = 1;
+  bool fts5_enabled = 2;
+  uint32 schema_version = 3;
+  bool search_indexing = 4;
+  uint64 item_count = 5;
+}
+
+message GetKindCountsRequest {}
+
+message GetKindCountsResponse {
+  repeated KindCount counts = 1;
+}
+
+message ListCardsRequest {
+  CardScope scope = 1;
+  optional string cursor = 2;
+  uint32 limit = 3;
+}
+
+message ListCardsResponse {
+  repeated LibraryCard cards = 1;
+  optional string next = 2;
+  uint64 total = 3;
+}
+
+message GetCardsByIdRequest {
+  repeated string ids = 1;
+}
+
+message GetCardsByIdResponse {
+  repeated LibraryCard cards = 1;
+}
+
+message GetItemRequest {
+  string id = 1;
+}
+
+message GetItemResponse {
+  optional ItemDetail item = 1;
+}
+
+message GetArticleHtmlRequest {
+  string id = 1;
+}
+
+message GetArticleHtmlResponse {
+  optional string html = 1;
+}
+
+message SearchItemsRequest {
+  string query = 1;
+  uint32 limit = 2;
+  bool semantic = 3;
+  bool instant = 4;
+}
+
+message SearchItemsResponse {
+  repeated LibraryCard cards = 1;
+}
+
+message FindSimilarRequest {
+  string id = 1;
+  SimilarityBy by = 2;
+  uint32 limit = 3;
+}
+
+message FindSimilarResponse {
+  repeated LibraryCard cards = 1;
+}
+
+message ShuffleCardsRequest {
+  optional string space_id = 1;
+  uint32 limit = 2;
+}
+
+message ShuffleCardsResponse {
+  repeated LibraryCard cards = 1;
+}
+
+message CreateNoteRequest {
+  optional string title = 1;
+  string body = 2;
+  optional string metadata_json = 3;
+  bool sample = 4;
+}
+
+message CreateNoteResponse {
+  ItemDetail item = 1;
+}
+
+message CreateQuoteRequest {
+  string body = 1;
+  optional string attribution = 2;
+  optional string source_url = 3;
+  optional string metadata_json = 4;
+  bool sample = 5;
+}
+
+message CreateQuoteResponse {
+  ItemDetail item = 1;
+}
+
+message CaptureUrlRequest {
+  string source_url = 1;
+  optional string capture_source = 2;
+  optional string title = 3;
+}
+
+message CaptureUrlResponse {
+  ItemDetail item = 1;
+}
+
+message SaveFileRequest {
+  string file_name = 1;
+  optional string mime_type = 2;
+  optional string kind = 3;
+  bytes bytes = 4;
+  bool sample = 5;
+}
+
+message SaveFileResponse {
+  ItemDetail item = 1;
+}
+
+message UpdateItemRequest {
+  string id = 1;
+  optional string title = 2;
+  optional string description = 3;
+  optional string body = 4;
+  optional string body_format = 5;
+  optional string note = 6;
+  optional string source_url = 7;
+  optional string source_label = 8;
+  optional string local_asset_path = 9;
+  optional string thumbnail_path = 10;
+  optional string metadata_json = 11;
+  optional string metadata_patch_json = 12;
+}
+
+message UpdateItemResponse {
+  LibraryCard card = 1;
+}
+
+message SetArchivedRequest {
+  string id = 1;
+  bool archived = 2;
+}
+
+message SetArchivedResponse {
+  LibraryCard card = 1;
+}
+
+message SetArchivedManyRequest {
+  repeated string ids = 1;
+  bool archived = 2;
+}
+
+message SetArchivedManyResponse {
+  repeated LibraryCard cards = 1;
+}
+
+message DeleteItemRequest {
+  string id = 1;
+}
+
+message DeleteItemResponse {}
+
+message DeleteArchivedRequest {}
+
+message DeleteArchivedResponse {
+  repeated string ids = 1;
+}
+
+message ListSpacesRequest {}
+
+message ListSpacesResponse {
+  repeated Space spaces = 1;
+}
+
+message CreateSpaceRequest {
+  string name = 1;
+  SpaceColor color = 2;
+  SpaceQuery query = 3;
+  SpaceKind kind = 4;
+}
+
+message CreateSpaceResponse {
+  Space space = 1;
+}
+
+message UpdateSpaceRequest {
+  string id = 1;
+  optional string name = 2;
+  optional SpaceColor color = 3;
+  optional SpaceQuery query = 4;
+  optional int64 position = 5;
+}
+
+message UpdateSpaceResponse {
+  Space space = 1;
+}
+
+message DeleteSpaceRequest {
+  string id = 1;
+}
+
+message DeleteSpaceResponse {}
+
+message RestoreSpaceRequest {
+  string id = 1;
+}
+
+message RestoreSpaceResponse {
+  repeated Space spaces = 1;
+}
+
+message SwapSpacesRequest {
+  string first_id = 1;
+  string second_id = 2;
+}
+
+message SwapSpacesResponse {
+  repeated Space spaces = 1;
+}
+
+message AddItemsToSpaceRequest {
+  string space_id = 1;
+  repeated string item_ids = 2;
+}
+
+message AddItemsToSpaceResponse {
+  repeated string changed_item_ids = 1;
+}
+
+message RemoveItemsFromSpaceRequest {
+  string space_id = 1;
+  repeated string item_ids = 2;
+}
+
+message RemoveItemsFromSpaceResponse {
+  repeated string changed_item_ids = 1;
+}
+
+message ListJobsRequest {
+  repeated string item_ids = 1;
+}
+
+message ListJobsResponse {
+  repeated Job jobs = 1;
+}
+
+message GetActiveJobsRequest {}
+
+message GetActiveJobsResponse {
+  uint64 count = 1;
+}
+
+message RetryJobRequest {
+  string job_id = 1;
+}
+
+message RetryJobResponse {
+  bool retried = 1;
+}
+
+message GetWebAccessRequest {}
+
+message SetWebAccessRequest {
+  bool enabled = 1;
+}
+
+message ResetWebAccessRequest {}
+
+message WebAccessState {
+  bool enabled = 1;
+  optional string url = 2;
+  optional string error = 3;
+}
+
+message GetWebAccessResponse {
+  WebAccessState state = 1;
+}
+
+message SetWebAccessResponse {
+  WebAccessState state = 1;
+}
+
+message ResetWebAccessResponse {
+  WebAccessState state = 1;
+}
+
+message WatchChangesRequest {}
+
+message WatchChangesResponse {
+  oneof change {
+    IdsChange items_changed = 1;
+    IdsChange items_removed = 2;
+    bool spaces_changed = 3;
+    IdsChange jobs_changed = 4;
+    bool library_replaced = 5;
+    bool search_index_ready = 6;
+  }
+}
+
+message IdsChange {
+  repeated string ids = 1;
+}
+
+service LibraryService {
+  rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
+  rpc GetKindCounts(GetKindCountsRequest) returns (GetKindCountsResponse);
+  rpc ListCards(ListCardsRequest) returns (ListCardsResponse);
+  rpc GetCardsById(GetCardsByIdRequest) returns (GetCardsByIdResponse);
+  rpc GetItem(GetItemRequest) returns (GetItemResponse);
+  rpc GetArticleHtml(GetArticleHtmlRequest) returns (GetArticleHtmlResponse);
+  rpc SearchItems(SearchItemsRequest) returns (SearchItemsResponse);
+  rpc FindSimilar(FindSimilarRequest) returns (FindSimilarResponse);
+  rpc ShuffleCards(ShuffleCardsRequest) returns (ShuffleCardsResponse);
+
+  rpc CreateNote(CreateNoteRequest) returns (CreateNoteResponse);
+  rpc CreateQuote(CreateQuoteRequest) returns (CreateQuoteResponse);
+  rpc CaptureUrl(CaptureUrlRequest) returns (CaptureUrlResponse);
+  rpc SaveFile(SaveFileRequest) returns (SaveFileResponse);
+  rpc UpdateItem(UpdateItemRequest) returns (UpdateItemResponse);
+  rpc SetArchived(SetArchivedRequest) returns (SetArchivedResponse);
+  rpc SetArchivedMany(SetArchivedManyRequest) returns (SetArchivedManyResponse);
+  rpc DeleteItem(DeleteItemRequest) returns (DeleteItemResponse);
+  rpc DeleteArchived(DeleteArchivedRequest) returns (DeleteArchivedResponse);
+
+  rpc ListSpaces(ListSpacesRequest) returns (ListSpacesResponse);
+  rpc CreateSpace(CreateSpaceRequest) returns (CreateSpaceResponse);
+  rpc UpdateSpace(UpdateSpaceRequest) returns (UpdateSpaceResponse);
+  rpc DeleteSpace(DeleteSpaceRequest) returns (DeleteSpaceResponse);
+  rpc RestoreSpace(RestoreSpaceRequest) returns (RestoreSpaceResponse);
+  rpc SwapSpaces(SwapSpacesRequest) returns (SwapSpacesResponse);
+  rpc AddItemsToSpace(AddItemsToSpaceRequest) returns (AddItemsToSpaceResponse);
+  rpc RemoveItemsFromSpace(RemoveItemsFromSpaceRequest) returns (RemoveItemsFromSpaceResponse);
+
+  rpc ListJobs(ListJobsRequest) returns (ListJobsResponse);
+  rpc GetActiveJobs(GetActiveJobsRequest) returns (GetActiveJobsResponse);
+  rpc RetryJob(RetryJobRequest) returns (RetryJobResponse);
+
+  rpc GetWebAccess(GetWebAccessRequest) returns (GetWebAccessResponse);
+  rpc SetWebAccess(SetWebAccessRequest) returns (SetWebAccessResponse);
+  rpc ResetWebAccess(ResetWebAccessRequest) returns (ResetWebAccessResponse);
+
+  rpc WatchChanges(WatchChangesRequest) returns (stream WatchChangesResponse);
+}

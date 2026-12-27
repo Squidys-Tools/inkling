@@ -1,0 +1,67 @@
+syntax = "proto3";
+
+package dev.getinkling.v1;
+
+import "dev/getinkling/v1/library.proto";
+
+message AgentItemSummary {
+  string id = 1;
+  ItemKind kind = 2;
+  string title = 3;
+  optional string url = 4;
+  string excerpt = 5;
+  int64 saved_at = 6;
+}
+
+message AgentSearchRequest {
+  string query = 1;
+  optional uint32 limit = 2;
+  optional ItemKind kind = 3;
+  optional string space_id = 4;
+  optional int64 since = 5;
+  optional int64 until = 6;
+}
+
+message AgentSearchResponse {
+  repeated AgentItemSummary items = 1;
+}
+
+message AgentListSpacesRequest {}
+
+message AgentSpace {
+  string id = 1;
+  string name = 2;
+  bool smart = 3;
+  optional uint64 item_count = 4;
+}
+
+message AgentListSpacesResponse {
+  repeated AgentSpace spaces = 1;
+}
+
+message AgentSaveLinkRequest {
+  string url = 1;
+  optional string title = 2;
+}
+
+message AgentSaveLinkResponse {
+  string id = 1;
+  string status = 2;
+}
+
+message AgentSaveNoteRequest {
+  string text = 1;
+  optional string title = 2;
+}
+
+message AgentSaveNoteResponse {
+  string id = 1;
+  string status = 2;
+}
+
+service AgentService {
+  rpc AgentSearch(AgentSearchRequest) returns (AgentSearchResponse);
+  rpc AgentListSpaces(AgentListSpacesRequest) returns (AgentListSpacesResponse);
+  rpc AgentSaveLink(AgentSaveLinkRequest) returns (AgentSaveLinkResponse);
+  rpc AgentSaveNote(AgentSaveNoteRequest) returns (AgentSaveNoteResponse);
+}
