@@ -6,7 +6,14 @@ import {
   UpdateSnapshotSchema,
   UpdateStatus,
 } from "inkling-rpc";
-import { channelLabel, deriveUpdatePrompt, ITEM_KINDS, instantSearchLimit } from "./index.ts";
+import {
+  buildDownloadUrl,
+  channelDisplayLabel,
+  channelLabel,
+  deriveUpdatePrompt,
+  ITEM_KINDS,
+  instantSearchLimit,
+} from "./index.ts";
 
 describe("inkling-library-core", () => {
   test("preserves exact 9 item kinds and instant search cap", () => {
@@ -49,5 +56,19 @@ describe("inkling-library-core", () => {
 
     expect(channelLabel(UpdateChannel.NIGHTLY)).toBe("nightly");
     expect(channelLabel(UpdateChannel.STABLE)).toBe("stable");
+    expect(channelLabel(UpdateChannel.UNSPECIFIED)).toBe("stable");
+    expect(channelDisplayLabel(UpdateChannel.NIGHTLY)).toBe("Nightly");
+    expect(channelDisplayLabel(UpdateChannel.STABLE)).toBe("Stable");
+  });
+
+  test("builds versioned dl.getinkling.dev download URLs and rejects empty segments", () => {
+    expect(buildDownloadUrl("v0.2.0", "inkling-macos-aarch64.tar.gz")).toBe(
+      "https://dl.getinkling.dev/v0.2.0/inkling-macos-aarch64.tar.gz",
+    );
+    expect(buildDownloadUrl(" /nightly/ ", " /Inkling Setup.exe ")).toBe(
+      "https://dl.getinkling.dev/nightly/Inkling%20Setup.exe",
+    );
+    expect(() => buildDownloadUrl("", "asset.dmg")).toThrow();
+    expect(() => buildDownloadUrl("v0.2.0", "   ")).toThrow();
   });
 });
