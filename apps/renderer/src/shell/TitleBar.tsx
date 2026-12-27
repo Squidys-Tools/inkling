@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { layout, motion } from "@inkling/ui/tokens.stylex";
+import { layout, motion } from "inkling-ui/tokens.stylex";
 import { chrome, desktop } from "../desktop.ts";
 import { useViewState } from "../libraryView/viewState.ts";
 import { useAppearance } from "../settings/appearance.ts";

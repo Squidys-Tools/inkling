@@ -4,7 +4,7 @@ import {
   MAX_IMPORT_FILE_BYTES,
   parseLinkImport,
   recogniseLinkExport,
-} from "@inkling/ingestion/link-import";
+} from "inkling-library-core/web/link-import";
 import { libraryClient } from "../library/connection.ts";
 import { errorMessage } from "../library/errors.ts";
 import { notify, notifyError } from "../notifications/toasts.ts";

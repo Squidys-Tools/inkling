@@ -1,4 +1,4 @@
-import type { LibraryCard } from "@inkling/contracts";
+import type { LibraryCard } from "inkling-library-core";
 import { reconcileItems, reevaluateShownSpace } from "./cards.ts";
 import { search } from "./search.ts";
 

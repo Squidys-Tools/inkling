@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@inkling/contracts/desktop";
+import type { ContextMenuItem } from "inkling-library-core/desktop";
 import type { useNavigate } from "@tanstack/react-router";
 import { desktop } from "../desktop.ts";
 import { prepareItemOpen } from "../item/itemFlight.ts";

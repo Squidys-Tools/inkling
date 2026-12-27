@@ -1,5 +1,5 @@
-import { Icon, PlusIcon, SearchIcon, XIcon } from "@inkling/ui/icons";
-import { Button, srOnly } from "@inkling/ui";
+import { Icon, PlusIcon, SearchIcon, XIcon } from "inkling-ui/icons";
+import { Button, srOnly } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
 import {
@@ -13,7 +13,7 @@ import {
 } from "react";
 import { setManyInSpace } from "../cards/cardActions.ts";
 import { carriedItems } from "../cards/itemDrag.ts";
-import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { shownScope, useScope, useScopeThumbs } from "../library/cards.ts";
 import { search } from "../library/search.ts";
 import { rememberSpaceCount, useSpaceCounts } from "../library/spaceCounts.ts";

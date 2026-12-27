@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { roomIdPattern } from "@inkling/contracts/signal";
+import { roomIdPattern } from "inkling-library-core/signal";
 import { checkProof, fingerprintOf, proveKey, roomFor } from "./keys.ts";
 
 const browserFp = "sha-256 AA:BB";

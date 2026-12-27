@@ -1,7 +1,7 @@
 // First, so a pairing link's token is gone before the router reads the hash.
 import "./library/webHost.ts";
 import "./remote/hosted.ts";
-import { applyRootStyles, registerFonts } from "@inkling/ui";
+import { applyRootStyles, registerFonts } from "inkling-ui";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense } from "react";

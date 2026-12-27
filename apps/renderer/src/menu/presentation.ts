@@ -1,4 +1,4 @@
-import type { ContextMenuItem } from "@inkling/contracts/desktop";
+import type { ContextMenuItem } from "inkling-library-core/desktop";
 
 export type MenuAction = Extract<ContextMenuItem, { type: "item" }>;
 export type MenuEntry =

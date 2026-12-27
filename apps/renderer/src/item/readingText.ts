@@ -1,4 +1,4 @@
-import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
+import { markdownToPlainText } from "inkling-library-core/web/markdown-text";
 
 /** A to-do's `done` is true or false; a plain list item has none. */
 type ReadingItem = { text: string; done?: boolean };

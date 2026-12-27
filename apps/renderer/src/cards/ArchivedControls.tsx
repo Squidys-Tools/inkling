@@ -1,6 +1,6 @@
-import { Icon, TrashIcon, UndoIcon } from "@inkling/ui/icons";
+import { Icon, TrashIcon, UndoIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import { use } from "react";
 import { cardMarker } from "../markers.stylex.ts";

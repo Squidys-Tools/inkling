@@ -6,10 +6,10 @@ import {
   regionBetween,
   regionPixels,
   releaseChoice,
-} from "@inkling/contracts/screenshot";
-import { Kbd } from "@inkling/ui";
-import { Icon, MonitorIcon } from "@inkling/ui/icons";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+} from "inkling-library-core/screenshot";
+import { Kbd } from "inkling-ui";
+import { Icon, MonitorIcon } from "inkling-ui/icons";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 

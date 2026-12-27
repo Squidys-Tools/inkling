@@ -1,7 +1,7 @@
-import { ChevronRightIcon, FolderIcon, Icon, PlayIcon } from "@inkling/ui/icons";
-import type { ControlId } from "@inkling/contracts/controls";
+import { ChevronRightIcon, FolderIcon, Icon, PlayIcon } from "inkling-ui/icons";
+import type { ControlId } from "inkling-ui/controls";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, motion, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, space, text } from "inkling-ui/tokens.stylex";
 import { desktop } from "../desktop.ts";
 import { servedByHost } from "../library/webHost.ts";
 import { hosted } from "../remote/hosted.ts";

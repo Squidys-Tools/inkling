@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, motion, radius } from "@inkling/ui/tokens.stylex";
+import { color, motion, radius } from "inkling-ui/tokens.stylex";
 import {
   type PointerEvent,
   type ReactNode,

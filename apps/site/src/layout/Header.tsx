@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "../tokens.stylex.ts";
-import { ChevronDownIcon, Icon } from "@inkling/ui/icons";
+import { ChevronDownIcon, Icon } from "inkling-ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";

@@ -1,9 +1,9 @@
-import { CodeIcon, CopyIcon } from "@inkling/ui/icons";
-import type { AgentSetup, AiApp, AiConnection } from "@inkling/contracts/desktop";
-import type { ControlId } from "@inkling/contracts/controls";
-import type { AgentAccess } from "@inkling/contracts/agent";
+import { CodeIcon, CopyIcon } from "inkling-ui/icons";
+import type { AgentSetup, AiApp, AiConnection } from "inkling-library-core/desktop";
+import type { ControlId } from "inkling-ui/controls";
+import type { AgentAccess } from "inkling-library-core/models";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { confirm } from "../shell/confirm.ts";
@@ -15,7 +15,7 @@ import grokIcon from "./app-icons/grok.svg";
 import lmStudioIcon from "./app-icons/lmstudio.svg";
 import openAiIcon from "./app-icons/openai.svg";
 import vsCodeIcon from "./app-icons/vscode.svg";
-import { Button, SegmentedControl } from "@inkling/ui";
+import { Button, SegmentedControl } from "inkling-ui";
 import { desktop } from "../desktop.ts";
 import { libraryClient } from "../library/connection.ts";
 import {

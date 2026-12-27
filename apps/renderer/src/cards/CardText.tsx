@@ -1,6 +1,6 @@
-import { ArrowUpRightIcon, Icon, PlayIcon } from "@inkling/ui/icons";
+import { ArrowUpRightIcon, Icon, PlayIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, kindColor, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, kindColor, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { use } from "react";
 import { type CardView, formatDuration, metaDate } from "../library/cardModel.ts";
 import { cardMarker } from "../markers.stylex.ts";

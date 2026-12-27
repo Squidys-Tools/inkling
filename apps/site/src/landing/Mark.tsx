@@ -1,4 +1,4 @@
-import { Icon, PlusIcon, XIcon } from "@inkling/ui/icons";
+import { Icon, PlusIcon, XIcon } from "inkling-ui/icons";
 
 // A text "+" or "×" sits off centre in a round button by an amount that changes with
 // the font, so round buttons draw their mark as an icon centred in its own box.

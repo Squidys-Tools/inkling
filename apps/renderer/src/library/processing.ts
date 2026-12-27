@@ -1,4 +1,4 @@
-import type { Job } from "@inkling/contracts";
+import type { Job } from "inkling-library-core";
 
 /** What a card shows about its background jobs. Items with nothing running or failed have none. */
 export type Processing = {

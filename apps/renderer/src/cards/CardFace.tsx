@@ -1,8 +1,8 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter opens the focused card and Space previews it. */
 import * as stylex from "@stylexjs/stylex";
 import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, use } from "react";
-import { CheckIcon, Icon } from "@inkling/ui/icons";
-import { cardColor, color, motion, radius } from "@inkling/ui/tokens.stylex";
+import { CheckIcon, Icon } from "inkling-ui/icons";
+import { cardColor, color, motion, radius } from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 import { cardMarker } from "../markers.stylex.ts";

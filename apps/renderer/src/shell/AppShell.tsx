@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { Outlet, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useSyncExternalStore } from "react";
-import { cardColor, color, font, motion, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius } from "inkling-ui/tokens.stylex";
 import { useCaptureEvents } from "../capture/useCaptureEvents.ts";
 import { chrome } from "../desktop.ts";
 import { useFlightPainting } from "../item/itemFlight.ts";

@@ -1,5 +1,5 @@
-import { Button } from "@inkling/ui";
-import { color, font, space, text } from "@inkling/ui/tokens.stylex";
+import { Button } from "inkling-ui";
+import { color, font, space, text } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
 import { useHotkey } from "@tanstack/react-hotkeys";

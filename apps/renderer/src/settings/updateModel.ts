@@ -3,7 +3,7 @@ import type {
   UpdateChannel,
   UpdateErrorContext,
   UpdateState,
-} from "@inkling/contracts/desktop";
+} from "inkling-library-core/desktop";
 import { errorMessage } from "../library/errors.ts";
 
 export const channelOptions: readonly { value: UpdateChannel; label: string }[] = [

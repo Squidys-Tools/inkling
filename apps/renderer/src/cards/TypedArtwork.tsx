@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, kindColor } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, kindColor } from "inkling-ui/tokens.stylex";
 import { formatByteSize } from "../format.ts";
 import {
   type CardView,

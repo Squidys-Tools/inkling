@@ -1,4 +1,4 @@
-import type { WindowState } from "@inkling/contracts/desktop";
+import type { WindowState } from "inkling-library-core/desktop";
 import { commandList } from "../libraryView/commandMode.ts";
 import { currentMenu } from "../menu/contextMenu.tsx";
 import { modal } from "./commands.ts";

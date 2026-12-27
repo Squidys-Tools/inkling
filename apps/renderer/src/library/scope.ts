@@ -1,4 +1,4 @@
-import type { CardScope } from "@inkling/contracts";
+import type { CardScope } from "inkling-library-core";
 
 export type ScopeKey = string;
 

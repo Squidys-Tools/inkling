@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { Button } from "@inkling/ui";
-import { color, font, space, text } from "@inkling/ui/tokens.stylex";
+import { Button } from "inkling-ui";
+import { color, font, space, text } from "inkling-ui/tokens.stylex";
 import { emptyTrash } from "../cards/cardActions.ts";
 
 /** The Trash's title, its count, and the one way to empty it. Nothing leaves it on its own. */

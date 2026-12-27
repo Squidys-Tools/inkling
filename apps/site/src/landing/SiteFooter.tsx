@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { ArrowRightIcon, Icon } from "@inkling/ui/icons";
+import { ArrowRightIcon, Icon } from "inkling-ui/icons";
 import { paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { site, media } from "./site.stylex.ts";

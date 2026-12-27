@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
-import { FRAME_ORIGINS, xPostFrameUrl } from "@inkling/ingestion/frame-origins";
-import { Button } from "@inkling/ui";
-import { cardColor, space } from "@inkling/ui/tokens.stylex";
+import { FRAME_ORIGINS, xPostFrameUrl } from "inkling-library-core/web/frame-origins";
+import { Button } from "inkling-ui";
+import { cardColor, space } from "inkling-ui/tokens.stylex";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useScheme } from "../settings/theme.ts";
 import { frameMessage } from "./xFrameMessage.ts";

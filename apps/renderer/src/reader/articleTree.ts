@@ -1,6 +1,6 @@
 import createDOMPurify, { type WindowLike } from "dompurify";
-import { applyEmbedPolicy } from "@inkling/ingestion/embeds";
-import { FRAME_ORIGINS } from "@inkling/ingestion/frame-origins";
+import { applyEmbedPolicy } from "inkling-library-core/web/embeds";
+import { FRAME_ORIGINS } from "inkling-library-core/web/frame-origins";
 
 // Tags the reader draws, each with its own style in ArticleContent.
 const STYLED = [

@@ -1,4 +1,4 @@
-import type { Job } from "@inkling/contracts";
+import type { Job } from "inkling-library-core";
 import { describe, expect, it } from "bun:test";
 import { summarizeJobs, withJobs } from "./processing.ts";
 

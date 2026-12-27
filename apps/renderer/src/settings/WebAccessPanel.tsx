@@ -1,8 +1,8 @@
-import { CopyIcon, ExternalLinkIcon, GlobeIcon, LogOutIcon } from "@inkling/ui/icons";
-import type { WebAccess } from "@inkling/contracts";
-import type { RemoteAccess } from "@inkling/contracts/desktop";
+import { CopyIcon, ExternalLinkIcon, GlobeIcon, LogOutIcon } from "inkling-ui/icons";
+import type { WebAccess } from "inkling-library-core";
+import type { RemoteAccess } from "inkling-library-core/desktop";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { desktop } from "../desktop.ts";

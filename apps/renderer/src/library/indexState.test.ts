@@ -1,4 +1,4 @@
-import type { CardPage, LibraryCard } from "@inkling/contracts";
+import type { CardPage, LibraryCard } from "inkling-library-core";
 import { describe, expect, it } from "bun:test";
 import {
   emptyIndex,

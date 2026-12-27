@@ -1,4 +1,4 @@
-import type { LibraryChange, Space } from "@inkling/contracts";
+import type { LibraryChange, Space } from "inkling-library-core";
 import { ensureScope, reconcileItems, reloadAll, reloadSpaceScopes, removeItems } from "./cards.ts";
 import { type LibraryClient, libraryClient, onReconnect } from "./connection.ts";
 import { forgetJobs, refreshActiveJobCount, refreshJobs } from "./jobs.ts";

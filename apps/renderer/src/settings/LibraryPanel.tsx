@@ -1,7 +1,7 @@
-import { DownloadIcon, FolderIcon, LinkIcon, UndoIcon, UploadIcon } from "@inkling/ui/icons";
+import { DownloadIcon, FolderIcon, LinkIcon, UndoIcon, UploadIcon } from "inkling-ui/icons";
 import { useQuery } from "@tanstack/react-query";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { type ReactNode, useRef, useState } from "react";
 import { importLinksFile, lastLinkImportQuery, undoLinkImport } from "../capture/linkImport.ts";
 import { errorMessage } from "../library/errors.ts";

@@ -1,4 +1,4 @@
-import type { Command } from "@inkling/contracts/shortcuts";
+import type { Command } from "inkling-library-core/shortcuts";
 
 /** Open modal dialogs. Toasts are `role="dialog"` too, but with `aria-modal="false"`. */
 export const modal =

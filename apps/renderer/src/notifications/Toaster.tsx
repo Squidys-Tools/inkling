@@ -1,8 +1,8 @@
 import { Toast } from "@base-ui/react/toast";
-import { Icon, XIcon } from "@inkling/ui/icons";
+import { Icon, XIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import type { Space } from "@inkling/contracts";
-import { cardColor, color, font, motion } from "@inkling/ui/tokens.stylex";
+import type { Space } from "inkling-library-core";
+import { cardColor, color, font, motion } from "inkling-ui/tokens.stylex";
 import { useState, useSyncExternalStore } from "react";
 import { KindIcon } from "../cards/KindIcon.tsx";
 import { useSpaceThumbs } from "../library/spaceThumbs.ts";

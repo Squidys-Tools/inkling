@@ -1,5 +1,5 @@
-import type { Job, Space } from "@inkling/contracts";
-import type { XPost } from "@inkling/contracts/jobs";
+import type { Job, Space } from "inkling-library-core";
+import type { XPost } from "inkling-library-core/models";
 import {
   extendedArticles,
   extendedBodies,

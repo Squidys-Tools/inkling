@@ -1,6 +1,6 @@
-import { AlertCircleIcon, Icon, RefreshIcon } from "@inkling/ui/icons";
+import { AlertCircleIcon, Icon, RefreshIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, radius } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, radius } from "inkling-ui/tokens.stylex";
 import type { Processing } from "../library/jobs.ts";
 
 const ringLength = 2 * Math.PI * 5;

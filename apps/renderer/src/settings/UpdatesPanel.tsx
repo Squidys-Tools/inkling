@@ -1,7 +1,7 @@
-import { DownloadIcon, RefreshIcon } from "@inkling/ui/icons";
-import { SegmentedControl } from "@inkling/ui";
+import { DownloadIcon, RefreshIcon } from "inkling-ui/icons";
+import { SegmentedControl } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { platform } from "../desktop.ts";
 import { MascotStill } from "../mascot/Mascot.tsx";
 import {

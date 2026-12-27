@@ -1,4 +1,4 @@
-import { loadingColor } from "@inkling/ui/tokens.stylex";
+import { loadingColor } from "inkling-ui/tokens.stylex";
 import { beam } from "./beam.stylex.ts";
 
 // From border-beam's mono palette; its notice is apps/renderer/licenses/LICENSE-border-beam.md.

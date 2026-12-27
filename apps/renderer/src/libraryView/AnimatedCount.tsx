@@ -1,4 +1,4 @@
-import { srOnly } from "@inkling/ui";
+import { srOnly } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useReducedMotion } from "../mascot/motion.ts";

@@ -2,98 +2,86 @@ SHELL := /usr/bin/env bash
 .SHELLFLAGS := -eu -o pipefail -c
 .DEFAULT_GOAL := help
 
-BUN ?= bun
 CARGO ?= cargo
-NEW_DIR := __new_temp
+BUN ?= bun
+BUF ?= buf
 
-.PHONY: help install fmt fmt-check lint typecheck knip test check \
-        build-web build-site build-extension build-app \
-        rust-fmt rust-lint rust-test rust-build rust-check \
-        new-fmt new-lint new-test new-check \
-        package-linux package-mac package-win clean
+.PHONY: help setup proto proto-rust proto-ts fmt fmt-check lint rust-fmt rust-lint rust-test rust-build \
+        ts-lint ts-typecheck ts-test build build-renderer build-web build-site build-extension \
+        build-desktop package-linux package-macos check clean
 
-help: ## Show available targets
+help: ## Show available Inkling workspace targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
-install: ## Install JS dependencies with frozen lockfile
+setup: ## Install JS workspace dependencies
 	$(BUN) install --frozen-lockfile
 
-fmt: ## Format TypeScript and Rust code
+proto-ts: ## Regenerate checked-in TypeScript ConnectRPC bindings
+	$(BUF) generate proto --template proto/buf.gen.yaml
+
+proto: proto-ts ## Regenerate all checked-in Protobuf bindings
+	$(CARGO) check -p inkling-proto
+
+rust-fmt: ## Check Rust formatting across all workspace crates
+	$(CARGO) fmt --all -- --check
+
+rust-lint: ## Run strict Clippy across all workspace crates
+	$(CARGO) clippy --workspace --all-targets -- -D warnings
+
+rust-test: ## Run all Rust workspace unit and integration tests
+	$(CARGO) test --workspace
+
+rust-build: ## Build all Rust workspace release binaries
+	$(CARGO) build --workspace --release
+
+ts-lint: ## Run oxlint across TypeScript packages and apps
+	$(BUN) x oxlint
+
+ts-typecheck: ## Run TypeScript typechecking across packages
+	$(BUN) run --cwd packages/inkling-rpc typecheck
+	$(BUN) run --cwd packages/inkling-library-core typecheck
+	$(BUN) run --cwd packages/inkling-editor typecheck
+	$(BUN) run --cwd packages/inkling-media typecheck
+	$(BUN) run --cwd apps/extension typecheck
+
+ts-test: ## Run Bun tests across packages, extension, site, and licenses
+	$(BUN) test packages apps/extension apps/site apps/renderer/licenses
+
+fmt: ## Format Rust and TypeScript sources
+	$(CARGO) fmt --all
 	$(BUN) x oxfmt
-	$(CARGO) fmt --manifest-path apps/library-service/Cargo.toml
-	$(CARGO) fmt --manifest-path apps/companion/Cargo.toml
-	$(CARGO) fmt --manifest-path apps/installer/Cargo.toml
-	$(CARGO) fmt --manifest-path apps/setup/Cargo.toml
 
-fmt-check: ## Verify TypeScript and Rust formatting
+fmt-check: rust-fmt ## Verify Rust and TypeScript formatting
 	$(BUN) x oxfmt --check
-	$(CARGO) fmt --check --manifest-path apps/library-service/Cargo.toml
-	$(CARGO) fmt --check --manifest-path apps/companion/Cargo.toml
-	$(CARGO) fmt --check --manifest-path apps/installer/Cargo.toml
-	$(CARGO) fmt --check --manifest-path apps/setup/Cargo.toml
 
-lint: ## Run oxlint and formatting check
-	$(BUN) run lint
+lint: rust-lint ts-lint ## Run Rust and TypeScript linters
 
-typecheck: ## Run tsc-rs across all TypeScript projects
-	$(BUN) run typecheck
+test: rust-test ts-test ## Run Rust and TypeScript test suites
 
-knip: ## Check for unused files, exports, and dependencies
-	$(BUN) run knip
+build-renderer: ## Build desktop renderer bundle
+	$(BUN) run --cwd apps/renderer build
 
-test: ## Run TypeScript unit tests
-	$(BUN) run test
+build-web: ## Build web preview bundle
+	$(BUN) run --cwd apps/renderer build:web
 
-build-web: ## Build hosted/preview web renderer
-	$(BUN) run build:web
+build-site: ## Build marketing site and embedded demo
+	$(BUN) run --cwd apps/site build
 
-build-site: ## Build marketing site
-	$(BUN) run build:site
+build-extension: ## Build Chrome MV3 extension bundle
+	$(BUN) run --cwd apps/extension build
 
-build-extension: ## Build browser extension
-	$(BUN) run build:extension
+build-desktop: build-renderer ## Build native Tauri v2 desktop binary
+	$(CARGO) build --release -p inkling-desktop -p inkling-service -p inkling-cli
 
-build-app: ## Build Electron desktop bundle
-	$(BUN) run build:app
+build: build-renderer build-web build-extension build-desktop ## Build all frontends and native Rust binaries
 
-rust-fmt: ## Check Rust formatting across all crates
-	$(CARGO) fmt --check --manifest-path apps/library-service/Cargo.toml
-	$(CARGO) fmt --check --manifest-path apps/companion/Cargo.toml
-	$(CARGO) fmt --check --manifest-path apps/installer/Cargo.toml
+package-linux: ## Build unsigned Linux .deb, .AppImage, and .tar.gz packages
+	./packaging/linux/build.sh
 
-rust-lint: ## Run clippy with -D warnings on Rust library-service
-	$(CARGO) clippy --locked --manifest-path apps/library-service/Cargo.toml --all-targets -- -D warnings
+package-macos: ## Build ad-hoc signed macOS .app, .dmg, and .tar.gz packages
+	./packaging/macos/build.sh
 
-rust-test: ## Run Rust library-service tests
-	$(CARGO) test --locked --manifest-path apps/library-service/Cargo.toml
+check: rust-fmt rust-lint rust-test ts-typecheck ts-test build-renderer build-web build-extension ## Run full verification suite
 
-rust-build: ## Build release Rust library-service binaries
-	$(CARGO) build --release --locked --manifest-path apps/library-service/Cargo.toml
-
-rust-check: rust-fmt rust-lint rust-test ## Run all Rust verification gates
-
-check: typecheck lint knip test build-web build-site build-extension ## Run all JS/TS verification gates
-
-new-fmt: ## Check formatting in __new_temp workspace
-	@if [ -f "$(NEW_DIR)/Makefile" ]; then $(MAKE) -C "$(NEW_DIR)" fmt-check; fi
-
-new-lint: ## Run linters in __new_temp workspace
-	@if [ -f "$(NEW_DIR)/Makefile" ]; then $(MAKE) -C "$(NEW_DIR)" lint; fi
-
-new-test: ## Run tests in __new_temp workspace
-	@if [ -f "$(NEW_DIR)/Makefile" ]; then $(MAKE) -C "$(NEW_DIR)" test; fi
-
-new-check: ## Run all verification gates in __new_temp workspace
-	@if [ -f "$(NEW_DIR)/Makefile" ]; then $(MAKE) -C "$(NEW_DIR)" check; fi
-
-package-linux: ## Build unsigned Linux packages (.deb and .AppImage)
-	$(BUN) run dist -- --linux
-
-package-mac: ## Build unsigned macOS packages (.dmg, ad-hoc signed)
-	CSC_IDENTITY_AUTO_DISCOVERY=false $(BUN) run dist -- --mac
-
-package-win: ## Build unsigned Windows packages (NSIS)
-	CSC_IDENTITY_AUTO_DISCOVERY=false $(BUN) run dist -- --win
-
-clean: ## Remove local build artifacts
-	rm -rf dist .artifacts
+clean: ## Clean build outputs
+	rm -rf target dist .artifacts apps/site/public/demo apps/site/dist apps/site/.tanstack apps/site/.output

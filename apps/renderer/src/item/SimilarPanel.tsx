@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useQuery } from "@tanstack/react-query";
-import { cardColor, color, font, motion, radius, text } from "@inkling/ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { type CardView, cardView } from "../library/cardModel.ts";
 import { errorMessage } from "../library/errors.ts";
 import { labelClock } from "../library/labelClock.ts";

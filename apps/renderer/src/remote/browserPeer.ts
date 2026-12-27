@@ -3,7 +3,7 @@ import {
   type IceServer,
   signalProtocol,
   type ToBrowser,
-} from "@inkling/contracts/signal";
+} from "inkling-library-core/signal";
 import { type AssetRequest, assetChannelLabel, requestAsset } from "./assetChannel.ts";
 import { channelSocket, maxRemoteMessageBytes } from "./channel.ts";
 import { roomFor } from "./keys.ts";

@@ -1,4 +1,4 @@
-import type { WindowChrome } from "@inkling/contracts/desktop";
+import type { WindowChrome } from "inkling-library-core/desktop";
 
 export const sidebarExpanded = 248;
 export const sidebarCompact = 56;

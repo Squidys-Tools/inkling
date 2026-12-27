@@ -1,5 +1,5 @@
-import type { Space } from "@inkling/contracts";
-import { markdownToPlainText } from "@inkling/ingestion/markdown-text";
+import type { Space } from "inkling-library-core";
+import { markdownToPlainText } from "inkling-library-core/web/markdown-text";
 import type { SeedItem, SeedJob } from "./seed-data.ts";
 
 // The demo library's wider half: every kind with edge cases (long, short and missing titles,

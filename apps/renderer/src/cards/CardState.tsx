@@ -1,4 +1,4 @@
-import { Icon, RefreshIcon } from "@inkling/ui/icons";
+import { Icon, RefreshIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { use, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -10,7 +10,7 @@ import {
   motion,
   radius,
   text,
-} from "@inkling/ui/tokens.stylex";
+} from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
 import type { Processing } from "../library/jobs.ts";
 import { beam } from "./beam.stylex.ts";

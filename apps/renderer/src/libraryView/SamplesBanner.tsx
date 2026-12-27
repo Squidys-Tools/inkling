@@ -1,6 +1,6 @@
-import { bindingLabel, bindingsFor } from "@inkling/contracts/shortcuts";
-import { Button, Kbd } from "@inkling/ui";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { bindingLabel, bindingsFor } from "inkling-library-core/shortcuts";
+import { Button, Kbd } from "inkling-ui";
+import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import * as stylex from "@stylexjs/stylex";
 import { platform } from "../desktop.ts";
 import { removeSamples, sampleSearches } from "../onboarding/samples.ts";

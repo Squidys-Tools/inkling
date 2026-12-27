@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, radius } from "inkling-ui/tokens.stylex";
 import { ClerkProvider, useWaitlist } from "@clerk/tanstack-react-start";
 import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";

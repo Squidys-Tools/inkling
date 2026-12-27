@@ -1,4 +1,4 @@
-import type { CapturedItem, ItemDetail } from "@inkling/contracts";
+import type { CapturedItem, ItemDetail } from "inkling-library-core";
 import { loadScope, reevaluateShownSpace, shownScope, showNewCards } from "../library/cards.ts";
 import { cardFromDetail, toCardView } from "../library/cardModel.ts";
 import { desktop } from "../desktop.ts";

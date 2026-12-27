@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { Glass } from "@inkling/ui";
-import { color, motion, radius, space } from "@inkling/ui/tokens.stylex";
+import { Glass } from "inkling-ui";
+import { color, motion, radius, space } from "inkling-ui/tokens.stylex";
 import { type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   BUTTON_ZOOM_FACTOR,

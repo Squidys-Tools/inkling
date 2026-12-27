@@ -1,7 +1,7 @@
-import { ChevronLeftIcon, Icon } from "@inkling/ui/icons";
+import { ChevronLeftIcon, Icon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { Button, IconButton } from "@inkling/ui";
-import { color, font, itemColor, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { Button, IconButton } from "inkling-ui";
+import { color, font, itemColor, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { looksLikeUrl, withScheme } from "../../capture/capture.ts";
 import { controlsOnRight, platform } from "../../desktop.ts";

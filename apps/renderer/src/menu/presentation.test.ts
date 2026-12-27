@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { ContextMenuItem } from "@inkling/contracts/desktop";
+import type { ContextMenuItem } from "inkling-library-core/desktop";
 import { type MenuAction, presentMenu } from "./presentation.ts";
 
 describe("Space context menu presentation", () => {

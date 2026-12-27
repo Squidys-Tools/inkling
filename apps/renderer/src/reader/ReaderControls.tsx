@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { Glass } from "@inkling/ui";
-import { color, font, motion, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { Glass } from "inkling-ui";
+import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { SizeStepper } from "../item/SizeStepper.tsx";
 import { type FontSet, fontSets, type TextSize, textSizes } from "./fontSets.ts";
 

@@ -1,4 +1,4 @@
-import type { LibraryCard } from "@inkling/contracts";
+import type { LibraryCard } from "inkling-library-core";
 import { useRouterState } from "@tanstack/react-router";
 import { createAtom, useSelector } from "@tanstack/react-store";
 import { libraryClient } from "../library/connection.ts";

@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useEffect, useRef } from "react";
-import { color } from "@inkling/ui/tokens.stylex";
+import { color } from "inkling-ui/tokens.stylex";
 import { animate, drawSmallRing } from "../cards/cardFx.ts";
 
 const size = 16;

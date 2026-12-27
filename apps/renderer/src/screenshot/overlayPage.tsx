@@ -1,5 +1,5 @@
-import { applyRootStyles } from "@inkling/ui";
-import type { ScreenshotOverlayBridge } from "@inkling/contracts/screenshot";
+import { applyRootStyles } from "inkling-ui";
+import type { ScreenshotOverlayBridge } from "inkling-library-core/screenshot";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ScreenshotOverlay } from "./ScreenshotOverlay.tsx";

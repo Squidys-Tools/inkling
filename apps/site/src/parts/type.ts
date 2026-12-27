@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius } from "@inkling/ui/tokens.stylex";
+import { color, font, radius } from "inkling-ui/tokens.stylex";
 
 // The site's type scale and its two kinds of call to action.
 export const type = stylex.create({

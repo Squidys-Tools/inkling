@@ -1,7 +1,7 @@
-import type { DesktopBridge } from "@inkling/contracts/desktop";
-import { CopyIcon, FolderIcon } from "@inkling/ui/icons";
+import type { DesktopBridge } from "inkling-library-core/desktop";
+import { CopyIcon, FolderIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { space } from "@inkling/ui/tokens.stylex";
+import { space } from "inkling-ui/tokens.stylex";
 import { useState } from "react";
 import { ActionButton, CardRow, Section } from "./parts.tsx";
 

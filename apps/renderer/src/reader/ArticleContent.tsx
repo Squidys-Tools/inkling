@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font, itemColor, text } from "@inkling/ui/tokens.stylex";
+import { color, font, itemColor, text } from "inkling-ui/tokens.stylex";
 import { createElement, type ReactNode } from "react";
 import { ArticleEmbed } from "./ArticleEmbed.tsx";
 import type { ArticleElement, ArticleNode, ArticleTag } from "./articleTree.ts";

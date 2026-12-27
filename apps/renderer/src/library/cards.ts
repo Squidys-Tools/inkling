@@ -1,4 +1,4 @@
-import type { CardScope, LibraryCard } from "@inkling/contracts";
+import type { CardScope, LibraryCard } from "inkling-library-core";
 import { libraryClient } from "./connection.ts";
 import { cardAsset } from "./cardModel.ts";
 import { errorMessage } from "./errors.ts";
