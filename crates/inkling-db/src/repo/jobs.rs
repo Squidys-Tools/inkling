@@ -2,9 +2,10 @@ use crate::entities::job;
 use crate::{DbError, LibraryDb};
 use inkling_core::{new_id, now_millis};
 use inkling_protocol::{Job, JobStatus};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, Condition, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    Set, TransactionTrait,
+    Set,
 };
 
 fn parse_status(raw: &str) -> JobStatus {
@@ -75,31 +76,47 @@ impl LibraryDb {
     }
 
     /// Atomically claims the oldest pending job for `worker_id` with a lease of `lease_ms`.
+    ///
+    /// Uses a conditional `WHERE id = ? AND status = 'pending'` update checking `rows_affected`
+    /// so concurrent workers across pooled connections can never double-claim the same job.
     pub async fn claim_next_job(
         &self,
         worker_id: &str,
         lease_ms: i64,
     ) -> Result<Option<Job>, DbError> {
-        let txn = self.conn().begin().await?;
-        let Some(candidate) = job::Entity::find()
-            .filter(job::Column::Status.eq("pending"))
-            .order_by_asc(job::Column::CreatedAt)
-            .one(&txn)
-            .await?
-        else {
-            txn.commit().await?;
-            return Ok(None);
-        };
+        for _ in 0..32 {
+            let Some(candidate) = job::Entity::find()
+                .filter(job::Column::Status.eq("pending"))
+                .order_by_asc(job::Column::CreatedAt)
+                .order_by_asc(job::Column::Id)
+                .one(self.conn())
+                .await?
+            else {
+                return Ok(None);
+            };
 
-        let now = now_millis();
-        let mut active: job::ActiveModel = candidate.into();
-        active.status = Set("processing".to_owned());
-        active.started_at = Set(Some(now));
-        active.worker_id = Set(Some(worker_id.to_owned()));
-        active.lease_until = Set(Some(now.saturating_add(lease_ms)));
-        let claimed = active.update(&txn).await?;
-        txn.commit().await?;
-        Ok(Some(model_to_job(claimed)))
+            let now = now_millis();
+            let lease_until = now.saturating_add(lease_ms);
+            let res = job::Entity::update_many()
+                .col_expr(job::Column::Status, Expr::value("processing"))
+                .col_expr(job::Column::StartedAt, Expr::value(now))
+                .col_expr(job::Column::WorkerId, Expr::value(worker_id.to_owned()))
+                .col_expr(job::Column::LeaseUntil, Expr::value(lease_until))
+                .filter(job::Column::Id.eq(&candidate.id))
+                .filter(job::Column::Status.eq("pending"))
+                .exec(self.conn())
+                .await?;
+
+            if res.rows_affected == 1 {
+                let mut claimed = candidate;
+                "processing".clone_into(&mut claimed.status);
+                claimed.started_at = Some(now);
+                claimed.worker_id = Some(worker_id.to_owned());
+                claimed.lease_until = Some(lease_until);
+                return Ok(Some(model_to_job(claimed)));
+            }
+        }
+        Ok(None)
     }
 
     /// Extends the lease on an in-flight job owned by `worker_id`.
@@ -305,5 +322,57 @@ mod tests {
 
         db.complete_job(&reclaimed.id).await.expect("complete");
         assert_eq!(db.active_jobs().await.expect("done"), 0);
+    }
+
+    #[tokio::test]
+    async fn concurrent_workers_never_double_claim_the_same_job() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let db = LibraryDb::open(dir.path().join("jobs.sqlite"))
+            .await
+            .expect("open");
+
+        let mut expected_ids = std::collections::HashSet::new();
+        for idx in 0..3 {
+            let note = db
+                .create_note(CreateNoteInput {
+                    title: Some(format!("Doc {idx}")),
+                    body: "content".to_owned(),
+                    metadata: None,
+                    sample: None,
+                })
+                .await
+                .expect("note");
+            let job = db
+                .enqueue_job(&note.detail.id, "embed", 3)
+                .await
+                .expect("enqueue");
+            expected_ids.insert(job.id);
+        }
+
+        let barrier = std::sync::Arc::new(tokio::sync::Barrier::new(8));
+        let mut handles = Vec::new();
+        for w in 0..8 {
+            let db_clone = db.clone();
+            let b = std::sync::Arc::clone(&barrier);
+            handles.push(tokio::spawn(async move {
+                b.wait().await;
+                db_clone
+                    .claim_next_job(&format!("worker-{w}"), 30_000)
+                    .await
+                    .expect("claim")
+            }));
+        }
+
+        let mut claimed_ids = Vec::new();
+        for handle in handles {
+            if let Some(job) = handle.await.expect("join") {
+                claimed_ids.push(job.id);
+            }
+        }
+
+        let unique: std::collections::HashSet<String> = claimed_ids.iter().cloned().collect();
+        assert_eq!(claimed_ids.len(), 3);
+        assert_eq!(unique.len(), 3);
+        assert_eq!(unique, expected_ids);
     }
 }
