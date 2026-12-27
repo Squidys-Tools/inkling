@@ -4,6 +4,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/dist/packages/macos}"
 ARCH="$(uname -m)"
+if [[ "$ARCH" == "arm64" ]]; then
+  ARCH="aarch64"
+fi
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
 
 mkdir -p "$OUT_DIR"
@@ -23,7 +26,7 @@ STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 BIN_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release"
 mkdir -p "$STAGE_DIR/inkling-macos-${ARCH}"
-cp "$BIN_DIR/inkling-desktop" "$BIN_DIR/inkling-service" "$BIN_DIR/inkling-cli" "$STAGE_DIR/inkling-macos-${ARCH}/"
+cp "$BIN_DIR/inkling-desktop" "$BIN_DIR/inkling-library" "$BIN_DIR/inkling-command" "$STAGE_DIR/inkling-macos-${ARCH}/"
 codesign --force --sign - "$STAGE_DIR/inkling-macos-${ARCH}/inkling-desktop" || true
 
 VERSIONED="inkling-${VERSION}-macos-${ARCH}.tar.gz"

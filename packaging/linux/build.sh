@@ -23,7 +23,7 @@ STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
 BIN_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release"
 mkdir -p "$STAGE_DIR/inkling-linux-${ARCH}"
-cp "$BIN_DIR/inkling-desktop" "$BIN_DIR/inkling-service" "$BIN_DIR/inkling-cli" "$STAGE_DIR/inkling-linux-${ARCH}/"
+cp "$BIN_DIR/inkling-desktop" "$BIN_DIR/inkling-library" "$BIN_DIR/inkling-command" "$STAGE_DIR/inkling-linux-${ARCH}/"
 
 VERSIONED="inkling-${VERSION}-linux-${ARCH}.tar.gz"
 CANONICAL="inkling-linux-${ARCH}.tar.gz"
