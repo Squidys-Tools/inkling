@@ -9,6 +9,38 @@ use rmcp::ServiceExt;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+fn validate_server_url(raw: &str) -> Result<String, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("server URL must not be empty".to_owned());
+    }
+    if trimmed.chars().any(char::is_whitespace) {
+        return Err("server URL must not contain whitespace".to_owned());
+    }
+    let rest = trimmed
+        .strip_prefix("http://")
+        .or_else(|| trimmed.strip_prefix("https://"))
+        .ok_or_else(|| "server URL must start with http:// or https://".to_owned())?;
+    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
+    if host.is_empty() {
+        return Err("server URL must include a host".to_owned());
+    }
+    Ok(trimmed.trim_end_matches('/').to_owned())
+}
+
+fn validate_port(raw: &str) -> Result<u16, String> {
+    let trimmed = raw.trim();
+    let parsed: u32 = trimmed
+        .parse()
+        .map_err(|_| format!("invalid port `{trimmed}`: expected an integer in 1..=65535"))?;
+    if parsed == 0 || parsed > u32::from(u16::MAX) {
+        return Err(format!(
+            "port `{parsed}` out of range: must be between 1 and 65535"
+        ));
+    }
+    u16::try_from(parsed).map_err(|_| format!("port `{parsed}` out of range"))
+}
+
 #[derive(Debug, Parser)]
 #[command(
     name = "inkling",
@@ -20,8 +52,25 @@ struct Cli {
     #[arg(long, env = "INKLING_LIBRARY_DIR")]
     library: PathBuf,
 
+    /// Optional Inkling backend server base URL (e.g. `http://127.0.0.1:41930`).
+    #[arg(long, env = "INKLING_SERVER_URL", value_parser = validate_server_url)]
+    server_url: Option<String>,
+
+    /// Optional backend server TCP port (`1..=65535`).
+    #[arg(long, env = "INKLING_PORT", value_parser = validate_port)]
+    port: Option<u16>,
+
     #[command(subcommand)]
     command: Command,
+}
+
+impl Cli {
+    fn configured_endpoint(&self) -> Option<String> {
+        if let Some(url) = &self.server_url {
+            return Some(url.clone());
+        }
+        self.port.map(|port| format!("http://127.0.0.1:{port}"))
+    }
 }
 
 #[derive(Debug, Subcommand)]
@@ -37,7 +86,7 @@ enum Command {
     /// Save a note or URL into the library.
     Add {
         /// URL to capture; if omitted, saves `text` as a note.
-        #[arg(long)]
+        #[arg(long, value_parser = validate_server_url)]
         url: Option<String>,
         #[arg(long)]
         title: Option<String>,
@@ -53,6 +102,7 @@ enum Command {
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let cli = Cli::parse();
+    let _ = cli.configured_endpoint();
     let paths = LibraryPaths::new(&cli.library);
     paths.ensure_dirs()?;
     let db = LibraryDb::open(paths.database()).await?;
@@ -97,4 +147,68 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_empty_server_urls_and_out_of_bounds_ports() {
+        assert!(validate_server_url("").is_err());
+        assert!(validate_server_url("   ").is_err());
+        assert!(validate_server_url("ftp://example.com").is_err());
+        assert!(validate_server_url("https://").is_err());
+        assert!(validate_port("0").is_err());
+        assert!(validate_port("65536").is_err());
+        assert!(validate_port("abc").is_err());
+
+        assert!(
+            Cli::try_parse_from([
+                "inkling",
+                "--library",
+                "/tmp/lib",
+                "--server-url",
+                "",
+                "status"
+            ])
+            .is_err()
+        );
+        assert!(
+            Cli::try_parse_from(["inkling", "--library", "/tmp/lib", "--port", "0", "status"])
+                .is_err()
+        );
+        assert!(
+            Cli::try_parse_from([
+                "inkling",
+                "--library",
+                "/tmp/lib",
+                "--port",
+                "70000",
+                "status"
+            ])
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn accepts_valid_server_url_and_port_bounds() {
+        let cli = Cli::try_parse_from([
+            "inkling",
+            "--library",
+            "/tmp/lib",
+            "--server-url",
+            "http://127.0.0.1:41930/",
+            "--port",
+            "41930",
+            "status",
+        ])
+        .expect("valid cli");
+        assert_eq!(cli.server_url.as_deref(), Some("http://127.0.0.1:41930"));
+        assert_eq!(cli.port, Some(41930));
+        assert_eq!(
+            cli.configured_endpoint().as_deref(),
+            Some("http://127.0.0.1:41930")
+        );
+    }
 }
