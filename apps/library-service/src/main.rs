@@ -55,6 +55,7 @@ use crate::app::{App, Helpers};
 use crate::database::Library;
 use crate::rpc::Caller;
 use serde_json::json;
+use std::ffi::OsString;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -82,8 +83,21 @@ fn options() -> Result<Options, String> {
         port: None,
         public_url: None,
     };
-    while let Some(flag) = arguments.next() {
+    while let Some(mut flag) = arguments.next() {
+        // `--port=80` is `--port 80`.
+        let joined = flag
+            .to_str()
+            .filter(|flag| flag.starts_with("--"))
+            .and_then(|flag| flag.split_once('='))
+            .map(|(name, value)| (OsString::from(name), OsString::from(value)));
+        let mut value = None;
+        if let Some((name, given)) = joined {
+            (flag, value) = (name, Some(given));
+        }
         match flag.to_str() {
+            Some("--serve" | "--new-link") if value.is_some() => {
+                return Err(format!("{} takes no value", flag.to_string_lossy()));
+            }
             Some("--serve") => {
                 is_served = true;
                 continue;
@@ -94,8 +108,8 @@ fn options() -> Result<Options, String> {
             }
             _ => {}
         }
-        let value = arguments
-            .next()
+        let value = value
+            .or_else(|| arguments.next())
             .ok_or_else(|| format!("{} needs a value", flag.to_string_lossy()))?;
         match flag.to_str() {
             Some("--library-directory") => library_directory = Some(PathBuf::from(value)),
@@ -302,6 +316,7 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         token,
         build: options.build.clone(),
         pid: std::process::id(),
+        is_served,
     });
     let logs = directory.join("logs");
     let has_closed = log::last_run_closed(&logs);

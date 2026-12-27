@@ -32,6 +32,7 @@ import {
 import {
   acceptConnection,
   greetService,
+  LibraryServedElsewhere,
   type Role,
 } from "../../apps/desktop/src/service/handshake.ts";
 import { makeLibraryServer } from "../../packages/library/src/library-server.ts";
@@ -74,7 +75,7 @@ export async function dial(libraryDirectory: string, role: Role) {
       return { port, identity };
     } catch (error) {
       socket.destroy();
-      if (Date.now() > deadline) throw error;
+      if (error instanceof LibraryServedElsewhere || Date.now() > deadline) throw error;
       await new Promise((retry) => setTimeout(retry, 50));
     }
   }

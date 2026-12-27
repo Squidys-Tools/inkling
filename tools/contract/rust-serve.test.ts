@@ -9,7 +9,8 @@ import { mkdtemp } from "node:fs/promises";
 import { createServer, type AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { ask, binary, clearAway, open, until } from "./services.ts";
+import { LibraryServedElsewhere } from "../../apps/desktop/src/service/handshake.ts";
+import { ask, binary, clearAway, dial, open, until } from "./services.ts";
 
 const script = resolve(import.meta.dir, "../../packages/library/src/serve.ts");
 const programs = {
@@ -130,7 +131,7 @@ describe.skipIf(!binary)("a self-hosted library", () => {
     }
     await new Promise((closed) => taken.close(closed));
     for (const side of sides) {
-      const flags = ["--port", String(port), "--host", "0.0.0.0"];
+      const flags = [`--port=${port}`, "--host", "0.0.0.0"];
       const local = inLibrary(side, ...flags);
       expect(new URL(await local.link()).origin).toBe(`http://127.0.0.1:${port}`);
       await local.stop();
@@ -154,6 +155,7 @@ describe.skipIf(!binary)("a self-hosted library", () => {
       ["--public-url", "ftp://desk.example.net"],
       ["--renderer-directory", root],
       ["--nothing", "x"],
+      ["--new-link=yes"],
     ];
     await Promise.all(
       sides.flatMap((side) =>
@@ -168,12 +170,13 @@ describe.skipIf(!binary)("a self-hosted library", () => {
     );
   }, 60_000);
 
-  test("the command reaches a Rust one, and a second one is refused", async () => {
+  test("no app takes a Rust one over, and a second one is refused", async () => {
     const first = inLibrary("rust");
     await first.link();
     const { client, close } = await open(directory("rust"));
     expect((await client.webAccess({})).url).toBe(await first.link());
     await close();
+    await expect(dial(directory("rust"), "host")).rejects.toBeInstanceOf(LibraryServedElsewhere);
     const second = inLibrary("rust");
     expect(await second.ended).toBe(1);
     expect(second.said.err).toContain("another inkling has this library open");
