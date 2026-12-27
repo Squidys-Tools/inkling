@@ -5,7 +5,7 @@
       "entry": ["tools/**/*.ts", "benchmarks/fetch-macrumors.ts", "benchmarks/harness/index.ts"],
       "ignoreDependencies": ["@img/sharp-wasm32"],
       "ignoreBinaries": ["dpkg-deb"],
-      "ignore": [".claude/**", ".agents/**"]
+      "ignore": [".claude/**", ".agents/**", "__new_temp/**"]
     },
     "apps/desktop": {
       "entry": [
