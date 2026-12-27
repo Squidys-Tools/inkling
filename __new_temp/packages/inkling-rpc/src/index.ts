@@ -1,0 +1,16 @@
+export {
+  createExtensionCaptureClient,
+  createInklingClients,
+  type InklingClients,
+} from "./clients.ts";
+export {
+  createAuthInterceptor,
+  createInklingTransport,
+  type TransportOptions,
+} from "./transport.ts";
+
+export * from "./gen/dev/getinkling/v1/agent_pb.ts";
+export * from "./gen/dev/getinkling/v1/capture_pb.ts";
+export * from "./gen/dev/getinkling/v1/desktop_pb.ts";
+export * from "./gen/dev/getinkling/v1/library_pb.ts";
+export * from "./gen/dev/getinkling/v1/signal_pb.ts";
