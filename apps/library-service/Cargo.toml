@@ -53,7 +53,7 @@ regex = "1.13.2"
 reqwest = { version = "0.13.5", default-features = false, features = ["brotli", "gzip", "rustls"] }
 rusqlite = { version = "0.44.0", features = ["bundled"] }
 ryu-js = "1.0.4"
-scraper = { version = "0.26.0", features = ["deterministic"] }
+scraper = { version = "0.29.0", features = ["deterministic"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 skrifa = "0.50.0"
