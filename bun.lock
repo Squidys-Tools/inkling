@@ -54,7 +54,7 @@
         "@fontsource/source-serif-4": "6.0.0",
         "@fontsource/space-grotesk": "5.3.1",
         "@fontsource/spectral": "6.0.0",
-        "@fontsource/vollkorn": "5.3.1",
+        "@fontsource/vollkorn": "6.0.0",
         "@fontsource/zilla-slab": "6.0.0",
         "@inkling/contracts": "workspace:*",
         "@inkling/ingestion": "workspace:*",
@@ -399,7 +399,7 @@
 
     "@fontsource/spectral": ["@fontsource/spectral@6.0.0", "", {}, "sha512-M71qDQRvf5PH+Yr0fcU3hQh7yANUCSt3cERmDZac8sltNPgMSaGH0VXbbY8vIcPnQ6Jvab3zdtmo0SJf4OLHkQ=="],
 
-    "@fontsource/vollkorn": ["@fontsource/vollkorn@5.3.1", "", {}, "sha512-JrP8ZactvzETtjPNyHRTAnA4gKXl7hwwjA+DrP8RyZHX1F1diN2/TzxvVJwyDOYW+zaiHgG6801k8O03TZvErQ=="],
+    "@fontsource/vollkorn": ["@fontsource/vollkorn@6.0.0", "", {}, "sha512-plVDafz5hEWrNBLRqwu5OzkFqLXBOryPlN8IO965yoEypgGfuL+VFKIpAniU3W5k+e+fUS9ZIY5u/DcHtqHugg=="],
 
     "@fontsource/zilla-slab": ["@fontsource/zilla-slab@6.0.0", "", {}, "sha512-8qntpadsrQvcVxnE0arhHHSIu1gJ2AF48IBXi0PAen6OJwb9m0lhQx/F51bXcY2ylgDnpjzPAII3V6RGlcdI1Q=="],
 
