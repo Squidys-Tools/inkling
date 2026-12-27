@@ -1946,6 +1946,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-agents-config"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "inkling-ai"
 version = "0.1.0"
 dependencies = [

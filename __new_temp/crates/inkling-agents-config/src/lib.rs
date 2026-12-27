@@ -1,0 +1,232 @@
+//! Safe, atomic MCP client configuration manager for local AI applications
+//! (`claude`, `claude-code`, `codex`, `antigravity`, `grok`, `cursor`, `vscode`, `lmstudio`).
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use thiserror::Error;
+
+pub const SERVER_KEY: &str = "inkling";
+
+#[derive(Debug, Error)]
+pub enum AgentsConfigError {
+    #[error("i/o error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("config file is unreadable JSON: {0}")]
+    UnreadableJson(#[from] serde_json::Error),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AiApp {
+    Claude,
+    ClaudeCode,
+    Codex,
+    Antigravity,
+    Grok,
+    Cursor,
+    Vscode,
+    Lmstudio,
+}
+
+impl AiApp {
+    pub const ALL: [Self; 8] = [
+        Self::Claude,
+        Self::ClaudeCode,
+        Self::Codex,
+        Self::Antigravity,
+        Self::Grok,
+        Self::Cursor,
+        Self::Vscode,
+        Self::Lmstudio,
+    ];
+
+    /// Top-level JSON key holding MCP server definitions for this app.
+    #[must_use]
+    pub const fn servers_field(self) -> &'static str {
+        match self {
+            Self::Vscode => "servers",
+            _ => "mcpServers",
+        }
+    }
+
+    /// Relative path from the user's home directory to this app's MCP config file.
+    #[must_use]
+    pub const fn default_relative_path(self) -> &'static str {
+        match self {
+            Self::Claude => ".config/Claude/claude_desktop_config.json",
+            Self::ClaudeCode => ".claude.json",
+            Self::Codex => ".codex/mcp.json",
+            Self::Antigravity => ".gemini/antigravity/mcp_config.json",
+            Self::Grok => ".grok/mcp.json",
+            Self::Cursor => ".cursor/mcp.json",
+            Self::Vscode => ".vscode/mcp.json",
+            Self::Lmstudio => ".lmstudio/mcp.json",
+        }
+    }
+
+    #[must_use]
+    pub fn config_path(self, home_dir: &Path) -> PathBuf {
+        home_dir.join(self.default_relative_path())
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum AiConnectionOutcome {
+    Added,
+    Removed,
+    Missing,
+    Unreadable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentMcpTarget {
+    /// Streamable HTTP endpoint (e.g. `http://127.0.0.1:41930/mcp`).
+    pub http_url: Option<String>,
+    /// Optional stdio command fallback (`inkling-command mcp`).
+    pub command: String,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+}
+
+impl AgentMcpTarget {
+    #[must_use]
+    pub fn to_server_entry(&self) -> Value {
+        if let Some(url) = &self.http_url {
+            json!({
+                "type": "http",
+                "url": url,
+            })
+        } else {
+            json!({
+                "command": self.command,
+                "args": self.args,
+                "env": self.env,
+            })
+        }
+    }
+}
+
+/// Checks whether `app` currently has an `inkling` MCP entry configured under `home_dir`.
+#[must_use]
+pub fn is_connected(app: AiApp, home_dir: &Path) -> bool {
+    let path = app.config_path(home_dir);
+    let Ok(raw) = fs::read_to_string(&path) else {
+        return false;
+    };
+    let Ok(val) = serde_json::from_str::<Value>(&raw) else {
+        return false;
+    };
+    val.get(app.servers_field())
+        .and_then(Value::as_object)
+        .is_some_and(|map| map.contains_key(SERVER_KEY))
+}
+
+/// Returns every AI app currently connected to Inkling under `home_dir`.
+#[must_use]
+pub fn connected_apps(home_dir: &Path) -> Vec<AiApp> {
+    AiApp::ALL
+        .into_iter()
+        .filter(|&app| is_connected(app, home_dir))
+        .collect()
+}
+
+/// Atomically adds or removes Inkling's MCP entry in `app`'s JSON config.
+/// Existing unreadable/malformed JSON files are left untouched (`Unreadable`).
+///
+/// # Errors
+/// Returns [`AgentsConfigError::Io`] on filesystem write failures.
+pub fn set_app_connection(
+    app: AiApp,
+    home_dir: &Path,
+    connected: bool,
+    target: &AgentMcpTarget,
+) -> Result<AiConnectionOutcome, AgentsConfigError> {
+    let path = app.config_path(home_dir);
+    let mut root: Map<String, Value> = if path.exists() {
+        let raw = fs::read_to_string(&path)?;
+        if raw.trim().is_empty() {
+            Map::new()
+        } else {
+            match serde_json::from_str::<Value>(&raw) {
+                Ok(Value::Object(map)) => map,
+                _ => return Ok(AiConnectionOutcome::Unreadable),
+            }
+        }
+    } else if !connected {
+        return Ok(AiConnectionOutcome::Missing);
+    } else {
+        Map::new()
+    };
+
+    let field = app.servers_field();
+    let servers_val = root
+        .entry(field.to_owned())
+        .or_insert_with(|| Value::Object(Map::new()));
+    let Some(servers) = servers_val.as_object_mut() else {
+        return Ok(AiConnectionOutcome::Unreadable);
+    };
+
+    let outcome = if connected {
+        servers.insert(SERVER_KEY.to_owned(), target.to_server_entry());
+        AiConnectionOutcome::Added
+    } else {
+        servers.remove(SERVER_KEY);
+        AiConnectionOutcome::Removed
+    };
+
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp = path.with_extension("json.inkling-tmp");
+    let serialized = serde_json::to_string_pretty(&Value::Object(root))?;
+    fs::write(&tmp, format!("{serialized}\n"))?;
+    fs::rename(&tmp, &path)?;
+    Ok(outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    fn sample_target() -> AgentMcpTarget {
+        AgentMcpTarget {
+            http_url: Some("http://127.0.0.1:41930/mcp".to_owned()),
+            command: "inkling-command".to_owned(),
+            args: vec!["mcp".to_owned()],
+            env: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn adds_detects_and_removes_mcp_config_atomically() {
+        let home = tempdir().expect("home");
+        let target = sample_target();
+
+        let res = set_app_connection(AiApp::Cursor, home.path(), true, &target).expect("add");
+        assert_eq!(res, AiConnectionOutcome::Added);
+        assert!(is_connected(AiApp::Cursor, home.path()));
+        assert_eq!(connected_apps(home.path()), vec![AiApp::Cursor]);
+
+        let removed =
+            set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("remove");
+        assert_eq!(removed, AiConnectionOutcome::Removed);
+        assert!(!is_connected(AiApp::Cursor, home.path()));
+    }
+
+    #[test]
+    fn refuses_to_overwrite_corrupt_json_files() {
+        let home = tempdir().expect("home");
+        let path = AiApp::ClaudeCode.config_path(home.path());
+        fs::write(&path, "{ not valid json").expect("write corrupt");
+
+        let res = set_app_connection(AiApp::ClaudeCode, home.path(), true, &sample_target())
+            .expect("set");
+        assert_eq!(res, AiConnectionOutcome::Unreadable);
+        assert_eq!(fs::read_to_string(&path).expect("read"), "{ not valid json");
+    }
+}
