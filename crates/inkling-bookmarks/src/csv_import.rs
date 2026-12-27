@@ -4,7 +4,8 @@ use inkling_core::parse_safe_http_url;
 /// Parses CSV exports from Pocket, Raindrop, Instapaper, Readwise, or generic CSV tables.
 #[must_use]
 pub fn parse_csv(input: &str) -> (BookmarkSource, Vec<ParsedBookmark>) {
-    let rows = split_csv_rows(input);
+    let cleaned = input.strip_prefix('\u{feff}').unwrap_or(input);
+    let rows = split_csv_rows(cleaned);
     let Some(header) = rows.first() else {
         return (BookmarkSource::Csv, Vec::new());
     };
@@ -147,4 +148,26 @@ fn split_csv_rows(input: &str) -> Vec<Vec<String>> {
         }
     }
     rows
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strips_utf8_bom_on_plain_and_quoted_csv_headers() {
+        let plain_bom = "\u{feff}url,title,tags\nhttps://rust-lang.org,Rust,lang\n";
+        let (_, links) = parse_csv(plain_bom);
+        assert_eq!(links.len(), 1);
+        assert_eq!(links[0].url, "https://rust-lang.org/");
+        assert_eq!(links[0].title.as_deref(), Some("Rust"));
+
+        // Excel / Raindrop exports often place a UTF-8 BOM right before a quoted header.
+        let quoted_bom = "\u{feff}\"url\",\"title\",\"time_added\"\n\"https://getinkling.dev\",\"Inkling\",1700000000\n";
+        let (source, quoted_links) = parse_csv(quoted_bom);
+        assert_eq!(source, BookmarkSource::Pocket);
+        assert_eq!(quoted_links.len(), 1);
+        assert_eq!(quoted_links[0].url, "https://getinkling.dev/");
+        assert_eq!(quoted_links[0].title.as_deref(), Some("Inkling"));
+    }
 }

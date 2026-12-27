@@ -18,7 +18,7 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
             continue;
         };
         let title_raw: String = el.text().collect();
-        let title = clean_opt(&title_raw);
+        let title = clean_opt(&decode_html_entities(&title_raw));
         let saved_at_ms = el
             .value()
             .attr("add_date")
@@ -32,9 +32,8 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
             });
         let tags = el.value().attr("tags").map_or_default(|raw| {
             raw.split(',')
-                .map(str::trim)
+                .map(|s| decode_html_entities(s.trim()))
                 .filter(|s| !s.is_empty())
-                .map(str::to_owned)
                 .collect()
         });
 
@@ -50,7 +49,50 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
     out
 }
 
+/// Decodes common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&apos;`, `&#x27;`),
+/// including double-encoded titles produced by legacy bookmark exporters.
+#[must_use]
+pub fn decode_html_entities(raw: &str) -> String {
+    raw.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&#x27;", "'")
+        .replace("&#X27;", "'")
+        .replace("&apos;", "'")
+        .replace("&amp;", "&")
+}
+
 fn clean_opt(raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decodes_common_html_entities_in_netscape_titles() {
+        assert_eq!(
+            decode_html_entities("Rust &amp; C++ &lt;Guide&gt; &quot;2026&quot; &#39;ok&#39;"),
+            "Rust & C++ <Guide> \"2026\" 'ok'"
+        );
+
+        let html = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+        <DL><p>
+          <DT><A HREF="https://example.com/a">R&amp;D &quot;Notes&quot; &lt;1&gt; &#39;draft&#39;</A>
+          <DT><A HREF="https://example.com/b">Double &amp;amp; &amp;quot;Encoded&amp;quot; &amp;#39;Title&amp;#39;</A>
+        </DL>"#;
+        let parsed = parse_netscape_html(html);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(
+            parsed[0].title.as_deref(),
+            Some("R&D \"Notes\" <1> 'draft'")
+        );
+        assert_eq!(
+            parsed[1].title.as_deref(),
+            Some("Double & \"Encoded\" 'Title'")
+        );
+    }
 }
