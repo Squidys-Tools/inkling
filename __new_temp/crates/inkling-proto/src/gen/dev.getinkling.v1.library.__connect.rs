@@ -254,6 +254,158 @@ pub type OwnedResetWebAccessRequestView = ::buffa::view::OwnedView<
 pub type OwnedResetWebAccessResponseView = ::buffa::view::OwnedView<
     __buffa::view::ResetWebAccessResponseView<'static>,
 >;
+///Shorthand for `OwnedView<GetItemContentRequestView<'static>>`.
+pub type OwnedGetItemContentRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetItemContentRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetItemContentResponseView<'static>>`.
+pub type OwnedGetItemContentResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetItemContentResponseView<'static>,
+>;
+///Shorthand for `OwnedView<SaveScreenshotRequestView<'static>>`.
+pub type OwnedSaveScreenshotRequestView = ::buffa::view::OwnedView<
+    __buffa::view::SaveScreenshotRequestView<'static>,
+>;
+///Shorthand for `OwnedView<SaveScreenshotResponseView<'static>>`.
+pub type OwnedSaveScreenshotResponseView = ::buffa::view::OwnedView<
+    __buffa::view::SaveScreenshotResponseView<'static>,
+>;
+///Shorthand for `OwnedView<GetSampleCountRequestView<'static>>`.
+pub type OwnedGetSampleCountRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetSampleCountRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetSampleCountResponseView<'static>>`.
+pub type OwnedGetSampleCountResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetSampleCountResponseView<'static>,
+>;
+///Shorthand for `OwnedView<RemoveSamplesRequestView<'static>>`.
+pub type OwnedRemoveSamplesRequestView = ::buffa::view::OwnedView<
+    __buffa::view::RemoveSamplesRequestView<'static>,
+>;
+///Shorthand for `OwnedView<RemoveSamplesResponseView<'static>>`.
+pub type OwnedRemoveSamplesResponseView = ::buffa::view::OwnedView<
+    __buffa::view::RemoveSamplesResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ListItemSpacesRequestView<'static>>`.
+pub type OwnedListItemSpacesRequestView = ::buffa::view::OwnedView<
+    __buffa::view::ListItemSpacesRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListItemSpacesResponseView<'static>>`.
+pub type OwnedListItemSpacesResponseView = ::buffa::view::OwnedView<
+    __buffa::view::ListItemSpacesResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ListItemSpaceExclusionsRequestView<'static>>`.
+pub type OwnedListItemSpaceExclusionsRequestView = ::buffa::view::OwnedView<
+    __buffa::view::ListItemSpaceExclusionsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ListItemSpaceExclusionsResponseView<'static>>`.
+pub type OwnedListItemSpaceExclusionsResponseView = ::buffa::view::OwnedView<
+    __buffa::view::ListItemSpaceExclusionsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<WaitForIdleJobsRequestView<'static>>`.
+pub type OwnedWaitForIdleJobsRequestView = ::buffa::view::OwnedView<
+    __buffa::view::WaitForIdleJobsRequestView<'static>,
+>;
+///Shorthand for `OwnedView<WaitForIdleJobsResponseView<'static>>`.
+pub type OwnedWaitForIdleJobsResponseView = ::buffa::view::OwnedView<
+    __buffa::view::WaitForIdleJobsResponseView<'static>,
+>;
+///Shorthand for `OwnedView<RunOcrRequestView<'static>>`.
+pub type OwnedRunOcrRequestView = ::buffa::view::OwnedView<
+    __buffa::view::RunOcrRequestView<'static>,
+>;
+///Shorthand for `OwnedView<RunOcrResponseView<'static>>`.
+pub type OwnedRunOcrResponseView = ::buffa::view::OwnedView<
+    __buffa::view::RunOcrResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ExportLibraryRequestView<'static>>`.
+pub type OwnedExportLibraryRequestView = ::buffa::view::OwnedView<
+    __buffa::view::ExportLibraryRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ExportLibraryResponseView<'static>>`.
+pub type OwnedExportLibraryResponseView = ::buffa::view::OwnedView<
+    __buffa::view::ExportLibraryResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ImportLibraryRequestView<'static>>`.
+pub type OwnedImportLibraryRequestView = ::buffa::view::OwnedView<
+    __buffa::view::ImportLibraryRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ImportLibraryResponseView<'static>>`.
+pub type OwnedImportLibraryResponseView = ::buffa::view::OwnedView<
+    __buffa::view::ImportLibraryResponseView<'static>,
+>;
+///Shorthand for `OwnedView<ImportLinksRequestView<'static>>`.
+pub type OwnedImportLinksRequestView = ::buffa::view::OwnedView<
+    __buffa::view::ImportLinksRequestView<'static>,
+>;
+///Shorthand for `OwnedView<ImportLinksResponseView<'static>>`.
+pub type OwnedImportLinksResponseView = ::buffa::view::OwnedView<
+    __buffa::view::ImportLinksResponseView<'static>,
+>;
+///Shorthand for `OwnedView<UndoLinkImportRequestView<'static>>`.
+pub type OwnedUndoLinkImportRequestView = ::buffa::view::OwnedView<
+    __buffa::view::UndoLinkImportRequestView<'static>,
+>;
+///Shorthand for `OwnedView<UndoLinkImportResponseView<'static>>`.
+pub type OwnedUndoLinkImportResponseView = ::buffa::view::OwnedView<
+    __buffa::view::UndoLinkImportResponseView<'static>,
+>;
+///Shorthand for `OwnedView<GetLastLinkImportRequestView<'static>>`.
+pub type OwnedGetLastLinkImportRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetLastLinkImportRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetLastLinkImportResponseView<'static>>`.
+pub type OwnedGetLastLinkImportResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetLastLinkImportResponseView<'static>,
+>;
+///Shorthand for `OwnedView<GetLastExportRequestView<'static>>`.
+pub type OwnedGetLastExportRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetLastExportRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetLastExportResponseView<'static>>`.
+pub type OwnedGetLastExportResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetLastExportResponseView<'static>,
+>;
+///Shorthand for `OwnedView<GetLibrarySizeRequestView<'static>>`.
+pub type OwnedGetLibrarySizeRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetLibrarySizeRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetLibrarySizeResponseView<'static>>`.
+pub type OwnedGetLibrarySizeResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetLibrarySizeResponseView<'static>,
+>;
+///Shorthand for `OwnedView<GetOnboardingCompletedRequestView<'static>>`.
+pub type OwnedGetOnboardingCompletedRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetOnboardingCompletedRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetOnboardingCompletedResponseView<'static>>`.
+pub type OwnedGetOnboardingCompletedResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetOnboardingCompletedResponseView<'static>,
+>;
+///Shorthand for `OwnedView<CompleteOnboardingRequestView<'static>>`.
+pub type OwnedCompleteOnboardingRequestView = ::buffa::view::OwnedView<
+    __buffa::view::CompleteOnboardingRequestView<'static>,
+>;
+///Shorthand for `OwnedView<CompleteOnboardingResponseView<'static>>`.
+pub type OwnedCompleteOnboardingResponseView = ::buffa::view::OwnedView<
+    __buffa::view::CompleteOnboardingResponseView<'static>,
+>;
+///Shorthand for `OwnedView<GetAgentAccessRequestView<'static>>`.
+pub type OwnedGetAgentAccessRequestView = ::buffa::view::OwnedView<
+    __buffa::view::GetAgentAccessRequestView<'static>,
+>;
+///Shorthand for `OwnedView<GetAgentAccessResponseView<'static>>`.
+pub type OwnedGetAgentAccessResponseView = ::buffa::view::OwnedView<
+    __buffa::view::GetAgentAccessResponseView<'static>,
+>;
+///Shorthand for `OwnedView<SetAgentAccessRequestView<'static>>`.
+pub type OwnedSetAgentAccessRequestView = ::buffa::view::OwnedView<
+    __buffa::view::SetAgentAccessRequestView<'static>,
+>;
+///Shorthand for `OwnedView<SetAgentAccessResponseView<'static>>`.
+pub type OwnedSetAgentAccessResponseView = ::buffa::view::OwnedView<
+    __buffa::view::SetAgentAccessResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<WatchChangesRequestView<'static>>`.
 pub type OwnedWatchChangesRequestView = ::buffa::view::OwnedView<
     __buffa::view::WatchChangesRequestView<'static>,
@@ -1286,6 +1438,617 @@ for ::buffa::view::OwnedView<__buffa::view::ResetWebAccessResponseView<'static>>
         )
     }
 }
+impl ::connectrpc::Encodable<GetItemContentResponse>
+for __buffa::view::GetItemContentResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetItemContentResponse>
+for ::buffa::view::OwnedView<__buffa::view::GetItemContentResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<SaveScreenshotResponse>
+for __buffa::view::SaveScreenshotResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<SaveScreenshotResponse>
+for ::buffa::view::OwnedView<__buffa::view::SaveScreenshotResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<GetSampleCountResponse>
+for __buffa::view::GetSampleCountResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetSampleCountResponse>
+for ::buffa::view::OwnedView<__buffa::view::GetSampleCountResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<RemoveSamplesResponse>
+for __buffa::view::RemoveSamplesResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<RemoveSamplesResponse>
+for ::buffa::view::OwnedView<__buffa::view::RemoveSamplesResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<ListItemSpacesResponse>
+for __buffa::view::ListItemSpacesResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<ListItemSpacesResponse>
+for ::buffa::view::OwnedView<__buffa::view::ListItemSpacesResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<ListItemSpaceExclusionsResponse>
+for __buffa::view::ListItemSpaceExclusionsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<ListItemSpaceExclusionsResponse>
+for ::buffa::view::OwnedView<
+    __buffa::view::ListItemSpaceExclusionsResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<WaitForIdleJobsResponse>
+for __buffa::view::WaitForIdleJobsResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<WaitForIdleJobsResponse>
+for ::buffa::view::OwnedView<__buffa::view::WaitForIdleJobsResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<RunOcrResponse> for __buffa::view::RunOcrResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<RunOcrResponse>
+for ::buffa::view::OwnedView<__buffa::view::RunOcrResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<ExportLibraryResponse>
+for __buffa::view::ExportLibraryResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<ExportLibraryResponse>
+for ::buffa::view::OwnedView<__buffa::view::ExportLibraryResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<ImportLibraryResponse>
+for __buffa::view::ImportLibraryResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<ImportLibraryResponse>
+for ::buffa::view::OwnedView<__buffa::view::ImportLibraryResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<ImportLinksResponse>
+for __buffa::view::ImportLinksResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<ImportLinksResponse>
+for ::buffa::view::OwnedView<__buffa::view::ImportLinksResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<UndoLinkImportResponse>
+for __buffa::view::UndoLinkImportResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<UndoLinkImportResponse>
+for ::buffa::view::OwnedView<__buffa::view::UndoLinkImportResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<GetLastLinkImportResponse>
+for __buffa::view::GetLastLinkImportResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetLastLinkImportResponse>
+for ::buffa::view::OwnedView<__buffa::view::GetLastLinkImportResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<GetLastExportResponse>
+for __buffa::view::GetLastExportResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetLastExportResponse>
+for ::buffa::view::OwnedView<__buffa::view::GetLastExportResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<GetLibrarySizeResponse>
+for __buffa::view::GetLibrarySizeResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetLibrarySizeResponse>
+for ::buffa::view::OwnedView<__buffa::view::GetLibrarySizeResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<GetOnboardingCompletedResponse>
+for __buffa::view::GetOnboardingCompletedResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetOnboardingCompletedResponse>
+for ::buffa::view::OwnedView<
+    __buffa::view::GetOnboardingCompletedResponseView<'static>,
+> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<CompleteOnboardingResponse>
+for __buffa::view::CompleteOnboardingResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<CompleteOnboardingResponse>
+for ::buffa::view::OwnedView<__buffa::view::CompleteOnboardingResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<GetAgentAccessResponse>
+for __buffa::view::GetAgentAccessResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<GetAgentAccessResponse>
+for ::buffa::view::OwnedView<__buffa::view::GetAgentAccessResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<SetAgentAccessResponse>
+for __buffa::view::SetAgentAccessResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<SetAgentAccessResponse>
+for ::buffa::view::OwnedView<__buffa::view::SetAgentAccessResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
 impl ::connectrpc::Encodable<WatchChangesResponse>
 for __buffa::view::WatchChangesResponseView<'_> {
     fn encode(
@@ -1509,6 +2272,120 @@ pub const LIBRARY_SERVICE_SET_WEB_ACCESS_SPEC: ::connectrpc::Spec = ::connectrpc
 /// Static [`Spec`](::connectrpc::Spec) for the `ResetWebAccess` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const LIBRARY_SERVICE_RESET_WEB_ACCESS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.LibraryService/ResetWebAccess",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetItemContent` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_ITEM_CONTENT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetItemContent",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SaveScreenshot` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_SAVE_SCREENSHOT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/SaveScreenshot",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetSampleCount` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_SAMPLE_COUNT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetSampleCount",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RemoveSamples` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_REMOVE_SAMPLES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/RemoveSamples",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListItemSpaces` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_LIST_ITEM_SPACES_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/ListItemSpaces",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ListItemSpaceExclusions` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_LIST_ITEM_SPACE_EXCLUSIONS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/ListItemSpaceExclusions",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `WaitForIdleJobs` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_WAIT_FOR_IDLE_JOBS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/WaitForIdleJobs",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `RunOcr` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_RUN_OCR_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/RunOcr",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ExportLibrary` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_EXPORT_LIBRARY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/ExportLibrary",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ImportLibrary` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_IMPORT_LIBRARY_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/ImportLibrary",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `ImportLinks` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_IMPORT_LINKS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/ImportLinks",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `UndoLinkImport` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_UNDO_LINK_IMPORT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/UndoLinkImport",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetLastLinkImport` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_LAST_LINK_IMPORT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetLastLinkImport",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetLastExport` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_LAST_EXPORT_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetLastExport",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetLibrarySize` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_LIBRARY_SIZE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetLibrarySize",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetOnboardingCompleted` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_ONBOARDING_COMPLETED_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetOnboardingCompleted",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `CompleteOnboarding` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_COMPLETE_ONBOARDING_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/CompleteOnboarding",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `GetAgentAccess` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_GET_AGENT_ACCESS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/GetAgentAccess",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `SetAgentAccess` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const LIBRARY_SERVICE_SET_AGENT_ACCESS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.LibraryService/SetAgentAccess",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -2206,6 +3083,386 @@ pub trait LibraryService: ::std::marker::Send + ::std::marker::Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 ResetWebAccessResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetItemContent RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_item_content<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetItemContentRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetItemContentResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the SaveScreenshot RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn save_screenshot<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, SaveScreenshotRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                SaveScreenshotResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetSampleCount RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_sample_count<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetSampleCountRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetSampleCountResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the RemoveSamples RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn remove_samples<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, RemoveSamplesRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                RemoveSamplesResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the ListItemSpaces RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_item_spaces<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, ListItemSpacesRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                ListItemSpacesResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the ListItemSpaceExclusions RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn list_item_space_exclusions<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, ListItemSpaceExclusionsRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                ListItemSpaceExclusionsResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the WaitForIdleJobs RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn wait_for_idle_jobs<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, WaitForIdleJobsRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                WaitForIdleJobsResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the RunOcr RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn run_ocr<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, RunOcrRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                RunOcrResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the ExportLibrary RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn export_library<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, ExportLibraryRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                ExportLibraryResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the ImportLibrary RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn import_library<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, ImportLibraryRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                ImportLibraryResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the ImportLinks RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn import_links<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, ImportLinksRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                ImportLinksResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the UndoLinkImport RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn undo_link_import<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, UndoLinkImportRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                UndoLinkImportResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetLastLinkImport RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_last_link_import<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetLastLinkImportRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetLastLinkImportResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetLastExport RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_last_export<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetLastExportRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetLastExportResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetLibrarySize RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_library_size<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetLibrarySizeRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetLibrarySizeResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetOnboardingCompleted RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_onboarding_completed<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetOnboardingCompletedRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetOnboardingCompletedResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the CompleteOnboarding RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn complete_onboarding<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, CompleteOnboardingRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                CompleteOnboardingResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the GetAgentAccess RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn get_agent_access<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, GetAgentAccessRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                GetAgentAccessResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the SetAgentAccess RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn set_agent_access<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, SetAgentAccessRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                SetAgentAccessResponse,
             > + ::std::marker::Send + use<'a, Self>,
         >,
     > + ::std::marker::Send;
@@ -3061,6 +4318,481 @@ impl<S: LibraryService> LibraryServiceExt for S {
                 },
             )
             .with_spec(LIBRARY_SERVICE_RESET_WEB_ACCESS_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetItemContent",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetItemContentRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetItemContentRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_item_content(ctx, sreq)
+                                .await?
+                                .encode::<GetItemContentResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_ITEM_CONTENT_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "SaveScreenshot",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::SaveScreenshotRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                SaveScreenshotRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.save_screenshot(ctx, sreq)
+                                .await?
+                                .encode::<SaveScreenshotResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_SAVE_SCREENSHOT_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetSampleCount",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetSampleCountRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetSampleCountRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_sample_count(ctx, sreq)
+                                .await?
+                                .encode::<GetSampleCountResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_SAMPLE_COUNT_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "RemoveSamples",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::RemoveSamplesRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                RemoveSamplesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.remove_samples(ctx, sreq)
+                                .await?
+                                .encode::<RemoveSamplesResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_REMOVE_SAMPLES_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "ListItemSpaces",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::ListItemSpacesRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                ListItemSpacesRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_item_spaces(ctx, sreq)
+                                .await?
+                                .encode::<ListItemSpacesResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_LIST_ITEM_SPACES_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "ListItemSpaceExclusions",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::ListItemSpaceExclusionsRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                ListItemSpaceExclusionsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.list_item_space_exclusions(ctx, sreq)
+                                .await?
+                                .encode::<ListItemSpaceExclusionsResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_LIST_ITEM_SPACE_EXCLUSIONS_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "WaitForIdleJobs",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::WaitForIdleJobsRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                WaitForIdleJobsRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.wait_for_idle_jobs(ctx, sreq)
+                                .await?
+                                .encode::<WaitForIdleJobsResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_WAIT_FOR_IDLE_JOBS_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "RunOcr",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::RunOcrRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                RunOcrRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.run_ocr(ctx, sreq)
+                                .await?
+                                .encode::<RunOcrResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_RUN_OCR_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "ExportLibrary",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::ExportLibraryRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                ExportLibraryRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.export_library(ctx, sreq)
+                                .await?
+                                .encode::<ExportLibraryResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_EXPORT_LIBRARY_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "ImportLibrary",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::ImportLibraryRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                ImportLibraryRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.import_library(ctx, sreq)
+                                .await?
+                                .encode::<ImportLibraryResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_IMPORT_LIBRARY_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "ImportLinks",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::ImportLinksRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                ImportLinksRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.import_links(ctx, sreq)
+                                .await?
+                                .encode::<ImportLinksResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_IMPORT_LINKS_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "UndoLinkImport",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::UndoLinkImportRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                UndoLinkImportRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.undo_link_import(ctx, sreq)
+                                .await?
+                                .encode::<UndoLinkImportResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_UNDO_LINK_IMPORT_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetLastLinkImport",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetLastLinkImportRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetLastLinkImportRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_last_link_import(ctx, sreq)
+                                .await?
+                                .encode::<GetLastLinkImportResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_LAST_LINK_IMPORT_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetLastExport",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetLastExportRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetLastExportRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_last_export(ctx, sreq)
+                                .await?
+                                .encode::<GetLastExportResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_LAST_EXPORT_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetLibrarySize",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetLibrarySizeRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetLibrarySizeRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_library_size(ctx, sreq)
+                                .await?
+                                .encode::<GetLibrarySizeResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_LIBRARY_SIZE_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetOnboardingCompleted",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetOnboardingCompletedRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetOnboardingCompletedRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_onboarding_completed(ctx, sreq)
+                                .await?
+                                .encode::<GetOnboardingCompletedResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_ONBOARDING_COMPLETED_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "CompleteOnboarding",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::CompleteOnboardingRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                CompleteOnboardingRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.complete_onboarding(ctx, sreq)
+                                .await?
+                                .encode::<CompleteOnboardingResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_COMPLETE_ONBOARDING_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "GetAgentAccess",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::GetAgentAccessRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                GetAgentAccessRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.get_agent_access(ctx, sreq)
+                                .await?
+                                .encode::<GetAgentAccessResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_GET_AGENT_ACCESS_SPEC)
+            .route_view(
+                LIBRARY_SERVICE_SERVICE_NAME,
+                "SetAgentAccess",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::SetAgentAccessRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                SetAgentAccessRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.set_agent_access(ctx, sreq)
+                                .await?
+                                .encode::<SetAgentAccessResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(LIBRARY_SERVICE_SET_AGENT_ACCESS_SPEC)
             .route_view_server_stream::<
                 _,
                 _,
@@ -3331,6 +5063,120 @@ impl<T: LibraryService> ::connectrpc::Dispatcher for LibraryServiceServer<T> {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(LIBRARY_SERVICE_RESET_WEB_ACCESS_SPEC),
+                )
+            }
+            "GetItemContent" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_ITEM_CONTENT_SPEC),
+                )
+            }
+            "SaveScreenshot" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_SAVE_SCREENSHOT_SPEC),
+                )
+            }
+            "GetSampleCount" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_SAMPLE_COUNT_SPEC),
+                )
+            }
+            "RemoveSamples" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_REMOVE_SAMPLES_SPEC),
+                )
+            }
+            "ListItemSpaces" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_LIST_ITEM_SPACES_SPEC),
+                )
+            }
+            "ListItemSpaceExclusions" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_LIST_ITEM_SPACE_EXCLUSIONS_SPEC),
+                )
+            }
+            "WaitForIdleJobs" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_WAIT_FOR_IDLE_JOBS_SPEC),
+                )
+            }
+            "RunOcr" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_RUN_OCR_SPEC),
+                )
+            }
+            "ExportLibrary" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_EXPORT_LIBRARY_SPEC),
+                )
+            }
+            "ImportLibrary" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_IMPORT_LIBRARY_SPEC),
+                )
+            }
+            "ImportLinks" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_IMPORT_LINKS_SPEC),
+                )
+            }
+            "UndoLinkImport" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_UNDO_LINK_IMPORT_SPEC),
+                )
+            }
+            "GetLastLinkImport" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_LAST_LINK_IMPORT_SPEC),
+                )
+            }
+            "GetLastExport" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_LAST_EXPORT_SPEC),
+                )
+            }
+            "GetLibrarySize" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_LIBRARY_SIZE_SPEC),
+                )
+            }
+            "GetOnboardingCompleted" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_ONBOARDING_COMPLETED_SPEC),
+                )
+            }
+            "CompleteOnboarding" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_COMPLETE_ONBOARDING_SPEC),
+                )
+            }
+            "GetAgentAccess" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_GET_AGENT_ACCESS_SPEC),
+                )
+            }
+            "SetAgentAccess" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(LIBRARY_SERVICE_SET_AGENT_ACCESS_SPEC),
                 )
             }
             "WatchChanges" => {
@@ -3905,6 +5751,346 @@ impl<T: LibraryService> ::connectrpc::Dispatcher for LibraryServiceServer<T> {
                     svc.reset_web_access(ctx, req)
                         .await?
                         .encode::<ResetWebAccessResponse>(format)
+                })
+            }
+            "GetItemContent" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetItemContentRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetItemContentRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetItemContentRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_item_content(ctx, req)
+                        .await?
+                        .encode::<GetItemContentResponse>(format)
+                })
+            }
+            "SaveScreenshot" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        SaveScreenshotRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::SaveScreenshotRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        SaveScreenshotRequest,
+                    >::from_parts(&req, &body);
+                    svc.save_screenshot(ctx, req)
+                        .await?
+                        .encode::<SaveScreenshotResponse>(format)
+                })
+            }
+            "GetSampleCount" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetSampleCountRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetSampleCountRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetSampleCountRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_sample_count(ctx, req)
+                        .await?
+                        .encode::<GetSampleCountResponse>(format)
+                })
+            }
+            "RemoveSamples" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        RemoveSamplesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::RemoveSamplesRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        RemoveSamplesRequest,
+                    >::from_parts(&req, &body);
+                    svc.remove_samples(ctx, req)
+                        .await?
+                        .encode::<RemoveSamplesResponse>(format)
+                })
+            }
+            "ListItemSpaces" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        ListItemSpacesRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::ListItemSpacesRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        ListItemSpacesRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_item_spaces(ctx, req)
+                        .await?
+                        .encode::<ListItemSpacesResponse>(format)
+                })
+            }
+            "ListItemSpaceExclusions" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        ListItemSpaceExclusionsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::ListItemSpaceExclusionsRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        ListItemSpaceExclusionsRequest,
+                    >::from_parts(&req, &body);
+                    svc.list_item_space_exclusions(ctx, req)
+                        .await?
+                        .encode::<ListItemSpaceExclusionsResponse>(format)
+                })
+            }
+            "WaitForIdleJobs" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        WaitForIdleJobsRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::WaitForIdleJobsRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        WaitForIdleJobsRequest,
+                    >::from_parts(&req, &body);
+                    svc.wait_for_idle_jobs(ctx, req)
+                        .await?
+                        .encode::<WaitForIdleJobsResponse>(format)
+                })
+            }
+            "RunOcr" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        RunOcrRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::RunOcrRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        RunOcrRequest,
+                    >::from_parts(&req, &body);
+                    svc.run_ocr(ctx, req).await?.encode::<RunOcrResponse>(format)
+                })
+            }
+            "ExportLibrary" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        ExportLibraryRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::ExportLibraryRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        ExportLibraryRequest,
+                    >::from_parts(&req, &body);
+                    svc.export_library(ctx, req)
+                        .await?
+                        .encode::<ExportLibraryResponse>(format)
+                })
+            }
+            "ImportLibrary" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        ImportLibraryRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::ImportLibraryRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        ImportLibraryRequest,
+                    >::from_parts(&req, &body);
+                    svc.import_library(ctx, req)
+                        .await?
+                        .encode::<ImportLibraryResponse>(format)
+                })
+            }
+            "ImportLinks" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        ImportLinksRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::ImportLinksRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        ImportLinksRequest,
+                    >::from_parts(&req, &body);
+                    svc.import_links(ctx, req)
+                        .await?
+                        .encode::<ImportLinksResponse>(format)
+                })
+            }
+            "UndoLinkImport" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        UndoLinkImportRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::UndoLinkImportRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        UndoLinkImportRequest,
+                    >::from_parts(&req, &body);
+                    svc.undo_link_import(ctx, req)
+                        .await?
+                        .encode::<UndoLinkImportResponse>(format)
+                })
+            }
+            "GetLastLinkImport" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetLastLinkImportRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetLastLinkImportRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetLastLinkImportRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_last_link_import(ctx, req)
+                        .await?
+                        .encode::<GetLastLinkImportResponse>(format)
+                })
+            }
+            "GetLastExport" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetLastExportRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetLastExportRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetLastExportRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_last_export(ctx, req)
+                        .await?
+                        .encode::<GetLastExportResponse>(format)
+                })
+            }
+            "GetLibrarySize" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetLibrarySizeRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetLibrarySizeRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetLibrarySizeRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_library_size(ctx, req)
+                        .await?
+                        .encode::<GetLibrarySizeResponse>(format)
+                })
+            }
+            "GetOnboardingCompleted" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetOnboardingCompletedRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetOnboardingCompletedRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetOnboardingCompletedRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_onboarding_completed(ctx, req)
+                        .await?
+                        .encode::<GetOnboardingCompletedResponse>(format)
+                })
+            }
+            "CompleteOnboarding" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        CompleteOnboardingRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::CompleteOnboardingRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        CompleteOnboardingRequest,
+                    >::from_parts(&req, &body);
+                    svc.complete_onboarding(ctx, req)
+                        .await?
+                        .encode::<CompleteOnboardingResponse>(format)
+                })
+            }
+            "GetAgentAccess" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        GetAgentAccessRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::GetAgentAccessRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        GetAgentAccessRequest,
+                    >::from_parts(&req, &body);
+                    svc.get_agent_access(ctx, req)
+                        .await?
+                        .encode::<GetAgentAccessResponse>(format)
+                })
+            }
+            "SetAgentAccess" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        SetAgentAccessRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::SetAgentAccessRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        SetAgentAccessRequest,
+                    >::from_parts(&req, &body);
+                    svc.set_agent_access(ctx, req)
+                        .await?
+                        .encode::<SetAgentAccessResponse>(format)
                 })
             }
             _ => ::connectrpc::dispatcher::codegen::unimplemented_unary(path),
@@ -5249,6 +7435,722 @@ where
                 &self.transport,
                 &self.config,
                 LIBRARY_SERVICE_RESET_WEB_ACCESS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetItemContent RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetItemContent.
+    pub async fn get_item_content(
+        &self,
+        request: GetItemContentRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetItemContentResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_item_content_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetItemContent RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_item_content_with_options(
+        &self,
+        request: GetItemContentRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetItemContentResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_ITEM_CONTENT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SaveScreenshot RPC. Sends a request to /dev.getinkling.v1.LibraryService/SaveScreenshot.
+    pub async fn save_screenshot(
+        &self,
+        request: SaveScreenshotRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::SaveScreenshotResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.save_screenshot_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SaveScreenshot RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn save_screenshot_with_options(
+        &self,
+        request: SaveScreenshotRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::SaveScreenshotResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_SAVE_SCREENSHOT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetSampleCount RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetSampleCount.
+    pub async fn get_sample_count(
+        &self,
+        request: GetSampleCountRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetSampleCountResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_sample_count_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetSampleCount RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_sample_count_with_options(
+        &self,
+        request: GetSampleCountRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetSampleCountResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_SAMPLE_COUNT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RemoveSamples RPC. Sends a request to /dev.getinkling.v1.LibraryService/RemoveSamples.
+    pub async fn remove_samples(
+        &self,
+        request: RemoveSamplesRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::RemoveSamplesResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.remove_samples_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the RemoveSamples RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn remove_samples_with_options(
+        &self,
+        request: RemoveSamplesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::RemoveSamplesResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_REMOVE_SAMPLES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListItemSpaces RPC. Sends a request to /dev.getinkling.v1.LibraryService/ListItemSpaces.
+    pub async fn list_item_spaces(
+        &self,
+        request: ListItemSpacesRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ListItemSpacesResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_item_spaces_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListItemSpaces RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_item_spaces_with_options(
+        &self,
+        request: ListItemSpacesRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ListItemSpacesResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_LIST_ITEM_SPACES_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ListItemSpaceExclusions RPC. Sends a request to /dev.getinkling.v1.LibraryService/ListItemSpaceExclusions.
+    pub async fn list_item_space_exclusions(
+        &self,
+        request: ListItemSpaceExclusionsRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::ListItemSpaceExclusionsResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.list_item_space_exclusions_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ListItemSpaceExclusions RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn list_item_space_exclusions_with_options(
+        &self,
+        request: ListItemSpaceExclusionsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::ListItemSpaceExclusionsResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_LIST_ITEM_SPACE_EXCLUSIONS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the WaitForIdleJobs RPC. Sends a request to /dev.getinkling.v1.LibraryService/WaitForIdleJobs.
+    pub async fn wait_for_idle_jobs(
+        &self,
+        request: WaitForIdleJobsRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::WaitForIdleJobsResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.wait_for_idle_jobs_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the WaitForIdleJobs RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn wait_for_idle_jobs_with_options(
+        &self,
+        request: WaitForIdleJobsRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::WaitForIdleJobsResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_WAIT_FOR_IDLE_JOBS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the RunOcr RPC. Sends a request to /dev.getinkling.v1.LibraryService/RunOcr.
+    pub async fn run_ocr(
+        &self,
+        request: RunOcrRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::RunOcrResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.run_ocr_with_options(request, ::connectrpc::client::CallOptions::default())
+            .await
+    }
+    /// Call the RunOcr RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn run_ocr_with_options(
+        &self,
+        request: RunOcrRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::RunOcrResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_RUN_OCR_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ExportLibrary RPC. Sends a request to /dev.getinkling.v1.LibraryService/ExportLibrary.
+    pub async fn export_library(
+        &self,
+        request: ExportLibraryRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ExportLibraryResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.export_library_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ExportLibrary RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn export_library_with_options(
+        &self,
+        request: ExportLibraryRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ExportLibraryResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_EXPORT_LIBRARY_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ImportLibrary RPC. Sends a request to /dev.getinkling.v1.LibraryService/ImportLibrary.
+    pub async fn import_library(
+        &self,
+        request: ImportLibraryRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ImportLibraryResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.import_library_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ImportLibrary RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn import_library_with_options(
+        &self,
+        request: ImportLibraryRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ImportLibraryResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_IMPORT_LIBRARY_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the ImportLinks RPC. Sends a request to /dev.getinkling.v1.LibraryService/ImportLinks.
+    pub async fn import_links(
+        &self,
+        request: ImportLinksRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ImportLinksResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.import_links_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the ImportLinks RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn import_links_with_options(
+        &self,
+        request: ImportLinksRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::ImportLinksResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_IMPORT_LINKS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the UndoLinkImport RPC. Sends a request to /dev.getinkling.v1.LibraryService/UndoLinkImport.
+    pub async fn undo_link_import(
+        &self,
+        request: UndoLinkImportRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::UndoLinkImportResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.undo_link_import_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the UndoLinkImport RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn undo_link_import_with_options(
+        &self,
+        request: UndoLinkImportRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::UndoLinkImportResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_UNDO_LINK_IMPORT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetLastLinkImport RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetLastLinkImport.
+    pub async fn get_last_link_import(
+        &self,
+        request: GetLastLinkImportRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::GetLastLinkImportResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_last_link_import_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetLastLinkImport RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_last_link_import_with_options(
+        &self,
+        request: GetLastLinkImportRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::GetLastLinkImportResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_LAST_LINK_IMPORT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetLastExport RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetLastExport.
+    pub async fn get_last_export(
+        &self,
+        request: GetLastExportRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetLastExportResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_last_export_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetLastExport RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_last_export_with_options(
+        &self,
+        request: GetLastExportRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetLastExportResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_LAST_EXPORT_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetLibrarySize RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetLibrarySize.
+    pub async fn get_library_size(
+        &self,
+        request: GetLibrarySizeRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetLibrarySizeResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_library_size_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetLibrarySize RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_library_size_with_options(
+        &self,
+        request: GetLibrarySizeRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetLibrarySizeResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_LIBRARY_SIZE_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetOnboardingCompleted RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetOnboardingCompleted.
+    pub async fn get_onboarding_completed(
+        &self,
+        request: GetOnboardingCompletedRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::GetOnboardingCompletedResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_onboarding_completed_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetOnboardingCompleted RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_onboarding_completed_with_options(
+        &self,
+        request: GetOnboardingCompletedRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::GetOnboardingCompletedResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_ONBOARDING_COMPLETED_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the CompleteOnboarding RPC. Sends a request to /dev.getinkling.v1.LibraryService/CompleteOnboarding.
+    pub async fn complete_onboarding(
+        &self,
+        request: CompleteOnboardingRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::CompleteOnboardingResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.complete_onboarding_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the CompleteOnboarding RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn complete_onboarding_with_options(
+        &self,
+        request: CompleteOnboardingRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<
+                __buffa::view::CompleteOnboardingResponseView<'static>,
+            >,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_COMPLETE_ONBOARDING_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the GetAgentAccess RPC. Sends a request to /dev.getinkling.v1.LibraryService/GetAgentAccess.
+    pub async fn get_agent_access(
+        &self,
+        request: GetAgentAccessRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetAgentAccessResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.get_agent_access_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the GetAgentAccess RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn get_agent_access_with_options(
+        &self,
+        request: GetAgentAccessRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::GetAgentAccessResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_GET_AGENT_ACCESS_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the SetAgentAccess RPC. Sends a request to /dev.getinkling.v1.LibraryService/SetAgentAccess.
+    pub async fn set_agent_access(
+        &self,
+        request: SetAgentAccessRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::SetAgentAccessResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.set_agent_access_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the SetAgentAccess RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn set_agent_access_with_options(
+        &self,
+        request: SetAgentAccessRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::SetAgentAccessResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                LIBRARY_SERVICE_SET_AGENT_ACCESS_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

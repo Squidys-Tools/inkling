@@ -4,6 +4,7 @@ include!("dev.getinkling.v1.library.rs");
 include!("dev.getinkling.v1.capture.rs");
 include!("dev.getinkling.v1.agent.rs");
 include!("dev.getinkling.v1.signal.rs");
+include!("dev.getinkling.v1.desktop.rs");
 #[allow(
     non_camel_case_types,
     dead_code,
@@ -25,6 +26,7 @@ pub mod __buffa {
         include!("dev.getinkling.v1.capture.__view.rs");
         include!("dev.getinkling.v1.agent.__view.rs");
         include!("dev.getinkling.v1.signal.__view.rs");
+        include!("dev.getinkling.v1.desktop.__view.rs");
         pub mod oneof {
             #[allow(unused_imports)]
             use super::*;
@@ -113,6 +115,46 @@ pub mod __buffa {
         reg.register_json_any(super::__WATCH_CHANGES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__WATCH_CHANGES_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__IDS_CHANGE_JSON_ANY);
+        reg.register_json_any(super::__GET_ITEM_CONTENT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_ITEM_CONTENT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SAVE_SCREENSHOT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SAVE_SCREENSHOT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_SAMPLE_COUNT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_SAMPLE_COUNT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__REMOVE_SAMPLES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__REMOVE_SAMPLES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__LIST_ITEM_SPACES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_ITEM_SPACES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__LIST_ITEM_SPACE_EXCLUSIONS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_ITEM_SPACE_EXCLUSIONS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__WAIT_FOR_IDLE_JOBS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__WAIT_FOR_IDLE_JOBS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__RUN_OCR_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__RUN_OCR_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__EXPORT_LIBRARY_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__EXPORT_LIBRARY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__IMPORT_LIBRARY_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__IMPORT_LIBRARY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__IMPORTED_LINK_ENTRY_JSON_ANY);
+        reg.register_json_any(super::__IMPORT_LINKS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__IMPORT_LINKS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__UNDO_LINK_IMPORT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__UNDO_LINK_IMPORT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_LAST_LINK_IMPORT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_LAST_LINK_IMPORT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_LAST_EXPORT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_LAST_EXPORT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_LIBRARY_SIZE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_LIBRARY_SIZE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_ONBOARDING_COMPLETED_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_ONBOARDING_COMPLETED_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__COMPLETE_ONBOARDING_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__COMPLETE_ONBOARDING_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_ACCESS_STATE_JSON_ANY);
+        reg.register_json_any(super::__GET_AGENT_ACCESS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_AGENT_ACCESS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_AGENT_ACCESS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_AGENT_ACCESS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__EXTENSION_FAILURE_JSON_ANY);
         reg.register_json_any(super::__CAPTURE_RESULT_JSON_ANY);
         reg.register_json_any(super::__CAPTURE_PAGE_REQUEST_JSON_ANY);
@@ -128,6 +170,14 @@ pub mod __buffa {
         reg.register_json_any(super::__AGENT_ITEM_SUMMARY_JSON_ANY);
         reg.register_json_any(super::__AGENT_SEARCH_REQUEST_JSON_ANY);
         reg.register_json_any(super::__AGENT_SEARCH_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_LIST_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AGENT_LIST_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_GET_ITEM_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AGENT_GET_ITEM_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_GET_IMAGE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AGENT_GET_IMAGE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_GET_FILE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AGENT_GET_FILE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__AGENT_LIST_SPACES_REQUEST_JSON_ANY);
         reg.register_json_any(super::__AGENT_SPACE_JSON_ANY);
         reg.register_json_any(super::__AGENT_LIST_SPACES_RESPONSE_JSON_ANY);
@@ -135,8 +185,44 @@ pub mod __buffa {
         reg.register_json_any(super::__AGENT_SAVE_LINK_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__AGENT_SAVE_NOTE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__AGENT_SAVE_NOTE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_SAVE_QUOTE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AGENT_SAVE_QUOTE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__AGENT_SAVE_FILE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__AGENT_SAVE_FILE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__RELAY_REQUEST_JSON_ANY);
         reg.register_json_any(super::__RELAY_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__RELEASE_SUMMARY_JSON_ANY);
+        reg.register_json_any(super::__UPDATE_SNAPSHOT_JSON_ANY);
+        reg.register_json_any(super::__GET_UPDATE_STATE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_UPDATE_STATE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__CHECK_FOR_UPDATES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CHECK_FOR_UPDATES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__DOWNLOAD_UPDATE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__DOWNLOAD_UPDATE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__CANCEL_UPDATE_DOWNLOAD_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__CANCEL_UPDATE_DOWNLOAD_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_UPDATE_CHANNEL_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_UPDATE_CHANNEL_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_AUTOMATIC_UPDATES_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_AUTOMATIC_UPDATES_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__WATCH_UPDATE_STATE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__WATCH_UPDATE_STATE_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_DIAGNOSTICS_REPORT_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_DIAGNOSTICS_REPORT_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_SCREENSHOT_SETTINGS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_SCREENSHOT_SETTINGS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_SCREENSHOT_SETTINGS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_SCREENSHOT_SETTINGS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__LIST_CONNECTED_AI_APPS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__LIST_CONNECTED_AI_APPS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_AI_APP_CONNECTION_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_AI_APP_CONNECTION_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__GET_REMOTE_ACCESS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__GET_REMOTE_ACCESS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__SET_REMOTE_ACCESS_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__SET_REMOTE_ACCESS_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__HANDLE_DEEP_LINK_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__HANDLE_DEEP_LINK_RESPONSE_JSON_ANY);
     }
 }
 #[doc(inline)]
@@ -440,6 +526,166 @@ pub use self::__buffa::view::IdsChangeView;
 #[doc(inline)]
 pub use self::__buffa::view::IdsChangeOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::GetItemContentRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetItemContentRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetItemContentResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetItemContentResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SaveScreenshotRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SaveScreenshotRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SaveScreenshotResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SaveScreenshotResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetSampleCountRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetSampleCountRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetSampleCountResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetSampleCountResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveSamplesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveSamplesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveSamplesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::RemoveSamplesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpacesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpacesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpacesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpacesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpaceExclusionsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpaceExclusionsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpaceExclusionsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListItemSpaceExclusionsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WaitForIdleJobsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::WaitForIdleJobsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WaitForIdleJobsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::WaitForIdleJobsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RunOcrRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::RunOcrRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::RunOcrResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::RunOcrResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ExportLibraryRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ExportLibraryRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ExportLibraryResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ExportLibraryResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLibraryRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLibraryRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLibraryResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLibraryResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportedLinkEntryView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportedLinkEntryOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLinksRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLinksRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLinksResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ImportLinksResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UndoLinkImportRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::UndoLinkImportRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UndoLinkImportResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::UndoLinkImportResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastLinkImportRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastLinkImportRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastLinkImportResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastLinkImportResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastExportRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastExportRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastExportResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLastExportResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLibrarySizeRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLibrarySizeRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLibrarySizeResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetLibrarySizeResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOnboardingCompletedRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOnboardingCompletedRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOnboardingCompletedResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetOnboardingCompletedResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CompleteOnboardingRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CompleteOnboardingRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CompleteOnboardingResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::CompleteOnboardingResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentAccessStateView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentAccessStateOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAgentAccessRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAgentAccessRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAgentAccessResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetAgentAccessResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAgentAccessRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAgentAccessRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAgentAccessResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAgentAccessResponseOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::ExtensionFailureView;
 #[doc(inline)]
 pub use self::__buffa::view::ExtensionFailureOwnedView;
@@ -500,6 +746,38 @@ pub use self::__buffa::view::AgentSearchResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::AgentSearchResponseOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::AgentListRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentListRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentListResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentListResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetItemRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetItemRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetItemResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetItemResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetImageRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetImageRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetImageResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetImageResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetFileRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetFileRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetFileResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentGetFileResponseOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::AgentListSpacesRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::AgentListSpacesRequestOwnedView;
@@ -528,6 +806,22 @@ pub use self::__buffa::view::AgentSaveNoteResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::AgentSaveNoteResponseOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::AgentSaveQuoteRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveQuoteRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveQuoteResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveQuoteResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveFileRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveFileRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveFileResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::AgentSaveFileResponseOwnedView;
+#[doc(inline)]
 pub use self::__buffa::view::RelayRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::RelayRequestOwnedView;
@@ -536,8 +830,137 @@ pub use self::__buffa::view::RelayResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::RelayResponseOwnedView;
 #[doc(inline)]
+pub use self::__buffa::view::ReleaseSummaryView;
+#[doc(inline)]
+pub use self::__buffa::view::ReleaseSummaryOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateSnapshotView;
+#[doc(inline)]
+pub use self::__buffa::view::UpdateSnapshotOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetUpdateStateRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetUpdateStateRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetUpdateStateResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetUpdateStateResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckForUpdatesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckForUpdatesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckForUpdatesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::CheckForUpdatesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DownloadUpdateRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::DownloadUpdateRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::DownloadUpdateResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::DownloadUpdateResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelUpdateDownloadRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelUpdateDownloadRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelUpdateDownloadResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::CancelUpdateDownloadResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetUpdateChannelRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetUpdateChannelRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetUpdateChannelResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetUpdateChannelResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAutomaticUpdatesRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAutomaticUpdatesRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAutomaticUpdatesResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAutomaticUpdatesResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchUpdateStateRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchUpdateStateRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchUpdateStateResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::WatchUpdateStateResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetDiagnosticsReportRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetDiagnosticsReportRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetDiagnosticsReportResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetDiagnosticsReportResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetScreenshotSettingsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetScreenshotSettingsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetScreenshotSettingsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetScreenshotSettingsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetScreenshotSettingsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetScreenshotSettingsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetScreenshotSettingsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetScreenshotSettingsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListConnectedAiAppsRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::ListConnectedAiAppsRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::ListConnectedAiAppsResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::ListConnectedAiAppsResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAiAppConnectionRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAiAppConnectionRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAiAppConnectionResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetAiAppConnectionResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetRemoteAccessRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::GetRemoteAccessRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::GetRemoteAccessResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::GetRemoteAccessResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetRemoteAccessRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::SetRemoteAccessRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::SetRemoteAccessResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::SetRemoteAccessResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::HandleDeepLinkRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::HandleDeepLinkRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::HandleDeepLinkResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::HandleDeepLinkResponseOwnedView;
+#[doc(inline)]
 pub use self::__buffa::register_types;
 include!("dev.getinkling.v1.library.__connect.rs");
 include!("dev.getinkling.v1.capture.__connect.rs");
 include!("dev.getinkling.v1.agent.__connect.rs");
 include!("dev.getinkling.v1.signal.__connect.rs");
+include!("dev.getinkling.v1.desktop.__connect.rs");

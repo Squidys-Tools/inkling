@@ -16,14 +16,24 @@ connectrpc.workspace = true
 connectrpc-health.workspace = true
 connectrpc-reflection.workspace = true
 futures-util.workspace = true
+inkling-agents-config = { path = "../inkling-agents-config" }
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
+inkling-deeplink = { path = "../inkling-deeplink" }
+inkling-diagnostics = { path = "../inkling-diagnostics" }
+inkling-mcp = { path = "../inkling-mcp" }
 inkling-media = { path = "../inkling-media" }
+inkling-ocr = { path = "../inkling-ocr" }
 inkling-proto = { path = "../inkling-proto" }
 inkling-protocol = { path = "../inkling-protocol" }
+inkling-remote = { path = "../inkling-remote" }
+inkling-screenshots = { path = "../inkling-screenshots" }
+inkling-sync = { path = "../inkling-sync" }
+inkling-updater = { path = "../inkling-updater" }
 serde_json.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
+tokio-util = "0.7"
 tower-http.workspace = true
 tracing.workspace = true
 

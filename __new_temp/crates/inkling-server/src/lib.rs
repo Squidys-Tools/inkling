@@ -149,4 +149,44 @@ mod tests {
             .expect("oneshot");
         assert_eq!(bad.status(), StatusCode::NOT_FOUND);
     }
+
+    #[tokio::test]
+    async fn unified_router_serves_official_mcp_endpoint_and_desktop_service() {
+        let (state, _dir) = test_state().await;
+        let app = build_router(state);
+
+        // Official rmcp Streamable HTTP endpoint at /mcp.
+        let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test","version":"1.0"}}}"#;
+        let mcp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/mcp")
+                    .header(header::HOST, "127.0.0.1:41930")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::ACCEPT, "application/json, text/event-stream")
+                    .body(Body::from(init))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(mcp.status(), StatusCode::OK);
+
+        // DesktopService health check via grpc.health.v1.Health.
+        let health = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/grpc.health.v1.Health/Check")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"service":"dev.getinkling.v1.DesktopService"}"#,
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(health.status(), StatusCode::OK);
+    }
 }
