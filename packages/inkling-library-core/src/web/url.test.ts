@@ -1,0 +1,50 @@
+import { describe, expect, test } from "bun:test";
+import {
+  isWebUrl,
+  normalizeHttpUrl,
+  parseHttpUrl,
+  tryParseHttpUrl,
+  urlKey,
+} from "./url.ts";
+
+describe("web/url", () => {
+  test("rejects javascript:, data:, file:, empty strings, and dot-only hosts", () => {
+    for (const invalid of [
+      "",
+      "   ",
+      "javascript:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "file:///etc/passwd",
+      "https://.",
+      "http://..",
+      "not a url",
+    ]) {
+      expect(isWebUrl(invalid)).toBe(false);
+      expect(tryParseHttpUrl(invalid, { allowPrivateNetwork: true })).toBeNull();
+      expect(normalizeHttpUrl(invalid)).toBeNull();
+      expect(urlKey(invalid)).toBeNull();
+    }
+  });
+
+  test("accepts valid http/https URLs and strips trailing dots cleanly", () => {
+    expect(isWebUrl("https://example.com/path")).toBe(true);
+    expect(isWebUrl("http://example.com./article")).toBe(true);
+    expect(parseHttpUrl("https://example.com./docs").hostname).toBe("example.com.");
+    expect(urlKey("https://EXAMPLE.COM./docs/?utm_source=x&b=2&a=1#frag")).toBe(
+      "example.com/docs?a=1&b=2",
+    );
+    expect(urlKey("https://example.com.:8443/path/")).toBe("example.com:8443/path");
+    expect(normalizeHttpUrl("https://example.com/page#section")).toBe(
+      "https://example.com/page",
+    );
+  });
+
+  test("blocks private hostnames even with trailing dots unless explicitly allowed", () => {
+    expect(tryParseHttpUrl("http://localhost./api")).toBeNull();
+    expect(tryParseHttpUrl("http://printer.local./status")).toBeNull();
+    expect(tryParseHttpUrl("http://127.0.0.1:41930/")).toBeNull();
+    expect(
+      tryParseHttpUrl("http://localhost./api", { allowPrivateNetwork: true })?.hostname,
+    ).toBe("localhost.");
+  });
+});

@@ -28,8 +28,18 @@ export function isPublicIpAddress(value: string) {
 // Text alone cannot tell where a name resolves; a process that can resolve
 // names checks the addresses too (public-host.ts). A single-label name such as
 // `router` only resolves on the user's own network, so it is refused here.
+function stripTrailingDots(hostname: string): string {
+  return hostname.toLowerCase().replace(/^\[/u, "").replace(/\]$/u, "").replace(/\.+$/u, "");
+}
+
+function hasValidHostname(hostname: string): boolean {
+  const cleaned = stripTrailingDots(hostname);
+  return cleaned.length > 0 && !cleaned.startsWith(".") && !cleaned.includes("..");
+}
+
 function isPrivateNetworkHostname(hostname: string): boolean {
-  const value = hostname.toLowerCase().replace(/^\[/u, "").replace(/\]$/u, "").replace(/\.$/u, "");
+  const value = stripTrailingDots(hostname);
+  if (!value) return true;
   if (ipaddr.isValid(value)) return !isPublicIpAddress(value);
   return (
     !value.includes(".") ||
@@ -69,7 +79,7 @@ export function parseHttpUrl(input: string, options: HttpUrlOptions = {}): URL {
     });
   }
 
-  if (parsed.username || parsed.password || !parsed.hostname) {
+  if (parsed.username || parsed.password || !hasValidHostname(parsed.hostname)) {
     throw new UrlIngestionError(
       "invalid-url",
       "The URL contains unsupported credentials or a missing host.",
@@ -129,7 +139,7 @@ export function normalizeHttpUrl(
     return null;
   }
 
-  if (parsed.username || parsed.password || !parsed.hostname) {
+  if (parsed.username || parsed.password || !hasValidHostname(parsed.hostname)) {
     return null;
   }
 
@@ -166,21 +176,25 @@ export function urlKey(value: string) {
   } catch {
     return null;
   }
-  if ((url.protocol !== "http:" && url.protocol !== "https:") || !url.hostname) return null;
+  if ((url.protocol !== "http:" && url.protocol !== "https:") || !hasValidHostname(url.hostname)) {
+    return null;
+  }
   const params = [...url.searchParams].filter(
     ([name]) => !name.toLowerCase().startsWith("utm_") && !TRACKING_PARAMS.has(name.toLowerCase()),
   );
   params.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
   const query = new URLSearchParams(params).toString();
-  const host = url.host.replace(/\.$/u, "").replace(/\.:/u, ":");
+  const host = url.host.replace(/\.+$/u, "").replace(/\.+:/u, ":");
   const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : "";
   return `${host}${path}${query ? `?${query}` : ""}`;
 }
 
 export function isWebUrl(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) return false;
   try {
-    const { protocol } = new URL(value);
-    return protocol === "http:" || protocol === "https:";
+    const { protocol, hostname } = new URL(trimmed);
+    return (protocol === "http:" || protocol === "https:") && hasValidHostname(hostname);
   } catch {
     return false;
   }
