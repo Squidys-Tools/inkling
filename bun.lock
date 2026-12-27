@@ -35,7 +35,7 @@
         "@fontsource/cormorant-garamond": "5.3.1",
         "@fontsource/crimson-pro": "6.0.0",
         "@fontsource/dm-mono": "5.3.1",
-        "@fontsource/eb-garamond": "5.3.1",
+        "@fontsource/eb-garamond": "6.0.0",
         "@fontsource/fraunces": "5.3.2",
         "@fontsource/gelasio": "6.0.0",
         "@fontsource/ibm-plex-serif": "5.3.1",
@@ -361,7 +361,7 @@
 
     "@fontsource/dm-mono": ["@fontsource/dm-mono@5.3.1", "", {}, "sha512-yoXra+9ITIeHYnFfAxL99LyS3kbDsELwTDeO4V4S9NejRdZotGggEz40tr/a6zg0CO/pvLqw1FoySRgicng6Wg=="],
 
-    "@fontsource/eb-garamond": ["@fontsource/eb-garamond@5.3.1", "", {}, "sha512-rKimc2/mIGE1pYiEr9AlORAUh53rpw1xFcbE98BDNnFo8b8J6mofOwxO+fdtTxmCQEX2Kj6JI5vRCMAhLZjdog=="],
+    "@fontsource/eb-garamond": ["@fontsource/eb-garamond@6.0.0", "", {}, "sha512-H5aB2pt1TuupAQotKLuI36h2CrlkMW+YDSo7phIWyaVh8ZGwQuxVy6dINbTBdMy3rJAWoyESI/sNobNZ2a996Q=="],
 
     "@fontsource/fraunces": ["@fontsource/fraunces@5.3.2", "", {}, "sha512-l14CWHpshd4LpLBQKL9EqVq7i7MD3ku3VZHjmSuH5UVaGSA6jl1zEWoNroEuRslzJHOcoP8CIz8zOru+5oWReQ=="],
 
