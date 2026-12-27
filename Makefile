@@ -81,7 +81,13 @@ package-linux: ## Build unsigned Linux .deb, .AppImage, and .tar.gz packages
 package-macos: ## Build ad-hoc signed macOS .app, .dmg, and .tar.gz packages
 	./packaging/macos/build.sh
 
-check: rust-fmt rust-lint rust-test ts-typecheck ts-test build-renderer build-web build-extension ## Run full verification suite
+version-check: ## Verify all manifests match root VERSION
+	$(BUN) tools/repo/version.ts --check
+
+version-sync: ## Sync all manifests from root VERSION
+	$(BUN) tools/repo/version.ts --sync
+
+check: version-check rust-fmt rust-lint rust-test ts-typecheck ts-test build-renderer build-web build-extension ## Run full verification suite
 
 clean: ## Clean build outputs
 	rm -rf target dist .artifacts apps/site/public/demo apps/site/dist apps/site/.tanstack apps/site/.output
