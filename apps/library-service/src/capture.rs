@@ -6,9 +6,9 @@ use crate::database::Library;
 use crate::files;
 use crate::log;
 use crate::public;
+use crate::queue::Stopped;
 use crate::rpc::Failure;
 use crate::text::{non_empty, trim};
-use crate::worker::Stopped;
 use crate::writes::{capture_url, create_note, create_quote};
 use serde_json::{json, Value};
 use std::rc::Rc;
@@ -234,11 +234,7 @@ async fn save_image(
                 saved => saved,
             }
         }
-        Err(stopped) => {
-            let reason = match stopped {
-                Stopped::Postponed => "the worker is not running".to_string(),
-                Stopped::Failed { reason, .. } => reason,
-            };
+        Err(Stopped { reason, .. }) => {
             log::failed(
                 "an image could not be downloaded, so its page was saved",
                 &reason,

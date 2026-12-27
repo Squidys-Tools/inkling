@@ -66,12 +66,10 @@ test("what the service opens itself is outside the archive only Electron can rea
     picturesDirectory: "/pictures",
     appCommand: ["/opt/inkling/inkling"],
     resourcesDirectory: "/opt/inkling/resources",
-    node: "/opt/inkling/inkling",
   });
   const given = (flag: string) => args[args.indexOf(flag) + 1]!.replaceAll("\\", "/");
   const unpacked = "/opt/inkling/resources/app.asar.unpacked/dist";
   expect(given("--renderer-directory")).toBe(`${unpacked}/renderer`);
-  expect(given("--page-reader")).toBe(`${unpacked}/page-reader/page-reader.js`);
   expect(given("--model-runtime")).toStartWith(
     "/opt/inkling/resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/",
   );

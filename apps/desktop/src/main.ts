@@ -183,11 +183,7 @@ function createService() {
   const chosenBuild = () => {
     const rust = serviceChoice.executable();
     if (!rust) return build;
-    const files = [
-      rust,
-      ...bundled("library-worker.mjs", "migrate.mjs", "../page-reader/page-reader.js"),
-    ];
-    return (rustBuild ??= serviceBuild(version, files));
+    return (rustBuild ??= serviceBuild(version, [rust]));
   };
   const appExecutable = process.env.APPIMAGE ?? process.execPath;
   // How the service opens inkling again, to ask the user something.
@@ -212,7 +208,6 @@ function createService() {
           picturesDirectory: app.getPath("pictures"),
           appCommand: [appExecutable, ...reopen],
           resourcesDirectory: app.isPackaged ? process.resourcesPath : undefined,
-          node: process.execPath,
         });
       const { executable, args } = serviceProgram({
         execPath: process.execPath,

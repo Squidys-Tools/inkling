@@ -13,18 +13,27 @@ use std::time::Duration;
 /// About 50 ms of work on long articles, which is as long as a save should wait for its turn.
 const BATCH: i64 = 20;
 const PAUSE: Duration = Duration::from_millis(10);
-const PENDING: &str = "search_index_pending";
+/// While this setting exists the index is partial: the triggers keep every item they touch
+/// indexed, and `build` adds the rest, so a library opens without waiting for it.
+pub const PENDING: &str = "search_index_pending";
 
-/// The words search matches in an item's metadata: `searchableMetadata` in `schema.ts`.
-const WORDS: &str = "CASE WHEN json_valid(metadata) THEN (
-  SELECT group_concat(atom, ' ') FROM json_tree(metadata)
+/// The words search matches in an item's metadata: what the user wrote or saved, never JSON keys,
+/// HTML tags or bookkeeping. An imported link's tags, folders and note from the other app are the
+/// user's words. `metadata.html` is the markup of `metadata.text`. Unparseable legacy metadata is
+/// indexed as it is, because a JSON error here would fail the write that fired the trigger.
+pub fn words(column: &str) -> String {
+    format!(
+        "CASE WHEN json_valid({column}) THEN (
+  SELECT group_concat(atom, ' ') FROM json_tree({column})
   WHERE fullkey IN ('$.text', '$.quoteText', '$.attribution', '$.author', '$.publishedDate',
       '$.fileName', '$.sourceUrl', '$.social.authorName', '$.social.authorHandle', '$.social.text',
       '$.imported.note')
-    OR (fullkey = '$.extractedText' AND atom IS NOT json_extract(metadata, '$.text'))
+    OR (fullkey = '$.extractedText' AND atom IS NOT json_extract({column}, '$.text'))
     OR ((fullkey LIKE '$.imported.tags[%' OR fullkey LIKE '$.imported.folder[%')
       AND type = 'text')
-) ELSE metadata END";
+) ELSE {column} END"
+    )
+}
 
 /// Adds the newest items below this row that the index is missing. Answers where to go on.
 fn batch(library: &Library, below: i64) -> Result<Option<i64>, String> {
@@ -43,9 +52,10 @@ fn batch(library: &Library, below: i64) -> Result<Option<i64>, String> {
                 &format!(
                     "INSERT INTO items_fts (rowid, item_id, title, description, source_label,
                      ocr_text, metadata, body, note)
-                     SELECT rowid, id, title, description, source_label, ocr_text, {WORDS}, body, note
+                     SELECT rowid, id, title, description, source_label, ocr_text, {}, body, note
                      FROM items i WHERE rowid >= ?1 AND rowid < ?2
-                     AND NOT EXISTS (SELECT 1 FROM items_fts f WHERE f.rowid = i.rowid)"
+                     AND NOT EXISTS (SELECT 1 FROM items_fts f WHERE f.rowid = i.rowid)",
+                    words("metadata")
                 ),
                 [last, below],
             )

@@ -150,10 +150,6 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
         unpacked.join("dist/renderer").into(),
     );
     add(
-        "--page-reader",
-        unpacked.join("dist/page-reader/page-reader.js").into(),
-    );
-    add(
         "--model-runtime",
         modules
             .join("onnxruntime-node/bin/napi-v6")
@@ -171,15 +167,6 @@ fn program(library: &Path, launch: &Launch) -> Option<(PathBuf, Vec<OsString>)> 
     add("--app", launch.app.clone().into());
     for argument in &launch.app_arguments {
         add("--app", argument.into());
-    }
-    add("--migrate", launch.app.clone().into());
-    add("--migrate", script("migrate.mjs"));
-    add("--worker", launch.app.clone().into());
-    add("--worker", script("library-worker.mjs"));
-    add("--worker", "--library-directory".into());
-    add("--worker", library.into());
-    for argument in &models {
-        add("--worker", argument.clone());
     }
     if launch.is_packaged {
         let helper = resources

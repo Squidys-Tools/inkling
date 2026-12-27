@@ -10,7 +10,7 @@ use crate::text::{non_empty, trim};
 use crate::writes::{adopt, begin, invalid, items_changed, new_id, not_found, now, text};
 use base64::prelude::{Engine, BASE64_STANDARD};
 use fancy_regex::Regex;
-use rusqlite::{params, OptionalExtension};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::io::{self, Write};
@@ -421,7 +421,7 @@ pub async fn save_picture(
     }
     let (id, saved) = insert(library, &file)?;
     if matches!(saved, Saved::Created) {
-        let title = screenshot_title(library, &file.name, &id)?;
+        let title = screenshot_title(&library.connection, &file.name, &id)?;
         library
             .connection
             .execute(
@@ -481,12 +481,11 @@ fn stamp(name: &str) -> Option<(String, Option<String>)> {
 
 /// "Screenshot - 2026-11-15 11.48.27.png": the moment in the file's own name, or else the local
 /// time it was saved.
-fn screenshot_title(library: &Library, name: &str, id: &str) -> Result<String, String> {
+pub fn screenshot_title(connection: &Connection, name: &str, id: &str) -> Result<String, String> {
     let when = match stamp(name) {
         Some((date, Some(time))) => format!("{date} {time}"),
         Some((date, None)) => date,
-        None => library
-            .connection
+        None => connection
             .query_row(
                 "SELECT strftime('%Y-%m-%d %H.%M.%S', created_at / 1000, 'unixepoch', 'localtime')
                  FROM items WHERE id = ?1",
