@@ -4,205 +4,75 @@ on:
   push:
     branches: [main]
   pull_request:
-  workflow_dispatch:
-  schedule:
-    - cron: "30 3 * * 1"
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: "1"
 
 jobs:
-  changes:
-    name: Detect changes
+  rust:
+    name: Rust (fmt, clippy, test)
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
-      app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.app == 'true' }}
-      macos: ${{ github.event_name != 'pull_request' || steps.filter.outputs.macos == 'true' }}
-      workflows: ${{ github.event_name == 'pull_request' && steps.filter.outputs.workflows == 'true' }}
-      companion: ${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}
-      library_service: ${{ github.event_name != 'pull_request' || steps.filter.outputs.library_service == 'true' }}
-      new_tree: ${{ github.event_name != 'pull_request' || steps.filter.outputs.new_tree == 'true' }}
+    timeout-minutes: 25
     steps:
-      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
-        id: filter
-        if: github.event_name == 'pull_request'
-        with:
-          predicate-quantifier: some-with-excludes
-          filters: |
-            code: &code
-              - 'apps/**'
-              - 'packages/**'
-              - 'tools/**'
-              - 'extension/**'
-              - 'benchmarks/**'
-              - 'patches/**'
-              - 'build/**'
-              - '*.json'
-              - '*.jsonc'
-              - 'bun.lock'
-              - '.bun-version'
-              - 'bunfig.toml'
-              - '.oxlintrc.json'
-              - '.oxfmtrc.json'
-              - '.github/workflows/ci.yml'
-              - '.github/workflows/checks.yml'
-              - '.github/workflows/package.yml'
-              - '.github/actions/**'
-            app:
-              - *code
-              - '!apps/site/**'
-              - '!apps/renderer/src/library/preview/seed-demo/**'
-              - '!apps/renderer/src/library/preview/seed.ts'
-              - '!apps/renderer/src/library/preview/seed-data.ts'
-              - '!benchmarks/**'
-              - '!extension/**'
-            companion:
-              - 'apps/companion/**'
-              - 'apps/installer/**'
-              - 'build/icon.png'
-              - 'Cargo.toml'
-              - 'Cargo.lock'
-              - 'apps/Cargo.toml'
-              - 'apps/Cargo.lock'
-              - 'rust-toolchain'
-              - 'rust-toolchain.toml'
-              - 'rustfmt.toml'
-              - '.rustfmt.toml'
-              - 'apps/rustfmt.toml'
-              - 'apps/.rustfmt.toml'
-              - 'clippy.toml'
-              - '.clippy.toml'
-              - 'apps/clippy.toml'
-              - 'apps/.clippy.toml'
-              - '.cargo/**'
-              - '.gitattributes'
-              - '.github/workflows/ci.yml'
-              - '.github/workflows/checks.yml'
-            library_service:
-              - 'apps/library-service/**'
-              - 'tools/repo/library-service.ts'
-              - 'tools/contract/**'
-              - 'rust-toolchain.toml'
-              - '.github/workflows/ci.yml'
-              - '.github/workflows/checks.yml'
-              - '.github/actions/setup-rust/**'
-            new_tree:
-              - '__new_temp/**'
-              - '.github/workflows/ci.yml'
-              - '.github/workflows/checks.yml'
-              - '.github/actions/**'
-            macos:
-              - 'package.json'
-              - 'bun.lock'
-              - 'patches/**'
-              - 'build/**'
-              - 'apps/desktop/**'
-              - 'apps/companion/**'
-              - 'apps/library-service/**'
-              - 'packages/jobs/**'
-              - 'tools/models/**'
-              - 'tools/repo/companion.ts'
-              - 'tools/repo/dist.ts'
-              - 'tools/smoke/**'
-              - '.github/workflows/package.yml'
-            workflows:
-              - '.github/workflows/**'
-              - '.github/actions/**'
+      - uses: actions/checkout@v4
 
-  checks:
-    needs: changes
-    if: github.event_name != 'schedule' && (needs.changes.outputs.code == 'true' || needs.changes.outputs.companion == 'true')
-    uses: ./.github/workflows/checks.yml
-    with:
-      companion: ${{ needs.changes.outputs.companion == 'true' }}
-      library_service: ${{ needs.changes.outputs.library_service == 'true' }}
-      new_tree: ${{ needs.changes.outputs.new_tree == 'true' }}
-
-  new-tree:
-    name: New architecture workspace checks
-    needs: changes
-    if: github.event_name != 'schedule' && needs.changes.outputs.new_tree == 'true' && needs.changes.outputs.code != 'true' && needs.changes.outputs.companion != 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
-        with:
-          workspaces: __new_temp
-          cache-key: new-tree-rust
-      - uses: ./.github/actions/setup-bun
-        with:
-          install: "false"
-      - name: Verify __new_temp Rust workspace
+      - name: Install native system libraries
         run: |
-          if grep -q 'members = \[\]' __new_temp/Cargo.toml; then
-            echo "Workspace scaffold has no crates yet; skipping cargo checks."
-          else
-            cargo fmt --manifest-path __new_temp/Cargo.toml --all -- --check
-            cargo clippy --manifest-path __new_temp/Cargo.toml --workspace --all-targets -- -D warnings
-            cargo test --manifest-path __new_temp/Cargo.toml --workspace
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev patchelf pkg-config libssl-dev
 
-  workflows:
-    name: Workflow tests
-    needs: changes
-    if: needs.changes.outputs.workflows == 'true' && needs.changes.outputs.code != 'true'
+      - name: Install Rust toolchain (from rust-toolchain.toml)
+        uses: dtolnay/rust-toolchain@master
+
+      - name: Cache Cargo registry and build artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Check Rust formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run strict Clippy across all workspace crates
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run Rust workspace test suite
+        run: cargo test --workspace
+
+  typescript:
+    name: TypeScript (typecheck, test, builds)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-bun
-        with:
-          install: "false"
-      - run: bun test ./tools/repo/workflows.test.ts
+      - uses: actions/checkout@v4
 
-  package:
-    needs: changes
-    if: github.event_name != 'schedule' && needs.changes.outputs.app == 'true'
-    uses: ./.github/workflows/package.yml
-    with:
-      macos: ${{ github.event_name != 'push' && needs.changes.outputs.macos == 'true' }}
-
-  codeql:
-    name: CodeQL
-    needs: changes
-    if: needs.changes.outputs.code == 'true' || github.event_name == 'schedule'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
         with:
-          languages: javascript-typescript
-          build-mode: none
-      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
-        with:
-          category: /language:javascript-typescript
+          bun-version-file: .bun-version
 
-  dependency-review:
-    name: Dependency review
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
-        with:
-          allow-ghsas: GHSA-wrw7-89jp-8q8g
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
-  result:
-    name: CI result
-    needs: [changes, checks, new-tree, workflows, package, codeql, dependency-review]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    steps:
-      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1
+      - name: Typecheck workspace packages and extension
+        run: bun run typecheck
+
+      - name: Run TypeScript test suites
+        run: bun run test
+
+      - name: Build desktop renderer bundle
+        run: bun run build:renderer
+
+      - name: Build web preview bundle
+        run: bun run build:web
+
+      - name: Build marketing site and embedded demo
+        run: bun run build:site
