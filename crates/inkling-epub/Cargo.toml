@@ -9,6 +9,6 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-quick-xml = "0.37"
+quick-xml = "0.43"
 thiserror.workspace = true
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
