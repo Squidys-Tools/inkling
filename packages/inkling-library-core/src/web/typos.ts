@@ -7,8 +7,9 @@ export const foldWord = (word: string) =>
 /** How a word may be misspelled: up to `distance` edits after its first two letters, which
  *  bound the index scan. Short words and words with digits or symbols are never corrected. */
 export function typoTolerance(word: string) {
-  if (!/^\p{L}+$/u.test(word)) return null;
-  const letters = [...word];
+  const folded = foldWord(word.trim());
+  if (!/^\p{L}+$/u.test(folded)) return null;
+  const letters = [...folded];
   if (letters.length < 4) return null;
   return {
     distance: letters.length < 8 ? 1 : 2,
@@ -29,7 +30,11 @@ function editDistance(left: string, right: string, max: number) {
     let best = i;
     for (let j = 1; j <= b.length; j += 1) {
       const cost = a[i - 1] === b[j - 1] ? 0 : 1;
-      let value = Math.min((previous[j] ?? max) + 1, (current[j - 1] ?? max) + 1, (previous[j - 1] ?? max) + cost);
+      let value = Math.min(
+        (previous[j] ?? max) + 1,
+        (current[j - 1] ?? max) + 1,
+        (previous[j - 1] ?? max) + cost,
+      );
       if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
         value = Math.min(value, (before[j - 2] ?? max) + 1);
       current[j] = value;
@@ -49,13 +54,15 @@ export function nearestTerms(
   terms: Iterable<{ term: string; docs: number }>,
   limit = 3,
 ) {
-  const tolerance = typoTolerance(word);
+  const foldedWord = foldWord(word.trim());
+  const tolerance = typoTolerance(foldedWord);
   if (!tolerance) return [];
   let nearest = tolerance.distance;
   let found: Array<{ term: string; docs: number }> = [];
   for (const candidate of terms) {
-    if (candidate.term === word || !candidate.term.startsWith(tolerance.prefix)) continue;
-    const distance = editDistance(word, candidate.term, nearest);
+    const foldedCandidate = foldWord(candidate.term);
+    if (foldedCandidate === foldedWord || !foldedCandidate.startsWith(tolerance.prefix)) continue;
+    const distance = editDistance(foldedWord, foldedCandidate, nearest);
     if (distance > nearest) continue;
     if (distance < nearest) [nearest, found] = [distance, []];
     found.push(candidate);
