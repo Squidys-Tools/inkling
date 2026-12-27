@@ -354,7 +354,7 @@ impl LibraryDb {
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<CardPage, DbError> {
-        let page_size = u64::from(limit.max(1)).min(MAX_PAGE_LIMIT);
+        let page_size = u64::from(limit).clamp(1, MAX_PAGE_LIMIT);
         let mut base = item::Entity::find();
         match scope {
             CardScope::Active {} => {
@@ -386,8 +386,10 @@ impl LibraryDb {
 
         let total = base.clone().count(self.conn()).await?;
         let mut page_query = base;
-        if let Some(raw_cursor) = cursor {
-            let (ts, id) = decode_cursor(raw_cursor)?;
+        if let Some(raw_cursor) = cursor
+            && let Ok((ts, id)) = decode_cursor(raw_cursor)
+            && ts >= 0
+        {
             page_query = page_query.filter(
                 Condition::any().add(item::Column::UpdatedAt.lt(ts)).add(
                     Condition::all()
@@ -565,5 +567,43 @@ mod tests {
         let removed = db.remove_samples().await.expect("remove samples");
         assert_eq!(removed, vec![n1.detail.id]);
         assert_eq!(db.sample_count().await.expect("sample count after"), 0);
+    }
+
+    #[tokio::test]
+    async fn list_cards_ignores_malformed_or_negative_cursors_and_clamps_limit() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        for i in 0..3 {
+            db.create_note(CreateNoteInput {
+                title: Some(format!("Note {i}")),
+                body: "body".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("create");
+        }
+
+        for bad_cursor in ["", "not-a-cursor", "abc:id_1", ":id_1", "123:", "-42:id_1"] {
+            let page = db
+                .list_cards(&CardScope::Active {}, Some(bad_cursor), 10)
+                .await
+                .expect("graceful fallback");
+            assert_eq!(page.cards.len(), 3, "cursor={bad_cursor}");
+            assert_eq!(page.total, 3);
+        }
+
+        // Zero limit clamps to 1; huge limit clamps safely to MAX_PAGE_LIMIT.
+        let zero_page = db
+            .list_cards(&CardScope::Active {}, None, 0)
+            .await
+            .expect("zero limit");
+        assert_eq!(zero_page.cards.len(), 1);
+        assert!(zero_page.next.is_some());
+
+        let large_page = db
+            .list_cards(&CardScope::Active {}, None, 10_000)
+            .await
+            .expect("large limit");
+        assert_eq!(large_page.cards.len(), 3);
     }
 }
