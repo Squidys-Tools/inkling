@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { LibraryError, UNSUPPORTED_IMAGE_ERROR } from "@inkling/contracts";
 import type { FailedCapture } from "@inkling/contracts/desktop";
-import { downloadImage } from "./image-download.ts";
+import { downloadImage } from "@inkling/ingestion/image-download";
 import { deepLinkInbox, saveCapture } from "./save.ts";
 
 const link = (query: Record<string, string>) =>

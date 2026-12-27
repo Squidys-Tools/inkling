@@ -92,11 +92,20 @@ const bridge: DesktopBridge = {
     receiver: () => invoke(channels.captureReceiver),
     regeneratePairingToken: () => invoke(channels.captureRegenerateToken),
     testReceiver: () => invoke(channels.captureTestReceiver),
-    companion: {
-      state: () => invoke(channels.companionState),
-      set: (change) => invoke(channels.companionSet, change),
-      onState: (listener) => subscribe(channels.companionChanged, listener),
-    },
+  },
+  agents: {
+    setup: () => invoke(channels.agentSetup),
+    connected: () => invoke(channels.agentConnected),
+    set: (app, connected) => invoke(channels.agentSet, app, connected),
+  },
+  background: {
+    state: () => invoke(channels.backgroundState),
+    set: (enabled) => invoke(channels.backgroundSet, enabled),
+    onState: (listener) => subscribe(channels.backgroundChanged, listener),
+  },
+  rustService: {
+    state: () => invoke(channels.rustServiceState),
+    set: (enabled) => invoke(channels.rustServiceSet, enabled),
   },
 };
 

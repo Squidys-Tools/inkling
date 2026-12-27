@@ -95,6 +95,8 @@ export function makePhotoSearch({ sql }: StorageContext) {
     query: string,
     limit = 100,
     prompts: SubjectVectors | null = null,
+    /** When given, the only items that may match. */
+    only: ReadonlyArray<string> | null = null,
   ) {
     const subjects = photoSearchSubjects(query);
     if (!subjects.length || !prompts || !photoSearchLabels.every((label) => prompts.has(label)))
@@ -129,9 +131,13 @@ export function makePhotoSearch({ sql }: StorageContext) {
         cached.matches.set(key, matches);
       }
     }
-    if (!matches.length) return [];
+    // The cache holds every match; narrowing comes before the winners are picked.
+    const allowed = only && new Set(only);
+    const scored = matches
+      .filter((row) => !allowed || allowed.has(row.id))
+      .sort((a, b) => b.score - a.score);
+    if (!scored.length) return [];
     // Keep the complete boundary tie; the final sort uses the item's timestamp.
-    const scored = [...matches].sort((a, b) => b.score - a.score);
     const floor = scored[Math.min(cap, scored.length) - 1].score;
     const winners = scored.filter((row) => row.score >= floor);
     const scores = new Map(winners.map((row) => [row.id, row.score]));

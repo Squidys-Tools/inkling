@@ -92,7 +92,11 @@ function bookFromLinkAlone(sourceUrl: string, link: BookLink): NormalizedArticle
 
 function parseDocument(html: string): Document {
   try {
-    return parseHTML(html).document;
+    const { document } = parseHTML(html);
+    // Plain text and an empty answer make a document without a root, whose body cannot be read.
+    return document.documentElement
+      ? document
+      : parseHTML(`<html><head></head><body>${html}</body></html>`).document;
   } catch (cause) {
     throw new UrlIngestionError(
       "parse-failed",
