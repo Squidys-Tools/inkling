@@ -1,0 +1,276 @@
+//! Conversions between `inkling_protocol` domain models and `dev.getinkling.v1.*` Protobuf messages.
+
+use buffa::EnumValue;
+use buffa::MessageField;
+use connectrpc::{ConnectError, ErrorCode, RequestContext};
+use inkling_db::DbError;
+use inkling_proto::dev::getinkling::v1 as pb;
+use inkling_protocol::{
+    CardScope, ItemDetail, ItemKind, Job, JobStatus, KindCount, LibraryCard, LibraryChange,
+    LibraryError, SimilarityBy, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
+    constant_time_eq,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClientScope {
+    Desktop,
+    Web,
+}
+
+pub fn authorize(expected_token: &str, ctx: &RequestContext) -> Result<ClientScope, ConnectError> {
+    let provided = ctx
+        .headers()
+        .get("authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.strip_prefix("Bearer "));
+    match provided {
+        Some(tok) if constant_time_eq(tok, expected_token) => {
+            if ctx
+                .headers()
+                .get("x-inkling-client")
+                .and_then(|v| v.to_str().ok())
+                == Some("desktop")
+            {
+                Ok(ClientScope::Desktop)
+            } else {
+                Ok(ClientScope::Web)
+            }
+        }
+        _ => Err(ConnectError::new(
+            ErrorCode::Unauthenticated,
+            "unauthorized",
+        )),
+    }
+}
+
+pub fn require_desktop(scope: ClientScope, rpc: &str) -> Result<(), ConnectError> {
+    if scope == ClientScope::Desktop {
+        Ok(())
+    } else {
+        Err(ConnectError::new(
+            ErrorCode::PermissionDenied,
+            format!("{rpc} is restricted to desktop clients"),
+        ))
+    }
+}
+
+pub fn db_err(err: DbError) -> ConnectError {
+    match err {
+        DbError::NotFound(msg) => ConnectError::new(ErrorCode::NotFound, msg),
+        DbError::InvalidArgument(msg) => ConnectError::new(ErrorCode::InvalidArgument, msg),
+        other => ConnectError::new(ErrorCode::Internal, other.to_string()),
+    }
+}
+
+pub fn lib_err(err: LibraryError) -> ConnectError {
+    ConnectError::new(ErrorCode::FailedPrecondition, err.message)
+}
+
+pub fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
+    EnumValue::Known(match kind {
+        ItemKind::Article => pb::ItemKind::ITEM_KIND_ARTICLE,
+        ItemKind::Image => pb::ItemKind::ITEM_KIND_IMAGE,
+        ItemKind::Note => pb::ItemKind::ITEM_KIND_NOTE,
+        ItemKind::Pdf => pb::ItemKind::ITEM_KIND_PDF,
+        ItemKind::Quote => pb::ItemKind::ITEM_KIND_QUOTE,
+        ItemKind::Video => pb::ItemKind::ITEM_KIND_VIDEO,
+        ItemKind::Post => pb::ItemKind::ITEM_KIND_POST,
+        ItemKind::Book => pb::ItemKind::ITEM_KIND_BOOK,
+        ItemKind::File => pb::ItemKind::ITEM_KIND_FILE,
+    })
+}
+
+pub fn pb_card(card: LibraryCard) -> pb::LibraryCard {
+    let metadata_json = serde_json::to_string(&card.metadata).unwrap_or_else(|_| "{}".to_owned());
+    pb::LibraryCard {
+        id: card.id,
+        kind: card.kind,
+        title: card.title,
+        description: card.description,
+        source_url: card.source_url,
+        source_label: card.source_label,
+        local_asset_path: card.local_asset_path,
+        thumbnail_path: card.thumbnail_path,
+        palette: card.palette.unwrap_or_default(),
+        ocr_text: card.ocr_text,
+        created_at: card.created_at,
+        archived: card.archived,
+        has_article_content: card.has_article_content,
+        updated_at: card.updated_at,
+        metadata_json,
+        ..Default::default()
+    }
+}
+
+pub fn pb_item_detail(
+    detail: ItemDetail,
+    has_article_content: bool,
+    existing: bool,
+) -> pb::ItemDetail {
+    let metadata_json = serde_json::to_string(&detail.metadata).unwrap_or_else(|_| "{}".to_owned());
+    pb::ItemDetail {
+        id: detail.id,
+        kind: detail.kind,
+        title: detail.title,
+        description: detail.description,
+        source_url: detail.source_url,
+        source_label: detail.source_label,
+        local_asset_path: detail.local_asset_path,
+        thumbnail_path: detail.thumbnail_path,
+        palette: detail.palette.unwrap_or_default(),
+        ocr_text: detail.ocr_text,
+        created_at: detail.created_at,
+        archived: detail.archived,
+        body: detail.body,
+        body_format: detail.body_format,
+        note: detail.note,
+        metadata_json,
+        updated_at: detail.updated_at,
+        has_article_content,
+        existing,
+        ..Default::default()
+    }
+}
+
+pub fn pb_space(space: Space) -> pb::Space {
+    let color = EnumValue::Known(match space.color {
+        SpaceColor::Blue => pb::SpaceColor::SPACE_COLOR_BLUE,
+        SpaceColor::Orange => pb::SpaceColor::SPACE_COLOR_ORANGE,
+        SpaceColor::Green => pb::SpaceColor::SPACE_COLOR_GREEN,
+        SpaceColor::Pink => pb::SpaceColor::SPACE_COLOR_PINK,
+        SpaceColor::Purple => pb::SpaceColor::SPACE_COLOR_PURPLE,
+        SpaceColor::Yellow => pb::SpaceColor::SPACE_COLOR_YELLOW,
+    });
+    let kind = EnumValue::Known(match space.kind {
+        SpaceKind::Smart => pb::SpaceKind::SPACE_KIND_SMART,
+        SpaceKind::Regular => pb::SpaceKind::SPACE_KIND_REGULAR,
+    });
+    pb::Space {
+        id: space.id,
+        name: space.name,
+        color,
+        query: MessageField::some(pb::SpaceQuery {
+            text: space.query.text,
+            kind: space.query.kind,
+            ..Default::default()
+        }),
+        kind,
+        position: space.position,
+        created_at: space.created_at,
+        updated_at: space.updated_at,
+        item_count: space.item_count,
+        ..Default::default()
+    }
+}
+
+pub fn from_pb_space_color(color: EnumValue<pb::SpaceColor>) -> Option<SpaceColor> {
+    match color.as_known()? {
+        pb::SpaceColor::SPACE_COLOR_BLUE => Some(SpaceColor::Blue),
+        pb::SpaceColor::SPACE_COLOR_ORANGE => Some(SpaceColor::Orange),
+        pb::SpaceColor::SPACE_COLOR_GREEN => Some(SpaceColor::Green),
+        pb::SpaceColor::SPACE_COLOR_PINK => Some(SpaceColor::Pink),
+        pb::SpaceColor::SPACE_COLOR_PURPLE => Some(SpaceColor::Purple),
+        pb::SpaceColor::SPACE_COLOR_YELLOW => Some(SpaceColor::Yellow),
+        pb::SpaceColor::SPACE_COLOR_UNSPECIFIED => None,
+    }
+}
+
+pub fn from_pb_space_kind(kind: EnumValue<pb::SpaceKind>) -> Option<SpaceKind> {
+    match kind.as_known()? {
+        pb::SpaceKind::SPACE_KIND_SMART => Some(SpaceKind::Smart),
+        pb::SpaceKind::SPACE_KIND_REGULAR => Some(SpaceKind::Regular),
+        pb::SpaceKind::SPACE_KIND_UNSPECIFIED => None,
+    }
+}
+
+pub fn from_pb_space_query(query: Option<&pb::SpaceQuery>) -> Option<SpaceQuery> {
+    let q = query?;
+    Some(SpaceQuery {
+        text: q.text.clone(),
+        kind: q.kind.clone(),
+    })
+}
+
+pub fn from_pb_card_scope(scope: Option<&pb::CardScope>) -> CardScope {
+    match scope.and_then(|s| s.scope.as_ref()) {
+        Some(pb::card_scope::Scope::Archived(true)) => CardScope::Archived {},
+        Some(pb::card_scope::Scope::SpaceId(id)) => CardScope::Space {
+            space_id: id.clone(),
+        },
+        _ => CardScope::Active {},
+    }
+}
+
+pub fn from_pb_similarity_by(by: EnumValue<pb::SimilarityBy>) -> SimilarityBy {
+    match by.as_known() {
+        Some(pb::SimilarityBy::SIMILARITY_BY_IMAGE) => SimilarityBy::Image,
+        _ => SimilarityBy::Text,
+    }
+}
+
+pub fn pb_job(job: Job) -> pb::Job {
+    let status = EnumValue::Known(match job.status {
+        JobStatus::Pending => pb::JobStatus::JOB_STATUS_PENDING,
+        JobStatus::Processing => pb::JobStatus::JOB_STATUS_PROCESSING,
+        JobStatus::Completed => pb::JobStatus::JOB_STATUS_COMPLETED,
+        JobStatus::Failed => pb::JobStatus::JOB_STATUS_FAILED,
+    });
+    pb::Job {
+        id: job.id,
+        item_id: job.item_id,
+        kind: job.kind,
+        status,
+        retry_count: job.retry_count,
+        max_retries: job.max_retries,
+        error_message: job.error_message,
+        created_at: job.created_at,
+        started_at: job.started_at,
+        completed_at: job.completed_at,
+        progress_current: job.progress_current,
+        progress_total: job.progress_total,
+        progress_message: job.progress_message,
+        ..Default::default()
+    }
+}
+
+pub fn pb_kind_count(kc: &KindCount) -> pb::KindCount {
+    pb::KindCount {
+        kind: pb_item_kind(kc.kind),
+        count: kc.count,
+        ..Default::default()
+    }
+}
+
+pub fn pb_web_access(state: WebAccess) -> pb::WebAccessState {
+    pb::WebAccessState {
+        enabled: state.enabled,
+        url: state.url,
+        error: state.error,
+        ..Default::default()
+    }
+}
+
+pub fn pb_change_event(change: LibraryChange) -> pb::WatchChangesResponse {
+    use pb::watch_changes_response::Change;
+    let payload = match change {
+        LibraryChange::ItemsChanged { ids } => Change::ItemsChanged(Box::new(pb::IdsChange {
+            ids,
+            ..Default::default()
+        })),
+        LibraryChange::ItemsRemoved { ids } => Change::ItemsRemoved(Box::new(pb::IdsChange {
+            ids,
+            ..Default::default()
+        })),
+        LibraryChange::SpacesChanged {} => Change::SpacesChanged(true),
+        LibraryChange::JobsChanged { item_ids } => Change::JobsChanged(Box::new(pb::IdsChange {
+            ids: item_ids,
+            ..Default::default()
+        })),
+        LibraryChange::LibraryReplaced {} => Change::LibraryReplaced(true),
+        LibraryChange::SearchIndexReady {} => Change::SearchIndexReady(true),
+    };
+    pb::WatchChangesResponse {
+        change: Some(payload),
+        ..Default::default()
+    }
+}

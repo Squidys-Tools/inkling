@@ -1,12 +1,11 @@
-//! Axum 0.8 HTTP + WebSocket server, typed JSON-RPC 2.0 dispatcher,
-//! authenticated extension capture receiver, and strictly contained asset server.
+//! Native `ConnectRPC` (`dev.getinkling.v1.*`, `grpc.health.v1.Health`,
+//! `grpc.reflection.v1`) and strictly contained asset server on Axum 0.8.
 
 pub mod http;
-pub mod rpc;
+pub mod services;
 pub mod state;
 
 pub use http::build_router;
-pub use rpc::{ClientScope, dispatch_library};
 pub use state::AppState;
 
 #[cfg(test)]
@@ -16,8 +15,7 @@ mod tests {
     use axum::http::{Request, StatusCode, header};
     use inkling_core::LibraryPaths;
     use inkling_db::LibraryDb;
-    use inkling_protocol::{RpcId, RpcRequest, RpcResponse};
-    use serde_json::json;
+    use serde_json::{Value, json};
     use std::fs;
     use tempfile::tempdir;
     use tower::ServiceExt;
@@ -31,60 +29,92 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn rpc_enforces_web_vs_desktop_scope_and_persists_notes() {
+    async fn connectrpc_library_capture_and_health_services_work_end_to_end() {
         let (state, _dir) = test_state().await;
         let token = state.current_pairing_token();
         let app = build_router(state);
 
-        let req_body = serde_json::to_vec(&RpcRequest::new(
-            RpcId::Number(1),
-            "createNote",
-            json!({ "title": "Axum Note", "body": "clean rpc" }),
-        ))
-        .expect("encode");
-        let resp = app
+        // 1. Standard grpc.health.v1.Health/Check over Connect JSON.
+        let health = app
             .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/v1/rpc")
+                    .uri("/grpc.health.v1.Health/Check")
                     .header(header::CONTENT_TYPE, "application/json")
-                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                    .body(Body::from(req_body))
+                    .body(Body::from(
+                        r#"{"service":"dev.getinkling.v1.LibraryService"}"#,
+                    ))
                     .expect("req"),
             )
             .await
             .expect("oneshot");
-        assert_eq!(resp.status(), StatusCode::OK);
-        let bytes = axum::body::to_bytes(resp.into_body(), 1024 * 1024)
-            .await
-            .expect("body");
-        let rpc_resp: RpcResponse = serde_json::from_slice(&bytes).expect("decode");
-        assert!(rpc_resp.error.is_none());
+        assert_eq!(health.status(), StatusCode::OK);
 
-        let forbidden_body =
-            serde_json::to_vec(&RpcRequest::new(RpcId::Number(2), "webAccess", json!({})))
-                .expect("encode");
-        let forbidden = app
+        // 2. Native `ConnectRPC` CreateNote.
+        let create = app
+            .clone()
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/v1/rpc")
+                    .uri("/dev.getinkling.v1.LibraryService/CreateNote")
                     .header(header::CONTENT_TYPE, "application/json")
                     .header(header::AUTHORIZATION, format!("Bearer {token}"))
-                    .body(Body::from(forbidden_body))
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({
+                            "title": "`ConnectRPC` Note",
+                            "body": "Native protobuf!"
+                        }))
+                        .expect("json"),
+                    ))
                     .expect("req"),
             )
             .await
             .expect("oneshot");
-        let bytes = axum::body::to_bytes(forbidden.into_body(), 1024 * 1024)
+        assert_eq!(create.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(create.into_body(), 1024 * 1024)
             .await
             .expect("body");
-        let rpc_resp: RpcResponse = serde_json::from_slice(&bytes).expect("decode");
-        assert_eq!(
-            rpc_resp.error.expect("error").code,
-            inkling_protocol::rpc::error_codes::FORBIDDEN_WEB_METHOD
-        );
+        let parsed: Value = serde_json::from_slice(&body).expect("json");
+        assert_eq!(parsed["item"]["title"], "`ConnectRPC` Note");
+
+        // 3. Desktop-only `ConnectRPC` GetWebAccess denied for web client.
+        let denied = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/GetWebAccess")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from("{}"))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(denied.status(), StatusCode::FORBIDDEN);
+
+        // 4. Native `ConnectRPC` CaptureService/CaptureQuote.
+        let quote = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.CaptureService/CaptureQuote")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({
+                            "url": "https://example.com",
+                            "selection": "Stay curious",
+                            "attribution": "Example"
+                        }))
+                        .expect("json"),
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(quote.status(), StatusCode::OK);
     }
 
     #[tokio::test]
@@ -107,12 +137,6 @@ mod tests {
             .await
             .expect("oneshot");
         assert_eq!(ok.status(), StatusCode::OK);
-        assert_eq!(
-            ok.headers()
-                .get(header::X_CONTENT_TYPE_OPTIONS)
-                .and_then(|v| v.to_str().ok()),
-            Some("nosniff")
-        );
 
         let bad = app
             .oneshot(

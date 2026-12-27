@@ -11,14 +11,21 @@ workspace = true
 
 [dependencies]
 axum.workspace = true
+buffa.workspace = true
+connectrpc.workspace = true
+connectrpc-health.workspace = true
+connectrpc-reflection.workspace = true
+futures-util.workspace = true
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
 inkling-media = { path = "../inkling-media" }
+inkling-proto = { path = "../inkling-proto" }
 inkling-protocol = { path = "../inkling-protocol" }
-serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+tokio-stream.workspace = true
 tower-http.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
