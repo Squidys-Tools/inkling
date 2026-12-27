@@ -1,0 +1,123 @@
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use thiserror::Error;
+use url::Url;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum UrlError {
+    #[error("invalid URL: {0}")]
+    Invalid(String),
+    #[error("unsupported URL scheme `{0}`; only http and https are allowed")]
+    UnsupportedScheme(String),
+    #[error("URL host `{0}` is not reachable from the public internet")]
+    BlockedHost(String),
+}
+
+/// Parses and validates an external HTTP(S) URL, rejecting loopback, private,
+/// link-local, metadata, and non-web schemes (SSRF protection).
+pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
+    let trimmed = raw.trim();
+    let parsed = Url::parse(trimmed).map_err(|err| UrlError::Invalid(err.to_string()))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => return Err(UrlError::UnsupportedScheme(other.to_owned())),
+    }
+    let Some(host) = parsed.host_str() else {
+        return Err(UrlError::Invalid("missing host".to_owned()));
+    };
+    let lower = host.to_ascii_lowercase();
+    if lower == "localhost"
+        || lower.ends_with(".localhost")
+        || lower.rsplit('.').next() == Some("local")
+    {
+        return Err(UrlError::BlockedHost(host.to_owned()));
+    }
+    if let Ok(ip) = lower
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .parse::<IpAddr>()
+        && !is_safe_fetch_ip(ip)
+    {
+        return Err(UrlError::BlockedHost(host.to_owned()));
+    }
+    Ok(parsed)
+}
+
+/// Returns true only for globally routable unicast IP addresses.
+pub fn is_safe_fetch_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_safe_ipv4(v4),
+        IpAddr::V6(v6) => is_safe_ipv6(v6),
+    }
+}
+
+fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
+    let octets = ip.octets();
+    let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+    let is_benchmark = octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
+    let is_reserved = octets[0] >= 240;
+    !(ip.is_private()
+        || ip.is_loopback()
+        || ip.is_link_local()
+        || ip.is_broadcast()
+        || ip.is_documentation()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || is_cgnat
+        || is_benchmark
+        || is_reserved)
+}
+
+fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
+    if let Some(mapped) = ip.to_ipv4_mapped() {
+        return is_safe_ipv4(mapped);
+    }
+    let seg0 = ip.segments()[0];
+    let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
+    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    !(ip.is_loopback()
+        || ip.is_unspecified()
+        || ip.is_multicast()
+        || is_unique_local
+        || is_link_local)
+}
+
+/// Extracts a clean display label (e.g. `example.com`) from a URL string.
+pub fn display_source_label(raw: &str) -> Option<String> {
+    let parsed = Url::parse(raw).ok()?;
+    let host = parsed.host_str()?;
+    Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn allows_public_https_and_strips_www_label() {
+        let url = parse_safe_http_url("https://www.example.com/article").expect("valid");
+        assert_eq!(
+            display_source_label(url.as_str()).as_deref(),
+            Some("example.com")
+        );
+    }
+
+    #[test]
+    fn blocks_ssrf_targets_and_unsafe_schemes() {
+        for bad in [
+            "file:///etc/passwd",
+            "javascript:alert(1)",
+            "http://localhost:8080/admin",
+            "http://127.0.0.1/secret",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://10.0.0.1/",
+            "http://100.64.0.1/",
+            "http://[::1]/",
+            "http://[::ffff:127.0.0.1]/",
+        ] {
+            assert!(
+                parse_safe_http_url(bad).is_err(),
+                "expected block for {bad}"
+            );
+        }
+    }
+}

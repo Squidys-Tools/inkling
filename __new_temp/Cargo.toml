@@ -1,6 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/inkling-protocol"]
+members = [
+  "crates/inkling-protocol",
+  "crates/inkling-core",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -30,8 +33,12 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
 sha2 = "0.11.3"
 subtle = "2.6.1"
+tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio = { version = "1.55.1", features = ["io-util", "macros", "rt", "time"] }
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+url = "2.5.9"
+uuid = { version = "1.23.0", features = ["v7"] }
 
 [profile.dev.package."*"]
 opt-level = 2
