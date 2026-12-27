@@ -31,6 +31,13 @@ test("file capture persists its item and asset before queued processing becomes 
   expect(await library.jobs.countActive()).toBe(1);
 });
 
+test("a long name in any script is cut to what a disk can store", async () => {
+  const { root, library } = await temporaryLibrary();
+  const bytes = new TextEncoder().encode("kept");
+  const item = await library.saveFile({ fileName: `${"図".repeat(150)}.txt`, bytes });
+  expect(readFileSync(join(root, item.localAssetPath!), "utf8")).toBe("kept");
+});
+
 test("a typed array view saves only its own window of the buffer", async () => {
   const { root, library } = await temporaryLibrary();
   const text = new TextEncoder().encode("exact bytes");

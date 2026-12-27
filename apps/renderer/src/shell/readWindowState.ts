@@ -72,7 +72,14 @@ export function readWindowState(route: string): WindowState {
           label: menu.label,
           items: menu.items.flatMap((item) =>
             item.type === "item"
-              ? [{ id: item.id, label: item.label, enabled: item.enabled !== false }]
+              ? [
+                  {
+                    id: item.id,
+                    label: item.label,
+                    enabled: item.enabled !== false,
+                    ...(item.checked !== undefined && { checked: item.checked }),
+                  },
+                ]
               : [],
           ),
         }

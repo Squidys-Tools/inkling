@@ -43,7 +43,9 @@ const rows = (library: TestLibrary) =>
 
 async function enrich(library: TestLibrary, article: object) {
   const workerId = `import-test-${randomUUID()}`;
-  const job = await library.jobs.claimNext(workerId);
+  // Reading a page queues its embedding, which can share a millisecond with the next import's
+  // read and then be claimed first, so claim the read itself.
+  const job = await library.jobs.claimNext(workerId, [URL_ENRICHMENT_JOB]);
   if (!job) throw new Error("no enrichment job was queued");
   expect(job.kind).toBe(URL_ENRICHMENT_JOB);
   expect(await library.applyUrlEnrichment(job.id, workerId, article)).toBe(true);

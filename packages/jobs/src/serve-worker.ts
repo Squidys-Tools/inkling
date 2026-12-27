@@ -1,40 +1,34 @@
-import { WorkerRpcs } from "@inkling/contracts/jobs";
+import type { ShellThumbnailReply, ShellThumbnailRequest } from "@inkling/contracts/jobs";
 import { ipcPort } from "@inkling/rpc-electron/ipc-port";
-import { logUncaughtErrors } from "@inkling/rpc-electron/log";
-import { layerLog } from "@inkling/rpc-electron/logger";
-import { layerProtocol } from "@inkling/rpc-electron/server";
-import { watchStalls } from "@inkling/rpc-electron/stalls";
-import { Effect, Fiber, Layer } from "effect";
-import { RpcServer } from "effect/rpc";
-import { workerHandlersLayer } from "./handlers.ts";
+import { randomUUID } from "node:crypto";
+import type { ShellThumbnail } from "./video-poster.ts";
+import { runWorker } from "./worker-process.ts";
 
-// The worker for a self-hosted library: the same handlers as `process.ts`, forked
-// by `@inkling/library/serve` with the library on the other end of its IPC channel.
-// No shell thumbnailer runs without Electron, so posters come from the local decoder.
-logUncaughtErrors();
-watchStalls();
-const index = process.argv.indexOf("--model-cache-directory");
-const modelCacheDirectory = index < 0 ? undefined : process.argv[index + 1];
-if (!modelCacheDirectory) throw new Error("--model-cache-directory is required");
+// The worker process, forked by the process that owns the library, on the other end of its IPC
+// channel.
 
-const server = RpcServer.layer(WorkerRpcs).pipe(
-  Layer.provide(workerHandlersLayer({ modelCacheDirectory })),
-  Layer.provide(
-    layerProtocol((onPort) => {
-      onPort(ipcPort(process));
-      return () => {};
-    }),
-  ),
-);
+// The system thumbnailer is Electron's, so only the desktop app can lend it: the parent says
+// whether to ask. Without it, posters come from the local decoder alone.
+const pending = new Map<string, (png: Uint8Array | null) => void>();
+const shell: ShellThumbnail | undefined = process.argv.includes("--shell-thumbnails")
+  ? (path, edge) =>
+      new Promise((resolve) => {
+        const id = randomUUID();
+        pending.set(id, resolve);
+        const request: ShellThumbnailRequest = { type: "shell-thumbnail", id, path, edge };
+        process.send?.(request);
+      })
+  : undefined;
 
-const launched: Effect.Effect<never, unknown> = Layer.launch(server);
-const fiber = Effect.runFork(launched.pipe(Effect.provide(layerLog)));
-const stop = () => Effect.runFork(Fiber.interrupt(fiber)).addObserver(() => process.exit(0));
+const stop = runWorker(ipcPort(process), shell);
 process.on("message", (message) => {
-  if ((message as { type?: unknown } | null)?.type === "shutdown") stop();
+  const type = (message as { type?: unknown } | null)?.type;
+  if (type === "shell-thumbnail") {
+    const reply = message as ShellThumbnailReply;
+    pending.get(reply.id)?.(reply.png);
+    pending.delete(reply.id);
+  }
+  if (type === "shutdown") stop();
 });
 // The library went away without asking: nothing is left to answer.
 process.on("disconnect", stop);
-// Ctrl+C reaches the whole process group. The library stops first and then shuts this down,
-// so its running jobs are handed back instead of failing.
-process.on("SIGINT", () => {});

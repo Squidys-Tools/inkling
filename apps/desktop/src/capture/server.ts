@@ -99,9 +99,9 @@ async function readBody(request: IncomingMessage) {
 type SaveCapture = (capture: OutsideCapture) => Promise<{ id: string }>;
 /** Drives the first ready window for local programs. Each answers false or null when none is ready. */
 export type WindowDriver = {
-  run: (action: Action) => boolean;
+  run: (action: Action) => boolean | Promise<boolean>;
   state: () => Promise<WindowState | null>;
-  screenshot: () => Promise<Buffer | null>;
+  screenshot: () => Promise<Uint8Array | null>;
 };
 
 async function handleRequest(
@@ -279,7 +279,7 @@ async function drive(
     const action = parseCommand(body);
     if (!action) send(response, 422, {}, { error: "unknown-command" });
     // Accepted, not done: the window still declines commands on the welcome screen or under a dialog.
-    else if (driver.run(action)) send(response, 202, {}, { command: action.command });
+    else if (await driver.run(action)) send(response, 202, {}, { command: action.command });
     else noWindow();
   } else if (request.method === "GET" && path === STATE_PATH) {
     const state = await driver.state().catch(() => null);

@@ -1,7 +1,11 @@
 import { parentPort, workerData } from "node:worker_threads";
 import * as ort from "onnxruntime-node";
 import { launchStep } from "@inkling/rpc-electron/log";
-import type { TextInferenceRequest, TextInferenceResponse } from "./text-inference.ts";
+import type {
+  TextInferenceClose,
+  TextInferenceRequest,
+  TextInferenceResponse,
+} from "./text-inference.ts";
 
 const { modelPath } = workerData as { modelPath: string };
 const session = await ort.InferenceSession.create(modelPath, {
@@ -18,7 +22,7 @@ const tensor = (values: number[]) =>
     [1, values.length],
   );
 
-parentPort?.on("message", async ({ id, ids, typeIds, mask }: TextInferenceRequest) => {
+async function answer({ id, ids, typeIds, mask }: TextInferenceRequest) {
   let response: TextInferenceResponse;
   try {
     const output = await session.run({
@@ -32,4 +36,12 @@ parentPort?.on("message", async ({ id, ids, typeIds, mask }: TextInferenceReques
     response = { id, error: error instanceof Error ? error.message : String(error) };
   }
   parentPort?.postMessage(response);
+}
+
+// One window at a time, so a close is heard between two of them and not after them all.
+let turn = Promise.resolve();
+parentPort?.on("message", (message: TextInferenceRequest | TextInferenceClose) => {
+  // Ends this thread only. A listener never runs while onnxruntime holds the thread.
+  if (message === "close") process.exit();
+  turn = turn.then(() => answer(message));
 });

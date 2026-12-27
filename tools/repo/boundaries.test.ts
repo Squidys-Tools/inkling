@@ -270,8 +270,16 @@ test("the desktop process reaches assets only through the library protocol helpe
       resolveRelative(edge.file, edge.specifier) === triageCheck,
   );
   expect(reached.map(edgeText)).toEqual([]);
+  // The library service is a process of its own, which opens the library; the app only spawns it.
+  const service = "apps/desktop/src/service/service.ts";
+  const imported = allEdges.filter(
+    (edge) =>
+      edge.specifier.startsWith(".") && resolveRelative(edge.file, edge.specifier) === service,
+  );
+  expect(imported.map(edgeText)).toEqual([]);
   const violations = allEdges.filter((edge) => {
     if (!edge.file.startsWith("apps/desktop/src/") || TEST_FILE.test(edge.file)) return false;
+    if (edge.file === service) return false;
     // `inkling triage` is its own process, which may ask the library package how a library is doing.
     if (edge.file === triageCheck && edge.specifier === "@inkling/library/library-check")
       return false;

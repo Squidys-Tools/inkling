@@ -2,6 +2,7 @@ import { Menu } from "@base-ui/react/menu";
 import {
   ArrowUpRightIcon,
   BookmarkIcon,
+  CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
   ChevronUpIcon,
@@ -13,11 +14,12 @@ import {
   ImageIcon,
   LinkIcon,
   PaletteIcon,
+  ShuffleIcon,
   TrashIcon,
   UndoIcon,
 } from "@inkling/ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
+import { color, font, motion, radius, space, spaceColor, text } from "@inkling/ui/tokens.stylex";
 import { useEffect, useMemo, useRef } from "react";
 import { closeContextMenu as close, type OpenMenu as Open } from "./contextMenu.tsx";
 import { presentMenu, type MenuAction } from "./presentation.ts";
@@ -48,9 +50,52 @@ function actionIcon(id: string) {
       return ChevronUpIcon;
     case "down":
       return ChevronDownIcon;
+    case "shuffle":
+      return ShuffleIcon;
     default:
       return FileTextIcon;
   }
+}
+
+/** A Space's colors as one row of swatches, the current one marked. */
+function Swatches({ items, menu }: { items: MenuAction[]; menu: Open }) {
+  const current = items.find((item) => item.checked)?.id ?? null;
+  return (
+    <Menu.RadioGroup value={current} aria-label="Color" {...stylex.props(styles.swatches)}>
+      <span {...stylex.props(styles.swatchesIcon)}>
+        <Icon icon={PaletteIcon} size={15} />
+      </span>
+      {items.map((item) => {
+        const hue = item.id.slice("color:".length);
+        return (
+          // oxlint-disable-next-line inkling/named-control -- the `choose` command picks a menu item by id.
+          <Menu.RadioItem
+            key={item.id}
+            value={item.id}
+            label={item.label}
+            aria-label={item.label}
+            title={item.label}
+            disabled={item.enabled === false}
+            onClick={() => close(menu, item.id)}
+            className={(state) =>
+              stylex.props(styles.swatch, state.highlighted && styles.swatchHighlighted)
+                .className ?? ""
+            }
+          >
+            <span
+              {...stylex.props(
+                styles.dot,
+                Object.hasOwn(swatchHues, hue) && swatchHues[hue as keyof typeof swatchHues],
+                item.checked && styles.dotChecked,
+              )}
+            >
+              {item.checked && <Icon icon={CheckIcon} size={12} strokeWidth={3} />}
+            </span>
+          </Menu.RadioItem>
+        );
+      })}
+    </Menu.RadioGroup>
+  );
 }
 
 function Action({ item, menu }: { item: MenuAction; menu: Open }) {
@@ -158,6 +203,8 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
               item.type === "separator" ? (
                 // oxlint-disable-next-line react/no-array-index-key -- separators have no identity and the list never reorders while open.
                 <Menu.Separator key={`separator-${index}`} {...stylex.props(styles.separator)} />
+              ) : item.type === "colors" ? (
+                <Swatches key="colors" items={item.items} menu={menu} />
               ) : item.type === "spaces" ? (
                 <Menu.SubmenuRoot key="spaces">
                   <Menu.SubmenuTrigger
@@ -169,7 +216,7 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
                     }
                   >
                     <Icon icon={BookmarkIcon} size={15} />
-                    <span {...stylex.props(styles.label)}>Keep in a Space</span>
+                    <span {...stylex.props(styles.label)}>Add to Space</span>
                     <Icon icon={ChevronRightIcon} size={13} />
                   </Menu.SubmenuTrigger>
                   <Menu.Portal>
@@ -207,6 +254,15 @@ const enter = stylex.keyframes({
   from: { opacity: 0, transform: "scale(0.97)" },
   to: { opacity: 1, transform: "scale(1)" },
 });
+const swatchHues = stylex.create({
+  orange: { backgroundColor: spaceColor.orange },
+  green: { backgroundColor: spaceColor.green },
+  blue: { backgroundColor: spaceColor.blue },
+  pink: { backgroundColor: spaceColor.pink },
+  purple: { backgroundColor: spaceColor.purple },
+  yellow: { backgroundColor: spaceColor.yellow },
+});
+
 const styles = stylex.create({
   positioner: { zIndex: 1000, outline: "none" },
   popup: {
@@ -259,6 +315,40 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   highlighted: { backgroundColor: color.overlayActive, color: color.inkStrong },
+  swatches: {
+    display: "flex",
+    alignItems: "center",
+    gap: "2px",
+    height: "36px",
+    paddingInline: "8px",
+    color: color.inkSoft,
+  },
+  swatchesIcon: { display: "grid", marginRight: "10px" },
+  // A 24px target around a 16px dot.
+  swatch: {
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+    width: "24px",
+    height: "24px",
+    borderRadius: radius.round,
+    cursor: "pointer",
+    outline: "none",
+    backgroundColor: { default: "transparent", ":hover": color.overlayActive },
+    transitionProperty: "background-color",
+    transitionDuration: motion.micro,
+  },
+  swatchHighlighted: { backgroundColor: color.overlayActive },
+  dot: {
+    display: "grid",
+    placeItems: "center",
+    width: "16px",
+    height: "16px",
+    borderRadius: radius.round,
+    color: color.window,
+  },
+  // A gap in the raised fill, then an ink ring, so the choice reads on every hue.
+  dotChecked: { boxShadow: `0 0 0 2px ${color.raised}, 0 0 0 3.5px ${color.inkStrong}` },
   destructive: { color: color.danger },
   disabled: { opacity: 0.35, cursor: "default" },
   separator: {

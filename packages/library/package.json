@@ -5,7 +5,8 @@
   "type": "module",
   "exports": {
     "./library-check": "./src/library-check.ts",
-    "./process": "./src/process.ts",
+    "./forked-worker": "./src/forked-worker.ts",
+    "./library-server": "./src/library-server.ts",
     "./paths": "./src/paths.ts",
     "./asset-response": "./src/asset-response.ts",
     "./app-content-types": "./src/app-content-types.ts",

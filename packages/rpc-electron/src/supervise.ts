@@ -28,6 +28,7 @@ export function supervise<Transfer>({
   let child: SupervisedChild<Transfer>;
   let running = false;
   let stopping: Promise<void> | undefined;
+  let recycling = false;
   type Listener = (message: unknown, reply: (answer: unknown) => void) => void;
   const listeners: Listener[] = [];
   // A reply reaches only the process that asked: once it exits, a restarted one
@@ -46,6 +47,12 @@ export function supervise<Transfer>({
     child.once("exit", (code) => {
       running = false;
       if (stopping) return;
+      // Asked for, so it spends none of the crash budget.
+      if (recycling) {
+        recycling = false;
+        start();
+        return onRestart();
+      }
       const now = Date.now();
       restarts.push(now);
       while (restarts[0] < now - restartWindowMillis) restarts.shift();
@@ -64,6 +71,15 @@ export function supervise<Transfer>({
     },
     postMessage(message: unknown, transfer?: Transfer[]) {
       if (running) child.postMessage(message, transfer);
+    },
+    /** Replaces the child with a fresh one, to give back what it holds. */
+    recycle() {
+      if (!running || stopping || recycling) return;
+      recycling = true;
+      const leaving = child;
+      const timer = setTimeout(() => leaving.kill(), shutdownTimeoutMillis);
+      leaving.once("exit", () => clearTimeout(timer));
+      leaving.postMessage({ type: "shutdown" });
     },
     /** Force-kills the current child and never restarts it, for a deliberate hard exit. */
     kill() {

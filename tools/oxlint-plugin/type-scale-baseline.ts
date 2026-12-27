@@ -19,6 +19,7 @@ export const typeScaleBaseline: Record<string, number> = {
   "apps/renderer/src/libraryView/AddTile.tsx": 1,
   "apps/renderer/src/libraryView/TrashHeader.tsx": 1,
   "apps/renderer/src/libraryView/SearchBar.tsx": 2,
+  "apps/renderer/src/libraryView/SpaceSearch.tsx": 1,
   "apps/renderer/src/notifications/Toaster.tsx": 3,
   "apps/renderer/src/reader/ReaderView.tsx": 2,
   "apps/renderer/src/settings/GeneralPanel.tsx": 2,

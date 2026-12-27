@@ -31,6 +31,8 @@ Add → Screen in the desktop app first makes inkling's windows invisible, so th
 
 [extension/README.md](../extension/README.md) describes the Chrome extension's popup and right-click menu. The popup draws its preview with the library's own card components, and a title left blank there lets the app take the page's own. The app downloads a saved image itself; if that fails, it keeps the page instead.
 
+Saves from the extension reach a running inkling. **Keep running in the tray** (Settings → Browser extension, off by default) lets them arrive after the user quits: the window and everything it holds in memory go, while saves are still taken in and processed, and inkling starts that way at sign-in. The tray icon opens inkling again or quits it altogether.
+
 Background jobs read an image's text with OCR, measure its colors for the item view's palette and for search by color, and embed it for semantic and similar-image search. None of this is shown as AI output.
 
 ### Saving something again
@@ -93,19 +95,35 @@ Typing `>` as the first character turns the search field into a list of commands
 
 ## Spaces
 
-A Space is a collection in the sidebar. Users can create, rename, reorder, recolor and delete Spaces, and deleting a Space never deletes its items. Whether a Space is Smart or Regular is chosen when it is created and does not change afterwards.
+A Space is a collection in the sidebar. Users can create, rename, reorder, recolor and delete Spaces, and deleting a Space never deletes its items. Whether a Space is Smart or Regular is chosen when it is created and does not change afterwards. The sidebar's + starts a Regular Space; the form can switch to Smart, which then asks for the search to save. A Space's menu picks its color from the six swatches, the current one marked.
+
+Every surface uses one verb pair for filing: Add to Space and Remove from Space, with each menu item naming its Space.
 
 ### Smart Spaces
 
-A Smart Space saves the search that was in the field when Save as Space was chosen, and runs it each time it loads, matching items the way search does. Its stored query can also hold an item kind, which no control in the app sets yet. Removing an item from a Smart Space excludes it there; the item's right-click menu then offers to allow it back in.
+A Smart Space saves the search that was in the field when Save as Space was chosen, and runs it each time it loads, matching items the way search does. The new-Space form shows that search and keeps it if the user switches the form to Regular and back; while it is Regular, the form says the search will not be saved. Its stored query can also hold an item kind, which no control in the app sets yet. Removing an item from a Smart Space excludes it there; the item's right-click menu then offers to add it back.
 
-A Smart Space with no item kind filter whose search text names only photo subjects, or with no filters at all whose name does ("Cats", "Photos of dogs and horses"), shows images of those subjects instead of everything. The subjects are cat, dog, bird, horse, car, bicycle, flower, tree, mountain and beach, in English, with their plurals and a few synonyms (kitten, puppy, bike, pony). Each analyzed image is labelled by the nearest of these, a screenshot, or about ninety other common subjects, so a lion or a screenshot of a chat about cats stays out; close look-alikes such as a truck for a car can still get in. An image that is not analyzed yet, or every image while the search model cannot answer (not downloaded yet, or the worker busy), counts when its title, description or OCR text name a subject; the preview, which has no image model, always works this way. Any other name leaves an unfiltered Smart Space listing everything, and the saved query never changes.
+A Smart Space shows its search in one line under the search bar. Clicking it edits the search in place: Enter or clicking away saves it and the Space runs again, and Escape cancels. Saving an empty field keeps the saved search, since an empty Smart Space would only repeat Everything; to start over, delete the Space. Editing keeps the stored item kind. A Smart Space with no search text of its own says plainly what it matches instead (pictures of what its name names, every item of its kind, or everything), beside Add a search.
+
+A Smart Space with no item kind filter whose search text names only photo subjects, or with no filters at all whose name does ("Cats", "Photos of dogs and horses"), shows images of those subjects instead of everything. The subjects are cat, dog, bird, horse, car, bicycle, flower, tree, mountain and beach, in English, with their plurals and a few synonyms (kitten, puppy, bike, pony). Each analyzed image is labelled by the nearest of these, a screenshot, or about ninety other common subjects, so a lion or a screenshot of a chat about cats stays out; close look-alikes such as a truck for a car can still get in. An image that is not analyzed yet, or every image while the search model cannot answer (not downloaded yet, or the worker busy), counts when its title, description or OCR text name a subject; the preview, which has no image model, always works this way. Any other name leaves an unfiltered Smart Space listing everything. Renaming never changes the saved query; only editing the search does.
 
 ### Regular Spaces
 
-Regular Spaces hold items the user adds by hand, from the item view's Keep in a Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
+Regular Spaces hold items the user adds by hand, from the item view's Add to Space button, a card's right-click menu, the selection bar's Add to Space, or by dragging cards onto the Space in the sidebar. The item view lists the Regular Spaces an item is in.
 
 Moving an item to the Trash hides it from a Regular Space without removing it, so restoring the item returns it to the Space it was filed in. Deleting an item for good removes it from every Space.
+
+## Shuffle
+
+Shuffle is how the library brings back what the user saved and forgot. The user starts it from Shuffle in the sidebar, Ctrl+Shift+S (⌘⇧S on macOS), or Shuffle this Space in a Space's menu; nothing ever starts it for them. It draws up to 20 unarchived items at random, each once, from the library or the Space (a Smart Space draws from the matches it shows), and shows them one at a time on the dotted stage with the title, kind, source and date, and its place in the run ("3 of 20"). Pictures show at fit, with no zoom controls. A note, or an article with no picture, shows its own words on a page instead of a card.
+
+- Next (→ or K) moves on; Previous (←) steps back within the run.
+- Add to Space (S) opens the Regular Spaces to file the item in, or take it out of.
+- Move to Trash (A or Backspace) moves the item to the Trash and moves on; the toast's Undo restores it, and so does Restore when Previous comes back to it.
+- Open (Enter) opens the item view; closing it returns to the same place in the run.
+- Done (Escape) goes back to where Shuffle started.
+
+The run ends on a closing card ("That’s 20.") with Back to library and Shuffle again. Items change with a short fade, none under reduced motion. Selection is random, not AI, and Shuffle has no notifications, streaks or counts of unseen items.
 
 ## Item view
 
@@ -173,3 +191,13 @@ Settings → Web access lets a browser open the library while inkling runs on th
 A browser can do what the app does with the library, except what needs the computer itself: exporting or importing a library, auto-import, and changing web access. Search, reading text in images and embeddings still run on the computer.
 
 A library can also run on its own, with no desktop app, for someone who wants it on a server they keep: `bun run serve -- --library-directory <dir>` (see `docs/operations/self-hosting.md`). Web access is always on there, and the pairing link prints in the terminal.
+
+## AI tools
+
+Settings → AI tools lets an AI app the user already uses, or a terminal, search their library. Reading and saving are separate switches, both off until the user turns them on, and the library itself enforces them. Nothing an AI tool can call edits or deletes, and the Trash is not shown to it.
+
+The panel has one switch for each of Claude, Claude Code, ChatGPT and Codex, Antigravity, Grok Build, Cursor, VS Code and LM Studio, and under them the MCP config to copy for any other app. A switch is on when that app's settings name an `inkling` server. Turning it off asks first, then takes out only that entry. Turning it on adds inkling the way that app documents it: Cursor, VS Code and LM Studio get an install link the user confirms there; Claude Code is added with its own command, which is copied to the clipboard instead when inkling cannot run it; the rest get one entry in their settings file, leaving everything else in it as it was. A settings file that cannot be read is not changed. Connecting never turns on reading or saving.
+
+The same things are commands and MCP tools: `inkling search`, `list`, `get`, `file`, `spaces` and `add`, and `inkling mcp`, which serves search_library, list_items, get_item, get_item_image, list_spaces and save_to_library over standard input and output. All six tools are always listed; one that is switched off answers with the setting to turn on. Only the command line saves files, since an AI app would have to name a path on the computer to do it.
+
+A link saved this way has to name a public website, so a page an AI tool has read cannot make inkling fetch a device on the user's network. Answers are summaries and parts of long text, never article HTML or a path inside the library, and requests are limited per minute. The command starts inkling's background service when inkling is closed, and the service stops a few minutes after the last request, once what was saved has been processed.

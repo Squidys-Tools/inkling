@@ -1,6 +1,6 @@
 # Grid card size
 
-The library grid sizes its cards by the `Card size` choice in Settings > Appearance (`small`, `medium`, `large`), and the column count follows the grid's width: a row holds as many cards of that size as fit. Three commands step the choice: **Larger cards** (`Ctrl+=` or `Ctrl++`), **Smaller cards** (`Ctrl+-`) and **Default card size** (`Ctrl+0`, back to `medium`); Cmd on macOS, where they are also View menu items. **Ctrl+wheel** (pinch on a trackpad) steps the same way after enough travel. The choice is the same `cardSize` appearance value the segmented control edits, so it persists across restarts; an older stored `gridColumns` becomes the nearest size (3 → large, 4 → medium, 5 or 6 → small). Status: **driven** on 2026-12-21 on Windows 11 (`largerCards`, two `smallerCards` steps and `resetCardSize`, with Settings readback `large`/`small`/`medium`; the earlier fixed-column interaction was driven on 2026-11-20 and 2026-12-05). Wheel/pinch stepping, width-only column changes and the stored-value migration are unit-tested in `gridZoom.test.ts` and `appearanceModel.test.ts`.
+The library grid sizes its cards by the `Card size` choice in Settings > Appearance (`small`, `medium`, `large`), and the column count follows the grid's width: a row holds as many cards of that size as fit. Three commands step the choice: **Larger cards** (`Ctrl+=` or `Ctrl++`), **Smaller cards** (`Ctrl+-`) and **Default card size** (`Ctrl+0`, back to `medium`); Cmd on macOS, where they are also View menu items. **Ctrl+wheel** (pinch on a trackpad) steps the same way after enough travel. The choice is the same `cardSize` appearance value the segmented control edits, so it persists across restarts; an older stored `gridColumns` becomes the nearest size (3 → large, 4 → medium, 5 or 6 → small). Status: **driven** on Linux and Windows. Not driven: wheel and pinch stepping, width-only column changes and the stored-value migration, which `gridZoom.test.ts` and `appearanceModel.test.ts` cover.
 
 ## Sub-features
 
@@ -13,7 +13,7 @@ The library grid sizes its cards by the `Card size` choice in Settings > Appeara
 
 ## How to get to it (user POV)
 
-- On a grid view (Everything, search results, a Space or the Trash), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The columns step between `3` and `6`; the same value shows under Settings > Appearance > **Grid columns**.
+- On a grid view (Everything, search results, a Space or the Trash), hold **Ctrl** — **Cmd** on macOS — and press **-**/**+**/**=**/**0**, or scroll while holding it (the wheel handler takes Ctrl or Cmd on every platform). The card size steps between `small`, `medium` and `large`; the same value shows under Settings > Appearance > **Card size**.
 
 ## Driving it through the app
 
