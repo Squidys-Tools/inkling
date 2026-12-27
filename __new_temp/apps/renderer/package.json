@@ -55,6 +55,7 @@
     "dompurify": "3.5.2",
     "inkling-editor": "workspace:*",
     "inkling-library-core": "workspace:*",
+    "inkling-media": "workspace:*",
     "inkling-rpc": "workspace:*",
     "inkling-ui": "workspace:*",
     "pdfjs-dist": "6.5.438",
