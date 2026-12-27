@@ -56,9 +56,20 @@ struct Settings {
     token: String,
 }
 
+/// How a self-hosted library is served: always, at the address its operator gives.
+#[derive(Clone)]
+pub struct Listen {
+    pub host: String,
+    /// The one it takes or it fails, unlike the app's remembered one.
+    pub port: Option<u16>,
+    /// The address browsers use, through whatever stands in front.
+    pub public_url: Option<Url>,
+}
+
 pub struct Host {
     settings_path: PathBuf,
     renderer: Option<PathBuf>,
+    listen: Option<Listen>,
     settings: RefCell<Settings>,
     listening: RefCell<Option<Listening>>,
     error: RefCell<Option<String>>,
@@ -112,18 +123,54 @@ fn load_settings(path: &Path) -> Settings {
 }
 
 impl Host {
-    pub fn new(library_directory: &Path, renderer: Option<PathBuf>) -> Self {
+    pub fn new(
+        library_directory: &Path,
+        renderer: Option<PathBuf>,
+        listen: Option<Listen>,
+    ) -> Result<Self, String> {
         let settings_path = library_directory.join("web-access.json");
-        Host {
-            settings: RefCell::new(load_settings(&settings_path)),
+        let mut settings = load_settings(&settings_path);
+        let given = listen
+            .as_ref()
+            .map(|listen| listen.port.unwrap_or(settings.port));
+        let host = Host {
+            settings: RefCell::new(settings.clone()),
             settings_path,
             renderer,
+            listen,
             listening: RefCell::default(),
             error: RefCell::default(),
             changing: Mutex::new(()),
             is_started: Cell::default(),
             signed_out: watch::Sender::new(()),
             pair_attempts: RefCell::new(Limiter::new(PAIR_ATTEMPTS_PER_MINUTE)),
+        };
+        if let Some(port) = given {
+            settings.enabled = true;
+            settings.port = port;
+            if settings.token.is_empty() {
+                settings.token = new_token().map_err(|error| error.to_string())?;
+            }
+            // Now: a port that opens as given is not saved again, and the link must outlive a restart.
+            host.save(settings)?;
+        }
+        Ok(host)
+    }
+
+    /// Where a browser finds this library.
+    fn origin(&self) -> String {
+        let port = self.settings.borrow().port;
+        let Some(listen) = &self.listen else {
+            return format!("http://{}:{port}", Ipv4Addr::LOCALHOST);
+        };
+        if let Some(url) = &listen.public_url {
+            return url.origin().ascii_serialization();
+        }
+        match listen.host.as_str() {
+            // One bound to every interface is reached on this computer too.
+            "0.0.0.0" | "::" => format!("http://{}:{port}", Ipv4Addr::LOCALHOST),
+            host if host.contains(':') => format!("http://[{host}]:{port}"),
+            host => format!("http://{host}:{port}"),
         }
     }
 
@@ -156,12 +203,8 @@ impl Host {
 
     fn status(&self) -> Value {
         let settings = self.settings.borrow();
-        let url = (settings.enabled && self.listening.borrow().is_some()).then(|| {
-            format!(
-                "http://127.0.0.1:{}/#pair={}",
-                settings.port, settings.token
-            )
-        });
+        let url = (settings.enabled && self.listening.borrow().is_some())
+            .then(|| format!("{}/#pair={}", self.origin(), settings.token));
         let error = self.error.borrow().clone().filter(|_| settings.enabled);
         json!({ "enabled": settings.enabled, "url": url, "error": error })
     }
@@ -199,10 +242,14 @@ async fn start(library: &Rc<Library>) {
     let host = &library.web;
     let mut settings = host.settings.borrow().clone();
     let saved = settings.port;
-    let bound = match TcpListener::bind((Ipv4Addr::LOCALHOST, saved)).await {
+    let (address, is_fixed) = match &host.listen {
+        Some(listen) => (listen.host.clone(), listen.port.is_some()),
+        None => (Ipv4Addr::LOCALHOST.to_string(), false),
+    };
+    let bound = match TcpListener::bind((address.as_str(), saved)).await {
         // The saved port is taken: take any free one, and the link changes with it.
-        Err(error) if error.kind() == io::ErrorKind::AddrInUse && saved != 0 => {
-            TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await
+        Err(error) if error.kind() == io::ErrorKind::AddrInUse && saved != 0 && !is_fixed => {
+            TcpListener::bind((address.as_str(), 0)).await
         }
         bound => bound,
     };

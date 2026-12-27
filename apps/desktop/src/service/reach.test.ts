@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { LibraryServedElsewhere } from "./handshake.ts";
 import { reachService } from "./reach.ts";
 
 /** A socket with whichever service holds it, and what `start` would put there. */
@@ -55,5 +56,14 @@ test("a command takes a running service of any version rather than replace it", 
   const service = host({ running: "1", installed: "2" });
 
   expect((await reachService({ build: null, ...service })).build).toBe("1");
+  expect(service.events).toEqual([]);
+});
+
+test("a library that a self-hosted inkling serves is left alone at once", async () => {
+  const service = host({ installed: "2" });
+  const dial = async () => {
+    throw new LibraryServedElsewhere();
+  };
+  await expect(reachService({ build: "2", ...service, dial })).rejects.toThrow("self-hosted");
   expect(service.events).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import { log } from "@inkling/rpc-electron/log";
+import { LibraryServedElsewhere } from "./handshake.ts";
 
 /** A connected service, as far as choosing one needs to know it. */
 type Reached = {
@@ -40,7 +41,7 @@ export async function reachService<S extends Reached>({
       await service.stop();
       deadline = Date.now() + timeoutMillis;
     } catch (error) {
-      if (Date.now() > deadline) throw error;
+      if (error instanceof LibraryServedElsewhere || Date.now() > deadline) throw error;
       if (!child?.running() && Date.now() - startedAt > 500) {
         startedAt = Date.now();
         child = start();
