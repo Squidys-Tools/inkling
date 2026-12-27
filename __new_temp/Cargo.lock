@@ -2055,6 +2055,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-desktop"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "clap",
+ "inkling-ai",
+ "inkling-core",
+ "inkling-db",
+ "inkling-fetch",
+ "inkling-jobs",
+ "inkling-server",
+ "inkling-updater",
+ "reqwest",
+ "serde",
+ "tempfile",
+ "thiserror",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "inkling-diagnostics"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Inkling",
+  "version": "0.1.0",
+  "identifier": "dev.getinkling.desktop",
+  "build": {
+    "beforeDevCommand": "bun run --cwd ../../apps/renderer dev",
+    "devUrl": "http://127.0.0.1:5173",
+    "beforeBuildCommand": "bun run --cwd ../../apps/renderer build",
+    "frontendDist": "../../apps/renderer/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Inkling",
+        "width": 1280,
+        "height": 840,
+        "minWidth": 820,
+        "minHeight": 560,
+        "decorations": true,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; connect-src 'self' http://127.0.0.1:* ws://127.0.0.1:* https://api.github.com; img-src 'self' data: blob: http://127.0.0.1:* https:; style-src 'self' 'unsafe-inline'; font-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["dmg", "app", "deb", "appimage", "nsis"],
+    "macOS": {
+      "signingIdentity": "-",
+      "minimumSystemVersion": "12.0"
+    },
+    "linux": {
+      "deb": {
+        "depends": []
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}
