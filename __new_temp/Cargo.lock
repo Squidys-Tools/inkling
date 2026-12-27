@@ -2030,6 +2030,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-diagnostics"
+version = "0.1.0"
+dependencies = [
+ "inkling-core",
+ "serde",
+]
+
+[[package]]
 name = "inkling-epub"
 version = "0.1.0"
 dependencies = [
