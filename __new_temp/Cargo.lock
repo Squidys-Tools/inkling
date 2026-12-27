@@ -2010,6 +2010,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-deeplink"
+version = "0.1.0"
+dependencies = [
+ "inkling-core",
+ "serde",
+ "thiserror",
+ "url",
+]
+
+[[package]]
 name = "inkling-epub"
 version = "0.1.0"
 dependencies = [

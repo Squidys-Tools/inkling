@@ -1,0 +1,195 @@
+//! Parser and validator for `inkling://` desktop deep links (`save`, `note`, `quote`, `open`, `pair`).
+
+use inkling_core::parse_safe_http_url;
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use url::Url;
+
+pub const DEEPLINK_SCHEME: &str = "inkling";
+pub const MAX_TEXT_LEN: usize = 64 * 1024;
+
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum DeepLinkError {
+    #[error("invalid deep link url: {0}")]
+    InvalidUrl(String),
+    #[error("unsupported scheme `{0}`; expected `inkling`")]
+    WrongScheme(String),
+    #[error("unknown deep link action `{0}`")]
+    UnknownAction(String),
+    #[error("missing required parameter `{0}`")]
+    MissingParam(&'static str),
+    #[error("unsafe target url: {0}")]
+    UnsafeTargetUrl(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "kebab-case")]
+pub enum DeepLinkIntent {
+    SaveUrl {
+        url: String,
+        title: Option<String>,
+    },
+    SaveNote {
+        title: Option<String>,
+        body: String,
+    },
+    SaveQuote {
+        body: String,
+        attribution: Option<String>,
+        source_url: Option<String>,
+    },
+    OpenItem {
+        item_id: String,
+    },
+    OpenSpace {
+        space_id: String,
+    },
+    FocusSearch {
+        query: Option<String>,
+    },
+}
+
+/// Parses and validates an `inkling://` deep link into a typed [`DeepLinkIntent`].
+///
+/// # Errors
+/// Returns [`DeepLinkError`] for non-`inkling://` URLs, missing required fields, or unsafe HTTP URLs.
+pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
+    let parsed = Url::parse(raw.trim()).map_err(|e| DeepLinkError::InvalidUrl(e.to_string()))?;
+    if !parsed.scheme().eq_ignore_ascii_case(DEEPLINK_SCHEME) {
+        return Err(DeepLinkError::WrongScheme(parsed.scheme().to_owned()));
+    }
+
+    let action = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    let param = |key: &str| -> Option<String> {
+        parsed
+            .query_pairs()
+            .find(|(k, _)| k == key)
+            .map(|(_, v)| truncate_str(v.trim(), MAX_TEXT_LEN))
+            .filter(|v| !v.is_empty())
+    };
+
+    match action.as_str() {
+        "save" | "capture" => {
+            let raw_url = param("url").ok_or(DeepLinkError::MissingParam("url"))?;
+            let safe = parse_safe_http_url(&raw_url)
+                .map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?;
+            Ok(DeepLinkIntent::SaveUrl {
+                url: safe.into(),
+                title: param("title"),
+            })
+        }
+        "note" => {
+            let body = param("body")
+                .or_else(|| param("text"))
+                .ok_or(DeepLinkError::MissingParam("body"))?;
+            Ok(DeepLinkIntent::SaveNote {
+                title: param("title"),
+                body,
+            })
+        }
+        "quote" => {
+            let body = param("body")
+                .or_else(|| param("text"))
+                .ok_or(DeepLinkError::MissingParam("body"))?;
+            let source_url = match param("url") {
+                Some(raw_url) => Some(
+                    parse_safe_http_url(&raw_url)
+                        .map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?
+                        .into(),
+                ),
+                None => None,
+            };
+            Ok(DeepLinkIntent::SaveQuote {
+                body,
+                attribution: param("attribution").or_else(|| param("author")),
+                source_url,
+            })
+        }
+        "item" | "open" => {
+            let item_id = param("id")
+                .or_else(|| first_path_segment(&parsed))
+                .ok_or(DeepLinkError::MissingParam("id"))?;
+            Ok(DeepLinkIntent::OpenItem { item_id })
+        }
+        "space" => {
+            let space_id = param("id")
+                .or_else(|| first_path_segment(&parsed))
+                .ok_or(DeepLinkError::MissingParam("id"))?;
+            Ok(DeepLinkIntent::OpenSpace { space_id })
+        }
+        "search" => Ok(DeepLinkIntent::FocusSearch {
+            query: param("q").or_else(|| param("query")),
+        }),
+        other => Err(DeepLinkError::UnknownAction(other.to_owned())),
+    }
+}
+
+fn first_path_segment(url: &Url) -> Option<String> {
+    url.path_segments()?
+        .find(|s| !s.is_empty())
+        .filter(|s| {
+            s.bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
+        .map(str::to_owned)
+}
+
+fn truncate_str(s: &str, max_bytes: usize) -> String {
+    if s.len() <= max_bytes {
+        return s.to_owned();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    s[..end].to_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_save_url_note_quote_and_open_intents() {
+        let save = parse_deeplink("inkling://save?url=https%3A%2F%2Frust-lang.org&title=Rust")
+            .expect("save");
+        assert_eq!(
+            save,
+            DeepLinkIntent::SaveUrl {
+                url: "https://rust-lang.org/".to_owned(),
+                title: Some("Rust".to_owned()),
+            }
+        );
+
+        let open = parse_deeplink("inkling://item/item_123").expect("open");
+        assert_eq!(
+            open,
+            DeepLinkIntent::OpenItem {
+                item_id: "item_123".to_owned()
+            }
+        );
+
+        let quote =
+            parse_deeplink("inkling://quote?text=Simplicity&author=Dijkstra").expect("quote");
+        assert_eq!(
+            quote,
+            DeepLinkIntent::SaveQuote {
+                body: "Simplicity".to_owned(),
+                attribution: Some("Dijkstra".to_owned()),
+                source_url: None,
+            }
+        );
+    }
+
+    #[test]
+    fn blocks_ssrf_urls_and_wrong_schemes() {
+        assert!(matches!(
+            parse_deeplink("inkling://save?url=http%3A%2F%2F127.0.0.1%3A8080"),
+            Err(DeepLinkError::UnsafeTargetUrl(_))
+        ));
+        assert!(matches!(
+            parse_deeplink("https://getinkling.dev"),
+            Err(DeepLinkError::WrongScheme(_))
+        ));
+    }
+}
