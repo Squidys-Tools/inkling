@@ -1,6 +1,7 @@
 //! Pure-Rust PDF inspection crate for metadata, page counts, and bounded text extraction.
 
 use lopdf::{Document, Object};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use thiserror::Error;
 
 /// Maximum PDF bytes accepted for in-memory inspection (64 MiB).
@@ -31,6 +32,9 @@ pub struct ExtractedPdf {
 }
 
 /// Extracts PDF metadata, page count, and bounded searchable text from raw PDF bytes.
+///
+/// Unreadable or corrupt individual page streams are skipped gracefully rather than
+/// aborting extraction for the rest of the document.
 ///
 /// # Errors
 /// Returns [`PdfError`] if the PDF exceeds [`MAX_PDF_BYTES`] or fails to parse.
@@ -65,24 +69,28 @@ pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
         if text.len() >= MAX_PDF_CHARS {
             break;
         }
-        if let Ok(page_text) = doc.extract_text(&[page_num]) {
-            let trimmed = page_text.trim();
-            if trimmed.is_empty() {
-                continue;
+        let extracted = catch_unwind(AssertUnwindSafe(|| doc.extract_text(&[page_num])))
+            .ok()
+            .and_then(Result::ok);
+        let Some(page_text) = extracted else {
+            continue;
+        };
+        let trimmed = page_text.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        let remaining = MAX_PDF_CHARS.saturating_sub(text.len());
+        if trimmed.len() <= remaining {
+            text.push_str(trimmed);
+        } else {
+            let mut end = remaining;
+            while end > 0 && !trimmed.is_char_boundary(end) {
+                end -= 1;
             }
-            if !text.is_empty() {
-                text.push_str("\n\n");
-            }
-            let remaining = MAX_PDF_CHARS.saturating_sub(text.len());
-            if trimmed.len() <= remaining {
-                text.push_str(trimmed);
-            } else {
-                let mut end = remaining;
-                while end > 0 && !trimmed.is_char_boundary(end) {
-                    end -= 1;
-                }
-                text.push_str(&trimmed[..end]);
-            }
+            text.push_str(&trimmed[..end]);
         }
     }
 
@@ -101,6 +109,14 @@ fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
             .map(|pair| u16::from_be_bytes(*pair))
             .collect();
         String::from_utf16_lossy(&units)
+    } else if bytes.starts_with(&[0xFF, 0xFE]) {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_le_bytes(*pair))
+            .collect();
+        String::from_utf16_lossy(&units)
     } else {
         String::from_utf8_lossy(bytes).into_owned()
     };
@@ -112,7 +128,23 @@ fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
 mod tests {
     use super::*;
     use lopdf::content::{Content, Operation};
-    use lopdf::{Dictionary, Stream, dictionary};
+    use lopdf::{Dictionary, Stream, StringFormat, dictionary};
+
+    fn utf16be_pdf_string(text: &str) -> Object {
+        let mut bytes = vec![0xFE, 0xFF];
+        for unit in text.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_be_bytes());
+        }
+        Object::String(bytes, StringFormat::Hexadecimal)
+    }
+
+    fn utf16le_pdf_string(text: &str) -> Object {
+        let mut bytes = vec![0xFF, 0xFE];
+        for unit in text.encode_utf16() {
+            bytes.extend_from_slice(&unit.to_le_bytes());
+        }
+        Object::String(bytes, StringFormat::Hexadecimal)
+    }
 
     fn build_sample_pdf() -> Vec<u8> {
         let mut doc = Document::with_version("1.5");
@@ -179,6 +211,94 @@ mod tests {
         );
         assert_eq!(extracted.metadata.author.as_deref(), Some("Grace Hopper"));
         assert!(extracted.text.contains("Hello Inkling PDF"));
+    }
+
+    #[test]
+    fn decodes_utf16le_and_utf16be_metadata_and_skips_corrupt_page_streams() {
+        let mut doc = Document::with_version("1.5");
+        let pages_tree_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+        });
+
+        // Page 1 has a corrupt FlateDecode stream that cannot be decompressed.
+        let bad_stream_id = doc.add_object(Stream::new(
+            dictionary! { "Filter" => "FlateDecode" },
+            b"not-valid-zlib-compressed-stream".to_vec(),
+        ));
+        let bad_page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_tree_id,
+            "Contents" => bad_stream_id,
+            "Resources" => resources_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+
+        // Page 2 has valid readable text.
+        let good_content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                Operation::new("Td", vec![72.into(), 720.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Readable Page Two")]),
+                Operation::new("ET", vec![]),
+            ],
+        };
+        let good_stream_id = doc.add_object(Stream::new(
+            Dictionary::new(),
+            good_content.encode().expect("encode"),
+        ));
+        let good_page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_tree_id,
+            "Contents" => good_stream_id,
+            "Resources" => resources_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+
+        doc.objects.insert(
+            pages_tree_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![bad_page_id.into(), good_page_id.into()],
+                "Count" => 2,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_tree_id,
+        });
+        let info_id = doc.add_object(dictionary! {
+            "Title" => utf16le_pdf_string("UTF-16LE Title — Café"),
+            "Author" => utf16be_pdf_string("UTF-16BE Author"),
+            "Subject" => utf16le_pdf_string("Resilient Parsing"),
+        });
+        doc.trailer.set("Root", catalog_id);
+        doc.trailer.set("Info", info_id);
+
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).expect("save");
+
+        let extracted = extract_pdf(&bytes).expect("extract");
+        assert_eq!(extracted.metadata.page_count, 2);
+        assert_eq!(
+            extracted.metadata.title.as_deref(),
+            Some("UTF-16LE Title — Café")
+        );
+        assert_eq!(
+            extracted.metadata.author.as_deref(),
+            Some("UTF-16BE Author")
+        );
+        assert_eq!(
+            extracted.metadata.subject.as_deref(),
+            Some("Resilient Parsing")
+        );
+        assert!(extracted.text.contains("Readable Page Two"));
     }
 
     #[test]
