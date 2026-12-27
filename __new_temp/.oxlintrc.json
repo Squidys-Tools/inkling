@@ -1,0 +1,161 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["eslint", "oxc", "react", "unicorn", "typescript", "jsx-a11y"],
+  "jsPlugins": ["./tools/oxlint-plugin/index.ts"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "rules": {
+    "oxc/no-accumulating-spread": "error",
+    "eslint/no-control-regex": "off",
+    "typescript/no-this-alias": "off",
+    "unicorn/prefer-add-event-listener": "off",
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "unicorn/prefer-set-has": "off",
+    "unicorn/prefer-array-find": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-array-reverse": "off",
+    "unicorn/no-array-sort": "off",
+    "unicorn/consistent-function-scoping": "off",
+    "react/no-object-type-as-default-prop": "off",
+    "react/jsx-no-constructed-context-values": "off",
+    "react/react-in-jsx-scope": "off",
+    "react/no-array-index-key": "error",
+    "react/no-unstable-nested-components": "error",
+    "react-hooks/exhaustive-deps": "error",
+    "react-hooks/rules-of-hooks": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-extraneous-class": "error",
+    "eslint/no-empty-pattern": "error",
+    "eslint/no-new": "error",
+    "eslint/no-eval": "error",
+    "eslint/no-unused-vars": [
+      "error",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_"
+      }
+    ],
+    "eslint/no-unsafe-optional-chaining": "error",
+    "eslint/no-unneeded-ternary": "error",
+    "unicorn/no-useless-spread": "error",
+    "unicorn/no-useless-fallback-in-spread": "error",
+    "oxc/no-map-spread": "off",
+    "eslint/no-shadow": "off",
+    "eslint/no-await-in-loop": "off",
+    "eslint/no-underscore-dangle": "off",
+    "react/refs": "error",
+    "react/set-state-in-effect": "error",
+    "react/exhaustive-effect-dependencies": "error",
+    "react/immutability": "error",
+    "react/purity": "error",
+    "jsx-a11y/prefer-tag-over-role": "off",
+    "jsx-a11y/interactive-supports-focus": "off",
+    "jsx-a11y/control-has-associated-label": "off",
+    "jsx-a11y/label-has-associated-control": [
+      "error",
+      {
+        "controlComponents": ["Input"]
+      }
+    ],
+    "inkling/no-low-value-comments": "error",
+    "inkling/require-suppression-reason": "error",
+    "inkling/no-color-literals": "error",
+    "inkling/no-css-imports": "error",
+    "inkling/no-test-sleep": "error",
+    "inkling/no-html-injection": "error",
+    "react/no-danger": "error"
+  },
+  "ignorePatterns": [
+    "dist",
+    "target",
+    ".artifacts",
+    "**/*.d.ts",
+    "packages/inkling-rpc/src/gen",
+    "packages/inkling-ui/src/icons/lunicons",
+    "apps/extension/icons",
+    "apps/site/src/routeTree.gen.ts"
+  ],
+  "overrides": [
+    {
+      "files": ["apps/renderer/**"],
+      "rules": {
+        "inkling/named-control": "error",
+        "inkling/unique-control": "error",
+        "inkling/type-scale": "error",
+        "inkling/motion-budget": "error",
+        "inkling/one-glass": "error",
+        "eslint/no-restricted-imports": [
+          "error",
+          {
+            "paths": [
+              {
+                "name": "node:sqlite",
+                "message": "Use the ConnectRPC client in apps/renderer/src/library/connection.ts; all SQLite access lives in Rust crates/inkling-db."
+              },
+              {
+                "name": "better-sqlite3",
+                "message": "Use the ConnectRPC client in apps/renderer/src/library/connection.ts; all SQLite access lives in Rust crates/inkling-db."
+              },
+              {
+                "name": "electron",
+                "message": "Desktop hosting migrated to Tauri v2 (crates/inkling-desktop); use apps/renderer/src/desktop.ts."
+              }
+            ],
+            "patterns": [
+              {
+                "group": ["effect", "effect/*", "@effect/*"],
+                "message": "Frontend uses native ConnectRPC (inkling-rpc) and pure TypeScript models (inkling-library-core)."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": [
+        "packages/inkling-ui/src/tokens.stylex.ts",
+        "packages/inkling-ui/src/themes.ts",
+        "apps/site/src/tokens.stylex.ts",
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "tools/**",
+        "apps/extension/**"
+      ],
+      "rules": {
+        "inkling/no-color-literals": "off"
+      }
+    },
+    {
+      "files": ["packages/inkling-ui/**"],
+      "rules": {
+        "inkling/type-scale": "error",
+        "inkling/motion-budget": "error",
+        "inkling/one-glass": "error"
+      }
+    },
+    {
+      "files": [
+        "packages/inkling-ui/src/Glass.tsx",
+        "apps/renderer/src/libraryView/GradualBlur.tsx"
+      ],
+      "rules": {
+        "inkling/one-glass": "off"
+      }
+    },
+    {
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": {
+        "inkling/no-html-injection": "off",
+        "inkling/named-control": "off",
+        "inkling/unique-control": "off",
+        "inkling/type-scale": "off",
+        "inkling/motion-budget": "off",
+        "inkling/one-glass": "off"
+      }
+    }
+  ]
+}

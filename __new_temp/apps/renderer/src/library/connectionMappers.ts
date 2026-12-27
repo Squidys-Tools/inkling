@@ -7,7 +7,9 @@ import type {
   SpaceColor,
 } from "inkling-library-core/models";
 import {
+  JobStatus as PbJobStatus,
   SpaceColor as PbSpaceColor,
+  SpaceKind as PbSpaceKind,
   type ItemDetail as PbItemDetail,
   type Job as PbJob,
   type LibraryCard as PbCard,
@@ -136,8 +138,8 @@ export function mapJob(j: PbJob): Job {
     createdAt: Number(j.createdAt),
     startedAt: j.startedAt === undefined ? null : Number(j.startedAt),
     completedAt: j.completedAt === undefined ? null : Number(j.completedAt),
-    progressCurrent: j.progressCurrent,
-    progressTotal: j.progressTotal ?? null,
+    progressCurrent: Number(j.progressCurrent),
+    progressTotal: j.progressTotal === undefined ? null : Number(j.progressTotal),
     progressMessage: j.progressMessage ?? null,
   };
 }

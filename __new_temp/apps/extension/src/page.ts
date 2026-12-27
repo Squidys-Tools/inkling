@@ -1,7 +1,10 @@
-import type { CapturePayloadV1 } from "@inkling/contracts/capture";
-import type { LibraryCard } from "@inkling/contracts";
-import { videoLinkFromSourceUrl } from "@inkling/ingestion/video-links";
-import { safePublicImageUrl } from "@inkling/ingestion/url";
+import type { LibraryCard } from "inkling-library-core/models";
+import { isWebUrl } from "inkling-library-core/web/url";
+import type { ExtensionCapturePayload as CapturePayloadV1 } from "./transport.ts";
+
+const videoLinkFromSourceUrl = (url: string) => /(?:youtube\.com\/watch|youtu\.be\/|vimeo\.com\/\d+|twitch\.tv\/videos\/)/iu.test(url);
+const safePublicImageUrl = (raw: string | undefined) =>
+  raw && isWebUrl(raw) ? raw : undefined;
 import {
   buildImageCapturePayload,
   buildQuoteCapturePayload,

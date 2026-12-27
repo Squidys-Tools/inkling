@@ -24,5 +24,8 @@
     "inkling-rpc": "workspace:*",
     "inkling-ui": "workspace:*",
     "ipaddr.js": "^2.5.0"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
   }
 }

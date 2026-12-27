@@ -75,9 +75,74 @@ export interface CardPage {
 }
 
 export type CardScope =
-  | { kind: "active" }
-  | { kind: "archived" }
-  | { kind: "space"; spaceId: string };
+  | { _tag: "Active" }
+  | { _tag: "Archived" }
+  | { _tag: "Space"; spaceId: string };
+
+export type XVerified = "blue" | "business" | "government";
+export interface XPostEntity {
+  kind: "url" | "mention" | "hashtag" | "cashtag";
+  start: number;
+  end: number;
+  url?: string;
+}
+export interface XPostMedia {
+  kind: "photo" | "video" | "gif";
+  url: string;
+  width: number;
+  height: number;
+  alt?: string;
+  durationSeconds?: number;
+  path?: string;
+}
+export interface XPostAuthorFields {
+  authorName?: string;
+  authorHandle?: string;
+  verified?: XVerified;
+  avatarUrl?: string;
+  avatarPath?: string;
+  squareAvatar?: boolean;
+}
+export interface XQuotedPost extends XPostAuthorFields {
+  postId: string;
+  postUrl: string;
+  text: string;
+  entities?: XPostEntity[];
+  media?: XPostMedia[];
+  publishedDate?: string | null;
+}
+export interface XPostLinkCard {
+  url: string;
+  domain?: string;
+  title?: string;
+  description?: string;
+  imageUrl?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  imagePath?: string;
+  large: boolean;
+}
+export interface XPostPoll {
+  choices: Array<{ label: string; votes?: number }>;
+  endsAt?: string;
+  final: boolean;
+}
+export interface XPost extends XPostAuthorFields {
+  provider: "x";
+  postUrl: string;
+  postId: string;
+  embedHtml?: string;
+  authorUrl?: string;
+  text?: string;
+  publishedDate?: string | null;
+  width?: number | null;
+  entities?: XPostEntity[];
+  media?: XPostMedia[];
+  quote?: XQuotedPost;
+  linkCard?: XPostLinkCard;
+  poll?: XPostPoll;
+  replyTo?: { postId?: string; handle?: string };
+}
 
 export type SpaceKind = "smart" | "regular";
 export type SpaceColor = "blue" | "orange" | "green" | "pink" | "purple" | "yellow";
