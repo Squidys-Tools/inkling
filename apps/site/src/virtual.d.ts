@@ -1,6 +1,8 @@
 declare module "virtual:latest-release" {
   const release: {
     version: string;
+    tag: string;
+    channel: "stable" | "nightly";
     published: string;
     windows: string | null;
     mac: string | null;
