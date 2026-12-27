@@ -485,7 +485,9 @@ impl LibraryMethod {
 
     /// Parses a JSON-RPC 2.0 request into a strongly typed `LibraryMethod`.
     pub fn decode(method: &str, params: &Value) -> Result<Self, RpcError> {
-        let envelope = if params.is_null() {
+        let is_empty_params =
+            params.is_null() || params.as_object().is_some_and(serde_json::Map::is_empty);
+        let envelope = if is_empty_params {
             serde_json::json!({ "method": method })
         } else {
             serde_json::json!({ "method": method, "params": params })
@@ -604,7 +606,9 @@ impl AgentMethod {
     }
 
     pub fn decode(method: &str, params: &Value) -> Result<Self, RpcError> {
-        let envelope = if params.is_null() {
+        let is_empty_params =
+            params.is_null() || params.as_object().is_some_and(serde_json::Map::is_empty);
+        let envelope = if is_empty_params {
             serde_json::json!({ "method": method })
         } else {
             serde_json::json!({ "method": method, "params": params })
