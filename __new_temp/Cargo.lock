@@ -1911,6 +1911,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-bookmarks"
+version = "0.1.0"
+dependencies = [
+ "inkling-core",
+ "scraper",
+ "serde",
+]
+
+[[package]]
 name = "inkling-cli"
 version = "0.1.0"
 dependencies = [
