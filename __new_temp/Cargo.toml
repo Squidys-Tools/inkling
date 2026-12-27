@@ -27,6 +27,7 @@ members = [
   "crates/inkling-agents-config",
   "crates/inkling-remote",
   "crates/inkling-diagnostics",
+  "crates/inkling-screenshots",
 ]
 
 [workspace.package]
