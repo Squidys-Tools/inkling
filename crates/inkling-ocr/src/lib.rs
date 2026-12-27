@@ -16,6 +16,10 @@ pub const MAX_OCR_TEXT_BYTES: usize = 128 * 1024;
 
 #[derive(Debug, Error)]
 pub enum OcrError {
+    #[error("empty image buffer")]
+    EmptyImage,
+    #[error("image has zero width or height")]
+    InvalidDimensions,
     #[error("image exceeds OCR size limit of {limit} bytes")]
     ImageTooLarge { limit: usize },
     #[error("failed to decode image for OCR: {0}")]
@@ -37,17 +41,30 @@ pub trait OcrEngine: Send + Sync {
     ) -> impl std::future::Future<Output = Result<String, OcrError>> + Send;
 }
 
+/// Validates that decoded image dimensions are non-zero before OCR execution.
+pub fn validate_image_dimensions(width: u32, height: u32) -> Result<(), OcrError> {
+    if width == 0 || height == 0 {
+        return Err(OcrError::InvalidDimensions);
+    }
+    Ok(())
+}
+
 /// Converts raw image bytes into a normalized grayscale PNG suitable for OCR engines.
 ///
 /// # Errors
-/// Returns [`OcrError::ImageTooLarge`] or [`OcrError::Decode`] on invalid inputs.
+/// Returns [`OcrError::EmptyImage`], [`OcrError::InvalidDimensions`],
+/// [`OcrError::ImageTooLarge`], or [`OcrError::Decode`] on invalid inputs.
 pub fn preprocess_for_ocr(image_bytes: &[u8]) -> Result<Vec<u8>, OcrError> {
+    if image_bytes.is_empty() {
+        return Err(OcrError::EmptyImage);
+    }
     if image_bytes.len() > MAX_OCR_IMAGE_BYTES {
         return Err(OcrError::ImageTooLarge {
             limit: MAX_OCR_IMAGE_BYTES,
         });
     }
     let decoded = image::load_from_memory(image_bytes)?;
+    validate_image_dimensions(decoded.width(), decoded.height())?;
     let gray = DynamicImage::ImageLuma8(decoded.into_luma8());
     let mut png = Cursor::new(Vec::new());
     gray.write_to(&mut png, image::ImageFormat::Png)?;
@@ -150,11 +167,32 @@ mod tests {
         assert_eq!(decoded.height(), 16);
     }
 
+    #[test]
+    fn rejects_empty_buffer_and_zero_dimension_images_cleanly() {
+        assert!(matches!(preprocess_for_ocr(&[]), Err(OcrError::EmptyImage)));
+        assert!(matches!(
+            validate_image_dimensions(0, 100),
+            Err(OcrError::InvalidDimensions)
+        ));
+        assert!(matches!(
+            validate_image_dimensions(100, 0),
+            Err(OcrError::InvalidDimensions)
+        ));
+        assert!(matches!(
+            preprocess_for_ocr(b"corrupt"),
+            Err(OcrError::Decode(_))
+        ));
+    }
+
     #[tokio::test]
     async fn noop_engine_validates_image_and_returns_empty_text() {
         let engine = NoopOcrEngine;
         let text = engine.recognize(&sample_png()).await.expect("recognize");
         assert_eq!(text, "");
+        assert!(matches!(
+            engine.recognize(&[]).await,
+            Err(OcrError::EmptyImage)
+        ));
         assert!(engine.recognize(b"not an image").await.is_err());
     }
 }
