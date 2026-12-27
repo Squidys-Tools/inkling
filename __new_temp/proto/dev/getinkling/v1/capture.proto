@@ -2,6 +2,21 @@ syntax = "proto3";
 
 package dev.getinkling.v1;
 
+enum ExtensionFailureReason {
+  EXTENSION_FAILURE_REASON_UNSPECIFIED = 0;
+  EXTENSION_FAILURE_REASON_REFUSED = 1;
+  EXTENSION_FAILURE_REASON_REJECTED = 2;
+  EXTENSION_FAILURE_REASON_LOST = 3;
+  EXTENSION_FAILURE_REASON_NOT_CONNECTED = 4;
+  EXTENSION_FAILURE_REASON_LINK_FAILED = 5;
+}
+
+message ExtensionFailure {
+  int64 at = 1;
+  ExtensionFailureReason reason = 2;
+  optional uint32 status = 3;
+}
+
 message CaptureResult {
   string id = 1;
   bool existing = 2;
@@ -49,9 +64,18 @@ message CaptureNoteResponse {
   CaptureResult result = 1;
 }
 
+message ReportExtensionFailuresRequest {
+  repeated ExtensionFailure failures = 1;
+}
+
+message ReportExtensionFailuresResponse {
+  uint32 recorded = 1;
+}
+
 service CaptureService {
   rpc CapturePage(CapturePageRequest) returns (CapturePageResponse);
   rpc CaptureQuote(CaptureQuoteRequest) returns (CaptureQuoteResponse);
   rpc CaptureImage(CaptureImageRequest) returns (CaptureImageResponse);
   rpc CaptureNote(CaptureNoteRequest) returns (CaptureNoteResponse);
+  rpc ReportExtensionFailures(ReportExtensionFailuresRequest) returns (ReportExtensionFailuresResponse);
 }
