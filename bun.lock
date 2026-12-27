@@ -48,7 +48,7 @@
         "@fontsource/nunito-sans": "6.0.0",
         "@fontsource/playfair-display": "5.3.1",
         "@fontsource/pt-sans": "6.0.0",
-        "@fontsource/pt-serif": "5.3.1",
+        "@fontsource/pt-serif": "6.0.0",
         "@fontsource/roboto": "6.0.0",
         "@fontsource/source-sans-3": "5.3.2",
         "@fontsource/source-serif-4": "6.0.0",
@@ -387,7 +387,7 @@
 
     "@fontsource/pt-sans": ["@fontsource/pt-sans@6.0.0", "", {}, "sha512-HniKToqIo6b4jzTp4YXjPIU4VWf3DFQNmp0QwBsq6HNaS8H6PZz7VC4a+bZRVLTaLsOaHt+isHOtY0TF6Mplng=="],
 
-    "@fontsource/pt-serif": ["@fontsource/pt-serif@5.3.1", "", {}, "sha512-WHWFBg0mjGgXO/bhlkWl00CEhB+fCnbp7Jf9mWNiOW82uywFhhTtAkUH7S3lIyMPW+SUdvSp1BtFP3gsrZevpQ=="],
+    "@fontsource/pt-serif": ["@fontsource/pt-serif@6.0.0", "", {}, "sha512-aT3TWq8wh3BV7u1y+smzasF9slzqV4+bJVnHIzPjcWTb4WF+XGVJt4OiAtOoqCthdu0/SNql7uw9iXvCFdOyjA=="],
 
     "@fontsource/roboto": ["@fontsource/roboto@6.0.0", "", {}, "sha512-uqV0HuNQAONFeDFZ/cxkoT4pC0ftETpTV9E5Gj2djuFqQFW+DCrIxpokx7z/vSMu9s5FubN2UOpFiVocUD/QhQ=="],
 
