@@ -11,4 +11,4 @@ workspace = true
 [dependencies]
 quick-xml = "0.43"
 thiserror.workspace = true
-zip = { version = "2.6", default-features = false, features = ["deflate"] }
+zip = { version = "9.10", default-features = false, features = ["deflate"] }
