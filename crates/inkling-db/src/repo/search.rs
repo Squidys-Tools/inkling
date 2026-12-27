@@ -31,12 +31,20 @@ fn normalize_color_family(raw: &str) -> Option<&'static str> {
     COLOR_FAMILIES.iter().copied().find(|&f| f == canonical)
 }
 
+/// Maximum number of search tokens included in a single FTS5 MATCH expression.
+const MAX_FTS_TOKENS: usize = 32;
+
 /// Converts raw user input into a safe FTS5 prefix MATCH expression.
+///
+/// Strips stray leading/trailing hyphens, drops pure-punctuation tokens,
+/// quotes every token so FTS5 reserved keywords (`AND`, `OR`, `NOT`, `NEAR`)
+/// are searched as literal text, and caps total tokens.
 pub fn build_fts_query(raw: &str) -> Option<String> {
     let tokens: Vec<String> = raw
         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
-        .map(str::trim)
-        .filter(|t| !t.is_empty())
+        .map(|t| t.trim().trim_matches('-'))
+        .filter(|t| !t.is_empty() && t.chars().any(char::is_alphanumeric))
+        .take(MAX_FTS_TOKENS)
         .map(|t| format!("\"{}\"*", t.replace('"', "")))
         .collect();
     if tokens.is_empty() {
@@ -393,5 +401,42 @@ mod tests {
             .expect("grey search");
         assert_eq!(hits.len(), 1);
         assert_eq!(hits[0].id, item.detail.id);
+    }
+
+    #[test]
+    fn fts_query_handles_punctuation_hyphens_keywords_and_token_cap() {
+        assert_eq!(build_fts_query(""), None);
+        assert_eq!(build_fts_query("--- ___ ---"), None);
+        assert_eq!(build_fts_query("?!.,;:@#$%^&*()"), None);
+        assert_eq!(
+            build_fts_query("-rust- --async-io--").as_deref(),
+            Some("\"rust\"* AND \"async-io\"*")
+        );
+        assert_eq!(
+            build_fts_query("AND OR NOT NEAR").as_deref(),
+            Some("\"AND\"* AND \"OR\"* AND \"NOT\"* AND \"NEAR\"*")
+        );
+
+        let many = (0..64)
+            .map(|i| format!("tok{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let built = build_fts_query(&many).expect("capped");
+        assert_eq!(built.split(" AND ").count(), MAX_FTS_TOKENS);
+    }
+
+    #[tokio::test]
+    async fn search_text_executes_reserved_keywords_and_hyphens_safely() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let hits = db
+            .search_text("NOT NEAR AND OR ---", 10, true)
+            .await
+            .expect("safe fts query");
+        assert_eq!(hits.len(), 0);
+        let punct = db
+            .search_text("---- !!!", 10, true)
+            .await
+            .expect("pure punctuation");
+        assert_eq!(punct.len(), 0);
     }
 }
