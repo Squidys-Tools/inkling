@@ -1,20 +1,53 @@
 import type { DesktopBridge, Platform, WindowChrome } from "inkling-library-core/desktop";
+import { createConnectDesktopSubBridges } from "./desktopConnect.ts";
+
+type TauriBootstrap = {
+  apiUrl?: string;
+  token?: string;
+  platform?: Platform;
+};
 
 declare global {
   interface Window {
     inkling?: DesktopBridge;
+    __INKLING_BOOTSTRAP__?: TauriBootstrap;
   }
 }
 
-/** The preload bridge in the desktop app; undefined in the web preview. */
-export const desktop = typeof window === "undefined" ? undefined : window.inkling;
-
 const userAgentPlatform = (): Platform =>
-  /Macintosh/.test(navigator.userAgent)
-    ? "darwin"
-    : /Windows/.test(navigator.userAgent)
-      ? "win32"
-      : "linux";
+  typeof navigator === "undefined"
+    ? "linux"
+    : /Macintosh/.test(navigator.userAgent)
+      ? "darwin"
+      : /Windows/.test(navigator.userAgent)
+        ? "win32"
+        : "linux";
+
+function resolveDesktopBridge(): DesktopBridge | undefined {
+  if (typeof window === "undefined") return undefined;
+  const existing = window.inkling;
+  const bootstrap = window.__INKLING_BOOTSTRAP__;
+  if (!bootstrap?.apiUrl) return existing;
+  const subBridges = createConnectDesktopSubBridges(bootstrap.apiUrl, bootstrap.token);
+  if (existing) {
+    return {
+      ...existing,
+      updates: existing.updates ?? subBridges.updates,
+      diagnostics: existing.diagnostics ?? subBridges.diagnostics,
+      screenshots: existing.screenshots ?? subBridges.screenshots,
+      agents: existing.agents ?? subBridges.agents,
+      remoteAccess: existing.remoteAccess ?? subBridges.remoteAccess,
+    };
+  }
+  return {
+    platform: bootstrap.platform ?? userAgentPlatform(),
+    chrome: { controls: "system-frame", titlebarHeight: 32, controlsInset: 0 },
+    ...subBridges,
+  } as DesktopBridge;
+}
+
+/** The desktop bridge in the Tauri v2 app (or undefined in the web preview). */
+export const desktop: DesktopBridge | undefined = resolveDesktopBridge();
 
 export const platform: Platform = desktop?.platform ?? userAgentPlatform();
 

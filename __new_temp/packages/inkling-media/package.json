@@ -1,0 +1,20 @@
+{
+  "name": "inkling-media",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./pdf-layout": "./src/pdfLayout.ts",
+    "./pdf-document": "./src/pdfDocument.ts",
+    "./page-canvas": "./src/PageCanvas.tsx"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@stylexjs/stylex": "0.19.2",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1"
+  }
+}
