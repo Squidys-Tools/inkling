@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://getinkling.dev">
-    <img src="build/icon.png" width="96" height="96" alt="inkling">
+    <img src="packaging/icons/icon.png" width="96" height="96" alt="inkling">
   </a>
 </p>
 
