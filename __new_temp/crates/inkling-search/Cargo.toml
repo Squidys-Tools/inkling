@@ -1,0 +1,18 @@
+[package]
+name = "inkling-search"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-ai = { path = "../inkling-ai" }
+inkling-db = { path = "../inkling-db" }
+inkling-protocol = { path = "../inkling-protocol" }
+thiserror.workspace = true
+
+[dev-dependencies]
+tokio.workspace = true

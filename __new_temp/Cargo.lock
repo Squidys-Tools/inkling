@@ -2170,6 +2170,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-search"
+version = "0.1.0"
+dependencies = [
+ "inkling-ai",
+ "inkling-db",
+ "inkling-protocol",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "inkling-server"
 version = "0.1.0"
 dependencies = [

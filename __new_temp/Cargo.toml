@@ -28,6 +28,7 @@ members = [
   "crates/inkling-remote",
   "crates/inkling-diagnostics",
   "crates/inkling-screenshots",
+  "crates/inkling-search",
 ]
 
 [workspace.package]
