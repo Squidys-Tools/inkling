@@ -149,4 +149,8 @@ test("visual candidates tied at the cap keep the newest", async () => {
     );
   }
   expect(ids(await library.searchPhotoSubjects("car", 2, prompts))).toEqual(["image-7", "image-6"]);
+  // Narrowed before the winners are picked, so higher ones outside do not use up the limit.
+  expect(ids(await library.searchPhotoSubjects("car", 2, prompts, ["image-0"]))).toEqual([
+    "image-0",
+  ]);
 });

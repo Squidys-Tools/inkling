@@ -1,6 +1,6 @@
 import { DropletIcon, FlashIcon, LinkIcon, UnlinkIcon, WebPageIcon } from "@inkling/ui/icons";
 import { captureReceiverPorts } from "@inkling/contracts/capture";
-import type { CaptureCompanionState, DesktopBridge } from "@inkling/contracts/desktop";
+import type { BackgroundState, DesktopBridge } from "@inkling/contracts/desktop";
 import * as stylex from "@stylexjs/stylex";
 import { color, font, radius, space, text } from "@inkling/ui/tokens.stylex";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -32,7 +32,7 @@ export function ExtensionPanel({ onClose }: { onClose: () => void }) {
     >
       <PanelBody>
         {desktop ? (
-          <Pairing capture={desktop.capture} />
+          <Pairing capture={desktop.capture} background={desktop.background} />
         ) : (
           <EmptyState icon={LinkIcon} title="Connect it from your computer.">
             Open Settings in inkling on the computer that keeps your library.
@@ -43,7 +43,13 @@ export function ExtensionPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
+function Pairing({
+  capture,
+  background,
+}: {
+  capture: DesktopBridge["capture"];
+  background: DesktopBridge["background"];
+}) {
   const [confirmingRenew, setConfirmingRenew] = useState(false);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
   const receiver = useQuery({ queryKey: ["captureReceiver"], queryFn: () => capture.receiver() });
@@ -127,7 +133,7 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
           )}
         </CardRow>
       </Card>
-      <CompanionSettings companion={capture.companion} />
+      <BackgroundSettings background={background} />
       {confirmingRenew && (
         <section aria-label="Disconnect every browser" {...stylex.props(styles.confirm)}>
           <p {...stylex.props(settingsText.status)}>
@@ -160,93 +166,67 @@ function Pairing({ capture }: { capture: DesktopBridge["capture"] }) {
   );
 }
 
-const companionKey = ["captureCompanion"];
+const backgroundKey = ["background"];
 const onOffOptions = [
   { value: "off", label: "Off" },
   { value: "on", label: "On" },
 ] as const;
-const wakeOptions = [
-  { value: "wake", label: "Add now" },
-  { value: "defer", label: "Add later" },
-] as const;
 
-function companionStatus(state: CaptureCompanionState) {
+function backgroundStatus(state: BackgroundState) {
   if (state.status === "unsupported")
-    return state.message ?? "This copy of inkling can’t catch saves while it’s closed.";
-  if (state.status === "off")
-    return state.message ?? "Off. A save opens inkling when it isn’t running.";
-  if (state.status === "starting") return "Starting…";
-  if (state.status === "running") return state.message ?? "On, and starts when you sign in.";
-  if (state.status === "stopping") return "Stopping…";
-  return state.message ?? "Couldn’t start catching saves in the background.";
+    return state.message ?? "This copy of inkling can’t keep running after you quit.";
+  if (state.status === "off") return state.message ?? "Off. Quitting closes inkling completely.";
+  if (state.status === "on") return state.message ?? "On, and starts when you sign in.";
+  return state.message ?? "Couldn’t keep inkling running.";
 }
 
-function CompanionSettings({ companion }: { companion: DesktopBridge["capture"]["companion"] }) {
+function BackgroundSettings({ background }: { background: DesktopBridge["background"] }) {
   const queryClient = useQueryClient();
   const change = useMutation({
-    mutationFn: (apply: () => Promise<CaptureCompanionState>) => apply(),
-    onMutate: () => queryClient.cancelQueries({ queryKey: companionKey }),
-    onSuccess: (next) => queryClient.setQueryData(companionKey, next),
-    onError: () => queryClient.invalidateQueries({ queryKey: companionKey }),
+    mutationFn: (enabled: boolean) => background.set(enabled),
+    onMutate: () => queryClient.cancelQueries({ queryKey: backgroundKey }),
+    onSuccess: (next) => queryClient.setQueryData(backgroundKey, next),
+    onError: () => queryClient.invalidateQueries({ queryKey: backgroundKey }),
   });
-  const read = useQuery({ queryKey: companionKey, queryFn: () => companion.state() });
+  const read = useQuery({ queryKey: backgroundKey, queryFn: () => background.state() });
   useEffect(
     () =>
-      companion.onState((state) => {
-        queryClient.setQueryData(companionKey, state);
+      background.onState((state) => {
+        queryClient.setQueryData(backgroundKey, state);
       }),
-    [companion, queryClient],
+    [background, queryClient],
   );
   const state = read.data;
   const unsupported = state?.status === "unsupported";
-  const busy = !state || change.isPending;
   const failed = change.isError || state?.status === "error";
   const shown = change.isError
-    ? "Couldn’t change this. Try again, or reinstall inkling if it keeps failing."
+    ? "Couldn’t change this. Try again."
     : state
-      ? companionStatus(state)
+      ? backgroundStatus(state)
       : "Checking…";
 
   return (
-    <Section label="While inkling is closed">
+    <Section label="After you quit">
       <CardRow
-        title="Keep catching saves"
-        description="A small helper waits in the system tray, so browser saves still reach your library while inkling is closed."
+        title="Keep running in the tray"
+        description="Quitting closes the window and frees its memory. Browser saves still reach your library and are still processed."
         action={
           <SegmentedControl
-            name="companion-background"
-            control="companion-background"
-            label="Keep catching saves"
+            name="keep-running"
+            control="keep-running"
+            label="Keep running in the tray"
             options={onOffOptions}
             value={state?.enabled ? "on" : "off"}
-            disabled={busy || unsupported}
-            onChange={(value) => change.mutate(() => companion.set({ enabled: value === "on" }))}
+            disabled={!state || change.isPending || unsupported}
+            onChange={(value) => change.mutate(value === "on")}
             style={[inset.capsule, inset.onCard, styles.segmented]}
           />
         }
       >
-        {shown && (
-          <p role={failed ? "alert" : "status"} {...stylex.props(settingsText.status)}>
-            {shown}
-          </p>
-        )}
+        <p role={failed ? "alert" : "status"} {...stylex.props(settingsText.status)}>
+          {shown}
+        </p>
       </CardRow>
-      <CardRow
-        title="When a save arrives"
-        description="Add it right away, or hold it until you next open inkling."
-        action={
-          <SegmentedControl
-            name="companion-wake"
-            control="companion-wake"
-            label="When a save arrives"
-            options={wakeOptions}
-            value={state?.wake ?? "wake"}
-            disabled={busy || unsupported}
-            onChange={(wake) => change.mutate(() => companion.set({ wake }))}
-            style={[inset.capsule, inset.onCard, styles.segmented]}
-          />
-        }
-      />
     </Section>
   );
 }

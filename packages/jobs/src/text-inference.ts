@@ -4,6 +4,8 @@ import { Worker } from "node:worker_threads";
 
 export type TextWindow = { ids: number[]; typeIds: number[]; mask: number[] };
 export type TextInferenceRequest = TextWindow & { id: number };
+/** Ends the thread once it is out of onnxruntime. */
+export type TextInferenceClose = "close";
 export type TextInferenceResponse = {
   id: number;
   dims?: readonly number[];
@@ -20,6 +22,7 @@ const threadUrl = new URL(
 /**
  * onnxruntime-node's `run` holds the calling thread, and a long window takes up to a minute.
  * On the worker's own thread that stops every download, thumbnail and reply until it ends.
+ * A process that exits while the thread is inside onnxruntime aborts: wait for `close` first.
  */
 export function startTextInference(
   modelPath: string,
@@ -53,6 +56,7 @@ export function startTextInference(
     }, idleMillis);
     idle.unref();
   };
+  const exited = new Promise<void>((resolve) => thread.once("exit", () => resolve()));
   thread.unref();
   thread.on("message", (response: TextInferenceResponse) => {
     const reply = waiting.get(response.id);
@@ -63,13 +67,23 @@ export function startTextInference(
   });
   thread.once("error", stop);
   thread.once("exit", (code) => stop(new Error(`text inference stopped with code ${code}`)));
-  return (window: TextWindow) => {
-    if (stopped) return Promise.reject(stopped);
-    clearTimeout(idle);
-    const id = nextId++;
-    const reply = Promise.withResolvers<TextInferenceResponse>();
-    waiting.set(id, reply);
-    thread.postMessage({ id, ...window } satisfies TextInferenceRequest);
-    return reply.promise;
+  return {
+    infer(window: TextWindow) {
+      if (stopped) return Promise.reject(stopped);
+      clearTimeout(idle);
+      const id = nextId++;
+      const reply = Promise.withResolvers<TextInferenceResponse>();
+      waiting.set(id, reply);
+      thread.postMessage({ id, ...window } satisfies TextInferenceRequest);
+      return reply.promise;
+    },
+    /** Drops the waiting windows and settles once the thread has ended, after the call it is in. */
+    close() {
+      stop(new Error("text inference closed"));
+      // With nothing else open, the process would otherwise exit before the thread does.
+      thread.ref();
+      thread.postMessage("close" satisfies TextInferenceClose);
+      return exited;
+    },
   };
 }

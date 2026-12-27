@@ -25,6 +25,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 
 ## Safety
 
+- Someone is working on this computer, and other agents are too. Nothing you run takes the screen, focus, pointer, keyboard or clipboard: no computer use, no OS accessibility, no simulated input. Drive the app with the `verify-inkling` skill, which paints offscreen and takes pictures and videos of it. To let a maintainer look for themselves, `launch --show` opens a window that leaves their focus alone.
 - Kill only a PID you captured at spawn, or the owner of your port after checking that its command line or cwd is your worktree. Never kill by name or path pattern: your own agent process has this worktree's path in its argv, and other dev servers run on this machine.
 - The developer's real library, the database and assets the installed app owns, is read-only to you. To test with real data, back the database up through SQLite into a scratch directory (a raw copy of a live database is corrupt without its `-wal` and `-shm` files) and copy only the assets your flow needs.
 - Never commit a real user item, pairing secret, token, or capture URL with real content.

@@ -68,3 +68,29 @@ test("a crash without a kill still restarts the process", () => {
   spawned[0].exit(1);
   expect([spawned.length, restarts]).toEqual([2, 1]);
 });
+
+test("a recycled process is replaced without spending the crash budget", () => {
+  const spawned: FakeChild[] = [];
+  let gaveUp = false;
+  const child = supervise<never>({
+    spawn: () => {
+      const fake = fakeChild();
+      spawned.push(fake);
+      return fake;
+    },
+    onRestart: () => {},
+    onGiveUp: () => {
+      gaveUp = true;
+    },
+  });
+
+  for (let round = 0; round < 5; round++) {
+    child.recycle();
+    expect(spawned[round].messages).toEqual([{ type: "shutdown" }]);
+    spawned[round].exit(0);
+  }
+  expect([spawned.length, gaveUp]).toEqual([6, false]);
+  // It can still crash its full three times afterwards.
+  for (let crash = 0; crash < 3; crash++) spawned.at(-1)!.exit(1);
+  expect([spawned.length, gaveUp]).toEqual([9, false]);
+});

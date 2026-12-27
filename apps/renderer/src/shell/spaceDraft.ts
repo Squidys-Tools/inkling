@@ -6,20 +6,23 @@ type SpaceDraft = {
   open: boolean;
   name: string;
   kind: SpaceKind;
-  /** The search a Smart Space saves, captured when the draft opened. */
+  /** The search a Smart Space saves. Kept while the draft is Regular, so switching back restores it. */
   query: string;
 };
 
-const closed: SpaceDraft = { open: false, name: "", kind: "smart", query: "" };
+const closed: SpaceDraft = { open: false, name: "", kind: "regular", query: "" };
 
-/** The new-Space form in the sidebar, which "Save as Space" opens from the search row. */
+/**
+ * The new-Space form in the sidebar. The sidebar's + opens it Regular, since an empty Smart Space
+ * would only repeat Everything; "Save as Space" opens it Smart with the pinned search.
+ */
 export const spaceDraft = createAtom<SpaceDraft>(closed);
 
 export const useSpaceDraft = () => useSelector(spaceDraft);
 
 export function openSpaceDraft(query = "") {
   setSidebarOpen(true);
-  spaceDraft.set({ open: true, name: "", kind: "smart", query });
+  spaceDraft.set({ open: true, name: "", kind: query.trim() ? "smart" : "regular", query });
 }
 
 export const updateSpaceDraft = (patch: Partial<SpaceDraft>) =>

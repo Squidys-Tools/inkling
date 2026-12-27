@@ -89,25 +89,25 @@
             "paths": [
               {
                 "name": "@effect/sql-sqlite-node",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               },
               {
                 "name": "@effect/sql",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               },
               {
                 "name": "node:sqlite",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               },
               {
                 "name": "better-sqlite3",
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               }
             ],
             "patterns": [
               {
                 "group": ["@effect/sql-sqlite-node/*", "@effect/sql/*", "better-sqlite3/*"],
-                "message": "Keep database access in packages/library and use the library process RPC from the desktop process."
+                "message": "Keep database access in packages/library and use the library RPC from the desktop process."
               }
             ]
           }
@@ -118,6 +118,7 @@
       "files": ["apps/renderer/**"],
       "rules": {
         "inkling/named-control": "error",
+        "inkling/unique-control": "error",
         "inkling/type-scale": "error",
         "inkling/motion-budget": "error",
         "inkling/one-glass": "error",
@@ -214,6 +215,7 @@
       "rules": {
         "inkling/no-html-injection": "off",
         "inkling/named-control": "off",
+        "inkling/unique-control": "off",
         "inkling/type-scale": "off",
         "inkling/motion-budget": "off",
         "inkling/one-glass": "off"
