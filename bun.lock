@@ -50,7 +50,7 @@
         "@fontsource/pt-sans": "6.0.0",
         "@fontsource/pt-serif": "5.3.1",
         "@fontsource/roboto": "6.0.0",
-        "@fontsource/source-sans-3": "5.3.2",
+        "@fontsource/source-sans-3": "6.0.0",
         "@fontsource/source-serif-4": "6.0.0",
         "@fontsource/space-grotesk": "5.3.1",
         "@fontsource/spectral": "6.0.0",
@@ -391,7 +391,7 @@
 
     "@fontsource/roboto": ["@fontsource/roboto@6.0.0", "", {}, "sha512-uqV0HuNQAONFeDFZ/cxkoT4pC0ftETpTV9E5Gj2djuFqQFW+DCrIxpokx7z/vSMu9s5FubN2UOpFiVocUD/QhQ=="],
 
-    "@fontsource/source-sans-3": ["@fontsource/source-sans-3@5.3.2", "", {}, "sha512-outzgu8IAX3zQ/YI5IxjDQ1Ibg7ksY/2lsqF2IoLWcy7awDHm6SuPVJCoqpLak8RIQbWvzqJqcx0b9tY8PSQKg=="],
+    "@fontsource/source-sans-3": ["@fontsource/source-sans-3@6.0.0", "", {}, "sha512-llwph3b4NVBcESBJbc1EDJ5VRADM+cETl0R5x6nz1/Sj4vof75JwvlQ2sVe9HZCBlwXaFO3/ZyWv1L8c6YuUKA=="],
 
     "@fontsource/source-serif-4": ["@fontsource/source-serif-4@6.0.0", "", {}, "sha512-z0C4PdYqLIb2Q5mxnTn+2kqPFIM35UYUgr2EFOXbkLRJGpFctHGuCBIc9frfJzxld4F92rUi08oe0Qfzmsl9UQ=="],
 
