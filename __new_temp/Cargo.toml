@@ -4,6 +4,7 @@ members = [
   "crates/inkling-protocol",
   "crates/inkling-core",
   "crates/inkling-db",
+  "crates/inkling-ingest",
 ]
 
 [workspace.package]
@@ -27,9 +28,11 @@ missing_panics_doc = "allow"
 must_use_candidate = "allow"
 
 [workspace.dependencies]
+ammonia = "4.1.2"
 base64 = "0.23.1"
 getrandom = "0.4.4"
 hmac = "0.13.0"
+scraper = { version = "0.29.0", features = ["deterministic"] }
 sea-orm = { version = "2.0.4", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-json", "sqlite-use-returning-for-3_35"] }
 sea-orm-migration = { version = "2.0.4", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls"] }
 serde = { version = "1.0.230", features = ["derive"] }
