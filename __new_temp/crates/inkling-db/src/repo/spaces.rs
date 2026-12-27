@@ -1,0 +1,506 @@
+use crate::entities::{item, space, space_exclusion, space_item};
+use crate::{DbError, LibraryDb};
+use inkling_core::{new_id, now_millis};
+use inkling_protocol::rpc::{CreateSpaceInput, UpdateSpaceInput};
+use inkling_protocol::{Space, SpaceColor, SpaceKind, SpaceQuery};
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{
+    ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
+    TransactionTrait,
+};
+use std::collections::{HashMap, HashSet};
+
+/// Snapshot retained in memory for in-session `restoreSpace` undo.
+#[derive(Debug, Clone)]
+pub struct DeletedSpaceSnapshot {
+    pub space: space::Model,
+    pub items: Vec<space_item::Model>,
+    pub exclusions: Vec<space_exclusion::Model>,
+}
+
+fn color_to_str(color: SpaceColor) -> &'static str {
+    match color {
+        SpaceColor::Blue => "blue",
+        SpaceColor::Orange => "orange",
+        SpaceColor::Green => "green",
+        SpaceColor::Pink => "pink",
+        SpaceColor::Purple => "purple",
+        SpaceColor::Yellow => "yellow",
+    }
+}
+
+fn parse_color(raw: &str) -> SpaceColor {
+    match raw {
+        "orange" => SpaceColor::Orange,
+        "green" => SpaceColor::Green,
+        "pink" => SpaceColor::Pink,
+        "purple" => SpaceColor::Purple,
+        "yellow" => SpaceColor::Yellow,
+        _ => SpaceColor::Blue,
+    }
+}
+
+fn kind_to_str(kind: SpaceKind) -> &'static str {
+    match kind {
+        SpaceKind::Smart => "smart",
+        SpaceKind::Regular => "regular",
+    }
+}
+
+fn parse_kind(raw: &str) -> SpaceKind {
+    match raw {
+        "regular" => SpaceKind::Regular,
+        _ => SpaceKind::Smart,
+    }
+}
+
+fn to_protocol_space(model: space::Model, item_count: Option<u64>) -> Space {
+    let query: SpaceQuery = serde_json::from_str(&model.query).unwrap_or_default();
+    let kind = parse_kind(&model.kind);
+    Space {
+        id: model.id,
+        name: model.name,
+        color: parse_color(&model.color),
+        query,
+        kind,
+        position: model.position,
+        created_at: model.created_at,
+        updated_at: model.updated_at,
+        item_count: if kind == SpaceKind::Regular {
+            Some(item_count.unwrap_or(0))
+        } else {
+            None
+        },
+    }
+}
+
+impl LibraryDb {
+    /// Lists all Spaces ordered by `(position ASC, created_at ASC)` with active item counts for regular Spaces.
+    pub async fn list_spaces(&self) -> Result<Vec<Space>, DbError> {
+        let rows = space::Entity::find()
+            .order_by_asc(space::Column::Position)
+            .order_by_asc(space::Column::CreatedAt)
+            .all(self.conn())
+            .await?;
+
+        let memberships = space_item::Entity::find().all(self.conn()).await?;
+        let active_items: HashSet<String> = item::Entity::find()
+            .filter(item::Column::Archived.eq(0))
+            .all(self.conn())
+            .await?
+            .into_iter()
+            .map(|i| i.id)
+            .collect();
+
+        let mut counts: HashMap<String, u64> = HashMap::new();
+        for membership in memberships {
+            if active_items.contains(&membership.item_id) {
+                *counts.entry(membership.space_id).or_insert(0) += 1;
+            }
+        }
+
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let count = counts.get(&row.id).copied();
+                to_protocol_space(row, count)
+            })
+            .collect())
+    }
+
+    /// Creates a new Smart or Regular Space at the next available position.
+    pub async fn create_space(&self, input: CreateSpaceInput) -> Result<Space, DbError> {
+        let name = input.name.trim().to_owned();
+        if name.is_empty() {
+            return Err(DbError::InvalidArgument(
+                "Space name cannot be empty".to_owned(),
+            ));
+        }
+        let existing_count = space::Entity::find().count(self.conn()).await?;
+        let position = i64::try_from(existing_count).unwrap_or(i64::MAX);
+        let now = now_millis();
+        let kind = input.kind.unwrap_or(SpaceKind::Smart);
+        let color = input.color.unwrap_or(SpaceColor::Blue);
+        let query = input.query.unwrap_or_default();
+
+        let inserted = space::ActiveModel {
+            id: Set(new_id()),
+            name: Set(name),
+            color: Set(color_to_str(color).to_owned()),
+            query: Set(serde_json::to_string(&query)?),
+            kind: Set(kind_to_str(kind).to_owned()),
+            position: Set(position),
+            created_at: Set(now),
+            updated_at: Set(now),
+        }
+        .insert(self.conn())
+        .await?;
+
+        Ok(to_protocol_space(inserted, Some(0)))
+    }
+
+    /// Updates a Space's name, color, query, or position without altering its items.
+    pub async fn update_space(&self, input: UpdateSpaceInput) -> Result<Space, DbError> {
+        let existing = space::Entity::find_by_id(input.id.clone())
+            .one(self.conn())
+            .await?
+            .ok_or_else(|| DbError::NotFound(input.id.clone()))?;
+
+        let mut active: space::ActiveModel = existing.into();
+        if let Some(name) = input.name {
+            let trimmed = name.trim().to_owned();
+            if trimmed.is_empty() {
+                return Err(DbError::InvalidArgument(
+                    "Space name cannot be empty".to_owned(),
+                ));
+            }
+            active.name = Set(trimmed);
+        }
+        if let Some(color) = input.color {
+            active.color = Set(color_to_str(color).to_owned());
+        }
+        if let Some(query) = input.query {
+            active.query = Set(serde_json::to_string(&query)?);
+        }
+        if let Some(position) = input.position {
+            active.position = Set(position);
+        }
+        active.updated_at = Set(now_millis());
+        let updated = active.update(self.conn()).await?;
+
+        let count = if updated.kind == "regular" {
+            let members: Vec<String> = space_item::Entity::find()
+                .filter(space_item::Column::SpaceId.eq(&updated.id))
+                .all(self.conn())
+                .await?
+                .into_iter()
+                .map(|m| m.item_id)
+                .collect();
+            if members.is_empty() {
+                Some(0)
+            } else {
+                Some(
+                    item::Entity::find()
+                        .filter(item::Column::Archived.eq(0))
+                        .filter(item::Column::Id.is_in(members))
+                        .count(self.conn())
+                        .await?,
+                )
+            }
+        } else {
+            None
+        };
+        Ok(to_protocol_space(updated, count))
+    }
+
+    /// Deletes a Space while keeping all its items intact, returning a snapshot for undo.
+    pub async fn delete_space(&self, id: &str) -> Result<Option<DeletedSpaceSnapshot>, DbError> {
+        let Some(existing) = space::Entity::find_by_id(id.to_owned())
+            .one(self.conn())
+            .await?
+        else {
+            return Ok(None);
+        };
+
+        let items = space_item::Entity::find()
+            .filter(space_item::Column::SpaceId.eq(id))
+            .all(self.conn())
+            .await?;
+        let exclusions = space_exclusion::Entity::find()
+            .filter(space_exclusion::Column::SpaceId.eq(id))
+            .all(self.conn())
+            .await?;
+
+        let txn = self.conn().begin().await?;
+        space_item::Entity::delete_many()
+            .filter(space_item::Column::SpaceId.eq(id))
+            .exec(&txn)
+            .await?;
+        space_exclusion::Entity::delete_many()
+            .filter(space_exclusion::Column::SpaceId.eq(id))
+            .exec(&txn)
+            .await?;
+        space::Entity::delete_by_id(id.to_owned())
+            .exec(&txn)
+            .await?;
+        txn.commit().await?;
+
+        Ok(Some(DeletedSpaceSnapshot {
+            space: existing,
+            items,
+            exclusions,
+        }))
+    }
+
+    /// Restores a previously deleted Space together with its memberships and exclusions.
+    pub async fn restore_space(
+        &self,
+        snapshot: DeletedSpaceSnapshot,
+    ) -> Result<Vec<Space>, DbError> {
+        let txn = self.conn().begin().await?;
+        space::ActiveModel {
+            id: Set(snapshot.space.id),
+            name: Set(snapshot.space.name),
+            color: Set(snapshot.space.color),
+            query: Set(snapshot.space.query),
+            kind: Set(snapshot.space.kind),
+            position: Set(snapshot.space.position),
+            created_at: Set(snapshot.space.created_at),
+            updated_at: Set(now_millis()),
+        }
+        .insert(&txn)
+        .await?;
+
+        for row in snapshot.items {
+            space_item::Entity::insert(space_item::ActiveModel {
+                space_id: Set(row.space_id),
+                item_id: Set(row.item_id),
+                added_at: Set(row.added_at),
+            })
+            .on_conflict(
+                OnConflict::columns([space_item::Column::SpaceId, space_item::Column::ItemId])
+                    .do_nothing()
+                    .to_owned(),
+            )
+            .exec_without_returning(&txn)
+            .await?;
+        }
+
+        for row in snapshot.exclusions {
+            space_exclusion::Entity::insert(space_exclusion::ActiveModel {
+                space_id: Set(row.space_id),
+                item_id: Set(row.item_id),
+                excluded_at: Set(row.excluded_at),
+            })
+            .on_conflict(
+                OnConflict::columns([
+                    space_exclusion::Column::SpaceId,
+                    space_exclusion::Column::ItemId,
+                ])
+                .do_nothing()
+                .to_owned(),
+            )
+            .exec_without_returning(&txn)
+            .await?;
+        }
+
+        txn.commit().await?;
+        self.list_spaces().await
+    }
+
+    /// Atomically swaps the ordering positions of two Spaces.
+    pub async fn swap_spaces(
+        &self,
+        first_id: &str,
+        second_id: &str,
+    ) -> Result<Vec<Space>, DbError> {
+        let first = space::Entity::find_by_id(first_id.to_owned())
+            .one(self.conn())
+            .await?
+            .ok_or_else(|| DbError::NotFound(first_id.to_owned()))?;
+        let second = space::Entity::find_by_id(second_id.to_owned())
+            .one(self.conn())
+            .await?
+            .ok_or_else(|| DbError::NotFound(second_id.to_owned()))?;
+
+        let txn = self.conn().begin().await?;
+        let now = now_millis();
+        let pos_a = first.position;
+        let pos_b = second.position;
+
+        let mut a: space::ActiveModel = first.into();
+        a.position = Set(pos_b);
+        a.updated_at = Set(now);
+        a.update(&txn).await?;
+
+        let mut b: space::ActiveModel = second.into();
+        b.position = Set(pos_a);
+        b.updated_at = Set(now);
+        b.update(&txn).await?;
+
+        txn.commit().await?;
+        self.list_spaces().await
+    }
+
+    /// Adds an item to a Space (removing any prior exclusion).
+    pub async fn add_to_space(&self, space_id: &str, item_id: &str) -> Result<bool, DbError> {
+        if item::Entity::find_by_id(item_id.to_owned())
+            .one(self.conn())
+            .await?
+            .is_none()
+        {
+            return Ok(false);
+        }
+        let already = space_item::Entity::find_by_id((space_id.to_owned(), item_id.to_owned()))
+            .one(self.conn())
+            .await?
+            .is_some();
+        space_exclusion::Entity::delete_by_id((space_id.to_owned(), item_id.to_owned()))
+            .exec(self.conn())
+            .await?;
+        if already {
+            return Ok(false);
+        }
+        space_item::ActiveModel {
+            space_id: Set(space_id.to_owned()),
+            item_id: Set(item_id.to_owned()),
+            added_at: Set(now_millis()),
+        }
+        .insert(self.conn())
+        .await?;
+        Ok(true)
+    }
+
+    /// Removes an item from a Regular Space (or adds an exclusion for a Smart Space).
+    pub async fn remove_from_space(&self, space_id: &str, item_id: &str) -> Result<bool, DbError> {
+        let Some(sp) = space::Entity::find_by_id(space_id.to_owned())
+            .one(self.conn())
+            .await?
+        else {
+            return Ok(false);
+        };
+        if sp.kind == "smart" {
+            let exists =
+                space_exclusion::Entity::find_by_id((space_id.to_owned(), item_id.to_owned()))
+                    .one(self.conn())
+                    .await?
+                    .is_some();
+            if exists {
+                return Ok(false);
+            }
+            space_exclusion::ActiveModel {
+                space_id: Set(space_id.to_owned()),
+                item_id: Set(item_id.to_owned()),
+                excluded_at: Set(now_millis()),
+            }
+            .insert(self.conn())
+            .await?;
+            return Ok(true);
+        }
+
+        let res = space_item::Entity::delete_by_id((space_id.to_owned(), item_id.to_owned()))
+            .exec(self.conn())
+            .await?;
+        Ok(res.rows_affected > 0)
+    }
+
+    pub async fn add_many_to_space(
+        &self,
+        space_id: &str,
+        item_ids: &[String],
+    ) -> Result<Vec<String>, DbError> {
+        let mut changed = Vec::new();
+        for id in item_ids {
+            if self.add_to_space(space_id, id).await? {
+                changed.push(id.clone());
+            }
+        }
+        Ok(changed)
+    }
+
+    pub async fn remove_many_from_space(
+        &self,
+        space_id: &str,
+        item_ids: &[String],
+    ) -> Result<Vec<String>, DbError> {
+        let mut changed = Vec::new();
+        for id in item_ids {
+            if self.remove_from_space(space_id, id).await? {
+                changed.push(id.clone());
+            }
+        }
+        Ok(changed)
+    }
+
+    pub async fn item_spaces(&self, item_id: &str) -> Result<Vec<String>, DbError> {
+        Ok(space_item::Entity::find()
+            .filter(space_item::Column::ItemId.eq(item_id))
+            .all(self.conn())
+            .await?
+            .into_iter()
+            .map(|r| r.space_id)
+            .collect())
+    }
+
+    pub async fn item_space_exclusions(&self, item_id: &str) -> Result<Vec<String>, DbError> {
+        Ok(space_exclusion::Entity::find()
+            .filter(space_exclusion::Column::ItemId.eq(item_id))
+            .all(self.conn())
+            .await?
+            .into_iter()
+            .map(|r| r.space_id)
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_protocol::rpc::CreateNoteInput;
+
+    #[tokio::test]
+    async fn spaces_lifecycle_keeps_items_and_restores_atomically() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Design".to_owned()),
+                body: "tokens".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+
+        let s1 = db
+            .create_space(CreateSpaceInput {
+                name: "Reading".to_owned(),
+                color: Some(SpaceColor::Green),
+                query: None,
+                kind: Some(SpaceKind::Regular),
+            })
+            .await
+            .expect("s1");
+        let s2 = db
+            .create_space(CreateSpaceInput {
+                name: "Videos".to_owned(),
+                color: Some(SpaceColor::Purple),
+                query: Some(SpaceQuery {
+                    text: None,
+                    kind: Some("Video".to_owned()),
+                }),
+                kind: Some(SpaceKind::Smart),
+            })
+            .await
+            .expect("s2");
+
+        let added = db
+            .add_many_to_space(&s1.id, &[note.detail.id.clone(), "missing".to_owned()])
+            .await
+            .expect("add many");
+        assert_eq!(added, vec![note.detail.id.clone()]);
+        assert_eq!(
+            db.item_spaces(&note.detail.id).await.expect("spaces"),
+            vec![s1.id.clone()]
+        );
+
+        let swapped = db.swap_spaces(&s1.id, &s2.id).await.expect("swap");
+        assert_eq!(swapped[0].id, s2.id);
+        assert_eq!(swapped[1].id, s1.id);
+        assert_eq!(swapped[1].item_count, Some(1));
+
+        let snap = db
+            .delete_space(&s1.id)
+            .await
+            .expect("delete")
+            .expect("snapshot");
+        // Deleting a Space keeps its items intact!
+        assert!(db.get_item(&note.detail.id).await.expect("get").is_some());
+
+        let restored = db.restore_space(snap).await.expect("restore");
+        assert_eq!(restored.len(), 2);
+        assert_eq!(
+            db.item_spaces(&note.detail.id).await.expect("restored"),
+            vec![s1.id]
+        );
+    }
+}
