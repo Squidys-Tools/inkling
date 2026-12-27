@@ -1,0 +1,313 @@
+use crate::github::{GithubRelease, select_best_update};
+use crate::model::{
+    MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
+};
+use crate::platform::TargetPlatform;
+use reqwest::Client;
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::fs::File;
+use tokio::io::AsyncWriteExt;
+use tokio::sync::{Mutex, RwLock, watch};
+
+/// Default GitHub repository polled for releases.
+pub const DEFAULT_GITHUB_REPO: &str = "Squidys-Tools/inkling";
+/// Default periodic check cadence (4 hours).
+pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
+
+/// Stateful, scheduled GitHub Releases updater controller.
+#[derive(Debug)]
+pub struct UpdateController {
+    api_base: String,
+    repo: String,
+    staging_dir: PathBuf,
+    platform: TargetPlatform,
+    client: Client,
+    state: Arc<RwLock<UpdateState>>,
+    tx: watch::Sender<UpdateState>,
+    cancel_download: Arc<Mutex<Option<watch::Sender<bool>>>>,
+}
+
+impl UpdateController {
+    /// Creates a new updater controller targeting `Squidys-Tools/inkling`.
+    #[must_use]
+    pub fn new(current_version: impl Into<String>, staging_dir: PathBuf) -> Self {
+        Self::with_endpoint(
+            "https://api.github.com",
+            DEFAULT_GITHUB_REPO,
+            current_version.into(),
+            staging_dir,
+            TargetPlatform::current(),
+        )
+    }
+
+    /// Creates a controller with a custom GitHub API base URL (for tests or enterprise mirrors).
+    #[must_use]
+    pub fn with_endpoint(
+        api_base: impl Into<String>,
+        repo: impl Into<String>,
+        current_version: String,
+        staging_dir: PathBuf,
+        platform: TargetPlatform,
+    ) -> Self {
+        let initial = UpdateState {
+            current_version,
+            channel: UpdateChannel::Stable,
+            automatic_checks: true,
+            phase: UpdatePhase::Idle,
+        };
+        let (tx, _) = watch::channel(initial.clone());
+        let client = Client::builder()
+            .timeout(Duration::from_secs(30))
+            .user_agent(format!("Inkling-Updater/{}", env!("CARGO_PKG_VERSION")))
+            .build()
+            .expect("reqwest client");
+        Self {
+            api_base: api_base.into(),
+            repo: repo.into(),
+            staging_dir,
+            platform,
+            client,
+            state: Arc::new(RwLock::new(initial)),
+            tx,
+            cancel_download: Arc::new(Mutex::new(None)),
+        }
+    }
+
+    #[must_use]
+    pub fn subscribe(&self) -> watch::Receiver<UpdateState> {
+        self.tx.subscribe()
+    }
+
+    pub async fn state(&self) -> UpdateState {
+        self.state.read().await.clone()
+    }
+
+    pub async fn set_channel(&self, channel: UpdateChannel) -> UpdateState {
+        let mut guard = self.state.write().await;
+        guard.channel = channel;
+        let next = guard.clone();
+        let _ = self.tx.send(next.clone());
+        next
+    }
+
+    pub async fn set_automatic_checks(&self, enabled: bool) -> UpdateState {
+        let mut guard = self.state.write().await;
+        guard.automatic_checks = enabled;
+        let next = guard.clone();
+        let _ = self.tx.send(next.clone());
+        next
+    }
+
+    async fn set_phase(&self, phase: UpdatePhase) -> UpdateState {
+        let mut guard = self.state.write().await;
+        guard.phase = phase;
+        let next = guard.clone();
+        let _ = self.tx.send(next.clone());
+        next
+    }
+
+    /// Checks GitHub Releases once and updates state to `Available` or `UpToDate`.
+    pub async fn check_now(&self) -> UpdateState {
+        self.set_phase(UpdatePhase::Checking).await;
+        let snapshot = self.state().await;
+        let url = format!(
+            "{}/repos/{}/releases?per_page=20",
+            self.api_base.trim_end_matches('/'),
+            self.repo
+        );
+
+        let result = async {
+            let resp = self
+                .client
+                .get(&url)
+                .header("Accept", "application/vnd.github+json")
+                .send()
+                .await?;
+            if !resp.status().is_success() {
+                return Err(UpdateError::ApiStatus(resp.status().as_u16()));
+            }
+            let releases: Vec<GithubRelease> = resp.json().await?;
+            select_best_update(
+                &snapshot.current_version,
+                snapshot.channel,
+                self.platform,
+                &releases,
+            )
+        }
+        .await;
+
+        match result {
+            Ok(Some(release)) => self.set_phase(UpdatePhase::Available { release }).await,
+            Ok(None) => self.set_phase(UpdatePhase::UpToDate).await,
+            Err(err) => {
+                tracing::warn!(error = %err, "github release check failed");
+                self.set_phase(UpdatePhase::Error {
+                    message: err.to_string(),
+                })
+                .await
+            }
+        }
+    }
+
+    /// Downloads the currently `Available` release into `staging_dir` and verifies SHA-256.
+    pub async fn download_available(&self) -> Result<PathBuf, UpdateError> {
+        let current = self.state().await;
+        let release = match current.phase {
+            UpdatePhase::Available { release } => release,
+            UpdatePhase::Ready { staged_path, .. } => return Ok(staged_path),
+            _ => return Err(UpdateError::NoMatchingAsset(current.current_version)),
+        };
+
+        if release.asset_size > MAX_ASSET_BYTES {
+            return Err(UpdateError::AssetTooLarge);
+        }
+
+        let (cancel_tx, cancel_rx) = watch::channel(false);
+        *self.cancel_download.lock().await = Some(cancel_tx);
+
+        tokio::fs::create_dir_all(&self.staging_dir).await?;
+        let dest = self.staging_dir.join(safe_filename(&release.asset_name));
+        let download_result = self.stream_and_verify(&release, &dest, cancel_rx).await;
+        *self.cancel_download.lock().await = None;
+
+        match download_result {
+            Ok(()) => {
+                self.set_phase(UpdatePhase::Ready {
+                    release,
+                    staged_path: dest.clone(),
+                })
+                .await;
+                Ok(dest)
+            }
+            Err(err) => {
+                let _ = tokio::fs::remove_file(&dest).await;
+                if matches!(err, UpdateError::Cancelled) {
+                    self.set_phase(UpdatePhase::Available { release }).await;
+                } else {
+                    self.set_phase(UpdatePhase::Error {
+                        message: err.to_string(),
+                    })
+                    .await;
+                }
+                Err(err)
+            }
+        }
+    }
+
+    pub async fn cancel_download(&self) {
+        if let Some(tx) = self.cancel_download.lock().await.as_ref() {
+            let _ = tx.send(true);
+        }
+    }
+
+    async fn stream_and_verify(
+        &self,
+        release: &ReleaseInfo,
+        dest: &Path,
+        cancel_rx: watch::Receiver<bool>,
+    ) -> Result<(), UpdateError> {
+        let mut resp = self.client.get(&release.asset_url).send().await?;
+        if !resp.status().is_success() {
+            return Err(UpdateError::ApiStatus(resp.status().as_u16()));
+        }
+        let total = resp.content_length().unwrap_or(release.asset_size);
+        if total > MAX_ASSET_BYTES {
+            return Err(UpdateError::AssetTooLarge);
+        }
+
+        let mut file = File::create(dest).await?;
+        let mut hasher = Sha256::new();
+        let mut downloaded = 0_u64;
+
+        while let Some(chunk) = resp.chunk().await? {
+            if *cancel_rx.borrow() {
+                return Err(UpdateError::Cancelled);
+            }
+            downloaded = downloaded.saturating_add(u64::try_from(chunk.len()).unwrap_or(0));
+            if downloaded > MAX_ASSET_BYTES {
+                return Err(UpdateError::AssetTooLarge);
+            }
+            hasher.update(&chunk);
+            file.write_all(&chunk).await?;
+            self.set_phase(UpdatePhase::Downloading {
+                release: release.clone(),
+                downloaded_bytes: downloaded,
+                total_bytes: total.max(downloaded),
+            })
+            .await;
+        }
+        file.flush().await?;
+
+        if let Some(expected) = &release.expected_sha256 {
+            let actual = hex_lower(&hasher.finalize());
+            if &actual != expected {
+                return Err(UpdateError::ChecksumMismatch {
+                    expected: expected.clone(),
+                    actual,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Spawns a background scheduler checking GitHub Releases on `interval`.
+    pub fn spawn_scheduler(
+        self: &Arc<Self>,
+        interval: Duration,
+        mut shutdown: watch::Receiver<bool>,
+    ) -> tokio::task::JoinHandle<()> {
+        let controller = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut ticker = tokio::time::interval(interval);
+            ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                tokio::select! {
+                    _ = ticker.tick() => {
+                        let st = controller.state().await;
+                        if st.automatic_checks
+                            && !matches!(
+                                st.phase,
+                                UpdatePhase::Downloading { .. } | UpdatePhase::Ready { .. }
+                            )
+                        {
+                            let _ = controller.check_now().await;
+                        }
+                    }
+                    _ = shutdown.changed() => {
+                        if *shutdown.borrow() {
+                            break;
+                        }
+                    }
+                }
+            }
+        })
+    }
+}
+
+fn safe_filename(raw: &str) -> String {
+    let base = Path::new(raw)
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("inkling-update.bin");
+    base.chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn hex_lower(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        let _ = write!(out, "{b:02x}");
+    }
+    out
+}
