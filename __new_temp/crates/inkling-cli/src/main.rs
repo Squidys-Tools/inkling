@@ -1,12 +1,13 @@
-//! `inkling-command` CLI and stdio MCP server built with `clap` v4 and `SeaORM`.
+//! `inkling-command` CLI and official `rmcp` stdio MCP server built with `clap` v4 and `SeaORM`.
 
 use clap::{Parser, Subcommand};
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
+use inkling_mcp::InklingMcpServer;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput};
-use serde_json::json;
-use std::io::{self, BufRead, Write};
+use rmcp::ServiceExt;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 #[derive(Debug, Parser)]
 #[command(
@@ -45,7 +46,7 @@ enum Command {
     },
     /// List configured Spaces.
     Spaces,
-    /// Run a JSON-RPC 2.0 MCP server over stdin/stdout.
+    /// Run an official `rmcp` Model Context Protocol server over stdin/stdout.
     Mcp,
 }
 
@@ -89,58 +90,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 serde_json::to_string_pretty(&db.list_spaces().await?)?
             );
         }
-        Command::Mcp => run_mcp_stdio(&db).await?,
-    }
-    Ok(())
-}
-
-async fn run_mcp_stdio(db: &LibraryDb) -> Result<(), Box<dyn std::error::Error>> {
-    let stdin = io::stdin();
-    let mut stdout = io::stdout();
-    for line in stdin.lock().lines() {
-        let line = line?;
-        if line.trim().is_empty() {
-            continue;
+        Command::Mcp => {
+            let server = InklingMcpServer::new(Arc::new(db), Arc::new(paths));
+            let running = server.serve(rmcp::transport::stdio()).await?;
+            let _ = running.waiting().await?;
         }
-        let Ok(req) = serde_json::from_str::<serde_json::Value>(&line) else {
-            continue;
-        };
-        let id = req.get("id").cloned().unwrap_or(json!(null));
-        let method = req.get("method").and_then(|v| v.as_str()).unwrap_or("");
-        let result = match method {
-            "initialize" => json!({
-                "protocolVersion": "2024-11-05",
-                "serverInfo": { "name": "inkling", "version": env!("CARGO_PKG_VERSION") },
-                "capabilities": { "tools": {} }
-            }),
-            "tools/list" => json!({
-                "tools": [
-                    { "name": "search", "description": "Search items in inkling" },
-                    { "name": "spaces", "description": "List inkling Spaces" }
-                ]
-            }),
-            "tools/call" => {
-                let name = req["params"]["name"].as_str().unwrap_or("");
-                match name {
-                    "search" => {
-                        let q = req["params"]["arguments"]["query"].as_str().unwrap_or("");
-                        let hits = db.search_text(q, 20, false).await?;
-                        json!({ "content": [{ "type": "text", "text": serde_json::to_string(&hits)? }] })
-                    }
-                    "spaces" => {
-                        let spaces = db.list_spaces().await?;
-                        json!({ "content": [{ "type": "text", "text": serde_json::to_string(&spaces)? }] })
-                    }
-                    _ => {
-                        json!({ "isError": true, "content": [{ "type": "text", "text": "unknown tool" }] })
-                    }
-                }
-            }
-            _ => json!({}),
-        };
-        let reply = json!({ "jsonrpc": "2.0", "id": id, "result": result });
-        writeln!(stdout, "{}", serde_json::to_string(&reply)?)?;
-        stdout.flush()?;
     }
     Ok(())
 }
