@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "ignorePatterns": [
+    "crates",
+    "target",
+    "dist",
+    "packages/inkling-rpc/src/gen",
+    "packages/inkling-ui/src/icons/lunicons",
+    "apps/extension/icons",
+    "apps/site/src/routeTree.gen.ts",
+    "bun.lock",
+    "**/*.md",
+    "**/*.yml",
+    "**/*.yaml"
+  ]
+}

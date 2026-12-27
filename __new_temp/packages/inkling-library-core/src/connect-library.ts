@@ -123,9 +123,9 @@ export function createConnectLibraryAdapter(options: TransportOptions) {
 
     async cards(input: { scope: CardScope; cursor: string | null; limit: number }): Promise<CardPage> {
       const scope =
-        input.scope.kind === "active"
+        input.scope._tag === "Active"
           ? { scope: { case: "active" as const, value: true } }
-          : input.scope.kind === "archived"
+          : input.scope._tag === "Archived"
             ? { scope: { case: "archived" as const, value: true } }
             : { scope: { case: "spaceId" as const, value: input.scope.spaceId } };
       const res = await clients.library.listCards({

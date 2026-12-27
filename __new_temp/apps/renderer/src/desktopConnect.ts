@@ -15,7 +15,7 @@ import {
 /** Maps a Protobuf `DesktopService.UpdateSnapshot` into Inkling's UI `UpdateState`. */
 export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdateState {
   const channel: UiUpdateChannel =
-    snapshot?.channel === PbUpdateChannel.NIGHTLY ? "nightly" : "stable";
+    snapshot?.channel === PbUpdateChannel.NIGHTLY ? "nightly" : "latest";
   const automaticUpdates = snapshot?.automaticChecks ?? true;
   const currentVersion = snapshot?.currentVersion ?? "0.1.0";
   const release = snapshot?.release;
@@ -28,11 +28,11 @@ export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdat
       automaticUpdates,
       availableVersion: null,
       downloadedVersion: null,
-      releaseNotes: null,
       progress: null,
-      error: null,
-      checkedAt: null,
-    } as UiUpdateState;
+      message: null,
+      errorContext: null,
+      installFailureTarget: null,
+    };
   }
 
   const total = Number(snapshot.totalBytes);
@@ -70,11 +70,11 @@ export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdat
     automaticUpdates,
     availableVersion: release?.version ?? null,
     downloadedVersion: status === "downloaded" ? (release?.version ?? null) : null,
-    releaseNotes: release?.notes ?? null,
-    progress: status === "downloading" ? { percent, transferred: done, total } : null,
-    error: snapshot.errorMessage ?? null,
-    checkedAt: Date.now(),
-  } as UiUpdateState;
+    progress: status === "downloading" ? percent : null,
+    message: snapshot.errorMessage ?? null,
+    errorContext: status === "error" ? "check" : null,
+    installFailureTarget: null,
+  };
 }
 
 /**
@@ -122,38 +122,46 @@ export function createConnectDesktopSubBridges(baseUrl: string, token?: string):
       report: async () => (await desktop.getDiagnosticsReport({})).report,
       showFolder: async () => {},
     },
-    screenshots: {
-      state: async () => {
-        const res = await desktop.getScreenshotSettings({});
-        return { enabled: res.enabled, directories: [...res.directories] } as Awaited<
-          ReturnType<DesktopBridge["screenshots"]["state"]>
-        >;
-      },
-      setEnabled: async (enabled) => {
-        const cur = await desktop.getScreenshotSettings({});
-        const res = await desktop.setScreenshotSettings({
-          enabled,
-          directories: [...cur.directories],
-        });
-        return { enabled: res.enabled, directories: [...res.directories] } as Awaited<
-          ReturnType<DesktopBridge["screenshots"]["setEnabled"]>
-        >;
-      },
-      addDirectory: async () => {
-        const res = await desktop.getScreenshotSettings({});
-        return { enabled: res.enabled, directories: [...res.directories] } as Awaited<
-          ReturnType<DesktopBridge["screenshots"]["addDirectory"]>
-        >;
-      },
-      removeDirectory: async (directory) => {
-        const cur = await desktop.getScreenshotSettings({});
-        const next = cur.directories.filter((d) => d !== directory);
-        const res = await desktop.setScreenshotSettings({ enabled: cur.enabled, directories: next });
-        return { enabled: res.enabled, directories: [...res.directories] } as Awaited<
-          ReturnType<DesktopBridge["screenshots"]["removeDirectory"]>
-        >;
-      },
-    },
+    screenshots: (() => {
+      const mapState = (enabled: boolean, directories: readonly string[]) => ({
+        enabled,
+        folders: directories.map((directory) => ({
+          directory,
+          status: enabled ? ("watching" as const) : ("off" as const),
+          message: null,
+        })),
+        status: enabled ? ("watching" as const) : ("off" as const),
+        imported: 0,
+        message: null,
+      });
+      return {
+        state: async () => {
+          const res = await desktop.getScreenshotSettings({});
+          return mapState(res.enabled, res.directories);
+        },
+        setEnabled: async (enabled: boolean) => {
+          const cur = await desktop.getScreenshotSettings({});
+          const res = await desktop.setScreenshotSettings({
+            enabled,
+            directories: [...cur.directories],
+          });
+          return mapState(res.enabled, res.directories);
+        },
+        addDirectory: async () => {
+          const res = await desktop.getScreenshotSettings({});
+          return mapState(res.enabled, res.directories);
+        },
+        removeDirectory: async (directory: string) => {
+          const cur = await desktop.getScreenshotSettings({});
+          const next = cur.directories.filter((d) => d !== directory);
+          const res = await desktop.setScreenshotSettings({
+            enabled: cur.enabled,
+            directories: next,
+          });
+          return mapState(res.enabled, res.directories);
+        },
+      };
+    })(),
     agents: {
       setup: async () => {
         const res = await desktop.listConnectedAiApps({});

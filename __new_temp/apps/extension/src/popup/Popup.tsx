@@ -4,9 +4,9 @@ import { color, font, motion, radius, space, text } from "inkling-ui/tokens.styl
 import * as stylex from "@stylexjs/stylex";
 import { type FormEvent, type ReactNode, type Ref, useRef, useState } from "react";
 import browser from "webextension-polyfill";
-import { CardFace } from "../../../apps/renderer/src/cards/CardFace.tsx";
-import { toCardView } from "../../../apps/renderer/src/library/cardModel.ts";
-import { Mascot } from "../../../apps/renderer/src/mascot/Mascot.tsx";
+import { CardFace } from "../../../renderer/src/cards/CardFace.tsx";
+import { toCardView } from "../../../renderer/src/library/cardModel.ts";
+import { Mascot } from "../../../renderer/src/mascot/Mascot.tsx";
 import { deliver } from "../deliver";
 import type { Choice } from "../page";
 
@@ -50,7 +50,7 @@ export function Popup({
 }
 
 function SaveForm({ choices, connection }: { choices: Choice[]; connection: Connection }) {
-  const [choiceId, setChoiceId] = useState(choices[0].id);
+  const [choiceId, setChoiceId] = useState(choices[0]!.id);
   const [fields, setFields] = useState<Record<string, string>>(() =>
     Object.fromEntries(choices.map((choice) => [choice.id, choice.field?.value ?? ""])),
   );
@@ -59,7 +59,7 @@ function SaveForm({ choices, connection }: { choices: Choice[]; connection: Conn
   const mascotRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const choice = choices.find((candidate) => candidate.id === choiceId) ?? choices[0];
+  const choice = choices.find((candidate) => candidate.id === choiceId) ?? choices[0]!;
   const value = fields[choice.id] ?? "";
   const { payload, card } = choice.build(value);
   const view = toCardView(card);

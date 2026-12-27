@@ -1,3 +1,4 @@
+import { mapCard, mapDetail, mapJob, mapSpace, toPbSpaceColor } from "./connectionMappers.ts";
 import type {
   AgentAccess,
   CapturedItem,
@@ -193,13 +194,13 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
     },
     async kindCounts() {
       const res = await library.getKindCounts({});
-      return res.counts.map((c) => ({ kind: c.kind as KindCount["kind"], count: Number(c.count) }));
+      return res.counts.map((c) => ({ kind: c.kind as unknown as KindCount["kind"], count: Number(c.count) }));
     },
     async cards({ scope, cursor, limit }) {
       const pbScope =
-        scope.kind === "active"
+        scope._tag === "Active"
           ? { scope: { case: "active" as const, value: true } }
-          : scope.kind === "archived"
+          : scope._tag === "Archived"
             ? { scope: { case: "archived" as const, value: true } }
             : { scope: { case: "spaceId" as const, value: scope.spaceId } };
       const res = await library.listCards({ scope: pbScope, cursor: cursor ?? undefined, limit });
@@ -211,7 +212,7 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
     },
     async item({ id }) {
       const res = await library.getItem({ id });
-      return res.item ? mapDetail(res.item, res.hasArticleContent) : null;
+      return res.item ? mapDetail(res.item, Boolean(res.item.hasArticleContent)) : null;
     },
     async itemContent({ id }) {
       const res = await library.getItemContent({ id });
@@ -245,7 +246,7 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
         metadataJson: input.metadata ? JSON.stringify(input.metadata) : undefined,
         sample: input.sample ?? false,
       });
-      return mustCaptured(res.item, res.existing);
+      return mustCaptured(res.item, false);
     },
     async createQuote(input) {
       const res = await library.createQuote({
@@ -255,7 +256,7 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
         metadataJson: input.metadata ? JSON.stringify(input.metadata) : undefined,
         sample: input.sample ?? false,
       });
-      return mustCaptured(res.item, res.existing);
+      return mustCaptured(res.item, false);
     },
     async captureUrl(input) {
       const res = await library.captureUrl({
@@ -263,17 +264,17 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
         captureSource: input.captureSource,
         title: input.title,
       });
-      return mustCaptured(res.item, res.existing);
+      return mustCaptured(res.item, false);
     },
     async saveFile(input) {
       const res = await library.saveFile({
         fileName: input.fileName,
         mimeType: input.mimeType ?? undefined,
         kind: input.kind ?? undefined,
-        data: input.bytes,
+        bytes: input.bytes,
         sample: input.sample ?? false,
       });
-      return mustCaptured(res.item, res.existing);
+      return mustCaptured(res.item, false);
     },
     async saveScreenshot(input) {
       const res = await library.saveScreenshot({
@@ -313,7 +314,7 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
     },
     async deleteArchived() {
       const res = await library.deleteArchived({});
-      return res.deletedIds;
+      return res.ids;
     },
     async sampleCount() {
       const res = await library.getSampleCount({});
@@ -367,11 +368,11 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
     },
     async addManyToSpace({ spaceId, itemIds }) {
       const res = await library.addItemsToSpace({ spaceId, itemIds: [...itemIds] });
-      return res.changedIds;
+      return res.changedItemIds;
     },
     async removeManyFromSpace({ spaceId, itemIds }) {
       const res = await library.removeItemsFromSpace({ spaceId, itemIds: [...itemIds] });
-      return res.changedIds;
+      return res.changedItemIds;
     },
     async itemSpaces({ itemId }) {
       const res = await library.listItemSpaces({ itemId });

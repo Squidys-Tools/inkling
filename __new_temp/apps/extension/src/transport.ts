@@ -155,3 +155,63 @@ export async function findReceiver(
 }
 
 export { isPairingToken };
+
+export type PairingRequest = { port: number; id: string };
+
+/** Requests a pairing handshake against the first responding local Inkling CaptureService. */
+export async function requestPairing(
+  ports: readonly number[],
+  customFetch: typeof globalThis.fetch = globalThis.fetch,
+): Promise<PairingRequest | null> {
+  for (const port of ports) {
+    try {
+      const response = await customFetch(
+        `${receiverUrl(port)}/dev.getinkling.v1.CaptureService/RequestPairing`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({}),
+          signal: AbortSignal.timeout(1000),
+        },
+      );
+      if (!response.ok) continue;
+      const body = (await response.json()) as { id?: string; requestId?: string };
+      const id = body.id ?? body.requestId;
+      if (typeof id === "string" && id.length > 0) {
+        return { port, id };
+      }
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+/** Polls a single pairing status check over Connect-RPC. */
+export async function pairingAnswer(
+  port: number,
+  id: string,
+  customFetch: typeof globalThis.fetch = globalThis.fetch,
+): Promise<{ status: "approved"; token: string } | { status: "pending" | "denied" | "expired" }> {
+  try {
+    const response = await customFetch(
+      `${receiverUrl(port)}/dev.getinkling.v1.CaptureService/PollPairing`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ requestId: id }),
+        signal: AbortSignal.timeout(3000),
+      },
+    );
+    if (!response.ok) return { status: "expired" };
+    const body = (await response.json()) as { status?: string; token?: string };
+    if (body.status === "approved" && isPairingToken(body.token)) {
+      return { status: "approved", token: body.token };
+    }
+    if (body.status === "pending") return { status: "pending" };
+    if (body.status === "denied") return { status: "denied" };
+    return { status: "expired" };
+  } catch {
+    return { status: "expired" };
+  }
+}
