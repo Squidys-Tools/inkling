@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
+  captureCompanionPort,
+  captureReceiverPorts,
+  deliveryPortsToTry,
+  isPairingToken,
+  portsToTry,
+  validatePairingToken,
+} from "./connection.ts";
+import {
   buildCaptureDeepLink,
   findReceiver,
   postPayloadViaConnectRpc,
@@ -52,5 +60,48 @@ describe("inkling-extension Connect-RPC transport", () => {
 
     const found = await findReceiver([41929, 41930], "tok", mockFetch);
     expect(found).toEqual({ state: "connected", port: 41930 });
+  });
+
+  test("prioritizes known receiver port in portsToTry and deliveryPortsToTry", () => {
+    expect(portsToTry(undefined)).toEqual(captureReceiverPorts);
+    expect(portsToTry(99999)).toEqual(captureReceiverPorts);
+    expect(portsToTry(41932)).toEqual([41932, 41930, 41931, 41933, 41934]);
+    expect(deliveryPortsToTry(41933)).toEqual([
+      captureCompanionPort,
+      41933,
+      41930,
+      41931,
+      41932,
+      41934,
+    ]);
+  });
+
+  test("validates ASCII alphanumeric bearer pairing tokens strictly", () => {
+    const valid32 = "aB12cD34eF56gH78iJ90kL12mN34oP56";
+    const valid128 = "A".repeat(128);
+    expect(isPairingToken(valid32)).toBe(true);
+    expect(isPairingToken(valid128)).toBe(true);
+    expect(validatePairingToken(valid32)).toBe(valid32);
+
+    for (const bad of [
+      null,
+      undefined,
+      12345,
+      "",
+      "short-token",
+      "A".repeat(31),
+      "A".repeat(129),
+      `${valid32} `,
+      ` ${valid32}`,
+      `${valid32.slice(0, 31)}-`,
+      `${valid32.slice(0, 31)}
+`,
+      // Unicode case-fold characters (K Kelvin K, ſ long s) must be rejected.
+      `${valid32.slice(0, 31)}K`,
+      `${valid32.slice(0, 31)}ſ`,
+    ]) {
+      expect(isPairingToken(bad)).toBe(false);
+      expect(validatePairingToken(bad)).toBeNull();
+    }
   });
 });
