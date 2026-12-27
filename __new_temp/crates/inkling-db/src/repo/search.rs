@@ -246,6 +246,51 @@ impl LibraryDb {
             .filter_map(|id| by_id.get(&id).cloned())
             .collect())
     }
+
+    /// Ranks active items by cosine similarity against a query embedding vector.
+    pub async fn search_by_vector(
+        &self,
+        query_vec: &[f32],
+        by: SimilarityBy,
+        limit: u32,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let kind = match by {
+            SimilarityBy::Text => "text",
+            SimilarityBy::Image => "image",
+        };
+        let candidates = embedding::Entity::find()
+            .filter(embedding::Column::Kind.eq(kind))
+            .all(self.conn())
+            .await?;
+        let mut scored: Vec<(String, f32)> = candidates
+            .into_iter()
+            .map(|row| {
+                let score = cosine_similarity(query_vec, &decode_vector(&row.vector));
+                (row.item_id, score)
+            })
+            .filter(|(_, score)| *score > 0.0)
+            .collect();
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        scored.truncate(usize::try_from(limit.clamp(1, 200)).unwrap_or(20));
+
+        let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let active_rows = item::Entity::find()
+            .filter(item::Column::Archived.eq(0))
+            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .all(self.conn())
+            .await?;
+        let by_id: HashMap<String, LibraryCard> = active_rows
+            .iter()
+            .map(|m| (m.id.clone(), model_to_card(m)))
+            .collect();
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| by_id.get(&id).cloned())
+            .collect())
+    }
 }
 
 #[cfg(test)]
