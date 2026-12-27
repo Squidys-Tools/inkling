@@ -31,7 +31,7 @@
         "@effect/sql-sqlite-node": "4.2.1",
         "@fontsource-variable/dm-sans": "5.3.1",
         "@fontsource/arimo": "5.3.1",
-        "@fontsource/bitter": "5.3.1",
+        "@fontsource/bitter": "6.0.0",
         "@fontsource/cormorant-garamond": "5.3.1",
         "@fontsource/crimson-pro": "5.3.1",
         "@fontsource/dm-mono": "5.3.1",
@@ -353,7 +353,7 @@
 
     "@fontsource/arimo": ["@fontsource/arimo@5.3.1", "", {}, "sha512-lmRWOGRXT8x7GdxZF0OGdxVNyRdwhXWn9ovwkW5qiFacvBSbNqOdvdyaZU7T4OtTNEBctjoowK49ZNoyqWsOMA=="],
 
-    "@fontsource/bitter": ["@fontsource/bitter@5.3.1", "", {}, "sha512-1W3jWjjZ/fELGhwpdgWOfjqe58svSqs+H8uLsXplknoYbJgEsixlgLgQ0d7kcBnBJtZhEYKoiuzboTs4tcMn8w=="],
+    "@fontsource/bitter": ["@fontsource/bitter@6.0.0", "", {}, "sha512-UOWgOQaJ8r/gzuRiJiZIqMXjRbiyJfxdfZhtnQmW9RSJLSxyZiuTCrnvcPFOiE/yN+DvT/SHvJgcZN8Ibrc+zw=="],
 
     "@fontsource/cormorant-garamond": ["@fontsource/cormorant-garamond@5.3.1", "", {}, "sha512-p4s1hwOL1LRi3yttsa53gytDm1PwcBI7ImJ5K/IRtLOxajZCCaQKLsNPE6VBs4e2YL3WkB6vEMon5ocHqPeO6w=="],
 
