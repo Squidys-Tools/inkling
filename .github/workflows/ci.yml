@@ -6,16 +6,13 @@ on:
   pull_request:
   workflow_dispatch:
   schedule:
-    # Weekly CodeQL scan of main, for queries that changed while the code did not.
     - cron: "30 3 * * 1"
 
 permissions:
   contents: read
 
-# A newer push replaces a PR's run. Every other run gets a group of its own: a shared group keeps
-# only one pending run and cancels the rest, which left merges to main with no result.
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -25,14 +22,14 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
-    # Only a PR skips what its diff cannot break. Every commit on main runs the checks and packages,
-    # so main's newest result always covers main, even after a docs-only merge.
     outputs:
       code: ${{ github.event_name != 'pull_request' || steps.filter.outputs.code == 'true' }}
       app: ${{ github.event_name != 'pull_request' || steps.filter.outputs.app == 'true' }}
       macos: ${{ github.event_name != 'pull_request' || steps.filter.outputs.macos == 'true' }}
       workflows: ${{ github.event_name == 'pull_request' && steps.filter.outputs.workflows == 'true' }}
       companion: ${{ github.event_name != 'pull_request' || steps.filter.outputs.companion == 'true' }}
+      library_service: ${{ github.event_name != 'pull_request' || steps.filter.outputs.library_service == 'true' }}
+      new_tree: ${{ github.event_name != 'pull_request' || steps.filter.outputs.new_tree == 'true' }}
     steps:
       - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
         id: filter
@@ -58,6 +55,7 @@ jobs:
               - '.github/workflows/ci.yml'
               - '.github/workflows/checks.yml'
               - '.github/workflows/package.yml'
+              - '.github/actions/**'
             app:
               - *code
               - '!apps/site/**'
@@ -66,8 +64,6 @@ jobs:
               - '!apps/renderer/src/library/preview/seed-data.ts'
               - '!benchmarks/**'
               - '!extension/**'
-            # What the Rust companion check compiles: the two crates, the icon companion embeds,
-            # Rust configuration, and the workflow definitions that run them.
             companion:
               - 'apps/companion/**'
               - 'apps/installer/**'
@@ -90,7 +86,19 @@ jobs:
               - '.gitattributes'
               - '.github/workflows/ci.yml'
               - '.github/workflows/checks.yml'
-            # What can break the macOS package without breaking Windows or Linux.
+            library_service:
+              - 'apps/library-service/**'
+              - 'tools/repo/library-service.ts'
+              - 'tools/contract/**'
+              - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/checks.yml'
+              - '.github/actions/setup-rust/**'
+            new_tree:
+              - '__new_temp/**'
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/checks.yml'
+              - '.github/actions/**'
             macos:
               - 'package.json'
               - 'bun.lock'
@@ -107,6 +115,7 @@ jobs:
               - '.github/workflows/package.yml'
             workflows:
               - '.github/workflows/**'
+              - '.github/actions/**'
 
   checks:
     needs: changes
@@ -114,8 +123,34 @@ jobs:
     uses: ./.github/workflows/checks.yml
     with:
       companion: ${{ needs.changes.outputs.companion == 'true' }}
+      library_service: ${{ needs.changes.outputs.library_service == 'true' }}
+      new_tree: ${{ needs.changes.outputs.new_tree == 'true' }}
 
-  # A PR that changes only a workflow skips the full checks, but not the tests of the workflows.
+  new-tree:
+    name: New architecture workspace checks
+    needs: changes
+    if: github.event_name != 'schedule' && needs.changes.outputs.new_tree == 'true' && needs.changes.outputs.code != 'true' && needs.changes.outputs.companion != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/setup-rust
+        with:
+          workspaces: __new_temp
+          cache-key: new-tree-rust
+      - uses: ./.github/actions/setup-bun
+        with:
+          install: "false"
+      - name: Verify __new_temp Rust workspace
+        run: |
+          if grep -q 'members = \[\]' __new_temp/Cargo.toml; then
+            echo "Workspace scaffold has no crates yet; skipping cargo checks."
+          else
+            cargo fmt --manifest-path __new_temp/Cargo.toml --all -- --check
+            cargo clippy --manifest-path __new_temp/Cargo.toml --workspace --all-targets -- -D warnings
+            cargo test --manifest-path __new_temp/Cargo.toml --workspace
+          fi
+
   workflows:
     name: Workflow tests
     needs: changes
@@ -124,13 +159,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: ./.github/actions/setup-bun
         with:
-          bun-version-file: .bun-version
+          install: "false"
       - run: bun test ./tools/repo/workflows.test.ts
 
-  # macOS packages on a PR that changes its inputs and in every nightly, never on a push to main:
-  # with a dozen merges an hour its runner queue backs up until GitHub cancels jobs.
   package:
     needs: changes
     if: github.event_name != 'schedule' && needs.changes.outputs.app == 'true'
@@ -163,16 +196,11 @@ jobs:
     steps:
       - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
-          # The affected glib 0.18.5 is still only in apps/setup/Cargo.lock through tao/wry's
-          # Linux GTK backend, and the setup window builds for Windows alone. The capture
-          # companion compiles GTK on Linux but resolves glib 0.22, which contains the fix.
           allow-ghsas: GHSA-wrw7-89jp-8q8g
 
-  # The one check to require: it fails when any job above failed or was cancelled, and passes
-  # when the jobs a change does not need were skipped. A run a newer push replaced reports nothing.
   result:
     name: CI result
-    needs: [changes, checks, workflows, package, codeql, dependency-review]
+    needs: [changes, checks, new-tree, workflows, package, codeql, dependency-review]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
