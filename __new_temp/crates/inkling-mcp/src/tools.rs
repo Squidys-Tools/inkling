@@ -1,0 +1,397 @@
+use crate::params::{
+    GetItemParams, IdOnlyParams, ListParams, SaveFileParams, SaveLinkParams, SaveNoteParams,
+    SaveQuoteParams, SearchParams,
+};
+use base64::Engine as _;
+use inkling_core::{LibraryPaths, parse_safe_http_url};
+use inkling_db::LibraryDb;
+use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
+use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, SpaceKind};
+use rmcp::handler::server::router::tool::ToolRouter;
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{ServerCapabilities, ServerConfig};
+use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
+use serde_json::json;
+use std::sync::Arc;
+
+const SETTING_AGENT_READ: &str = "agent_access_read";
+const SETTING_AGENT_SAVE: &str = "agent_access_save";
+
+/// Shared MCP server handler backed directly by `inkling-db` (`SeaORM`) and `LibraryPaths`.
+#[derive(Clone)]
+pub struct InklingMcpServer {
+    db: Arc<LibraryDb>,
+    paths: Arc<LibraryPaths>,
+    #[allow(dead_code)]
+    tool_router: ToolRouter<Self>,
+}
+
+impl std::fmt::Debug for InklingMcpServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InklingMcpServer").finish_non_exhaustive()
+    }
+}
+
+impl InklingMcpServer {
+    #[must_use]
+    pub fn new(db: Arc<LibraryDb>, paths: Arc<LibraryPaths>) -> Self {
+        Self {
+            db,
+            paths,
+            tool_router: Self::tool_router(),
+        }
+    }
+
+    async fn require_read(&self) -> Result<(), McpError> {
+        let enabled = self
+            .db
+            .get_setting(SETTING_AGENT_READ)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+            .is_some_and(|v| v == "true" || v == "1");
+        if !enabled {
+            return Err(McpError::invalid_request(
+                "agent read access is turned off in Settings",
+                None,
+            ));
+        }
+        Ok(())
+    }
+
+    async fn require_save(&self) -> Result<(), McpError> {
+        let enabled = self
+            .db
+            .get_setting(SETTING_AGENT_SAVE)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+            .is_some_and(|v| v == "true" || v == "1");
+        if !enabled {
+            return Err(McpError::invalid_request(
+                "agent save access is turned off in Settings",
+                None,
+            ));
+        }
+        Ok(())
+    }
+}
+
+#[tool_router]
+impl InklingMcpServer {
+    #[tool(description = "Search the user's Inkling library by text or color")]
+    async fn search(
+        &self,
+        Parameters(params): Parameters<SearchParams>,
+    ) -> Result<String, McpError> {
+        self.require_read().await?;
+        let limit = params.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
+        let cards = self
+            .db
+            .search_text(&params.query, limit, false)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let filtered: Vec<_> = cards
+            .into_iter()
+            .filter(|c| params.kind.as_deref().is_none_or(|k| c.kind.as_str() == k))
+            .map(|c| {
+                json!({
+                    "id": c.id,
+                    "kind": c.kind.as_str(),
+                    "title": c.title,
+                    "url": c.source_url,
+                    "excerpt": c.description,
+                    "savedAt": c.created_at,
+                })
+            })
+            .collect();
+        Ok(json!({ "items": filtered }).to_string())
+    }
+
+    #[tool(description = "List recent items in the Inkling library (newest first)")]
+    async fn list(&self, Parameters(params): Parameters<ListParams>) -> Result<String, McpError> {
+        self.require_read().await?;
+        let limit = params.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
+        let page = self
+            .db
+            .list_cards(&CardScope::Active {}, params.cursor.as_deref(), limit)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let items: Vec<_> = page
+            .cards
+            .into_iter()
+            .map(|c| {
+                json!({
+                    "id": c.id,
+                    "kind": c.kind.as_str(),
+                    "title": c.title,
+                    "url": c.source_url,
+                    "excerpt": c.description,
+                    "savedAt": c.created_at,
+                })
+            })
+            .collect();
+        Ok(json!({ "items": items, "next": page.next }).to_string())
+    }
+
+    #[tool(description = "Read a full item record and a bounded page of its text")]
+    async fn get_item(
+        &self,
+        Parameters(params): Parameters<GetItemParams>,
+    ) -> Result<String, McpError> {
+        self.require_read().await?;
+        let Some(item) = self
+            .db
+            .get_item(&params.id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+        else {
+            return Err(McpError::invalid_params("item not found", None));
+        };
+        let spaces = self
+            .db
+            .item_spaces(&params.id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
+        let full_text = item.detail.body;
+        let total_chars = full_text.chars().count();
+        let offset = params.text_offset.unwrap_or(0).min(total_chars);
+        let slice: String = full_text.chars().skip(offset).take(page_size).collect();
+        let next_offset = (offset + page_size < total_chars).then_some(offset + page_size);
+        Ok(json!({
+            "id": item.detail.id,
+            "kind": item.detail.kind.as_str(),
+            "title": item.detail.title,
+            "url": item.detail.source_url,
+            "note": item.detail.note,
+            "text": slice,
+            "textOffset": offset,
+            "textLength": total_chars,
+            "nextTextOffset": next_offset,
+            "spaces": spaces,
+            "hasImage": item.detail.thumbnail_path.is_some(),
+        })
+        .to_string())
+    }
+
+    #[tool(description = "Fetch an item's thumbnail image encoded as base64")]
+    async fn get_image(
+        &self,
+        Parameters(params): Parameters<IdOnlyParams>,
+    ) -> Result<String, McpError> {
+        self.require_read().await?;
+        let Some(item) = self
+            .db
+            .get_item(&params.id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+        else {
+            return Err(McpError::invalid_params("item not found", None));
+        };
+        let Some(rel) = item.detail.thumbnail_path else {
+            return Err(McpError::invalid_params(
+                "item has no thumbnail image",
+                None,
+            ));
+        };
+        let resolved = self
+            .paths
+            .resolve_existing_asset(&rel)
+            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        let bytes = tokio::fs::read(&resolved)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(json!({
+            "fileName": resolved.file_name().and_then(|n| n.to_str()).unwrap_or("thumb.png"),
+            "mimeType": "image/png",
+            "base64Bytes": base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+        .to_string())
+    }
+
+    #[tool(description = "Fetch an item's stored local asset file encoded as base64")]
+    async fn get_file(
+        &self,
+        Parameters(params): Parameters<IdOnlyParams>,
+    ) -> Result<String, McpError> {
+        self.require_read().await?;
+        let Some(item) = self
+            .db
+            .get_item(&params.id)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+        else {
+            return Err(McpError::invalid_params("item not found", None));
+        };
+        let Some(rel) = item.detail.local_asset_path else {
+            return Err(McpError::invalid_params(
+                "item has no local asset file",
+                None,
+            ));
+        };
+        let resolved = self
+            .paths
+            .resolve_existing_asset(&rel)
+            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        let bytes = tokio::fs::read(&resolved)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(json!({
+            "fileName": resolved.file_name().and_then(|n| n.to_str()).unwrap_or("asset.bin"),
+            "mimeType": "application/octet-stream",
+            "base64Bytes": base64::engine::general_purpose::STANDARD.encode(bytes),
+        })
+        .to_string())
+    }
+
+    #[tool(description = "List all Spaces in the user's Inkling library")]
+    async fn list_spaces(&self) -> Result<String, McpError> {
+        self.require_read().await?;
+        let spaces = self
+            .db
+            .list_spaces()
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let payload: Vec<_> = spaces
+            .into_iter()
+            .map(|s| {
+                json!({
+                    "id": s.id,
+                    "name": s.name,
+                    "smart": s.kind == SpaceKind::Smart,
+                    "itemCount": s.item_count,
+                })
+            })
+            .collect();
+        Ok(json!({ "spaces": payload }).to_string())
+    }
+
+    #[tool(description = "Save a public HTTP(S) URL to the user's Inkling library")]
+    async fn save_link(
+        &self,
+        Parameters(params): Parameters<SaveLinkParams>,
+    ) -> Result<String, McpError> {
+        self.require_save().await?;
+        let validated = parse_safe_http_url(&params.url)
+            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        let captured = self
+            .db
+            .capture_url(CaptureUrlInput {
+                source_url: validated.into(),
+                capture_source: Some("mcp".to_owned()),
+                title: params.title,
+            })
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(json!({
+            "id": captured.detail.id,
+            "status": if captured.existing { "existing" } else { "created" },
+        })
+        .to_string())
+    }
+
+    #[tool(description = "Save a Markdown note to the user's Inkling library")]
+    async fn save_note(
+        &self,
+        Parameters(params): Parameters<SaveNoteParams>,
+    ) -> Result<String, McpError> {
+        self.require_save().await?;
+        let captured = self
+            .db
+            .create_note(CreateNoteInput {
+                title: params.title,
+                body: params.text,
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(json!({ "id": captured.detail.id, "status": "created" }).to_string())
+    }
+
+    #[tool(description = "Save a quote with optional attribution and source URL")]
+    async fn save_quote(
+        &self,
+        Parameters(params): Parameters<SaveQuoteParams>,
+    ) -> Result<String, McpError> {
+        self.require_save().await?;
+        let source_url = match params.url {
+            Some(ref raw) => Some(
+                parse_safe_http_url(raw)
+                    .map_err(|e| McpError::invalid_params(e.to_string(), None))?
+                    .into(),
+            ),
+            None => None,
+        };
+        let captured = self
+            .db
+            .create_quote(CreateQuoteInput {
+                body: params.text,
+                attribution: params.attribution,
+                source_url,
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(json!({ "id": captured.detail.id, "status": "created" }).to_string())
+    }
+
+    #[tool(description = "Save a base64-encoded file into the user's Inkling library")]
+    async fn save_file(
+        &self,
+        Parameters(params): Parameters<SaveFileParams>,
+    ) -> Result<String, McpError> {
+        self.require_save().await?;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(params.base64_bytes.as_bytes())
+            .map_err(|e| McpError::invalid_params(format!("invalid base64: {e}"), None))?;
+        let captured = self
+            .db
+            .create_note(CreateNoteInput {
+                title: Some(params.file_name.clone()),
+                body: String::new(),
+                metadata: Some(
+                    serde_json::from_value(
+                        json!({ "fileName": params.file_name, "byteLength": bytes.len() }),
+                    )
+                    .unwrap_or_default(),
+                ),
+                sample: Some(false),
+            })
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let dir = self
+            .paths
+            .item_assets_dir(&captured.detail.id)
+            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        let safe_name: String = std::path::Path::new(&params.file_name)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file.bin")
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        tokio::fs::write(dir.join(&safe_name), &bytes)
+            .await
+            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+        Ok(json!({ "id": captured.detail.id, "status": "created" }).to_string())
+    }
+}
+
+#[allow(clippy::unused_async_trait_impl)]
+#[tool_handler]
+impl ServerHandler for InklingMcpServer {
+    fn get_info(&self) -> ServerConfig {
+        ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
+            .with_instructions("Inkling local-first personal library MCP server.")
+    }
+}
