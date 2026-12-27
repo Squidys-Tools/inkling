@@ -46,7 +46,7 @@
         "@fontsource/newsreader": "6.0.0",
         "@fontsource/noto-sans": "6.0.0",
         "@fontsource/nunito-sans": "6.0.0",
-        "@fontsource/playfair-display": "5.3.1",
+        "@fontsource/playfair-display": "6.0.0",
         "@fontsource/pt-sans": "6.0.0",
         "@fontsource/pt-serif": "5.3.1",
         "@fontsource/roboto": "6.0.0",
@@ -383,7 +383,7 @@
 
     "@fontsource/nunito-sans": ["@fontsource/nunito-sans@6.0.0", "", {}, "sha512-iiM9VXF4aEJI1YkKk5xfDneeK9vdgEn39RZUiQFOr1RXCehVYPvqmWECCdGObY2dTD088J+AMKM76dBGMWIiOA=="],
 
-    "@fontsource/playfair-display": ["@fontsource/playfair-display@5.3.1", "", {}, "sha512-PiMKXAJBm2zIICOFnOMVF/RR4i3ebwyrS/YSMq6w1qLEkQchKAJjHuDG73ikB0VPQ5yZk/h2K6tUxX+oFrubiQ=="],
+    "@fontsource/playfair-display": ["@fontsource/playfair-display@6.0.0", "", {}, "sha512-2bn/RUl+AumclZLBf3w1CVtU866YfQ3u/xX9PYVU72Dm9fhrhVmOXZwOQJIjxDRM1rFqark4lSnqSmK8L/YKzw=="],
 
     "@fontsource/pt-sans": ["@fontsource/pt-sans@6.0.0", "", {}, "sha512-HniKToqIo6b4jzTp4YXjPIU4VWf3DFQNmp0QwBsq6HNaS8H6PZz7VC4a+bZRVLTaLsOaHt+isHOtY0TF6Mplng=="],
 
