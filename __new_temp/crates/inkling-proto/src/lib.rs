@@ -1,5 +1,7 @@
-//! Generated Protobuf messages, ConnectRPC service traits, typed clients,
+//! Checked-in generated Protobuf messages, `ConnectRPC` service traits, typed clients,
 //! and descriptor set for `dev.getinkling.v1.*`.
+//!
+//! Regenerate with `make proto` inside `__new_temp`.
 
 #![allow(
     clippy::all,
@@ -9,8 +11,7 @@
     dead_code
 )]
 
-connectrpc::include_generated!("_connectrpc.rs");
+include!("gen/_connectrpc.rs");
 
 /// Compiled protobuf `FileDescriptorSet` for gRPC server reflection.
-pub const FILE_DESCRIPTOR_SET: &[u8] =
-    include_bytes!(concat!(env!("OUT_DIR"), "/inkling_v1.binpb"));
+pub const FILE_DESCRIPTOR_SET: &[u8] = include_bytes!("gen/inkling_v1.binpb");
