@@ -1,6 +1,7 @@
 //! The library service in Rust: the port of `apps/desktop/src/service`, which owns the library, its
 //! jobs, the captures that arrive from outside and what a browser reaches. It speaks the same
-//! socket protocol, and `tools/contract` holds it to the TypeScript service's answers.
+//! socket protocol, and `tools/contract` holds it to the TypeScript service's answers. With
+//! `--serve` it is a self-hosted library, as `packages/library/src/serve.ts` runs one.
 
 mod agent;
 mod app;
@@ -66,6 +67,8 @@ struct Options {
     build: String,
     helpers: Helpers,
     programs: database::Programs,
+    /// Signs out every browser of a self-hosted library.
+    has_new_link: bool,
 }
 
 fn options() -> Result<Options, String> {
@@ -73,7 +76,24 @@ fn options() -> Result<Options, String> {
     let (mut library_directory, mut build) = (None, None);
     let mut helpers = Helpers::default();
     let mut programs = database::Programs::default();
+    let (mut is_served, mut has_new_link) = (false, false);
+    let mut listen = web::Listen {
+        host: "127.0.0.1".into(),
+        port: None,
+        public_url: None,
+    };
     while let Some(flag) = arguments.next() {
+        match flag.to_str() {
+            Some("--serve") => {
+                is_served = true;
+                continue;
+            }
+            Some("--new-link") => {
+                has_new_link = true;
+                continue;
+            }
+            _ => {}
+        }
         let value = arguments
             .next()
             .ok_or_else(|| format!("{} needs a value", flag.to_string_lossy()))?;
@@ -95,6 +115,28 @@ fn options() -> Result<Options, String> {
             Some("--bundled-model-directory") => {
                 programs.models.bundled = Some(PathBuf::from(value));
             }
+            Some("--host") => listen.host = value.to_string_lossy().into_owned(),
+            Some("--port") => {
+                let port = value
+                    .to_str()
+                    .filter(|port| port.bytes().all(|digit| digit.is_ascii_digit()))
+                    .and_then(|port| port.parse().ok());
+                listen.port = Some(port.ok_or_else(|| {
+                    format!(
+                        "--port must be a port number, not {}",
+                        value.to_string_lossy()
+                    )
+                })?);
+            }
+            Some("--public-url") => {
+                let given = value.to_string_lossy();
+                let url = url::Url::parse(&given)
+                    .ok()
+                    .filter(|url| matches!(url.scheme(), "http" | "https"));
+                listen.public_url = Some(url.ok_or_else(|| {
+                    format!("--public-url must be an http or https URL, not {given}")
+                })?);
+            }
             Some("--web-stand-in") => programs.web_stand_in = value.into_string().ok(),
             Some("--reader-stand-in") => reader::stand_in_at(value.into()),
             Some("--app-version") => {
@@ -103,11 +145,23 @@ fn options() -> Result<Options, String> {
             _ => return Err(format!("unknown argument {}", flag.to_string_lossy())),
         }
     }
+    let library_directory = library_directory.ok_or("--library-directory is required")?;
+    if is_served {
+        let renderer = programs.renderer_directory.as_ref();
+        if !renderer.is_some_and(|renderer| renderer.join("index.html").is_file()) {
+            return Err("--renderer-directory must hold inkling's built page".into());
+        }
+        programs.listen = Some(listen);
+        build.get_or_insert_with(|| programs.app_version.clone());
+        let models = &mut programs.models.cache;
+        models.get_or_insert_with(|| library_directory.join("models"));
+    }
     Ok(Options {
-        library_directory: library_directory.ok_or("--library-directory is required")?,
+        library_directory,
         build: build.ok_or("--build is required")?,
         helpers,
         programs,
+        has_new_link,
     })
 }
 
@@ -162,19 +216,43 @@ fn start(library: &Rc<Library>) -> Result<(), String> {
     Ok(())
 }
 
+/// Says on the terminal how to reach a self-hosted library.
+async fn say_link(library: &Rc<Library>, directory: &Path, is_new: bool) -> Result<(), String> {
+    let access = if is_new {
+        web::reset(library)
+            .await
+            .map_err(|error| error.to_string())?
+    } else {
+        web::status(library).await
+    };
+    let Some(url) = access["url"].as_str() else {
+        let error = access["error"].as_str();
+        return Err(error.unwrap_or("inkling could not open web access").into());
+    };
+    // Never in the log, since the link is a secret.
+    println!("inkling is serving the library in {}", directory.display());
+    println!("Open this link in a browser to sign it in. Anyone with it can open your library:");
+    println!("  {url}");
+    if is_new {
+        println!("Browsers signed in with an older link are signed out.");
+    }
+    Ok(())
+}
+
 /// Settles when the computer or a person ends the process.
-async fn ended() {
+async fn ended(has_app: bool) {
     #[cfg(unix)]
     {
         use tokio::signal::unix::{signal, SignalKind};
         // Closing the terminal the app was started from must not take the library with it.
         let hang_up = signal(SignalKind::hangup());
-        if let Ok(mut terminated) = signal(SignalKind::terminate()) {
+        if let (Ok(mut hung_up), Ok(mut terminated)) = (hang_up, signal(SignalKind::terminate())) {
             tokio::select! {
                 _ = terminated.recv() => {}
                 _ = tokio::signal::ctrl_c() => {}
+                () = async { while hung_up.recv().await.is_some() && has_app {} } => {}
             }
-            return drop(hang_up);
+            return;
         }
     }
     let _ = tokio::signal::ctrl_c().await;
@@ -203,6 +281,7 @@ fn note_launch(directory: &Path, options: &Options) {
 }
 
 async fn run(directory: &Path, options: Options) -> Result<(), String> {
+    let is_served = options.programs.listen.is_some();
     let cannot_run = |error: io::Error| {
         log::error("the library service cannot listen", &error);
         format!("the library service cannot run: {error}")
@@ -212,6 +291,9 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         .await
         .map_err(cannot_run)?
     else {
+        if is_served {
+            return Err("another inkling has this library open".into());
+        }
         return Ok(());
     };
     let token =
@@ -221,7 +303,20 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         build: options.build.clone(),
         pid: std::process::id(),
     });
-    let records = log::open(&directory.join("logs"));
+    let logs = directory.join("logs");
+    let has_closed = log::last_run_closed(&logs);
+    let records = log::open(&logs);
+    if is_served {
+        log::echo();
+        log::info(
+            "inkling started",
+            json!({ "version": options.programs.app_version, "selfHosted": true,
+                "system": format!("{}-{}", std::env::consts::OS, std::env::consts::ARCH) }),
+        );
+        if has_closed == Some(false) {
+            log::warn("the last run ended without closing", json!({}));
+        }
+    }
     log::info(
         "library process started",
         json!({ "at": log::since_start(), "pid": identity.pid }),
@@ -238,12 +333,19 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
         Err(reason) => {
             log::error("the library stopped", &reason);
             if !has_app {
+                if is_served {
+                    log::info("inkling closed", json!({ "code": 1 }));
+                }
                 return Err(reason);
             }
             // It stays, so that the app shows why instead of starting it again.
             app.cannot_open(&reason);
             None
         }
+    };
+    let link = match &library {
+        Some(library) if is_served => say_link(library, directory, options.has_new_link).await,
+        _ => Ok(()),
     };
     let serve = async {
         loop {
@@ -255,7 +357,9 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
     let served: io::Result<()> = tokio::select! {
         failed = serve => failed,
         () = app.finished(library.as_deref()) => Ok(()),
-        () = ended() => Ok(()),
+        () = ended(!is_served) => Ok(()),
+        // Nobody could reach it.
+        () = std::future::ready(()), if link.is_err() => Ok(()),
     };
     std::thread::spawn(|| {
         std::thread::sleep(STOP);
@@ -271,7 +375,13 @@ async fn run(directory: &Path, options: Options) -> Result<(), String> {
     // The app has the log until this process hangs up, and may be too busy closing to write it.
     log::finish();
     let _ = tokio::time::timeout(LAST_RECORDS, forwarded).await;
-    served.map_err(cannot_run)
+    if is_served {
+        log::info(
+            "inkling closed",
+            json!({ "code": i32::from(link.is_err()) }),
+        );
+    }
+    link.and(served.map_err(cannot_run))
 }
 
 fn main() -> ExitCode {
@@ -289,6 +399,10 @@ fn main() -> ExitCode {
     let ended = options().and_then(|options| {
         let directory = socket::resolve(&options.library_directory)
             .map_err(|error| format!("the library folder could not be found: {error}"))?;
+        if options.programs.listen.is_some() {
+            std::fs::create_dir_all(&directory)
+                .map_err(|error| format!("the library folder could not be made: {error}"))?;
+        }
         let runtime = tokio::runtime::Builder::new_current_thread()
             .enable_all()
             .build()
