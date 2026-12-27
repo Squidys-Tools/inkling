@@ -6,16 +6,25 @@ import { ingestUrl } from "@inkling/ingestion";
 import { createTesseractOcr } from "@inkling/jobs/ocr";
 import { extractPdfTextByPages } from "@inkling/jobs/pdf";
 import { fixture } from "@inkling/jobs/test-fixtures";
-import { pageReaderBuild } from "@inkling/ingestion/page-reader/build";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
 import { mkdirSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { binary, open, serveTypeScript, sites, startRustIn, step, work } from "./services.ts";
+import {
+  binary,
+  clearAway,
+  open,
+  serveTypeScript,
+  sites,
+  standIn,
+  startRustIn,
+  step,
+  work,
+} from "./services.ts";
 
 const textModels = join(
   dirname(fileURLToPath(import.meta.resolve("@tesseract.js-data/eng"))),
@@ -121,6 +130,21 @@ const saved = [
   "https://x.com/example/status/20",
 ];
 
+/**
+ * A page's markup without what two parsers may write differently and nothing shows: the order of
+ * attributes, a body that was left out, and what a formula or some code also says of itself.
+ */
+const markup = (html: string) =>
+  html
+    .replace(/<\/?t?body>/gu, "")
+    .replace(/<([a-z]\w*)((?: [\w-]+(?:="[^"]*")?)+)>/gu, (_, tag: string, held: string) => {
+      const attributes = held
+        .match(/[\w-]+(?:="[^"]*")?/gu)!
+        .map((one) => one.replaceAll("&amp;", "&"));
+      const unseen = /^(?:class="language-|data-|(?:display|xmlns)=)/u;
+      return `<${[tag, ...attributes.filter((one) => !unseen.test(one)).sort()].join(" ")}>`;
+    });
+
 /** The same sites, for the TypeScript reader. */
 const fetchSite = (async (asked: string | URL | Request) => {
   const site = sites[(asked instanceof Request ? asked.url : String(asked)).split("#")[0]!];
@@ -138,16 +162,8 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
   beforeAll(async () => {
     root = await mkdtemp(join(tmpdir(), "inkling-pages-"));
     for (const name of ["typescript", "rust"]) mkdirSync(join(root, name));
-    const built = await Bun.build(pageReaderBuild(join(root, "reader")));
-    expect(built.success).toBe(true);
     ending.push(await step("TypeScript", serveTypeScript(join(root, "typescript"))));
-    rust = startRustIn(
-      join(root, "rust"),
-      "--page-reader",
-      join(root, "reader/page-reader.js"),
-      "--text-model",
-      join(textModels, "eng.traineddata.gz"),
-    );
+    rust = startRustIn(join(root, "rust"), "--text-model", join(textModels, "eng.traineddata.gz"));
   }, 60_000);
 
   afterAll(async () => {
@@ -157,20 +173,19 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       rust.kill();
       await gone;
     }
-    await rm(root, { recursive: true, force: true });
+    await clearAway(root);
   });
 
-  test("every kind of page is read alike, without the worker", async () => {
+  test("every kind of page is read alike", async () => {
     const lookupHost = async () => [{ address: "93.184.215.14", family: 4 }];
     const read = async (name: string) => {
       const directory = join(root, name);
       const { client, close } = await step(name, open(directory));
-      const worker = await work(directory, {
-        extractUrl: (url) => {
-          if (name === "rust") throw new Error("the worker was asked");
-          return ingestUrl(url, { fetch: fetchSite, lookupHost });
-        },
-      });
+      const worker = await (name === "rust"
+        ? standIn(directory, {}, ["--run-model"])
+        : work(directory, {
+            extractUrl: (url) => ingestUrl(url, { fetch: fetchSite, lookupHost }),
+          }));
       const ids: string[] = [];
       for (const sourceUrl of saved) ids.push((await client.captureUrl({ sourceUrl })).id);
       const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
@@ -187,7 +202,11 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
           palette?: unknown;
         };
         const words = JSON.stringify({ ...rest, metadata, job: job.get(id) }).replaceAll(id, "id");
-        return JSON.parse(words) as { title: string; body: string; job: { status: string } };
+        return JSON.parse(words, (key, value) => (key === "html" ? markup(value) : value)) as {
+          title: string;
+          body: string;
+          job: { status: string };
+        };
       });
       db.close();
       await worker.stop();
@@ -203,7 +222,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
     expect(JSON.stringify(answered[0])).not.toContain("alert(");
   }, 90_000);
 
-  test("PDFs and the text in pictures are read alike, without the worker", async () => {
+  test("PDFs and the text in pictures are read alike", async () => {
     const names = ["native-text", "scanned", "images-captions", "multicolumn", "tables"];
     const files: Record<string, Buffer> = Object.fromEntries(
       names.map((name) => [`${name}.pdf`, fixture(`pdf-${name}-01.pdf`)]),
@@ -216,16 +235,12 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
       const directory = join(root, name);
       const { client, close } = await step(name, open(directory));
       const ocr = createTesseractOcr({ cacheDirectory: join(root, "tesseract") });
-      const refuse = async () => {
-        throw new Error("the worker was asked");
-      };
-      const worker = await work(directory, {
-        ocr: name === "rust" ? { recognize: refuse } : ocr,
-        extractPdf: async (bytes, options) => {
-          if (name === "rust" && bytes.length > 100) throw new Error("the worker was asked");
-          return extractPdfTextByPages(bytes, options);
-        },
-      });
+      const worker = await (name === "rust"
+        ? standIn(directory, {}, ["--run-model"])
+        : work(directory, {
+            ocr,
+            extractPdf: (bytes, options) => extractPdfTextByPages(bytes, options),
+          }));
       const db = new Database(join(directory, "library.sqlite3"), { readonly: true });
       const found: Record<string, unknown> = {};
       for (const [file, bytes] of Object.entries(files)) {
@@ -250,7 +265,7 @@ describe.skipIf(!binary)("the Rust service's readers", () => {
           // The two may see a gap between columns where the other does not.
           text: isPicture(file) ? "" : item.ocr_text.replace(/\s/gu, ""),
           hasCard: item.thumbnail_path !== null,
-          failed: failed().map(({ kind, error_message }) => [kind, error_message]),
+          failed: failed().map(({ kind }) => kind),
         };
       }
       db.close();

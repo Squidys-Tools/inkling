@@ -21,8 +21,6 @@ const RECORDS_PER_MINUTE: usize = 300;
 
 /// The app sets this for the processes it starts: when inkling started, in ms since the epoch.
 pub const STARTED: &str = "INKLING_LOG_STARTED";
-/// What starts a record that another process prints on stderr.
-const LINE_PREFIX: &str = "inkling-log ";
 
 struct Log {
     /// Where records go for the app to write, and whether one is connected.
@@ -141,17 +139,6 @@ pub fn write(source: &str, record: &Value) {
 /// Whoever writes it otherwise did not.
 pub fn write_here(source: &str, record: &Value) {
     with_log(|log| log.write(source, record));
-}
-
-/// A line that another process printed.
-pub fn write_line(source: &str, line: &str) {
-    match line
-        .strip_prefix(LINE_PREFIX)
-        .and_then(|record| serde_json::from_str(record).ok())
-    {
-        Some(record) => write(source, &record),
-        None => eprintln!("{line}"),
-    }
 }
 
 impl Log {

@@ -57,11 +57,7 @@ if (!process.versions.electron) {
       ["dist", "node_modules", "package.json"],
       "the archive holds only the build, its runtime dependencies and package.json",
     );
-    assert.deepEqual((await readdir(join(archive, "dist"))).sort(), [
-      "desktop",
-      "page-reader",
-      "renderer",
-    ]);
+    assert.deepEqual((await readdir(join(archive, "dist"))).sort(), ["desktop", "renderer"]);
     const modules = await readdir(join(archive, "node_modules"));
     assert(
       !modules.includes("effect") && !modules.includes("@effect"),
@@ -272,7 +268,7 @@ if (!process.versions.electron) {
     const imageLikeness = likeness(ofImage.bytes, vision.last_hidden_state.data as Float32Array);
     assert(imageLikeness > 0.95, `the image vectors differ: ${imageLikeness}`);
 
-    // The service hands the models to its worker on this answer.
+    // The service gives up search by meaning on this answer.
     const [missing] = await ask(["--run-model", join(scratch, "missing"), ...textFiles]);
     assert.equal(typeof missing.reason, "string");
     console.log("PASS packaged Rust model inference", textLikeness, imageLikeness);

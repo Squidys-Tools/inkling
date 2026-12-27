@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  buildAppCache,
   fingerprintSources,
   hasGitMetadata,
   hashFiles,
@@ -23,6 +24,17 @@ function root() {
 
 afterEach(() => {
   for (const directory of roots.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+test("it waits for no bundle that build:app does not make", () => {
+  const build = readFileSync(join(import.meta.dir, "../../apps/desktop/build.ts"), "utf8");
+  const bundles = buildAppCache.requiredOutputs
+    .filter((file) => file.startsWith("dist/desktop/"))
+    .map((file) => file.slice("dist/desktop/".length).replace(/\.\w+$/u, ""));
+  expect(bundles).toContain("main");
+  expect(
+    bundles.filter((name) => !new RegExp(`(?<![\\w-])${name}(?![\\w-])`, "u").test(build)),
+  ).toEqual([]);
 });
 
 describe("hashFiles", () => {
