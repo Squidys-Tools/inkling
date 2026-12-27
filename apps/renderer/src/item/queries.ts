@@ -6,8 +6,9 @@ const touches = (id: string) => (change: LibraryChange) =>
   (change._tag === "ItemsChanged" || change._tag === "ItemsRemoved") && change.ids.includes(id);
 
 /** The item's record without its article HTML; null once it is no longer in the library. */
-export const useItem = (id: string) =>
-  useQuery(libraryQuery(["item", id], (client) => client.item({ id }), touches(id)));
+export const itemQuery = (id: string) =>
+  libraryQuery(["item", id], (client) => client.item({ id }), touches(id));
+export const useItem = (id: string) => useQuery(itemQuery(id));
 
 /** The saved article's HTML, for the reader alone; null when the item has none. */
 export const useArticleHtml = (id: string) =>

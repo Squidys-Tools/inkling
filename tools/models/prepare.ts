@@ -1,17 +1,19 @@
 import { copyFile, mkdir, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import {
-  downloadModelAsset,
-  hasSha256,
+  ensureModelAsset,
+  sharedModelAssetPath,
   type ModelAsset,
 } from "../../packages/jobs/src/model-assets.ts";
 import manifest from "../../packages/jobs/src/model-manifest.json" with { type: "json" };
+import { electronModelCacheDirectories } from "./cache-directory.ts";
 
 // Stages the pinned embedding models for electron-builder's extraResources, so
 // the packaged app never downloads them. Downloads land in a cache that later
-// runs reuse once their SHA-256 matches.
+// runs reuse once their SHA-256 matches. Outside CI that cache is the
+// machine-wide content-addressed one, so worktrees do not repeat the download.
 const workspace = resolve(import.meta.dir, "../..");
-const cacheDirectory = join(workspace, ".artifacts/electron-model-cache/models");
+const cacheDirectories = electronModelCacheDirectories({ workspace });
 const bundledModelsDirectory = join(workspace, ".artifacts/electron-resources/models");
 
 function assetPath(root: string, modelName: string, path: string) {
@@ -25,8 +27,14 @@ function assetPath(root: string, modelName: string, path: string) {
 }
 
 async function ensureCachedAsset(modelName: string, asset: ModelAsset) {
-  const path = assetPath(cacheDirectory, modelName, asset.path);
-  return (await hasSha256(path, asset.sha256)) ? path : downloadModelAsset(path, asset);
+  return ensureModelAsset({
+    path: assetPath(cacheDirectories.artifact, modelName, asset.path),
+    asset,
+    allowDownload: true,
+    sharedPath: cacheDirectories.shared
+      ? sharedModelAssetPath(cacheDirectories.shared, modelName, asset)
+      : undefined,
+  });
 }
 
 const assets: [string, ModelAsset][] = [

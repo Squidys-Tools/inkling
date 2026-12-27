@@ -16,7 +16,7 @@
   "main": "dist/desktop/main.mjs",
   "scripts": {
     "dev": "vite --config apps/renderer/vite.config.ts",
-    "dev:app": "bun run build:app && bun tools/dev/dev-app.ts",
+    "dev:app": "bun tools/dev/build-app-cached.ts && bun tools/dev/dev-app.ts",
     "dev:site": "bun run --cwd apps/site dev",
     "dev:site:tunnel": "INKLING_TUNNEL=1 bun run --cwd apps/site dev",
     "serve": "vite build --config apps/renderer/vite.config.ts && bun packages/library/src/serve.ts",
@@ -55,6 +55,7 @@
     "pdfjs-dist": "6.5.438",
     "semver": "7.8.6",
     "sharp": "0.35.6",
+    "smol-toml": "1.9.1",
     "tesseract.js": "7.0.0",
     "ws": "8.23.4"
   },
@@ -156,6 +157,7 @@
       "!**/node_modules/@img/sharp-{linux,linuxmusl,libvips-linux,libvips-linuxmusl}-*/**"
     ],
     "asarUnpack": [
+      "dist/renderer/**/*",
       "**/tesseract.js/**/*",
       "**/tesseract.js-core/**/*",
       "**/node_modules/regenerator-runtime/**/*",
@@ -191,6 +193,13 @@
         ]
       },
       {
+        "from": ".artifacts/electron-resources/library-service",
+        "to": "library-service",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
         "from": ".artifacts/electron-resources/models",
         "to": "models",
         "filter": [
@@ -204,6 +213,10 @@
       "extraResources": [
         {
           "from": "build/bin",
+          "to": "bin"
+        },
+        {
+          "from": ".artifacts/installer",
           "to": "bin"
         }
       ],

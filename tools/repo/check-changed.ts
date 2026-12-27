@@ -5,10 +5,27 @@ import { existsSync } from "node:fs";
 import { companionCheckCommand } from "./companion.ts";
 
 const CODE = /\.[cm]?[jt]sx?$/;
-const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|css|html)$/;
+const FORMATTABLE = /\.(?:[cm]?[jt]sx?|jsonc?|toml|css|html)$/;
 const TSCONFIG = /(?:^|\/)tsconfig[^/]*\.json$/;
 const TEST_FILE = /\.test\.[jt]sx?$/;
 const LINT_CONFIG = [".oxlintrc.json", ".oxfmtrc.json"];
+const RUST_DISCOVERY_FILES = new Set([
+  "Cargo.toml",
+  "Cargo.lock",
+  "apps/Cargo.toml",
+  "apps/Cargo.lock",
+  "rust-toolchain",
+  "rust-toolchain.toml",
+  "rustfmt.toml",
+  ".rustfmt.toml",
+  "apps/rustfmt.toml",
+  "apps/.rustfmt.toml",
+  "clippy.toml",
+  ".clippy.toml",
+  "apps/clippy.toml",
+  "apps/.clippy.toml",
+  ".gitattributes",
+]);
 
 export type CheckStep = { name: string; cmd: string[] };
 
@@ -35,10 +52,18 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   }
   if (touched.some((file) => file.startsWith("apps/") || file.startsWith("packages/")))
     tests.add("./tools/repo/boundaries.test.ts");
+  // The feature map names every command and control, so a new one fails until the map has it.
   if (
-    touched.some((file) => file.startsWith(".agents/skills/") || file.startsWith(".claude/skills/"))
+    touched.some(
+      (file) =>
+        file.startsWith(".agents/skills/") ||
+        file.startsWith(".claude/skills/") ||
+        /^packages\/contracts\/src\/(?:controls|shortcuts)\.ts$/.test(file),
+    )
   )
     tests.add("./tools/dev/verify-inkling.test.ts");
+  if (touched.some((file) => file.startsWith(".github/workflows/")))
+    tests.add("./tools/repo/workflows.test.ts");
   const lintAll = touched.some(
     (file) => LINT_CONFIG.includes(file) || file.startsWith("tools/oxlint-plugin/"),
   );
@@ -47,12 +72,35 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
   const companion = touched.some(
     (file) =>
       file.startsWith("apps/companion/") ||
+      file === "build/icon.png" ||
       file.startsWith("apps/desktop/src/capture/") ||
       file === "packages/contracts/src/capture.ts" ||
       file.startsWith("packages/contracts/fixtures/capture/") ||
       file.startsWith("packages/contracts/fixtures/inbox/") ||
       file === "tools/repo/companion.ts" ||
-      file === "tools/repo/dist.ts",
+      file === "tools/repo/dist.ts" ||
+      file.startsWith(".cargo/") ||
+      RUST_DISCOVERY_FILES.has(file),
+  );
+
+  // The Rust port, and what it mirrors: the socket protocol and the reads it answers.
+  const libraryService = touched.some(
+    (file) =>
+      file.startsWith("apps/library-service/") ||
+      file.startsWith("tools/contract/") ||
+      file === "tools/repo/library-service.ts" ||
+      file === "packages/rpc-electron/src/socket-port.ts" ||
+      file.startsWith("apps/desktop/src/service/") ||
+      file.startsWith("apps/desktop/src/capture/") ||
+      file.startsWith("packages/library/src/storage/") ||
+      file === "packages/ingestion/src/x-post-card.ts" ||
+      /^packages\/contracts\/src\/(?:jobs|library|models)\.ts$/.test(file),
+  );
+  const installer = touched.some(
+    (file) =>
+      file.startsWith("apps/installer/") ||
+      file.startsWith(".cargo/") ||
+      RUST_DISCOVERY_FILES.has(file),
   );
 
   const touches = (...names: string[]) =>
@@ -85,18 +133,24 @@ export function planChecks(touchedInput: string[], changedInput: string[]): Chec
       name: "test",
       cmd: ["bun", "test", "--pass-with-no-tests", ...[...tests].sort()],
     });
-  if (companion) {
-    steps.push({ name: "cargo fmt", cmd: companionCheckCommand("fmt") });
-    steps.push({ name: "cargo clippy", cmd: companionCheckCommand("clippy") });
-    steps.push({ name: "cargo test", cmd: companionCheckCommand("test") });
+  const crates = [companion && "companion", installer && "installer"] as const;
+  for (const crate of crates) {
+    if (!crate) continue;
+    for (const command of ["fmt", "clippy", "test"] as const)
+      steps.push({
+        name: `cargo ${command}${crate === "installer" ? " installer" : ""}`,
+        cmd: companionCheckCommand(command, process.platform, process.arch, crate),
+      });
   }
+  if (libraryService)
+    steps.push({ name: "rust library service", cmd: ["bun", "tools/repo/library-service.ts"] });
   if (touched.some((file) => /\.md$/.test(file) || file === "t3.json" || file === "package.json"))
     steps.push({ name: "command-refs", cmd: ["bun", "tools/repo/command-refs.ts"] });
   if (codeTouched || touches("package.json", "knip.json")) {
     steps.push({ name: "knip", cmd: ["bun", "run", "knip"] });
   }
   if (codeTouched || touches("package.json")) {
-    steps.push({ name: "typecheck", cmd: ["bun", "run", "typecheck"] });
+    steps.push({ name: "typecheck", cmd: ["bun", "tools/repo/typecheck-incremental.ts"] });
   }
   return steps;
 }

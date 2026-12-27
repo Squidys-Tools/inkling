@@ -1,7 +1,7 @@
 import { cutCapture } from "@inkling/contracts/capture";
 import { Schema, String as EffectString } from "effect";
 import type { OutsideCapture } from "./deep-link.ts";
-import { publicWebUrl } from "./web-url.ts";
+import { publicWebUrl } from "@inkling/ingestion/url";
 
 export const MAX_JSON_BYTES = 5 * 1024 * 1024;
 const MAX_DEFUDDLED_HTML_BYTES = 2 * 1024 * 1024;

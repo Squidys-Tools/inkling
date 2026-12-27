@@ -10,24 +10,38 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 ## Layout
 
 - `apps/desktop`: Electron main process and preload. Windows, menus, dialogs,
-  the `app://` protocol, capture intake, updates, companion lifecycle, and the
-  two processes below.
-- `apps/companion`: the optional Rust capture companion. It owns only the tray,
-  its fixed loopback receiver and atomic inbox writes, never the SQLite library.
+  the `app://` protocol, deep links and updates, and in `src/service` the
+  library service that owns captures from outside and runs the two packages
+  below.
+- `apps/library-service`: the library service being ported to Rust, a piece at a time.
+  It ships beside the TypeScript service, which runs unless the user turns on Settings,
+  General, "Rust background service" (`service.json` in the library folder); an AppImage
+  has no such switch. The `inkling` command and MCP server are built with it, and are Rust either way. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
+  `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
+  (`tools/contract`). It reads saved pages and PDFs
+  in a process each, and the text in pictures with
+  Tesseract, whose sources its build downloads and compiles with CMake. It runs the search models
+  on the ONNX Runtime library of `onnxruntime-node`. No part of it needs Node. The card image of an SVG is drawn in a process of its
+  own, and the first frame of a video on Linux comes from the system's FFmpeg.
+- `apps/companion`: the Rust tray helper of a service that keeps running after
+  the app quits. It owns only the tray icon and starting inkling.
+- `apps/installer`: `inkling-install.exe`, the Rust program the Windows installer
+  runs to put a new version in place. `apps/setup` is the window around it.
 - `apps/renderer`: the React app. Routes, pages and stores.
 - `apps/site`: the marketing site, a TanStack Start app prerendered to static
   HTML. It imports the renderer's cards, mascot, welcome-screen demos and demo
   seed instead of copying them.
-- `packages/library`: the library process, the only owner of the SQLite file.
+- `packages/library`: the library server, the only owner of the SQLite file.
   It runs the job queue and writes every job's result.
 - `packages/jobs`: the worker process. OCR, embeddings, thumbnails, PDF and URL
-  extraction as stateless calls the library process makes over Effect RPC.
+  extraction as stateless calls the library makes over Effect RPC.
 - `packages/ingestion`: URL extraction, HTML sanitizing and the embed allowlist,
   shared by the worker and the renderer.
 - `packages/contracts`: the Effect RPC groups the renderer and the library
-  process call, the preload bridge type, the shortcut table, and the capture
+  call, the preload bridge type, the shortcut table, and the capture
   payloads the browser extension sends.
-- `packages/rpc-electron`: Effect RPC over Electron message ports.
+- `packages/rpc-electron`: Effect RPC over Electron message ports and local
+  sockets.
 - `packages/ui`: design tokens (`tokens.stylex.ts`) and shared components.
 - `tools/`: CI scripts (`ci/`), the packaged and launch smokes (`smoke/`), the frame and first-page
   benchmarks (`bench/`), the `dev:app` launcher and its seeded library (`dev/`),
@@ -56,6 +70,9 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
 | First-page benchmark | `bun run bench first-page` |
 | Extraction and OCR quality benchmark | `bun run bench quality` |
 
+`dev:app` reuses the last app build in the worktree when the files that build it are unchanged.
+`build:app` still rebuilds every time, so packaging and CI always get a fresh build.
+
 ### The log
 
 The desktop app keeps a log at `logs/inkling.log` in the library folder
@@ -72,18 +89,28 @@ second, upgrades of the library's schema, exports and imports, model downloads, 
 connect through web access, and a minute after launch the number of items, the size of the
 database and the disk space left. From the desktop app it records what arrives from outside the
 window (its kind, never what it is), refused requests to the capture receiver, the real reason an
-update, auto-import folder or screen capture failed, the capture companion's and remote access's
+update, auto-import folder or screen capture failed, the keep-running setting and remote access's
 status, sleep and wake, memory every 15 minutes, and a last run that ended without closing.
 
 Three parts keep notes of their own, because they run without the app:
 
-- The capture companion writes `logs/companion.log` beside it: starts, captures kept, and why it could not listen or open inkling.
-- The Windows installer writes `%TEMP%\inkling-setup.log`: what it ran and with what exit code.
+- The tray helper writes `logs/companion.log` beside it: starts, stops, and why it could not open inkling.
+- The Windows installer writes `%TEMP%\inkling-setup.log`: how many files an install or update replaced, how long each part took, and why it failed, with the name of a program that kept a file in use. Updates from inside inkling write it too.
 - The browser extension remembers why its last 20 failed saves failed, never what was being saved, and hands them to the app, which logs them.
 
-- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. Only the process that starts the others writes the file (main, or the self-hosted library); the rest send it their records.
+- Write to it with `log` and `launchStep` from `@inkling/rpc-electron/log`, in any process, or `Effect.log*` in the library and worker. One process at a time writes the file: main while the app runs, the library service while it does not, or the self-hosted library. The rest send it their records.
 - The log is made to be shared, so it must never hold what a user keeps or does: no titles, notes, tags, searches, links, file names or paths. Counts and sizes are fine. Pass the error itself as the last argument, and `log-text.ts` takes those out of its message. An event is a fixed string, and a field is a number, a flag or a name from the code.
 - What the library or worker prints outside the log is kept only if that process dies.
+
+### Commands and the MCP server
+
+`inkling search` and the other library commands are a Rust program, `inkling-command`, in
+`apps/library-service/src/command`. It ships beside the Rust library service and works with either
+service. The app starts it on macOS and Linux, `resources/bin/inkling.cmd` does
+on Windows, and an AI app runs it directly. It never opens the database: it
+connects to the library service with the `agent` role, which answers only `AgentRpcs`
+(`packages/contracts/src/agent.ts`), and starts it from `service-launch.json` in the library folder when
+it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a packaged app.
 
 ### Triage
 
@@ -120,6 +147,8 @@ modes show the same library and a dev run can never touch or stamp the real one.
 Delete `.dev-library/` to reseed. The worktree's settle action (`Clean up worktree`
 in `t3.json`) deletes it too, with `dist/` and `node_modules/`. Passing `dev:app` a
 `--user-data-dir=<dir>` points at another library instead and never seeds it.
+Its embedding models come from the machine-wide shared cache described in
+[models.md](../models.md), not another quarter gigabyte inside each worktree.
 `build:app` writes `dist/renderer` and `dist/desktop`, then runs
 `tools/repo/assert-no-demo-seed.ts`, which fails the build if any seed file or
 reference reached them. electron-builder packs only those two folders, and every
@@ -146,7 +175,7 @@ same-repository PR targeting `main` that changes `apps/site`,
 `apps/renderer`, the site's imported `packages/contracts`, `packages/ingestion`,
 `packages/rpc-electron` or `packages/ui`, or a shared dependency or toolchain file. It runs
 `tools/ci/site-deploy.ts preview`, which deploys with the Vercel CLI and updates
-one PR comment with the preview URL. Fork PRs do not get Vercel secrets or
+one PR comment with the preview URL. Fork and Dependabot PRs do not get Vercel secrets or
 previews.
 
 The `Deploy site` workflow (`.github/workflows/site-deploy.yml`) is the only
@@ -181,7 +210,9 @@ types by default.
 
 `bun tools/smoke/packaged-backend.ts` runs the unpacked build's PDF chunk, OCR worker, sharp and CPU models on Electron's Node runtime, with no GUI and no user library, on Windows, Linux or macOS. Run `bun run dist` first, or pass another unpacked app directory. It does not replace checking features in the installed app.
 
-`bun tools/smoke/launch.ts` launches the `build:app` output against a scratch library and checks the window reached the library process; pass a packaged executable to launch that instead. On Linux without a display, run it under `xvfb-run -a`.
+`bun tools/smoke/launch.ts` launches the `build:app` output against a scratch library and checks the window reached the library process; pass a packaged executable to launch that instead. It opens a real window, so leave it to CI while someone is using the computer. On Linux without a display, run it under `xvfb-run -a`.
+
+`bun tools/smoke/offscreen.ts` drives three offscreen runs of the app at once with the `verify-inkling` harness. On Windows it also watches the desktop and fails when a run opens a window or touches the foreground window, pointer, keyboard or clipboard, then types in one real window, opened with `--show`, which may appear but must leave the focus alone. Using the computer meanwhile fails it, so leave it to CI there too. On Linux it needs no display.
 
 `bun tools/smoke/gl-paint.ts` runs the renderer's WebGL painters in Electron and fails when a frame differs from the CPU painter it replaces, or when WebGL was never used. It accepts software WebGL, which the app refuses, so CI checks the shaders without a GPU. On Linux without a display, run it under `xvfb-run -a`.
 
@@ -211,12 +242,12 @@ Checking, downloading, canceling and installing are separate user actions by def
 
 On Debian, PolicyKit runs the root-owned helper `apps/desktop/src/updates/update-helper.py`, installed as `update-helper.py` in the app's resources. It copies the downloaded `.deb` into private staging, verifies the feed's SHA512, package name, version and architecture on that copy, and only then runs `dpkg --install` on it, so a rewrite of the download cache during the authorization prompt cannot change what gets installed. Automatic installation uses the same helper and prompt at quit; canceling authorization stops the install, not the quit. Do not add silent dependency repair or a way around the authorization prompt. After a restart, the app compares its version with the one it tried to install; when neither that version nor a newer one is running, Settings → Updates reports that the installation did not apply. While automatic recovery checks, downloads or readies the replacement, the sidebar labels it as a retry and keeps the failed-install explanation in the row's description.
 
-Nightlies ship on their own. The Release workflow runs at :08 and :38 past every hour, and each run ships `main` as a nightly when two things hold: at least six hours have passed since the last published nightly, and `main` is ahead of that nightly's tag (`tools/release/resolve.ts`). There are no fixed slots, so a tick GitHub drops or runs late is caught by the next one. Running the workflow with the `nightly` channel from `main` passes through the same gate, so it ships nothing early and nothing unchanged. To pause nightlies, scheduled and dispatched, run `gh variable set PAUSE_NIGHTLY -b true`; `gh variable delete PAUSE_NIGHTLY` resumes them. A nightly's version is the next patch with a `-nightly.YYYYMMDD.<run>` suffix, and every tick counts as a run, so the run number climbs by about 48 a day.
+Nightlies ship on their own. Every merge to `main` runs CI; when that exact commit's CI completes, the Release workflow checks whether to ship it as a nightly. A passing CI result is reused, and any other result makes Release run its checks itself. Two things must hold: at least six hours have passed since the last published nightly, and the commit is ahead of that nightly's tag (`tools/release/resolve.ts`). Merges inside those six hours ship together when they end: each nightly starts `nightly-follow-up.yml`, which waits on the `nightly-gap` environment's 360-minute wait timer, without a runner, and then checks again. A maintainer sets that timer once, under Settings → Environments; without it the follow-up checks at once and ships nothing. The workflow also runs at :08 and :38 past every hour as a fallback, which also retries a nightly that failed, but GitHub drops most of those ticks. Running the workflow with the `nightly` channel from `main` passes through the same gate, so it ships nothing early and nothing unchanged. To pause every nightly, run `gh variable set PAUSE_NIGHTLY -b true`; `gh variable delete PAUSE_NIGHTLY` resumes them. A nightly's version is the next patch with a `-nightly.YYYYMMDD.<run>` suffix, and every check counts as a run, so the run number skips.
 
 To cut a release:
 
 1. Push a `vX.Y.Z` tag, or run the Release workflow with the `stable` channel; a dispatched stable builds the latest published nightly's commit, so stable only ever ships a build nightly users already ran (`version` overrides the nightly-derived version). The `preview` channel exercises the whole flow from any branch and releases nothing.
-2. The workflow runs the same typecheck, lint, unit-test and web-build gates as CI, builds the Windows installer, the Linux `.deb` and AppImage, and the macOS disk image, runs the packaged smoke checks and launches each build, creates the release tag at the built commit, then a draft GitHub release. Nothing is published unless every gate passes. A nightly publishes itself once every asset is attached; a stable release stays a draft, with its tag already in place. If you discard a stable draft, delete its tag too.
+2. A stable or nightly first looks for the exact commit's successful main CI. When that result exists the workflow reuses it; when main CI is missing, still running, failed or cancelled, the workflow runs the same typecheck, lint, unit-test and web-build gates itself instead of skipping them. It builds the Windows installer, the Linux `.deb` and AppImage, and the macOS disk image, runs the packaged smoke checks and launches each build, creates the release tag at the built commit, then a draft GitHub release. Nothing is published unless one of those two check paths succeeds and every package gate passes. A preview publishes nothing, so it always runs those gates itself. A nightly publishes itself once every asset is attached; a stable release stays a draft, with its tag already in place. If you discard a stable draft, delete its tag too.
 3. For stable, review the draft, which holds notes generated from the PR titles merged since the previous stable, and publish it. A nightly's notes start at the previous nightly (`tools/release/notes.ts`). The GitHub release is the record of what shipped. Until a channel has a published release, update checks on it show an error.
 
 Each nightly also publishes `inkling-app` to npm as `latest` (`tools/release/npm.ts`), so `npx inkling-app@latest triage` is always the newest. npm trusts `release.yml` itself, so there is no token to keep; renaming that file breaks it. The job publishes nothing until the package exists, which takes a maintainer once, signed in to an npm account with two-factor authentication, with npm 11.15 or later:
@@ -259,15 +290,19 @@ up. Scripts that import only `tools/ci/github.ts` run without `bun install`. Eac
 Dependabot updates the two together.
 
 - `ci.yml` runs on every push to `main` and every PR. It calls `checks.yml` (typecheck, lint,
-  Knip, web and extension builds on Linux, unit tests on Windows and Linux) and `package.yml` (package the
-  unpacked app on Windows and Linux, run the packaged smoke checks and launch it). A PR skips
-  either when its diff cannot affect it; every commit on `main` runs both, each in its own run
-  that no later merge cancels. macOS packages only on a PR that changes its `macos` paths and in
-  every release run: hosted macOS runners queue for long enough that GitHub cancels jobs, and a
+  Knip, web and extension builds on Linux, unit tests on Windows and Linux, and the Rust
+  companion and library-service matrices) and `package.yml` (package the unpacked app on Windows
+  and Linux, run the packaged smoke checks and launch it). A PR skips either workflow when its
+  diff cannot affect it, and skips the Rust companion matrix when its diff cannot affect the two
+  crates that job compiles; every commit on `main` and every release run keeps the full checks.
+  macOS packages only on a PR that changes its `macos` paths and in every release run: hosted
+  macOS runners queue for long enough that GitHub cancels jobs, and a
   cancelled job marks the commit failed. CI also runs CodeQL, and dependency review on PRs. A
   same-repository PR's Windows and Linux builds are uploaded as 3-day artifacts. `CI result`
   passes only when every job it needs passed or was skipped, so it is the check to require.
-- `release.yml` runs the same `checks.yml` and `package.yml` on the commit it ships; see
+- `release.yml` reuses the commit's passing main `CI` result, falling back to running the
+  `checks.yml` gates itself when that result cannot be reused, and always runs `package.yml` on the commit it ships.
+  `nightly-follow-up.yml` checks again six hours after each nightly; see
   [Updates and releases](#updates-and-releases).
 - `pr-size.yml` labels each PR by its changed lines (`tools/ci/pr-size.ts`).
 - `knip.yml` runs `knip --fix` every other day and opens a cleanup PR. It strips unused exports and prunes dependencies but never deletes files; if its PRs get noisy, tune the patterns in `knip.json` rather than disabling it. GitHub starts no workflows for a PR the workflow token opens, so close and reopen it to run CI.
