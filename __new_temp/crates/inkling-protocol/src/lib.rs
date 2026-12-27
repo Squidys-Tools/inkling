@@ -1,9 +1,10 @@
-//! Typed domain models, capture payloads, error types, and RPC protocol
+//! Typed domain models, capture payloads, error types, and JSON-RPC 2.0 protocol
 //! shared across all inkling Rust services and TypeScript clients.
 
 pub mod capture;
 pub mod error;
 pub mod models;
+pub mod rpc;
 
 pub use capture::{
     CAPTURE_COMPANION_PORT, CAPTURE_RECEIVER_PORTS, CaptureIntent, CaptureIntentPayloadV1,
@@ -17,4 +18,8 @@ pub use models::{
     ImportReport, ItemContent, ItemDetail, ItemKind, ItemRecord, Job, JobStatus, KindCount,
     LastExport, LastLinkImport, LibraryCard, LibraryChange, LibraryStatus, LinkImportReport,
     LinkImportUndo, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
+};
+pub use rpc::{
+    AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, AgentFilters, AgentMethod, JSONRPC_VERSION, LibraryMethod,
+    RpcError, RpcId, RpcNotification, RpcRequest, RpcResponse, SimilarityBy,
 };
