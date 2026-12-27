@@ -14,7 +14,7 @@ import { ask, binary, clearAway, dial, open, until } from "./services.ts";
 
 const script = resolve(import.meta.dir, "../../packages/library/src/serve.ts");
 const programs = {
-  typescript: [process.execPath, script],
+  typescript: [process.execPath, "--preload", join(import.meta.dir, "mac-sqlite.ts"), script],
   rust: [binary ?? "", "--serve", "--app-version", "0.0.0"],
 };
 type Side = keyof typeof programs;
