@@ -137,14 +137,20 @@ function stripUnderscoreEmphasis(value: string, marker: string): string {
 // Storage saves this as a note's description and the renderer shows it before the
 // save returns, so both processes import this one function.
 export function markdownToPlainText(markdown: string): string {
+  if (!markdown || !markdown.trim()) {
+    return "";
+  }
   const code: string[] = [];
   const protect = (value: string) => {
     const index = code.push(value) - 1;
     return `\u0000${index}\u0000`;
   };
-  let source = markdown.replace(/```[\s\S]*?```/gu, (block) =>
-    protect(block.replace(/^```[^\n]*\n?|\n?```$/gu, "")),
-  );
+  let source = markdown.replace(/```[\s\S]*?```/gu, (block) => {
+    const inner = block.replace(/^```[^\n]*\n?|\n?```$/gu, "").trim();
+    return inner ? protect(inner) : "";
+  });
+  // Drop stray unclosed code-fence lines so fence-only inputs reduce to empty text.
+  source = source.replace(/^\s*`{3,}[^\n]*$/gmu, "");
   source = source.replace(/`([^`]+)`/gu, (_, value: string) => protect(value));
   source = stripHtmlTags(
     source
@@ -171,5 +177,7 @@ export function markdownToPlainText(markdown: string): string {
     .replace(/\s+/gu, " ")
     .trim()
     .replace(/ ([.,;!?])/gu, "$1");
-  return source.replace(/\x00(\d+)\x00/gu, (_, index: string) => code[Number(index)] ?? "");
+  return source
+    .replace(/\x00(\d+)\x00/gu, (_, index: string) => code[Number(index)] ?? "")
+    .trim();
 }
