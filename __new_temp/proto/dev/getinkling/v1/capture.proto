@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package dev.getinkling.v1;
+
+message CaptureResult {
+  string id = 1;
+  bool existing = 2;
+}
+
+message CapturePageRequest {
+  string url = 1;
+  string title = 2;
+  string defuddled_html = 3;
+  string text = 4;
+  optional string author = 5;
+  optional string published_date = 6;
+  repeated string image_urls = 7;
+}
+
+message CapturePageResponse {
+  CaptureResult result = 1;
+}
+
+message CaptureQuoteRequest {
+  string url = 1;
+  string selection = 2;
+  string attribution = 3;
+}
+
+message CaptureQuoteResponse {
+  CaptureResult result = 1;
+}
+
+message CaptureImageRequest {
+  string url = 1;
+  string image_url = 2;
+  string alt = 3;
+}
+
+message CaptureImageResponse {
+  CaptureResult result = 1;
+}
+
+message CaptureNoteRequest {
+  string text = 1;
+}
+
+message CaptureNoteResponse {
+  CaptureResult result = 1;
+}
+
+service CaptureService {
+  rpc CapturePage(CapturePageRequest) returns (CapturePageResponse);
+  rpc CaptureQuote(CaptureQuoteRequest) returns (CaptureQuoteResponse);
+  rpc CaptureImage(CaptureImageRequest) returns (CaptureImageResponse);
+  rpc CaptureNote(CaptureNoteRequest) returns (CaptureNoteResponse);
+}

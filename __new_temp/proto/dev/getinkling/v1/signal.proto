@@ -1,0 +1,19 @@
+syntax = "proto3";
+
+package dev.getinkling.v1;
+
+message RelayRequest {
+  string room_id = 1;
+  string peer_id = 2;
+  string payload_json = 3;
+}
+
+message RelayResponse {
+  string room_id = 1;
+  string peer_id = 2;
+  string payload_json = 3;
+}
+
+service SignalService {
+  rpc Relay(stream RelayRequest) returns (stream RelayResponse);
+}
