@@ -37,7 +37,7 @@
         "@fontsource/dm-mono": "5.3.1",
         "@fontsource/eb-garamond": "5.3.1",
         "@fontsource/fraunces": "5.3.2",
-        "@fontsource/gelasio": "5.3.1",
+        "@fontsource/gelasio": "6.0.0",
         "@fontsource/ibm-plex-serif": "5.3.1",
         "@fontsource/inter": "6.0.0",
         "@fontsource/libre-baskerville": "5.3.1",
@@ -365,7 +365,7 @@
 
     "@fontsource/fraunces": ["@fontsource/fraunces@5.3.2", "", {}, "sha512-l14CWHpshd4LpLBQKL9EqVq7i7MD3ku3VZHjmSuH5UVaGSA6jl1zEWoNroEuRslzJHOcoP8CIz8zOru+5oWReQ=="],
 
-    "@fontsource/gelasio": ["@fontsource/gelasio@5.3.1", "", {}, "sha512-ZYEJaVp8K7Dj3iz9erCMfNYxMtXUWUSineYCKYVI78feNPxT8vqqOUUVlEmoQnFs0Br+FFDvlUeVRKuGdshd8A=="],
+    "@fontsource/gelasio": ["@fontsource/gelasio@6.0.0", "", {}, "sha512-1R249sTzLjEOA9UaKM89OZ/d9lKrSSVUEQqGxsZuFnm3GWor3qomOwOtj+fRrdES+K7W08cr4MBsZYc5E8BP6A=="],
 
     "@fontsource/ibm-plex-serif": ["@fontsource/ibm-plex-serif@5.3.1", "", {}, "sha512-UGev7zFbdSDtfmpi0AVDU4xFxPe1Z6UU5rwBqJzQ7LA5HyZmz7VAFez+AH0Vo7497cgzmXQlW4OCtHmhxyxJPA=="],
 
