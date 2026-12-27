@@ -30,6 +30,7 @@ members = [
   "crates/inkling-screenshots",
   "crates/inkling-search",
   "crates/inkling-jobs",
+  "crates/inkling-decruft",
 ]
 
 [workspace.package]

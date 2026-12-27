@@ -2020,6 +2020,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-decruft"
+version = "0.1.0"
+dependencies = [
+ "ammonia",
+ "scraper",
+ "serde",
+ "serde_json",
+ "url",
+]
+
+[[package]]
 name = "inkling-deeplink"
 version = "0.1.0"
 dependencies = [
