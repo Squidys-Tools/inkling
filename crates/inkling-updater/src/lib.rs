@@ -1,12 +1,18 @@
-//! GitHub Releases scheduled auto-updater for Inkling desktop builds.
+//! Scheduled auto-updater for Inkling desktop builds backed by `dl.getinkling.dev`
+//! `manifest.json` feeds with seamless GitHub Releases fallback.
 
 pub mod controller;
 pub mod github;
 pub mod model;
 pub mod platform;
 
-pub use controller::{DEFAULT_CHECK_INTERVAL, DEFAULT_GITHUB_REPO, UpdateController};
-pub use github::{GithubAsset, GithubRelease, parse_release_version, select_best_update};
+pub use controller::{
+    DEFAULT_CHECK_INTERVAL, DEFAULT_DL_BASE, DEFAULT_GITHUB_REPO, UpdateController,
+};
+pub use github::{
+    GithubAsset, GithubRelease, ManifestAsset, ReleaseManifest, parse_release_version,
+    select_best_update, select_from_manifest,
+};
 pub use model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
@@ -84,6 +90,173 @@ mod tests {
             select_best_update("1.2.0", UpdateChannel::Stable, mac_arm, &sample_releases())
                 .expect("up to date");
         assert!(up_to_date.is_none());
+    }
+
+    #[test]
+    fn parses_stable_and_nightly_manifests_and_routes_dl_urls() {
+        let sha = "a".repeat(64);
+        let stable_json = format!(
+            r#"{{
+                "version": "0.2.0",
+                "tag": "v0.2.0",
+                "channel": "stable",
+                "published_at": "2026-04-01T00:00:00Z",
+                "assets": {{
+                    "inkling-0.2.0-macos-aarch64.tar.gz": {{
+                        "sha256": "{sha}",
+                        "size": 4096,
+                        "url": "https://github.com/Squidys-Tools/inkling/releases/download/v0.2.0/inkling-0.2.0-macos-aarch64.tar.gz"
+                    }}
+                }}
+            }}"#
+        );
+        let stable_manifest: ReleaseManifest =
+            serde_json::from_str(&stable_json).expect("parse stable manifest");
+
+        let mac_arm = TargetPlatform {
+            os: "macos",
+            arch: "aarch64",
+        };
+        let info = select_from_manifest(
+            "0.1.0",
+            UpdateChannel::Stable,
+            mac_arm,
+            &stable_manifest,
+            DEFAULT_DL_BASE,
+        )
+        .expect("select")
+        .expect("available");
+        assert_eq!(info.version, "0.2.0");
+        assert_eq!(info.tag_name, "v0.2.0");
+        assert_eq!(
+            info.asset_url,
+            "https://dl.getinkling.dev/v0.2.0/inkling-0.2.0-macos-aarch64.tar.gz"
+        );
+        assert_eq!(info.expected_sha256.as_deref(), Some(sha.as_str()));
+
+        let nightly_json = format!(
+            r#"{{
+                "version": "0.3.0-nightly.1",
+                "tag": "nightly",
+                "channel": "nightly",
+                "published_at": "2026-04-02T00:00:00Z",
+                "assets": {{
+                    "Inkling-0.3.0-nightly.1-arm64.dmg": {{
+                        "sha256": "{sha}",
+                        "size": 8192,
+                        "url": "https://github.com/Squidys-Tools/inkling/releases/download/nightly/Inkling-0.3.0-nightly.1-arm64.dmg"
+                    }}
+                }}
+            }}"#
+        );
+        let nightly_manifest: ReleaseManifest =
+            serde_json::from_str(&nightly_json).expect("parse nightly manifest");
+
+        assert!(
+            select_from_manifest(
+                "0.1.0",
+                UpdateChannel::Stable,
+                mac_arm,
+                &nightly_manifest,
+                DEFAULT_DL_BASE,
+            )
+            .expect("stable ignores nightly")
+            .is_none()
+        );
+        let nightly_info = select_from_manifest(
+            "0.1.0",
+            UpdateChannel::Nightly,
+            mac_arm,
+            &nightly_manifest,
+            DEFAULT_DL_BASE,
+        )
+        .expect("select nightly")
+        .expect("available");
+        assert_eq!(
+            nightly_info.asset_url,
+            "https://dl.getinkling.dev/nightly/Inkling-0.3.0-nightly.1-arm64.dmg"
+        );
+    }
+
+    #[tokio::test]
+    async fn prefers_manifest_feed_and_falls_back_to_github_releases() {
+        let payload = b"manifest-installer-bytes";
+        let expected_sha = hex_lower(&Sha256::digest(payload));
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let manifest_json = format!(
+            r#"{{"version":"2.1.0","tag":"v2.1.0","channel":"stable","published_at":"2026-04-01T00:00:00Z","assets":{{"Inkling-2.1.0-x64.AppImage":{{"sha256":"{expected_sha}","size":{},"url":"https://github.com/Squidys-Tools/inkling/releases/download/v2.1.0/Inkling-2.1.0-x64.AppImage"}}}}}}"#,
+            payload.len()
+        );
+        let github_json = format!(
+            r#"[{{"tag_name":"v2.0.0","draft":false,"prerelease":false,"body":"Fallback","published_at":"2026-03-01T00:00:00Z","assets":[{{"name":"Inkling-2.0.0-x64.AppImage","browser_download_url":"http://{addr}/gh-download","size":{},"digest":"sha256:{expected_sha}"}}]}}]"#,
+            payload.len()
+        );
+
+        tokio::spawn(async move {
+            for _ in 0..4 {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = [0_u8; 1024];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]);
+                    if req.starts_with("GET /latest/manifest.json") {
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            manifest_json.len(),
+                            manifest_json
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    } else if req.starts_with("GET /nightly/manifest.json") {
+                        let resp = "HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    } else {
+                        let resp = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            github_json.len(),
+                            github_json
+                        );
+                        let _ = sock.write_all(resp.as_bytes()).await;
+                    }
+                }
+            }
+        });
+
+        let dir = tempdir().expect("tempdir");
+        let controller = UpdateController::with_endpoints(
+            format!("http://{addr}"),
+            format!("http://{addr}"),
+            "Squidys-Tools/inkling",
+            "1.0.0".to_owned(),
+            dir.path().to_path_buf(),
+            TargetPlatform {
+                os: "linux",
+                arch: "x86_64",
+            },
+        );
+
+        let stable = controller.check_now().await;
+        match stable.phase {
+            UpdatePhase::Available { release } => {
+                assert_eq!(release.version, "2.1.0");
+                assert_eq!(
+                    release.asset_url,
+                    format!("http://{addr}/v2.1.0/Inkling-2.1.0-x64.AppImage")
+                );
+            }
+            other => panic!("expected Available from manifest, got {other:?}"),
+        }
+
+        // Switch to nightly where manifest returns 503 -> must fall back to GitHub API.
+        controller.set_channel(UpdateChannel::Nightly).await;
+        let fallback = controller.check_now().await;
+        match fallback.phase {
+            UpdatePhase::Available { release } => {
+                assert_eq!(release.version, "2.0.0");
+                assert_eq!(release.asset_url, format!("http://{addr}/gh-download"));
+            }
+            other => panic!("expected Available from GitHub fallback, got {other:?}"),
+        }
     }
 
     #[tokio::test]
