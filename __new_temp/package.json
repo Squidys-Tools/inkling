@@ -1,17 +1,25 @@
 {
   "name": "inkling-workspace",
-  "version": "0.1.0",
   "private": true,
   "type": "module",
   "workspaces": [
     "packages/*",
-    "apps/*",
-    "packaging"
+    "apps/*"
   ],
   "scripts": {
-    "fmt": "oxfmt",
-    "fmt:check": "oxfmt --check",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives && oxfmt --check",
-    "test": "bun test --timeout 10000"
+    "proto:ts": "buf generate proto --template proto/buf.gen.yaml",
+    "test": "bun test packages apps",
+    "typecheck": "bun run --workspaces --if-present typecheck",
+    "build": "bun run --workspaces --if-present build"
+  },
+  "devDependencies": {
+    "@bufbuild/protoc-gen-es": "^2.2.5",
+    "@types/bun": "^1.2.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "oxfmt": "^0.45.0",
+    "oxlint": "^1.60.0",
+    "typescript": "^5.8.2",
+    "vite": "^6.2.0"
   }
 }
