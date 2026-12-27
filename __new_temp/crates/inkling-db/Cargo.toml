@@ -10,6 +10,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+inkling-core = { path = "../inkling-core" }
 inkling-protocol = { path = "../inkling-protocol" }
 sea-orm.workspace = true
 sea-orm-migration.workspace = true
