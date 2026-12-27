@@ -15,8 +15,8 @@ use std::rc::Rc;
 use std::time::Duration;
 use tokio::sync::Notify;
 
-/// A busy worker, or one without models yet, must not hold up a search: past this, or on any
-/// failure, it ranks by words alone. With no worker it does so at once.
+/// A busy model, or one not here yet, must not hold up a search: past this, or on any failure, it
+/// ranks by words alone.
 const WAIT: Duration = Duration::from_secs(5);
 const MOST_RECENT: usize = 64;
 /// How alike a text and a query have to be. A photo and a text score far lower than this however
@@ -68,7 +68,7 @@ impl Memory {
     }
 }
 
-/// Asks the worker for a text's vector, once however many wait for it. It outlives them: a slow
+/// Asks the model for a text's vector, once however many wait for it. It outlives them: a slow
 /// first query still loads the model, and is there for the next.
 fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     let memory = &library.memory;
@@ -84,20 +84,9 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     tokio::task::spawn_local({
         let done = done.clone();
         async move {
-            let answer = match library.models.query(&text).await {
-                Ok(None) => {
-                    let request = json!({ "text": text });
-                    library.worker.ask("embedQuery", request).await
-                }
-                Ok(Some(vector)) => Ok(vector),
-                Err(error) => Err(error),
-            };
+            let answer = library.models.query(&text).await;
             library.memory.running.borrow_mut().remove(&text);
-            let vector = answer.ok().and_then(|answer| {
-                let numbers = answer.as_array()?.iter().map(Value::as_f64);
-                numbers.collect::<Option<Vec<f64>>>()
-            });
-            if let Some(vector) = vector.filter(|vector| !vector.is_empty()) {
+            if let Some(vector) = answer.ok().filter(|vector| !vector.is_empty()) {
                 library.memory.remember(text, Rc::new(vector));
             }
             done.notify_waiters();
@@ -106,21 +95,17 @@ fn embed(library: &Rc<Library>, text: &str) -> Rc<Notify> {
     done
 }
 
-fn can_embed(library: &Library) -> bool {
-    library.models.are_here() || library.worker.is_available()
-}
-
 /// Has a query's vector on its way, for the search that will ask for it.
 pub fn prefetch(library: &Rc<Library>, text: &str) {
     let text = trim(text);
-    if !text.is_empty() && can_embed(library) && library.memory.recall(text).is_none() {
+    if !text.is_empty() && library.models.are_here() && library.memory.recall(text).is_none() {
         embed(library, text);
     }
 }
 
 pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     let text = trim(text);
-    if text.is_empty() || !can_embed(library) {
+    if text.is_empty() || !library.models.are_here() {
         return None;
     }
     if let Some(known) = library.memory.recall(text) {
@@ -129,20 +114,6 @@ pub async fn query_vector(library: &Rc<Library>, text: &str) -> Option<Vector> {
     let done = embed(library, text);
     tokio::time::timeout(WAIT, done.notified()).await.ok()?;
     library.memory.recall(text)
-}
-
-/// Loads the query model as a worker arrives, so the first search does not wait for it. With no
-/// app open, the worker is there for one job and needs no more memory than that takes.
-pub async fn warm(library: Rc<Library>) {
-    loop {
-        library.worker.arrived().await;
-        let is_waited_for = library.app.is_connected() || !library.worker.is_started_here();
-        if is_waited_for && !library.models.are_here() {
-            let request = json!({ "text": "warm up" });
-            let _ = library.worker.ask("embedQuery", request).await;
-        }
-        library.worker.left().await;
-    }
 }
 
 const INTERFACE: &str = "interface";

@@ -76,7 +76,7 @@ fn answer(library: &Library, tag: &str, payload: &Value) -> Reply {
     }
 }
 
-/// Calls that wait, for the worker, the queue or the disk, while others are answered.
+/// Calls that wait, for a reader, the queue or the disk, while others are answered.
 const WAITING: [&str; 13] = [
     "cards",
     "exportLibrary",

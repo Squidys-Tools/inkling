@@ -148,7 +148,6 @@
     "files": [
       "dist/desktop/**/*",
       "dist/renderer/**/*",
-      "dist/page-reader/**/*",
       "package.json",
       "!**/node_modules/**/*.{map,ts,mts,cts}",
       "!**/node_modules/onnxruntime-node/bin/napi-v6/!(${platform})/**",
@@ -159,7 +158,6 @@
     ],
     "asarUnpack": [
       "dist/renderer/**/*",
-      "dist/page-reader/**/*",
       "**/tesseract.js/**/*",
       "**/tesseract.js-core/**/*",
       "**/node_modules/regenerator-runtime/**/*",
