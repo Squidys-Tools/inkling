@@ -84,7 +84,7 @@ thiserror = "2.0.24"
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
-tower-http = { version = "0.6.11", features = ["limit", "trace"] }
+tower-http = { version = "0.7.1", features = ["limit", "trace"] }
 tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
 url = "2.5.9"
