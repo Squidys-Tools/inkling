@@ -1,8 +1,10 @@
 //! Untrusted web content ingestion, `ammonia`-backed HTML sanitization,
-//! embed allowlisting, URL classification, and article metadata extraction.
+//! declarative multi-provider URL classification, and article metadata extraction.
 
 pub mod extract;
+pub mod providers;
 pub mod sanitize;
 
-pub use extract::{ExtractedDocument, classify_url, extract_document};
-pub use sanitize::{is_allowed_embed_url, sanitize_article_html};
+pub use extract::{ExtractedDocument, extract_document};
+pub use providers::{classify_url, is_allowed_embed_url};
+pub use sanitize::sanitize_article_html;
