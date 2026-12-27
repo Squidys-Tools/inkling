@@ -23,7 +23,7 @@ pub struct SearchOptions {
 impl Default for SearchOptions {
     fn default() -> Self {
         Self {
-            limit: 40,
+            limit: INSTANT_SEARCH_LIMIT,
             semantic: true,
             instant: false,
         }
@@ -31,7 +31,7 @@ impl Default for SearchOptions {
 }
 
 /// Runs Inkling's unified search pipeline:
-/// - `instant: true` -> fast FTS5 BM25 only, capped at `INSTANT_SEARCH_LIMIT` (40), zero embeddings.
+/// - `instant: true` -> fast FTS5 BM25 only, capped at `INSTANT_SEARCH_LIMIT` (48), zero embeddings.
 /// - Color keyword -> dominant color family lookup + FTS5 fusion.
 /// - Full semantic -> FTS5 BM25 + dense vector similarity merged via Reciprocal Rank Fusion (RRF).
 ///

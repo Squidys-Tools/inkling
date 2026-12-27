@@ -1,1 +1,51 @@
+//! Unified Inkling search orchestrator combining instant BM25 FTS5 queries,
+//! visual color-family lookup, and dense vector Reciprocal Rank Fusion (RRF).
 
+pub mod hybrid;
+pub mod query;
+
+pub use hybrid::{SearchError, SearchOptions, search_library};
+pub use query::{COLOR_FAMILIES, INSTANT_SEARCH_LIMIT, ParsedQuery, parse_query};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_ai::HashingEmbedder;
+    use inkling_db::LibraryDb;
+    use inkling_protocol::rpc::CreateNoteInput;
+
+    #[test]
+    fn instant_limit_matches_ui_contract() {
+        assert_eq!(INSTANT_SEARCH_LIMIT, 48);
+    }
+
+    #[tokio::test]
+    async fn instant_search_skips_color_family_and_returns_fts_hits() {
+        let db = LibraryDb::open_in_memory().await.expect("open db");
+        db.create_note(CreateNoteInput {
+            title: Some("Blue ocean ceramics".to_owned()),
+            body: "Hand-thrown porcelain bowls in cobalt glaze.".to_owned(),
+            metadata: None,
+            sample: Some(false),
+        })
+        .await
+        .expect("create note");
+
+        let parsed = parse_query("blue", true);
+        assert!(parsed.color_family.is_none());
+
+        let hits = search_library(
+            &db,
+            Some(&HashingEmbedder::default()),
+            "porcelain",
+            &SearchOptions {
+                limit: 100,
+                semantic: true,
+                instant: true,
+            },
+        )
+        .await
+        .expect("instant search");
+        assert_eq!(hits.len(), 1);
+    }
+}

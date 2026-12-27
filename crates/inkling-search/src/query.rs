@@ -5,7 +5,7 @@ pub const COLOR_FAMILIES: &[&str] = &[
 ];
 
 /// Maximum results returned on keystroke instant search (never triggers embeddings or color scans).
-pub const INSTANT_SEARCH_LIMIT: u32 = 40;
+pub const INSTANT_SEARCH_LIMIT: u32 = 48;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedQuery {
