@@ -7,6 +7,7 @@ import { servedByHost } from "../library/webHost.ts";
 import { hosted } from "../remote/hosted.ts";
 import { DiagnosticsSection } from "./DiagnosticsSection.tsx";
 import { ActionButton, CardRow, Panel, PanelBody, Section, settingsText } from "./parts.tsx";
+import { RustServiceSection } from "./RustServiceSection.tsx";
 import { channelName } from "./updateModel.ts";
 import { useAppUpdate } from "./useAppUpdate.ts";
 import { useLibraryPlace, type useLibraryTransfer } from "./useLibraryTransfer.ts";
@@ -60,6 +61,7 @@ export function GeneralPanel({
             onClick={onShowLicenses}
           />
         </Section>
+        {desktop && <RustServiceSection service={desktop.rustService} />}
         {desktop && <DiagnosticsSection diagnostics={desktop.diagnostics} />}
       </PanelBody>
     </Panel>

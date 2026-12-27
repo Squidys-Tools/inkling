@@ -1,4 +1,4 @@
-import { test } from "bun:test";
+import { expect, test } from "bun:test";
 import { parseHTML } from "linkedom";
 import { extractWithDefuddle } from "./defuddle-adapter.ts";
 import { extractFallback } from "./fallback.ts";
@@ -278,4 +278,15 @@ test("ingestion pipeline", async () => {
     indexedYouTubeLink.imageUrls.includes(youTubePoster),
     "video indexing stores the poster image",
   );
+});
+
+test("a text file and an empty page are saved with what they have", async () => {
+  const read = (body: string, type: string) =>
+    ingestUrl("https://example.com/notes.txt", {
+      lookupHost,
+      fetch: stubFetch(async () => new Response(body, { headers: { "content-type": type } })),
+    });
+  const text = "Only text, long enough to be worth reading in the library later on.";
+  expect(await read(text, "text/plain")).toMatchObject({ title: "example.com", text });
+  expect(await read("", "text/html")).toMatchObject({ title: "example.com", text: "" });
 });

@@ -402,6 +402,11 @@ test("a business account keeps its badge and square avatar, merged from a slim c
   });
 });
 
+test("quotes and backslashes in a post do not cut its payload short", () => {
+  const text = 'She wrote "keep it" in C:\\notes\\';
+  expect(xPostFromPage(page(tweet("110", text)), "110")?.text).toBe(text);
+});
+
 test("a page without the post, or with unreadable payloads, gives nothing", () => {
   expect(xPostFromPage(page(tweet("111", "Someone else")), "112")).toBeNull();
   expect(xPostFromPage(`<script>x = "{\\"full_text\\": broken"</script>`, "112")).toBeNull();

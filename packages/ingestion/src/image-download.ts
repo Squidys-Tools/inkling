@@ -1,5 +1,5 @@
-import { assertPublicHost, type LookupHost, lookupHost } from "@inkling/ingestion/public-host";
-import { publicWebUrl } from "./web-url.ts";
+import { assertPublicHost, type LookupHost, lookupHost } from "./public-host.ts";
+import { publicWebUrl } from "./url.ts";
 
 // The library refuses a larger file, so a download stops here instead of filling memory.
 const maxImageBytes = 50 * 1024 * 1024;

@@ -11,7 +11,16 @@ export function makeColorSearch({ sql }: StorageContext) {
   const searchByColor = Effect.fnUntraced(function* (
     cards: ReadonlyArray<LibraryCard>,
     families: ReadonlyArray<ColorFamily>,
-    { limit = 100, onlyColors = false } = {},
+    {
+      limit = 100,
+      onlyColors = false,
+      only = null,
+    }: {
+      limit?: number;
+      onlyColors?: boolean;
+      /** When given, the only items that may be brought in. */
+      only?: ReadonlyArray<string> | null;
+    } = {},
   ) {
     const cap = clampLimit(limit, 100, 200);
     const wanted = JSON.stringify(families);
@@ -21,6 +30,7 @@ export function makeColorSearch({ sql }: StorageContext) {
             WHERE family IN (SELECT value FROM json_each(${wanted}))
             AND coverage >= ${COLOR_MATCH_COVERAGE} GROUP BY item_id) c ON c.item_id = i.id
           WHERE i.archived = 0
+          AND ${only ? sql`i.id IN (SELECT value FROM json_each(${JSON.stringify(only)}))` : sql.literal("1")}
           ORDER BY c.matched DESC, c.coverage DESC, i.updated_at DESC LIMIT ${cap}`
       : [];
     const candidates = [

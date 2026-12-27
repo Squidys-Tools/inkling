@@ -79,15 +79,26 @@ export function EmptyState({
   );
 }
 
-/** A labeled group of settings on one card, like the details panel's Details. */
-export function Section({ label, children }: { label: string; children: ReactNode }) {
+/**
+ * A labeled group of settings on one card, like the details panel's Details. `bare` leaves the
+ * card out, for controls that are each a box of their own.
+ */
+export function Section({
+  label,
+  bare,
+  children,
+}: {
+  label: string;
+  bare?: boolean;
+  children: ReactNode;
+}) {
   const id = useId();
   return (
     <section aria-labelledby={id} {...stylex.props(styles.section)}>
       <h3 id={id} {...stylex.props(styles.sectionLabel)}>
         {label}
       </h3>
-      <Card>{children}</Card>
+      {bare ? children : <Card>{children}</Card>}
     </section>
   );
 }

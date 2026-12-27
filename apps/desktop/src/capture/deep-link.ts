@@ -1,5 +1,5 @@
 import { cutCapture } from "@inkling/contracts/capture";
-import { publicWebUrl } from "./web-url.ts";
+import { publicWebUrl } from "@inkling/ingestion/url";
 
 export type DeepLinkCapture =
   | { kind: "url"; url: string; title?: string }

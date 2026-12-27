@@ -1,13 +1,16 @@
 name: Checks
 
-# The typecheck, lint, build and unit-test gates. CI runs them on every code change and Release
-# on the commit it ships, so both always run the same gates.
+# The typecheck, lint, build and unit-test gates. CI runs them on every code change; Release
+# reuses a passing exact-commit result and calls these gates itself when that result cannot be reused.
 on:
   workflow_call:
     inputs:
       ref:
         type: string
         default: ""
+      companion:
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -34,6 +37,7 @@ jobs:
       - run: bun run --cwd extension build
 
   companion:
+    if: inputs.companion
     name: Rust companion on ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -75,6 +79,45 @@ jobs:
           cargo +stable-${{ matrix.target }} clippy --locked --manifest-path apps/installer/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/installer-target --all-targets -- -D warnings
           cargo +stable-${{ matrix.target }} test --locked --manifest-path apps/installer/Cargo.toml --target ${{ matrix.target }} --target-dir .artifacts/installer-target
 
+  library-service:
+    name: Rust library service on ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            name: windows
+            target: x86_64-pc-windows-gnu
+          - os: ubuntu-latest
+            name: linux
+            target: x86_64-unknown-linux-gnu
+          - os: macos-15
+            name: mac-arm64
+            target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Install the Rust toolchain
+        run: |
+          rustup toolchain install stable-${{ matrix.target }} --profile minimal
+          rustup component add rustfmt clippy --toolchain stable-${{ matrix.target }}
+      # The comparison opens the library in Bun, and macOS's own SQLite cannot load it.
+      - name: Install SQLite
+        if: runner.os == 'macOS'
+        run: brew list sqlite || brew install sqlite
+      - name: Check the service and hold it to the TypeScript one's answers
+        run: bun tools/repo/library-service.ts
+
   test:
     name: Unit tests on ${{ matrix.name }}
     strategy:
@@ -98,6 +141,10 @@ jobs:
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile
-      - run: bun run test
+      # The runners' disks stall: tests that take a fifth of a second have needed ten. The 5-second
+      # limit in package.json still flags a slow test locally; here the limit only ends a hang.
+      - run: bun run test --timeout 30000
       - name: Check the WebGL painters against their CPU painters
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a ' || '' }}bun tools/smoke/gl-paint.ts
+      - name: Drive three offscreen runs of the app at once without touching the desktop
+        run: bun tools/smoke/offscreen.ts

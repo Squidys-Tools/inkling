@@ -2,7 +2,7 @@ import type { FailedCapture } from "@inkling/contracts/desktop";
 import { log } from "@inkling/rpc-electron/log";
 import type { Peer } from "@inkling/rpc-electron/peer";
 import { join } from "node:path";
-import { downloadImage } from "../capture/image-download.ts";
+import { downloadImage } from "@inkling/ingestion/image-download";
 import { importInbox } from "../capture/inbox.ts";
 import { saveCapture } from "../capture/save.ts";
 import { createScreenshotImporter } from "../capture/screenshot-import.ts";
@@ -109,7 +109,10 @@ export function createIntake({
   const driver: WindowDriver = {
     run: async (action) => (await app()?.call("runAction", action)) ?? false,
     state: async () => (await app()?.call("windowState")) ?? null,
-    screenshot: async () => (await app()?.call("windowScreenshot")) ?? null,
+    screenshot: async () => {
+      const png = await app()?.call("windowScreenshot");
+      return png ? Buffer.from(png, "base64") : null;
+    },
   };
   // The request arrives while the user is in the browser, so the app comes forward to ask.
   const approvePairing = async (signal: AbortSignal) => {

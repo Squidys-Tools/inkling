@@ -21,6 +21,7 @@ import {
 } from "electron";
 import { channels } from "./channels.ts";
 import { windowBackground } from "./chrome.ts";
+import { offscreen } from "./offscreen.ts";
 import { screenshotUrl } from "./protocol.ts";
 import { captureSize, pairSources } from "./screen-frames.ts";
 
@@ -113,7 +114,12 @@ export function createScreenCapture({ preload }: { preload: string }) {
     };
   }
 
-  async function frames() {
+  async function frames(owner: BrowserWindow) {
+    // The real screen shows whatever the person is doing, so inkling's own window stands in.
+    if (offscreen)
+      return [
+        { display: screen.getPrimaryDisplay(), image: await owner.webContents.capturePage() },
+      ];
     const displays = screen.getAllDisplays();
     const sources = await desktopCapturer.getSources({
       types: ["screen"],
@@ -157,6 +163,7 @@ export function createScreenCapture({ preload }: { preload: string }) {
         nodeIntegration: false,
         sandbox: true,
         spellcheck: false,
+        offscreen,
       },
     });
     // Windows may size a new window by the DPI of the display it opened on: set the bounds again.
@@ -223,15 +230,17 @@ export function createScreenCapture({ preload }: { preload: string }) {
     );
     let result: ScreenCaptureResult = { status: "canceled" };
     try {
-      const taken = await frames();
+      const taken = await frames(owner);
       if (!allowed()) return (result = { status: "needs-permission" });
       if (taken.length === 0) return (result = { status: "unavailable" });
       // A program may have settled it already, while the frames were taken.
       if (!decided) {
         const ready = taken.map((frame) => openOverlay(frame, current));
         await Promise.race([Promise.all(ready), wait(3_000)]);
-        for (const { window } of current.overlays) if (!window.isDestroyed()) window.show();
-        underPointer(current.overlays)?.window.focus();
+        if (!offscreen) {
+          for (const { window } of current.overlays) if (!window.isDestroyed()) window.show();
+          underPointer(current.overlays)?.window.focus();
+        }
       }
       const { choice, from } = await chosen.promise;
       const png = crop(current.overlays.length ? current.overlays : taken, choice, from);
