@@ -1923,6 +1923,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-companion"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "inkling-core",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "inkling-core"
 version = "0.1.0"
 dependencies = [
