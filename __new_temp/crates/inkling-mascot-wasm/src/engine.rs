@@ -1,0 +1,170 @@
+use crate::frame::{
+    BASE_RADIUS, BODY_SAMPLES, Disc, EyeTransform, FACE_MORPH_SECS, LOOK_MORPH_SECS, MascotFrame,
+};
+use crate::mood::{MascotFace, MascotPoseTarget, MascotStateId};
+use std::f32::consts::TAU;
+
+/// Deterministic, allocation-free mascot physics and contour evaluator designed to run
+/// in a Web Worker (`OffscreenCanvas`) or WASM host completely off the UI main thread.
+#[derive(Debug, Clone)]
+pub struct MascotEngine {
+    time_secs: f32,
+    pose: MascotPoseTarget,
+    morph_t: f32,
+    look_yaw: f32,
+    look_pitch: f32,
+    target_yaw: f32,
+    target_pitch: f32,
+    look_mix: f32,
+    target_look_mix: f32,
+    blink_phase: f32,
+    frame: MascotFrame,
+}
+
+impl Default for MascotEngine {
+    fn default() -> Self {
+        Self {
+            time_secs: 0.0,
+            pose: MascotPoseTarget {
+                state: MascotStateId::InklingDrift,
+                face: MascotFace::Calm,
+            },
+            morph_t: 1.0,
+            look_yaw: 0.0,
+            look_pitch: 0.0,
+            target_yaw: 0.0,
+            target_pitch: 0.0,
+            look_mix: 0.0,
+            target_look_mix: 0.0,
+            blink_phase: 0.0,
+            frame: MascotFrame::default(),
+        }
+    }
+}
+
+impl MascotEngine {
+    /// Updates the target mascot pose (state + face expression).
+    pub fn set_pose(&mut self, next: MascotPoseTarget) {
+        if next != self.pose {
+            self.pose = next;
+            self.morph_t = 0.0;
+        }
+    }
+
+    /// Steers external pointer gaze tracking (`yaw`, `pitch` in `[-1, 1]`, `mix` in `[0, 1]`).
+    pub fn set_look(&mut self, yaw: f32, pitch: f32, mix: f32) {
+        self.target_yaw = yaw.clamp(-1.0, 1.0);
+        self.target_pitch = pitch.clamp(-1.0, 1.0);
+        self.target_look_mix = mix.clamp(0.0, 1.0);
+    }
+
+    /// Advances the simulation by `dt_secs` and updates the reusable [`MascotFrame`] in place.
+    pub fn step(&mut self, dt_secs: f32) -> &MascotFrame {
+        let dt = dt_secs.clamp(0.0, 0.1);
+        self.time_secs += dt;
+        self.morph_t = (self.morph_t + dt / FACE_MORPH_SECS).min(1.0);
+        let look_alpha = (dt / LOOK_MORPH_SECS).min(1.0);
+        self.look_yaw = lerp(self.look_yaw, self.target_yaw, look_alpha);
+        self.look_pitch = lerp(self.look_pitch, self.target_pitch, look_alpha);
+        self.look_mix = lerp(self.look_mix, self.target_look_mix, look_alpha);
+        self.blink_phase = (self.blink_phase + dt) % 4.6;
+
+        let t = self.time_secs;
+        let (cx, cy, sx, sy, wobble) = match self.pose.state {
+            MascotStateId::Idle => (0.0, (t * 1.4).sin() * 0.8, 1.0, 1.0, 0.015),
+            MascotStateId::InklingSway => {
+                ((t * 1.1).sin() * 1.6, (t * 2.2).cos() * 0.6, 1.0, 1.0, 0.02)
+            }
+            MascotStateId::InklingDrift => (
+                (t * 1.25).sin() * 2.4,
+                (t * 1.9).cos() * 1.8,
+                1.0 + (t * 2.5).sin() * 0.025,
+                1.0 - (t * 2.5).sin() * 0.025,
+                0.04,
+            ),
+            MascotStateId::Notify => (
+                0.0,
+                -(t * 4.5).sin().abs() * 2.5,
+                1.0 + (t * 4.5).cos() * 0.03,
+                1.0 - (t * 4.5).cos() * 0.03,
+                0.03,
+            ),
+        };
+
+        // Write smooth organic contour directly into reusable buffer (0 heap allocations).
+        for i in 0..BODY_SAMPLES {
+            #[allow(clippy::cast_precision_loss)]
+            let angle = (i as f32 / BODY_SAMPLES as f32) * TAU;
+            let harmonic = 1.0
+                + wobble * (angle * 3.0 + t * 2.1).sin()
+                + (wobble * 0.5) * (angle * 5.0 - t * 1.7).cos();
+            let r = BASE_RADIUS * harmonic;
+            self.frame.body_xy[i * 2] = cx + angle.cos() * r * sx;
+            self.frame.body_xy[i * 2 + 1] = cy + angle.sin() * r * sy;
+        }
+
+        // Compute gaze-shifted eye pair with periodic blink squash.
+        let blink = if self.blink_phase > 4.44 {
+            let p = (self.blink_phase - 4.44) / 0.16;
+            1.0 - (p * std::f32::consts::PI).sin() * 0.88
+        } else {
+            1.0
+        };
+        let (eye_w, eye_h) = match self.pose.face {
+            MascotFace::Calm => (5.2, 7.6),
+            MascotFace::Attentive => (5.6, 8.6),
+            MascotFace::Curious => (6.0, 9.0),
+            MascotFace::Sad => (5.4, 5.2),
+        };
+        let gaze_x =
+            self.look_yaw * self.look_mix * 9.5 + (t * 0.7).sin() * (1.0 - self.look_mix) * 2.0;
+        let gaze_y = self.look_pitch * self.look_mix * 6.5;
+
+        let sep = 10.5;
+        for (idx, side) in [-1.0_f32, 1.0_f32].into_iter().enumerate() {
+            let ex = cx + gaze_x + side * sep;
+            let ey = cy + gaze_y - 2.0;
+            let tilt = if matches!(self.pose.face, MascotFace::Sad) {
+                side * 0.18
+            } else {
+                0.0
+            };
+            let cos_t = tilt.cos();
+            let sin_t = tilt.sin();
+            self.frame.eyes[idx] = EyeTransform {
+                matrix: [cos_t, sin_t, -sin_t, cos_t, ex, ey],
+                width: eye_w,
+                height: (eye_h * blink).max(1.0),
+                alpha: (1.0 - (gaze_x.abs() / 24.0)).clamp(0.4, 1.0),
+            };
+        }
+
+        if matches!(self.pose.state, MascotStateId::Notify) {
+            let dot = Disc {
+                x: cx + BASE_RADIUS * 0.76,
+                y: cy - BASE_RADIUS * 0.76,
+                r: 6.5,
+            };
+            self.frame.notif = Some(dot);
+            self.frame.notch = Some(Disc {
+                x: dot.x,
+                y: dot.y,
+                r: dot.r + 3.2,
+            });
+        } else {
+            self.frame.notif = None;
+            self.frame.notch = None;
+        }
+
+        &self.frame
+    }
+
+    #[must_use]
+    pub fn current_frame(&self) -> &MascotFrame {
+        &self.frame
+    }
+}
+
+fn lerp(a: f32, b: f32, t: f32) -> f32 {
+    a + (b - a) * t
+}
