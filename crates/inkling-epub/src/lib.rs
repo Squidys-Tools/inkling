@@ -131,9 +131,44 @@ pub fn extract_epub(bytes: &[u8]) -> Result<ExtractedEpub, EpubError> {
     })
 }
 
+fn percent_decode(raw: &str) -> String {
+    let bytes = raw.as_bytes();
+    let mut decoded = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let (Some(hi), Some(lo)) = (hex_val(bytes[i + 1]), hex_val(bytes[i + 2]))
+        {
+            decoded.push((hi << 4) | lo);
+            i += 3;
+            continue;
+        }
+        decoded.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&decoded).into_owned()
+}
+
+const fn hex_val(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn sanitize_archive_path(raw: &str) -> Result<String, EpubError> {
+    let decoded = percent_decode(raw);
+    if decoded.contains('\0') {
+        return Err(EpubError::UnsafePath(raw.to_owned()));
+    }
+    // Normalize Windows path separators before inspecting components so `..\`
+    // traversal attempts are rejected on every OS.
+    let forward = decoded.replace('\\', "/");
     let mut normalized = PathBuf::new();
-    for component in Path::new(raw.trim_start_matches('/')).components() {
+    for component in Path::new(forward.trim_start_matches('/')).components() {
         match component {
             Component::Normal(part) => normalized.push(part),
             Component::CurDir => {}
@@ -150,8 +185,10 @@ fn sanitize_archive_path(raw: &str) -> Result<String, EpubError> {
 }
 
 fn resolve_relative(base_dir: &Path, href: &str) -> Result<String, EpubError> {
-    let clean_href = href.split('#').next().unwrap_or(href);
-    let joined = base_dir.join(clean_href);
+    let without_frag = href.split('#').next().unwrap_or(href);
+    let without_query = without_frag.split('?').next().unwrap_or(without_frag);
+    let decoded = percent_decode(without_query).replace('\\', "/");
+    let joined = base_dir.join(decoded);
     sanitize_archive_path(&joined.to_string_lossy())
 }
 
@@ -499,5 +536,76 @@ mod tests {
             sanitize_archive_path("../etc/passwd"),
             Err(EpubError::UnsafePath(_))
         ));
+    }
+
+    #[test]
+    fn percent_decodes_manifest_hrefs_and_normalizes_windows_backslashes() {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut cursor);
+            let opts = SimpleFileOptions::default();
+
+            zip.start_file("META-INF/container.xml", opts)
+                .expect("start");
+            zip.write_all(
+                br#"<?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS\content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>"#,
+            )
+            .expect("write");
+
+            zip.start_file("OEBPS/content.opf", opts).expect("start");
+            zip.write_all(
+                br#"<?xml version="1.0"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>Encoded Hrefs</dc:title>
+                  </metadata>
+                  <manifest>
+                    <item id="cov" href="images\cover%20art.png" media-type="image/png" properties="cover-image"/>
+                    <item id="ch1" href="text\Chapter%201.xhtml#start" media-type="application/xhtml+xml"/>
+                  </manifest>
+                  <spine>
+                    <itemref idref="ch1"/>
+                  </spine>
+                </package>"#,
+            )
+            .expect("write");
+
+            zip.start_file("OEBPS/images/cover art.png", opts)
+                .expect("start");
+            zip.write_all(&[0x89, b'P', b'N', b'G']).expect("write");
+
+            zip.start_file("OEBPS/text/Chapter 1.xhtml", opts)
+                .expect("start");
+            zip.write_all(b"<html><body><p>Decoded chapter content.</p></body></html>")
+                .expect("write");
+
+            zip.finish().expect("finish");
+        }
+
+        let extracted = extract_epub(&cursor.into_inner()).expect("extract");
+        assert_eq!(extracted.chapter_count, 1);
+        assert!(extracted.text.contains("Decoded chapter content."));
+        let cover = extracted.cover.expect("cover");
+        assert_eq!(cover.bytes, vec![0x89, b'P', b'N', b'G']);
+
+        // Traversal via backslashes or percent-encoding must still be rejected.
+        for unsafe_path in [
+            r"..\etc\passwd",
+            "%2e%2e/etc/passwd",
+            r"OEBPS\%2e%2e\%2e%2e\secret.txt",
+        ] {
+            assert!(
+                matches!(
+                    sanitize_archive_path(unsafe_path),
+                    Err(EpubError::UnsafePath(_))
+                ),
+                "path={unsafe_path}"
+            );
+        }
     }
 }
