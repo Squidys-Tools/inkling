@@ -19,7 +19,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { rmSync } from "node:fs";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer, request } from "node:http";
 import { createConnection, createServer, type AddressInfo, type Socket } from "node:net";
 import { join, resolve } from "node:path";
@@ -386,6 +386,22 @@ export async function standIn(
   return { stop: async () => kill(), kill };
 }
 
+/**
+ * Deletes the tests' folder. Windows holds a database until the last statement on it is collected,
+ * which may be long after its service here has stopped.
+ */
+export async function clearAway(root: string) {
+  for (let left = 60; ; left -= 1) {
+    Bun.gc(true);
+    try {
+      return await rm(root, { recursive: true, force: true });
+    } catch (error) {
+      if (left === 0) throw error;
+      await Bun.sleep(250);
+    }
+  }
+}
+
 /** The Rust service on a library of its own. */
 export const startRustIn = (directory: string, ...more: string[]) =>
   spawn(
@@ -404,9 +420,10 @@ export const startRustIn = (directory: string, ...more: string[]) =>
       "--reader-stand-in",
       standInFile(directory),
       // Never opened: what stands in for them needs no files.
-      ...["--page-reader", "--text-model", "--model-runtime", "--model-cache-directory"].flatMap(
-        (flag) => [flag, "unused"],
-      ),
+      ...["--text-model", "--model-runtime", "--model-cache-directory"].flatMap((flag) => [
+        flag,
+        "unused",
+      ]),
       ...more,
     ],
     { stdio: ["ignore", "ignore", "inherit"] },

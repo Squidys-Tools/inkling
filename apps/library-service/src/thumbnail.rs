@@ -72,10 +72,14 @@ fn whole(bytes: &[u8], times: impl Fn(u32, u32) -> f64) -> Option<Whole> {
             return Some(ready(picture, profile));
         }
     }
-    if pixels > formats::MOST_WHOLE {
+    if pixels > formats::most_whole() {
         return None;
     }
     let mut picture = DynamicImage::from_decoder(decoder).ok()?;
+    if pixels > formats::MOST_WHOLE && times >= 2.0 {
+        let side = |length: u32| (f64::from(length) / times).ceil() as u32;
+        picture = picture.thumbnail_exact(side(width), side(height));
+    }
     if picture.pixel_type().is_none() {
         picture = picture.into_rgba8().into();
     }

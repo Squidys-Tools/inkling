@@ -57,11 +57,7 @@ if (!process.versions.electron) {
       ["dist", "node_modules", "package.json"],
       "the archive holds only the build, its runtime dependencies and package.json",
     );
-    assert.deepEqual((await readdir(join(archive, "dist"))).sort(), [
-      "desktop",
-      "page-reader",
-      "renderer",
-    ]);
+    assert.deepEqual((await readdir(join(archive, "dist"))).sort(), ["desktop", "renderer"]);
     const modules = await readdir(join(archive, "node_modules"));
     assert(
       !modules.includes("effect") && !modules.includes("@effect"),

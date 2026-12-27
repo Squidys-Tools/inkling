@@ -25,7 +25,7 @@ Preconditions: seeded desktop run, `doctor` all PASS.
 - **A file round trip.** Add a small local file with `add <path> --json`; its row has `local_asset_path`. `file <id> --out <copy> --json` writes byte-identical content, and repeating the same output path exits 1 with `is already there` rather than overwriting.
 - **MCP.** Pipe an `initialize` request and a `tools/list` request to the same `inkling mcp` process. The tool names are `get_item`, `get_item_image`, `list_items`, `list_spaces`, `save_to_library` and `search_library`. A `tools/call` for `get_item` answers `structuredContent` for the requested id.
 - **MCP config.** `click control=copy-mcp-config` puts JSON containing `mcpServers` and `inkling` in `state.desktop.clipboard`; assert those facts without copying the path-bearing config into evidence.
-- **Connect safely.** Make `<library>/home/.codex` first, then `click control=connect-codex`: the run's fake-home `config.toml` gains an `mcp_servers` inkling entry. Click the switch again, expect confirm label `Remove`, and `$I command answer confirm=true`; the entry is gone. Record that the file changed, not its path-bearing contents.
+- **Connect safely.** Make a `.codex` folder in `<library>/home` first, then `click control=connect-codex`: the run's fake-home `config.toml` gains an `mcp_servers` inkling entry. Click the switch again, expect confirm label `Remove`, and `$I command answer confirm=true`; the entry is gone. Record that the file changed, not its path-bearing contents.
 - **Off last.** Select both access switches `off`; `list` exits 1 and names the setting again.
 
 ## Gotchas
