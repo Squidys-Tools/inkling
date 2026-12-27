@@ -1,0 +1,6 @@
+[install]
+exact = true
+auto = "disable"
+
+[test]
+preload = []

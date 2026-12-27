@@ -1,0 +1,119 @@
+[workspace]
+resolver = "3"
+members = []
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.101.0"
+license = "MIT"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+module_name_repetitions = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+
+[workspace.dependencies]
+# Serialization & typed RPC
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = { version = "1.0.157", features = ["preserve_order"] }
+thiserror = "2.0.18"
+tracing = "0.1.45"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
+
+# Async runtime & HTTP / WebSocket server
+tokio = { version = "1.55.0", features = [
+  "rt-multi-thread",
+  "net",
+  "io-util",
+  "macros",
+  "time",
+  "sync",
+  "process",
+  "signal",
+  "fs",
+] }
+tokio-tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink"] }
+hyper = { version = "1.13.1", features = ["http1", "server"] }
+hyper-util = { version = "0.1.22", features = ["tokio"] }
+http-body-util = "0.1.5"
+reqwest = { version = "0.13.5", default-features = false, features = ["brotli", "gzip", "rustls"] }
+
+# Storage & crypto
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+sha2 = "0.11.3"
+hmac = "0.13.0"
+base64 = "0.23.1"
+getrandom = "0.4.4"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# Parsing, HTML & text
+url = "2.5.9"
+regex = "1.13.2"
+fancy-regex = "0.22.0"
+ego-tree = "0.11.0"
+html5ever = "0.40.1"
+markup5ever = "0.40.0"
+scraper = { version = "0.29.0", features = ["deterministic"] }
+html-escape = "0.3.1"
+percent-encoding = "2.3.2"
+quick-xml = "0.43.0"
+unicode-normalization = "0.1.26"
+httpdate = "1.0.4"
+ryu-js = "1.0.4"
+flate2 = "1.1.11"
+notify = "9.0.1"
+
+# Media, PDF, OCR & AI
+image = { version = "0.25.10", default-features = false, features = [
+  "bmp",
+  "gif",
+  "ico",
+  "jpeg",
+  "png",
+  "tiff",
+  "webp",
+] }
+fast_image_resize = { version = "6.2.0", features = ["image"] }
+jpeg-decoder = { version = "0.3.2", default-features = false }
+heifer = { version = "1.10.0", default-features = false, features = ["avif"] }
+webp = { version = "0.3.1", default-features = false }
+resvg = "0.51.0"
+png = "0.18.1"
+moxcms = "0.9.3"
+skrifa = "0.50.0"
+hayro = "0.10.0"
+xberg-tesseract = "1.5.5"
+ort = { version = "=2.0.0-rc.15", default-features = false, features = [
+  "api-31",
+  "load-dynamic",
+  "std",
+] }
+tokenizers = { version = "1.0.1", default-features = false, features = [
+  "convert",
+  "normalizers",
+  "wordpiece",
+] }
+
+# Testing
+tempfile = "3.27.0"
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+strip = true

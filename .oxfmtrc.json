@@ -10,6 +10,7 @@
     "bun.lock",
     "**/*.md",
     "**/*.yml",
-    "**/*.yaml"
+    "**/*.yaml",
+    "__new_temp"
   ]
 }
