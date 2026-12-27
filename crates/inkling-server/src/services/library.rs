@@ -22,7 +22,9 @@ use inkling_protocol::rpc::{
 use inkling_protocol::{LibraryChange, LibraryError};
 use serde_json::{Map, Value};
 use std::fs;
+use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
+use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 
 #[derive(Debug, Clone)]
 pub struct LibraryServiceImpl {
@@ -1157,12 +1159,63 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<ServiceStream<pb::WatchChangesResponse>> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let rx = self.state.changes.subscribe();
-        let stream = BroadcastStream::new(rx).filter_map(|msg| async move {
-            match msg {
-                Ok(change) => Some(Ok(pb_change_event(change))),
-                Err(_) => None,
+        Response::ok(watch_changes_stream(rx))
+    }
+}
+
+fn watch_changes_stream(
+    rx: broadcast::Receiver<LibraryChange>,
+) -> ServiceStream<pb::WatchChangesResponse> {
+    let stream = BroadcastStream::new(rx).filter_map(|msg| async move {
+        match msg {
+            Ok(change) => Some(Ok(pb_change_event(change))),
+            Err(BroadcastStreamRecvError::Lagged(skipped)) => {
+                tracing::warn!(
+                    skipped,
+                    "watch_changes subscriber lagged; emitting synthetic SpacesChanged resync"
+                );
+                Some(Ok(pb_change_event(LibraryChange::SpacesChanged {})))
             }
-        });
-        Response::ok(Box::pin(stream) as ServiceStream<pb::WatchChangesResponse>)
+        }
+    });
+    Box::pin(stream)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn watch_changes_emits_synthetic_resync_event_when_lagged() {
+        let (tx, rx) = broadcast::channel(2);
+        let mut stream = watch_changes_stream(rx);
+
+        // Overflow the 2-slot broadcast buffer so the subscriber lags.
+        for i in 0..5 {
+            let _ = tx.send(LibraryChange::ItemsChanged {
+                ids: vec![format!("item-{i}")],
+            });
+        }
+
+        let first = stream
+            .next()
+            .await
+            .expect("stream yielded")
+            .expect("ok event");
+        assert!(matches!(
+            first.change,
+            Some(pb::watch_changes_response::Change::SpacesChanged(true))
+        ));
+
+        // Subsequent buffered events continue to flow normally.
+        let second = stream
+            .next()
+            .await
+            .expect("second event")
+            .expect("ok event");
+        assert!(matches!(
+            second.change,
+            Some(pb::watch_changes_response::Change::ItemsChanged(_))
+        ));
     }
 }
