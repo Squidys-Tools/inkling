@@ -1,0 +1,34 @@
+name: Setup Rust
+description: Install pinned Rust toolchain from rust-toolchain.toml with Cargo build caching
+
+inputs:
+  target:
+    description: Optional extra rustup target triple to install
+    required: false
+    default: ""
+  workspaces:
+    description: Newline-separated Cargo workspace directories for rust-cache
+    required: false
+    default: "."
+  cache-key:
+    description: Cache key prefix to isolate per-workspace Rust caches
+    required: false
+    default: "rust"
+
+runs:
+  using: composite
+  steps:
+    - name: Install Rust toolchain from rust-toolchain.toml
+      shell: bash
+      run: |
+        rustup show active-toolchain
+        if [ -n "${{ inputs.target }}" ]; then
+          rustup target add "${{ inputs.target }}"
+        fi
+
+    - name: Cache Cargo registry and build artifacts
+      uses: Swatinem/rust-cache@779680da715d629ac1d338a641029a2f4372abb5 # v2.8.2
+      with:
+        workspaces: ${{ inputs.workspaces }}
+        prefix-key: ${{ inputs.cache-key }}-${{ runner.os }}-${{ runner.arch }}
+        cache-on-failure: true
