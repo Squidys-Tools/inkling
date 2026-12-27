@@ -115,7 +115,7 @@ const upstreamNotices: UpstreamNotice[] = [
 
 // electron-builder ships the `dependencies` closure; Electron itself is a dev
 // dependency to the package manager but ships as the runtime.
-const SHIPPED_DEV_DEPENDENCIES = ["electron"];
+const SHIPPED_DEV_DEPENDENCIES: readonly string[] = [];
 const NOTICE_FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i;
 
 const readManifest = (dir: string): Manifest =>
