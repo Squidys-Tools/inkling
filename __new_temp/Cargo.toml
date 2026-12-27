@@ -24,9 +24,14 @@ must_use_candidate = "allow"
 
 [workspace.dependencies]
 base64 = "0.23.1"
+getrandom = "0.4.4"
+hmac = "0.13.0"
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order"] }
+sha2 = "0.11.3"
+subtle = "2.6.1"
 thiserror = "2.0.24"
+tokio = { version = "1.55.1", features = ["io-util", "macros", "rt", "time"] }
 
 [profile.dev.package."*"]
 opt-level = 2
