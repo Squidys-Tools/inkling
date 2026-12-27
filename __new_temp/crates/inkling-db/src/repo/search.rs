@@ -1,0 +1,314 @@
+use crate::entities::{color, embedding, item};
+use crate::repo::mapping::model_to_card;
+use crate::{DbError, LibraryDb};
+use inkling_core::now_millis;
+use inkling_protocol::{LibraryCard, SimilarityBy};
+use sea_orm::sea_query::OnConflict;
+use sea_orm::{
+    ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, QueryFilter, QueryOrder, QuerySelect,
+    Set, Statement,
+};
+use std::collections::HashMap;
+
+/// Maximum cards returned by keystroke instant search (rule 2: capped at a screenful).
+pub const INSTANT_SEARCH_LIMIT: u32 = 40;
+
+const COLOR_FAMILIES: [&str; 12] = [
+    "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "black",
+    "white", "gray",
+];
+
+/// Converts raw user input into a safe FTS5 prefix MATCH expression.
+pub fn build_fts_query(raw: &str) -> Option<String> {
+    let tokens: Vec<String> = raw
+        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("\"{}\"*", t.replace('"', "")))
+        .collect();
+    if tokens.is_empty() {
+        None
+    } else {
+        Some(tokens.join(" AND "))
+    }
+}
+
+/// Encodes an `f32` embedding slice as little-endian bytes for SQLite `BLOB` storage.
+pub fn encode_vector(values: &[f32]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(values.len() * 4);
+    for &v in values {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out
+}
+
+/// Decodes little-endian `f32` bytes back into a vector.
+pub fn decode_vector(bytes: &[u8]) -> Vec<f32> {
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .copied()
+        .map(f32::from_le_bytes)
+        .collect()
+}
+
+/// Computes cosine similarity in `[-1.0, 1.0]` between two vectors.
+pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() || a.is_empty() {
+        return 0.0;
+    }
+    let mut dot = 0.0f32;
+    let mut norm_a = 0.0f32;
+    let mut norm_b = 0.0f32;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        dot += x * y;
+        norm_a += x * x;
+        norm_b += y * y;
+    }
+    let denom = norm_a.sqrt() * norm_b.sqrt();
+    if denom == 0.0 { 0.0 } else { dot / denom }
+}
+
+impl LibraryDb {
+    /// Runs BM25-ranked FTS5 text search (with optional color-family matching when non-instant).
+    pub async fn search_text(
+        &self,
+        query: &str,
+        limit: u32,
+        instant: bool,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let cap = if instant {
+            limit.clamp(1, INSTANT_SEARCH_LIMIT)
+        } else {
+            limit.clamp(1, 200)
+        };
+        let trimmed = query.trim();
+        if trimmed.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        // Non-instant single-word color queries search `item_colors` via SeaORM.
+        let lower = trimmed.to_ascii_lowercase();
+        if !instant && COLOR_FAMILIES.contains(&lower.as_str()) {
+            let color_hits = self.search_by_color(&lower, cap).await?;
+            if !color_hits.is_empty() {
+                return Ok(color_hits);
+            }
+        }
+
+        let Some(fts_expr) = build_fts_query(trimmed) else {
+            return Ok(Vec::new());
+        };
+
+        let stmt = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT i.id
+             FROM items_fts f
+             JOIN items i ON i.rowid = f.rowid
+             WHERE items_fts MATCH ?1 AND i.archived = 0
+             ORDER BY bm25(items_fts, 10.0, 4.0, 2.0, 6.0, 3.0, 2.0), i.updated_at DESC
+             LIMIT ?2",
+            [fts_expr.into(), i64::from(cap).into()],
+        );
+        let rows = self.conn().query_all_raw(stmt).await?;
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in rows {
+            ids.push(row.try_get_by_index::<String>(0)?);
+        }
+        self.cards_by_id(&ids).await
+    }
+
+    /// Searches active items matching a named color family ordered by pixel coverage.
+    pub async fn search_by_color(
+        &self,
+        family: &str,
+        limit: u32,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let hits = color::Entity::find()
+            .filter(color::Column::Family.eq(family))
+            .order_by_desc(color::Column::Coverage)
+            .limit(u64::from(limit.max(1)))
+            .all(self.conn())
+            .await?;
+        let ids: Vec<String> = hits.into_iter().map(|h| h.item_id).collect();
+        let cards = self.cards_by_id(&ids).await?;
+        Ok(cards.into_iter().filter(|c| !c.archived).collect())
+    }
+
+    /// Stores a color family coverage score for an item.
+    pub async fn upsert_item_color(
+        &self,
+        item_id: &str,
+        family: &str,
+        coverage: f64,
+    ) -> Result<(), DbError> {
+        color::Entity::insert(color::ActiveModel {
+            item_id: Set(item_id.to_owned()),
+            family: Set(family.to_owned()),
+            coverage: Set(coverage),
+        })
+        .on_conflict(
+            OnConflict::columns([color::Column::ItemId, color::Column::Family])
+                .update_column(color::Column::Coverage)
+                .to_owned(),
+        )
+        .exec(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Upserts a normalized text or image embedding vector for an item.
+    pub async fn upsert_embedding(
+        &self,
+        item_id: &str,
+        by: SimilarityBy,
+        model: &str,
+        vector: &[f32],
+    ) -> Result<(), DbError> {
+        let kind = match by {
+            SimilarityBy::Text => "text",
+            SimilarityBy::Image => "image",
+        };
+        let dim = i32::try_from(vector.len())
+            .map_err(|_| DbError::InvalidArgument("embedding dimension overflow".to_owned()))?;
+        embedding::Entity::insert(embedding::ActiveModel {
+            item_id: Set(item_id.to_owned()),
+            kind: Set(kind.to_owned()),
+            model: Set(model.to_owned()),
+            dimension: Set(dim),
+            vector: Set(encode_vector(vector)),
+            created_at: Set(now_millis()),
+        })
+        .on_conflict(
+            OnConflict::columns([embedding::Column::ItemId, embedding::Column::Kind])
+                .update_columns([
+                    embedding::Column::Model,
+                    embedding::Column::Dimension,
+                    embedding::Column::Vector,
+                    embedding::Column::CreatedAt,
+                ])
+                .to_owned(),
+        )
+        .exec(self.conn())
+        .await?;
+        Ok(())
+    }
+
+    /// Finds the most similar active items to `item_id` using cosine similarity over stored embeddings.
+    pub async fn similar_items(
+        &self,
+        item_id: &str,
+        by: SimilarityBy,
+        limit: u32,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let kind = match by {
+            SimilarityBy::Text => "text",
+            SimilarityBy::Image => "image",
+        };
+        let Some(anchor) = embedding::Entity::find_by_id((item_id.to_owned(), kind.to_owned()))
+            .one(self.conn())
+            .await?
+        else {
+            return Ok(Vec::new());
+        };
+        let anchor_vec = decode_vector(&anchor.vector);
+        let candidates = embedding::Entity::find()
+            .filter(embedding::Column::Kind.eq(kind))
+            .filter(embedding::Column::Model.eq(&anchor.model))
+            .filter(embedding::Column::ItemId.ne(item_id))
+            .all(self.conn())
+            .await?;
+
+        let mut scored: Vec<(String, f32)> = candidates
+            .into_iter()
+            .map(|row| {
+                let score = cosine_similarity(&anchor_vec, &decode_vector(&row.vector));
+                (row.item_id, score)
+            })
+            .filter(|(_, score)| *score > 0.0)
+            .collect();
+        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
+        scored.truncate(usize::try_from(limit.clamp(1, 100)).unwrap_or(10));
+
+        let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
+        let active_rows = item::Entity::find()
+            .filter(item::Column::Archived.eq(0))
+            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .all(self.conn())
+            .await?;
+        let by_id: HashMap<String, LibraryCard> = active_rows
+            .iter()
+            .map(|m| (m.id.clone(), model_to_card(m)))
+            .collect();
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| by_id.get(&id).cloned())
+            .collect())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_protocol::rpc::CreateNoteInput;
+
+    #[test]
+    fn fts_query_sanitizes_operators_and_quotes() {
+        assert_eq!(
+            build_fts_query("rust \"async\" OR (NOT) foo").as_deref(),
+            Some("\"rust\"* AND \"async\"* AND \"OR\"* AND \"NOT\"* AND \"foo\"*")
+        );
+        assert_eq!(build_fts_query("   ***   "), None);
+    }
+
+    #[tokio::test]
+    async fn fts_color_and_vector_similarity_search_work() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("Rust Architecture".to_owned()),
+                body: "SeaORM typed migrations".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n1");
+        let n2 = db
+            .create_note(CreateNoteInput {
+                title: Some("TypeScript Client".to_owned()),
+                body: "StyleX virtualized grid".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n2");
+
+        let fts_hits = db.search_text("migrat", 10, true).await.expect("fts");
+        assert_eq!(fts_hits.len(), 1);
+        assert_eq!(fts_hits[0].id, n1.detail.id);
+
+        db.upsert_item_color(&n2.detail.id, "blue", 0.72)
+            .await
+            .expect("color");
+        let color_hits = db
+            .search_text("blue", 10, false)
+            .await
+            .expect("color search");
+        assert_eq!(color_hits.len(), 1);
+        assert_eq!(color_hits[0].id, n2.detail.id);
+
+        db.upsert_embedding(&n1.detail.id, SimilarityBy::Text, "nomic", &[1.0, 0.0])
+            .await
+            .expect("emb1");
+        db.upsert_embedding(&n2.detail.id, SimilarityBy::Text, "nomic", &[0.9, 0.1])
+            .await
+            .expect("emb2");
+        let sim = db
+            .similar_items(&n1.detail.id, SimilarityBy::Text, 5)
+            .await
+            .expect("sim");
+        assert_eq!(sim.len(), 1);
+        assert_eq!(sim[0].id, n2.detail.id);
+    }
+}
