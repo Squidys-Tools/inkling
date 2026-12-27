@@ -665,7 +665,7 @@ version = "0.2.0"
 dependencies = [
  "ego-tree",
  "fancy-regex",
- "markup5ever 0.39.0",
+ "markup5ever 0.40.0",
  "regex",
  "scraper",
  "serde_json",

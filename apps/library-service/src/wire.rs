@@ -21,6 +21,8 @@ pub struct Identity {
     pub token: String,
     pub build: String,
     pub pid: u32,
+    /// Set for a self-hosted library, which no app may take over.
+    pub is_served: bool,
 }
 
 pub async fn read_frame(input: &mut (impl AsyncRead + Unpin), limit: u32) -> io::Result<Value> {
@@ -102,6 +104,10 @@ pub async fn accept<S: AsyncRead + AsyncWrite + Unpin>(
         .await?;
         let answer = read_frame(stream, MAX_HANDSHAKE_BYTES).await?;
         if !proves(&answer, &mac(&identity.token, "app", &ours, theirs)) {
+            return Ok(None);
+        }
+        if identity.is_served && role == "host" {
+            write_frame(stream, &json!({ "welcome": false, "selfHosted": true })).await?;
             return Ok(None);
         }
         write_frame(stream, &json!({ "welcome": true })).await?;

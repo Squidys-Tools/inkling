@@ -14,6 +14,15 @@ export type ServiceIdentity = {
   pid: number;
 };
 
+/** A self-hosted library runs for its browsers, so no app may stop or replace it. */
+export class LibraryServedElsewhere extends Error {
+  constructor() {
+    super(
+      "This library is open in a self-hosted inkling. Stop that one, then quit and open inkling again.",
+    );
+  }
+}
+
 const timeoutMillis = 5_000;
 const nonce = () => randomBytes(32).toString("hex");
 const proof = (token: string, side: "service" | "app", first: string, second: string) =>
@@ -71,6 +80,8 @@ export async function greetService(
     throw new Error("what answered is not this library's service");
   port.trust();
   port.postMessage({ proof: proof(token, "app", theirs, ours) });
-  if ((await receive(port)).welcome !== true) throw new Error("the service refused the app");
+  const answer = await receive(port);
+  if (answer.selfHosted === true) throw new LibraryServedElsewhere();
+  if (answer.welcome !== true) throw new Error("the service refused the app");
   return { build: String(challenge.build), pid: Number(challenge.pid) };
 }

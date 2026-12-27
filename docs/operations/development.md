@@ -15,8 +15,8 @@ How to set up, run, build, check and release inkling. [CONTRIBUTING.md](../../CO
   below.
 - `apps/library-service`: the library service being ported to Rust, a piece at a time.
   It ships beside the TypeScript service, which runs unless the user turns on Settings,
-  General, "Rust background service" (`service.json` in the library folder); an AppImage
-  has no such switch. The `inkling` command and MCP server are built with it, and are Rust either way. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
+  General, "Rust background service" (`service.json` in the library folder). On an AppImage
+  `apps/desktop/src/service/app-image.ts` starts it, in a mount of its own. The `inkling` command and MCP server are built with it, and are Rust either way. `bun tools/repo/companion.ts` stages it for `bun run dev:app`, and
   `bun tools/repo/library-service.ts` holds its answers to the TypeScript service's
   (`tools/contract`). It reads saved pages and PDFs
   in a process each, and the text in pictures with

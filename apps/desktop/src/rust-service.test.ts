@@ -66,12 +66,33 @@ test("what the service opens itself is outside the archive only Electron can rea
     picturesDirectory: "/pictures",
     appCommand: ["/opt/inkling/inkling"],
     resourcesDirectory: "/opt/inkling/resources",
+    appImage: undefined,
   });
   const given = (flag: string) => args[args.indexOf(flag) + 1]!.replaceAll("\\", "/");
   const unpacked = "/opt/inkling/resources/app.asar.unpacked/dist";
   expect(given("--renderer-directory")).toBe(`${unpacked}/renderer`);
   expect(given("--model-runtime")).toStartWith(
     "/opt/inkling/resources/app.asar.unpacked/node_modules/onnxruntime-node/bin/",
+  );
+});
+
+test("an AppImage runs the service from the files of its own mount", () => {
+  const { executable, args } = rustProgram({
+    executable: "/tmp/.mount_first/resources/library-service/inkling-library",
+    libraryDirectory,
+    build: "1",
+    appVersion: "1",
+    bundleDirectory: "/tmp/.mount_first/resources/app.asar/dist/desktop",
+    picturesDirectory: "/pictures",
+    appCommand: ["/home/me/inkling.AppImage"],
+    resourcesDirectory: "/tmp/.mount_first/resources",
+    appImage: "/home/me/inkling.AppImage",
+  });
+  expect(executable).toBe("/home/me/inkling.AppImage");
+  expect(args[1]).toContain("app.asar/dist/desktop/app-image.mjs");
+  expect(args.filter((argument) => argument.includes(".mount_first"))).toEqual([]);
+  expect(args[args.indexOf("--bundled-model-directory") + 1]?.replaceAll("\\", "/")).toBe(
+    "{resources}/models",
   );
 });
 
