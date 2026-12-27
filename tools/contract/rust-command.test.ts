@@ -3,11 +3,11 @@
 
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import type { ChildProcess } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { seedLibrary } from "../dev/seeded-library.ts";
-import { binary, open, serveTypeScript, startRustIn, step } from "./services.ts";
+import { binary, clearAway, open, serveTypeScript, startRustIn, step } from "./services.ts";
 
 const program = join(
   dirname(binary ?? ""),
@@ -164,7 +164,7 @@ describe.skipIf(!binary)("the inkling command", () => {
         child.kill();
         await gone;
       }
-      await rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+      await clearAway(root);
     });
 
     test("a command answers the same from both services", async () => {

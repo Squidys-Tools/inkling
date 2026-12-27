@@ -4,7 +4,7 @@
 
 use crate::pictures;
 use crate::public::{is_public, web_url};
-use crate::worker::Stopped;
+use crate::queue::Stopped;
 use base64::prelude::{Engine, BASE64_STANDARD};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{
@@ -55,7 +55,7 @@ const SAVED: Purpose<'static> = Purpose {
 };
 
 fn lasting(reason: &str) -> Stopped {
-    Stopped::Failed {
+    Stopped {
         reason: reason.to_string(),
         permanent: true,
     }
@@ -233,7 +233,7 @@ impl Web {
             let status = response.status();
             if !status.is_success() {
                 // A page that refuses or no longer exists answers the same way a minute later.
-                return Err(Stopped::Failed {
+                return Err(Stopped {
                     reason: format!("The page returned HTTP {}.", status.as_u16()),
                     permanent: status.is_client_error() && !is_transient(status),
                 });
@@ -366,7 +366,7 @@ mod tests {
 
     fn permanent<T>(result: Result<T, Stopped>) -> bool {
         match result {
-            Err(Stopped::Failed { permanent, .. }) => permanent,
+            Err(Stopped { permanent, .. }) => permanent,
             _ => panic!("it did not fail"),
         }
     }

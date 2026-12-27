@@ -3,68 +3,13 @@
 
 use crate::cards::{failed, Reply};
 use crate::database::Library;
-use crate::text::trim;
+use crate::page;
 use serde_json::json;
-use url::Url;
 
 /// `ITEM_KINDS` in `packages/contracts/src/item-kinds.ts`, in its order.
 const KINDS: [&str; 9] = [
     "Article", "Image", "Note", "PDF", "Quote", "Video", "Post", "Book", "File",
 ];
-
-/// Whether a link is to a video's own page on YouTube or Vimeo.
-fn is_video_page(source_url: &str) -> bool {
-    let Ok(url) = Url::parse(trim(source_url)) else {
-        return false;
-    };
-    let plain = url.scheme() == "https"
-        && url.username().is_empty()
-        && url.password().unwrap_or_default().is_empty()
-        && url.port().is_none();
-    if !plain {
-        return false;
-    }
-    let host = url.host_str().unwrap_or_default();
-    let segments: Vec<&str> = url
-        .path()
-        .split('/')
-        .filter(|one| !one.is_empty())
-        .collect();
-    match host.strip_suffix('.').unwrap_or(host) {
-        "youtu.be" => segments.first().is_some_and(|id| is_youtube_id(id)),
-        "youtube.com"
-        | "www.youtube.com"
-        | "m.youtube.com"
-        | "youtube-nocookie.com"
-        | "www.youtube-nocookie.com" => {
-            if url.path() == "/watch" {
-                return url
-                    .query_pairs()
-                    .find(|(name, _)| name == "v")
-                    .is_some_and(|(_, id)| is_youtube_id(&id));
-            }
-            matches!(segments[..], ["shorts" | "embed" | "live" | "v", id, ..] if is_youtube_id(id))
-        }
-        "vimeo.com" | "www.vimeo.com" | "player.vimeo.com" => {
-            let prefixed = segments
-                .iter()
-                .any(|one| matches!(*one, "video" | "channels" | "groups" | "ondemand"));
-            segments.last().is_some_and(|id| {
-                (segments.len() == 1 || prefixed)
-                    && id.len() <= 20
-                    && id.bytes().all(|b| b.is_ascii_digit())
-            })
-        }
-        _ => false,
-    }
-}
-
-fn is_youtube_id(id: &str) -> bool {
-    (6..=32).contains(&id.len())
-        && id
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
-}
 
 /// The kind a card shows for a stored `kind`, including the older spellings.
 pub fn shown(kind: &str, source_url: Option<&str>, is_x_post: bool) -> &'static str {
@@ -72,7 +17,7 @@ pub fn shown(kind: &str, source_url: Option<&str>, is_x_post: bool) -> &'static 
         return "Post";
     }
     match kind.to_lowercase().as_str() {
-        "article" | "url" if source_url.is_some_and(is_video_page) => "Video",
+        "article" | "url" if source_url.is_some_and(|url| page::video(url).is_some()) => "Video",
         "article" | "url" => "Article",
         "image" => "Image",
         "quote" => "Quote",

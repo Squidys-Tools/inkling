@@ -3,10 +3,11 @@
 //! written out again to a database of our own, and only that one is joined to the library.
 
 use crate::cards::{failed, strings, Reply};
-use crate::database::{Library, Programs, SCHEMA_VERSION};
+use crate::database::Library;
 use crate::export::{entries, read_only, sha256_file};
 use crate::files::Folder;
 use crate::jobs::{enqueue, jobs_changed};
+use crate::schema;
 use crate::spaces::{smart_query, space_color};
 use crate::text::{read_json, trim, url_key};
 use crate::writes::{begin, invalid, is_safe_item_id, new_id, text};
@@ -43,7 +44,7 @@ fn read_manifest(export: &Path) -> Result<Value, String> {
             "the selected folder is not a supported Inkling export",
         ));
     }
-    if !(1.0..=SCHEMA_VERSION as f64).contains(&number(&manifest["schemaVersion"])) {
+    if !(1.0..=schema::VERSION as f64).contains(&number(&manifest["schemaVersion"])) {
         return Err(invalid(
             "the export was created by an unsupported library version",
         ));
@@ -400,7 +401,6 @@ fn stage(
     database: &Path,
     assets: &Path,
     existing: &HashSet<String>,
-    programs: &Programs,
 ) -> Result<Staged, String> {
     let manifest = read_manifest(export)?;
     let source = export.join("library.sqlite3");
@@ -428,8 +428,8 @@ fn stage(
     fs::create_dir(&stage.path).map_err(words)?;
     let copy = stage.path.join("library.sqlite3");
     fs::copy(&source, &copy).map_err(words)?;
-    if schema < SCHEMA_VERSION {
-        programs.migrate(&copy)?;
+    if schema < schema::VERSION {
+        schema::prepare(&mut Connection::open(&copy).map_err(failed)?)?;
     }
 
     let from = read_only(&copy).map_err(failed)?;
@@ -625,12 +625,10 @@ pub async fn import(library: &Library, input: &Value) -> Reply {
     let existing = strings(library, "SELECT id FROM items", [])?
         .into_iter()
         .collect();
-    let programs = library.programs.clone();
-    let mut staged = tokio::task::spawn_blocking(move || {
-        stage(&export, &database, &assets, &existing, &programs)
-    })
-    .await
-    .map_err(|error| error.to_string())??;
+    let mut staged =
+        tokio::task::spawn_blocking(move || stage(&export, &database, &assets, &existing))
+            .await
+            .map_err(|error| error.to_string())??;
     let ready = staged.stage.path.join("ready.sqlite3");
     library
         .connection

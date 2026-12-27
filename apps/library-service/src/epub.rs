@@ -277,7 +277,7 @@ static ISBN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^\s*(?:URN:)?ISBN(?:-1[03])?:?").expect("a valid pattern"));
 
 /// `normalizeIsbn` in `packages/ingestion/src/book.ts`: a verified ISBN-13.
-fn isbn(value: &str) -> Option<String> {
+pub fn isbn(value: &str) -> Option<String> {
     let value = value.to_uppercase();
     let cleaned: String = words(&ISBN.replace(&value, "")).collect();
     let cleaned = cleaned.replace('-', "");
