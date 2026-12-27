@@ -63,9 +63,13 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
     let param = |key: &str| -> Option<String> {
         parsed
             .query_pairs()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| truncate_str(v.trim(), MAX_TEXT_LEN))
-            .filter(|v| !v.is_empty())
+            .filter(|(k, _)| k == key)
+            .find_map(|(_, v)| {
+                let decoded = decode_plus_param(&v);
+                let truncated = truncate_str(decoded.trim(), MAX_TEXT_LEN);
+                let trimmed = truncated.trim();
+                (!trimmed.is_empty()).then(|| trimmed.to_owned())
+            })
     };
 
     match action.as_str() {
@@ -81,6 +85,7 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
         "note" => {
             let body = param("body")
                 .or_else(|| param("text"))
+                .filter(|b| !b.trim().is_empty())
                 .ok_or(DeepLinkError::MissingParam("body"))?;
             Ok(DeepLinkIntent::SaveNote {
                 title: param("title"),
@@ -90,6 +95,7 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
         "quote" => {
             let body = param("body")
                 .or_else(|| param("text"))
+                .filter(|b| !b.trim().is_empty())
                 .ok_or(DeepLinkError::MissingParam("body"))?;
             let source_url = match param("url") {
                 Some(raw_url) => Some(
@@ -122,6 +128,12 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
         }),
         other => Err(DeepLinkError::UnknownAction(other.to_owned())),
     }
+}
+
+fn decode_plus_param(raw: &str) -> String {
+    // `url::Url::query_pairs()` decodes `+` to space per application/x-www-form-urlencoded;
+    // normalize non-breaking/invisible whitespace so whitespace-only payloads are rejected cleanly.
+    raw.replace('\u{200B}', "")
 }
 
 fn first_path_segment(url: &Url) -> Option<String> {
@@ -179,6 +191,52 @@ mod tests {
                 source_url: None,
             }
         );
+    }
+
+    #[test]
+    fn decodes_plus_encoded_params_and_rejects_whitespace_only_notes_and_quotes() {
+        let note = parse_deeplink("inkling://note?title=My+Rust+Note&body=Hello+from+deep+link")
+            .expect("plus note");
+        assert_eq!(
+            note,
+            DeepLinkIntent::SaveNote {
+                title: Some("My Rust Note".to_owned()),
+                body: "Hello from deep link".to_owned(),
+            }
+        );
+
+        let quote = parse_deeplink("inkling://quote?body=Less+is+more&author=Mies+van+der+Rohe")
+            .expect("plus quote");
+        assert_eq!(
+            quote,
+            DeepLinkIntent::SaveQuote {
+                body: "Less is more".to_owned(),
+                attribution: Some("Mies van der Rohe".to_owned()),
+                source_url: None,
+            }
+        );
+
+        let search = parse_deeplink("inkling://search?q=cobalt+porcelain").expect("search");
+        assert_eq!(
+            search,
+            DeepLinkIntent::FocusSearch {
+                query: Some("cobalt porcelain".to_owned()),
+            }
+        );
+
+        for invalid in [
+            "inkling://note?body=+++",
+            "inkling://note?body=%20%09%0A",
+            "inkling://note?text=%E2%80%8B%20",
+            "inkling://quote?body=+++",
+            "inkling://quote?text=%20%20%09",
+        ] {
+            assert_eq!(
+                parse_deeplink(invalid),
+                Err(DeepLinkError::MissingParam("body")),
+                "url={invalid}"
+            );
+        }
     }
 
     #[test]
