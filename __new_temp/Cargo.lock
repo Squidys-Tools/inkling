@@ -2089,6 +2089,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-setup"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "inkling-core",
+ "tempfile",
+ "thiserror",
+ "tracing",
+]
+
+[[package]]
 name = "inkling-signal"
 version = "0.1.0"
 dependencies = [
