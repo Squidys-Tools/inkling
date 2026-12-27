@@ -109,19 +109,25 @@ function pageNoun(url: URL, contentType: string, social: unknown) {
 }
 
 /**
- * The ways to save the open tab, the first being the one the popup picks. Null
- * when the tab is not a web page. `facts` is null when the page could not be
- * read, as on the Chrome Web Store, and the popup falls back to the tab alone.
+ * The ways to save the open tab, the first being the one the popup picks.
+ * Returns an empty array when the tab is not a saveable HTTP(S) web page
+ * (for example `chrome://`, `about:blank`, or `file://`). `facts` is null when
+ * the page could not be read, as on the Chrome Web Store, and the popup falls
+ * back to the tab alone.
  */
 export function pageChoices(
   tab: { url?: string; title?: string },
   facts: Partial<PageFacts> | null,
-): Choice[] | null {
+): Choice[] {
+  const rawUrl = tab.url?.trim() ?? "";
+  if (!rawUrl || !isWebUrl(rawUrl)) {
+    return [];
+  }
   let url: URL;
   try {
-    url = new URL(buildUrlCapturePayload(tab.url ?? "", "").url);
+    url = new URL(buildUrlCapturePayload(rawUrl, "").url);
   } catch {
-    return null;
+    return [];
   }
   const pageTitle = text(tab.title, 500);
   const contentType = text(facts?.contentType, 100).toLowerCase();
