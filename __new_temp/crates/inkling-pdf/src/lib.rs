@@ -1,0 +1,188 @@
+//! Pure-Rust PDF inspection crate for metadata, page counts, and bounded text extraction.
+
+use lopdf::{Document, Object};
+use thiserror::Error;
+
+/// Maximum PDF bytes accepted for in-memory inspection (64 MiB).
+pub const MAX_PDF_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum extracted characters returned for indexing.
+pub const MAX_PDF_CHARS: usize = 250_000;
+
+#[derive(Debug, Error)]
+pub enum PdfError {
+    #[error("pdf file exceeds maximum size of {limit} bytes")]
+    TooLarge { limit: usize },
+    #[error("failed to parse pdf: {0}")]
+    Parse(#[from] lopdf::Error),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PdfMetadata {
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub page_count: u32,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct ExtractedPdf {
+    pub metadata: PdfMetadata,
+    pub text: String,
+}
+
+/// Extracts PDF metadata, page count, and bounded searchable text from raw PDF bytes.
+///
+/// # Errors
+/// Returns [`PdfError`] if the PDF exceeds [`MAX_PDF_BYTES`] or fails to parse.
+pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
+    if bytes.len() > MAX_PDF_BYTES {
+        return Err(PdfError::TooLarge {
+            limit: MAX_PDF_BYTES,
+        });
+    }
+    let doc = Document::load_mem(bytes)?;
+    let pages = doc.get_pages();
+    let page_count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
+
+    let mut metadata = PdfMetadata {
+        page_count,
+        ..Default::default()
+    };
+
+    if let Ok(info_ref) = doc.trailer.get(b"Info")
+        && let Ok(info_dict) = doc.dereference(info_ref).and_then(|(_, obj)| obj.as_dict())
+    {
+        metadata.title = read_pdf_string(info_dict.get(b"Title").ok());
+        metadata.author = read_pdf_string(info_dict.get(b"Author").ok());
+        metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
+    }
+
+    let mut page_numbers: Vec<u32> = pages.keys().copied().collect();
+    page_numbers.sort_unstable();
+
+    let mut text = String::new();
+    for page_num in page_numbers {
+        if text.len() >= MAX_PDF_CHARS {
+            break;
+        }
+        if let Ok(page_text) = doc.extract_text(&[page_num]) {
+            let trimmed = page_text.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            if !text.is_empty() {
+                text.push_str("\n\n");
+            }
+            let remaining = MAX_PDF_CHARS.saturating_sub(text.len());
+            if trimmed.len() <= remaining {
+                text.push_str(trimmed);
+            } else {
+                let mut end = remaining;
+                while end > 0 && !trimmed.is_char_boundary(end) {
+                    end -= 1;
+                }
+                text.push_str(&trimmed[..end]);
+            }
+        }
+    }
+
+    Ok(ExtractedPdf { metadata, text })
+}
+
+fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
+    let Object::String(bytes, _) = obj? else {
+        return None;
+    };
+    let decoded = if bytes.starts_with(&[0xFE, 0xFF]) {
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|pair| u16::from_be_bytes(*pair))
+            .collect();
+        String::from_utf16_lossy(&units)
+    } else {
+        String::from_utf8_lossy(bytes).into_owned()
+    };
+    let trimmed = decoded.trim();
+    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lopdf::content::{Content, Operation};
+    use lopdf::{Dictionary, Stream, dictionary};
+
+    fn build_sample_pdf() -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_tree_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+        });
+        let content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                Operation::new("Td", vec![72.into(), 720.into()]),
+                Operation::new("Tj", vec![Object::string_literal("Hello Inkling PDF")]),
+                Operation::new("ET", vec![]),
+            ],
+        };
+        let content_id = doc.add_object(Stream::new(
+            Dictionary::new(),
+            content.encode().expect("encode"),
+        ));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_tree_id,
+            "Contents" => content_id,
+            "Resources" => resources_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        doc.objects.insert(
+            pages_tree_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_tree_id,
+        });
+        let info_id = doc.add_object(dictionary! {
+            "Title" => Object::string_literal("Systems Design Notes"),
+            "Author" => Object::string_literal("Grace Hopper"),
+        });
+        doc.trailer.set("Root", catalog_id);
+        doc.trailer.set("Info", info_id);
+        let mut out = Vec::new();
+        doc.save_to(&mut out).expect("save");
+        out
+    }
+
+    #[test]
+    fn extracts_pdf_metadata_page_count_and_text() {
+        let pdf = build_sample_pdf();
+        let extracted = extract_pdf(&pdf).expect("extract");
+        assert_eq!(extracted.metadata.page_count, 1);
+        assert_eq!(
+            extracted.metadata.title.as_deref(),
+            Some("Systems Design Notes")
+        );
+        assert_eq!(extracted.metadata.author.as_deref(), Some("Grace Hopper"));
+        assert!(extracted.text.contains("Hello Inkling PDF"));
+    }
+
+    #[test]
+    fn rejects_corrupt_pdf_bytes() {
+        assert!(extract_pdf(b"not a pdf").is_err());
+    }
+}
