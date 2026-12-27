@@ -135,7 +135,8 @@ pub fn connected_apps(home_dir: &Path) -> Vec<AiApp> {
 }
 
 /// Atomically adds or removes Inkling's MCP entry in `app`'s JSON config.
-/// Existing unreadable/malformed JSON files are left untouched (`Unreadable`).
+/// Existing unrelated entries are preserved, output ends with a single trailing newline,
+/// and unreadable/malformed JSON files are left untouched (`Unreadable`).
 ///
 /// # Errors
 /// Returns [`AgentsConfigError::Io`] on filesystem write failures.
@@ -163,18 +164,25 @@ pub fn set_app_connection(
     };
 
     let field = app.servers_field();
-    let servers_val = root
-        .entry(field.to_owned())
-        .or_insert_with(|| Value::Object(Map::new()));
-    let Some(servers) = servers_val.as_object_mut() else {
-        return Ok(AiConnectionOutcome::Unreadable);
-    };
-
     let outcome = if connected {
+        let servers_val = root
+            .entry(field.to_owned())
+            .or_insert_with(|| Value::Object(Map::new()));
+        let Some(servers) = servers_val.as_object_mut() else {
+            return Ok(AiConnectionOutcome::Unreadable);
+        };
         servers.insert(SERVER_KEY.to_owned(), target.to_server_entry());
         AiConnectionOutcome::Added
     } else {
-        servers.remove(SERVER_KEY);
+        let Some(servers_val) = root.get_mut(field) else {
+            return Ok(AiConnectionOutcome::Missing);
+        };
+        let Some(servers) = servers_val.as_object_mut() else {
+            return Ok(AiConnectionOutcome::Unreadable);
+        };
+        if servers.remove(SERVER_KEY).is_none() {
+            return Ok(AiConnectionOutcome::Missing);
+        }
         AiConnectionOutcome::Removed
     };
 
@@ -183,7 +191,8 @@ pub fn set_app_connection(
     }
     let tmp = path.with_extension("json.inkling-tmp");
     let serialized = serde_json::to_string_pretty(&Value::Object(root))?;
-    fs::write(&tmp, format!("{serialized}\n"))?;
+    let normalized = format!("{}\n", serialized.trim_end_matches('\n'));
+    fs::write(&tmp, normalized)?;
     fs::rename(&tmp, &path)?;
     Ok(outcome)
 }
@@ -216,6 +225,54 @@ mod tests {
             set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("remove");
         assert_eq!(removed, AiConnectionOutcome::Removed);
         assert!(!is_connected(AiApp::Cursor, home.path()));
+    }
+
+    #[test]
+    fn preserves_unrelated_mcp_servers_and_single_trailing_newline() {
+        let home = tempdir().expect("home");
+        let path = AiApp::Cursor.config_path(home.path());
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(
+            &path,
+            r#"{"theme":"warm","mcpServers":{"github":{"command":"gh-mcp"},"postgres":{"url":"http://127.0.0.1:5432"}}}"#,
+        )
+        .expect("seed");
+
+        let target = sample_target();
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), true, &target).expect("add"),
+            AiConnectionOutcome::Added
+        );
+        let added_raw = fs::read_to_string(&path).expect("read added");
+        assert!(added_raw.ends_with('\n') && !added_raw.ends_with("\n\n"));
+        let added_json: Value = serde_json::from_str(&added_raw).expect("parse added");
+        assert_eq!(added_json["theme"], "warm");
+        assert_eq!(added_json["mcpServers"]["github"]["command"], "gh-mcp");
+        assert_eq!(
+            added_json["mcpServers"]["postgres"]["url"],
+            "http://127.0.0.1:5432"
+        );
+        assert!(added_json["mcpServers"]["inkling"].is_object());
+
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("remove"),
+            AiConnectionOutcome::Removed
+        );
+        let removed_raw = fs::read_to_string(&path).expect("read removed");
+        assert!(removed_raw.ends_with('\n') && !removed_raw.ends_with("\n\n"));
+        let removed_json: Value = serde_json::from_str(&removed_raw).expect("parse removed");
+        assert_eq!(removed_json["theme"], "warm");
+        assert_eq!(removed_json["mcpServers"]["github"]["command"], "gh-mcp");
+        assert_eq!(
+            removed_json["mcpServers"]["postgres"]["url"],
+            "http://127.0.0.1:5432"
+        );
+        assert!(removed_json["mcpServers"].get("inkling").is_none());
+
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("second remove"),
+            AiConnectionOutcome::Missing
+        );
     }
 
     #[test]
