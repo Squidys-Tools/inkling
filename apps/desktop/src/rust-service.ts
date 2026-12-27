@@ -1,23 +1,23 @@
 import type { RustServiceState } from "@inkling/contracts/desktop";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { appImageProgram } from "./service/launch.ts";
 
 /** The Rust library service this copy of inkling carries, or null when it cannot run it. */
 export function rustService({
   resourcesDirectory,
-  appImage,
   platform = process.platform,
 }: {
   resourcesDirectory: string;
-  appImage: string | undefined;
   platform?: NodeJS.Platform;
 }) {
-  // An AppImage's files go when it exits, and the service has to outlive it.
-  if (appImage) return null;
   const file = platform === "win32" ? "inkling-library.exe" : "inkling-library";
   const executable = join(resourcesDirectory, "library-service", file);
   return existsSync(executable) ? executable : null;
 }
+
+/** Stands for the resources in the service's own mount, which service/app-image.ts puts in its place. */
+const mounted = "{resources}";
 
 /** The command that runs the Rust service, with what it needs of this copy of inkling. */
 export function rustProgram({
@@ -29,6 +29,7 @@ export function rustProgram({
   picturesDirectory,
   appCommand,
   resourcesDirectory,
+  appImage,
 }: {
   executable: string;
   libraryDirectory: string;
@@ -40,7 +41,23 @@ export function rustProgram({
   appCommand: string[];
   /** Where the packaged app carries its models and tray helper; a development build has neither. */
   resourcesDirectory: string | undefined;
-}) {
+  appImage: string | undefined;
+}): { executable: string; args: string[] } {
+  if (appImage) {
+    const program = appImageProgram(appImage, "app-image.mjs");
+    const { args } = rustProgram({
+      executable,
+      libraryDirectory,
+      build,
+      appVersion,
+      bundleDirectory: `${mounted}/app.asar/dist/desktop`,
+      picturesDirectory,
+      appCommand,
+      resourcesDirectory: mounted,
+      appImage: undefined,
+    });
+    return { ...program, args: [...program.args, ...args] };
+  }
   const repeated = (flag: string, command: string[]) => command.flatMap((part) => [flag, part]);
   // Only Electron can read inside app.asar, so what the service itself opens is kept beside it.
   const unpacked = (path: string) =>

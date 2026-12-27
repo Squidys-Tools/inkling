@@ -16,6 +16,21 @@ export function serviceBuild(version: string, files: string[]) {
   return `${version}:${hash.digest("hex").slice(0, 16)}`;
 }
 
+/**
+ * An AppImage's files go when it exits, so a service is a run of its own, which finds `script` in
+ * its own mount. `--no-sandbox` keeps the launcher from adding it before `-e`.
+ */
+export const appImageProgram = (appImage: string, script: string) => ({
+  executable: appImage,
+  args: [
+    "-e",
+    "import(require('node:url').pathToFileURL(require('node:path')" +
+      `.join(process.resourcesPath,'app.asar/dist/desktop/${script}')))`,
+    "--",
+    "--no-sandbox",
+  ],
+});
+
 /** The program that runs the service: inkling's own, acting as Node. */
 export function serviceProgram({
   execPath,
@@ -27,12 +42,7 @@ export function serviceProgram({
   bundleDirectory: string;
 }) {
   if (!appImage) return { executable: execPath, args: [join(bundleDirectory, "service.mjs")] };
-  // An AppImage's files go when it exits, so the service is a run of its own, which finds its
-  // script in its own mount. `--no-sandbox` keeps the launcher from adding it before `-e`.
-  const script =
-    "import(require('node:url').pathToFileURL(require('node:path')" +
-    ".join(process.resourcesPath,'app.asar/dist/desktop/service.mjs')))";
-  return { executable: appImage, args: ["-e", script, "--", "--no-sandbox"] };
+  return appImageProgram(appImage, "service.mjs");
 }
 
 /** What only the app knows about itself, and a service needs to be told. The command reads it. */

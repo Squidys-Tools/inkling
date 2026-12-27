@@ -114,6 +114,12 @@ jobs:
         run: |
           ${{ matrix.companionSmoke }}
           ${{ matrix.companionSmoke }} --rust
+      # A CI build makes only the unpacked app. An AppImage needs FUSE 2, which the image lacks.
+      - name: Check the Rust service on the AppImage
+        if: inputs.channel != '' && runner.os == 'Linux'
+        run: |
+          sudo apt-get install --no-install-recommends -y libfuse2t64
+          bun tools/smoke/app-image.ts .artifacts/electron/*.AppImage
       - name: Check the inkling commands and MCP server on the packaged runtime
         run: ${{ runner.os == 'Linux' && 'xvfb-run -a' || '' }} bun tools/smoke/agent.ts ${{ matrix.app }}
       - name: Pack inkling triage for npm
