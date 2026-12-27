@@ -29,7 +29,7 @@
         "@clerk/react": "6.22.4",
         "@effect/platform-browser": "4.2.1",
         "@effect/sql-sqlite-node": "4.2.1",
-        "@fontsource-variable/dm-sans": "5.3.1",
+        "@fontsource-variable/dm-sans": "6.0.0",
         "@fontsource/arimo": "5.3.1",
         "@fontsource/bitter": "6.0.0",
         "@fontsource/cormorant-garamond": "5.3.1",
@@ -349,7 +349,7 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
-    "@fontsource-variable/dm-sans": ["@fontsource-variable/dm-sans@5.3.1", "", {}, "sha512-0BcrkzE8zG/6tShi1iXIZ2HXRflTtgtKICxRGOOls/+oxrOhDRbDGdmHvRIe4DY6XcDVP6fukIQJGBSmNEygeg=="],
+    "@fontsource-variable/dm-sans": ["@fontsource-variable/dm-sans@6.0.0", "", {}, "sha512-4sap7Cq1XKLu7z6Gf2C8+S6uuaUt8m9OJ2uC64agNtA6TVzDkqziPjj2I4A703RBj2Rj/7H7n45ToDKcV5EbFA=="],
 
     "@fontsource/arimo": ["@fontsource/arimo@5.3.1", "", {}, "sha512-lmRWOGRXT8x7GdxZF0OGdxVNyRdwhXWn9ovwkW5qiFacvBSbNqOdvdyaZU7T4OtTNEBctjoowK49ZNoyqWsOMA=="],
 
