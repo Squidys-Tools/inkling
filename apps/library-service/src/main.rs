@@ -254,6 +254,7 @@ async fn say_link(library: &Rc<Library>, directory: &Path, is_new: bool) -> Resu
 }
 
 /// Settles when the computer or a person ends the process.
+#[cfg_attr(not(unix), expect(unused_variables))]
 async fn ended(has_app: bool) {
     #[cfg(unix)]
     {
