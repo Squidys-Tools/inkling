@@ -21,6 +21,7 @@ members = [
   "crates/inkling-installer",
   "crates/inkling-setup",
   "crates/inkling-updater",
+  "crates/inkling-bookmarks",
 ]
 
 [workspace.package]
