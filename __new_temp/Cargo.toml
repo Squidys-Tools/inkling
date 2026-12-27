@@ -16,6 +16,7 @@ members = [
   "crates/inkling-fetch",
   "crates/inkling-epub",
   "crates/inkling-pdf",
+  "crates/inkling-ocr",
 ]
 
 [workspace.package]
@@ -62,7 +63,7 @@ subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio-stream = { version = "0.1.19", features = ["sync"] }
-tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.6.11", features = ["limit", "trace"] }
 tracing = "0.1.45"

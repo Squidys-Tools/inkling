@@ -1990,6 +1990,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-ocr"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "thiserror",
+ "tokio",
+]
+
+[[package]]
 name = "inkling-pdf"
 version = "0.1.0"
 dependencies = [
