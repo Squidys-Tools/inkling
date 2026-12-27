@@ -7,7 +7,9 @@ use inkling_db::entities::{item, space};
 use inkling_protocol::{ExportReport, ImportReport};
 use sea_orm::{ActiveModelTrait, EntityTrait, Set};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -50,7 +52,35 @@ struct ExportedSpace {
     updated_at: i64,
 }
 
+fn copy_export_asset(
+    paths: &LibraryPaths,
+    destination: &Path,
+    rel: &str,
+) -> Result<Option<u64>, SyncError> {
+    let Ok(src) = paths.resolve_existing_asset(rel) else {
+        tracing::warn!(asset = %rel, "skipping missing asset during export");
+        return Ok(None);
+    };
+    if !src.is_file() {
+        tracing::warn!(asset = %rel, "skipping missing asset during export");
+        return Ok(None);
+    }
+    let dst = destination.join(rel);
+    if let Some(parent) = dst.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    match fs::copy(&src, &dst) {
+        Ok(copied) => Ok(Some(copied)),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            tracing::warn!(asset = %rel, "skipping missing asset during export");
+            Ok(None)
+        }
+        Err(err) => Err(SyncError::Io(err)),
+    }
+}
+
 /// Exports the full library (items, spaces, and contained asset files) into `destination`.
+/// Missing on-disk asset files are skipped with a warning rather than aborting export.
 pub async fn export_library(
     db: &LibraryDb,
     paths: &LibraryPaths,
@@ -64,6 +94,7 @@ pub async fn export_library(
     let mut asset_files = 0u64;
     let mut skipped_assets = 0u64;
     let mut assets_bytes = 0u64;
+    let mut copied_assets = HashSet::new();
 
     let mut exported_items = Vec::with_capacity(items.len());
     for row in items {
@@ -76,18 +107,16 @@ pub async fn export_library(
         ]
         .into_iter()
         .flatten()
+        .filter(|path| !path.trim().is_empty())
         {
-            match paths.resolve_existing_asset(rel) {
-                Ok(src) => {
-                    let dst = destination.join(rel);
-                    if let Some(parent) = dst.parent() {
-                        fs::create_dir_all(parent)?;
-                    }
-                    let copied = fs::copy(&src, &dst)?;
-                    asset_files += 1;
-                    assets_bytes += copied;
-                }
-                Err(_) => skipped_assets += 1,
+            if !copied_assets.insert(rel.to_owned()) {
+                continue;
+            }
+            if let Some(copied) = copy_export_asset(paths, destination, rel)? {
+                asset_files += 1;
+                assets_bytes += copied;
+            } else {
+                skipped_assets += 1;
             }
         }
         exported_items.push(ExportedItem {
@@ -223,4 +252,64 @@ pub async fn import_library(
         asset_files: 0,
         unverified_asset_files: 0,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_protocol::rpc::{CreateNoteInput, UpdateItemInput};
+    use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn exports_empty_library_and_skips_missing_asset_files_without_aborting() {
+        let src_dir = tempdir().expect("src");
+        let empty_export = tempdir().expect("empty_export");
+        let missing_export = tempdir().expect("missing_export");
+        let paths = LibraryPaths::new(src_dir.path());
+        paths.ensure_dirs().expect("dirs");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let empty_report = export_library(&db, &paths, empty_export.path())
+            .await
+            .expect("empty export");
+        assert_eq!(empty_report.items, 0);
+        assert_eq!(empty_report.spaces, 0);
+        assert_eq!(empty_report.asset_files, 0);
+        assert_eq!(empty_report.skipped_assets, 0);
+        assert!(empty_export.path().join("manifest.json").exists());
+
+        let created = db
+            .create_note(CreateNoteInput {
+                title: Some("With Missing Asset".to_owned()),
+                body: "still exports".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("create note");
+        let _ = db
+            .update_item(UpdateItemInput {
+                id: created.detail.id,
+                title: None,
+                description: None,
+                body: None,
+                body_format: None,
+                note: None,
+                source_url: None,
+                source_label: None,
+                local_asset_path: Some("assets/items/nonexistent/missing.png".to_owned()),
+                thumbnail_path: Some(String::new()),
+                metadata: None,
+                metadata_patch: None,
+            })
+            .await
+            .expect("update item");
+
+        let report = export_library(&db, &paths, missing_export.path())
+            .await
+            .expect("export with missing asset");
+        assert_eq!(report.items, 1);
+        assert_eq!(report.asset_files, 0);
+        assert_eq!(report.skipped_assets, 1);
+    }
 }
