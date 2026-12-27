@@ -17,7 +17,8 @@ if (Get-Command cargo-tauri -ErrorAction SilentlyContinue) {
 }
 
 $BinDir = Join-Path (if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $RootDir "target" }) "release"
-$ZipPath = Join-Path $OutDir "inkling-windows-x86_64.zip"
+$Version = (Get-Content -Raw (Join-Path $RootDir "VERSION")).Trim()
+$ZipPath = Join-Path $OutDir "inkling-$Version-windows-x86_64.zip"
 Compress-Archive -Force -Path `
   (Join-Path $BinDir "inkling-desktop.exe"), `
   (Join-Path $BinDir "inkling-service.exe"), `

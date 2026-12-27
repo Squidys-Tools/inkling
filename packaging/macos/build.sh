@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT_DIR="${OUT_DIR:-$ROOT_DIR/dist/packages/macos}"
 ARCH="$(uname -m)"
+VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
 
 mkdir -p "$OUT_DIR"
 cd "$ROOT_DIR"
@@ -24,7 +25,7 @@ trap 'rm -rf "$STAGE_DIR"' EXIT
 BIN_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release"
 mkdir -p "$STAGE_DIR/inkling-macos-${ARCH}"
 cp "$BIN_DIR/inkling-desktop" "$BIN_DIR/inkling-service" "$BIN_DIR/inkling-cli" "$STAGE_DIR/inkling-macos-${ARCH}/"
-tar -C "$STAGE_DIR" -czf "$OUT_DIR/inkling-macos-${ARCH}.tar.gz" "inkling-macos-${ARCH}"
+tar -C "$STAGE_DIR" -czf "$OUT_DIR/inkling-${VERSION}-macos-${ARCH}.tar.gz" "inkling-macos-${ARCH}"
 
 (cd "$OUT_DIR" && shasum -a 256 * > SHA256SUMS.txt)
 echo "macOS unsigned/ad-hoc packages ready in $OUT_DIR"
