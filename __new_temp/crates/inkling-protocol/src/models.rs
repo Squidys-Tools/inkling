@@ -1,0 +1,480 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+/// Canonical item kinds supported by inkling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ItemKind {
+    Article,
+    Image,
+    Note,
+    #[serde(rename = "PDF")]
+    Pdf,
+    Quote,
+    Video,
+    Post,
+    Book,
+    File,
+}
+
+impl ItemKind {
+    pub const ALL: [Self; 9] = [
+        Self::Article,
+        Self::Image,
+        Self::Note,
+        Self::Pdf,
+        Self::Quote,
+        Self::Video,
+        Self::Post,
+        Self::Book,
+        Self::File,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Article => "Article",
+            Self::Image => "Image",
+            Self::Note => "Note",
+            Self::Pdf => "PDF",
+            Self::Quote => "Quote",
+            Self::Video => "Video",
+            Self::Post => "Post",
+            Self::Book => "Book",
+            Self::File => "File",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw {
+            "Article" => Some(Self::Article),
+            "Image" => Some(Self::Image),
+            "Note" => Some(Self::Note),
+            "PDF" => Some(Self::Pdf),
+            "Quote" => Some(Self::Quote),
+            "Video" => Some(Self::Video),
+            "Post" => Some(Self::Post),
+            "Book" => Some(Self::Book),
+            "File" => Some(Self::File),
+            _ => None,
+        }
+    }
+}
+
+/// Subset of item metadata sent over IPC for card rendering.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardMetadata {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub social: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_urls: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub image_dimensions: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead_image_path: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_width: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_height: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media_aspect_ratio: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pdf_page_count: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_seconds: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub file_size_bytes: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading_minutes: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub author: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub book: Option<Value>,
+}
+
+/// Summary card record sent over IPC for grid virtualization.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryCard {
+    pub id: String,
+    pub kind: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub source_url: Option<String>,
+    pub source_label: Option<String>,
+    pub local_asset_path: Option<String>,
+    pub thumbnail_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub palette: Option<Vec<String>>,
+    pub ocr_text: String,
+    pub created_at: i64,
+    pub archived: bool,
+    pub metadata: CardMetadata,
+    pub has_article_content: bool,
+    pub updated_at: i64,
+}
+
+/// Full item record returned when viewing an individual item.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemDetail {
+    pub id: String,
+    pub kind: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub source_url: Option<String>,
+    pub source_label: Option<String>,
+    pub local_asset_path: Option<String>,
+    pub thumbnail_path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub palette: Option<Vec<String>>,
+    pub ocr_text: String,
+    pub created_at: i64,
+    pub archived: bool,
+    pub body: String,
+    pub body_format: String,
+    pub note: String,
+    pub metadata: Map<String, Value>,
+    pub updated_at: i64,
+}
+
+/// Item detail with article availability indicator.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemRecord {
+    #[serde(flatten)]
+    pub detail: ItemDetail,
+    pub has_article_content: bool,
+}
+
+/// Item returned from capture/create operations with deduplication status.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapturedItem {
+    #[serde(flatten)]
+    pub detail: ItemDetail,
+    pub existing: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemContent {
+    pub id: String,
+    pub body: String,
+    pub body_format: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardPage {
+    pub cards: Vec<LibraryCard>,
+    pub next: Option<String>,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "_tag")]
+pub enum CardScope {
+    Active {},
+    Archived {},
+    Space {
+        #[serde(rename = "spaceId")]
+        space_id: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpaceKind {
+    Smart,
+    Regular,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SpaceColor {
+    Blue,
+    Orange,
+    Green,
+    Pink,
+    Purple,
+    Yellow,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpaceQuery {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Space {
+    pub id: String,
+    pub name: String,
+    pub color: SpaceColor,
+    pub query: SpaceQuery,
+    pub kind: SpaceKind,
+    pub position: i64,
+    pub created_at: i64,
+    pub updated_at: i64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub item_count: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum JobStatus {
+    Pending,
+    Processing,
+    Completed,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Job {
+    pub id: String,
+    pub item_id: String,
+    pub kind: String,
+    pub status: JobStatus,
+    pub retry_count: u32,
+    pub max_retries: u32,
+    pub error_message: Option<String>,
+    pub created_at: i64,
+    pub started_at: Option<i64>,
+    pub completed_at: Option<i64>,
+    pub progress_current: u64,
+    pub progress_total: Option<u64>,
+    pub progress_message: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryStatus {
+    pub database_path: String,
+    pub fts5_enabled: bool,
+    pub schema_version: u32,
+    pub search_indexing: bool,
+    pub item_count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct KindCount {
+    pub kind: ItemKind,
+    pub count: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExportReport {
+    pub directory: String,
+    pub items: u64,
+    pub archived_items: u64,
+    pub spaces: u64,
+    pub asset_files: u64,
+    pub skipped_assets: u64,
+    pub database_bytes: u64,
+    pub assets_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportReport {
+    pub imported_items: u64,
+    pub skipped_duplicate_items: u64,
+    pub imported_spaces: u64,
+    pub skipped_duplicate_spaces: u64,
+    pub asset_files: u64,
+    pub unverified_asset_files: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkImportReport {
+    pub batch: Option<String>,
+    pub added: u64,
+    pub existing: u64,
+    pub rejected: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkImportUndo {
+    pub removed: Vec<String>,
+    pub kept: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastLinkImport {
+    pub batch: String,
+    pub from: String,
+    pub imported_at: i64,
+    pub count: u64,
+    pub kept: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastExport {
+    pub exported_at: i64,
+    pub items: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebAccess {
+    pub enabled: bool,
+    pub url: Option<String>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentAccess {
+    pub read: bool,
+    pub save: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "_tag")]
+pub enum LibraryChange {
+    ItemsChanged {
+        ids: Vec<String>,
+    },
+    ItemsRemoved {
+        ids: Vec<String>,
+    },
+    SpacesChanged {},
+    JobsChanged {
+        #[serde(rename = "itemIds")]
+        item_ids: Vec<String>,
+    },
+    LibraryReplaced {},
+    SearchIndexReady {},
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentItemSummary {
+    pub id: String,
+    pub kind: ItemKind,
+    pub title: String,
+    pub url: Option<String>,
+    pub excerpt: String,
+    pub saved_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentItemFile {
+    pub name: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentItem {
+    #[serde(flatten)]
+    pub summary: AgentItemSummary,
+    pub note: String,
+    pub text: String,
+    pub text_offset: u64,
+    pub text_length: u64,
+    pub next_text_offset: Option<u64>,
+    pub attribution: Option<String>,
+    pub spaces: Vec<String>,
+    pub file: Option<AgentItemFile>,
+    pub has_image: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSpace {
+    pub id: String,
+    pub name: String,
+    pub smart: bool,
+    pub item_count: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentFile {
+    pub file_name: String,
+    pub mime_type: String,
+    #[serde(with = "crate::models::serde_bytes_b64")]
+    pub bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AgentSavedStatus {
+    Created,
+    Existing,
+    Restored,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentSaved {
+    pub id: String,
+    pub status: AgentSavedStatus,
+}
+
+pub(crate) mod serde_bytes_b64 {
+    use base64::Engine as _;
+    use base64::engine::general_purpose::STANDARD;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub(crate) fn serialize<S: Serializer>(bytes: &[u8], serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&STANDARD.encode(bytes))
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<u8>, D::Error> {
+        let encoded = String::deserialize(deserializer)?;
+        STANDARD.decode(encoded).map_err(serde::de::Error::custom)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn item_kind_matches_wire_names() {
+        for kind in ItemKind::ALL {
+            let serialized = serde_json::to_string(&kind).expect("serialize");
+            assert_eq!(serialized, format!("\"{}\"", kind.as_str()));
+            assert_eq!(ItemKind::parse(kind.as_str()), Some(kind));
+        }
+    }
+
+    #[test]
+    fn library_change_uses_tag_discriminant() {
+        let change = LibraryChange::JobsChanged {
+            item_ids: vec!["a".to_owned(), "b".to_owned()],
+        };
+        let value = serde_json::to_value(&change).expect("serialize");
+        assert_eq!(value["_tag"], "JobsChanged");
+        assert_eq!(value["itemIds"], serde_json::json!(["a", "b"]));
+        let back: LibraryChange = serde_json::from_value(value).expect("deserialize");
+        assert_eq!(back, change);
+    }
+
+    #[test]
+    fn card_scope_space_round_trips() {
+        let scope = CardScope::Space {
+            space_id: "sp_1".to_owned(),
+        };
+        let value = serde_json::to_value(&scope).expect("serialize");
+        assert_eq!(value["_tag"], "Space");
+        assert_eq!(value["spaceId"], "sp_1");
+        let back: CardScope = serde_json::from_value(value).expect("deserialize");
+        assert_eq!(back, scope);
+    }
+}
