@@ -15,6 +15,7 @@ members = [
   "crates/inkling-ai",
   "crates/inkling-fetch",
   "crates/inkling-epub",
+  "crates/inkling-pdf",
 ]
 
 [workspace.package]
