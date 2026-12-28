@@ -117,3 +117,56 @@ describe("inkling-rpc Connect-RPC clients", () => {
     expect(authHeaders[authHeaders.length - 1]).toBe("Bearer trimmed-token");
   });
 });
+
+describe("inkling-rpc auth interceptor fast paths", () => {
+  test("passes through without attaching headers when no token or desktopClient is configured", async () => {
+    const { createAuthInterceptor, createInklingTransport } = await import("./transport.ts");
+    const noop = createAuthInterceptor({});
+    const sentinel = (req: Parameters<ReturnType<typeof noop>>[0]) => Promise.resolve(req as never);
+    expect(noop(sentinel)).toBe(sentinel);
+
+    let seenAuth: string | null = "unset";
+    let seenClient: string | null = "unset";
+    const transport = createInklingTransport({
+      baseUrl: "http://127.0.0.1:41930",
+      useBinaryFormat: false,
+      fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
+        const headers = new Headers(init?.headers);
+        seenAuth = headers.get("authorization");
+        seenClient = headers.get("x-inkling-client");
+        return new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }) as typeof globalThis.fetch,
+    });
+    const clients = createInklingClients(transport);
+    await clients.desktop.checkForUpdates({});
+    expect(seenAuth).toBeNull();
+    expect(seenClient).toBeNull();
+  });
+
+  test("handles rotating dynamic tokens cleanly and omits cleared tokens", async () => {
+    let currentToken: string | undefined = "  tok-1  ";
+    const seen: Array<string | null> = [];
+    const clients = createInklingClients({
+      baseUrl: "http://127.0.0.1:41930",
+      token: () => currentToken,
+      useBinaryFormat: false,
+      fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
+        seen.push(new Headers(init?.headers).get("authorization"));
+        return new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }) as typeof globalThis.fetch,
+    });
+    await clients.desktop.checkForUpdates({});
+    await clients.desktop.checkForUpdates({});
+    currentToken = "tok-2";
+    await clients.desktop.checkForUpdates({});
+    currentToken = "   ";
+    await clients.desktop.checkForUpdates({});
+    expect(seen).toEqual(["Bearer tok-1", "Bearer tok-1", "Bearer tok-2", null]);
+  });
+});
