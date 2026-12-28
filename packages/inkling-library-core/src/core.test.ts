@@ -92,3 +92,20 @@ describe("inkling-library-core", () => {
     expect(hasSearchableQuery("42")).toBe(true);
   });
 });
+
+describe("search query normalization and tokenization", () => {
+  test("tokenizes mixed-case, punctuated, and Unicode queries without redundant passes", () => {
+    expect(hasSearchableQuery("")).toBe(false);
+    expect(hasSearchableQuery("   ---   ")).toBe(false);
+    expect(hasSearchableQuery("  Café  ")).toBe(true);
+
+    expect(normalizeSearchQuery("  Hello\t\n  World!  ")).toBe("Hello World!");
+    expect(normalizeSearchQuery("!!!")).toBe("");
+
+    expect(tokenizeSearchQuery("  Design-System's   Élan_2026!! ")).toEqual([
+      "design-system's",
+      "élan_2026",
+    ]);
+    expect(tokenizeSearchQuery("   ...  ")).toEqual([]);
+  });
+});
