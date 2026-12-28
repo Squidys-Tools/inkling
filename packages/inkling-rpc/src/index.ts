@@ -1,6 +1,7 @@
 export {
   createExtensionCaptureClient,
   createInklingClients,
+  normalizeBaseUrl,
   type InklingClients,
 } from "./clients.ts";
 export {

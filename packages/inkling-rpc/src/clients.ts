@@ -14,11 +14,20 @@ export interface InklingClients {
   signal: Client<typeof SignalService>;
 }
 
+/** Strips surrounding whitespace and trailing slashes to prevent double-slash RPC paths. */
+export function normalizeBaseUrl(baseUrl: string): string {
+  return baseUrl.trim().replace(/\/+$/u, "");
+}
+
+function withNormalizedBaseUrl(options: TransportOptions): TransportOptions {
+  return { ...options, baseUrl: normalizeBaseUrl(options.baseUrl) };
+}
+
 /** Creates typed Connect-RPC clients for every `dev.getinkling.v1.*` service. */
 export function createInklingClients(transportOrOptions: Transport | TransportOptions): InklingClients {
   const transport =
     "baseUrl" in transportOrOptions
-      ? createInklingTransport(transportOrOptions)
+      ? createInklingTransport(withNormalizedBaseUrl(transportOrOptions))
       : transportOrOptions;
   return {
     library: createClient(LibraryService, transport),
@@ -33,5 +42,5 @@ export function createInklingClients(transportOrOptions: Transport | TransportOp
 export function createExtensionCaptureClient(
   options: TransportOptions,
 ): Client<typeof CaptureService> {
-  return createClient(CaptureService, createInklingTransport(options));
+  return createClient(CaptureService, createInklingTransport(withNormalizedBaseUrl(options)));
 }

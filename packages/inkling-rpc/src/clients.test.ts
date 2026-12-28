@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import {
   createExtensionCaptureClient,
   createInklingClients,
+  normalizeBaseUrl,
   DesktopService,
   LibraryService,
 } from "./index.ts";
@@ -60,5 +61,28 @@ describe("inkling-rpc Connect-RPC clients", () => {
     expect(DesktopService.typeName).toBe("dev.getinkling.v1.DesktopService");
     const ext = createExtensionCaptureClient({ baseUrl: "http://127.0.0.1:41930" });
     expect(typeof ext.captureQuote).toBe("function");
+  });
+
+  test("strips trailing slashes from baseUrl to avoid double-slash Connect paths", async () => {
+    expect(normalizeBaseUrl("http://127.0.0.1:41930/")).toBe("http://127.0.0.1:41930");
+    expect(normalizeBaseUrl("  http://127.0.0.1:41930///  ")).toBe("http://127.0.0.1:41930");
+
+    let seenUrl = "";
+    const mockFetch: typeof globalThis.fetch = (async (input) => {
+      seenUrl = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      return new Response(JSON.stringify({ result: { id: "item_1", existing: false } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof globalThis.fetch;
+
+    const ext = createExtensionCaptureClient({
+      baseUrl: "http://127.0.0.1:41930///",
+      useBinaryFormat: false,
+      fetch: mockFetch,
+    });
+    await ext.capturePage({ url: "https://getinkling.dev", title: "Inkling" });
+    expect(seenUrl).toBe("http://127.0.0.1:41930/dev.getinkling.v1.CaptureService/CapturePage");
+    expect(seenUrl).not.toContain("//dev.getinkling.v1");
   });
 });
