@@ -258,7 +258,7 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: &HeaderValue) {
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
         HeaderValue::from_static(
-            "authorization, content-type, connect-protocol-version, connect-timeout-ms, x-inkling-desktop, x-user-agent",
+            "authorization, content-type, connect-protocol-version, connect-timeout-ms, x-inkling-client, x-inkling-desktop, x-user-agent",
         ),
     );
     headers.insert(
@@ -1102,6 +1102,59 @@ mod tests {
         let extra = vec!["inkling.tailnet.ts.net".to_owned()];
         assert!(is_allowed_host("inkling.tailnet.ts.net:41930", &extra));
         assert!(!is_allowed_host("other.tailnet.ts.net:41930", &extra));
+    }
+
+    #[tokio::test]
+    async fn desktop_window_preflight_allows_every_header_the_desktop_transport_sends() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let app = build_router(AppState::new(db, paths));
+
+        // What packages/inkling-rpc/src/transport.ts sets on a desktop client's calls,
+        // plus what Connect itself adds. A header missing here fails every call.
+        let sent = [
+            "authorization",
+            "content-type",
+            "connect-protocol-version",
+            "x-inkling-client",
+        ];
+        for origin in [
+            "tauri://localhost",
+            "http://tauri.localhost",
+            "https://tauri.localhost",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("OPTIONS")
+                        .uri("/dev.getinkling.v1.LibraryService/ListCards")
+                        .header(header::HOST, "127.0.0.1:41930")
+                        .header(header::ORIGIN, origin)
+                        .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
+                        .header(header::ACCESS_CONTROL_REQUEST_HEADERS, sent.join(","))
+                        .body(Body::empty())
+                        .expect("req"),
+                )
+                .await
+                .expect("oneshot");
+            assert!(resp.status().is_success(), "{origin}: {}", resp.status());
+            let allowed = resp
+                .headers()
+                .get(header::ACCESS_CONTROL_ALLOW_HEADERS)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            let allowed: Vec<&str> = allowed.split(',').map(str::trim).collect();
+            for header in sent {
+                assert!(
+                    allowed.contains(&header),
+                    "{origin} does not allow {header}"
+                );
+            }
+        }
     }
 
     #[tokio::test]
