@@ -22,7 +22,7 @@ use rune_kit::shell::{PaneState, Reorder};
 pub use capture::{CaptureForm, NewSpaceForm};
 pub use library::{CardSize, KindFilter, LibraryStore};
 pub use navigation::{CaptureTab, ModalKind, Route, SettingsTab};
-pub use settings::{ReaderWidth, SettingsState, UpdateChannel};
+pub use settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateOffer};
 
 use crate::backend::PersistenceSink;
 use crate::platform::{PlatformKind, current_platform};
@@ -232,6 +232,28 @@ impl InklingApp {
         }
         self.settings.update_status =
             format!("Checked — v{} is current.", env!("CARGO_PKG_VERSION"));
+    }
+
+    pub fn set_update_channel(&mut self, channel: UpdateChannel) {
+        self.settings.update_channel = channel;
+        self.settings.update_offer = None;
+        if let Some(ref sink) = self.persistence {
+            sink.set_update_channel(channel);
+        }
+    }
+
+    pub fn toggle_automatic_updates(&mut self) {
+        self.settings.automatic_updates = !self.settings.automatic_updates;
+        if let Some(ref sink) = self.persistence {
+            sink.set_automatic_updates(self.settings.automatic_updates);
+        }
+    }
+
+    /// Downloads or installs, whichever the Updates tab is offering.
+    pub fn take_update_offer(&mut self) {
+        if let (Some(sink), Some(offer)) = (&self.persistence, &self.settings.update_offer) {
+            sink.start_update(offer);
+        }
     }
 
     /// Steps card size density up (`+1`) or down (`-1`).

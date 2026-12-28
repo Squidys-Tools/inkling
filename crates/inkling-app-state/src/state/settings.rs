@@ -21,6 +21,13 @@ impl UpdateChannel {
     }
 }
 
+/// What the Updates tab offers to do about a new version.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum UpdateOffer {
+    Download { version: String },
+    Install { version: String },
+}
+
 /// Editorial reader typography preference.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ReaderWidth {
@@ -67,6 +74,9 @@ pub struct SettingsState {
     pub mcp_endpoint: String,
     pub update_channel: UpdateChannel,
     pub update_status: String,
+    pub update_offer: Option<UpdateOffer>,
+    /// Download new versions unasked and install them as inkling quits.
+    pub automatic_updates: bool,
     pub library_path_display: String,
     pub database_size_label: String,
     pub reader_width: ReaderWidth,
@@ -87,6 +97,8 @@ impl Default for SettingsState {
             mcp_endpoint: "http://127.0.0.1:47291/mcp".to_owned(),
             update_channel: UpdateChannel::Stable,
             update_status: format!("Up to date (v{})", env!("CARGO_PKG_VERSION")),
+            update_offer: None,
+            automatic_updates: false,
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
             reader_width: ReaderWidth::Comfortable,

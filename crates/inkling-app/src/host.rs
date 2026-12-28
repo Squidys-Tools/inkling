@@ -12,14 +12,20 @@ use clap::Parser;
 use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
 };
-use inkling_app_state::{InklingApp, UpdateChannel};
+use inkling_app_state::{InklingApp, UpdateChannel, UpdateOffer};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_protocol::{LibraryCard, Space, SpaceColor};
-use inkling_updater::{UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase};
+use inkling_updater::{
+    InstallTarget, Package, UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase,
+    UpdateState,
+};
+use rune::{AppHandle, QuitCleanup, Tx};
 
 static PENDING_INIT: OnceLock<Mutex<Option<InklingApp>>> = OnceLock::new();
+/// The session the window is running on, held where Rune's quit hook can reach it.
+static SESSION: Mutex<Option<LiveDesktopSession>> = Mutex::new(None);
 
 /// Command-line flags accepted by the native desktop binary.
 #[derive(Debug, Parser)]
@@ -30,7 +36,8 @@ static PENDING_INIT: OnceLock<Mutex<Option<InklingApp>>> = OnceLock::new();
 )]
 pub struct DesktopArgs {
     /// Local library directory path (defaults to `$HOME/.inkling`).
-    #[arg(long, env = "INKLING_LIBRARY_DIR")]
+    // The alias is what the Tauri app passes on when it updates into this one.
+    #[arg(long, alias = "library-directory", env = "INKLING_LIBRARY_DIR")]
     pub library: Option<PathBuf>,
 
     /// Launch with the curated in-memory demo library instead of opening disk storage.
@@ -50,11 +57,147 @@ pub struct LiveDesktopSession {
 }
 
 impl LiveDesktopSession {
-    /// Gracefully stops the embedded loopback server, job workers, and update scheduler.
+    /// Stops the backend and lets the updater install what it was waiting to.
     pub fn shutdown(mut self) {
         if let Some(host) = self.host.take() {
-            self.runtime.block_on(host.shutdown());
+            self.runtime.block_on(host.quit());
         }
+    }
+
+    /// Shows update progress in `window`, quits it when an install asks, and keeps the
+    /// session for [`shutdown_kept_session`].
+    pub fn keep_for(self, window: &AppHandle<InklingApp>) {
+        if let Some(host) = &self.host {
+            let mut states = host.state.updater.subscribe();
+            let view = window.clone();
+            self.runtime.spawn(async move {
+                loop {
+                    let state = states.borrow_and_update().clone();
+                    view.update_if(move |app, _| show_update(app, &state));
+                    if states.changed().await.is_err() {
+                        break;
+                    }
+                }
+            });
+            let mut quit = host.state.updater.quit_requests();
+            let window = window.clone();
+            self.runtime.spawn(async move {
+                if quit.wait_for(|quit| *quit).await.is_ok() {
+                    window.quit();
+                }
+            });
+        }
+        if let Ok(mut slot) = SESSION.lock() {
+            *slot = Some(self);
+        }
+    }
+}
+
+/// Shuts down the session [`LiveDesktopSession::keep_for`] holds. Safe to call twice:
+/// macOS can end the process from the quit hook without `run` returning.
+pub fn shutdown_kept_session() {
+    if let Some(session) = SESSION.lock().ok().and_then(|mut slot| slot.take()) {
+        session.shutdown();
+    }
+}
+
+/// Rune's quit hook: runs [`shutdown_kept_session`] off the UI thread while the app waits.
+pub fn on_quit_cleanup(_: &mut InklingApp, cleanup: QuitCleanup, _: &mut Tx) {
+    std::thread::spawn(move || {
+        shutdown_kept_session();
+        cleanup.finish();
+    });
+}
+
+/// Which installed copy this process is. Nothing packages this app for Windows yet.
+fn install_target() -> Option<InstallTarget> {
+    let package = if cfg!(target_os = "macos") {
+        Package::MacApp
+    } else if cfg!(target_os = "linux") {
+        Package::AppImage
+    } else {
+        return None;
+    };
+    let env_path = |name| std::env::var_os(name).map(PathBuf::from);
+    InstallTarget::detect(
+        Some(package),
+        &std::env::current_exe().ok()?,
+        env_path("APPIMAGE").as_deref(),
+        env_path("APPDIR").as_deref(),
+    )
+}
+
+/// What the Updates tab says, and what it offers to do.
+fn update_view(state: &UpdateState) -> (String, Option<UpdateOffer>) {
+    let download = |version: &str| UpdateOffer::Download {
+        version: version.to_owned(),
+    };
+    match &state.phase {
+        UpdatePhase::Idle => (format!("inkling v{}", state.current_version), None),
+        UpdatePhase::Checking => ("Checking for updates…".to_owned(), None),
+        UpdatePhase::UpToDate => (format!("Up to date (v{}).", state.current_version), None),
+        UpdatePhase::Available { release } => (
+            format!("Update available: v{}", release.version),
+            Some(download(&release.version)),
+        ),
+        UpdatePhase::Downloading {
+            release,
+            downloaded_bytes,
+            total_bytes,
+        } => {
+            let percent = downloaded_bytes.saturating_mul(100) / (*total_bytes).max(1);
+            (
+                format!("Downloading v{} · {percent}%", release.version),
+                None,
+            )
+        }
+        UpdatePhase::Ready {
+            release,
+            install_error,
+            ..
+        } => (
+            install_error.clone().unwrap_or_else(|| {
+                format!("v{} downloaded and ready to install.", release.version)
+            }),
+            Some(UpdateOffer::Install {
+                version: release.version.clone(),
+            }),
+        ),
+        UpdatePhase::Installing { release } => (format!("Installing v{}…", release.version), None),
+        UpdatePhase::Error {
+            message,
+            release: Some(release),
+        } => (
+            format!("Update download failed: {message}"),
+            Some(download(&release.version)),
+        ),
+        UpdatePhase::Error { message, .. } => (format!("Update check failed: {message}"), None),
+    }
+}
+
+/// Copies `state` into the settings, answering whether anything on screen changed.
+fn show_update(app: &mut InklingApp, state: &UpdateState) -> bool {
+    let (status, offer) = update_view(state);
+    let channel = match state.channel {
+        UpdaterChannel::Stable => UpdateChannel::Stable,
+        UpdaterChannel::Nightly => UpdateChannel::Beta,
+    };
+    let settings = &mut app.settings;
+    let changed = settings.update_status != status
+        || settings.update_offer != offer
+        || settings.update_channel != channel
+        || settings.automatic_updates != state.automatic_updates;
+    settings.update_status = status;
+    settings.update_offer = offer;
+    settings.update_channel = channel;
+    settings.automatic_updates = state.automatic_updates;
+    changed
+}
+
+const fn updater_channel(channel: UpdateChannel) -> UpdaterChannel {
+    match channel {
+        UpdateChannel::Stable => UpdaterChannel::Stable,
+        UpdateChannel::Beta => UpdaterChannel::Nightly,
     }
 }
 
@@ -91,6 +234,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     let lib_dir = resolve_library_dir(args.library.clone());
     let mut cfg = DesktopConfig::for_library(lib_dir.clone());
     cfg.bind_addr = SocketAddr::from(([127, 0, 0, 1], args.port));
+    cfg.install_target = install_target();
 
     let host = match runtime.block_on(RunningDesktopHost::start(cfg.clone())) {
         Ok(host) => host,
@@ -120,6 +264,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         .mcp_endpoint
         .clone_from(&host.info.mcp_http_url);
     app.settings.database_size_label = format_db_size(&LibraryPaths::new(&lib_dir).database());
+    show_update(&mut app, &runtime.block_on(host.state.updater.state()));
 
     let sink = LiveDesktopSink {
         inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle().clone()),
@@ -248,26 +393,44 @@ impl PersistenceSink for LiveDesktopSink {
     }
 
     fn check_updates(&self, channel: UpdateChannel) -> Option<String> {
-        let target_channel = match channel {
-            UpdateChannel::Stable => UpdaterChannel::Stable,
-            UpdateChannel::Beta => UpdaterChannel::Nightly,
-        };
         let updater = Arc::clone(&self.updater);
-        let state = self.handle.block_on(async move {
-            updater.set_channel(target_channel).await;
-            updater.check_now().await
+        self.handle.spawn(async move {
+            updater.set_channel(updater_channel(channel)).await;
+            updater.check_now().await;
+            updater.start_automatic_download().await;
         });
-        let msg = match state.phase {
-            UpdatePhase::Available { release } => {
-                format!("Update available: v{}", release.version)
+        Some("Checking for updates…".to_owned())
+    }
+
+    fn set_update_channel(&self, channel: UpdateChannel) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.set_channel(updater_channel(channel)).await;
+        });
+    }
+
+    fn set_automatic_updates(&self, enabled: bool) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.set_automatic_updates(enabled).await;
+            updater.start_automatic_download().await;
+        });
+    }
+
+    fn start_update(&self, offer: &UpdateOffer) {
+        let updater = Arc::clone(&self.updater);
+        let offer = offer.clone();
+        self.handle.spawn(async move {
+            match offer {
+                // A failure lands in the updater's state, which the tab shows.
+                UpdateOffer::Download { .. } => {
+                    let _ = updater.download_available().await;
+                }
+                UpdateOffer::Install { version } => {
+                    updater.install(&version).await;
+                }
             }
-            UpdatePhase::Ready { release, .. } => {
-                format!("v{} downloaded and ready to install.", release.version)
-            }
-            UpdatePhase::Error { message } => format!("Update check failed: {message}"),
-            _ => format!("Up to date (v{}).", env!("CARGO_PKG_VERSION")),
-        };
-        Some(msg)
+        });
     }
 }
 
@@ -305,5 +468,53 @@ mod tests {
 
         session.shutdown();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn offers_download_then_install_and_a_retry_after_a_failure() {
+        let release = inkling_updater::ReleaseInfo {
+            version: "9.0.0".to_owned(),
+            tag_name: "v9.0.0".to_owned(),
+            notes: String::new(),
+            published_at: None,
+            asset_name: "Inkling.AppImage".to_owned(),
+            asset_url: "https://example.com/Inkling.AppImage".to_owned(),
+            asset_size: 1,
+            expected_sha256: None,
+        };
+        let mut app = InklingApp::new_empty();
+        let mut state = UpdateState {
+            current_version: "1.0.0".to_owned(),
+            channel: UpdaterChannel::Nightly,
+            automatic_updates: true,
+            phase: UpdatePhase::Error {
+                message: "no space left".to_owned(),
+                release: Some(release.clone()),
+            },
+        };
+
+        assert!(show_update(&mut app, &state));
+        assert!(!show_update(&mut app, &state));
+        assert_eq!(app.settings.update_channel, UpdateChannel::Beta);
+        assert!(app.settings.automatic_updates);
+        assert_eq!(
+            app.settings.update_offer,
+            Some(UpdateOffer::Download {
+                version: "9.0.0".to_owned()
+            })
+        );
+
+        state.phase = UpdatePhase::Ready {
+            release,
+            staged_path: PathBuf::from("staged"),
+            install_error: None,
+        };
+        show_update(&mut app, &state);
+        assert_eq!(
+            app.settings.update_offer,
+            Some(UpdateOffer::Install {
+                version: "9.0.0".to_owned()
+            })
+        );
     }
 }

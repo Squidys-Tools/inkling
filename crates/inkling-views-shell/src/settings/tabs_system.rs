@@ -1,6 +1,6 @@
 //! Extension, AI & MCP, Updates, Open Source (BOM), and About Settings tabs.
 
-use inkling_app_state::{InklingApp, UpdateChannel};
+use inkling_app_state::{InklingApp, UpdateChannel, UpdateOffer};
 use inkling_rune_kit::{BlotTone, InklingTokens, blot_figure_el, section_eyebrow, status_chip};
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
@@ -105,7 +105,7 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                 .radius(9.0)
                 .fill(if active { t.accent_soft } else { t.sunken })
                 .border(1.0, if active { t.accent } else { t.border })
-                .on_press(move |app: &mut InklingApp| app.settings.update_channel = ch)
+                .on_press(move |app: &mut InklingApp| app.set_update_channel(ch))
                 .child(
                     text(ch.label())
                         .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
@@ -113,6 +113,31 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                 ),
         );
     }
+
+    let offer = s.settings.update_offer.as_ref().map(|offer| {
+        let label = match offer {
+            UpdateOffer::Download { .. } => "Download",
+            UpdateOffer::Install { .. } => "Restart to update",
+        };
+        Button::new(label)
+            .variant(ButtonVariant::Submit)
+            .control_size(ControlSize::Regular)
+            .on_press(InklingApp::take_update_offer)
+            .build(k)
+            .key("settings-update-action-btn")
+    });
+    let mut actions = row().items_center().gap(8.0);
+    if let Some(offer) = offer {
+        actions = actions.child(offer);
+    }
+    actions = actions.child(
+        Button::new("Check now")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Regular)
+            .on_press(InklingApp::check_for_updates)
+            .build(k)
+            .key("settings-check-updates-btn"),
+    );
 
     col()
         .w_full()
@@ -133,15 +158,16 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                         .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
                         .color(t.ink_soft),
                 )
-                .child(
-                    Button::new("Check now")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Regular)
-                        .on_press(InklingApp::check_for_updates)
-                        .build(k)
-                        .key("settings-check-updates-btn"),
-                ),
+                .child(actions),
         )
+        .child(setting_toggle_row(
+            "setting-automatic-updates",
+            "Automatic updates",
+            "Download new versions as they come and install them when inkling quits.",
+            s.settings.automatic_updates,
+            InklingApp::toggle_automatic_updates,
+            k,
+        ))
 }
 
 pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
