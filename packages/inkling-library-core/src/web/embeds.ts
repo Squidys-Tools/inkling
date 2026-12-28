@@ -29,29 +29,70 @@ const SPOTIFY_TYPES = new Set([
   "track",
 ]);
 
+const YOUTUBE_PATH_PREFIXES = new Set(["shorts", "embed", "live", "v"]);
+const LOOM_PATH_PREFIXES = new Set(["share", "embed"]);
+const SOUNDCLOUD_TRACK_HOSTS = new Set(["api.soundcloud.com", "soundcloud.com"]);
+const META_EMBED_KEYS = new Set(["og:video", "og:video:url", "twitter:player"]);
+
+const YOUTUBE_ID_RE = /^[a-zA-Z0-9_-]{6,32}$/u;
+const VIMEO_ID_RE = /^\d{1,20}$/u;
+const LOOM_ID_RE = /^[a-zA-Z0-9_-]{6,64}$/u;
+const SPOTIFY_ID_RE = /^[a-zA-Z0-9]+$/u;
+const TWITCH_ID_RE = /^[a-zA-Z0-9_-]{1,64}$/u;
 const MEDIA_EXTENSION = /\.(?:m3u8|mp3|mp4|ogg|oga|ogv|webm)(?:$|[?#])/i;
 
-function youtubeId(url: URL, pathParts: string[]) {
-  if (url.hostname === "youtu.be") return pathParts.length === 1 ? pathParts[0] : null;
+function nonEmptyPathParts(pathname: string): string[] {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i <= pathname.length; i++) {
+    if (i === pathname.length || pathname.charCodeAt(i) === 0x2f) {
+      if (i > start) parts.push(pathname.slice(start, i));
+      start = i + 1;
+    }
+  }
+  return parts;
+}
+
+function youtubeId(url: URL) {
   if (url.pathname === "/watch") return url.searchParams.get("v");
-  return pathParts.length === 2 && pathParts[0] && ["shorts", "embed", "live", "v"].includes(pathParts[0])
+  const pathParts = nonEmptyPathParts(url.pathname);
+  if (url.hostname === "youtu.be") return pathParts.length === 1 ? pathParts[0] : null;
+  return pathParts.length === 2 && pathParts[0] && YOUTUBE_PATH_PREFIXES.has(pathParts[0])
     ? (pathParts[1] ?? null)
     : null;
 }
 
 function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null {
-  const pathParts = url.pathname.split("/").filter(Boolean);
-
   if (provider === "youtube") {
-    const id = youtubeId(url, pathParts);
-    return id && /^[a-zA-Z0-9_-]{6,32}$/u.test(id)
+    const id = youtubeId(url);
+    return id && YOUTUBE_ID_RE.test(id)
       ? `${FRAME_ORIGINS.youtube}/embed/${encodeURIComponent(id)}`
       : null;
   }
 
+  if (provider === "soundcloud") {
+    if (url.hostname !== "w.soundcloud.com" || url.pathname !== "/player/") return null;
+    const trackUrl = normalizeHttpUrl(url.searchParams.get("url"));
+    if (!trackUrl) return null;
+    const trackHost = new URL(trackUrl).hostname.toLowerCase();
+    if (!SOUNDCLOUD_TRACK_HOSTS.has(trackHost)) return null;
+    return `${FRAME_ORIGINS.soundcloud}/player/${url.search}`;
+  }
+
+  if (provider === "twitch") {
+    if (url.pathname !== "/") return null;
+    const channel = url.searchParams.get("channel");
+    const video = url.searchParams.get("video");
+    const validChannel = channel !== null && TWITCH_ID_RE.test(channel);
+    const validVideo = video !== null && TWITCH_ID_RE.test(video);
+    return validChannel || validVideo ? `${FRAME_ORIGINS.twitch}/${url.search}` : null;
+  }
+
+  const pathParts = nonEmptyPathParts(url.pathname);
+
   if (provider === "vimeo") {
     const id = pathParts[pathParts.length - 1];
-    return id && /^\d{1,20}$/u.test(id)
+    return id && VIMEO_ID_RE.test(id)
       ? `${FRAME_ORIGINS.vimeo}/video/${encodeURIComponent(id)}`
       : null;
   }
@@ -59,9 +100,9 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
   if (provider === "loom") {
     const id = pathParts[pathParts.length - 1];
     return pathParts.length === 2 &&
-      ["share", "embed"].includes(pathParts[0] ?? "") &&
+      LOOM_PATH_PREFIXES.has(pathParts[0] ?? "") &&
       id &&
-      /^[a-zA-Z0-9_-]{6,64}$/u.test(id)
+      LOOM_ID_RE.test(id)
       ? `${FRAME_ORIGINS.loom}/embed/${encodeURIComponent(id)}`
       : null;
   }
@@ -72,27 +113,9 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
       id &&
       pathParts.length === 2 &&
       SPOTIFY_TYPES.has(type) &&
-      /^[a-zA-Z0-9]+$/u.test(id)
+      SPOTIFY_ID_RE.test(id)
       ? `${FRAME_ORIGINS.spotify}/embed/${encodeURIComponent(type)}/${encodeURIComponent(id)}`
       : null;
-  }
-
-  if (provider === "soundcloud") {
-    if (url.hostname !== "w.soundcloud.com" || url.pathname !== "/player/") return null;
-    const trackUrl = normalizeHttpUrl(url.searchParams.get("url"));
-    if (!trackUrl) return null;
-    const trackHost = new URL(trackUrl).hostname.toLowerCase();
-    if (trackHost !== "api.soundcloud.com" && trackHost !== "soundcloud.com") return null;
-    return `${FRAME_ORIGINS.soundcloud}/player/${url.search}`;
-  }
-
-  if (provider === "twitch") {
-    if (url.pathname !== "/") return null;
-    const channel = url.searchParams.get("channel");
-    const video = url.searchParams.get("video");
-    const validChannel = channel !== null && /^[a-zA-Z0-9_-]{1,64}$/u.test(channel);
-    const validVideo = video !== null && /^[a-zA-Z0-9_-]{1,64}$/u.test(video);
-    return validChannel || validVideo ? `${FRAME_ORIGINS.twitch}/${url.search}` : null;
   }
 
   return null;
@@ -178,9 +201,14 @@ function titleFor(element: Element): string | undefined {
 
 export function collectSafeEmbeds(document: Document, pageUrl: string): SafeEmbedCandidate[] {
   const candidates: SafeEmbedCandidate[] = [];
+  const seen = new Set<string>();
   const add = (rawUrl: string | null, kind: SafeEmbedKind, title?: string) => {
     const candidate = embedCandidate(rawUrl, kind, pageUrl);
-    if (candidate) candidates.push({ ...candidate, title });
+    if (!candidate) return;
+    const key = `${candidate.kind}:${candidate.embedUrl}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    candidates.push({ ...candidate, title });
   };
 
   for (const element of document.querySelectorAll("iframe[src], video[src], audio[src]")) {
@@ -204,16 +232,10 @@ export function collectSafeEmbeds(document: Document, pageUrl: string): SafeEmbe
       element.getAttribute("name") ??
       ""
     ).toLowerCase();
-    if (key === "og:video" || key === "og:video:url" || key === "twitter:player") {
+    if (META_EMBED_KEYS.has(key)) {
       add(element.getAttribute("content"), "iframe");
     }
   }
 
-  const seen = new Set<string>();
-  return candidates.filter((candidate) => {
-    const key = `${candidate.kind}:${candidate.embedUrl}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  return candidates;
 }

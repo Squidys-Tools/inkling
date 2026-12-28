@@ -59,3 +59,29 @@ describe("web/embeds", () => {
     }
   });
 });
+
+describe("web/video-links and provider path sets", () => {
+  test("parses YouTube shorts/live/embed, Loom share/embed, and Vimeo channel URLs", async () => {
+    const { videoLinkFromSourceUrl } = await import("./video-links.ts");
+    const page = "https://example.com/post";
+
+    expect(
+      embedCandidate("https://www.youtube.com/shorts/dQw4w9WgXcQ", "iframe", page)?.embedUrl,
+    ).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+    expect(
+      embedCandidate("https://www.loom.com/share/abcdef123456", "iframe", page)?.embedUrl,
+    ).toBe("https://www.loom.com/embed/abcdef123456");
+    expect(
+      embedCandidate("https://www.loom.com/unknown/abcdef123456", "iframe", page),
+    ).toBeNull();
+
+    const yt = videoLinkFromSourceUrl("https://m.youtube.com/live/dQw4w9WgXcQ");
+    expect(yt?.provider).toBe("youtube");
+    expect(yt?.embedUrl).toBe("https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ");
+
+    const vimeo = videoLinkFromSourceUrl("https://vimeo.com./channels/staffpicks/123456789");
+    expect(vimeo?.provider).toBe("vimeo");
+    expect(vimeo?.embedUrl).toBe("https://player.vimeo.com/video/123456789");
+    expect(videoLinkFromSourceUrl("http://youtube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
+  });
+});
