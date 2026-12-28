@@ -1,10 +1,16 @@
 use crate::MediaError;
 use fast_image_resize as fir;
-use image::{DynamicImage, GenericImageView, ImageFormat, RgbImage, RgbaImage};
+use image::{
+    DynamicImage, GenericImageView, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage,
+};
 use std::io::Cursor;
 
 /// Maximum dimension (width or height) for generated card thumbnails.
 pub const DEFAULT_THUMBNAIL_MAX_EDGE: u32 = 640;
+/// Maximum total decoded pixel count allowed before full image decoding (100 MP).
+pub const MAX_IMAGE_PIXELS: u64 = 100_000_000;
+/// Maximum single edge dimension allowed in image headers.
+pub const MAX_IMAGE_DIMENSION: u32 = 32_768;
 
 /// Encoded thumbnail image together with source and output dimensions.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -16,12 +22,68 @@ pub struct ThumbnailOutput {
     pub source_height: u32,
 }
 
+/// Validates that image dimensions are non-zero and within pixel/edge safety bounds.
+pub(crate) fn validate_dimensions(width: u32, height: u32) -> Result<(), MediaError> {
+    if width == 0 || height == 0 {
+        return Err(MediaError::InvalidDimensions);
+    }
+    let pixels =
+        u64::from(width)
+            .checked_mul(u64::from(height))
+            .ok_or(MediaError::DimensionsTooLarge {
+                width,
+                height,
+                max_pixels: MAX_IMAGE_PIXELS,
+            })?;
+    if width > MAX_IMAGE_DIMENSION || height > MAX_IMAGE_DIMENSION || pixels > MAX_IMAGE_PIXELS {
+        return Err(MediaError::DimensionsTooLarge {
+            width,
+            height,
+            max_pixels: MAX_IMAGE_PIXELS,
+        });
+    }
+    Ok(())
+}
+
+#[must_use]
+fn decoder_limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_IMAGE_PIXELS.saturating_mul(4));
+    limits
+}
+
+/// Inspects only the image header to verify dimensions against `MAX_IMAGE_PIXELS`
+/// before allocating a full pixel buffer.
+pub fn check_image_dimensions(raw_bytes: &[u8]) -> Result<(u32, u32), MediaError> {
+    if raw_bytes.is_empty() {
+        return Err(MediaError::EmptyInput);
+    }
+    let reader = ImageReader::new(Cursor::new(raw_bytes))
+        .with_guessed_format()
+        .map_err(image::ImageError::IoError)?;
+    let (width, height) = reader.into_dimensions()?;
+    validate_dimensions(width, height)?;
+    Ok((width, height))
+}
+
+/// Decodes an image after checking header dimensions against decompression-bomb limits.
+pub fn decode_image_checked(raw_bytes: &[u8]) -> Result<DynamicImage, MediaError> {
+    let _ = check_image_dimensions(raw_bytes)?;
+    let mut reader = ImageReader::new(Cursor::new(raw_bytes))
+        .with_guessed_format()
+        .map_err(image::ImageError::IoError)?;
+    reader.limits(decoder_limits());
+    Ok(reader.decode()?)
+}
+
 /// Decodes an image and produces a SIMD-resized PNG thumbnail preserving aspect ratio.
 pub fn generate_thumbnail(raw_bytes: &[u8], max_edge: u32) -> Result<ThumbnailOutput, MediaError> {
     if raw_bytes.is_empty() {
         return Err(MediaError::EmptyInput);
     }
-    let img = image::load_from_memory(raw_bytes)?;
+    let img = decode_image_checked(raw_bytes)?;
     resize_to_thumbnail(&img, max_edge)
 }
 
@@ -153,6 +215,35 @@ mod tests {
     use super::*;
     use image::{Rgb, RgbImage, Rgba};
 
+    fn crc32_ieee(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                if crc & 1 != 0 {
+                    crc = (crc >> 1) ^ 0xEDB8_8320;
+                } else {
+                    crc >>= 1;
+                }
+            }
+        }
+        !crc
+    }
+
+    fn forged_png_header(width: u32, height: u32) -> Vec<u8> {
+        let mut buf = Cursor::new(Vec::new());
+        let img = RgbaImage::from_pixel(1, 1, Rgba([1, 2, 3, 255]));
+        DynamicImage::ImageRgba8(img)
+            .write_to(&mut buf, ImageFormat::Png)
+            .expect("encode base png");
+        let mut png = buf.into_inner();
+        png[16..20].copy_from_slice(&width.to_be_bytes());
+        png[20..24].copy_from_slice(&height.to_be_bytes());
+        let crc = crc32_ieee(&png[12..29]);
+        png[29..33].copy_from_slice(&crc.to_be_bytes());
+        png
+    }
+
     #[test]
     fn fast_paths_images_already_within_target_dimensions() {
         let rgb = DynamicImage::ImageRgb8(RgbImage::from_pixel(120, 80, Rgb([10, 140, 220])));
@@ -197,5 +288,28 @@ mod tests {
         assert_eq!((alpha_thumb.width, alpha_thumb.height), (100, 100));
         let decoded_alpha = image::load_from_memory(&alpha_thumb.bytes).expect("valid png");
         assert_eq!(decoded_alpha.dimensions(), (100, 100));
+    }
+
+    #[test]
+    fn blocks_decompression_bomb_png_headers_before_full_decode() {
+        let bomb = forged_png_header(20_000, 20_000);
+        assert!(matches!(
+            check_image_dimensions(&bomb),
+            Err(MediaError::DimensionsTooLarge {
+                width: 20_000,
+                height: 20_000,
+                max_pixels: MAX_IMAGE_PIXELS,
+            })
+        ));
+        assert!(matches!(
+            generate_thumbnail(&bomb, 300),
+            Err(MediaError::DimensionsTooLarge { .. })
+        ));
+
+        let extreme_edge = forged_png_header(MAX_IMAGE_DIMENSION + 1, 2);
+        assert!(matches!(
+            check_image_dimensions(&extreme_edge),
+            Err(MediaError::DimensionsTooLarge { .. })
+        ));
     }
 }

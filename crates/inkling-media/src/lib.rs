@@ -8,7 +8,8 @@ pub mod thumbnail;
 pub use fingerprint::ImageHash;
 pub use palette::{ColorCoverage, analyze_colors, classify_rgb};
 pub use thumbnail::{
-    DEFAULT_THUMBNAIL_MAX_EDGE, ThumbnailOutput, generate_thumbnail, resize_to_thumbnail,
+    DEFAULT_THUMBNAIL_MAX_EDGE, MAX_IMAGE_DIMENSION, MAX_IMAGE_PIXELS, ThumbnailOutput,
+    check_image_dimensions, decode_image_checked, generate_thumbnail, resize_to_thumbnail,
 };
 
 use inkling_protocol::LibraryError;
@@ -22,6 +23,12 @@ pub enum MediaError {
     Image(#[from] image::ImageError),
     #[error("image has zero width or height")]
     InvalidDimensions,
+    #[error("image dimensions {width}x{height} exceed limit of {max_pixels} pixels")]
+    DimensionsTooLarge {
+        width: u32,
+        height: u32,
+        max_pixels: u64,
+    },
     #[error("image resize failed: {0}")]
     Resize(String),
 }
