@@ -4,8 +4,8 @@ mod editorial;
 mod media;
 
 use inkling_protocol::{ItemKind, LibraryCard};
-use inkling_rune_kit::{InklingTokens, card_shell, icons, kind_badge};
-use rune::{El, col, el, icon, row, text};
+use inkling_rune_kit::{InklingTokens, card_shell, icons, kind_eyebrow};
+use rune::{Color, El, col, el, icon, row, text};
 use rune_kit::Kit;
 
 use inkling_app_state::{CaptureTab, InklingApp};
@@ -15,8 +15,8 @@ use inkling_app_state::{CaptureTab, InklingApp};
 pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
     let kind = ItemKind::parse_or_default(&card.kind);
     let base = match kind {
-        ItemKind::Quote => 186.0,
-        ItemKind::Book => 256.0,
+        ItemKind::Quote => 200.0,
+        ItemKind::Book => 272.0,
         ItemKind::Image => {
             if let (Some(w), Some(h)) = (
                 card.metadata
@@ -34,16 +34,16 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
                 let aspect = (h as f32 / w as f32).clamp(0.65, 1.45);
                 (lane_width * aspect + 54.0).clamp(180.0, 360.0)
             } else {
-                232.0
+                240.0
             }
         }
-        ItemKind::Video => 214.0,
-        ItemKind::Pdf => 206.0,
+        ItemKind::Video => 242.0,
+        ItemKind::Pdf => 176.0,
         ItemKind::Note => {
             let extra = card.description.as_ref().map_or(0.0, |d| {
                 f32::from(u16::try_from(d.len().min(220)).unwrap_or(220)) * 0.28
             });
-            152.0 + extra
+            162.0 + extra
         }
         ItemKind::Article => {
             let extra = card.description.as_ref().map_or(0.0, |d| {
@@ -51,15 +51,18 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
             });
             172.0 + extra
         }
-        ItemKind::Post => 176.0,
+        ItemKind::Post => 184.0,
         ItemKind::File => 136.0,
     };
     base.clamp(128.0, 380.0)
 }
 
 /// Renders one editorial library card tailored to its [`ItemKind`].
+///
+/// `multi_selecting` (some card is selected) gives every unselected card's select
+/// control a visible ring instead of the resting hairline dot.
 #[must_use]
-pub fn library_card_el(card: &LibraryCard, selected: bool, k: &Kit) -> El {
+pub fn library_card_el(card: &LibraryCard, selected: bool, multi_selecting: bool, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let id = card.id.clone();
     let title = card
@@ -75,53 +78,117 @@ pub fn library_card_el(card: &LibraryCard, selected: bool, k: &Kit) -> El {
         ItemKind::Book => editorial::book_card_body(&title, &desc, &source, &t, k),
         ItemKind::Note => editorial::note_card_body(&title, &desc, &t, k),
         ItemKind::Post => editorial::post_card_body(&title, &desc, &source, &t, k),
-        ItemKind::Article => editorial::article_card_body(card, &title, &desc, &source, &t, k),
+        ItemKind::Article => editorial::article_card_body(&title, &desc, &t, k),
         ItemKind::Image => media::image_card_body(&title, &desc, &source, &t, k),
         ItemKind::Video => media::video_card_body(&title, &desc, &source, &t, k),
-        ItemKind::Pdf => media::pdf_card_body(&title, &desc, &source, &t, k),
-        ItemKind::File => media::file_card_body(kind, &title, &desc, &source, &t, k),
+        ItemKind::Pdf => media::pdf_card_body(&title, &desc, &t, k),
+        ItemKind::File => media::file_card_body(kind, &title, &desc, &t, k),
     };
 
-    let select_id = id.clone();
-    let open_id = id.clone();
-
-    let header_actions = row()
+    let header = row()
         .w_full()
         .items_center()
         .justify_between()
-        .px(14.0)
-        .py(10.0)
-        .child(kind_badge(kind, k))
-        .child(
-            row()
-                .key(format!("card-select-{select_id}"))
-                .role("checkbox")
-                .label(format!("Select {title}"))
-                .checked(selected)
-                .focusable(true)
-                .size(24.0, 24.0)
-                .radius(6.0)
-                .center()
-                .fill(if selected { t.accent } else { t.sunken })
-                .border(1.0, if selected { t.accent } else { t.border })
-                .on_press(move |s: &mut InklingApp| s.toggle_select(&select_id))
-                .child(if selected {
-                    icon(&icons::CHECK, 12.0).color(t.on_accent)
-                } else {
-                    el().size(12.0, 12.0)
-                }),
-        );
+        .gap(8.0)
+        .px(16.0)
+        .pt(10.0)
+        .pb(6.0)
+        .child(card_lead(kind, card, &source, &t, k))
+        .child(select_control(
+            id.clone(),
+            &title,
+            selected,
+            multi_selecting,
+            &t,
+        ));
 
+    let open_id = id.clone();
     card_shell(selected, k)
         .key(format!("card-{id}"))
         .role("button")
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
-        .child(header_actions)
+        .child(header)
         .child(body)
 }
 
-/// Tactile inline "+ Add to library" tile placed at the start of the grid.
+/// The quiet top-left marker. Quote and Book draw nothing: the artifact already reads
+/// as its kind. Article, PDF and File carry their own metadata in place of the kind name.
+fn card_lead(kind: ItemKind, card: &LibraryCard, source: &str, t: &InklingTokens, k: &Kit) -> El {
+    let hue = t.kind.for_kind(kind);
+    match kind {
+        ItemKind::Quote | ItemKind::Book => el(),
+        ItemKind::Article => meta_eyebrow(hue, editorial::article_meta(card, source), false, t, k),
+        ItemKind::Pdf | ItemKind::File => {
+            let label = if source.is_empty() {
+                if matches!(kind, ItemKind::Pdf) {
+                    "PDF"
+                } else {
+                    "File"
+                }
+                .to_owned()
+            } else {
+                source.to_owned()
+            };
+            meta_eyebrow(hue, label, true, t, k)
+        }
+        ItemKind::Note | ItemKind::Post | ItemKind::Image | ItemKind::Video => {
+            kind_eyebrow(kind, k)
+        }
+    }
+}
+
+fn meta_eyebrow(hue: Color, label: String, mono: bool, t: &InklingTokens, k: &Kit) -> El {
+    let font = if mono {
+        inkling_rune_kit::sized(k.ty.mono, 10.5)
+    } else {
+        inkling_rune_kit::sized(k.ty.small_medium, 10.5)
+    };
+    row()
+        .items_center()
+        .gap(6.0)
+        .min_w(0.0)
+        .child(el().size(5.5, 5.5).radius(2.75).fill(hue))
+        .child(text(label).font(font).color(t.muted))
+}
+
+/// Select control with a fixed 24×24 hit target: a hairline dot at rest, a ring while
+/// multi-selecting, and a filled copper check once selected.
+fn select_control(
+    id: String,
+    title: &str,
+    selected: bool,
+    multi_selecting: bool,
+    t: &InklingTokens,
+) -> El {
+    let mark = if selected {
+        row()
+            .size(20.0, 20.0)
+            .radius(999.0)
+            .center()
+            .fill(t.accent)
+            .child(icon(&icons::CHECK, 11.0).color(t.on_accent))
+    } else if multi_selecting {
+        el().size(16.0, 16.0)
+            .radius(999.0)
+            .border(1.5, t.border_strong)
+    } else {
+        el().size(10.0, 10.0).radius(999.0).border(1.0, t.border)
+    };
+    row()
+        .key(format!("card-select-{id}"))
+        .role("checkbox")
+        .label(format!("Select {title}"))
+        .checked(selected)
+        .focusable(true)
+        .size(24.0, 24.0)
+        .radius(12.0)
+        .center()
+        .on_press(move |s: &mut InklingApp| s.toggle_select(&id))
+        .child(mark)
+}
+
+/// Inline "Capture something" tile placed at the start of the grid.
 #[must_use]
 pub fn add_tile_el(k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
@@ -133,23 +200,23 @@ pub fn add_tile_el(k: &Kit) -> El {
         .h(148.0)
         .radius(14.0)
         .center()
-        .gap(10.0)
-        .fill(t.sunken)
-        .border(1.0, t.border_strong)
+        .gap(8.0)
+        .border(1.0, t.border)
         .on_press(|s: &mut InklingApp| s.open_capture(CaptureTab::Note))
         .child(
             row()
-                .size(36.0, 36.0)
-                .radius(10.0)
+                .size(32.0, 32.0)
+                .radius(999.0)
                 .center()
                 .fill(t.accent_soft)
-                .border(1.0, t.accent)
-                .child(icon(&icons::PLUS, 18.0).color(t.accent_strong)),
+                .child(icon(&icons::PLUS, 15.0).color(t.accent_strong)),
         )
         .child(
-            text("Capture something")
-                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.5))
-                .color(t.ink_strong),
+            el().pt(2.0).child(
+                text("Capture something")
+                    .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.5))
+                    .color(t.ink_strong),
+            ),
         )
         .child(
             text("Note, quote, URL, or bookmarks")
