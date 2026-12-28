@@ -25,18 +25,40 @@ pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
     let mut out = SchemaOrgMeta::default();
     let mut parsed_roots = Vec::new();
     for script in doc.select(&LD_JSON_SELECTOR) {
-        let raw: String = script.text().collect();
-        if let Ok(value) = serde_json::from_str::<Value>(raw.trim()) {
+        let mut text_iter = script.text();
+        let Some(first) = text_iter.next() else {
+            continue;
+        };
+        let parsed = if let Some(second) = text_iter.next() {
+            let mut raw = String::with_capacity(first.len() + second.len());
+            raw.push_str(first);
+            raw.push_str(second);
+            for chunk in text_iter {
+                raw.push_str(chunk);
+            }
+            serde_json::from_str::<Value>(raw.trim())
+        } else {
+            serde_json::from_str::<Value>(first.trim())
+        };
+        if let Ok(value) = parsed {
             parsed_roots.push(value);
         }
     }
 
-    let mut nodes: Vec<&Map<String, Value>> = Vec::new();
+    if parsed_roots.is_empty() {
+        return out;
+    }
+
+    let mut nodes: Vec<&Map<String, Value>> = Vec::with_capacity(parsed_roots.len());
     for root in &parsed_roots {
         flatten_nodes(root, &mut nodes);
     }
 
-    let mut by_id: HashMap<&str, &Map<String, Value>> = HashMap::new();
+    let mut by_id: HashMap<&str, &Map<String, Value>> = if nodes.len() > 1 {
+        HashMap::with_capacity(nodes.len())
+    } else {
+        HashMap::new()
+    };
     for &node in &nodes {
         if let Some(id) = node.get("@id").and_then(Value::as_str).map(str::trim)
             && !id.is_empty()
@@ -49,6 +71,15 @@ pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
 
     for node in nodes {
         collect_node(node, &by_id, &mut out);
+        if out.headline.is_some()
+            && out.description.is_some()
+            && out.author.is_some()
+            && out.date_published.is_some()
+            && out.image.is_some()
+            && out.isbn.is_some()
+        {
+            break;
+        }
     }
     out
 }
@@ -259,5 +290,13 @@ mod tests {
             meta.image.as_deref(),
             Some("https://acme.test/images/hero.jpg")
         );
+    }
+
+    #[test]
+    fn returns_default_meta_immediately_when_no_ld_json_scripts_exist() {
+        let doc = Html::parse_document(
+            r#"<html><head><script type="text/javascript">var x = 1;</script></head><body><p>Hello</p></body></html>"#,
+        );
+        assert_eq!(extract_schema_org(&doc), SchemaOrgMeta::default());
     }
 }
