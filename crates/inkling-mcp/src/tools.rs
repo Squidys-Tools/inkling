@@ -6,7 +6,7 @@ use base64::Engine as _;
 use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, SpaceKind};
+use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, LibraryCard, SpaceKind};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
@@ -84,6 +84,57 @@ struct McpSpacesResponse<'a> {
 struct McpSaveResponse<'a> {
     id: &'a str,
     status: &'static str,
+}
+
+fn build_card_summaries<'a>(
+    cards: &'a [LibraryCard],
+    kind_filter: Option<&str>,
+) -> Vec<McpCardSummary<'a>> {
+    let mut items = Vec::with_capacity(cards.len());
+    for card in cards {
+        if kind_filter.is_none_or(|k| card.kind.as_str() == k) {
+            items.push(McpCardSummary {
+                id: &card.id,
+                kind: &card.kind,
+                title: card.title.as_deref(),
+                url: card.source_url.as_deref(),
+                excerpt: card.description.as_deref(),
+                saved_at: card.created_at,
+            });
+        }
+    }
+    items
+}
+
+fn slice_utf8_char_page(
+    text: &str,
+    requested_offset: usize,
+    page_size: usize,
+) -> (&str, usize, usize, Option<usize>) {
+    let mut start_byte = text.len();
+    let mut end_byte = text.len();
+    let mut total_chars = 0_usize;
+    let end_char = requested_offset.saturating_add(page_size);
+
+    for (byte_idx, _) in text.char_indices() {
+        if total_chars == requested_offset {
+            start_byte = byte_idx;
+        }
+        if total_chars == end_char {
+            end_byte = byte_idx;
+        }
+        total_chars += 1;
+    }
+
+    let offset = requested_offset.min(total_chars);
+    let slice = if start_byte < end_byte {
+        &text[start_byte..end_byte]
+    } else {
+        ""
+    };
+    let next_offset = (offset.saturating_add(page_size) < total_chars)
+        .then_some(offset.saturating_add(page_size));
+    (slice, offset, total_chars, next_offset)
 }
 
 fn serialize_tool_json<T: Serialize>(value: &T) -> Result<String, McpError> {
@@ -172,23 +223,7 @@ impl InklingMcpServer {
             .search_text(query, limit, false)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let mut items = Vec::with_capacity(cards.len());
-        for card in &cards {
-            if params
-                .kind
-                .as_deref()
-                .is_none_or(|k| card.kind.as_str() == k)
-            {
-                items.push(McpCardSummary {
-                    id: &card.id,
-                    kind: &card.kind,
-                    title: card.title.as_deref(),
-                    url: card.source_url.as_deref(),
-                    excerpt: card.description.as_deref(),
-                    saved_at: card.created_at,
-                });
-            }
-        }
+        let items = build_card_summaries(&cards, params.kind.as_deref());
         serialize_tool_json(&McpSearchResponse { items })
     }
 
@@ -201,17 +236,7 @@ impl InklingMcpServer {
             .list_cards(&CardScope::Active {}, params.cursor.as_deref(), limit)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let mut items = Vec::with_capacity(page.cards.len());
-        for card in &page.cards {
-            items.push(McpCardSummary {
-                id: &card.id,
-                kind: &card.kind,
-                title: card.title.as_deref(),
-                url: card.source_url.as_deref(),
-                excerpt: card.description.as_deref(),
-                saved_at: card.created_at,
-            });
-        }
+        let items = build_card_summaries(&page.cards, None);
         serialize_tool_json(&McpListResponse {
             items,
             next: page.next.as_deref(),
@@ -238,18 +263,18 @@ impl InklingMcpServer {
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
         let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
-        let full_text = item.detail.body;
-        let total_chars = full_text.chars().count();
-        let offset = params.text_offset.unwrap_or(0).min(total_chars);
-        let slice: String = full_text.chars().skip(offset).take(page_size).collect();
-        let next_offset = (offset + page_size < total_chars).then_some(offset + page_size);
+        let (slice, offset, total_chars, next_offset) = slice_utf8_char_page(
+            &item.detail.body,
+            params.text_offset.unwrap_or(0),
+            page_size,
+        );
         serialize_tool_json(&McpItemResponse {
             id: &item.detail.id,
             kind: &item.detail.kind,
             title: item.detail.title.as_deref(),
             url: item.detail.source_url.as_deref(),
             note: &item.detail.note,
-            text: &slice,
+            text: slice,
             text_offset: offset,
             text_length: total_chars,
             next_text_offset: next_offset,
@@ -532,6 +557,28 @@ mod tests {
         let parsed_spaces: Value = serde_json::from_str(&spaces_json).expect("parse spaces");
         assert_eq!(parsed_spaces["spaces"][0]["itemCount"], 7);
         assert_eq!(parsed_spaces["spaces"][0]["smart"], Value::Bool(true));
+    }
+
+    #[test]
+    fn slices_item_body_without_allocating_and_borrows_card_summaries() {
+        let text = "Hello 🦀 world 日本語";
+        let (page0, off0, total0, next0) = slice_utf8_char_page(text, 0, 7);
+        assert_eq!(page0, "Hello 🦀");
+        assert_eq!(off0, 0);
+        assert_eq!(total0, 17);
+        assert_eq!(next0, Some(7));
+
+        let (page1, off1, total1, next1) = slice_utf8_char_page(text, 14, 10);
+        assert_eq!(page1, "日本語");
+        assert_eq!(off1, 14);
+        assert_eq!(total1, 17);
+        assert_eq!(next1, None);
+
+        let (past_end, off2, total2, next2) = slice_utf8_char_page(text, 100, 10);
+        assert_eq!(past_end, "");
+        assert_eq!(off2, 17);
+        assert_eq!(total2, 17);
+        assert_eq!(next2, None);
     }
 
     #[test]
