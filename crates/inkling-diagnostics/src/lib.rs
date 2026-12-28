@@ -9,6 +9,8 @@ use std::fmt::Write as _;
 use std::sync::{Arc, Mutex};
 
 pub const DEFAULT_CAPACITY: usize = 512;
+/// Maximum byte length retained for any single scrubbed diagnostic log message.
+pub const MAX_MESSAGE_BYTES: usize = 4096;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DiagnosticEntry {
@@ -41,11 +43,12 @@ impl DiagnosticsBuffer {
     }
 
     pub fn record(&self, level: &str, component: &str, raw_message: &str) {
+        let scrubbed = scrub_text(raw_message);
         let entry = DiagnosticEntry {
             timestamp_ms: now_millis(),
             level: level.to_ascii_uppercase(),
             component: component.to_owned(),
-            message: scrub_text(raw_message),
+            message: truncate_message(&scrubbed, MAX_MESSAGE_BYTES),
         };
         if let Ok(mut guard) = self.inner.lock() {
             if guard.len() >= self.capacity {
@@ -84,6 +87,27 @@ impl DiagnosticsBuffer {
         }
         out
     }
+}
+
+/// Truncates a diagnostic message to at most `max_bytes` UTF-8 bytes on a valid char boundary.
+#[must_use]
+pub fn truncate_message(input: &str, max_bytes: usize) -> String {
+    const SUFFIX: &str = "…";
+    if input.len() <= max_bytes {
+        return input.to_owned();
+    }
+    if max_bytes <= SUFFIX.len() {
+        let mut end = max_bytes;
+        while end > 0 && !input.is_char_boundary(end) {
+            end -= 1;
+        }
+        return input[..end].to_owned();
+    }
+    let mut end = max_bytes - SUFFIX.len();
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}{SUFFIX}", &input[..end])
 }
 
 fn looks_like_secret_token(raw: &str) -> bool {
@@ -207,5 +231,25 @@ mod tests {
         assert!(report.contains("Inkling Diagnostics Report"));
         assert!(report.contains("tick 23"));
         assert!(!report.contains("tick 0\n"));
+    }
+
+    #[test]
+    fn truncates_long_messages_safely_on_utf8_char_boundaries() {
+        assert_eq!(truncate_message("short", 32), "short");
+
+        let emoji_cut = truncate_message("😀🎉🔥", 7);
+        assert!(emoji_cut.len() <= 7);
+        assert_eq!(emoji_cut, "😀…");
+
+        let tiny = truncate_message("日本語", 2);
+        assert_eq!(tiny.len(), 0);
+
+        let buf = DiagnosticsBuffer::with_capacity(16);
+        let long_msg = "🦀日本語 ".repeat(900);
+        buf.record("warn", "sync", &long_msg);
+        let entries = buf.entries();
+        assert_eq!(entries.len(), 1);
+        assert!(entries[0].message.len() <= MAX_MESSAGE_BYTES);
+        assert!(entries[0].message.ends_with('…'));
     }
 }
