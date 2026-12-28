@@ -191,6 +191,7 @@ mod tests {
             db: Arc::clone(&db),
             paths: Arc::new(LibraryPaths::new(dir.path())),
             embedder: Arc::new(embedder.clone()),
+            ocr: Arc::new(inkling_ocr::PaddleEngine::new(dir.path())),
             fetch_options: FetchOptions::default(),
         }));
 

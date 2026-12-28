@@ -117,7 +117,7 @@ impl NomicEmbedder {
         let [model, tokenizer] = &self.files;
         let tokenizer =
             tokenizers::from_file(self.directory.join(tokenizer.name)).map_err(unavailable)?;
-        let environment = environment()?;
+        let environment = onnx_environment()?;
         // An arena would keep the memory that the longest text took.
         let processor = CPU::default().with_arena_allocator(false).build();
         let session = Session::builder(&environment)
@@ -199,8 +199,12 @@ impl Embedder for NomicEmbedder {
     }
 }
 
-/// ONNX Runtime allows one environment in a process, for the life of the process.
-fn environment() -> Result<ort::environment::Environment, AiError> {
+/// ONNX Runtime allows one environment in a process, for the life of the process,
+/// so everything that runs a model shares this one.
+///
+/// # Errors
+/// Returns [`AiError::ModelUnavailable`] when ONNX Runtime cannot start.
+pub fn onnx_environment() -> Result<ort::environment::Environment, AiError> {
     static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
     let mut environment = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
     if let Some(environment) = environment.as_ref() {

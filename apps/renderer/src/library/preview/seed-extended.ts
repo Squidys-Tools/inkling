@@ -879,10 +879,10 @@ export const extendedJobs: SeedJob[] = [
   {
     itemId: "seed-shot-weather",
     status: "processing",
-    kind: "ocr_image",
+    kind: "ocr-image",
     message: "Reading image",
   },
-  { itemId: "seed-pdf-building-code", status: "pending", kind: "ocr_pdf_page" },
+  { itemId: "seed-pdf-building-code", status: "pending", kind: "ocr-pdf" },
   {
     itemId: "seed-article-partial",
     status: "failed",
@@ -892,7 +892,7 @@ export const extendedJobs: SeedJob[] = [
   {
     itemId: "seed-pdf-scan",
     status: "failed",
-    kind: "ocr_pdf_page",
+    kind: "ocr-pdf",
     message: "The file could not be read.",
   },
   {

@@ -3,7 +3,7 @@
 
 mod nomic;
 
-pub use nomic::{NomicEmbedder, TEXT_DIMENSION, TEXT_MODEL};
+pub use nomic::{NomicEmbedder, TEXT_DIMENSION, TEXT_MODEL, onnx_environment};
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

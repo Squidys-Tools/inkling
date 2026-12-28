@@ -2,7 +2,7 @@ use crate::services::convert::db_err;
 use crate::state::AppState;
 use connectrpc::{ConnectError, ErrorCode};
 use inkling_core::now_millis;
-use inkling_ocr::{NoopOcrEngine, OcrEngine};
+use inkling_jobs::{JobExecError, read_item_text};
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::rpc::{ImportLinksInput, ImportedLink};
 use serde_json::json;
@@ -28,23 +28,20 @@ pub(crate) fn compute_dir_size(path: &Path) -> u64 {
 }
 
 pub(crate) async fn run_item_ocr(state: &AppState, item_id: &str) -> Result<String, ConnectError> {
-    let Some(item) = state.db.get_item(item_id).await.map_err(db_err)? else {
-        return Err(ConnectError::new(ErrorCode::NotFound, "item not found"));
-    };
-    let Some(rel) = item.detail.local_asset_path else {
-        return Ok(String::new());
-    };
-    let resolved = state
-        .paths
-        .resolve_existing_asset(&rel)
-        .map_err(|e| ConnectError::new(ErrorCode::NotFound, e.to_string()))?;
-    let bytes = tokio::fs::read(&resolved)
+    let text = read_item_text(&state.db, &state.paths, &state.ocr, item_id)
         .await
-        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-    NoopOcrEngine
-        .recognize(&bytes)
-        .await
-        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))
+        .map_err(|error| {
+            let code = match &error {
+                JobExecError::ItemNotFound(_) => ErrorCode::NotFound,
+                error if error.is_waiting_for_model() => ErrorCode::Unavailable,
+                _ => ErrorCode::Internal,
+            };
+            ConnectError::new(code, error.to_string())
+        })?;
+    if !text.is_empty() {
+        state.emit_item_changed(item_id);
+    }
+    Ok(text)
 }
 
 pub(crate) async fn handle_import_links(

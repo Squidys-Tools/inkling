@@ -10,7 +10,7 @@ pub use palette::{ColorCoverage, analyze_colors, classify_rgb};
 pub use thumbnail::{
     DEFAULT_THUMBNAIL_MAX_EDGE, MAX_IMAGE_DIMENSION, MAX_IMAGE_INPUT_BYTES, MAX_IMAGE_PIXELS,
     ThumbnailOutput, check_image_dimensions, decode_image_checked, generate_thumbnail,
-    resize_to_thumbnail,
+    oriented_dimensions, resize_to_thumbnail,
 };
 
 use inkling_protocol::LibraryError;

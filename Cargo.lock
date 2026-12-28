@@ -3049,6 +3049,7 @@ dependencies = [
  "inkling-ocr",
  "inkling-pdf",
  "inkling-protocol",
+ "serde_json",
  "tempfile",
  "thiserror 2.0.24",
  "tokio",
@@ -3081,6 +3082,7 @@ dependencies = [
  "inkling-ai",
  "inkling-core",
  "inkling-db",
+ "inkling-jobs",
  "inkling-protocol",
  "inkling-search",
  "rmcp",
@@ -3107,6 +3109,13 @@ name = "inkling-ocr"
 version = "0.2.0"
 dependencies = [
  "image",
+ "inkling-ai",
+ "ort",
+ "reqwest 0.12.28",
+ "rten-imageproc",
+ "rten-tensor",
+ "sha2",
+ "tempfile",
  "thiserror 2.0.24",
  "tokio",
 ]
@@ -3205,6 +3214,7 @@ dependencies = [
  "inkling-db",
  "inkling-deeplink",
  "inkling-diagnostics",
+ "inkling-jobs",
  "inkling-mcp",
  "inkling-media",
  "inkling-ocr",
@@ -5181,6 +5191,44 @@ dependencies = [
  "quote",
  "serde_json",
  "syn 3.0.11",
+]
+
+[[package]]
+name = "rten-base"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "718b3ecab8cc677a15a978e7a232a35c48a108f09c1c02214c6980a5f2b3e851"
+
+[[package]]
+name = "rten-imageproc"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2e56f4369df60d21e0de84f5828bbca487c651487e1a86517eb844c33d2105e"
+dependencies = [
+ "rten-tensor",
+]
+
+[[package]]
+name = "rten-parallel"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fa535561ed1dc9e878aed0ff50280d588a4f91996873978c9f64532450386e08"
+dependencies = [
+ "rayon",
+ "rten-base",
+]
+
+[[package]]
+name = "rten-tensor"
+version = "0.28.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2fcfdd96084216840a4be918add09f09b6a5c9532dbb8ce4ce70d99c783ab10d"
+dependencies = [
+ "rayon",
+ "rten-base",
+ "rten-parallel",
+ "smallvec",
+ "typeid",
 ]
 
 [[package]]

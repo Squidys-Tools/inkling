@@ -6,6 +6,7 @@ use buffa::EnumValue;
 use buffa::MessageField;
 use connectrpc::{ConnectError, ErrorCode, RequestContext};
 use inkling_db::DbError;
+use inkling_jobs::files::FileError;
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::{
     CardMetadata, CardScope, ItemDetail, ItemKind, Job, JobStatus, KindCount, LibraryCard,
@@ -287,6 +288,17 @@ pub fn from_pb_similarity_by(by: EnumValue<pb::SimilarityBy>) -> SimilarityBy {
     match by.as_known() {
         Some(pb::SimilarityBy::SIMILARITY_BY_IMAGE) => SimilarityBy::Image,
         _ => SimilarityBy::Text,
+    }
+}
+
+/// A refused file is the caller's to fix; anything else is ours.
+pub fn file_err(error: FileError) -> ConnectError {
+    match error {
+        FileError::Db(error) => db_err(error),
+        refused @ (FileError::Empty | FileError::TooLarge) => {
+            ConnectError::new(ErrorCode::InvalidArgument, refused.to_string())
+        }
+        other => ConnectError::new(ErrorCode::Internal, other.to_string()),
     }
 }
 

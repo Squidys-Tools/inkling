@@ -212,20 +212,6 @@ async fn single_pass_archived_card_conversion_preserves_ids_and_order() {
     }
 }
 
-#[test]
-fn sanitizes_file_names_with_bounded_preallocated_buffer() {
-    assert_eq!(
-        sanitize_file_name("report_2026-01.pdf"),
-        "report_2026-01.pdf"
-    );
-    assert_eq!(sanitize_file_name("///"), "file.bin");
-    assert_eq!(sanitize_file_name("."), "file.bin");
-    assert_eq!(sanitize_file_name(".."), "file.bin");
-    assert_eq!(sanitize_file_name(""), "file.bin");
-    let long = "a".repeat(200);
-    assert_eq!(sanitize_file_name(&long).len(), 120);
-}
-
 #[tokio::test]
 async fn caps_batch_id_arrays_across_library_and_space_handlers() {
     use axum::body::Body;
