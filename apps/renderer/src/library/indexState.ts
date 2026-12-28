@@ -120,13 +120,17 @@ export function receivePage(
   if (scope.loading === "first") {
     ids = pageIds;
     let fresh = 0;
-    for (const id of scope.inserted) {
-      const card = cards.get(id);
-      if (!card || ids.includes(id)) continue;
-      const withCard = placed(ids, cards, card, { floor, next: page.next });
-      if (!withCard) continue;
-      ids = withCard;
-      if (card.createdAt >= scope.since) fresh += 1;
+    if (scope.inserted.length > 0) {
+      const seen = new Set(ids);
+      for (const id of scope.inserted) {
+        const card = cards.get(id);
+        if (!card || seen.has(id)) continue;
+        const withCard = placed(ids, cards, card, { floor, next: page.next });
+        if (!withCard) continue;
+        ids = withCard;
+        seen.add(id);
+        if (card.createdAt >= scope.since) fresh += 1;
+      }
     }
     total = page.total - dropped + fresh;
   } else {
@@ -195,16 +199,28 @@ export function placeCards(
   home: (card: LibraryCard) => ScopeKey,
 ): IndexState {
   let next = updateCards(state, cards);
+  if (cards.length === 0) return next;
+  const scopeIdSets = cards.length > 1 ? new Map<ScopeKey, Set<string>>() : null;
+  const hasInScope = (key: ScopeKey, scope: ScopeState, id: string): boolean => {
+    if (!scopeIdSets) return scope.ids.includes(id);
+    let set = scopeIdSets.get(key);
+    if (!set) {
+      set = new Set(scope.ids);
+      scopeIdSets.set(key, set);
+    }
+    return set.has(id);
+  };
   for (const card of cards) {
     const previous = state.cards.get(card.id);
     const target = home(card);
     for (const key of paged) {
       const scope = next.scopes.get(key);
       if (key === target || !scope) continue;
-      const held = scope.ids.includes(card.id);
+      const held = hasInScope(key, scope, card.id);
       // A known card was counted in this scope's total even when its page is not loaded.
       const counted = held || (previous !== undefined && home(previous) === key);
       if (!counted && !scope.loading) continue;
+      if (held) scopeIdSets?.get(key)?.delete(card.id);
       next = withScope(next, key, {
         ...scope,
         ids: held ? scope.ids.filter((id) => id !== card.id) : scope.ids,
@@ -214,9 +230,10 @@ export function placeCards(
       });
     }
     const scope = next.scopes.get(target);
-    if (!scope || scope.ids.includes(card.id)) continue;
+    if (!scope || hasInScope(target, scope, card.id)) continue;
     const ids = placed(scope.ids, next.cards, card, scope);
     if (!ids) continue;
+    scopeIdSets?.get(target)?.add(card.id);
     const removed = new Set(scope.removed);
     removed.delete(card.id);
     const arrived =
