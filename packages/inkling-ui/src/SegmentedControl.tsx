@@ -1,7 +1,38 @@
 import type { ControlId } from "./controls.ts";
 import * as stylex from "@stylexjs/stylex";
+import { type ChangeEvent, memo, useCallback } from "react";
 import { srOnly } from "./a11y.ts";
 import { color, font, motion, radius, space, text } from "./tokens.stylex.ts";
+
+const SegmentOption = memo(function SegmentOption({
+  name,
+  value,
+  label,
+  checked,
+  srOnlyClassName,
+  onSelect,
+}: {
+  name: string;
+  value: string;
+  label: string;
+  checked: boolean;
+  srOnlyClassName: string | undefined;
+  onSelect: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label {...stylex.props(styles.item, checked && styles.checked)}>
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        checked={checked}
+        onChange={onSelect}
+        className={srOnlyClassName}
+      />
+      {label}
+    </label>
+  );
+});
 
 /** One choice among a few, as native radios. It has no surface of its own; pass one in `style`. */
 export function SegmentedControl<Value extends string>({
@@ -26,25 +57,28 @@ export function SegmentedControl<Value extends string>({
   disabled?: boolean;
   style?: stylex.StyleXStyles;
 }) {
+  const srOnlyProps = stylex.props(srOnly);
+  const handleSelect = useCallback(
+    (event: ChangeEvent<HTMLInputElement>) => {
+      onChange(event.currentTarget.value as Value);
+    },
+    [onChange],
+  );
+
   return (
     <fieldset disabled={disabled} data-control={control} {...stylex.props(styles.root, style)}>
-      <legend {...stylex.props(srOnly)}>{label}</legend>
-      {options.map((option) => {
-        const checked = option.value === value;
-        return (
-          <label key={option.value} {...stylex.props(styles.item, checked && styles.checked)}>
-            <input
-              type="radio"
-              name={name}
-              value={option.value}
-              checked={checked}
-              onChange={() => onChange(option.value)}
-              {...stylex.props(srOnly)}
-            />
-            {option.label}
-          </label>
-        );
-      })}
+      <legend {...srOnlyProps}>{label}</legend>
+      {options.map((option) => (
+        <SegmentOption
+          key={option.value}
+          name={name}
+          value={option.value}
+          label={option.label}
+          checked={option.value === value}
+          srOnlyClassName={srOnlyProps.className}
+          onSelect={handleSelect}
+        />
+      ))}
     </fieldset>
   );
 }
