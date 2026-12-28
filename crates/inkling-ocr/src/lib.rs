@@ -49,6 +49,18 @@ pub fn validate_image_dimensions(width: u32, height: u32) -> Result<(), OcrError
     Ok(())
 }
 
+#[must_use]
+fn truncate_utf8_boundary(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !s.is_char_boundary(end) {
+        end -= 1;
+    }
+    &s[..end]
+}
+
 /// Normalizes raw OCR stdout bytes by stripping `NUL` bytes, converting `CRLF`/`CR` line
 /// endings to `LF`, trimming outer whitespace, and capping length on a UTF-8 boundary.
 #[must_use]
@@ -56,30 +68,48 @@ pub fn normalize_ocr_output(raw: &[u8]) -> String {
     if raw.is_empty() || raw.iter().all(|&b| b == 0 || b.is_ascii_whitespace()) {
         return String::new();
     }
+    if !raw.contains(&b'\0')
+        && !raw.contains(&b'\r')
+        && let Ok(valid) = std::str::from_utf8(raw)
+    {
+        return truncate_utf8_boundary(valid.trim(), MAX_OCR_TEXT_BYTES).to_owned();
+    }
+
     let decoded = String::from_utf8_lossy(raw);
-    let mut cleaned = String::with_capacity(decoded.len().min(MAX_OCR_TEXT_BYTES));
-    let mut chars = decoded.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '\0' => {}
-            '\r' => {
-                if chars.peek() == Some(&'\n') {
-                    let _ = chars.next();
+    let bytes = decoded.as_bytes();
+    let mut cleaned = String::with_capacity(bytes.len().min(MAX_OCR_TEXT_BYTES));
+    let mut chunk_start = 0;
+    let mut i = 0;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'\0' => {
+                if chunk_start < i {
+                    cleaned.push_str(&decoded[chunk_start..i]);
+                }
+                i += 1;
+                chunk_start = i;
+            }
+            b'\r' => {
+                if chunk_start < i {
+                    cleaned.push_str(&decoded[chunk_start..i]);
                 }
                 cleaned.push('\n');
+                if bytes.get(i + 1) == Some(&b'\n') {
+                    i += 2;
+                } else {
+                    i += 1;
+                }
+                chunk_start = i;
             }
-            other => cleaned.push(other),
+            _ => {
+                i += 1;
+            }
         }
     }
-    let trimmed = cleaned.trim();
-    if trimmed.len() <= MAX_OCR_TEXT_BYTES {
-        return trimmed.to_owned();
+    if chunk_start < bytes.len() {
+        cleaned.push_str(&decoded[chunk_start..]);
     }
-    let mut end = MAX_OCR_TEXT_BYTES;
-    while end > 0 && !trimmed.is_char_boundary(end) {
-        end -= 1;
-    }
-    trimmed[..end].to_owned()
+    truncate_utf8_boundary(cleaned.trim(), MAX_OCR_TEXT_BYTES).to_owned()
 }
 
 /// Converts raw image bytes into a normalized grayscale PNG suitable for OCR engines.
@@ -218,6 +248,11 @@ mod tests {
 
         assert_eq!(normalize_ocr_output(b""), "");
         assert_eq!(normalize_ocr_output(b"\0\r\n  \0\t\x0C"), "");
+        assert_eq!(
+            normalize_ocr_output("  Clean café\nsecond line  ".as_bytes()),
+            "Clean café\nsecond line"
+        );
+        assert_eq!(normalize_ocr_output(b"ok\xff\r\nend"), "ok\u{FFFD}\nend");
 
         let oversized = "é".repeat(MAX_OCR_TEXT_BYTES);
         let truncated = normalize_ocr_output(oversized.as_bytes());
