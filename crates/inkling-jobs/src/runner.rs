@@ -1,5 +1,5 @@
 use crate::handlers::{JobContext, execute_job};
-use crate::lanes::{JobLane, lane_for_job};
+use crate::lanes::{JobLane, lane_for_job, select_next_lane};
 use inkling_core::now_millis;
 use std::sync::Arc;
 use std::time::Duration;
@@ -85,6 +85,14 @@ impl JobRunner {
 
     /// Runs a single claim-and-execute step; returns `true` if a job was processed.
     pub async fn step_once(&self) -> bool {
+        if select_next_lane(
+            self.available_fast_permits(),
+            self.available_heavy_permits(),
+        )
+        .is_none()
+        {
+            return false;
+        }
         let now = now_millis();
         let _ = self.ctx.db.recover_expired_leases(now).await;
         let Ok(Some(job)) = self
@@ -96,10 +104,10 @@ impl JobRunner {
             return false;
         };
         let semaphore = match lane_for_job(&job.kind) {
-            JobLane::Fast => Arc::clone(&self.fast_permits),
-            JobLane::Heavy => Arc::clone(&self.heavy_permits),
+            JobLane::Fast => &self.fast_permits,
+            JobLane::Heavy => &self.heavy_permits,
         };
-        let Ok(permit) = semaphore.acquire_owned().await else {
+        let Ok(permit) = semaphore.acquire().await else {
             return false;
         };
         let result = execute_job(&self.ctx, &job).await;
