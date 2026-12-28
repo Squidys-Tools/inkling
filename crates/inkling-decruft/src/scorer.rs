@@ -36,17 +36,52 @@ const POSITIVE_HINTS: &[&str] = &[
     "article", "content", "post", "entry", "story", "markdown", "prose", "body", "main",
 ];
 
+/// Maximum candidate containers inspected during readability scoring.
+pub const MAX_CANDIDATE_NODES: usize = 5_000;
+/// Maximum text block descendants inspected per candidate container.
+pub const MAX_BLOCK_NODES_PER_CANDIDATE: usize = 2_000;
+/// Maximum cumulative text blocks scored across the entire document.
+pub const MAX_TOTAL_SCORED_BLOCKS: usize = 50_000;
+
 /// Selects the highest-scoring readable HTML container from a parsed document.
 #[must_use]
 pub fn pick_best_article_html(doc: &Html) -> Option<(String, String)> {
+    pick_best_article_html_bounded(
+        doc,
+        MAX_CANDIDATE_NODES,
+        MAX_BLOCK_NODES_PER_CANDIDATE,
+        MAX_TOTAL_SCORED_BLOCKS,
+    )
+}
+
+/// Selects the highest-scoring readable HTML container while enforcing explicit node-count bounds.
+#[must_use]
+pub fn pick_best_article_html_bounded(
+    doc: &Html,
+    max_candidates: usize,
+    max_blocks_per_candidate: usize,
+    max_total_blocks: usize,
+) -> Option<(String, String)> {
     let mut best_score = 0_i64;
     let mut best_el: Option<ElementRef<'_>> = None;
     let mut best_text = String::new();
     let mut block_buf = String::with_capacity(256);
+    let mut visited_candidates = 0_usize;
+    let mut total_blocks = 0_usize;
 
-    for sel in &*CANDIDATE_SELECTORS {
+    'outer: for sel in &*CANDIDATE_SELECTORS {
         for el in doc.select(sel) {
-            let (score, plain) = score_element(el, &mut block_buf);
+            if visited_candidates >= max_candidates || total_blocks >= max_total_blocks {
+                break 'outer;
+            }
+            visited_candidates += 1;
+            let (score, plain) = score_element(
+                el,
+                &mut block_buf,
+                max_blocks_per_candidate,
+                &mut total_blocks,
+                max_total_blocks,
+            );
             if score > best_score {
                 best_score = score;
                 best_el = Some(el);
@@ -107,12 +142,22 @@ fn score_element_hints(el: ElementRef<'_>) -> i64 {
     weight
 }
 
-fn score_element(el: ElementRef<'_>, block_buf: &mut String) -> (i64, String) {
+fn score_element(
+    el: ElementRef<'_>,
+    block_buf: &mut String,
+    max_blocks_per_candidate: usize,
+    total_blocks: &mut usize,
+    max_total_blocks: usize,
+) -> (i64, String) {
     let weight = score_element_hints(el);
     let mut plain = String::new();
     let mut text_score: i64 = 0;
 
-    for block in el.select(&BLOCK_SELECTOR) {
+    for (candidate_blocks, block) in el.select(&BLOCK_SELECTOR).enumerate() {
+        if candidate_blocks >= max_blocks_per_candidate || *total_blocks >= max_total_blocks {
+            break;
+        }
+        *total_blocks += 1;
         let mut text_iter = block.text();
         let Some(first) = text_iter.next() else {
             continue;
@@ -188,5 +233,23 @@ mod tests {
         let (inner_html, plain) = pick_best_article_html(&doc).expect("prose div");
         assert!(inner_html.contains("Primary technical prose"));
         assert!(!plain.contains("Promotional banner"));
+    }
+
+    #[test]
+    fn enforces_candidate_and_block_node_count_bounds() {
+        let mut html = String::from("<html><body><article>");
+        for idx in 0..20 {
+            html.push_str("<p>Paragraph number ");
+            html.push_str(&idx.to_string());
+            html.push_str(" with enough words to contribute to scoring cleanly.</p>");
+        }
+        html.push_str("</article></body></html>");
+        let doc = Html::parse_document(&html);
+
+        assert_eq!(pick_best_article_html_bounded(&doc, 0, 10, 100), None);
+        let (_, plain) = pick_best_article_html_bounded(&doc, 5, 2, 10).expect("bounded article");
+        assert!(plain.contains("Paragraph number 0"));
+        assert!(plain.contains("Paragraph number 1"));
+        assert!(!plain.contains("Paragraph number 2"));
     }
 }

@@ -12,6 +12,9 @@ use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 use url::Url;
 
+/// Maximum raw HTML byte size accepted before DOM parsing (5 MiB).
+pub const MAX_HTML_BYTES: usize = 5 * 1024 * 1024;
+
 static OG_TITLE_SELECTOR: LazyLock<Selector> =
     LazyLock::new(|| Selector::parse("meta[property='og:title']").expect("valid selector"));
 static TITLE_SELECTOR: LazyLock<Selector> =
@@ -42,9 +45,34 @@ pub struct DecruftedPage {
     pub reading_minutes: u32,
 }
 
-/// Decrufts an HTML page into structured metadata, sanitized reader HTML, and plain text.
+/// Decrufts an HTML page into structured metadata, sanitized reader HTML, and plain text,
+/// rejecting inputs larger than `MAX_HTML_BYTES` before DOM parsing.
 #[must_use]
 pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
+    decruft_html_with_limit(raw_html, base_url, MAX_HTML_BYTES)
+}
+
+/// Decrufts an HTML page while enforcing an explicit `max_html_bytes` cap before DOM parsing.
+#[must_use]
+pub fn decruft_html_with_limit(
+    raw_html: &str,
+    base_url: Option<&Url>,
+    max_html_bytes: usize,
+) -> DecruftedPage {
+    if raw_html.len() > max_html_bytes {
+        return DecruftedPage {
+            title: None,
+            description: None,
+            author: None,
+            published_date: None,
+            lead_image_url: None,
+            isbn: None,
+            reader_html: None,
+            plain_text: String::new(),
+            word_count: 0,
+            reading_minutes: 0,
+        };
+    }
     let doc = Html::parse_document(raw_html);
     let ld: SchemaOrgMeta = if contains_ascii_ci(raw_html, "ld+json") {
         extract_schema_org(&doc)
@@ -362,5 +390,20 @@ mod tests {
         );
         assert_eq!(cleaned, "Alphabeta gamma\n\nDelta epsilon");
         assert_eq!(count, 4);
+    }
+
+    #[test]
+    fn rejects_oversized_html_before_dom_parsing() {
+        let html = "<html><head><title>Small</title></head><body><article><p>Long enough readable paragraph to verify limit checks cleanly.</p></article></body></html>";
+        let capped = decruft_html_with_limit(html, None, 24);
+        assert_eq!(capped.title, None);
+        assert_eq!(capped.reader_html, None);
+        assert_eq!(capped.plain_text, "");
+        assert_eq!(capped.word_count, 0);
+
+        let huge = "x".repeat(MAX_HTML_BYTES + 1);
+        let empty = decruft_html(&huge, None);
+        assert_eq!(empty.plain_text, "");
+        assert_eq!(empty.word_count, 0);
     }
 }
