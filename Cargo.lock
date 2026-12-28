@@ -2625,6 +2625,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-bom"
+version = "0.1.1"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+]
+
+[[package]]
 name = "inkling-bookmarks"
 version = "0.1.1"
 dependencies = [
