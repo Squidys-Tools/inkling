@@ -17,8 +17,10 @@ export function TitleBar() {
     <>
       <div
         aria-hidden="true"
+        data-tauri-drag-region=""
         {...stylex.props(
           styles.band,
+          controls === "native-left" && styles.nativeLeftBand,
           custom && styles.customBand,
           custom && styles.clearSidebar(open ? sidebarExpanded : compactSidebarWidth(controls)),
           controls === "overlay-right" && styles.overlay,
@@ -67,6 +69,8 @@ const styles = stylex.create({
     WebkitAppRegion: "drag",
     zIndex: 0,
   },
+  // On macOS overlay titlebar, keep a top drag strip clear of traffic lights and above stage.
+  nativeLeftBand: { left: "78px", height: "14px", zIndex: 20 },
   // The top-right caption pill is no-drag; the band stops short of it.
   customBand: { right: "135px", height: "10px", zIndex: 20 },
   clearSidebar: (left: number) => ({ left }),

@@ -79,7 +79,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     .initialization_script(&init_script);
             #[cfg(target_os = "macos")]
             {
-                builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay);
+                builder = builder
+                    .title_bar_style(tauri::TitleBarStyle::Overlay)
+                    .hidden_title(true);
             }
             builder.build()?;
             Ok(())

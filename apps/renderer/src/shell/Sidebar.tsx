@@ -193,7 +193,7 @@ export function Sidebar({
           chrome.controls === "native-left" && styles.belowLights,
         )}
       >
-        <div {...stylex.props(styles.brand, rail && styles.brandRail)}>
+        <div data-tauri-drag-region="" {...stylex.props(styles.brand, rail && styles.brandRail)}>
           {compact ? (
             // oxlint-disable-next-line inkling/named-control -- the `toggleSidebar` command opens and closes the sidebar.
             <button
