@@ -35,42 +35,59 @@ export function moveFrom(
   from: number,
   move: GridMove,
 ): number | null {
-  const cards = cells.flatMap((cell, index) => (cell ? [{ ...cell, index }] : []));
-  if (move === "first") return cards[0]?.index ?? null;
-  if (move === "last") return cards.at(-1)?.index ?? null;
+  if (move === "first") {
+    for (let i = 0; i < cells.length; i++) if (cells[i]) return i;
+    return null;
+  }
+  if (move === "last") {
+    for (let i = cells.length - 1; i >= 0; i--) if (cells[i]) return i;
+    return null;
+  }
+
   const here = cells[from];
   if (!here) return null;
 
   if (move === "up" || move === "down") {
     const down = move === "down";
     // By position, not list order: a relaid lane can hold a later card above an earlier one.
-    const ahead = cards
-      .filter(
-        (card) =>
-          card.lane === here.lane && (down ? card.start > here.start : card.start < here.start),
-      )
-      .sort((a, b) => (down ? a.start - b.start : b.start - a.start));
-    return ahead[0]?.index ?? null;
+    let bestIndex: number | null = null;
+    let bestStart = down ? Infinity : -Infinity;
+    for (let i = 0; i < cells.length; i++) {
+      const cell = cells[i];
+      if (!cell || cell.lane !== here.lane) continue;
+      if (down) {
+        if (cell.start > here.start && cell.start < bestStart) {
+          bestStart = cell.start;
+          bestIndex = i;
+        }
+      } else if (cell.start < here.start && cell.start > bestStart) {
+        bestStart = cell.start;
+        bestIndex = i;
+      }
+    }
+    return bestIndex;
   }
 
   const middle = (here.start + here.end) / 2;
-  const lanes = new Set(cards.map((card) => card.lane));
-  const step = move === "right" ? 1 : -1;
-  const last = Math.max(...lanes);
-  for (let lane = here.lane + step; lane >= 0 && lane <= last; lane += step) {
-    if (!lanes.has(lane)) continue;
-    let best: (Placed & { index: number }) | null = null;
-    let bestGap = Infinity;
-    for (const card of cards) {
-      if (card.lane !== lane) continue;
-      // 0 for the card beside this one's middle, else how far the nearest edge is from it.
-      const gap = Math.max(0, card.start - middle, middle - card.end);
-      if (gap < bestGap) {
-        best = card;
-        bestGap = gap;
-      }
+  const right = move === "right";
+  // Find the nearest populated lane in the requested direction and its closest card in one pass.
+  let bestLane = right ? Infinity : -Infinity;
+  let bestIndex: number | null = null;
+  let bestGap = Infinity;
+  for (let i = 0; i < cells.length; i++) {
+    const cell = cells[i];
+    if (!cell) continue;
+    const lane = cell.lane;
+    if (right ? lane <= here.lane || lane > bestLane : lane >= here.lane || lane < bestLane) {
+      continue;
     }
-    return best?.index ?? null;
+    // 0 for the card beside this one's middle, else how far the nearest edge is from it.
+    const gap = Math.max(0, cell.start - middle, middle - cell.end);
+    if (lane !== bestLane || gap < bestGap) {
+      bestLane = lane;
+      bestIndex = i;
+      bestGap = gap;
+    }
   }
-  return null;
+  return bestIndex;
 }

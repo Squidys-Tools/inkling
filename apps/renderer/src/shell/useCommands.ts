@@ -8,7 +8,7 @@ import {
 } from "inkling-library-core/shortcuts";
 import { useHotkeys } from "@tanstack/react-hotkeys";
 import { useRouter } from "@tanstack/react-router";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { desktop, platform } from "../desktop.ts";
 import { trashFocusedCard } from "../cards/cardActions.ts";
 import { chooseMenuItem } from "../menu/contextMenu.tsx";
@@ -21,27 +21,50 @@ import { readWindowState } from "./readWindowState.ts";
 
 // Mod resolves from the same platform that picked the bindings, not from the user agent.
 const hotkeyPlatform = { darwin: "mac", win32: "windows", linux: "linux" } as const;
+const HOTKEY_OPTIONS = { platform: hotkeyPlatform[platform] } as const;
 
 type Router = ReturnType<typeof useRouter>;
+
+// Precompute static global shortcut descriptors once at module load instead of rebuilding per render.
+const GLOBAL_SHORTCUT_SPECS = (Object.keys(shortcuts) as Command[]).flatMap((command) => {
+  const entry = shortcuts[command];
+  if (entry.local) return [];
+  const editsText = Boolean(entry.editsText);
+  const ownedByMenu = desktop && platform === "darwin" && !editsText ? menuBinding(command) : null;
+  return bindingsFor(command, platform)
+    .filter((binding) => binding !== ownedByMenu)
+    .map((binding) => ({
+      command,
+      hotkey: binding,
+      // Alt+Left is Back even in a field; bare keys and text-editing keys leave a field alone.
+      options: {
+        ignoreInputs: editsText || (!binding.mod && !binding.alt),
+      },
+    }));
+});
 
 // Dialogs that still take some commands: the settings sheet lives in the URL, so back and
 // forward from the mouse or the menu still close and reopen it (Base UI keeps Alt+arrow keys
 // inside the sheet), and the quick preview steps through the grid and closes by name.
-const passing: Record<string, readonly Command[]> = {
-  "settings-sheet": ["back", "forward"],
-  "quick-preview": ["quickPreview", "previousItem", "nextItem"],
+const passing: Record<string, ReadonlySet<Command>> = {
+  "settings-sheet": new Set<Command>(["back", "forward"]),
+  "quick-preview": new Set<Command>(["quickPreview", "previousItem", "nextItem"]),
 };
 
 function declined(command: Command | null) {
   // An open dialog owns the keyboard: it keeps Escape and the shortcuts until it closes.
-  const owners = [...document.querySelectorAll(modal)];
-  return owners.some((dialog) => !command || !passing[dialog.id]?.includes(command));
+  for (const dialog of document.querySelectorAll(modal)) {
+    if (!command || !passing[dialog.id]?.has(command)) return true;
+  }
+  return false;
 }
 
-const reachable = (selector: string) =>
-  [...document.querySelectorAll<HTMLElement>(selector)].find(
-    (element) => !element.closest('[inert], [aria-hidden="true"]'),
-  );
+const reachable = (selector: string) => {
+  for (const element of document.querySelectorAll<HTMLElement>(selector)) {
+    if (!element.closest('[inert], [aria-hidden="true"]')) return element;
+  }
+  return undefined;
+};
 
 /** Runs what a program asked for the way a person's click would, so it passes the same checks. */
 function act(router: Router, action: PageAction) {
@@ -108,35 +131,17 @@ export const runAction = (router: Router, action: { command: Command } | PageAct
 export function useCommands() {
   const router = useRouter();
 
-  useHotkeys(
-    (Object.keys(shortcuts) as Command[]).flatMap((command) =>
-      shortcuts[command].local
-        ? []
-        : bindingsFor(command, platform)
-            // On macOS the menu bar owns the Cmd shortcut each item shows and sends it through
-            // onCommand; Cmd++ is not one, as the menu shows Cmd+= for Larger cards. Keys that
-            // edit text stay the renderer's, so the menu leaves them alone.
-            .filter(
-              (binding) =>
-                !(
-                  desktop &&
-                  platform === "darwin" &&
-                  !shortcuts[command].editsText &&
-                  binding === menuBinding(command)
-                ),
-            )
-            .map((binding) => ({
-              hotkey: binding,
-              callback: () => void run(router, command),
-              // Alt+Left is Back even in a field; bare keys and text-editing keys leave a field alone.
-              options: {
-                ignoreInputs:
-                  Boolean(shortcuts[command].editsText) || (!binding.mod && !binding.alt),
-              },
-            })),
-    ),
-    { platform: hotkeyPlatform[platform] },
+  const hotkeys = useMemo(
+    () =>
+      GLOBAL_SHORTCUT_SPECS.map((spec) => ({
+        hotkey: spec.hotkey,
+        callback: () => void run(router, spec.command),
+        options: spec.options,
+      })),
+    [router],
   );
+
+  useHotkeys(hotkeys, HOTKEY_OPTIONS);
 
   useEffect(() => {
     // Chromium also steps history itself on an uncancelled side-button
