@@ -45,6 +45,7 @@ members = [
   "crates/inkling-views-library",
   "crates/inkling-views-shell",
   "crates/inkling-app",
+  "crates/inkling-qa",
 ]
 
 [workspace.package]
