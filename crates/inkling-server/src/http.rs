@@ -264,7 +264,9 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: &HeaderValue) {
     );
     headers.insert(
         header::ACCESS_CONTROL_EXPOSE_HEADERS,
-        HeaderValue::from_static("content-type, connect-content-encoding, connect-protocol-version"),
+        HeaderValue::from_static(
+            "content-type, connect-content-encoding, connect-protocol-version",
+        ),
     );
     headers.insert(
         HEADER_CROSS_ORIGIN_RESOURCE_POLICY,
