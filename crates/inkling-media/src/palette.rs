@@ -1,4 +1,5 @@
-use image::DynamicImage;
+use image::{DynamicImage, GenericImageView};
+use std::borrow::Cow;
 
 const COLOR_FAMILIES: [&str; 12] = [
     "black", "white", "gray", "red", "brown", "orange", "yellow", "green", "teal", "blue",
@@ -6,6 +7,7 @@ const COLOR_FAMILIES: [&str; 12] = [
 ];
 const BUCKET_COUNT: usize = 8 * 8 * 8;
 const BUCKET_CENTERS: [u8; 8] = [0x10, 0x30, 0x50, 0x70, 0x90, 0xB0, 0xD0, 0xF0];
+const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// Named color family and fraction of pixels (`0.0..=1.0`) matching it.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,59 +23,145 @@ pub fn analyze_colors(
     img: &DynamicImage,
     max_swatches: usize,
 ) -> (Vec<String>, Vec<ColorCoverage>) {
-    let sample = img.thumbnail(64, 64).to_rgba8();
+    let (w, h) = img.dimensions();
+    let sampled: Cow<'_, DynamicImage> = if w <= 64 && h <= 64 {
+        Cow::Borrowed(img)
+    } else {
+        Cow::Owned(img.thumbnail(64, 64))
+    };
+
     let mut total_visible = 0u64;
     let mut family_counts = [0u64; COLOR_FAMILIES.len()];
     let mut bucket_counts = [0u64; BUCKET_COUNT];
 
-    for pixel in sample.pixels() {
-        let [r, g, b, a] = pixel.0;
-        if a < 128 {
-            continue;
-        }
-        total_visible += 1;
-        family_counts[classify_rgb_index(r, g, b)] += 1;
-        bucket_counts[rgb_bucket_index(r, g, b)] += 1;
-    }
+    accumulate_pixels(
+        sampled.as_ref(),
+        &mut total_visible,
+        &mut family_counts,
+        &mut bucket_counts,
+    );
 
     if total_visible == 0 {
         return (Vec::new(), Vec::new());
     }
 
-    let mut buckets: Vec<(usize, u64)> = bucket_counts
-        .into_iter()
-        .enumerate()
-        .filter(|&(_, count)| count > 0)
-        .collect();
-    buckets.sort_by_key(|&(idx, count)| (std::cmp::Reverse(count), idx));
-    let swatches: Vec<String> = buckets
-        .into_iter()
-        .take(max_swatches)
-        .map(|(idx, _)| {
-            let (r, g, b) = bucket_center_rgb(idx);
-            format!("#{r:02x}{g:02x}{b:02x}")
-        })
-        .collect();
+    let swatches = build_swatches(&bucket_counts, max_swatches);
+    let coverages = build_coverages(&family_counts, total_visible);
+    (swatches, coverages)
+}
 
+fn accumulate_pixels(
+    img: &DynamicImage,
+    total_visible: &mut u64,
+    family_counts: &mut [u64; COLOR_FAMILIES.len()],
+    bucket_counts: &mut [u64; BUCKET_COUNT],
+) {
+    match img {
+        DynamicImage::ImageRgba8(rgba) => {
+            let (pixels, _) = rgba.as_raw().as_chunks::<4>();
+            for &[r, g, b, a] in pixels {
+                if a < 128 {
+                    continue;
+                }
+                *total_visible += 1;
+                family_counts[classify_rgb_index(r, g, b)] += 1;
+                bucket_counts[rgb_bucket_index(r, g, b)] += 1;
+            }
+        }
+        DynamicImage::ImageRgb8(rgb) => {
+            let (pixels, _) = rgb.as_raw().as_chunks::<3>();
+            *total_visible += pixels.len() as u64;
+            for &[r, g, b] in pixels {
+                family_counts[classify_rgb_index(r, g, b)] += 1;
+                bucket_counts[rgb_bucket_index(r, g, b)] += 1;
+            }
+        }
+        DynamicImage::ImageLuma8(luma) => {
+            let raw = luma.as_raw();
+            *total_visible += raw.len() as u64;
+            for &v in raw {
+                family_counts[classify_rgb_index(v, v, v)] += 1;
+                bucket_counts[rgb_bucket_index(v, v, v)] += 1;
+            }
+        }
+        other => {
+            let rgba = other.to_rgba8();
+            let (pixels, _) = rgba.as_raw().as_chunks::<4>();
+            for &[r, g, b, a] in pixels {
+                if a < 128 {
+                    continue;
+                }
+                *total_visible += 1;
+                family_counts[classify_rgb_index(r, g, b)] += 1;
+                bucket_counts[rgb_bucket_index(r, g, b)] += 1;
+            }
+        }
+    }
+}
+
+#[must_use]
+fn build_swatches(bucket_counts: &[u64; BUCKET_COUNT], max_swatches: usize) -> Vec<String> {
+    if max_swatches == 0 {
+        return Vec::new();
+    }
+    let mut buckets = Vec::with_capacity(max_swatches.max(16));
+    for (idx, &count) in bucket_counts.iter().enumerate() {
+        if count > 0 {
+            buckets.push((idx, count));
+        }
+    }
+    buckets.sort_by_key(|&(idx, count)| (std::cmp::Reverse(count), idx));
+
+    let take_count = max_swatches.min(buckets.len());
+    let mut swatches = Vec::with_capacity(take_count);
+    for &(idx, _) in &buckets[..take_count] {
+        let (r, g, b) = bucket_center_rgb(idx);
+        swatches.push(format_hex_rgb(r, g, b));
+    }
+    swatches
+}
+
+#[must_use]
+fn build_coverages(
+    family_counts: &[u64; COLOR_FAMILIES.len()],
+    total_visible: u64,
+) -> Vec<ColorCoverage> {
     #[allow(clippy::cast_precision_loss)]
     let denom = total_visible as f64;
-    let mut coverages: Vec<ColorCoverage> = family_counts
-        .into_iter()
-        .enumerate()
-        .filter(|&(_, count)| count > 0)
-        .map(|(idx, count)| {
-            #[allow(clippy::cast_precision_loss)]
-            let coverage = (count as f64) / denom;
-            ColorCoverage {
+    let mut coverages = Vec::with_capacity(COLOR_FAMILIES.len());
+    for (idx, &count) in family_counts.iter().enumerate() {
+        if count == 0 {
+            continue;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let coverage = (count as f64) / denom;
+        if coverage >= 0.05 {
+            coverages.push(ColorCoverage {
                 family: COLOR_FAMILIES[idx],
                 coverage,
-            }
-        })
-        .filter(|c| c.coverage >= 0.05)
-        .collect();
+            });
+        }
+    }
     coverages.sort_by(|a, b| b.coverage.total_cmp(&a.coverage));
+    coverages
+}
 
-    (swatches, coverages)
+#[must_use]
+fn format_hex_rgb(r: u8, g: u8, b: u8) -> String {
+    let bytes = [
+        b'#',
+        HEX_DIGITS[usize::from(r >> 4)],
+        HEX_DIGITS[usize::from(r & 0x0F)],
+        HEX_DIGITS[usize::from(g >> 4)],
+        HEX_DIGITS[usize::from(g & 0x0F)],
+        HEX_DIGITS[usize::from(b >> 4)],
+        HEX_DIGITS[usize::from(b & 0x0F)],
+    ];
+    let mut out = String::with_capacity(7);
+    for byte in bytes {
+        out.push(char::from(byte));
+    }
+    out
 }
 
 #[must_use]
@@ -179,7 +267,7 @@ const fn classify_rgb_index(red: u8, green: u8, blue: u8) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::{Rgba, RgbaImage};
+    use image::{GrayImage, Luma, Rgb, RgbImage, Rgba, RgbaImage};
 
     fn reference_classify_rgb_f64(red: u8, green: u8, blue: u8) -> &'static str {
         let rf = f64::from(red);
@@ -280,5 +368,31 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn skips_transparent_pixels_early_and_handles_rgb_luma_and_zero_max_swatches() {
+        let mut mixed = RgbaImage::new(20, 10);
+        for (x, _, px) in mixed.enumerate_pixels_mut() {
+            *px = if x < 15 {
+                Rgba([240, 20, 20, 127]) // semi-transparent (< 128), must be ignored
+            } else {
+                Rgba([20, 80, 230, 128]) // visible (>= 128), blue
+            };
+        }
+        let (swatches, coverages) = analyze_colors(&DynamicImage::ImageRgba8(mixed), 4);
+        assert_eq!(swatches, vec!["#1050f0"]);
+        assert_eq!(coverages.len(), 1);
+        assert_eq!(coverages[0].family, "blue");
+
+        let rgb = DynamicImage::ImageRgb8(RgbImage::from_pixel(32, 32, Rgb([20, 80, 230])));
+        let (rgb_swatches, rgb_cov) = analyze_colors(&rgb, 0);
+        assert_eq!(rgb_swatches.len(), 0);
+        assert_eq!(rgb_cov[0].family, "blue");
+
+        let gray = DynamicImage::ImageLuma8(GrayImage::from_pixel(32, 32, Luma([128])));
+        let (gray_swatches, gray_cov) = analyze_colors(&gray, 2);
+        assert_eq!(gray_swatches, vec!["#909090"]);
+        assert_eq!(gray_cov[0].family, "gray");
     }
 }
