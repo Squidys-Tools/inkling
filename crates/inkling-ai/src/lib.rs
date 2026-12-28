@@ -307,6 +307,78 @@ pub fn rrf_fuse(rankings: &[(f32, &[String])], limit: usize) -> Vec<(String, f32
     out
 }
 
+const STACK_DP_MAX_LEN: usize = 64;
+const STACK_DP_BUF_LEN: usize = 3 * (STACK_DP_MAX_LEN + 1);
+
+fn damerau_levenshtein_slice<'a, T: PartialEq>(mut a: &'a [T], mut b: &'a [T]) -> usize {
+    // Strip identical prefix and suffix to shrink the DP grid.
+    let prefix = a.iter().zip(b.iter()).take_while(|(x, y)| x == y).count();
+    a = &a[prefix..];
+    b = &b[prefix..];
+    let suffix = a
+        .iter()
+        .rev()
+        .zip(b.iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
+    a = &a[..a.len() - suffix];
+    b = &b[..b.len() - suffix];
+
+    // Symmetry: keep `b` as the shorter slice to minimize row stride.
+    if a.len() < b.len() {
+        std::mem::swap(&mut a, &mut b);
+    }
+    let m = a.len();
+    let n = b.len();
+    if n == 0 {
+        return m;
+    }
+
+    let stride = n + 1;
+    let mut stack_buf = [0_usize; STACK_DP_BUF_LEN];
+    let mut heap_buf = Vec::new();
+    let buf: &mut [usize] = if n <= STACK_DP_MAX_LEN {
+        &mut stack_buf[..3 * stride]
+    } else {
+        heap_buf.resize(3 * stride, 0);
+        &mut heap_buf
+    };
+
+    let mut prev_prev_off = 0;
+    let mut prev_off = stride;
+    let mut curr_off = 2 * stride;
+
+    for (j, slot) in buf[prev_off..prev_off + stride].iter_mut().enumerate() {
+        *slot = j;
+    }
+
+    for i in 1..=m {
+        buf[curr_off] = i;
+        let ai = &a[i - 1];
+        let ai_prev = (i > 1).then(|| &a[i - 2]);
+        for j in 1..=n {
+            let cost = usize::from(ai != &b[j - 1]);
+            let del = buf[prev_off + j] + 1;
+            let ins = buf[curr_off + j - 1] + 1;
+            let sub = buf[prev_off + j - 1] + cost;
+            let mut best = del.min(ins).min(sub);
+            if let Some(a_prev) = ai_prev
+                && j > 1
+                && ai == &b[j - 2]
+                && a_prev == &b[j - 1]
+            {
+                best = best.min(buf[prev_prev_off + j - 2] + 1);
+            }
+            buf[curr_off + j] = best;
+        }
+        let next_curr = prev_prev_off;
+        prev_prev_off = prev_off;
+        prev_off = curr_off;
+        curr_off = next_curr;
+    }
+    buf[prev_off + n]
+}
+
 /// Optimal-string-alignment Damerau-Levenshtein edit distance over Unicode scalar values.
 ///
 /// Handles empty inputs without allocation and operates on `char` boundaries so
@@ -324,34 +396,7 @@ pub fn damerau_levenshtein(a: &str, b: &str) -> usize {
     }
     let a_chars: Vec<char> = a.chars().collect();
     let b_chars: Vec<char> = b.chars().collect();
-    let m = a_chars.len();
-    let n = b_chars.len();
-
-    let mut prev_prev = vec![0_usize; n + 1];
-    let mut prev: Vec<usize> = (0..=n).collect();
-    let mut curr = vec![0_usize; n + 1];
-
-    for i in 1..=m {
-        curr[0] = i;
-        for j in 1..=n {
-            let cost = usize::from(a_chars[i - 1] != b_chars[j - 1]);
-            let del = prev[j] + 1;
-            let ins = curr[j - 1] + 1;
-            let sub = prev[j - 1] + cost;
-            let mut best = del.min(ins).min(sub);
-            if i > 1
-                && j > 1
-                && a_chars[i - 1] == b_chars[j - 2]
-                && a_chars[i - 2] == b_chars[j - 1]
-            {
-                best = best.min(prev_prev[j - 2] + 1);
-            }
-            curr[j] = best;
-        }
-        std::mem::swap(&mut prev_prev, &mut prev);
-        std::mem::swap(&mut prev, &mut curr);
-    }
-    prev[n]
+    damerau_levenshtein_slice(&a_chars, &b_chars)
 }
 
 #[cfg(test)]
@@ -512,5 +557,20 @@ mod tests {
         assert_eq!(top4[1].0, "id_24");
         assert_eq!(top4[2].0, "id_01");
         assert_eq!(top4[3].0, "id_23");
+    }
+
+    #[test]
+    fn damerau_levenshtein_flat_buffer_handles_long_strings_prefixes_and_symmetry() {
+        let long_a = format!("{}ab{}", "x".repeat(80), "y".repeat(40));
+        let long_b = format!("{}ba{}", "x".repeat(80), "y".repeat(40));
+        assert_eq!(damerau_levenshtein(&long_a, &long_b), 1);
+        assert_eq!(damerau_levenshtein(&long_b, &long_a), 1);
+
+        // Long strings exceeding STACK_DP_MAX_LEN without common prefix/suffix hit heap flat buffer.
+        let distinct_a: String = (0_u8..90).map(|i| char::from(b'a' + (i % 26))).collect();
+        let mut distinct_b = distinct_a.clone();
+        distinct_b.replace_range(40..42, "zz");
+        assert_eq!(damerau_levenshtein(&distinct_a, &distinct_b), 2);
+        assert_eq!(damerau_levenshtein(&distinct_b, &distinct_a), 2);
     }
 }
