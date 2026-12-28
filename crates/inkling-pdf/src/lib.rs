@@ -75,22 +75,22 @@ pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
         let Some(page_text) = extracted else {
             continue;
         };
-        let trimmed = page_text.trim();
-        if trimmed.is_empty() {
+        let cleaned = clean_pdf_text(&page_text);
+        if cleaned.is_empty() {
             continue;
         }
         if !text.is_empty() {
             text.push_str("\n\n");
         }
         let remaining = MAX_PDF_CHARS.saturating_sub(text.len());
-        if trimmed.len() <= remaining {
-            text.push_str(trimmed);
+        if cleaned.len() <= remaining {
+            text.push_str(&cleaned);
         } else {
             let mut end = remaining;
-            while end > 0 && !trimmed.is_char_boundary(end) {
+            while end > 0 && !cleaned.is_char_boundary(end) {
                 end -= 1;
             }
-            text.push_str(&trimmed[..end]);
+            text.push_str(&cleaned[..end]);
         }
     }
 
@@ -120,8 +120,46 @@ fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
     } else {
         String::from_utf8_lossy(bytes).into_owned()
     };
-    let trimmed = decoded.trim();
+    let cleaned: String = decoded
+        .chars()
+        .filter(|&c| c != '\0' && (!c.is_control() || c.is_whitespace()))
+        .collect();
+    let trimmed = cleaned.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+/// Strips NUL and non-whitespace control characters, normalizes line endings,
+/// collapses runs of horizontal whitespace, and limits consecutive blank lines
+/// to a single empty line.
+#[must_use]
+pub fn clean_pdf_text(raw: &str) -> String {
+    let stripped: String = raw
+        .chars()
+        .filter(|&c| c != '\0' && (!c.is_control() || matches!(c, '\n' | '\r' | '\t')))
+        .collect();
+    let normalized = stripped.replace("\r\n", "\n").replace('\r', "\n");
+
+    let mut out = String::with_capacity(normalized.len());
+    let mut pending_blank = false;
+    for line in normalized.lines() {
+        let collapsed = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if collapsed.is_empty() {
+            if !out.is_empty() {
+                pending_blank = true;
+            }
+            continue;
+        }
+        if !out.is_empty() {
+            if pending_blank {
+                out.push_str("\n\n");
+            } else {
+                out.push('\n');
+            }
+        }
+        pending_blank = false;
+        out.push_str(&collapsed);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -304,5 +342,70 @@ mod tests {
     #[test]
     fn rejects_corrupt_pdf_bytes() {
         assert!(extract_pdf(b"not a pdf").is_err());
+    }
+
+    #[test]
+    fn strips_nul_control_bytes_and_collapses_excessive_whitespace() {
+        let messy =
+            "\0\0  Hello\0   \t\t  Inkling\x07\r\n\r\n\r\n\r\n  Second\0   paragraph   \n\n\n";
+        assert_eq!(clean_pdf_text(messy), "Hello Inkling\n\nSecond paragraph");
+        assert_eq!(clean_pdf_text("\0\0   \t\n\r  \0"), "");
+
+        // End-to-end PDF containing NUL bytes and excessive spaces in a text operator.
+        let mut doc = Document::with_version("1.5");
+        let pages_tree_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+        });
+        let content = Content {
+            operations: vec![
+                Operation::new("BT", vec![]),
+                Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                Operation::new("Td", vec![72.into(), 720.into()]),
+                Operation::new(
+                    "Tj",
+                    vec![Object::String(
+                        b"Clean\0\0    PDF\0   Text".to_vec(),
+                        StringFormat::Literal,
+                    )],
+                ),
+                Operation::new("ET", vec![]),
+            ],
+        };
+        let content_id = doc.add_object(Stream::new(
+            Dictionary::new(),
+            content.encode().expect("encode"),
+        ));
+        let page_id = doc.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages_tree_id,
+            "Contents" => content_id,
+            "Resources" => resources_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+        });
+        doc.objects.insert(
+            pages_tree_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => vec![page_id.into()],
+                "Count" => 1,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_tree_id,
+        });
+        doc.trailer.set("Root", catalog_id);
+        let mut pdf_bytes = Vec::new();
+        doc.save_to(&mut pdf_bytes).expect("save");
+
+        let extracted = extract_pdf(&pdf_bytes).expect("extract");
+        assert!(!extracted.text.contains('\0'));
+        assert_eq!(extracted.text, "Clean PDF Text");
     }
 }
