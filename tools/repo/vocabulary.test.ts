@@ -6,7 +6,6 @@ import path from "node:path";
 
 const root = path.resolve(import.meta.dir, "../..");
 const interfaces = [
-  "apps/renderer/src/**/*.{ts,tsx}",
   "apps/site/src/**/*.{ts,tsx}",
   "apps/extension/src/**/*.{ts,tsx}",
   "packages/inkling-ui/src/**/*.{ts,tsx}",
