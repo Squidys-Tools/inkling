@@ -3,6 +3,22 @@ import { UrlIngestionError } from "./errors.ts";
 
 const MAX_URL_LENGTH = 8_192;
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/u;
+const PROTOCOL_RELATIVE_RE = /^(?:\/\/|\\\\|\/\\|\\\/)/u;
+const UNSAFE_SCHEME_RE = /^(?:javascript|data|vbscript|file):/iu;
+const STRIP_WS_CTRL_RE = /[\u0000-\u0020\u007f]+/gu;
+
+/**
+ * Returns true when a raw URL string uses protocol-relative syntax (`//`, `\\`, `/\`),
+ * ASCII control characters, or dangerous URI schemes (`javascript:`, `data:`, `vbscript:`, `file:`).
+ */
+export function hasUnsafeUrlInput(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (CONTROL_CHAR_RE.test(trimmed) || PROTOCOL_RELATIVE_RE.test(trimmed)) return true;
+  const compact = trimmed.replace(STRIP_WS_CTRL_RE, "");
+  return PROTOCOL_RELATIVE_RE.test(compact) || UNSAFE_SCHEME_RE.test(compact);
+}
 const BARE_HOST_RE =
   /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}\.?(:\d+)?(?:\/[^\s]*)?$/u;
 const TRAILING_DOTS_RE = /\.+$/u;
@@ -69,7 +85,13 @@ function withHttpsScheme(value: string) {
 }
 
 export function parseHttpUrl(input: string, options: HttpUrlOptions = {}): URL {
-  const value = withHttpsScheme(input);
+  const trimmed = input.trim();
+  if (hasUnsafeUrlInput(trimmed)) {
+    throw new UrlIngestionError("invalid-url", "Unsafe or protocol-relative URLs are not allowed.", {
+      url: input,
+    });
+  }
+  const value = withHttpsScheme(trimmed);
 
   if (value.length === 0 || value.length > MAX_URL_LENGTH) {
     throw new UrlIngestionError("invalid-url", "The URL is empty or too long.", { url: input });
@@ -137,7 +159,15 @@ export function normalizeHttpUrl(
   baseUrl?: string,
 ): string | null {
   const candidate = value?.trim();
-  if (!candidate || candidate.startsWith("#")) {
+  if (
+    !candidate ||
+    candidate.length > MAX_URL_LENGTH ||
+    candidate.startsWith("#") ||
+    hasUnsafeUrlInput(candidate)
+  ) {
+    return null;
+  }
+  if (baseUrl !== undefined && hasUnsafeUrlInput(baseUrl)) {
     return null;
   }
 
@@ -209,9 +239,11 @@ export function urlKeyFromParsed(url: URL): string {
  * slash, fragment, parameter order and tracking parameters do not tell pages apart.
  */
 export function urlKey(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed || hasUnsafeUrlInput(trimmed)) return null;
   let url: URL;
   try {
-    url = new URL(value.trim());
+    url = new URL(trimmed);
   } catch {
     return null;
   }
@@ -223,10 +255,15 @@ export function urlKey(value: string) {
 
 export function isWebUrl(value: string): boolean {
   const trimmed = value.trim();
-  if (!trimmed) return false;
+  if (!trimmed || trimmed.length > MAX_URL_LENGTH || hasUnsafeUrlInput(trimmed)) return false;
   try {
-    const { protocol, hostname } = new URL(trimmed);
-    return (protocol === "http:" || protocol === "https:") && hasValidHostname(hostname);
+    const { protocol, hostname, username, password } = new URL(trimmed);
+    return (
+      (protocol === "http:" || protocol === "https:") &&
+      !username &&
+      !password &&
+      hasValidHostname(hostname)
+    );
   } catch {
     return false;
   }

@@ -67,3 +67,26 @@ describe("web/url canonicalization helpers", () => {
     expect(uniqueStrings(["", "a", "b", "a", "", "c", "b"])).toEqual(["a", "b", "c"]);
   });
 });
+
+describe("web/url protocol-relative and obfuscated scheme hardening", () => {
+  test("rejects protocol-relative URLs, control characters, and obfuscated javascript/data schemes", () => {
+    const base = "https://example.com/posts/1";
+    for (const malicious of [
+      "//evil.example/payload",
+      "\\\\evil.example/payload",
+      "/\\evil.example/payload",
+      "java\tscript:alert(1)",
+      "java\nscript:alert(1)",
+      "  JaVaScRiPt:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "vbscript:msgbox(1)",
+      "file:///etc/passwd",
+      "https://example.com/foo\r\nbar",
+      "https://user:pass@example.com/secret",
+    ]) {
+      expect(normalizeHttpUrl(malicious, base)).toBeNull();
+      expect(isWebUrl(malicious)).toBe(false);
+      expect(tryParseHttpUrl(malicious, { allowPrivateNetwork: true })).toBeNull();
+    }
+  });
+});
