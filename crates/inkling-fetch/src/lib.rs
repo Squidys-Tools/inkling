@@ -15,6 +15,14 @@ pub const MAX_HTML_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_MEDIA_BYTES: usize = 32 * 1024 * 1024;
 /// Maximum number of HTTP redirects followed per fetch.
 pub const MAX_REDIRECTS: usize = 5;
+/// Default connection pool idle timeout for outbound HTTP fetches.
+pub const DEFAULT_POOL_IDLE_TIMEOUT: Duration = Duration::from_secs(60);
+/// Default maximum idle keep-alive connections retained per host.
+pub const DEFAULT_POOL_MAX_IDLE_PER_HOST: usize = 4;
+/// Default TCP keep-alive probe interval for outbound fetches.
+pub const DEFAULT_TCP_KEEPALIVE: Duration = Duration::from_secs(30);
+/// Upper bound on TCP connection establishment timeout.
+pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 
 #[derive(Debug, Error)]
 pub enum FetchError {
@@ -159,6 +167,24 @@ fn resolve_redirect_target(
     validate_http_url(next.as_str(), allow_private_ips)
 }
 
+fn build_pinned_client(
+    host: &str,
+    addrs: &[SocketAddr],
+    options: &FetchOptions,
+) -> Result<Client, reqwest::Error> {
+    Client::builder()
+        .redirect(redirect::Policy::none())
+        .connect_timeout(options.timeout.min(DEFAULT_CONNECT_TIMEOUT))
+        .timeout(options.timeout)
+        .pool_idle_timeout(DEFAULT_POOL_IDLE_TIMEOUT)
+        .pool_max_idle_per_host(DEFAULT_POOL_MAX_IDLE_PER_HOST)
+        .tcp_keepalive(DEFAULT_TCP_KEEPALIVE)
+        .tcp_nodelay(true)
+        .user_agent(&options.user_agent)
+        .resolve_to_addrs(host, addrs)
+        .build()
+}
+
 pub async fn fetch_url(
     raw_url: &str,
     options: &FetchOptions,
@@ -172,12 +198,7 @@ pub async fn fetch_url(
             .ok_or_else(|| FetchError::UnsafeUrl(UrlError::Invalid("missing host".to_owned())))?;
 
         // Pin DNS resolution to the already-validated IP addresses to prevent DNS rebinding.
-        let mut builder = Client::builder()
-            .redirect(redirect::Policy::none())
-            .timeout(options.timeout)
-            .user_agent(&options.user_agent);
-        builder = builder.resolve_to_addrs(host, &addrs);
-        let client = builder.build()?;
+        let client = build_pinned_client(host, &addrs, options)?;
 
         let mut resp = client.get(current.clone()).send().await?;
         let status = resp.status();
@@ -408,5 +429,17 @@ ok";
             .await
             .expect("fetch");
         assert_eq!(doc.content_type.as_deref(), Some("text/html"));
+    }
+
+    #[test]
+    fn builds_tuned_pinned_client_with_pool_and_keepalive_defaults() {
+        let addr: SocketAddr = "127.0.0.1:8080".parse().expect("addr");
+        let opts = FetchOptions {
+            timeout: Duration::from_secs(20),
+            ..Default::default()
+        };
+        assert!(build_pinned_client("example.com", &[addr], &opts).is_ok());
+        assert_eq!(DEFAULT_POOL_IDLE_TIMEOUT, Duration::from_secs(60));
+        assert_eq!(DEFAULT_TCP_KEEPALIVE, Duration::from_secs(30));
     }
 }
