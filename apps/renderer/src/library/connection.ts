@@ -169,8 +169,25 @@ type Listener = (client: LibraryClient) => void;
 const reconnectListeners = new Set<Listener>();
 
 
-function createConnectLibraryClient(baseUrl: string, token?: string, desktopClient = true): LibraryClient {
-  const { library } = createInklingClients({ baseUrl, token, desktopClient });
+/** Clamps pagination/search limits so negative, zero, or non-finite values never reach protobuf uint32 fields. */
+export function clampQueryLimit(limit: number): number {
+  if (!Number.isFinite(limit) || limit <= 0) return 0;
+  return Math.floor(limit);
+}
+
+export function createConnectLibraryClient(
+  baseUrl: string,
+  token?: string,
+  desktopClient = true,
+  options?: { fetch?: typeof globalThis.fetch; useBinaryFormat?: boolean },
+): LibraryClient {
+  const { library } = createInklingClients({
+    baseUrl,
+    token,
+    desktopClient,
+    fetch: options?.fetch,
+    useBinaryFormat: options?.useBinaryFormat,
+  });
 
   const mustCard = (c: PbCard | undefined): LibraryCard => {
     if (!c) throw new Error("Server returned empty card");
@@ -197,13 +214,19 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
       return res.counts.map((c) => ({ kind: c.kind as unknown as KindCount["kind"], count: Number(c.count) }));
     },
     async cards({ scope, cursor, limit }) {
+      const safeLimit = clampQueryLimit(limit);
+      if (safeLimit === 0) return { cards: [], next: null, total: 0 };
       const pbScope =
         scope._tag === "Active"
           ? { scope: { case: "active" as const, value: true } }
           : scope._tag === "Archived"
             ? { scope: { case: "archived" as const, value: true } }
             : { scope: { case: "spaceId" as const, value: scope.spaceId } };
-      const res = await library.listCards({ scope: pbScope, cursor: cursor ?? undefined, limit });
+      const res = await library.listCards({
+        scope: pbScope,
+        cursor: cursor ?? undefined,
+        limit: safeLimit,
+      });
       return { cards: res.cards.map(mapCard), next: res.next ?? null, total: Number(res.total) };
     },
     async cardsById({ ids }) {
@@ -223,20 +246,27 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
       return res.html ?? null;
     },
     async search({ query, limit, semantic, instant }) {
+      const safeLimit = clampQueryLimit(limit);
+      if (safeLimit === 0) return [];
+      const preservedQuery = typeof query === "string" ? query : "";
       const res = await library.searchItems({
-        query,
-        limit,
+        query: preservedQuery,
+        limit: safeLimit,
         semantic: semantic ?? true,
         instant: instant ?? false,
       });
       return res.cards.map(mapCard);
     },
     async similar({ id, by, limit }) {
-      const res = await library.findSimilar({ id, by: by === "image" ? 2 : 1, limit });
+      const safeLimit = clampQueryLimit(limit);
+      if (safeLimit === 0) return [];
+      const res = await library.findSimilar({ id, by: by === "image" ? 2 : 1, limit: safeLimit });
       return res.cards.map(mapCard);
     },
     async shuffle({ spaceId, limit }) {
-      const res = await library.shuffleCards({ spaceId, limit });
+      const safeLimit = clampQueryLimit(limit);
+      if (safeLimit === 0) return [];
+      const res = await library.shuffleCards({ spaceId, limit: safeLimit });
       return res.cards.map(mapCard);
     },
     async createNote(input) {
@@ -510,9 +540,11 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
     },
     changes(listener) {
       const controller = new AbortController();
+      let disposed = false;
       void (async () => {
         try {
           for await (const ev of library.watchChanges({}, { signal: controller.signal })) {
+            if (disposed || controller.signal.aborted) break;
             switch (ev.change.case) {
               case "itemsChanged":
                 listener({ _tag: "ItemsChanged", ids: ev.change.value.ids });
@@ -538,7 +570,13 @@ function createConnectLibraryClient(baseUrl: string, token?: string, desktopClie
           // Stream closed on unmount or backend restart.
         }
       })();
-      return () => controller.abort();
+      return () => {
+        if (disposed) return;
+        disposed = true;
+        if (!controller.signal.aborted) {
+          controller.abort();
+        }
+      };
     },
   };
 }
