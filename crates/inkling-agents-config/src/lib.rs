@@ -131,6 +131,20 @@ fn merge_server_entry(existing: Option<&Value>, target: &AgentMcpTarget) -> Valu
     entry
 }
 
+#[must_use]
+fn normalize_trailing_newline(mut serialized: String) -> String {
+    while serialized.ends_with('\n') {
+        let _ = serialized.pop();
+    }
+    serialized.push('\n');
+    serialized
+}
+
+#[must_use]
+fn config_contents_changed(existing_raw: Option<&str>, next_raw: &str) -> bool {
+    existing_raw != Some(next_raw)
+}
+
 /// Checks whether `app` currently has an `inkling` MCP entry configured under `home_dir`.
 #[must_use]
 pub fn is_connected(app: AiApp, home_dir: &Path) -> bool {
@@ -168,16 +182,19 @@ pub fn set_app_connection(
     target: &AgentMcpTarget,
 ) -> Result<AiConnectionOutcome, AgentsConfigError> {
     let path = app.config_path(home_dir);
+    let mut existing_raw = None;
     let mut root: Map<String, Value> = if path.exists() {
         let raw = fs::read_to_string(&path)?;
-        if raw.trim().is_empty() {
+        let map = if raw.trim().is_empty() {
             Map::new()
         } else {
             match serde_json::from_str::<Value>(&raw) {
                 Ok(Value::Object(map)) => map,
                 _ => return Ok(AiConnectionOutcome::Unreadable),
             }
-        }
+        };
+        existing_raw = Some(raw);
+        map
     } else if !connected {
         return Ok(AiConnectionOutcome::Missing);
     } else {
@@ -208,12 +225,16 @@ pub fn set_app_connection(
         AiConnectionOutcome::Removed
     };
 
+    let normalized =
+        normalize_trailing_newline(serde_json::to_string_pretty(&Value::Object(root))?);
+    if !config_contents_changed(existing_raw.as_deref(), &normalized) {
+        return Ok(outcome);
+    }
+
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let tmp = path.with_extension("json.inkling-tmp");
-    let serialized = serde_json::to_string_pretty(&Value::Object(root))?;
-    let normalized = format!("{}\n", serialized.trim_end_matches('\n'));
     fs::write(&tmp, normalized)?;
     fs::rename(&tmp, &path)?;
     Ok(outcome)
@@ -247,6 +268,30 @@ mod tests {
             set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("remove");
         assert_eq!(removed, AiConnectionOutcome::Removed);
         assert!(!is_connected(AiApp::Cursor, home.path()));
+    }
+
+    #[test]
+    fn skips_disk_rewrite_when_serialized_config_is_unchanged() {
+        assert!(!config_contents_changed(Some("{}\n"), "{}\n"));
+        assert!(config_contents_changed(None, "{}\n"));
+        assert!(config_contents_changed(Some("{}"), "{}\n"));
+        assert_eq!(normalize_trailing_newline("{}\n\n".to_owned()), "{}\n");
+
+        let home = tempdir().expect("home");
+        let target = sample_target();
+        let path = AiApp::Cursor.config_path(home.path());
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), true, &target).expect("first add"),
+            AiConnectionOutcome::Added
+        );
+        let first_bytes = fs::read_to_string(&path).expect("read first");
+
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), true, &target).expect("second add"),
+            AiConnectionOutcome::Added
+        );
+        assert_eq!(fs::read_to_string(&path).expect("read second"), first_bytes);
+        assert!(!path.with_extension("json.inkling-tmp").exists());
     }
 
     #[test]
