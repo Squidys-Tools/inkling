@@ -82,6 +82,11 @@ pub type CaptureIntent = CaptureIntentV1;
 /// Truncates a string to at most `max_units` UTF-16 code units without splitting
 /// a Unicode scalar value (matching JavaScript `String.prototype.slice` safety).
 fn cut_utf16_units(value: &str, max_units: usize) -> String {
+    // Every Unicode scalar value has len_utf16() <= len_utf8(), so strings whose
+    // byte length is within `max_units` never need scanning or truncation.
+    if value.len() <= max_units {
+        return value.to_owned();
+    }
     let mut used = 0usize;
     let mut end = 0usize;
     for (idx, ch) in value.char_indices() {
@@ -97,7 +102,14 @@ fn cut_utf16_units(value: &str, max_units: usize) -> String {
 
 /// Truncates a capture title to 500 Unicode scalar values.
 pub fn cut_title(value: &str) -> String {
-    value.chars().take(MAX_TITLE_CHARS).collect()
+    if value.len() <= MAX_TITLE_CHARS {
+        return value.to_owned();
+    }
+    let end = value
+        .char_indices()
+        .nth(MAX_TITLE_CHARS)
+        .map_or(value.len(), |(idx, _)| idx);
+    value[..end].to_owned()
 }
 
 /// Truncates a quote selection to 1,500 UTF-16 code units.
@@ -135,5 +147,19 @@ mod tests {
         assert_eq!(json["kind"], "quote");
         let back: CaptureIntentPayloadV1 = serde_json::from_value(json).expect("deserialize");
         assert_eq!(back, payload);
+    }
+
+    #[test]
+    fn cut_title_and_quote_handle_short_boundary_and_multibyte_strings() {
+        assert_eq!(cut_title("short"), "short");
+        let exact = "é".repeat(MAX_TITLE_CHARS);
+        assert_eq!(cut_title(&exact), exact);
+        let over = format!("{exact}extra");
+        assert_eq!(cut_title(&over), exact);
+
+        let short_quote = "hello world";
+        assert_eq!(cut_quote(short_quote), short_quote);
+        let long_quote = "a".repeat(MAX_QUOTE_UTF16_UNITS + 50);
+        assert_eq!(cut_quote(&long_quote).len(), MAX_QUOTE_UTF16_UNITS);
     }
 }
