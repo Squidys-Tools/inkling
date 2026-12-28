@@ -11,13 +11,84 @@ use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
-use serde_json::json;
+use serde::Serialize;
+use serde_json::{Map, Value};
 use std::sync::Arc;
 
 const SETTING_AGENT_READ: &str = "agent_access_read";
 const SETTING_AGENT_SAVE: &str = "agent_access_save";
 const DEFAULT_TOOL_LIMIT: u32 = 20;
 const MAX_TOOL_LIMIT: u32 = 100;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpCardSummary<'a> {
+    id: &'a str,
+    kind: &'a str,
+    title: Option<&'a str>,
+    url: Option<&'a str>,
+    excerpt: Option<&'a str>,
+    saved_at: i64,
+}
+
+#[derive(Serialize)]
+struct McpSearchResponse<'a> {
+    items: Vec<McpCardSummary<'a>>,
+}
+
+#[derive(Serialize)]
+struct McpListResponse<'a> {
+    items: Vec<McpCardSummary<'a>>,
+    next: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpItemResponse<'a> {
+    id: &'a str,
+    kind: &'a str,
+    title: Option<&'a str>,
+    url: Option<&'a str>,
+    note: &'a str,
+    text: &'a str,
+    text_offset: usize,
+    text_length: usize,
+    next_text_offset: Option<usize>,
+    spaces: &'a [String],
+    has_image: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpBinaryAssetResponse<'a> {
+    file_name: &'a str,
+    mime_type: &'static str,
+    base64_bytes: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct McpSpaceSummary<'a> {
+    id: &'a str,
+    name: &'a str,
+    smart: bool,
+    item_count: Option<u64>,
+}
+
+#[derive(Serialize)]
+struct McpSpacesResponse<'a> {
+    spaces: Vec<McpSpaceSummary<'a>>,
+}
+
+#[derive(Serialize)]
+struct McpSaveResponse<'a> {
+    id: &'a str,
+    status: &'static str,
+}
+
+fn serialize_tool_json<T: Serialize>(value: &T) -> Result<String, McpError> {
+    serde_json::to_string(value).map_err(|e| McpError::internal_error(e.to_string(), None))
+}
 
 /// Clamps MCP list/search `limit` parameters into `1..=100`, defaulting to `20`.
 #[must_use]
@@ -93,7 +164,7 @@ impl InklingMcpServer {
         self.require_read().await?;
         let query = params.query.trim();
         if query.is_empty() {
-            return Ok(json!({ "items": [] }).to_string());
+            return Ok("{\"items\":[]}".to_owned());
         }
         let limit = clamp_tool_limit(params.limit);
         let cards = self
@@ -101,21 +172,24 @@ impl InklingMcpServer {
             .search_text(query, limit, false)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let filtered: Vec<_> = cards
-            .into_iter()
-            .filter(|c| params.kind.as_deref().is_none_or(|k| c.kind.as_str() == k))
-            .map(|c| {
-                json!({
-                    "id": c.id,
-                    "kind": c.kind.as_str(),
-                    "title": c.title,
-                    "url": c.source_url,
-                    "excerpt": c.description,
-                    "savedAt": c.created_at,
-                })
-            })
-            .collect();
-        Ok(json!({ "items": filtered }).to_string())
+        let mut items = Vec::with_capacity(cards.len());
+        for card in &cards {
+            if params
+                .kind
+                .as_deref()
+                .is_none_or(|k| card.kind.as_str() == k)
+            {
+                items.push(McpCardSummary {
+                    id: &card.id,
+                    kind: &card.kind,
+                    title: card.title.as_deref(),
+                    url: card.source_url.as_deref(),
+                    excerpt: card.description.as_deref(),
+                    saved_at: card.created_at,
+                });
+            }
+        }
+        serialize_tool_json(&McpSearchResponse { items })
     }
 
     #[tool(description = "List recent items in the Inkling library (newest first)")]
@@ -127,21 +201,21 @@ impl InklingMcpServer {
             .list_cards(&CardScope::Active {}, params.cursor.as_deref(), limit)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let items: Vec<_> = page
-            .cards
-            .into_iter()
-            .map(|c| {
-                json!({
-                    "id": c.id,
-                    "kind": c.kind.as_str(),
-                    "title": c.title,
-                    "url": c.source_url,
-                    "excerpt": c.description,
-                    "savedAt": c.created_at,
-                })
-            })
-            .collect();
-        Ok(json!({ "items": items, "next": page.next }).to_string())
+        let mut items = Vec::with_capacity(page.cards.len());
+        for card in &page.cards {
+            items.push(McpCardSummary {
+                id: &card.id,
+                kind: &card.kind,
+                title: card.title.as_deref(),
+                url: card.source_url.as_deref(),
+                excerpt: card.description.as_deref(),
+                saved_at: card.created_at,
+            });
+        }
+        serialize_tool_json(&McpListResponse {
+            items,
+            next: page.next.as_deref(),
+        })
     }
 
     #[tool(description = "Read a full item record and a bounded page of its text")]
@@ -169,20 +243,19 @@ impl InklingMcpServer {
         let offset = params.text_offset.unwrap_or(0).min(total_chars);
         let slice: String = full_text.chars().skip(offset).take(page_size).collect();
         let next_offset = (offset + page_size < total_chars).then_some(offset + page_size);
-        Ok(json!({
-            "id": item.detail.id,
-            "kind": item.detail.kind.as_str(),
-            "title": item.detail.title,
-            "url": item.detail.source_url,
-            "note": item.detail.note,
-            "text": slice,
-            "textOffset": offset,
-            "textLength": total_chars,
-            "nextTextOffset": next_offset,
-            "spaces": spaces,
-            "hasImage": item.detail.thumbnail_path.is_some(),
+        serialize_tool_json(&McpItemResponse {
+            id: &item.detail.id,
+            kind: &item.detail.kind,
+            title: item.detail.title.as_deref(),
+            url: item.detail.source_url.as_deref(),
+            note: &item.detail.note,
+            text: &slice,
+            text_offset: offset,
+            text_length: total_chars,
+            next_text_offset: next_offset,
+            spaces: &spaces,
+            has_image: item.detail.thumbnail_path.is_some(),
         })
-        .to_string())
     }
 
     #[tool(description = "Fetch an item's thumbnail image encoded as base64")]
@@ -212,12 +285,14 @@ impl InklingMcpServer {
         let bytes = tokio::fs::read(&resolved)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        Ok(json!({
-            "fileName": resolved.file_name().and_then(|n| n.to_str()).unwrap_or("thumb.png"),
-            "mimeType": "image/png",
-            "base64Bytes": base64::engine::general_purpose::STANDARD.encode(bytes),
+        serialize_tool_json(&McpBinaryAssetResponse {
+            file_name: resolved
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("thumb.png"),
+            mime_type: "image/png",
+            base64_bytes: base64::engine::general_purpose::STANDARD.encode(bytes),
         })
-        .to_string())
     }
 
     #[tool(description = "Fetch an item's stored local asset file encoded as base64")]
@@ -247,12 +322,14 @@ impl InklingMcpServer {
         let bytes = tokio::fs::read(&resolved)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        Ok(json!({
-            "fileName": resolved.file_name().and_then(|n| n.to_str()).unwrap_or("asset.bin"),
-            "mimeType": "application/octet-stream",
-            "base64Bytes": base64::engine::general_purpose::STANDARD.encode(bytes),
+        serialize_tool_json(&McpBinaryAssetResponse {
+            file_name: resolved
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("asset.bin"),
+            mime_type: "application/octet-stream",
+            base64_bytes: base64::engine::general_purpose::STANDARD.encode(bytes),
         })
-        .to_string())
     }
 
     #[tool(description = "List all Spaces in the user's Inkling library")]
@@ -263,18 +340,16 @@ impl InklingMcpServer {
             .list_spaces()
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        let payload: Vec<_> = spaces
-            .into_iter()
-            .map(|s| {
-                json!({
-                    "id": s.id,
-                    "name": s.name,
-                    "smart": s.kind == SpaceKind::Smart,
-                    "itemCount": s.item_count,
-                })
-            })
-            .collect();
-        Ok(json!({ "spaces": payload }).to_string())
+        let mut payload = Vec::with_capacity(spaces.len());
+        for space in &spaces {
+            payload.push(McpSpaceSummary {
+                id: &space.id,
+                name: &space.name,
+                smart: space.kind == SpaceKind::Smart,
+                item_count: space.item_count,
+            });
+        }
+        serialize_tool_json(&McpSpacesResponse { spaces: payload })
     }
 
     #[tool(description = "Save a public HTTP(S) URL to the user's Inkling library")]
@@ -294,11 +369,14 @@ impl InklingMcpServer {
             })
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        Ok(json!({
-            "id": captured.detail.id,
-            "status": if captured.existing { "existing" } else { "created" },
+        serialize_tool_json(&McpSaveResponse {
+            id: &captured.detail.id,
+            status: if captured.existing {
+                "existing"
+            } else {
+                "created"
+            },
         })
-        .to_string())
     }
 
     #[tool(description = "Save a Markdown note to the user's Inkling library")]
@@ -317,7 +395,10 @@ impl InklingMcpServer {
             })
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        Ok(json!({ "id": captured.detail.id, "status": "created" }).to_string())
+        serialize_tool_json(&McpSaveResponse {
+            id: &captured.detail.id,
+            status: "created",
+        })
     }
 
     #[tool(description = "Save a quote with optional attribution and source URL")]
@@ -345,7 +426,10 @@ impl InklingMcpServer {
             })
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        Ok(json!({ "id": captured.detail.id, "status": "created" }).to_string())
+        serialize_tool_json(&McpSaveResponse {
+            id: &captured.detail.id,
+            status: "created",
+        })
     }
 
     #[tool(description = "Save a base64-encoded file into the user's Inkling library")]
@@ -362,12 +446,15 @@ impl InklingMcpServer {
             .create_note(CreateNoteInput {
                 title: Some(params.file_name.clone()),
                 body: String::new(),
-                metadata: Some(
-                    serde_json::from_value(
-                        json!({ "fileName": params.file_name, "byteLength": bytes.len() }),
-                    )
-                    .unwrap_or_default(),
-                ),
+                metadata: Some({
+                    let mut meta = Map::with_capacity(2);
+                    meta.insert(
+                        "fileName".to_owned(),
+                        Value::String(params.file_name.clone()),
+                    );
+                    meta.insert("byteLength".to_owned(), Value::from(bytes.len()));
+                    meta
+                }),
                 sample: Some(false),
             })
             .await
@@ -395,7 +482,10 @@ impl InklingMcpServer {
         tokio::fs::write(dir.join(&safe_name), &bytes)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-        Ok(json!({ "id": captured.detail.id, "status": "created" }).to_string())
+        serialize_tool_json(&McpSaveResponse {
+            id: &captured.detail.id,
+            status: "created",
+        })
     }
 }
 
@@ -412,6 +502,37 @@ impl ServerHandler for InklingMcpServer {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[test]
+    fn serializes_mcp_responses_directly_with_expected_camel_case_keys() {
+        let search_json = serialize_tool_json(&McpSearchResponse {
+            items: vec![McpCardSummary {
+                id: "it-1",
+                kind: "note",
+                title: Some("Hello"),
+                url: None,
+                excerpt: Some("World"),
+                saved_at: 1234,
+            }],
+        })
+        .expect("serialize search");
+        let parsed: Value = serde_json::from_str(&search_json).expect("parse");
+        assert_eq!(parsed["items"][0]["id"], "it-1");
+        assert_eq!(parsed["items"][0]["savedAt"], 1234);
+
+        let spaces_json = serialize_tool_json(&McpSpacesResponse {
+            spaces: vec![McpSpaceSummary {
+                id: "sp-1",
+                name: "Inbox",
+                smart: true,
+                item_count: Some(7),
+            }],
+        })
+        .expect("serialize spaces");
+        let parsed_spaces: Value = serde_json::from_str(&spaces_json).expect("parse spaces");
+        assert_eq!(parsed_spaces["spaces"][0]["itemCount"], 7);
+        assert_eq!(parsed_spaces["spaces"][0]["smart"], Value::Bool(true));
+    }
 
     #[test]
     fn clamps_tool_limits_between_one_and_hundred() {
