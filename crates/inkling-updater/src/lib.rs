@@ -319,4 +319,61 @@ mod tests {
             UpdatePhase::Ready { .. }
         ));
     }
+
+    #[tokio::test]
+    async fn short_circuits_manifest_parsing_on_matching_etag_304() {
+        let sha = "b".repeat(64);
+        let manifest_json = format!(
+            r#"{{"version":"2.5.0","tag":"v2.5.0","channel":"stable","published_at":"2026-05-01T00:00:00Z","assets":{{"Inkling-2.5.0-x64.AppImage":{{"sha256":"{sha}","size":4096,"url":"https://github.com/getinkling/inkling/releases/download/v2.5.0/Inkling-2.5.0-x64.AppImage"}}}}}}"#
+        );
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            for idx in 0..2 {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = [0_u8; 1024];
+                    let n = sock.read(&mut buf).await.unwrap_or(0);
+                    let req = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                    let resp = if idx == 0 {
+                        format!(
+                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nETag: \"v2.5.0\"\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                            manifest_json.len(),
+                            manifest_json
+                        )
+                    } else if req.contains("if-none-match: \"v2.5.0\"") {
+                        "HTTP/1.1 304 Not Modified\r\nETag: \"v2.5.0\"\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+                    } else {
+                        "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()
+                    };
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+
+        let dir = tempdir().expect("tempdir");
+        let controller = UpdateController::with_endpoints(
+            format!("http://{addr}"),
+            format!("http://{addr}"),
+            "getinkling/inkling",
+            "1.0.0".to_owned(),
+            dir.path().to_path_buf(),
+            TargetPlatform {
+                os: "linux",
+                arch: "x86_64",
+            },
+        );
+
+        let first = controller.check_now().await;
+        match first.phase {
+            UpdatePhase::Available { release } => assert_eq!(release.version, "2.5.0"),
+            other => panic!("expected Available on first check, got {other:?}"),
+        }
+
+        let second = controller.check_now().await;
+        match second.phase {
+            UpdatePhase::Available { release } => assert_eq!(release.version, "2.5.0"),
+            other => panic!("expected cached Available on 304 check, got {other:?}"),
+        }
+    }
 }
