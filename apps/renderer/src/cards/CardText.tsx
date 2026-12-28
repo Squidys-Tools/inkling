@@ -1,7 +1,7 @@
 import { ArrowUpRightIcon, Icon, PlayIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { cardColor, color, font, kindColor, motion, radius, text } from "inkling-ui/tokens.stylex";
-import { use } from "react";
+import { memo, use } from "react";
 import { type CardView, formatDuration, metaDate } from "../library/cardModel.ts";
 import { cardMarker } from "../markers.stylex.ts";
 import { CardTabIndex } from "./cardKeys.ts";
@@ -15,7 +15,7 @@ import { typedText } from "./TypedArtwork.tsx";
  * foot only while hovered or focused. Beside Read, a narrow card drops the date first and then
  * the reading time, so where the article came from stays readable.
  */
-export function CardMeta({
+export const CardMeta = memo(function CardMeta({
   view,
   overlay,
   onRead,
@@ -62,10 +62,10 @@ export function CardMeta({
       )}
     </div>
   );
-}
+});
 
 /** A saved page: its lead picture when it has one, its title and the start of its summary. */
-export function ArticleBody({ view, priority }: { view: CardView; priority: boolean }) {
+export const ArticleBody = memo(function ArticleBody({ view, priority }: { view: CardView; priority: boolean }) {
   return (
     <>
       {view.image && (
@@ -79,13 +79,13 @@ export function ArticleBody({ view, priority }: { view: CardView; priority: bool
       </div>
     </>
   );
-}
+});
 
 /**
  * A note, PDF or file with no picture, on the card's own surface: its footnote, title and
  * words, or its file's extension when it has none. The meta line names its kind.
  */
-export function WordsBody({ view, waiting }: { view: CardView; waiting?: boolean }) {
+export const WordsBody = memo(function WordsBody({ view, waiting }: { view: CardView; waiting?: boolean }) {
   const { title, excerpt, footnote, extension } = typedText(view, waiting);
   return (
     <div {...stylex.props(styles.words, styles.grow)}>
@@ -104,10 +104,10 @@ export function WordsBody({ view, waiting }: { view: CardView; waiting?: boolean
       )}
     </div>
   );
-}
+});
 
 /** A video with no poster: a media surface of its own, with a play glyph and its length. */
-export function ClipBody({ view }: { view: CardView }) {
+export const ClipBody = memo(function ClipBody({ view }: { view: CardView }) {
   return (
     <>
       <div {...stylex.props(styles.clip)} aria-hidden="true">
@@ -123,7 +123,7 @@ export function ClipBody({ view }: { view: CardView }) {
       </div>
     </>
   );
-}
+});
 
 const extensionTones: Partial<Record<CardView["kind"], stylex.StyleXStyles>> = stylex.create({
   PDF: { color: kindColor.pdf },

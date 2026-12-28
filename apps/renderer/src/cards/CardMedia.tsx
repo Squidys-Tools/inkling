@@ -1,6 +1,6 @@
 import { Icon, PlayIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { useLayoutEffect, useRef } from "react";
+import { memo, useLayoutEffect, useRef } from "react";
 import { cardColor, color, font, radius, text } from "inkling-ui/tokens.stylex";
 import { desktop } from "../desktop.ts";
 import { flightMedia } from "../item/flightGeometry.ts";
@@ -15,7 +15,7 @@ import { hasThumbnail, retainThumbnail, takeThumbnail } from "./thumbnailCache.t
  * item, so a card loads that (or, until it exists, the original) and lets the
  * browser decode it off the main thread.
  */
-export function CardImage({ view, priority }: { view: CardView; priority: boolean }) {
+export const CardImage = memo(function CardImage({ view, priority }: { view: CardView; priority: boolean }) {
   const host = useRef<HTMLSpanElement>(null);
   const url = view.image;
   const alt = view.imageAlt || view.title;
@@ -60,7 +60,7 @@ export function CardImage({ view, priority }: { view: CardView; priority: boolea
       {...stylex.props(styles.image)}
     />
   );
-}
+});
 
 // The pill is the only play affordance on a video card; playback happens in
 // the item view. It is not glass: the grid keeps backdrop blur to the controls.
@@ -90,7 +90,7 @@ function ArticleArtwork({ view }: { view: CardView }) {
   );
 }
 
-export function CardMedia({
+export const CardMedia = memo(function CardMedia({
   view,
   priority,
   waiting,
@@ -124,7 +124,7 @@ export function CardMedia({
       {article ? <ArticleArtwork view={view} /> : <TypedArtworkFor view={view} waiting={waiting} />}
     </div>
   );
-}
+});
 
 const styles = stylex.create({
   fill: {

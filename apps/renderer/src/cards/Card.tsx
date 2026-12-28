@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate } from "@tanstack/react-router";
-import type { MouseEvent } from "react";
+import { type DragEvent, type KeyboardEvent, memo, type MouseEvent, useCallback } from "react";
 import { desktop } from "../desktop.ts";
 import { reportActionError } from "./actionError.ts";
 import { useCard } from "../library/cards.ts";
@@ -25,7 +25,7 @@ function carried(id: string) {
 }
 
 /** One cell of the masonry grid. It reads its card by id, so a change re-renders this cell only. */
-export function GridCell({
+export const GridCell = memo(function GridCell({
   id,
   index,
   onPreview,
@@ -41,9 +41,9 @@ export function GridCell({
   if (!card) return <div {...stylex.props(styles.gone)} />;
   const view = cardView(card, clock);
   return <LibraryCard view={view} index={index} onPreview={onPreview} onPick={onPick} />;
-}
+});
 
-function LibraryCard({
+const LibraryCard = memo(function LibraryCard({
   view,
   index,
   onPreview,
@@ -58,46 +58,64 @@ function LibraryCard({
   const processing = useProcessing(view.id);
   const selected = useIsSelected(view.id);
   const inFlight = useCarried(view.id);
+
+  const handleOpen = useCallback(() => openItem(view, navigate), [view, navigate]);
+  const handlePreview = useCallback(() => onPreview(view.id), [onPreview, view.id]);
+  const handleRead = useCallback(() => openReader(view, navigate), [view, navigate]);
+  const handleMenu = useCallback(
+    (event: MouseEvent<HTMLElement> | KeyboardEvent<HTMLElement>) => {
+      event.preventDefault();
+      void openCardMenu(view, menuPoint(event), navigate);
+    },
+    [view, navigate],
+  );
+  const handlePick = useCallback((event: MouseEvent<HTMLElement>) => onPick(view.id, event), [onPick, view.id]);
+  const handleToggle = useCallback(
+    () => selection.set((state) => toggled(state, view.id)),
+    [view.id],
+  );
+  const handleDragStart = useCallback(
+    (event: DragEvent<HTMLElement>) => {
+      // Spaces hold active items, so an archived card only leaves the window.
+      const ids = view.archived ? [] : carried(view.id);
+      if (ids.length > 0) carryItems(ids);
+      if (!desktop) {
+        event.dataTransfer.effectAllowed = "copy";
+        showDragGhost(event, view, Math.max(ids.length, 1));
+        return;
+      }
+      // Out of the window the drag is the item's file, which main starts; it carries the
+      // card dragged, and over a Space in the sidebar it still files the whole selection.
+      event.preventDefault();
+      void desktop.startItemDrag(view.id).catch(() => {
+        endCarry();
+        reportActionError("Couldn’t drag this item out.");
+      });
+    },
+    [view],
+  );
+
   return (
     <CardFace
       view={view}
       index={index}
       processing={processing}
       dimmed={view.archived}
-      onOpen={() => openItem(view, navigate)}
-      onPreview={() => onPreview(view.id)}
-      onRead={() => openReader(view, navigate)}
-      onMenu={(event) => {
-        event.preventDefault();
-        void openCardMenu(view, menuPoint(event), navigate);
-      }}
+      onOpen={handleOpen}
+      onPreview={handlePreview}
+      onRead={handleRead}
+      onMenu={handleMenu}
       onRetry={retryProcessing}
-      onPick={(event) => onPick(view.id, event)}
-      onToggle={() => selection.set((state) => toggled(state, view.id))}
+      onPick={handlePick}
+      onToggle={handleToggle}
       selected={selected}
       carried={inFlight}
-      onDragStart={(event) => {
-        // Spaces hold active items, so an archived card only leaves the window.
-        const ids = view.archived ? [] : carried(view.id);
-        if (ids.length > 0) carryItems(ids);
-        if (!desktop) {
-          event.dataTransfer.effectAllowed = "copy";
-          showDragGhost(event, view, Math.max(ids.length, 1));
-          return;
-        }
-        // Out of the window the drag is the item's file, which main starts; it carries the
-        // card dragged, and over a Space in the sidebar it still files the whole selection.
-        event.preventDefault();
-        void desktop.startItemDrag(view.id).catch(() => {
-          endCarry();
-          reportActionError("Couldn’t drag this item out.");
-        });
-      }}
+      onDragStart={handleDragStart}
     >
       {view.archived && <ArchivedControls view={view} />}
     </CardFace>
   );
-}
+});
 
 const styles = stylex.create({
   gone: { height: "1px" },
