@@ -1,0 +1,16 @@
+[package]
+name = "inkling-rune-kit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-goo-wasm = { path = "../inkling-goo-wasm" }
+inkling-mascot-wasm = { path = "../inkling-mascot-wasm" }
+inkling-protocol = { path = "../inkling-protocol" }
+rune.workspace = true
+rune-kit.workspace = true

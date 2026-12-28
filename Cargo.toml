@@ -40,6 +40,7 @@ members = [
   "crates/inkling-wasm-abi",
   "crates/inkling-pixels-wasm",
   "crates/inkling-search-wasm",
+  "crates/inkling-rune-kit",
 ]
 
 [workspace.package]
