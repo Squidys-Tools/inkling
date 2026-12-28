@@ -117,8 +117,14 @@ impl LibraryDb {
 
     /// Upserts an application setting via `SeaORM` `OnConflict`.
     pub async fn set_setting(&self, key: &str, value: &str) -> Result<(), DbError> {
+        let trimmed_key = key.trim();
+        if trimmed_key.is_empty() {
+            return Err(DbError::InvalidArgument(
+                "setting key cannot be empty".to_owned(),
+            ));
+        }
         let model = setting::ActiveModel {
-            key: Set(key.to_owned()),
+            key: Set(trimmed_key.to_owned()),
             value: Set(value.to_owned()),
         };
         setting::Entity::insert(model)
@@ -130,6 +136,18 @@ impl LibraryDb {
             .exec(&self.conn)
             .await?;
         Ok(())
+    }
+
+    /// Deletes an application setting by key, returning `true` if a row was removed.
+    pub async fn delete_setting(&self, key: &str) -> Result<bool, DbError> {
+        let trimmed_key = key.trim();
+        if trimmed_key.is_empty() {
+            return Ok(false);
+        }
+        let res = setting::Entity::delete_by_id(trimmed_key.to_owned())
+            .exec(&self.conn)
+            .await?;
+        Ok(res.rows_affected > 0)
     }
 
     /// Returns high-level database status metrics via `SeaORM` count queries.
@@ -261,5 +279,49 @@ mod tests {
         .expect("insert item");
 
         assert_eq!(db.status().await.expect("status").item_count, 1);
+    }
+
+    #[tokio::test]
+    async fn overwrites_and_deletes_app_settings_keys_cleanly() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+
+        assert!(matches!(
+            db.set_setting("   ", "val").await,
+            Err(DbError::InvalidArgument(_))
+        ));
+
+        db.set_setting("theme", "light").await.expect("set initial");
+        assert_eq!(
+            db.get_setting("theme").await.expect("get").as_deref(),
+            Some("light")
+        );
+
+        // Overwrite with a new value and with an empty value.
+        db.set_setting("theme", "dark").await.expect("overwrite 1");
+        assert_eq!(
+            db.get_setting("theme").await.expect("get dark").as_deref(),
+            Some("dark")
+        );
+        db.set_setting("theme", "").await.expect("overwrite empty");
+        assert_eq!(
+            db.get_setting("theme").await.expect("get empty").as_deref(),
+            Some("")
+        );
+
+        // Deleting returns true once, then false idempotently.
+        assert!(db.delete_setting("theme").await.expect("delete existing"));
+        assert_eq!(db.get_setting("theme").await.expect("after delete"), None);
+        assert!(!db.delete_setting("theme").await.expect("delete again"));
+        assert!(!db.delete_setting("   ").await.expect("delete blank"));
+
+        // Re-inserting after delete works cleanly.
+        db.set_setting("theme", "system").await.expect("re-insert");
+        assert_eq!(
+            db.get_setting("theme")
+                .await
+                .expect("get re-inserted")
+                .as_deref(),
+            Some("system")
+        );
     }
 }
