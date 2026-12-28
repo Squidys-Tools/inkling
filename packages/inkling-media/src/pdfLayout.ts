@@ -17,27 +17,34 @@ export function clampPdfZoom(value: number): number {
 
 export function computeFitZoom(sizes: readonly PageSize[], viewportWidth: number): number {
   if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return 1;
-  const widest = sizes.reduce(
-    (max, size) => (Number.isFinite(size.width) && size.width > max ? size.width : max),
-    0,
-  );
+  let widest = 0;
+  for (let i = 0; i < sizes.length; i++) {
+    const width = sizes[i]!.width;
+    if (Number.isFinite(width) && width > widest) widest = width;
+  }
   return widest > 0 ? clampPdfZoom((viewportWidth - PDF_PAD_X * 2) / widest) : 1;
 }
 
-export function computePageColumn(sizes: readonly PageSize[], scale: number): {
+export function computePageColumn(
+  sizes: readonly PageSize[],
+  scale: number,
+): {
   heights: number[];
   tops: number[];
 } {
   const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
-  const heights = sizes.map((size) => {
-    const safeHeight = Number.isFinite(size.height) && size.height > 0 ? size.height : 0;
-    return Math.floor(safeHeight * safeScale);
-  });
-  const tops: number[] = [];
-  heights.reduce((top, height, index) => {
-    tops[index] = top;
-    return top + height + PDF_PAGE_GAP;
-  }, PDF_PAD_TOP);
+  const count = sizes.length;
+  const heights = new Array<number>(count);
+  const tops = new Array<number>(count);
+  let top = PDF_PAD_TOP;
+  for (let i = 0; i < count; i++) {
+    const rawHeight = sizes[i]!.height;
+    const safeHeight = Number.isFinite(rawHeight) && rawHeight > 0 ? rawHeight : 0;
+    const scaledHeight = Math.floor(safeHeight * safeScale);
+    heights[i] = scaledHeight;
+    tops[i] = top;
+    top += scaledHeight + PDF_PAGE_GAP;
+  }
   return { heights, tops };
 }
 
@@ -60,9 +67,19 @@ export function resolveVisiblePageIndex(
   }
   if (scrollTop + clientHeight >= scrollHeight - 1) return pageCount - 1;
   const midLine = scrollTop + clientHeight / 2;
-  let index = 0;
-  while (index + 1 < pageCount && tops[index + 1]! <= midLine) index++;
-  return index;
+
+  // `tops` is monotonically non-decreasing; binary-search the last index with `tops[i] <= midLine`.
+  let low = 0;
+  let high = pageCount - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >>> 1;
+    if (tops[mid]! <= midLine) {
+      low = mid;
+    } else {
+      high = mid - 1;
+    }
+  }
+  return low;
 }
 
 export function computePageJumpTop(
