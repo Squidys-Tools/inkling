@@ -4,6 +4,7 @@
 
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Component, Path, PathBuf};
@@ -101,7 +102,12 @@ fn extract_epub_from_archive<R: Read + Seek>(
         None
     };
 
-    let mut text = String::new();
+    let estimated_text_cap = parsed
+        .spine
+        .len()
+        .saturating_mul(4096)
+        .min(MAX_EXTRACTED_CHARS);
+    let mut text = String::with_capacity(estimated_text_cap);
     let mut chapter_count = 0_usize;
     for idref in &parsed.spine {
         if text.len() >= MAX_EXTRACTED_CHARS {
@@ -119,21 +125,7 @@ fn extract_epub_from_archive<R: Read + Seek>(
         let Ok(html) = read_bounded_utf8(&mut archive, &chapter_path, MAX_TEXT_ENTRY_BYTES) else {
             continue;
         };
-        let plain = strip_xml_text(&html);
-        if !plain.is_empty() {
-            if !text.is_empty() {
-                text.push_str("\n\n");
-            }
-            let remaining = MAX_EXTRACTED_CHARS.saturating_sub(text.len());
-            if plain.len() <= remaining {
-                text.push_str(&plain);
-            } else {
-                let mut end = remaining;
-                while end > 0 && !plain.is_char_boundary(end) {
-                    end -= 1;
-                }
-                text.push_str(&plain[..end]);
-            }
+        if append_stripped_xml_text(&html, &mut text, MAX_EXTRACTED_CHARS) {
             chapter_count += 1;
         }
     }
@@ -146,8 +138,11 @@ fn extract_epub_from_archive<R: Read + Seek>(
     })
 }
 
-fn percent_decode(raw: &str) -> String {
+fn percent_decode(raw: &str) -> Cow<'_, str> {
     let bytes = raw.as_bytes();
+    if !bytes.contains(&b'%') {
+        return Cow::Borrowed(raw);
+    }
     let mut decoded = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
@@ -162,7 +157,10 @@ fn percent_decode(raw: &str) -> String {
         decoded.push(bytes[i]);
         i += 1;
     }
-    String::from_utf8_lossy(&decoded).into_owned()
+    match String::from_utf8(decoded) {
+        Ok(valid) => Cow::Owned(valid),
+        Err(err) => Cow::Owned(String::from_utf8_lossy(err.as_bytes()).into_owned()),
+    }
 }
 
 const fn hex_val(b: u8) -> Option<u8> {
@@ -541,13 +539,15 @@ fn local_name(raw: &str) -> &str {
     raw.rsplit(':').next().unwrap_or(raw)
 }
 
-fn strip_xml_text(xml: &str) -> String {
+/// Strips XHTML/XML tags and streams visible text directly into `out` up to
+/// `max_bytes`, returning `true` when at least one non-empty token was emitted.
+fn append_stripped_xml_text(xml: &str, out: &mut String, max_bytes: usize) -> bool {
     let mut reader = Reader::from_str(xml);
-    let mut buf = Vec::new();
-    let mut out = String::new();
     let mut in_skip = false;
+    let mut chapter_has_text = false;
+
     loop {
-        match reader.read_event_into(&mut buf) {
+        match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let qname = e.name();
                 let tag = local_name(qname.as_ref());
@@ -565,19 +565,44 @@ fn strip_xml_text(xml: &str) -> String {
             Ok(Event::Text(e)) if !in_skip => {
                 let text = e.xml_content(XmlVersion::default());
                 let trimmed = text.trim();
-                if !trimmed.is_empty() {
-                    if !out.is_empty() {
-                        out.push(' ');
-                    }
+                if trimmed.is_empty() {
+                    continue;
+                }
+                let sep = if chapter_has_text {
+                    " "
+                } else if out.is_empty() {
+                    ""
+                } else {
+                    "\n\n"
+                };
+                let Some(remaining) = max_bytes.checked_sub(out.len() + sep.len()) else {
+                    break;
+                };
+                if remaining == 0 {
+                    break;
+                }
+                if trimmed.len() <= remaining {
+                    out.push_str(sep);
                     out.push_str(trimmed);
+                    chapter_has_text = true;
+                } else {
+                    let mut end = remaining;
+                    while end > 0 && !trimmed.is_char_boundary(end) {
+                        end -= 1;
+                    }
+                    if end > 0 {
+                        out.push_str(sep);
+                        out.push_str(&trimmed[..end]);
+                        chapter_has_text = true;
+                    }
+                    break;
                 }
             }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
-        buf.clear();
     }
-    out
+    chapter_has_text
 }
 
 #[cfg(test)]
@@ -861,5 +886,23 @@ mod tests {
             parsed_prop.cover_item().map(|item| item.href.as_str()),
             Some("prop.png")
         );
+    }
+
+    #[test]
+    fn streams_xhtml_chapter_stripping_in_single_pass_with_utf8_budget_bound() {
+        let mut out = String::with_capacity(64);
+        let ch1 = "<html><body><style>.x{}</style><script>bad()</script><h1>Ch 1</h1><p>Hello 🦀 world</p></body></html>";
+        let ch2 = "<html><body><p>Second chapter content here</p></body></html>";
+
+        assert!(append_stripped_xml_text(ch1, &mut out, 100));
+        assert_eq!(out, "Ch 1 Hello 🦀 world");
+        assert!(append_stripped_xml_text(ch2, &mut out, 30));
+        assert!(out.len() <= 30);
+        assert!(out.starts_with("Ch 1 Hello 🦀 world\n\nSecond"));
+        assert!(!out.contains("bad()"));
+        assert!(matches!(
+            percent_decode("OEBPS/ch1.xhtml"),
+            Cow::Borrowed(_)
+        ));
     }
 }
