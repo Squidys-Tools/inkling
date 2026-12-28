@@ -393,11 +393,28 @@ fn format_unsatisfiable_content_range(total_len: u64) -> String {
     out
 }
 
+fn authorize_asset_request(state: &AppState, headers: &HeaderMap) -> bool {
+    if !state.has_pairing_token() {
+        return true;
+    }
+    headers
+        .get(header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .and_then(inkling_remote::extract_bearer_token)
+        .is_some_and(|token| state.verify_pairing_token(token))
+}
+
 async fn serve_asset(
     State(state): State<AppState>,
     Path(rel_path): Path<String>,
     req_headers: HeaderMap,
 ) -> Response {
+    if !authorize_asset_request(&state, &req_headers) {
+        let mut resp = StatusCode::UNAUTHORIZED.into_response();
+        resp.headers_mut()
+            .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        return resp;
+    }
     let relative = build_asset_relative_path(&rel_path);
     let Ok(resolved) = state.paths.resolve_existing_asset(&relative) else {
         return StatusCode::NOT_FOUND.into_response();
@@ -643,13 +660,16 @@ mod tests {
         fs::write(item_dir.join("pic.png"), b"PNGDATA").expect("write");
 
         let db = LibraryDb::open_in_memory().await.expect("db");
-        let app = build_router(AppState::new(db, paths));
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
 
         let first = app
             .clone()
             .oneshot(
                 Request::builder()
                     .uri("/assets/items/it-etag/pic.png")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .body(Body::empty())
                     .expect("req"),
             )
@@ -676,6 +696,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/assets/items/it-etag/pic.png")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .header(header::IF_NONE_MATCH, &etag)
                     .body(Body::empty())
                     .expect("req"),
@@ -703,11 +724,14 @@ mod tests {
         .expect("write");
 
         let db = LibraryDb::open_in_memory().await.expect("db");
-        let app = build_router(AppState::new(db, paths));
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
         let resp = app
             .oneshot(
                 Request::builder()
                     .uri("/assets/items/it-hash/deadbeef0123456789abcdef01234567.png")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .body(Body::empty())
                     .expect("req"),
             )
@@ -732,13 +756,16 @@ mod tests {
         fs::write(item_dir.join("doc.pdf"), b"0123456789").expect("write");
 
         let db = LibraryDb::open_in_memory().await.expect("db");
-        let app = build_router(AppState::new(db, paths));
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
 
         let partial = app
             .clone()
             .oneshot(
                 Request::builder()
                     .uri("/assets/items/it-range/doc.pdf")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .header(header::RANGE, "bytes=2-5")
                     .body(Body::empty())
                     .expect("req"),
@@ -762,6 +789,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/assets/items/it-range/doc.pdf")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .header(header::RANGE, "bytes=50-60")
                     .body(Body::empty())
                     .expect("req"),
@@ -986,5 +1014,90 @@ mod tests {
             .await
             .expect("oneshot");
         assert_eq!(rpc_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    }
+
+    #[tokio::test]
+    async fn enforces_constant_time_bearer_auth_across_connectrpc_and_asset_routes() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let item_dir = paths.item_assets_dir("it-auth").expect("dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        fs::write(item_dir.join("pic.png"), b"PNGDATA").expect("write");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
+
+        // Missing or wrong bearer token rejected with 401 on /assets/*
+        let missing_asset = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-auth/pic.png")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(missing_asset.status(), StatusCode::UNAUTHORIZED);
+
+        let wrong_asset = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-auth/pic.png")
+                    .header(header::AUTHORIZATION, "Bearer wrong-token")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(wrong_asset.status(), StatusCode::UNAUTHORIZED);
+
+        // Valid bearer token accepted on /assets/*
+        let ok_asset = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-auth/pic.png")
+                    .header(header::AUTHORIZATION, format!("bearer {token}"))
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(ok_asset.status(), StatusCode::OK);
+
+        // Missing or wrong bearer token rejected on ConnectRPC
+        let unauth_rpc = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/GetStatus")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, "Bearer invalid")
+                    .body(Body::from("{}"))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(unauth_rpc.status(), StatusCode::UNAUTHORIZED);
+
+        let ok_rpc = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/GetStatus")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from("{}"))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(ok_rpc.status(), StatusCode::OK);
     }
 }

@@ -124,6 +124,7 @@ mod tests {
         fs::create_dir_all(&item_dir).expect("mkdir");
         fs::write(item_dir.join("pic.png"), b"PNGDATA").expect("write");
 
+        let token = state.current_pairing_token();
         let app = build_router(state);
 
         let ok = app
@@ -131,6 +132,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/assets/items/it1/pic.png")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .body(Body::empty())
                     .expect("req"),
             )
@@ -142,6 +144,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .uri("/assets/../../etc/passwd")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
                     .body(Body::empty())
                     .expect("req"),
             )
