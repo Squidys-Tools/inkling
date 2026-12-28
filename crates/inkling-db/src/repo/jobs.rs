@@ -1,11 +1,15 @@
 use crate::entities::job;
+use crate::repo::{
+    MAX_JOBS_QUERY_LIMIT, MAX_QUERY_LIMIT, MAX_SPACES_QUERY_LIMIT, clamp_query_limit,
+    clamp_query_offset,
+};
 use crate::{DbError, LibraryDb};
 use inkling_core::{new_id, now_millis};
 use inkling_protocol::{Job, JobStatus};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, Set, Statement, TransactionTrait,
+    QueryFilter, QueryOrder, QuerySelect, Set, Statement, TransactionTrait,
 };
 
 fn parse_status(raw: &str) -> JobStatus {
@@ -223,14 +227,34 @@ impl LibraryDb {
         Ok(res.rows_affected > 0)
     }
 
-    /// Lists all jobs associated with any of the given item IDs.
+    /// Lists jobs associated with any of the given item IDs, bounded by query limits.
     pub async fn jobs_for(&self, item_ids: &[String]) -> Result<Vec<Job>, DbError> {
         if item_ids.is_empty() {
             return Ok(Vec::new());
         }
+        let max_ids = usize::try_from(MAX_SPACES_QUERY_LIMIT).unwrap_or(500);
+        let bounded = &item_ids[..item_ids.len().min(max_ids)];
         let rows = job::Entity::find()
-            .filter(job::Column::ItemId.is_in(item_ids.iter().map(String::as_str)))
+            .filter(job::Column::ItemId.is_in(bounded.iter().map(String::as_str)))
             .order_by_desc(job::Column::CreatedAt)
+            .limit(MAX_JOBS_QUERY_LIMIT)
+            .all(self.conn())
+            .await?;
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            out.push(model_to_job(row));
+        }
+        Ok(out)
+    }
+
+    /// Lists recent jobs using strictly capped `limit` and `offset` bounds.
+    pub async fn list_jobs_paginated(&self, limit: u32, offset: u64) -> Result<Vec<Job>, DbError> {
+        let take = clamp_query_limit(limit, MAX_QUERY_LIMIT);
+        let skip = clamp_query_offset(offset);
+        let rows = job::Entity::find()
+            .order_by_desc(job::Column::CreatedAt)
+            .limit(take)
+            .offset(skip)
             .all(self.conn())
             .await?;
         let mut out = Vec::with_capacity(rows.len());
@@ -494,5 +518,60 @@ mod tests {
             .expect("absent complete");
         db.complete_job(&claimed.id).await.expect("complete");
         assert_eq!(db.active_jobs().await.expect("active"), 0);
+    }
+
+    #[tokio::test]
+    async fn clamps_query_limits_and_offsets_across_item_space_and_job_queries() {
+        use crate::repo::{
+            MAX_QUERY_LIMIT, MAX_QUERY_OFFSET, clamp_query_limit, clamp_query_offset,
+        };
+
+        assert_eq!(clamp_query_limit(0, MAX_QUERY_LIMIT), 1);
+        assert_eq!(clamp_query_limit(50, MAX_QUERY_LIMIT), 50);
+        assert_eq!(
+            clamp_query_limit(u32::MAX, MAX_QUERY_LIMIT),
+            MAX_QUERY_LIMIT
+        );
+        assert_eq!(clamp_query_offset(0), 0);
+        assert_eq!(clamp_query_offset(u64::MAX), MAX_QUERY_OFFSET);
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Bounded".to_owned()),
+                body: "body".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+        db.enqueue_job(&note.detail.id, "embed", 2)
+            .await
+            .expect("enqueue");
+
+        let items = db
+            .list_active_cards_offset(u32::MAX, 0)
+            .await
+            .expect("offset items");
+        assert_eq!(items.len(), 1);
+        let beyond = db
+            .list_active_cards_offset(u32::MAX, u64::MAX)
+            .await
+            .expect("clamped offset");
+        assert_eq!(beyond.len(), 0);
+
+        let jobs = db
+            .list_jobs_paginated(u32::MAX, 0)
+            .await
+            .expect("paginated jobs");
+        assert_eq!(jobs.len(), 1);
+        let jobs_beyond = db
+            .list_jobs_paginated(0, u64::MAX)
+            .await
+            .expect("clamped jobs offset");
+        assert_eq!(jobs_beyond.len(), 0);
+
+        let spaces = db.list_spaces().await.expect("spaces");
+        assert_eq!(spaces.len(), 0);
     }
 }

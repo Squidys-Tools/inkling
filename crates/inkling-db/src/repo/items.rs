@@ -16,7 +16,9 @@ use sea_orm::{
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 
-const MAX_PAGE_LIMIT: u64 = 200;
+use crate::repo::{MAX_QUERY_LIMIT, MAX_SPACES_QUERY_LIMIT, clamp_query_limit, clamp_query_offset};
+
+const MAX_PAGE_LIMIT: u64 = MAX_QUERY_LIMIT;
 
 impl LibraryDb {
     /// Creates a new Note item via `SeaORM` `ActiveModel`.
@@ -384,6 +386,8 @@ impl LibraryDb {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
+        let max_ids = usize::try_from(MAX_SPACES_QUERY_LIMIT).unwrap_or(500);
+        let ids = &ids[..ids.len().min(max_ids)];
         let mut unique_ids: HashSet<&str> = HashSet::with_capacity(ids.len());
         for id in ids {
             unique_ids.insert(id.as_str());
@@ -392,6 +396,7 @@ impl LibraryDb {
 
         let rows = item::Entity::find()
             .filter(item::Column::Id.is_in(unique_ids))
+            .limit(MAX_SPACES_QUERY_LIMIT)
             .all(self.conn())
             .await?;
         let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(rows.len());
@@ -424,7 +429,7 @@ impl LibraryDb {
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<CardPage, DbError> {
-        let page_size = u64::from(limit).clamp(1, MAX_PAGE_LIMIT);
+        let page_size = clamp_query_limit(limit, MAX_PAGE_LIMIT);
         let mut base = item::Entity::find();
         match scope {
             CardScope::Active {} => {
@@ -537,7 +542,7 @@ impl LibraryDb {
         space_id: Option<&str>,
         limit: u32,
     ) -> Result<Vec<LibraryCard>, DbError> {
-        let take = u64::from(limit.max(1)).min(MAX_PAGE_LIMIT);
+        let take = clamp_query_limit(limit, MAX_PAGE_LIMIT);
         let mut query = item::Entity::find().filter(item::Column::Archived.eq(0));
         if let Some(sid) = space_id {
             let member_ids: Vec<String> = space_item::Entity::find()
@@ -562,6 +567,25 @@ impl LibraryDb {
             cards.push(model_to_card(row));
         }
         Ok(cards)
+    }
+
+    /// Lists active items using strictly capped `limit` and `offset` parameters.
+    pub async fn list_active_cards_offset(
+        &self,
+        limit: u32,
+        offset: u64,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let take = clamp_query_limit(limit, MAX_PAGE_LIMIT);
+        let skip = clamp_query_offset(offset);
+        let rows = item::Entity::find()
+            .filter(item::Column::Archived.eq(0))
+            .order_by_desc(item::Column::UpdatedAt)
+            .order_by_desc(item::Column::Id)
+            .limit(take)
+            .offset(skip)
+            .all(self.conn())
+            .await?;
+        Ok(rows.into_iter().map(model_to_card).collect())
     }
 
     pub async fn onboarding_completed(&self) -> Result<bool, DbError> {

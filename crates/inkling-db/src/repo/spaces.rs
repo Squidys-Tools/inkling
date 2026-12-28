@@ -1,5 +1,6 @@
 use crate::entities::{item, space, space_exclusion, space_item};
 use crate::repo::mapping::model_to_card;
+use crate::repo::{MAX_QUERY_LIMIT, MAX_SPACES_QUERY_LIMIT, clamp_query_limit};
 use crate::{DbError, LibraryDb};
 use inkling_core::{new_id, now_millis};
 use inkling_protocol::rpc::{CreateSpaceInput, UpdateSpaceInput};
@@ -83,6 +84,7 @@ impl LibraryDb {
         let rows = space::Entity::find()
             .order_by_asc(space::Column::Position)
             .order_by_asc(space::Column::CreatedAt)
+            .limit(MAX_SPACES_QUERY_LIMIT)
             .all(self.conn())
             .await?;
         if rows.is_empty() {
@@ -650,7 +652,7 @@ impl LibraryDb {
             .map(str::trim)
             .filter(|t| !t.is_empty());
 
-        let cap = usize::try_from(limit.clamp(1, 200)).unwrap_or(200);
+        let cap = usize::try_from(clamp_query_limit(limit, MAX_QUERY_LIMIT)).unwrap_or(200);
 
         let candidates: Vec<LibraryCard> = if let Some(text) = text_filter {
             self.search_text(text, 200, false).await?
