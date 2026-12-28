@@ -1,5 +1,6 @@
 use crate::entities::{color, embedding, item};
 use crate::repo::mapping::model_to_card;
+use crate::repo::{MAX_QUERY_LIMIT, clamp_query_limit};
 use crate::{DbError, LibraryDb};
 use inkling_core::now_millis;
 use inkling_protocol::{LibraryCard, SimilarityBy};
@@ -262,7 +263,7 @@ impl LibraryDb {
         let hits = color::Entity::find()
             .filter(color::Column::Family.eq(family))
             .order_by_desc(color::Column::Coverage)
-            .limit(u64::from(limit.max(1)))
+            .limit(clamp_query_limit(limit, MAX_QUERY_LIMIT))
             .all(self.conn())
             .await?;
         let ids: Vec<String> = hits.into_iter().map(|h| h.item_id).collect();
