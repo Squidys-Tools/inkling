@@ -49,6 +49,35 @@ pub enum DeepLinkIntent {
     },
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DeepLinkRoute {
+    Save,
+    Note,
+    Quote,
+    Item,
+    Space,
+    Search,
+}
+
+#[must_use]
+fn classify_route(host: &str) -> Option<DeepLinkRoute> {
+    if host.eq_ignore_ascii_case("save") || host.eq_ignore_ascii_case("capture") {
+        Some(DeepLinkRoute::Save)
+    } else if host.eq_ignore_ascii_case("note") {
+        Some(DeepLinkRoute::Note)
+    } else if host.eq_ignore_ascii_case("quote") {
+        Some(DeepLinkRoute::Quote)
+    } else if host.eq_ignore_ascii_case("item") || host.eq_ignore_ascii_case("open") {
+        Some(DeepLinkRoute::Item)
+    } else if host.eq_ignore_ascii_case("space") {
+        Some(DeepLinkRoute::Space)
+    } else if host.eq_ignore_ascii_case("search") {
+        Some(DeepLinkRoute::Search)
+    } else {
+        None
+    }
+}
+
 /// Parses and validates an `inkling://` deep link into a typed [`DeepLinkIntent`].
 ///
 /// # Errors
@@ -59,7 +88,11 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
         return Err(DeepLinkError::WrongScheme(parsed.scheme().to_owned()));
     }
 
-    let action = parsed.host_str().unwrap_or_default().to_ascii_lowercase();
+    let host = parsed.host_str().unwrap_or_default();
+    let Some(route) = classify_route(host) else {
+        return Err(DeepLinkError::UnknownAction(host.to_ascii_lowercase()));
+    };
+
     let param = |key: &str| -> Option<String> {
         parsed
             .query_pairs()
@@ -72,15 +105,15 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
             })
     };
 
-    match action.as_str() {
-        "save" | "capture" => {
+    match route {
+        DeepLinkRoute::Save => {
             let raw_url = param("url").ok_or(DeepLinkError::MissingParam("url"))?;
             Ok(DeepLinkIntent::SaveUrl {
                 url: resolve_target_url(&parsed, &raw_url)?,
                 title: param("title"),
             })
         }
-        "note" => {
+        DeepLinkRoute::Note => {
             let body = param("body")
                 .or_else(|| param("text"))
                 .filter(|b| !b.trim().is_empty())
@@ -90,7 +123,7 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
                 body,
             })
         }
-        "quote" => {
+        DeepLinkRoute::Quote => {
             let body = param("body")
                 .or_else(|| param("text"))
                 .filter(|b| !b.trim().is_empty())
@@ -105,22 +138,21 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
                 source_url,
             })
         }
-        "item" | "open" => {
+        DeepLinkRoute::Item => {
             let item_id = param("id")
                 .or_else(|| first_path_segment(&parsed))
                 .ok_or(DeepLinkError::MissingParam("id"))?;
             Ok(DeepLinkIntent::OpenItem { item_id })
         }
-        "space" => {
+        DeepLinkRoute::Space => {
             let space_id = param("id")
                 .or_else(|| first_path_segment(&parsed))
                 .ok_or(DeepLinkError::MissingParam("id"))?;
             Ok(DeepLinkIntent::OpenSpace { space_id })
         }
-        "search" => Ok(DeepLinkIntent::FocusSearch {
+        DeepLinkRoute::Search => Ok(DeepLinkIntent::FocusSearch {
             query: param("q").or_else(|| param("query")),
         }),
-        other => Err(DeepLinkError::UnknownAction(other.to_owned())),
     }
 }
 
@@ -196,6 +228,32 @@ mod tests {
                 attribution: Some("Dijkstra".to_owned()),
                 source_url: None,
             }
+        );
+    }
+
+    #[test]
+    fn matches_mixed_case_scheme_and_routes_without_allocating() {
+        let captured =
+            parse_deeplink("INKLING://Capture?url=https%3A%2F%2Fexample.com").expect("capture");
+        assert_eq!(
+            captured,
+            DeepLinkIntent::SaveUrl {
+                url: "https://example.com/".to_owned(),
+                title: None,
+            }
+        );
+
+        let space = parse_deeplink("inkling://SPACE/space_42").expect("space");
+        assert_eq!(
+            space,
+            DeepLinkIntent::OpenSpace {
+                space_id: "space_42".to_owned()
+            }
+        );
+
+        assert_eq!(
+            parse_deeplink("inkling://UnKnown?id=1"),
+            Err(DeepLinkError::UnknownAction("unknown".to_owned()))
         );
     }
 
