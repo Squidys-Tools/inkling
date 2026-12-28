@@ -7,6 +7,24 @@ use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+/// Maximum byte length retained for extracted document titles.
+pub const MAX_TITLE_BYTES: usize = 512;
+/// Maximum byte length retained for extracted document descriptions/excerpts.
+pub const MAX_DESCRIPTION_BYTES: usize = 2048;
+
+/// Truncates `input` to at most `max_bytes` bytes without splitting a multi-byte UTF-8 character.
+#[must_use]
+pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+    if input.len() <= max_bytes {
+        return input.to_owned();
+    }
+    let mut end = max_bytes;
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    input[..end].trim_end().to_owned()
+}
+
 /// Structured extraction result from an HTML document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -29,10 +47,14 @@ pub fn extract_document(raw_html: &str, page_url: Option<&Url>) -> ExtractedDocu
 
     let title = meta_content(&doc, "meta[property='og:title']")
         .or_else(|| meta_content(&doc, "meta[name='twitter:title']"))
-        .or_else(|| first_text(&doc, "title"));
+        .or_else(|| first_text(&doc, "title"))
+        .map(|t| truncate_utf8(&t, MAX_TITLE_BYTES))
+        .filter(|t| !t.is_empty());
 
     let description = meta_content(&doc, "meta[property='og:description']")
-        .or_else(|| meta_content(&doc, "meta[name='description']"));
+        .or_else(|| meta_content(&doc, "meta[name='description']"))
+        .map(|d| truncate_utf8(&d, MAX_DESCRIPTION_BYTES))
+        .filter(|d| !d.is_empty());
 
     let author = meta_content(&doc, "meta[name='author']")
         .or_else(|| meta_content(&doc, "meta[property='article:author']"));
@@ -191,5 +213,31 @@ mod tests {
             classify_url(&Url::parse("https://arxiv.org/pdf/2501.00001.pdf").expect("url")),
             ItemKind::Pdf
         );
+    }
+
+    #[test]
+    fn truncates_multibyte_utf8_titles_and_descriptions_safely() {
+        // 3-byte CJK, 4-byte emoji, and 2-byte accented characters.
+        let long_cjk_title = "日本語テスト🦀é".repeat(100);
+        let long_emoji_desc = "🔥✨🚀 Café naïve résumé ".repeat(200);
+        let html = format!(
+            r#"<html><head>
+                <meta property="og:title" content="{long_cjk_title}" />
+                <meta name="description" content="{long_emoji_desc}" />
+            </head><body><article><p>Body</p></article></body></html>"#
+        );
+
+        let extracted = extract_document(&html, None);
+        let title = extracted.title.expect("title");
+        let desc = extracted.description.expect("desc");
+        assert!(title.len() <= MAX_TITLE_BYTES);
+        assert!(desc.len() <= MAX_DESCRIPTION_BYTES);
+        assert!(title.starts_with("日本語テスト🦀é"));
+        assert!(desc.starts_with("🔥✨🚀"));
+
+        // Direct boundary checks where max_bytes lands inside a 4-byte emoji.
+        assert_eq!(truncate_utf8("🦀🦀", 5), "🦀");
+        assert_eq!(truncate_utf8("日本語", 4), "日");
+        assert_eq!(truncate_utf8("éàü", 3), "é");
     }
 }
