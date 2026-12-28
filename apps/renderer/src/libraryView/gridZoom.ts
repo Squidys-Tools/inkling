@@ -1,7 +1,5 @@
-import { computeLaneCountWasm, initLayoutWasm } from "inkling-wasm/layout";
+import { computeLaneCountWasm } from "inkling-wasm/layout";
 import { type Appearance, parseAppearance } from "../settings/appearanceModel.ts";
-
-if (typeof window !== "undefined") void initLayoutWasm();
 
 type CardSize = Appearance["cardSize"];
 export type ZoomStep = "larger" | "smaller" | "reset";

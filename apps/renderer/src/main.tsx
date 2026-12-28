@@ -2,6 +2,7 @@
 import "./library/webHost.ts";
 import "./remote/hosted.ts";
 import { applyRootStyles, registerFonts } from "inkling-ui";
+import { initGooWasm, initLayoutWasm, initMascotWasm, initSearchWasm } from "inkling-wasm";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { lazy, StrictMode, Suspense } from "react";
@@ -45,6 +46,10 @@ const app = (
     <RouterProvider router={router} />
   </QueryClientProvider>
 );
+
+// Instantiate every required Rust/WASM module before the first render — no silent JS fallbacks.
+await Promise.all([initGooWasm(), initLayoutWasm(), initMascotWasm(), initSearchWasm()]);
+
 createRoot(root).render(
   <StrictMode>
     {HostedGate ? (
