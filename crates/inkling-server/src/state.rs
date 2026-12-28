@@ -28,6 +28,7 @@ pub struct AppState {
     pub screenshots: Arc<Mutex<ScreenshotConfig>>,
     pub remote: RemoteAccessController,
     pub mcp_http_url: String,
+    pub allowed_hosts: Arc<Vec<String>>,
     pub shutdown: CancellationToken,
 }
 
@@ -61,6 +62,7 @@ impl AppState {
             screenshots: Arc::new(Mutex::new(ScreenshotConfig::default())),
             remote: RemoteAccessController::new("http://127.0.0.1:41930"),
             mcp_http_url: "http://127.0.0.1:41930/mcp".to_owned(),
+            allowed_hosts: Arc::new(Vec::new()),
             shutdown: CancellationToken::new(),
         }
     }
@@ -138,6 +140,19 @@ impl AppState {
             },
             |guard| guard.clone(),
         )
+    }
+
+    /// Returns a clone of this state configured with additional allowed `Host` header hostnames
+    /// (beyond the built-in loopback defaults `localhost`, `127.0.0.1`, and `[::1]`).
+    #[must_use]
+    pub fn with_allowed_hosts(mut self, hosts: Vec<String>) -> Self {
+        let normalized = hosts
+            .into_iter()
+            .map(|h| h.trim().to_ascii_lowercase())
+            .filter(|h| !h.is_empty())
+            .collect();
+        self.allowed_hosts = Arc::new(normalized);
+        self
     }
 
     pub fn current_agent_access(&self) -> AgentAccess {
