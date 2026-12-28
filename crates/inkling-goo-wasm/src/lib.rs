@@ -272,6 +272,159 @@ pub fn rasterize_goo_mask(
     rasterize_prepared_mask(prepared, row_dy_sq, width, height, edge0, tint_rgb, pixels);
 }
 
+/// Evaluates the scalar metaball field across a `width * height` grid directly into a
+/// caller-owned flat `f32` buffer, returning the number of cells written (`0` if the
+/// buffer is undersized or a dimension is zero).
+pub fn evaluate_into(
+    blobs: &[GooBlob],
+    width: usize,
+    height: usize,
+    out_field: &mut [f32],
+) -> usize {
+    let expected = width.saturating_mul(height);
+    if width == 0 || height == 0 || out_field.len() < expected {
+        return 0;
+    }
+
+    let mut stack_blobs = [PreparedBlob::default(); MAX_STACK_BLOBS];
+    let mut heap_blobs = Vec::new();
+    let prepared: &[PreparedBlob] = if blobs.len() <= MAX_STACK_BLOBS {
+        let mut count = 0_usize;
+        for &blob in blobs {
+            if let Some(p) = prepare_blob(blob) {
+                stack_blobs[count] = p;
+                count += 1;
+            }
+        }
+        &stack_blobs[..count]
+    } else {
+        fill_prepared_blobs(blobs, &mut heap_blobs);
+        &heap_blobs
+    };
+
+    let mut stack_dy_sq = [0.0_f32; MAX_STACK_BLOBS];
+    let mut heap_dy_sq = Vec::new();
+    let row_dy_sq: &mut [f32] = if prepared.len() <= MAX_STACK_BLOBS {
+        &mut stack_dy_sq[..prepared.len()]
+    } else {
+        heap_dy_sq.resize(prepared.len(), 0.0);
+        &mut heap_dy_sq
+    };
+
+    evaluate_prepared_field_into(
+        prepared,
+        row_dy_sq,
+        width,
+        height,
+        &mut out_field[..expected],
+    );
+    expected
+}
+
+fn evaluate_prepared_field_into(
+    prepared: &[PreparedBlob],
+    row_dy_sq: &mut [f32],
+    width: usize,
+    height: usize,
+    out_field: &mut [f32],
+) {
+    if prepared.is_empty() {
+        out_field.fill(0.0);
+        return;
+    }
+    #[allow(clippy::cast_precision_loss)]
+    let inv_w = 1.0 / (width as f32);
+    #[allow(clippy::cast_precision_loss)]
+    let inv_h = 1.0 / (height as f32);
+
+    for (y, row) in out_field.chunks_exact_mut(width).enumerate() {
+        #[allow(clippy::cast_precision_loss)]
+        let py = (y as f32 + 0.5) * inv_h;
+        precompute_row_dy_sq(prepared, py, row_dy_sq);
+        for (x, cell) in row.iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let px = (x as f32 + 0.5) * inv_w;
+            *cell = sample_row_field(prepared, row_dy_sq, px);
+        }
+    }
+}
+
+/// Reusable scratch evaluator that eliminates per-frame `Vec` allocations even for
+/// scenes with more than 16 metaballs.
+#[derive(Debug, Clone, Default)]
+pub struct GooRasterizer {
+    prepared: Vec<PreparedBlob>,
+    row_dy_sq: Vec<f32>,
+}
+
+impl GooRasterizer {
+    /// Creates a rasterizer with preallocated scratch buffers for `blob_capacity` blobs.
+    #[must_use]
+    pub fn with_blob_capacity(blob_capacity: usize) -> Self {
+        Self {
+            prepared: Vec::with_capacity(blob_capacity),
+            row_dy_sq: Vec::with_capacity(blob_capacity),
+        }
+    }
+
+    fn prepare_scratch(&mut self, blobs: &[GooBlob]) {
+        fill_prepared_blobs(blobs, &mut self.prepared);
+        self.row_dy_sq.resize(self.prepared.len(), 0.0);
+    }
+
+    /// Evaluates the scalar metaball field into a reusable flat `out_field` slice.
+    pub fn evaluate_into(
+        &mut self,
+        blobs: &[GooBlob],
+        width: usize,
+        height: usize,
+        out_field: &mut [f32],
+    ) -> usize {
+        let expected = width.saturating_mul(height);
+        if width == 0 || height == 0 || out_field.len() < expected {
+            return 0;
+        }
+        self.prepare_scratch(blobs);
+        evaluate_prepared_field_into(
+            &self.prepared,
+            &mut self.row_dy_sq,
+            width,
+            height,
+            &mut out_field[..expected],
+        );
+        expected
+    }
+
+    /// Rasterizes the metaball RGBA mask into a reusable `out_rgba` slice with zero
+    /// per-frame allocations once blob capacity is established.
+    pub fn rasterize_into(
+        &mut self,
+        blobs: &[GooBlob],
+        width: usize,
+        height: usize,
+        threshold: f32,
+        tint_rgb: [u8; 3],
+        out_rgba: &mut [u8],
+    ) {
+        let expected = width.saturating_mul(height).saturating_mul(4);
+        if width == 0 || height == 0 || !threshold.is_finite() || out_rgba.len() < expected {
+            return;
+        }
+        self.prepare_scratch(blobs);
+        let edge0 = threshold - SMOOTHSTEP_HALF_BAND;
+        let (pixels, _) = out_rgba[..expected].as_chunks_mut::<4>();
+        rasterize_prepared_mask(
+            &self.prepared,
+            &mut self.row_dy_sq,
+            width,
+            height,
+            edge0,
+            tint_rgb,
+            pixels,
+        );
+    }
+}
+
 /// Converts a `#rrggbb` hex swatch into normalized `[r, g, b]` GPU shader uniforms,
 /// returning a neutral `[0.5, 0.5, 0.5]` fallback on malformed or non-ASCII inputs.
 #[must_use]
@@ -333,6 +486,53 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn evaluate_into_and_rasterizer_reuse_buffers_with_exact_parity() {
+        let blobs: Vec<GooBlob> = (0_u16..24)
+            .map(|i| GooBlob {
+                x: f32::from((i * 17) % 100) / 100.0,
+                y: f32::from((i * 23) % 100) / 100.0,
+                radius: 0.07,
+            })
+            .collect();
+
+        let mut short_field = vec![0.0_f32; 15];
+        assert_eq!(evaluate_into(&blobs, 4, 4, &mut short_field), 0);
+
+        let mut field = vec![0.0_f32; 12 * 10];
+        let written = evaluate_into(&blobs, 12, 10, &mut field);
+        assert_eq!(written, 120);
+        for y in 0..10 {
+            for x in 0..12 {
+                #[allow(clippy::cast_precision_loss)]
+                let expected =
+                    sample_goo_field(&blobs, (x as f32 + 0.5) / 12.0, (y as f32 + 0.5) / 10.0);
+                assert!((field[y * 12 + x] - expected).abs() <= 1e-4 * expected.max(1.0));
+            }
+        }
+
+        let mut rasterizer = GooRasterizer::with_blob_capacity(24);
+        let prep_ptr = rasterizer.prepared.as_ptr();
+        let dy_ptr = rasterizer.row_dy_sq.as_ptr();
+
+        let mut field_reuse = vec![0.0_f32; 12 * 10];
+        let mut rgba_reuse = vec![0_u8; 16 * 16 * 4];
+        let mut rgba_direct = vec![0_u8; 16 * 16 * 4];
+        rasterize_goo_mask(&blobs, 16, 16, 1.1, [180, 90, 50], &mut rgba_direct);
+
+        for _ in 0..5 {
+            assert_eq!(
+                rasterizer.evaluate_into(&blobs, 12, 10, &mut field_reuse),
+                120
+            );
+            assert_eq!(field_reuse, field);
+            rasterizer.rasterize_into(&blobs, 16, 16, 1.1, [180, 90, 50], &mut rgba_reuse);
+            assert_eq!(rgba_reuse, rgba_direct);
+            assert_eq!(rasterizer.prepared.as_ptr(), prep_ptr);
+            assert_eq!(rasterizer.row_dy_sq.as_ptr(), dy_ptr);
+        }
     }
 
     #[test]
