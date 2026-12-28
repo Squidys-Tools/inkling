@@ -3,12 +3,15 @@
 
 pub mod hybrid;
 pub mod query;
+pub mod spaces;
+pub mod subjects;
 
 pub use hybrid::{SearchError, SearchOptions, search_library};
 pub use query::{
     COLOR_FAMILIES, INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, MAX_FTS_QUERY_TOKENS, ParsedQuery,
     parse_query, truncate_query_bytes,
 };
+pub use spaces::{shuffle, space_page};
 
 #[cfg(test)]
 mod tests {

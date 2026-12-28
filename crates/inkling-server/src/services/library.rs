@@ -21,7 +21,7 @@ use inkling_protocol::rpc::{
     UpdateSpaceInput,
 };
 use inkling_protocol::{LibraryChange, LibraryError};
-use inkling_search::{SearchOptions, search_library};
+use inkling_search::{SearchOptions, search_library, shuffle, space_page};
 use serde_json::{Map, Value};
 use std::fs;
 use tokio::sync::broadcast;
@@ -145,12 +145,15 @@ impl pb::LibraryService for LibraryServiceImpl {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let scope = from_pb_card_scope_owned(req.scope.into_option());
-        let page = self
-            .state
-            .db
-            .list_cards(&scope, req.cursor.as_deref(), req.limit)
-            .await
-            .map_err(db_err)?;
+        let page = space_page(
+            &self.state.db,
+            Some(&self.state.embedder),
+            &scope,
+            req.cursor.as_deref(),
+            req.limit,
+        )
+        .await
+        .map_err(search_err)?;
         Response::ok(pb::ListCardsResponse {
             cards: convert_cards_to_pb(page.cards),
             next: page.next,
@@ -281,12 +284,14 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::ShuffleCardsResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
-        let raw_cards = self
-            .state
-            .db
-            .shuffle(req.space_id.as_deref(), req.limit)
-            .await
-            .map_err(db_err)?;
+        let raw_cards = shuffle(
+            &self.state.db,
+            Some(&self.state.embedder),
+            req.space_id.as_deref(),
+            req.limit,
+        )
+        .await
+        .map_err(search_err)?;
         let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::ShuffleCardsResponse {
             cards,

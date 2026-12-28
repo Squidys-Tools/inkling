@@ -595,6 +595,47 @@ impl LibraryDb {
         Ok(cards)
     }
 
+    /// A random draw from `ids`, for a Space whose members are computed rather than stored.
+    pub async fn shuffle_among(
+        &self,
+        ids: &[String],
+        limit: u32,
+    ) -> Result<Vec<LibraryCard>, DbError> {
+        let rows = item::Entity::find()
+            .filter(item::Column::Archived.eq(0))
+            .filter(item::Column::Id.is_in(ids.iter().map(String::as_str)))
+            .order_by_asc(Expr::cust("RANDOM()"))
+            .limit(clamp_query_limit(limit, MAX_PAGE_LIMIT))
+            .all(self.conn())
+            .await?;
+        Ok(rows.into_iter().map(model_to_card).collect())
+    }
+
+    /// Active items, newest first, of one kind or of any, leaving out `excluded`. Returns
+    /// up to `limit` cards and how many match in all.
+    pub async fn recent_cards(
+        &self,
+        kind: Option<ItemKind>,
+        excluded: &HashSet<String>,
+        limit: u64,
+    ) -> Result<(Vec<LibraryCard>, u64), DbError> {
+        let mut query = item::Entity::find().filter(item::Column::Archived.eq(0));
+        if let Some(kind) = kind {
+            query = query.filter(item::Column::Kind.eq(kind.as_str()));
+        }
+        if !excluded.is_empty() {
+            query = query.filter(item::Column::Id.is_not_in(excluded.iter().map(String::as_str)));
+        }
+        let total = query.clone().count(self.conn()).await?;
+        let rows = query
+            .order_by_desc(item::Column::UpdatedAt)
+            .order_by_desc(item::Column::Id)
+            .limit(limit)
+            .all(self.conn())
+            .await?;
+        Ok((rows.into_iter().map(model_to_card).collect(), total))
+    }
+
     /// Lists active items using strictly capped `limit` and `offset` parameters.
     pub async fn list_active_cards_offset(
         &self,

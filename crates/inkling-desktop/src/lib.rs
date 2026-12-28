@@ -144,6 +144,23 @@ mod tests {
             .collect();
         assert_eq!(titles, ["Starter"]);
 
+        // A Smart Space runs the same search each time it loads.
+        let space = call(
+            "CreateSpace",
+            serde_json::json!({
+                "name": "Kitchen",
+                "kind": "SPACE_KIND_SMART",
+                "query": { "text": "baking bread" },
+            }),
+        )
+        .await;
+        let shown = call(
+            "ListCards",
+            serde_json::json!({ "scope": { "spaceId": space["space"]["id"] }, "limit": 200 }),
+        )
+        .await;
+        assert_eq!(shown["cards"][0]["title"], "Starter", "{shown}");
+
         // The text pass and keystrokes stay word-only.
         for (semantic, instant) in [(false, false), (true, true)] {
             let words = call("SearchItems", search(semantic, instant)).await;
