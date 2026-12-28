@@ -34,14 +34,20 @@ pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
     let title = ld
         .headline
         .or_else(|| meta_content(&doc, "meta[property='og:title']"))
-        .or_else(|| text_first(&doc, "title"));
+        .or_else(|| text_first(&doc, "title"))
+        .map(|t| clean_extracted_text(&t))
+        .filter(|t| !t.is_empty());
     let description = ld
         .description
         .or_else(|| meta_content(&doc, "meta[property='og:description']"))
-        .or_else(|| meta_content(&doc, "meta[name='description']"));
+        .or_else(|| meta_content(&doc, "meta[name='description']"))
+        .map(|d| clean_extracted_text(&d))
+        .filter(|d| !d.is_empty());
     let author = ld
         .author
-        .or_else(|| meta_content(&doc, "meta[name='author']"));
+        .or_else(|| meta_content(&doc, "meta[name='author']"))
+        .map(|a| clean_extracted_text(&a))
+        .filter(|a| !a.is_empty());
     let published_date = ld
         .date_published
         .or_else(|| meta_content(&doc, "meta[property='article:published_time']"));
@@ -51,7 +57,7 @@ pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
         .and_then(|raw| resolve_url(base_url, &raw));
 
     let (reader_html, plain_text) = match pick_best_article_html(&doc) {
-        Some((html, text)) => (Some(ammonia::clean(&html)), text),
+        Some((html, text)) => (Some(ammonia::clean(&html)), clean_extracted_text(&text)),
         None => (None, String::new()),
     };
 
@@ -72,6 +78,42 @@ pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
         word_count,
         reading_minutes,
     }
+}
+
+/// Strips zero-width invisible characters (`\u{200B}`, `\u{200C}`, `\u{200D}`,
+/// `\u{FEFF}`, `\u{00AD}`, `\u{2060}`), normalizes horizontal whitespace and line
+/// endings, and collapses excessive blank lines to at most a single empty line.
+#[must_use]
+pub fn clean_extracted_text(raw: &str) -> String {
+    let stripped: String = raw
+        .chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{00AD}' | '\u{2060}'
+            )
+        })
+        .collect();
+    let normalized = stripped.replace("\r\n", "\n").replace('\r', "\n");
+
+    let mut out = String::with_capacity(normalized.len());
+    let mut consecutive_blanks = 0_usize;
+    for line in normalized.lines() {
+        let trimmed = line.split_whitespace().collect::<Vec<_>>().join(" ");
+        if trimmed.is_empty() {
+            if !out.is_empty() && consecutive_blanks == 0 {
+                out.push('\n');
+            }
+            consecutive_blanks += 1;
+        } else {
+            if !out.is_empty() {
+                out.push('\n');
+            }
+            out.push_str(&trimmed);
+            consecutive_blanks = 0;
+        }
+    }
+    out.trim().to_owned()
 }
 
 fn meta_content(doc: &Html, selector: &str) -> Option<String> {
@@ -133,5 +175,28 @@ mod tests {
         assert!(!reader.contains("<script"));
         assert!(page.word_count >= 20);
         assert_eq!(page.reading_minutes, 1);
+    }
+
+    #[test]
+    fn strips_zero_width_characters_and_collapses_excessive_blank_lines() {
+        let dirty = "\u{FEFF}First\u{200B} para\u{00AD}graph   with   spaces.\r\n\r\n\r\n\r\nSecond\u{200D} line.\n\n\n\nThird line.\u{200B}";
+        let cleaned = clean_extracted_text(dirty);
+        assert_eq!(
+            cleaned,
+            "First paragraph with spaces.\n\nSecond line.\n\nThird line."
+        );
+        assert!(!cleaned.contains('\u{200B}'));
+        assert!(!cleaned.contains('\u{FEFF}'));
+        assert!(!cleaned.contains('\u{00AD}'));
+
+        let html = "<html><head><title>\u{FEFF}Clean\u{200B} Title</title></head>\
+            <body><article><p>Alpha\u{200B} beta\u{00AD} gamma delta epsilon zeta eta theta iota kappa.</p>\
+            <p>\n\n\n\nSecond\u{FEFF} paragraph with plenty of readable words for scoring.</p></article></body></html>";
+        let page = decruft_html(html, None);
+        assert_eq!(page.title.as_deref(), Some("Clean Title"));
+        assert!(!page.plain_text.contains('\u{200B}'));
+        assert!(!page.plain_text.contains('\u{FEFF}'));
+        assert!(!page.plain_text.contains('\u{00AD}'));
+        assert!(!page.plain_text.contains("\n\n\n"));
     }
 }
