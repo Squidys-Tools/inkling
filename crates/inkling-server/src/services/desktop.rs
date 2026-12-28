@@ -13,7 +13,6 @@ use inkling_agents_config::{
 };
 use inkling_deeplink::{DeepLinkIntent, parse_deeplink};
 use inkling_proto::dev::getinkling::v1 as pb;
-use inkling_protocol::LibraryChange;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
 use inkling_updater::{ReleaseInfo, UpdateChannel, UpdatePhase, UpdateState};
 use std::collections::BTreeMap;
@@ -424,9 +423,7 @@ impl pb::DesktopService for DesktopServiceImpl {
                     })
                     .await
                     .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-                self.state.emit(LibraryChange::ItemsChanged {
-                    ids: vec![saved.detail.id.clone()],
-                });
+                self.state.emit_item_changed(&saved.detail.id);
                 Response::ok(pb::HandleDeepLinkResponse {
                     action: "save-url".to_owned(),
                     item_id: Some(saved.detail.id),
@@ -445,9 +442,7 @@ impl pb::DesktopService for DesktopServiceImpl {
                     })
                     .await
                     .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-                self.state.emit(LibraryChange::ItemsChanged {
-                    ids: vec![saved.detail.id.clone()],
-                });
+                self.state.emit_item_changed(&saved.detail.id);
                 Response::ok(pb::HandleDeepLinkResponse {
                     action: "save-note".to_owned(),
                     item_id: Some(saved.detail.id),
@@ -471,9 +466,7 @@ impl pb::DesktopService for DesktopServiceImpl {
                     })
                     .await
                     .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-                self.state.emit(LibraryChange::ItemsChanged {
-                    ids: vec![saved.detail.id.clone()],
-                });
+                self.state.emit_item_changed(&saved.detail.id);
                 Response::ok(pb::HandleDeepLinkResponse {
                     action: "save-quote".to_owned(),
                     item_id: Some(saved.detail.id),

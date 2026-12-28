@@ -277,9 +277,7 @@ impl pb::LibraryService for LibraryServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![created.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&created.detail.id);
         Response::ok(pb::CreateNoteResponse {
             item: MessageField::some(pb_item_detail(created.detail, false, created.existing)),
             ..Default::default()
@@ -305,9 +303,7 @@ impl pb::LibraryService for LibraryServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![created.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&created.detail.id);
         Response::ok(pb::CreateQuoteResponse {
             item: MessageField::some(pb_item_detail(created.detail, false, created.existing)),
             ..Default::default()
@@ -338,9 +334,7 @@ impl pb::LibraryService for LibraryServiceImpl {
                 .enqueue_job(&captured.detail.id, "extract-url", 3)
                 .await
                 .map_err(db_err)?;
-            self.state.emit(LibraryChange::ItemsChanged {
-                ids: vec![captured.detail.id.clone()],
-            });
+            self.state.emit_item_changed(&captured.detail.id);
         }
         Response::ok(pb::CaptureUrlResponse {
             item: MessageField::some(pb_item_detail(captured.detail, false, captured.existing)),
@@ -410,9 +404,7 @@ impl pb::LibraryService for LibraryServiceImpl {
             .await
             .map_err(db_err)?;
 
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![created.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&created.detail.id);
         Response::ok(pb::SaveFileResponse {
             item: MessageField::some(pb_item_detail(created.detail, false, false)),
             ..Default::default()
@@ -519,10 +511,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::DeleteArchivedResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let ids = self.state.db.delete_archived().await.map_err(db_err)?;
-        if !ids.is_empty() {
-            self.state
-                .emit(LibraryChange::ItemsRemoved { ids: ids.clone() });
-        }
+        self.state.emit_items_removed(&ids);
         Response::ok(pb::DeleteArchivedResponse {
             ids,
             ..Default::default()
@@ -901,11 +890,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::RemoveSamplesResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let deleted_ids = self.state.db.remove_samples().await.map_err(db_err)?;
-        if !deleted_ids.is_empty() {
-            self.state.emit(LibraryChange::ItemsRemoved {
-                ids: deleted_ids.clone(),
-            });
-        }
+        self.state.emit_items_removed(&deleted_ids);
         Response::ok(pb::RemoveSamplesResponse {
             deleted_ids,
             ..Default::default()
@@ -1051,11 +1036,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         let undo = inkling_sync::undo_link_import(&self.state.db, &req.batch)
             .await
             .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-        if !undo.removed.is_empty() {
-            self.state.emit(LibraryChange::ItemsRemoved {
-                ids: undo.removed.clone(),
-            });
-        }
+        self.state.emit_items_removed(&undo.removed);
         Response::ok(pb::UndoLinkImportResponse {
             deleted: u64::try_from(undo.removed.len()).unwrap_or(u64::MAX),
             kept: undo.kept,

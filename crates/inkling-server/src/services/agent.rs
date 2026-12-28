@@ -8,9 +8,7 @@ use connectrpc::{
 };
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{
-    AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind, LibraryChange, SpaceKind,
-};
+use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind, SpaceKind};
 
 #[derive(Debug, Clone)]
 pub struct AgentServiceImpl {
@@ -302,9 +300,7 @@ impl pb::AgentService for AgentServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![saved.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&saved.detail.id);
         Response::ok(pb::AgentSaveLinkResponse {
             id: saved.detail.id,
             status: if saved.existing {
@@ -334,9 +330,7 @@ impl pb::AgentService for AgentServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![saved.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&saved.detail.id);
         Response::ok(pb::AgentSaveNoteResponse {
             id: saved.detail.id,
             status: "created".to_owned(),
@@ -363,9 +357,7 @@ impl pb::AgentService for AgentServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![saved.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&saved.detail.id);
         Response::ok(pb::AgentSaveQuoteResponse {
             id: saved.detail.id,
             status: "created".to_owned(),
@@ -406,9 +398,7 @@ impl pb::AgentService for AgentServiceImpl {
         tokio::fs::write(dir.join(safe), &req.data)
             .await
             .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![saved.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&saved.detail.id);
         Response::ok(pb::AgentSaveFileResponse {
             id: saved.detail.id,
             status: "created".to_owned(),

@@ -65,8 +65,45 @@ impl AppState {
         }
     }
 
+    /// Returns `true` if at least one `WatchChanges` subscriber is currently listening.
+    #[must_use]
+    pub fn has_change_subscribers(&self) -> bool {
+        self.changes.receiver_count() > 0
+    }
+
     pub fn emit(&self, change: LibraryChange) {
-        let _ = self.changes.send(change);
+        if self.has_change_subscribers() {
+            let _ = self.changes.send(change);
+        }
+    }
+
+    /// Emits a single-item `ItemsChanged` notification only when subscribers are active,
+    /// avoiding `Vec` and `String` allocations when nobody is watching.
+    pub fn emit_item_changed(&self, id: &str) {
+        if self.has_change_subscribers() {
+            let _ = self.changes.send(LibraryChange::ItemsChanged {
+                ids: vec![id.to_owned()],
+            });
+        }
+    }
+
+    /// Emits an `ItemsRemoved` notification only when `ids` is non-empty and subscribers are active.
+    pub fn emit_items_removed(&self, ids: &[String]) {
+        if !ids.is_empty() && self.has_change_subscribers() {
+            let _ = self
+                .changes
+                .send(LibraryChange::ItemsRemoved { ids: ids.to_vec() });
+        }
+    }
+
+    /// Coalesces and emits a batch of change notifications, short-circuiting when no subscribers exist.
+    pub fn emit_batch(&self, changes: Vec<LibraryChange>) {
+        if changes.is_empty() || !self.has_change_subscribers() {
+            return;
+        }
+        for change in coalesce_library_changes(changes) {
+            let _ = self.changes.send(change);
+        }
     }
 
     pub fn current_pairing_token(&self) -> String {
@@ -96,5 +133,149 @@ impl AppState {
 
     pub fn current_agent_access(&self) -> AgentAccess {
         self.agent_access.lock().map_or_default(|guard| *guard)
+    }
+}
+
+fn append_unique_ids(target: &mut Vec<String>, incoming: Vec<String>) {
+    target.reserve(incoming.len());
+    for id in incoming {
+        if !target.contains(&id) {
+            target.push(id);
+        }
+    }
+}
+
+fn dedupe_ids(ids: Vec<String>) -> Vec<String> {
+    let mut out = Vec::with_capacity(ids.len());
+    append_unique_ids(&mut out, ids);
+    out
+}
+
+/// Coalesces consecutive compatible [`LibraryChange`] events and deduplicates item IDs
+/// into a preallocated event batch.
+#[must_use]
+pub fn coalesce_library_changes(changes: Vec<LibraryChange>) -> Vec<LibraryChange> {
+    let mut out: Vec<LibraryChange> = Vec::with_capacity(changes.len());
+    for change in changes {
+        match change {
+            LibraryChange::ItemsChanged { ids } => {
+                if ids.is_empty() {
+                    continue;
+                }
+                if let Some(LibraryChange::ItemsChanged { ids: prev }) = out.last_mut() {
+                    append_unique_ids(prev, ids);
+                } else {
+                    out.push(LibraryChange::ItemsChanged {
+                        ids: dedupe_ids(ids),
+                    });
+                }
+            }
+            LibraryChange::ItemsRemoved { ids } => {
+                if ids.is_empty() {
+                    continue;
+                }
+                if let Some(LibraryChange::ItemsRemoved { ids: prev }) = out.last_mut() {
+                    append_unique_ids(prev, ids);
+                } else {
+                    out.push(LibraryChange::ItemsRemoved {
+                        ids: dedupe_ids(ids),
+                    });
+                }
+            }
+            LibraryChange::JobsChanged { item_ids } => {
+                if item_ids.is_empty() {
+                    continue;
+                }
+                if let Some(LibraryChange::JobsChanged { item_ids: prev }) = out.last_mut() {
+                    append_unique_ids(prev, item_ids);
+                } else {
+                    out.push(LibraryChange::JobsChanged {
+                        item_ids: dedupe_ids(item_ids),
+                    });
+                }
+            }
+            LibraryChange::SpacesChanged {} => {
+                if !matches!(out.last(), Some(LibraryChange::SpacesChanged {})) {
+                    out.push(LibraryChange::SpacesChanged {});
+                }
+            }
+            LibraryChange::LibraryReplaced {} => {
+                if !matches!(out.last(), Some(LibraryChange::LibraryReplaced {})) {
+                    out.push(LibraryChange::LibraryReplaced {});
+                }
+            }
+            LibraryChange::SearchIndexReady {} => {
+                if !matches!(out.last(), Some(LibraryChange::SearchIndexReady {})) {
+                    out.push(LibraryChange::SearchIndexReady {});
+                }
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[test]
+    fn coalesces_consecutive_change_notifications_and_deduplicates_ids() {
+        let batch = vec![
+            LibraryChange::ItemsChanged {
+                ids: vec!["a".to_owned(), "b".to_owned()],
+            },
+            LibraryChange::ItemsChanged {
+                ids: vec!["b".to_owned(), "c".to_owned()],
+            },
+            LibraryChange::SpacesChanged {},
+            LibraryChange::SpacesChanged {},
+            LibraryChange::ItemsRemoved {
+                ids: vec!["x".to_owned()],
+            },
+            LibraryChange::ItemsRemoved {
+                ids: vec!["x".to_owned(), "y".to_owned()],
+            },
+            LibraryChange::ItemsChanged { ids: Vec::new() },
+        ];
+        let coalesced = coalesce_library_changes(batch);
+        assert_eq!(coalesced.len(), 3);
+        match &coalesced[0] {
+            LibraryChange::ItemsChanged { ids } => assert_eq!(ids, &["a", "b", "c"]),
+            other => panic!("expected ItemsChanged, got {other:?}"),
+        }
+        assert!(matches!(coalesced[1], LibraryChange::SpacesChanged {}));
+        match &coalesced[2] {
+            LibraryChange::ItemsRemoved { ids } => assert_eq!(ids, &["x", "y"]),
+            other => panic!("expected ItemsRemoved, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn emit_batch_short_circuits_without_subscribers_and_delivers_coalesced_events() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+
+        assert!(!state.has_change_subscribers());
+        state.emit_item_changed("no-listener");
+
+        let mut rx = state.changes.subscribe();
+        assert!(state.has_change_subscribers());
+        state.emit_batch(vec![
+            LibraryChange::ItemsChanged {
+                ids: vec!["1".to_owned()],
+            },
+            LibraryChange::ItemsChanged {
+                ids: vec!["2".to_owned()],
+            },
+        ]);
+        let received = rx.recv().await.expect("coalesced event");
+        match received {
+            LibraryChange::ItemsChanged { ids } => assert_eq!(ids, &["1", "2"]),
+            other => panic!("expected ItemsChanged, got {other:?}"),
+        }
     }
 }
