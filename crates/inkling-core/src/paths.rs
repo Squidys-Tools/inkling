@@ -69,13 +69,34 @@ impl LibraryPaths {
     }
 
     /// Resolves a strictly validated relative asset path inside the library's `assets/` tree,
-    /// rejecting empty segments, null bytes, backslashes, and boundary escapes.
+    /// rejecting empty segments, control characters, backslashes, symlink boundary escapes,
+    /// and dangling symlinks.
     pub fn resolve_contained_asset(&self, relative: &str) -> Result<PathBuf, PathError> {
         validate_relative_asset(relative)?;
-        let candidate = self.root.join(relative);
+        let canonical_root = fs::canonicalize(&self.root)?;
         let canonical_assets = fs::canonicalize(self.assets_dir())?;
-        let canonical_target = fs::canonicalize(&candidate)?;
-        if !canonical_target.starts_with(&canonical_assets) {
+        if !canonical_assets.starts_with(&canonical_root) {
+            return Err(PathError::EscapesBoundary(relative.to_owned()));
+        }
+
+        // Walk each path segment using `symlink_metadata` so dangling or intermediate
+        // symlinks escaping `assets/` are caught deterministically as `EscapesBoundary`.
+        let mut current = self.root.clone();
+        for segment in relative.split('/') {
+            current.push(segment);
+            let meta = fs::symlink_metadata(&current)?;
+            if meta.file_type().is_symlink() {
+                let resolved_link = fs::canonicalize(&current)
+                    .map_err(|_| PathError::EscapesBoundary(relative.to_owned()))?;
+                if !resolved_link.starts_with(&canonical_assets) {
+                    return Err(PathError::EscapesBoundary(relative.to_owned()));
+                }
+            }
+        }
+
+        let canonical_target = fs::canonicalize(&current)?;
+        if canonical_target == canonical_assets || !canonical_target.starts_with(&canonical_assets)
+        {
             return Err(PathError::EscapesBoundary(relative.to_owned()));
         }
         Ok(canonical_target)
@@ -97,7 +118,9 @@ fn validate_single_segment(segment: &str) -> Result<(), PathError> {
     if segment.is_empty()
         || segment == "."
         || segment == ".."
-        || segment.bytes().any(|b| matches!(b, b'/' | b'\\' | 0))
+        || segment
+            .bytes()
+            .any(|b| matches!(b, b'/' | b'\\' | 0..=0x1f | 0x7f))
     {
         return Err(PathError::InvalidRelativePath(segment.to_owned()));
     }
@@ -111,7 +134,7 @@ fn validate_relative_asset(relative: &str) -> Result<(), PathError> {
     }
     let mut has_backslash = false;
     for &byte in relative.as_bytes() {
-        if byte == 0 {
+        if byte < 0x20 || byte == 0x7f {
             return Err(PathError::InvalidRelativePath(relative.to_owned()));
         }
         if byte == b'\\' {
@@ -267,5 +290,59 @@ mod tests {
                 "expected InvalidRelativePath for `{invalid:?}`"
             );
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn blocks_intermediate_directory_and_dangling_symlink_escapes() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempdir().expect("tempdir");
+        let outside = tempdir().expect("outside");
+        let outside_file = outside.path().join("leak.txt");
+        fs::write(&outside_file, b"secret").expect("write");
+
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let items_root = paths.assets_dir().join("items");
+
+        // Intermediate directory symlink pointing outside assets/
+        symlink(outside.path(), items_root.join("escape-dir")).expect("dir symlink");
+        assert!(matches!(
+            paths.resolve_contained_asset("assets/items/escape-dir/leak.txt"),
+            Err(PathError::EscapesBoundary(_))
+        ));
+
+        // Dangling symlink pointing to non-existent external path
+        let item_dir = paths.item_assets_dir("item-dangling").expect("item dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        symlink(
+            outside.path().join("does-not-exist.txt"),
+            item_dir.join("dangling.txt"),
+        )
+        .expect("dangling symlink");
+        assert!(matches!(
+            paths.resolve_contained_asset("assets/items/item-dangling/dangling.txt"),
+            Err(PathError::EscapesBoundary(_))
+        ));
+
+        // Reject control characters and resolving the assets root itself
+        assert!(matches!(
+            paths.resolve_contained_asset("assets/items/item-dangling/bad\n.png"),
+            Err(PathError::InvalidRelativePath(_))
+        ));
+        assert!(matches!(
+            paths.resolve_contained_asset("assets"),
+            Err(PathError::EscapesBoundary(_))
+        ));
+
+        // Contained internal symlink pointing to a real file inside assets/ remains valid.
+        let real_file = item_dir.join("real.png");
+        fs::write(&real_file, b"ok").expect("write");
+        symlink(&real_file, item_dir.join("alias.png")).expect("internal symlink");
+        let resolved = paths
+            .resolve_contained_asset("assets/items/item-dangling/alias.png")
+            .expect("contained symlink must resolve");
+        assert_eq!(resolved, fs::canonicalize(&real_file).expect("canon"));
     }
 }
