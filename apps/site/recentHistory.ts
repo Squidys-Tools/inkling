@@ -43,7 +43,7 @@ type Commit = { sha: string; commit: { author: { date: string }; message: string
 async function lookup() {
   try {
     const response = await fetch(
-      "https://api.github.com/repos/Squidys-Tools/inkling/commits?sha=main&per_page=40",
+      "https://api.github.com/repos/getinkling/inkling/commits?sha=main&per_page=40",
       { signal: AbortSignal.timeout(5000), headers: { Accept: "application/vnd.github+json" } },
     );
     if (response.ok) {

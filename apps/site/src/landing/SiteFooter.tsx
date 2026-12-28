@@ -16,7 +16,7 @@ function marqueeSizes(name: string) {
   return `(max-width: 767px) ${width(20)}, (max-width: 991px) ${width(15)}, ${width(11)}`;
 }
 
-const repo = "https://github.com/Squidys-Tools/inkling";
+const repo = "https://github.com/getinkling/inkling";
 const main = [
   ["Product", "/#library"],
   ["Download", "/download"],
