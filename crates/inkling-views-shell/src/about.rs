@@ -25,13 +25,13 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .justify_between()
                 .child(
                     text("About Inkling")
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
                         .color(t.ink_strong),
                 )
                 .child(
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .label("Close About Inkling")
                         .on_press(InklingApp::close_modal)
                         .build(k)
@@ -61,12 +61,12 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                         "Version {} · MIT License",
                         env!("CARGO_PKG_VERSION")
                     ))
-                    .font(inkling_rune_kit::sized(k.ty.mono, 12.0))
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.5))
                     .color(t.muted),
                 )
                 .child(
-                    text("Native GPU desktop library built with Anomaly Rune and SQLite FTS5.")
-                        .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                    text("Your personal library for articles, notes, quotes, books, and files.")
+                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
                         .color(t.ink_soft)
                         .wrap(),
                 ),
@@ -80,7 +80,7 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     Button::new("Open Source Licenses")
                         .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(|app: &mut InklingApp| app.open_settings(SettingsTab::OpenSource))
                         .build(k)
                         .key("about-licenses-btn"),
@@ -88,7 +88,7 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     Button::new("Done")
                         .variant(ButtonVariant::Submit)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(InklingApp::close_modal)
                         .build(k)
                         .key("about-done-btn"),

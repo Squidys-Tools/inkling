@@ -1,51 +1,87 @@
 //! Platform-aware Keyboard Shortcuts cheat sheet modal.
 
-use inkling_rune_kit::{InklingTokens, hairline, icons, kbd_pill};
+use inkling_rune_kit::{InklingTokens, hairline, icons, kbd_pill, section_eyebrow};
 use rune::{El, col, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
 
 use inkling_app_state::InklingApp;
 use inkling_app_state::platform::format_shortcut;
 
-const SHORTCUTS: &[(&str, &str)] = &[
-    ("Find in library", "cmd+k"),
-    ("New note", "cmd+n"),
-    ("New quote", "cmd+shift+q"),
-    ("Save web link", "cmd+l"),
-    ("Toggle sidebar", "cmd+shift+b"),
-    ("Toggle inspector", "cmd+alt+i"),
-    ("Everything", "cmd+1"),
-    ("Shuffle", "cmd+2"),
-    ("Trash", "cmd+9"),
-    ("Larger cards", "cmd+="),
-    ("Smaller cards", "cmd+-"),
-    ("Reset card density", "cmd+0"),
-    ("Settings", "cmd+,"),
-    ("Keyboard shortcuts", "cmd+/"),
-    ("Close modal / clear", "esc"),
+const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
+    (
+        "Capture",
+        &[
+            ("New note", "cmd+n"),
+            ("New quote", "cmd+shift+q"),
+            ("Save web link", "cmd+l"),
+        ],
+    ),
+    (
+        "Go to",
+        &[
+            ("Find in library", "cmd+k"),
+            ("Everything", "cmd+1"),
+            ("Shuffle", "cmd+2"),
+            ("Trash", "cmd+9"),
+        ],
+    ),
+    (
+        "View",
+        &[
+            ("Toggle sidebar", "cmd+shift+b"),
+            ("Toggle inspector", "cmd+alt+i"),
+            ("Larger cards", "cmd+="),
+            ("Smaller cards", "cmd+-"),
+            ("Reset card density", "cmd+0"),
+        ],
+    ),
+    (
+        "App",
+        &[
+            ("Settings", "cmd+,"),
+            ("Keyboard shortcuts", "cmd+/"),
+            ("Close dialog or clear search", "esc"),
+        ],
+    ),
 ];
 
 /// Renders the Keyboard Shortcuts reference modal formatted for macOS, Windows, or Linux.
 #[must_use]
 pub fn shortcuts_modal_view(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    let mut rows = col().w_full().gap(6.0);
-    for (action, spec) in SHORTCUTS {
-        rows = rows.child(
-            row()
+    let mut groups = col().w_full().gap(18.0).pb(8.0);
+    for (title, entries) in SHORTCUT_GROUPS {
+        let mut list = col()
+            .w_full()
+            .radius(10.0)
+            .fill(t.sunken)
+            .border(1.0, t.border)
+            .clip_rounded(10.0);
+        for (i, (action, spec)) in entries.iter().enumerate() {
+            if i > 0 {
+                list = list.child(hairline(k));
+            }
+            list = list.child(
+                row()
+                    .w_full()
+                    .h(36.0)
+                    .items_center()
+                    .justify_between()
+                    .px(12.0)
+                    .child(
+                        text(*action)
+                            .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+                            .color(t.ink),
+                    )
+                    .child(kbd_pill(format_shortcut(s.platform, spec), k)),
+            );
+        }
+        groups = groups.child(
+            col()
                 .w_full()
-                .items_center()
-                .justify_between()
-                .px(10.0)
-                .py(6.0)
-                .radius(8.0)
-                .fill(t.sunken)
-                .child(
-                    text(*action)
-                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
-                        .color(t.ink_soft),
-                )
-                .child(kbd_pill(format_shortcut(s.platform, spec), k)),
+                .gap(8.0)
+                .child(section_eyebrow(*title, k))
+                .child(list),
         );
     }
 
@@ -71,20 +107,20 @@ pub fn shortcuts_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .label("Close shortcuts")
                         .on_press(InklingApp::close_modal)
                         .build(k)
                         .key("shortcuts-close-btn"),
                 ),
         )
-        .child(hairline(k))
         .child(
+            // Bounded by the modal's fixed `.h(520.0)`; a `max_h` parent would collapse this scroll.
             col()
                 .w_full()
                 .grow(1.0)
                 .min_h(0.0)
                 .scroll(rune::ScrollSpec::default())
-                .child(rows),
+                .child(groups),
         )
 }

@@ -1,5 +1,5 @@
-//! Workspace top bar: floating Search field with live Blot eyes, platform shortcut pill,
-//! kind filter chips, card density stepper, theme toggle, and quick Add action.
+//! Workspace top bar: route title and count, Search field with live Blot eyes and a
+//! platform shortcut keycap, theme toggle, quick Add action, and underline kind tabs.
 
 use inkling_rune_kit::{InklingTokens, blot_eyes_el, icons, kbd_pill};
 use rune::{El, col, icon, row, text};
@@ -30,11 +30,12 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
         .grow(1.0)
         .min_w(140.0)
         .max_w(360.0)
-        .px(12.0)
-        .py(5.0)
-        .radius(999.0)
-        .fill(t.surface)
-        .border(1.0, if query_active { t.accent } else { t.border })
+        .min_h(32.0)
+        .px(10.0)
+        .py(3.0)
+        .radius(8.0)
+        .fill(if query_active { t.surface } else { t.sunken })
+        .border(1.0, if query_active { t.focus_ring } else { t.border })
         .child(search_leading)
         .child(
             TextInput::new(&s.search)
@@ -71,7 +72,7 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
 
     let controls = row()
         .items_center()
-        .gap(6.0)
+        .gap(8.0)
         .child(
             IconButton::new(theme_icon)
                 .variant(IconButtonVariant::GhostMuted)
@@ -98,20 +99,21 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
         .w_full()
         .items_center()
         .justify_between()
-        .gap(12.0)
+        .gap(16.0)
         .px(24.0)
-        .py(12.0)
+        .pt(14.0)
+        .pb(10.0)
         .child(
             row()
                 .items_center()
                 .gap(10.0)
                 .child(
                     text(title)
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 18.0))
                         .color(t.ink_strong),
                 )
                 .child(
-                    text(format!("{} items", s.current_visible_cards().len()))
+                    text(item_count_label(s.current_visible_cards().len()))
                         .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                         .color(t.muted),
                 ),
@@ -124,39 +126,48 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
         return top_row;
     }
 
-    let mut chips = row()
+    // Underline tabs sit flush on the topbar's bottom hairline. Tab padding (10pt) is
+    // subtracted from the bar's inset so the first label lines up with the title above.
+    let mut tabs = row()
         .key("kind-filter-bar")
         .w_full()
         .items_center()
-        .gap(6.0)
-        .px(24.0)
-        .py(0.0)
-        .pb(10.0);
+        .gap(4.0)
+        .px(14.0);
 
     for filter in KindFilter::ALL {
         let active = s.library.kind_filter == filter;
-        chips = chips.child(
+        tabs = tabs.child(
             row()
                 .key(format!("filter-chip-{filter:?}"))
                 .role("button")
                 .label(format!("Filter by {}", filter.label()))
                 .focusable(true)
+                .items_center()
+                .min_h(30.0)
                 .px(10.0)
-                .py(4.0)
-                .radius(999.0)
-                .fill(if active { t.accent_soft } else { t.sunken })
-                .border(1.0, if active { t.accent } else { t.border })
+                .pt(6.0)
+                .pb(6.0)
+                // Both states carry a 2pt bottom edge so switching tabs never shifts layout.
+                .border_sides(
+                    [0.0, 0.0, 2.0, 0.0],
+                    if active {
+                        t.accent
+                    } else {
+                        rune::Color::TRANSPARENT
+                    },
+                )
                 .on_press(move |app: &mut InklingApp| {
                     app.library.kind_filter = filter;
                 })
                 .child(
                     text(filter.label())
                         .font(if active {
-                            inkling_rune_kit::sized(k.ty.small_medium, 11.5)
+                            inkling_rune_kit::sized(k.ty.small_medium, 12.5)
                         } else {
-                            inkling_rune_kit::sized(k.ty.small, 11.5)
+                            inkling_rune_kit::sized(k.ty.small, 12.5)
                         })
-                        .color(if active { t.accent_strong } else { t.muted }),
+                        .color(if active { t.ink_strong } else { t.muted }),
                 ),
         );
     }
@@ -165,7 +176,15 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
         .w_full()
         .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
         .child(top_row)
-        .child(chips)
+        .child(tabs)
+}
+
+fn item_count_label(n: usize) -> String {
+    if n == 1 {
+        "1 item".to_owned()
+    } else {
+        format!("{n} items")
+    }
 }
 
 fn scope_title(s: &InklingApp) -> String {

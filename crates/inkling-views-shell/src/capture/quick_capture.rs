@@ -13,7 +13,15 @@ use rune_kit::{
 pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
 
-    let mut tabs = row().items_center().gap(6.0);
+    // Segmented strip: a sunken track holding equal-width tabs; the active tab is raised.
+    let mut tabs = row()
+        .w_full()
+        .items_center()
+        .gap(2.0)
+        .padding(3.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .border(1.0, t.border);
     for candidate in CaptureTab::ALL {
         let active = candidate == tab;
         tabs = tabs.child(
@@ -23,11 +31,23 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                 .label(candidate.label())
                 .a11y_selected(active)
                 .focusable(true)
-                .px(12.0)
-                .py(6.0)
-                .radius(8.0)
-                .fill(if active { t.accent_soft } else { t.sunken })
-                .border(1.0, if active { t.accent } else { t.border })
+                .grow(1.0)
+                .h(30.0)
+                .center()
+                .radius(7.0)
+                .fill(if active {
+                    t.raised
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .border(
+                    1.0,
+                    if active {
+                        t.border_strong
+                    } else {
+                        rune::Color::TRANSPARENT
+                    },
+                )
                 .on_press(move |app: &mut InklingApp| app.open_capture(candidate))
                 .child(
                     text(candidate.label())
@@ -36,7 +56,7 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                         } else {
                             inkling_rune_kit::sized(k.ty.small, 12.5)
                         })
-                        .color(if active { t.accent_strong } else { t.muted }),
+                        .color(if active { t.ink_strong } else { t.muted }),
                 ),
         );
     }
@@ -144,7 +164,7 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
         .key("capture-modal")
         .w(540.0)
         .padding(24.0)
-        .gap(16.0)
+        .gap(18.0)
         .radius(18.0)
         .fill(t.surface)
         .border(1.0, t.border_strong)
@@ -161,7 +181,7 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                 .child(
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .label("Close capture dialog")
                         .on_press(InklingApp::close_modal)
                         .build(k)
@@ -169,7 +189,6 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                 ),
         )
         .child(tabs)
-        .child(hairline(k))
         .child(body);
 
     if let Some(ref err) = s.capture.validation_error {
@@ -181,7 +200,7 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
         );
     }
 
-    card.child(
+    card.child(hairline(k)).child(
         row()
             .key("capture-footer")
             .w_full()
@@ -190,7 +209,7 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
             .gap(8.0)
             .child(
                 Button::new("Blank untitled note")
-                    .variant(ButtonVariant::Ghost)
+                    .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Regular)
                     .on_press(InklingApp::create_untitled_note_and_open)
                     .build(k)

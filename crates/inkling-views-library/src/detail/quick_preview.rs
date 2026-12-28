@@ -2,11 +2,11 @@
 
 use inkling_app_state::InklingApp;
 use inkling_protocol::ItemKind;
-use inkling_rune_kit::{InklingTokens, hairline, icons, kind_badge};
+use inkling_rune_kit::{InklingTokens, hairline, icons, kind_eyebrow};
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
-/// Renders a compact Quick Preview modal for `item_id` with Open Full and Trash actions.
+/// Renders a compact Quick Preview modal for `item_id` with Open in Detail and Trash actions.
 #[must_use]
 #[allow(clippy::too_many_lines)]
 pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
@@ -17,8 +17,8 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
             .w(440.0)
             .padding(24.0)
             .gap(12.0)
-            .radius(18.0)
-            .fill(t.surface)
+            .radius(14.0)
+            .fill(t.raised)
             .border(1.0, t.border_strong)
             .child(
                 text("Item no longer exists.")
@@ -46,38 +46,52 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
     col()
         .key("quick-preview-modal")
         .w(600.0)
-        .padding(24.0)
-        .gap(14.0)
-        .radius(18.0)
-        .fill(t.surface)
+        .radius(14.0)
+        .fill(t.raised)
         .border(1.0, t.border_strong)
+        .clip_rounded(14.0)
         .child(
-            row()
+            col()
                 .w_full()
-                .items_center()
-                .justify_between()
-                .child(kind_badge(ItemKind::parse_or_default(&card.kind), k))
+                .px(24.0)
+                .pt(18.0)
+                .pb(20.0)
+                .gap(12.0)
                 .child(
-                    IconButton::new(&icons::CLOSE)
-                        .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Regular)
-                        .label("Close preview")
-                        .on_press(InklingApp::close_modal)
-                        .build(k)
-                        .key("quick-preview-close-btn"),
+                    row()
+                        .w_full()
+                        .items_center()
+                        .justify_between()
+                        .child(kind_eyebrow(ItemKind::parse_or_default(&card.kind), k))
+                        .child(
+                            IconButton::new(&icons::CLOSE)
+                                .variant(IconButtonVariant::GhostMuted)
+                                .control_size(ControlSize::Regular)
+                                .label("Close preview")
+                                .on_press(InklingApp::close_modal)
+                                .build(k)
+                                .key("quick-preview-close-btn"),
+                        ),
+                )
+                .child(
+                    text(title)
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 21.0))
+                        .color(t.ink_strong)
+                        .wrap(),
+                )
+                .child(
+                    col()
+                        .key("quick-preview-body")
+                        .w_full()
+                        .h(320.0)
+                        .scroll(rune::ScrollSpec::default())
+                        .child(
+                            text(body_preview)
+                                .font(inkling_rune_kit::sized(k.ty.ui, 13.5))
+                                .color(t.ink_soft)
+                                .wrap(),
+                        ),
                 ),
-        )
-        .child(
-            text(title)
-                .font(inkling_rune_kit::sized(k.ty.body_medium, 20.0))
-                .color(t.ink_strong)
-                .wrap(),
-        )
-        .child(
-            text(body_preview.chars().take(600).collect::<String>())
-                .font(inkling_rune_kit::sized(k.ty.ui, 13.5))
-                .color(t.ink_soft)
-                .wrap(),
         )
         .child(hairline(k))
         .child(
@@ -85,10 +99,13 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                 .w_full()
                 .items_center()
                 .justify_between()
+                .px(20.0)
+                .py(12.0)
+                .fill(t.surface)
                 .child(
                     Button::new(if archived { "Restore" } else { "Trash" })
                         .variant(if archived {
-                            ButtonVariant::Neutral
+                            ButtonVariant::Ghost
                         } else {
                             ButtonVariant::Danger
                         })
@@ -113,7 +130,7 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                                 .key("quick-preview-cancel-btn"),
                         )
                         .child(
-                            Button::new("Open & Edit")
+                            Button::new("Open in Detail")
                                 .variant(ButtonVariant::Submit)
                                 .control_size(ControlSize::Regular)
                                 .on_press(move |app: &mut InklingApp| {

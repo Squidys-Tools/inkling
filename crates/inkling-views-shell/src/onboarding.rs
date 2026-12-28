@@ -31,9 +31,10 @@ pub fn onboarding_view(s: &InklingApp, k: &Kit) -> El {
                 .color(t.ink_strong),
         )
         .child(
-            text("A quiet, local-first visual studio for articles, quotes, notes, books, and screenshots.")
+            text("Your personal library for articles, notes, quotes, books, and files.")
                 .font(inkling_rune_kit::sized(k.ty.ui, 14.5))
-                .color(t.muted),
+                .color(t.muted)
+                .wrap(),
         )
         .child(
             row()
@@ -41,7 +42,7 @@ pub fn onboarding_view(s: &InklingApp, k: &Kit) -> El {
                 .gap(10.0)
                 .pt(8.0)
                 .child(
-                    Button::new("Explore with sample library")
+                    Button::new("Try the sample library")
                         .variant(ButtonVariant::Submit)
                         .control_size(ControlSize::Large)
                         .on_press(|app: &mut InklingApp| {
@@ -52,7 +53,7 @@ pub fn onboarding_view(s: &InklingApp, k: &Kit) -> El {
                         .key("onboarding-demo-btn"),
                 )
                 .child(
-                    Button::new("Start empty & write a note")
+                    Button::new("Start with an empty library")
                         .variant(ButtonVariant::Neutral)
                         .control_size(ControlSize::Large)
                         .on_press(|app: &mut InklingApp| {
