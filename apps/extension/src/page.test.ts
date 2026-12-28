@@ -12,6 +12,12 @@ describe("extension pageChoices", () => {
       "edge://settings/privacy",
       "file:///Users/alice/notes.md",
       "javascript:alert(1)",
+      "moz-extension://uuid/popup.html",
+      "view-source:https://example.com",
+      "devtools://devtools/bundled/inspector.html",
+      "blob:https://example.com/123",
+      "data:text/html,<h1>hi</h1>",
+      "//example.com/protocol-relative",
       "https://user:pass@example.com/private",
     ]) {
       expect(pageChoices({ url, title: "Ignored" }, null)).toEqual([]);
@@ -49,5 +55,15 @@ describe("extension pageChoices", () => {
         expect(builtPage.payload.title).toBe("docs.getinkling.dev");
       }
     }
+  });
+
+  test("strips private-network and non-web og:image preview URLs from page choices", () => {
+    const choices = pageChoices(
+      { url: "https://example.com/article", title: "Article" },
+      { image: "http://127.0.0.1:41930/secret.png" },
+    );
+    expect(choices).toHaveLength(1);
+    const built = choices[0]!.build("Article");
+    expect(built.card.metadata.imageUrls).toEqual([]);
   });
 });

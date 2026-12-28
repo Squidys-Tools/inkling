@@ -1,5 +1,5 @@
 import type { LibraryCard } from "inkling-library-core/models";
-import { isWebUrl } from "inkling-library-core/web/url";
+import { hasUnsafeUrlInput, isWebUrl, safePublicImageUrl as coreSafePublicImageUrl } from "inkling-library-core/web/url";
 import {
   buildImageCapturePayload,
   buildQuoteCapturePayload,
@@ -17,7 +17,7 @@ const xPostTitle = /^(?:\(\d+\) )?(.+?) on X: "([\s\S]+)" \/ X$/u;
 const xPostPath = /^\/([^/]+)\/status\/(\d{1,30})(?:\/|$)/u;
 
 const videoLinkFromSourceUrl = (url: string) => VIDEO_LINK_RE.test(url);
-const safePublicImageUrl = (raw: string | undefined) => (raw && isWebUrl(raw) ? raw : undefined);
+const safePublicImageUrl = (raw: string | undefined) => coreSafePublicImageUrl(raw);
 
 function stripWwwPrefix(hostname: string): string {
   return hostname.startsWith("www.") ? hostname.slice(4) : hostname;
@@ -31,11 +31,41 @@ function lastPathSegment(pathname: string): string {
   return pathname.slice(slash + 1, end) || "image";
 }
 
+const NON_WEB_TAB_PREFIXES = [
+  "chrome:",
+  "chrome-extension:",
+  "moz-extension:",
+  "safari-extension:",
+  "safari-web-extension:",
+  "edge:",
+  "brave:",
+  "about:",
+  "view-source:",
+  "devtools:",
+  "file:",
+  "blob:",
+  "data:",
+  "javascript:",
+  "vbscript:",
+];
+
 function parseWebTabUrl(rawUrl: string | undefined): URL | null {
   const trimmed = rawUrl?.trim() ?? "";
-  if (!trimmed || !isWebUrl(trimmed)) return null;
+  if (!trimmed || hasUnsafeUrlInput(trimmed)) return null;
+  const lower = trimmed.toLowerCase();
+  if (NON_WEB_TAB_PREFIXES.some((prefix) => lower.startsWith(prefix))) return null;
+  if (!isWebUrl(trimmed)) return null;
   try {
-    return new URL(buildUrlCapturePayload(trimmed, "").url);
+    const parsed = new URL(buildUrlCapturePayload(trimmed, "").url);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      parsed.username ||
+      parsed.password ||
+      !parsed.hostname
+    ) {
+      return null;
+    }
+    return parsed;
   } catch {
     return null;
   }

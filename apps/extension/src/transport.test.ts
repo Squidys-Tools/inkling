@@ -3,6 +3,7 @@ import {
   captureCompanionPort,
   captureReceiverPorts,
   deliveryPortsToTry,
+  isAllowedServerEndpointUrl,
   isPairingToken,
   portsToTry,
   validatePairingToken,
@@ -103,5 +104,31 @@ describe("inkling-extension Connect-RPC transport", () => {
       expect(isPairingToken(bad)).toBe(false);
       expect(validatePairingToken(bad)).toBeNull();
     }
+  });
+
+  test("restricts server endpoint URLs to loopback HTTP or HTTPS", async () => {
+    expect(isAllowedServerEndpointUrl("http://127.0.0.1:41930")).toBe(true);
+    expect(isAllowedServerEndpointUrl("http://localhost:41930")).toBe(true);
+    expect(isAllowedServerEndpointUrl("http://[::1]:41930")).toBe(true);
+    expect(isAllowedServerEndpointUrl("https://sync.getinkling.dev")).toBe(true);
+
+    for (const bad of [
+      "http://evil.example:41930",
+      "http://192.168.1.50:41930",
+      "http://127.0.0.1.evil.example:41930",
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "https://user:pass@sync.getinkling.dev",
+    ]) {
+      expect(isAllowedServerEndpointUrl(bad)).toBe(false);
+    }
+
+    await expect(
+      postPayloadViaConnectRpc(
+        "http://evil.example:41930",
+        "pair-tok",
+        { kind: "page", url: "https://getinkling.dev", title: "Inkling" },
+      ),
+    ).rejects.toThrow(/HTTPS or loopback HTTP/);
   });
 });
