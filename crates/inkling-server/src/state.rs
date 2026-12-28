@@ -7,10 +7,30 @@ use inkling_remote::RemoteAccessController;
 use inkling_screenshots::ScreenshotConfig;
 use inkling_updater::UpdateController;
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
+
+/// Bounded broadcast queue depth for `WatchChanges` change notifications.
+pub const CHANGE_BROADCAST_CAPACITY: usize = 256;
+/// Maximum concurrent `WatchChanges` subscribers permitted per server instance.
+pub const MAX_WATCH_SUBSCRIBERS: usize = 64;
+/// Maximum consecutive broadcast lag events before disconnecting an unresponsive subscriber.
+pub const MAX_CONSECUTIVE_WATCH_LAGS: u32 = 8;
+
+/// RAII lease representing a bounded `WatchChanges` subscriber slot.
+#[derive(Debug)]
+pub struct WatchSubscriberLease {
+    active: Arc<AtomicUsize>,
+}
+
+impl Drop for WatchSubscriberLease {
+    fn drop(&mut self) {
+        self.active.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 
 /// Shared application state for the native `ConnectRPC` + `/mcp` Axum server.
 #[derive(Debug, Clone)]
@@ -18,6 +38,7 @@ pub struct AppState {
     pub db: LibraryDb,
     pub paths: LibraryPaths,
     pub changes: broadcast::Sender<LibraryChange>,
+    watch_subscribers: Arc<AtomicUsize>,
     pub deleted_spaces: Arc<Mutex<HashMap<String, DeletedSpaceSnapshot>>>,
     pub pairing_token: Arc<Mutex<String>>,
     pub capture_limiter: Arc<Mutex<SlidingWindowLimiter>>,
@@ -34,7 +55,7 @@ pub struct AppState {
 
 impl AppState {
     pub fn new(db: LibraryDb, paths: LibraryPaths) -> Self {
-        let (changes, _) = broadcast::channel(256);
+        let (changes, _) = broadcast::channel(CHANGE_BROADCAST_CAPACITY);
         let token = random_alphanumeric_token(32).unwrap_or_else(|_| "dev-token".to_owned());
         let staging_dir = paths.root().join(".updates");
         let updater = Arc::new(UpdateController::new(
@@ -45,6 +66,7 @@ impl AppState {
             db,
             paths,
             changes,
+            watch_subscribers: Arc::new(AtomicUsize::new(0)),
             deleted_spaces: Arc::new(Mutex::new(HashMap::new())),
             pairing_token: Arc::new(Mutex::new(token)),
             capture_limiter: Arc::new(Mutex::new(SlidingWindowLimiter::new(
@@ -71,6 +93,40 @@ impl AppState {
     #[must_use]
     pub fn has_change_subscribers(&self) -> bool {
         self.changes.receiver_count() > 0
+    }
+
+    /// Returns the number of active bounded `WatchChanges` subscriptions.
+    #[must_use]
+    pub fn active_watch_subscribers(&self) -> usize {
+        self.watch_subscribers.load(Ordering::Acquire)
+    }
+
+    /// Acquires a bounded `WatchChanges` subscriber slot up to [`MAX_WATCH_SUBSCRIBERS`],
+    /// returning `None` when the cap is reached so subscriber floods cannot exhaust memory.
+    pub fn try_subscribe_changes(
+        &self,
+    ) -> Option<(broadcast::Receiver<LibraryChange>, WatchSubscriberLease)> {
+        let mut current = self.watch_subscribers.load(Ordering::Acquire);
+        loop {
+            if current >= MAX_WATCH_SUBSCRIBERS {
+                return None;
+            }
+            match self.watch_subscribers.compare_exchange_weak(
+                current,
+                current + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => {
+                    let rx = self.changes.subscribe();
+                    let lease = WatchSubscriberLease {
+                        active: Arc::clone(&self.watch_subscribers),
+                    };
+                    return Some((rx, lease));
+                }
+                Err(observed) => current = observed,
+            }
+        }
     }
 
     pub fn emit(&self, change: LibraryChange) {
