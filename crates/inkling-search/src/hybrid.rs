@@ -80,39 +80,37 @@ pub async fn search_library(
         return Ok(lexical);
     };
 
-    let lexical_ids: Vec<String> = lexical.iter().map(|c| c.id.clone()).collect();
-    let mut by_id: HashMap<String, LibraryCard> =
-        lexical.into_iter().map(|c| (c.id.clone(), c)).collect();
+    // Score against stored embeddings if any exist, retaining hydrated cards directly
+    // to avoid a second database round-trip after RRF fusion.
+    let semantic_cards = db
+        .search_by_vector(&query_vec, SimilarityBy::Text, cap)
+        .await?;
+    if semantic_cards.is_empty() {
+        return Ok(lexical);
+    }
 
-    // Score against stored embeddings if any exist.
-    let semantic_ids = rank_stored_vectors(db, &query_vec, cap).await?;
-    if semantic_ids.is_empty() {
-        return Ok(dedupe_cards(
-            lexical_ids
-                .into_iter()
-                .filter_map(|id| by_id.remove(&id))
-                .collect(),
-        ));
+    let mut lexical_ids = Vec::with_capacity(lexical.len());
+    let mut semantic_ids = Vec::with_capacity(semantic_cards.len());
+    let mut by_id: HashMap<String, LibraryCard> =
+        HashMap::with_capacity(lexical.len().saturating_add(semantic_cards.len()));
+
+    for card in lexical {
+        lexical_ids.push(card.id.clone());
+        by_id.insert(card.id.clone(), card);
+    }
+    for card in semantic_cards {
+        semantic_ids.push(card.id.clone());
+        by_id.entry(card.id.clone()).or_insert(card);
     }
 
     let fused = rrf_fuse(&[(1.2, &lexical_ids), (1.0, &semantic_ids)], cap as usize);
-    let missing_ids: Vec<String> = fused
-        .iter()
-        .map(|(id, _)| id.clone())
-        .filter(|id| !by_id.contains_key(id))
-        .collect();
-    if !missing_ids.is_empty() {
-        for card in db.cards_by_id(&missing_ids).await? {
-            by_id.insert(card.id.clone(), card);
+    let mut out = Vec::with_capacity(fused.len());
+    for (id, _) in fused {
+        if let Some(card) = by_id.remove(&id) {
+            out.push(card);
         }
     }
-
-    Ok(dedupe_cards(
-        fused
-            .into_iter()
-            .filter_map(|(id, _)| by_id.remove(&id))
-            .collect(),
-    ))
+    Ok(out)
 }
 
 fn dedupe_cards(cards: Vec<LibraryCard>) -> Vec<LibraryCard> {
@@ -121,17 +119,6 @@ fn dedupe_cards(cards: Vec<LibraryCard>) -> Vec<LibraryCard> {
         .into_iter()
         .filter(|card| seen.insert(card.id.clone()))
         .collect()
-}
-
-async fn rank_stored_vectors(
-    db: &LibraryDb,
-    query_vec: &[f32],
-    limit: u32,
-) -> Result<Vec<String>, DbError> {
-    let cards = db
-        .search_by_vector(query_vec, SimilarityBy::Text, limit)
-        .await?;
-    Ok(cards.into_iter().map(|c| c.id).collect())
 }
 
 #[cfg(test)]
@@ -208,5 +195,51 @@ mod tests {
         assert_eq!(deduped.len(), 2);
         assert_eq!(deduped[0].id, hybrid_hits[0].id);
         assert_eq!(deduped[1].id, hybrid_hits[1].id);
+    }
+
+    #[tokio::test]
+    async fn hybrid_search_retains_semantic_only_hits_without_second_hydration() {
+        let db = LibraryDb::open_in_memory().await.expect("open db");
+        let lex_only = db
+            .create_note(CreateNoteInput {
+                title: Some("Kiln firing".to_owned()),
+                body: "Stoneware pottery temperature guide".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("lex");
+        let sem_only = db
+            .create_note(CreateNoteInput {
+                title: Some("Unrelated title".to_owned()),
+                body: "Zero lexical overlap here".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("sem");
+
+        let embedder = HashingEmbedder::default();
+        let query_vec = embedder.embed("stoneware").expect("embed");
+        db.upsert_embedding(&sem_only.detail.id, SimilarityBy::Text, "hash", &query_vec)
+            .await
+            .expect("upsert");
+
+        let hits = search_library(
+            &db,
+            Some(&embedder),
+            "stoneware",
+            &SearchOptions {
+                limit: 10,
+                semantic: true,
+                instant: false,
+            },
+        )
+        .await
+        .expect("hybrid");
+        let ids: Vec<&str> = hits.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&lex_only.detail.id.as_str()));
+        assert!(ids.contains(&sem_only.detail.id.as_str()));
     }
 }
