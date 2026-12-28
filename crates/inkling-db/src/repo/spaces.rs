@@ -484,7 +484,7 @@ impl LibraryDb {
                 .order_by_desc(item::Column::Id)
                 .all(self.conn())
                 .await?
-                .iter()
+                .into_iter()
                 .map(model_to_card)
                 .collect()
         };

@@ -264,7 +264,7 @@ impl LibraryDb {
         }
         active.updated_at = Set(now_millis());
         let updated = active.update(self.conn()).await?;
-        Ok(model_to_card(&updated))
+        Ok(model_to_card(updated))
     }
 
     /// Archives or restores a single item.
@@ -277,7 +277,7 @@ impl LibraryDb {
         active.archived = Set(i32::from(archived));
         active.updated_at = Set(now_millis());
         let updated = active.update(self.conn()).await?;
-        Ok(model_to_card(&updated))
+        Ok(model_to_card(updated))
     }
 
     /// Archives or restores multiple items, returning only the cards whose state actually changed.
@@ -303,7 +303,7 @@ impl LibraryDb {
             active.archived = Set(target);
             active.updated_at = Set(now);
             let updated = active.update(self.conn()).await?;
-            moved.push(model_to_card(&updated));
+            moved.push(model_to_card(updated));
         }
         Ok(moved)
     }
@@ -382,8 +382,9 @@ impl LibraryDb {
             .all(self.conn())
             .await?;
         let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(rows.len());
-        for row in &rows {
-            by_id.insert(row.id.clone(), model_to_card(row));
+        for row in rows {
+            let card = model_to_card(row);
+            by_id.insert(card.id.clone(), card);
         }
 
         let mut out = Vec::with_capacity(ids.len());
@@ -473,7 +474,7 @@ impl LibraryDb {
             None
         };
         let mut cards = Vec::with_capacity(rows.len());
-        for row in &rows {
+        for row in rows {
             cards.push(model_to_card(row));
         }
         Ok(CardPage { cards, next, total })
@@ -539,7 +540,7 @@ impl LibraryDb {
             .all(self.conn())
             .await?;
         let mut cards = Vec::with_capacity(rows.len());
-        for row in &rows {
+        for row in rows {
             cards.push(model_to_card(row));
         }
         Ok(cards)
