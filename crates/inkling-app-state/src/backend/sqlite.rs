@@ -13,7 +13,7 @@ use inkling_protocol::rpc::{
 use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
 use inkling_rune_kit::InklingThemeMode;
 
-use crate::state::{LibraryStore, UpdateChannel};
+use crate::state::{LibraryAnswer, LibraryStore, UpdateChannel};
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
 pub trait PersistenceSink: Send + Sync {
@@ -36,6 +36,20 @@ pub trait PersistenceSink: Send + Sync {
     /// Exports a portable library backup archive directory and returns a status summary.
     fn export_backup(&self) -> Result<String, String> {
         Err("Backup export requires a connected local library.".to_owned())
+    }
+
+    /// Asks for `query` by words and by meaning. The answer arrives in [`Self::take_answers`].
+    fn request_search(&self, _query: &str) {}
+
+    /// Asks what the Trail `space_id` holds now. The answer arrives in [`Self::take_answers`].
+    fn request_trail(&self, _space_id: &str) {}
+
+    /// Saves each file as the kind it is and queues the jobs that read it.
+    fn add_files(&self, _files: &[std::path::PathBuf]) {}
+
+    /// The answers that arrived since the last call.
+    fn take_answers(&self) -> Vec<LibraryAnswer> {
+        Vec::new()
     }
 
     /// Runs an asynchronous or blocking software update check for `channel`.

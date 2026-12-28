@@ -119,6 +119,7 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .w_full()
         .h_full()
         .fill(t.window)
+        .on_drop_files(|app: &mut InklingApp, files, _| app.add_files(files))
         .child(shell_el);
 
     if let Some(ref toast) = s.toast {

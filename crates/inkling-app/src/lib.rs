@@ -175,6 +175,8 @@ pub fn app_spec(init: fn() -> InklingApp) -> AppSpec<InklingApp> {
         min_size: Some((720.0, 520.0)),
         scenes: scenes::SCENES,
         on_key: Some(on_key),
+        setup: Some(|_, waker| host::set_waker(waker)),
+        poll: Some(|app, _, _| app.sync_library()),
         ..AppSpec::new("Inkling", (1440.0, 900.0), init, root_view)
     }
 }

@@ -105,6 +105,22 @@ impl KindFilter {
     }
 }
 
+/// What arrives from the library while the window is open.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LibraryAnswer {
+    /// Matches by words and by meaning, best first.
+    Query { query: String, ids: Vec<String> },
+    /// What a Trail's saved search holds now.
+    Trail {
+        space_id: String,
+        ids: HashSet<String>,
+    },
+    /// Items that were added or changed, by this window or anything else.
+    Items(Vec<LibraryCard>),
+    /// Something asked for could not be done; says what in words for the person.
+    Failed(String),
+}
+
 /// In-memory library snapshot held by [`crate::state::InklingApp`] so `view` never performs I/O.
 #[derive(Debug, Clone, Default)]
 pub struct LibraryStore {
@@ -114,6 +130,10 @@ pub struct LibraryStore {
     pub articles: HashMap<String, String>,
     pub spaces: Vec<Space>,
     pub space_members: HashMap<String, HashSet<String>>,
+    /// The latest answer to a search: its text, and its matches best first.
+    pub found: Option<(String, Vec<String>)>,
+    /// What each Trail holds, for the Trails the library has answered.
+    pub trails: HashMap<String, HashSet<String>>,
     pub selected_ids: HashSet<String>,
     pub focused_card_index: Option<usize>,
     pub kind_filter: KindFilter,
@@ -134,6 +154,25 @@ impl LibraryStore {
     #[must_use]
     pub fn trash_count(&self) -> usize {
         self.cards.iter().filter(|c| c.archived).count()
+    }
+
+    /// Takes in what arrived; a failure is for the window to show.
+    pub fn take_answer(&mut self, answer: LibraryAnswer) {
+        match answer {
+            LibraryAnswer::Query { query, ids } => self.found = Some((query, ids)),
+            LibraryAnswer::Trail { space_id, ids } => {
+                self.trails.insert(space_id, ids);
+            }
+            LibraryAnswer::Items(cards) => {
+                for card in cards {
+                    match self.cards.iter_mut().find(|held| held.id == card.id) {
+                        Some(held) => *held = card,
+                        None => self.cards.insert(0, card),
+                    }
+                }
+            }
+            LibraryAnswer::Failed(_) => {}
+        }
     }
 
     /// Looks up a card by id.
@@ -166,6 +205,9 @@ impl LibraryStore {
                 .get(&space.id)
                 .is_some_and(|set| set.contains(&card.id)),
             SpaceKind::Smart => {
+                if let Some(ids) = self.trails.get(&space.id) {
+                    return ids.contains(&card.id);
+                }
                 if let Some(ref q_kind) = space.query.kind
                     && ItemKind::parse_or_default(&card.kind) != ItemKind::parse_or_default(q_kind)
                 {
@@ -227,7 +269,15 @@ impl LibraryStore {
             .map(str::to_ascii_lowercase)
             .collect();
 
-        self.cards
+        // Until the library answers, the words as typed filter the cards at once.
+        let ranks: Option<HashMap<&str, usize>> = self
+            .found
+            .as_ref()
+            .filter(|(asked, _)| !terms.is_empty() && asked == query.trim())
+            .map(|(_, ids)| ids.iter().map(String::as_str).zip(0..).collect());
+
+        let mut cards: Vec<&LibraryCard> = self
+            .cards
             .iter()
             .filter(|card| card.archived == archived)
             .filter(|card| space.is_none_or(|sp| self.card_in_space(card, sp)))
@@ -239,9 +289,50 @@ impl LibraryStore {
                 if terms.is_empty() {
                     return true;
                 }
+                if let Some(ref ranks) = ranks {
+                    return ranks.contains_key(card.id.as_str());
+                }
                 let hay = self.card_haystack(card);
                 terms.iter().all(|term| hay.contains(term))
             })
-            .collect()
+            .collect();
+        if let Some(ref ranks) = ranks {
+            cards.sort_by_key(|card| ranks.get(card.id.as_str()).copied());
+        }
+        cards
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::backend::demo_library_store;
+
+    #[test]
+    fn an_answered_search_shows_its_matches_best_first() {
+        let mut store = demo_library_store();
+        let ids: Vec<String> = store
+            .cards
+            .iter()
+            .filter(|card| !card.archived)
+            .map(|card| card.id.clone())
+            .take(2)
+            .collect();
+        let best_first = vec![ids[1].clone(), ids[0].clone()];
+        store.take_answer(LibraryAnswer::Query {
+            query: "nowhere in any card".to_owned(),
+            ids: best_first.clone(),
+        });
+
+        let shown = |query: &str| -> Vec<String> {
+            store
+                .visible_cards(false, None, query)
+                .into_iter()
+                .map(|card| card.id.clone())
+                .collect()
+        };
+        assert_eq!(shown("nowhere in any card"), best_first);
+        // Typing on leaves the old answer behind.
+        assert_eq!(shown("nowhere in any cards"), [] as [String; 0]);
     }
 }

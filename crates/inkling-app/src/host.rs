@@ -6,20 +6,38 @@
 
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use clap::Parser;
+use inkling_ai::Embedder;
 use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
 };
-use inkling_app_state::{InklingApp, UpdateChannel};
+use inkling_app_state::{InklingApp, LibraryAnswer, UpdateChannel};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
-use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceQuery};
+use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
+use inkling_protocol::rpc::UpdateSpaceInput;
+use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
+use inkling_search::{SearchOptions, search_library, space_page};
 use inkling_updater::{UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase};
+use rune::Waker;
 
 static PENDING_INIT: OnceLock<Mutex<Option<InklingApp>>> = OnceLock::new();
+static WAKER: OnceLock<Waker> = OnceLock::new();
+
+/// How long typing must rest before a search also looks by meaning.
+const SEARCH_PAUSE: Duration = Duration::from_millis(250);
+/// The most matches one search or Trail shows.
+const SEARCH_LIMIT: u32 = 200;
+
+/// Keeps the window's waker, so an answer that arrives while it rests gets drawn.
+pub fn set_waker(waker: Waker) {
+    let _ = WAKER.set(waker);
+}
 
 /// Command-line flags accepted by the native desktop binary.
 #[derive(Debug, Parser)]
@@ -143,13 +161,27 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         .clone_from(&host.info.mcp_http_url);
     app.settings.database_size_label = format_db_size(&LibraryPaths::new(&lib_dir).database());
 
+    let trails: Vec<String> = app
+        .library
+        .spaces
+        .iter()
+        .filter(|space| space.kind == SpaceKind::Smart)
+        .map(|space| space.id.clone())
+        .collect();
     let sink = LiveDesktopSink {
+        embedder: Arc::clone(&host.state.embedder),
+        typed: Arc::default(),
+        answers: Arc::default(),
         inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle().clone()),
         db: host.state.db.clone(),
         paths: LibraryPaths::new(&lib_dir),
         updater: Arc::clone(&host.state.updater),
         handle: runtime.handle().clone(),
     };
+    // The sidebar counts each Trail by what its search finds, not by its words alone.
+    for trail in &trails {
+        sink.request_trail(trail);
+    }
     app.set_persistence(Arc::new(sink));
 
     stage_initial_app(app);
@@ -210,9 +242,145 @@ struct LiveDesktopSink {
     paths: LibraryPaths,
     updater: Arc<UpdateController>,
     handle: tokio::runtime::Handle,
+    embedder: Arc<dyn Embedder>,
+    /// Counts search requests, so a search that typing has passed by is dropped.
+    typed: Arc<AtomicU64>,
+    answers: Arc<Mutex<Vec<LibraryAnswer>>>,
+}
+
+/// Reads what a Trail holds now and queues it for the window.
+async fn answer_trail(
+    db: &LibraryDb,
+    embedder: &Arc<dyn Embedder>,
+    answers: &Mutex<Vec<LibraryAnswer>>,
+    space_id: String,
+) {
+    let scope = CardScope::Space {
+        space_id: space_id.clone(),
+    };
+    if let Ok(page) = space_page(db, Some(embedder), &scope, None, SEARCH_LIMIT).await {
+        let ids = page.cards.into_iter().map(|card| card.id).collect();
+        deliver(answers, LibraryAnswer::Trail { space_id, ids });
+    }
+}
+
+/// Saves one dropped file and returns its card.
+async fn add_file(
+    db: &LibraryDb,
+    paths: &LibraryPaths,
+    path: &Path,
+) -> Result<LibraryCard, String> {
+    let name = path
+        .file_name()
+        .map_or_default(|name| name.to_string_lossy().into_owned());
+    let failed = |why: String| format!("Couldn’t add {name}: {why}");
+    let found = tokio::fs::metadata(path)
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    if !found.is_file() {
+        return Err(failed("it is not a file".to_owned()));
+    }
+    // Checked before reading, so a huge file never reaches memory.
+    if found.len() > MAX_FILE_BYTES as u64 {
+        return Err(failed(format!(
+            "it is larger than the {} MB limit",
+            MAX_FILE_BYTES / (1024 * 1024)
+        )));
+    }
+    let bytes = tokio::fs::read(path)
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    let file = NewFile {
+        name: &name,
+        bytes: &bytes,
+        ..NewFile::default()
+    };
+    let saved = save_file(db, paths, file)
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    db.cards_by_id(&[saved.detail.id])
+        .await
+        .map_err(|err| failed(err.to_string()))?
+        .pop()
+        .ok_or_else(|| failed("it was not saved".to_owned()))
+}
+
+/// Queues an answer for the window and wakes it.
+fn deliver(answers: &Mutex<Vec<LibraryAnswer>>, answer: LibraryAnswer) {
+    if let Ok(mut queue) = answers.lock() {
+        queue.push(answer);
+    }
+    if let Some(wake) = WAKER.get() {
+        wake();
+    }
 }
 
 impl PersistenceSink for LiveDesktopSink {
+    fn request_search(&self, query: &str) {
+        let turn = self.typed.fetch_add(1, Ordering::SeqCst) + 1;
+        if query.is_empty() {
+            return;
+        }
+        let query = query.to_owned();
+        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
+        let (typed, answers) = (Arc::clone(&self.typed), Arc::clone(&self.answers));
+        self.handle.spawn(async move {
+            tokio::time::sleep(SEARCH_PAUSE).await;
+            if typed.load(Ordering::SeqCst) != turn {
+                return;
+            }
+            let options = SearchOptions {
+                limit: SEARCH_LIMIT,
+                semantic: true,
+                instant: false,
+            };
+            // On failure the grid keeps the cards its own word filter shows.
+            if let Ok(cards) = search_library(&db, Some(&embedder), &query, &options).await {
+                let ids = cards.into_iter().map(|card| card.id).collect();
+                deliver(&answers, LibraryAnswer::Query { query, ids });
+            }
+        });
+    }
+
+    fn request_trail(&self, space_id: &str) {
+        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
+        let answers = Arc::clone(&self.answers);
+        let space_id = space_id.to_owned();
+        self.handle.spawn(async move {
+            // A Trail made a moment ago may still be on its way to the database.
+            for _ in 0..20 {
+                if matches!(db.smart_space(&space_id).await, Ok(Some(_))) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            answer_trail(&db, &embedder, &answers, space_id).await;
+        });
+    }
+
+    fn add_files(&self, files: &[PathBuf]) {
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let answers = Arc::clone(&self.answers);
+        let files = files.to_vec();
+        self.handle.spawn(async move {
+            for file in files {
+                deliver(
+                    &answers,
+                    match add_file(&db, &paths, &file).await {
+                        Ok(card) => LibraryAnswer::Items(vec![card]),
+                        Err(message) => LibraryAnswer::Failed(message),
+                    },
+                );
+            }
+        });
+    }
+
+    fn take_answers(&self) -> Vec<LibraryAnswer> {
+        self.answers
+            .lock()
+            .map_or_default(|mut queue| std::mem::take(&mut *queue))
+    }
+
     fn save_setting(&self, key: &str, value: &str) {
         self.inner.save_setting(key, value);
     }
@@ -247,7 +415,22 @@ impl PersistenceSink for LiveDesktopSink {
         self.inner.update_space(id, name, color);
     }
     fn update_space_query(&self, id: &str, query: &SpaceQuery) {
-        self.inner.update_space_query(id, query);
+        let input = UpdateSpaceInput {
+            id: id.to_owned(),
+            name: None,
+            color: None,
+            query: Some(query.clone()),
+            position: None,
+        };
+        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
+        let answers = Arc::clone(&self.answers);
+        // Read the Trail again only once its new search is saved.
+        self.handle.spawn(async move {
+            let space_id = input.id.clone();
+            if db.update_space(input).await.is_ok() {
+                answer_trail(&db, &embedder, &answers, space_id).await;
+            }
+        });
     }
     fn delete_space(&self, id: &str) {
         self.inner.delete_space(id);
@@ -305,6 +488,7 @@ impl PersistenceSink for LiveDesktopSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use inkling_protocol::ItemKind;
 
     #[test]
     fn boots_real_embedded_desktop_session_and_exports_backup() {
@@ -332,6 +516,157 @@ mod tests {
                 .is_some_and(|t| !t.is_error && t.message.contains("Exported")),
             "expected successful backup toast, got {:?}",
             app.toast
+        );
+
+        session.shutdown();
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Stands in for the real model: everything about baking means the same thing.
+    struct Meanings;
+
+    impl Embedder for Meanings {
+        fn model_id(&self) -> &'static str {
+            "meanings"
+        }
+
+        fn dimensions(&self) -> usize {
+            2
+        }
+
+        fn embed(&self, text: &str) -> Result<Vec<f32>, inkling_ai::AiError> {
+            let baking = ["sourdough", "loaf", "baking", "bread"]
+                .iter()
+                .any(|word| text.to_lowercase().contains(word));
+            Ok(if baking {
+                vec![1.0, 0.0]
+            } else {
+                vec![0.0, 1.0]
+            })
+        }
+
+        fn similarity_floor(&self) -> f32 {
+            0.5
+        }
+    }
+
+    #[test]
+    fn searches_and_trails_find_a_note_by_meaning() {
+        let dir = std::env::temp_dir().join(format!("inkling-app-search-test-{}", now_millis()));
+        let runtime = tokio::runtime::Runtime::new().expect("runtime");
+        let embedder: Arc<dyn Embedder> = Arc::new(Meanings);
+        let db = runtime.block_on(async {
+            let (db, _) = SqlitePersistenceSink::load_library_store(&dir)
+                .await
+                .expect("library");
+            let note = db
+                .create_note(inkling_protocol::rpc::CreateNoteInput {
+                    title: Some("Starter".to_owned()),
+                    body: "Feed it daily, then make a crusty loaf.".to_owned(),
+                    metadata: None,
+                    sample: None,
+                })
+                .await
+                .expect("note");
+            let vector = embedder.embed("loaf").expect("embed");
+            db.upsert_embedding(
+                &note.detail.id,
+                inkling_protocol::rpc::SimilarityBy::Text,
+                embedder.model_id(),
+                &vector,
+            )
+            .await
+            .expect("vector");
+            db.create_space_with_id(
+                "kitchen".to_owned(),
+                inkling_protocol::rpc::CreateSpaceInput {
+                    name: "Kitchen".to_owned(),
+                    color: None,
+                    query: Some(inkling_protocol::SpaceQuery {
+                        kind: None,
+                        text: Some("baking bread".to_owned()),
+                    }),
+                    kind: Some(SpaceKind::Smart),
+                },
+            )
+            .await
+            .expect("trail");
+            db
+        });
+        let sink = LiveDesktopSink {
+            inner: SqlitePersistenceSink::new(db.clone(), runtime.handle().clone()),
+            db,
+            paths: LibraryPaths::new(&dir),
+            updater: Arc::new(UpdateController::new("0.0.0", dir.join("updates"))),
+            handle: runtime.handle().clone(),
+            embedder,
+            typed: Arc::default(),
+            answers: Arc::default(),
+        };
+
+        sink.request_search("sourdough");
+        sink.request_search("baking bread");
+        sink.request_trail("kitchen");
+        let mut answers = Vec::new();
+        for _ in 0..100 {
+            answers.extend(sink.take_answers());
+            if answers.len() == 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        // Only the latest search is answered, and no word of it is in the note.
+        assert_eq!(answers.len(), 2, "{answers:?}");
+        for answer in answers {
+            match answer {
+                LibraryAnswer::Query { query, ids } => {
+                    assert_eq!(query, "baking bread");
+                    assert_eq!(ids.len(), 1);
+                }
+                LibraryAnswer::Trail { space_id, ids } => {
+                    assert_eq!(space_id, "kitchen");
+                    assert_eq!(ids.len(), 1);
+                }
+                other => panic!("unexpected {other:?}"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_dropped_file_becomes_a_card_of_its_kind() {
+        let dir = std::env::temp_dir().join(format!("inkling-app-drop-test-{}", now_millis()));
+        std::fs::create_dir_all(&dir).expect("tempdir");
+        let picture = dir.join("sketch.png");
+        std::fs::write(&picture, b"\x89PNG\r\n\x1a\n").expect("file");
+        let args = DesktopArgs {
+            library: Some(dir.join("library")),
+            demo: false,
+            port: 0,
+        };
+        let session = boot_desktop_session(&args).expect("boot embedded session");
+        let mut app = take_staged_init();
+
+        app.add_files(&[picture, dir.join("missing.pdf")]);
+        for _ in 0..100 {
+            app.sync_library();
+            if app.toast.is_some() && !app.library.cards.is_empty() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+
+        assert_eq!(app.library.cards.len(), 1);
+        assert_eq!(
+            ItemKind::parse_or_default(&app.library.cards[0].kind),
+            ItemKind::Image
+        );
+        assert_eq!(app.library.cards[0].title.as_deref(), Some("sketch.png"));
+        assert!(
+            app.toast
+                .as_ref()
+                .is_some_and(|toast| toast.is_error && toast.message.contains("missing.pdf"))
         );
 
         session.shutdown();
