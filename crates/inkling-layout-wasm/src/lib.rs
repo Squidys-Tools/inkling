@@ -8,7 +8,7 @@ pub use masonry::{
     CardPlacement, MasonryLayout, MasonryScratch, compute_lane_count, is_append_only,
     solve_masonry, visible_indices,
 };
-pub use search_merge::merge_stable_search_ids;
+pub use search_merge::{ScoredSearchHit, merge_scored_search_hits, merge_stable_search_ids};
 
 #[cfg(test)]
 mod tests {
