@@ -43,6 +43,14 @@ pub async fn search_library(
     raw_query: &str,
     opts: &SearchOptions,
 ) -> Result<Vec<LibraryCard>, SearchError> {
+    if raw_query
+        .trim()
+        .trim_end_matches(['?', '.', ',', '!'])
+        .trim()
+        .is_empty()
+    {
+        return Ok(Vec::new());
+    }
     let parsed = parse_query(raw_query, opts.instant);
     if parsed.normalized.is_empty() {
         return Ok(Vec::new());
@@ -114,11 +122,17 @@ pub async fn search_library(
 }
 
 fn dedupe_cards(cards: Vec<LibraryCard>) -> Vec<LibraryCard> {
+    if cards.len() <= 1 {
+        return cards;
+    }
     let mut seen = HashSet::with_capacity(cards.len());
-    cards
-        .into_iter()
-        .filter(|card| seen.insert(card.id.clone()))
-        .collect()
+    let mut out = Vec::with_capacity(cards.len());
+    for card in cards {
+        if seen.insert(card.id.clone()) {
+            out.push(card);
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -241,5 +255,41 @@ mod tests {
         assert_eq!(ids.len(), 2);
         assert!(ids.contains(&lex_only.detail.id.as_str()));
         assert!(ids.contains(&sem_only.detail.id.as_str()));
+    }
+
+    #[tokio::test]
+    async fn empty_whitespace_and_punctuation_queries_short_circuit_cleanly() {
+        let db = LibraryDb::open_in_memory().await.expect("open db");
+        db.create_note(CreateNoteInput {
+            title: Some("Sample".to_owned()),
+            body: "searchable text".to_owned(),
+            metadata: None,
+            sample: Some(false),
+        })
+        .await
+        .expect("note");
+
+        let embedder = HashingEmbedder::default();
+        for query in [
+            "", "   ", "	
+ ", "?!.,", "  ???  ",
+        ] {
+            for instant in [false, true] {
+                let hits = search_library(
+                    &db,
+                    Some(&embedder),
+                    query,
+                    &SearchOptions {
+                        limit: 20,
+                        semantic: true,
+                        instant,
+                    },
+                )
+                .await
+                .expect("empty query");
+                assert_eq!(hits.len(), 0, "query={query:?} instant={instant}");
+            }
+        }
+        assert_eq!(dedupe_cards(Vec::new()).len(), 0);
     }
 }
