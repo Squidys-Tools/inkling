@@ -24,11 +24,13 @@ export const Route = createFileRoute("/download")({
     }),
   component: Download,
 });
+const downloadBase = "https://dl.getinkling.dev";
 const builds = [
   {
     key: "windows",
     tab: "Windows",
     file: ".exe",
+    fallbackUrl: `${downloadBase}/latest/windows`,
     target: "Windows · x64",
     art: "ridges",
     pose: pose.attentive,
@@ -37,6 +39,7 @@ const builds = [
     key: "mac",
     tab: "Mac",
     file: ".dmg",
+    fallbackUrl: `${downloadBase}/latest/macos`,
     target: "macOS · Apple silicon",
     art: "oaks",
     pose: pose.curious,
@@ -45,6 +48,7 @@ const builds = [
     key: "deb",
     tab: "Debian",
     file: ".deb",
+    fallbackUrl: `${downloadBase}/latest/linux`,
     target: "Debian & Ubuntu · amd64",
     art: "hills",
     pose: pose.wink,
@@ -53,6 +57,7 @@ const builds = [
     key: "appImage",
     tab: "AppImage",
     file: "AppImage",
+    fallbackUrl: `${downloadBase}/latest/linux`,
     target: "Linux · x86_64",
     art: "sky",
     pose: pose.calm,
@@ -120,18 +125,14 @@ function Download() {
           <p {...stylex.props(s.meta)}>
             Free and open source ·{" "}
             <a
-              href={
-                release?.windows?.split("/download/")[0] === releases
-                  ? release.windows
-                      .replace("/download/", "/tag/")
-                      .slice(0, release.windows.replace("/download/", "/tag/").lastIndexOf("/"))
-                  : releases
-              }
+              href={release?.tag ? `${releases}/tag/${encodeURIComponent(release.tag)}` : releases}
               target="_blank"
               rel="noreferrer"
               {...stylex.props(s.metaLink)}
             >
-              {day ? `Nightly, ${day}` : "Releases"}
+              {day
+                ? `${release?.channel === "stable" ? `v${release.version}` : "Nightly"}, ${day}`
+                : "Releases"}
             </a>
           </p>
           <div
@@ -161,7 +162,7 @@ function Download() {
             {selected ? (
               <>
                 <a
-                  href={asset ?? releases}
+                  href={asset ?? selected.fallbackUrl}
                   {...stylex.props(
                     stylex.defaultMarker(),
                     pageStyles.button,
@@ -180,7 +181,7 @@ function Download() {
                     <span {...stylex.props(s.roll)}>
                       {asset
                         ? `Download ${selected.file}${mb ? ` · ${mb} MB` : ""}`
-                        : "View releases on GitHub"}
+                        : `Download for ${selected.tab}`}
                     </span>
                   </span>
                 </a>
