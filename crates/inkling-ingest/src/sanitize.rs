@@ -5,8 +5,45 @@ use crate::providers::is_allowed_embed_url;
 use ammonia::{Builder, UrlRelative};
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::collections::HashSet;
 use std::sync::LazyLock;
 use url::Url;
+
+const FORBIDDEN_URI_SCHEMES: &[&str] = &["javascript", "data", "vbscript", "file"];
+const URL_ATTRIBUTES: &[&str] = &["href", "src", "cite", "action", "poster"];
+
+/// Returns `true` when `raw` begins with a dangerous URI scheme (`javascript:`, `data:`,
+/// `vbscript:`, or `file:`), even if obfuscated with mixed case, leading whitespace,
+/// or embedded ASCII control characters.
+#[must_use]
+pub fn has_forbidden_uri_scheme(raw: &str) -> bool {
+    let mut scheme_buf = [0u8; 16];
+    let mut len = 0usize;
+    let mut found_colon = false;
+
+    for &byte in raw.as_bytes() {
+        if byte <= b' ' || byte == 0x7F {
+            continue;
+        }
+        if byte == b':' {
+            found_colon = true;
+            break;
+        }
+        if len >= scheme_buf.len() {
+            return false;
+        }
+        scheme_buf[len] = byte.to_ascii_lowercase();
+        len += 1;
+    }
+
+    if !found_colon || len == 0 {
+        return false;
+    }
+    let scheme = &scheme_buf[..len];
+    FORBIDDEN_URI_SCHEMES
+        .iter()
+        .any(|forbidden| scheme == forbidden.as_bytes())
+}
 
 thread_local! {
     static ACTIVE_BASE_URL: RefCell<Option<Url>> = const { RefCell::new(None) };
@@ -35,6 +72,7 @@ impl Drop for BaseUrlGuard {
 fn configure_base_builder() -> Builder<'static> {
     let mut builder = Builder::default();
     builder
+        .url_schemes(HashSet::from(["http", "https", "mailto"]))
         .add_tags(["iframe"])
         .add_tag_attributes(
             "iframe",
@@ -44,6 +82,11 @@ fn configure_base_builder() -> Builder<'static> {
         .add_tag_attributes("pre", ["class"])
         .link_rel(Some("noopener noreferrer"))
         .attribute_filter(|element, attribute, value| {
+            if URL_ATTRIBUTES.contains(&attribute)
+                && (has_forbidden_uri_scheme(value) || value.bytes().any(|b| b < 0x20 || b == 0x7F))
+            {
+                return None;
+            }
             if element == "iframe" && attribute == "src" && !is_allowed_embed_url(value) {
                 return None;
             }
@@ -53,10 +96,14 @@ fn configure_base_builder() -> Builder<'static> {
 }
 
 fn rewrite_with_active_base(relative: &str) -> Option<Cow<'_, str>> {
+    if has_forbidden_uri_scheme(relative) || relative.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        return None;
+    }
     ACTIVE_BASE_URL.with(|cell| {
         cell.borrow()
             .as_ref()
             .and_then(|base| base.join(relative).ok())
+            .filter(|resolved| matches!(resolved.scheme(), "http" | "https"))
             .map(|resolved| Cow::Owned(resolved.into()))
     })
 }
@@ -128,5 +175,37 @@ mod tests {
 
         let clean_none = sanitize_article_html(fragment, None);
         assert!(!clean_none.contains("href="));
+    }
+
+    #[test]
+    fn strips_javascript_data_vbscript_and_file_uris_including_obfuscated_variants() {
+        let base = Url::parse("https://example.com/posts/1").expect("url");
+        let dirty = concat!(
+            r#"<a href="javascript:alert(1)">js</a>"#,
+            r#"<a href="  JaVa&#9;ScRiPt:alert(2)">obf</a>"#,
+            r#"<a href="vbscript:msgbox(1)">vbs</a>"#,
+            r#"<a href="data:text/html,<script>alert(3)</script>">data</a>"#,
+            r#"<a href="file:///etc/passwd">file</a>"#,
+            r#"<img src="data:image/svg+xml,<svg onload=alert(4)>" />"#,
+            r#"<a href="https://example.com/safe">safe</a>"#,
+        );
+        let clean = sanitize_article_html(dirty, Some(&base));
+        assert!(!clean.to_ascii_lowercase().contains("javascript:"));
+        assert!(!clean.to_ascii_lowercase().contains("vbscript:"));
+        assert!(!clean.to_ascii_lowercase().contains("data:"));
+        assert!(!clean.to_ascii_lowercase().contains("file:"));
+        assert!(clean.contains("https://example.com/safe"));
+
+        assert!(has_forbidden_uri_scheme("javascript:alert(1)"));
+        assert!(has_forbidden_uri_scheme("  JaVa	ScRiPt:alert(1)"));
+        assert!(has_forbidden_uri_scheme(
+            "vb
+script:msgbox(1)"
+        ));
+        assert!(has_forbidden_uri_scheme("DATA:text/html,hi"));
+        assert!(has_forbidden_uri_scheme("FILE:///etc/hosts"));
+        assert!(!has_forbidden_uri_scheme(
+            "https://example.com/javascript:ok"
+        ));
     }
 }
