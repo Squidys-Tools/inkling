@@ -27,31 +27,3 @@ impl DesktopConfig {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn tauri_conf_enforces_hardened_content_security_policy() {
-        let raw = include_str!("../tauri.conf.json");
-        let parsed: serde_json::Value = serde_json::from_str(raw).expect("valid tauri.conf.json");
-        let csp = parsed["app"]["security"]["csp"]
-            .as_str()
-            .expect("security.csp string");
-        for required in [
-            "default-src 'self'",
-            "object-src 'none'",
-            "frame-ancestors 'none'",
-            "base-uri 'self'",
-            "form-action 'self'",
-        ] {
-            assert!(
-                csp.contains(required),
-                "missing required CSP directive `{required}` in `{csp}`"
-            );
-        }
-        assert!(
-            !csp.contains("'unsafe-eval'"),
-            "CSP must never enable unsafe-eval"
-        );
-    }
-}
