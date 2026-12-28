@@ -103,12 +103,39 @@ impl LibraryDb {
             ));
         }
 
+        let cleaned_title = input
+            .title
+            .as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(ToOwned::to_owned);
+
         if let Some(existing) = item::Entity::find()
             .filter(item::Column::SourceUrl.eq(&trimmed))
-            .filter(item::Column::Archived.eq(0))
+            .order_by_asc(item::Column::Archived)
+            .order_by_asc(item::Column::CreatedAt)
             .one(self.conn())
             .await?
         {
+            let needs_restore = existing.archived != 0;
+            let needs_title = existing.title.is_none() && cleaned_title.is_some();
+            if needs_restore || needs_title {
+                let original_created_at = existing.created_at;
+                let mut active: item::ActiveModel = existing.into();
+                if needs_restore {
+                    active.archived = Set(0);
+                }
+                if needs_title {
+                    active.title = Set(cleaned_title);
+                }
+                active.created_at = Set(original_created_at);
+                active.updated_at = Set(now_millis());
+                let updated = active.update(self.conn()).await?;
+                return Ok(CapturedItem {
+                    detail: model_to_detail(updated),
+                    existing: true,
+                });
+            }
             return Ok(CapturedItem {
                 detail: model_to_detail(existing),
                 existing: true,
@@ -124,7 +151,7 @@ impl LibraryDb {
         let inserted = item::ActiveModel {
             id: Set(new_id()),
             kind: Set(ItemKind::Article.as_str().to_owned()),
-            title: Set(input.title.filter(|t| !t.trim().is_empty())),
+            title: Set(cleaned_title),
             description: Set(None),
             body: Set(String::new()),
             body_format: Set("md".to_owned()),
@@ -720,5 +747,63 @@ mod tests {
             after.detail.metadata.get("recovered"),
             Some(&Value::Bool(true))
         );
+    }
+
+    #[tokio::test]
+    async fn recapture_existing_url_preserves_original_created_at_timestamp() {
+        use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let first = db
+            .capture_url(CaptureUrlInput {
+                source_url: "https://example.com/durable".to_owned(),
+                capture_source: Some("cli".to_owned()),
+                title: None,
+            })
+            .await
+            .expect("first capture");
+        assert!(!first.existing);
+
+        let original_created_at = 1_600_000_000_000_i64;
+        db.conn()
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE items SET created_at = ?1, updated_at = ?1 WHERE id = ?2",
+                [original_created_at.into(), first.detail.id.clone().into()],
+            ))
+            .await
+            .expect("backdate");
+
+        // Re-capturing while active backfills missing title without altering created_at.
+        let second = db
+            .capture_url(CaptureUrlInput {
+                source_url: "https://example.com/durable".to_owned(),
+                capture_source: Some("extension".to_owned()),
+                title: Some("Durable Article".to_owned()),
+            })
+            .await
+            .expect("second capture");
+        assert!(second.existing);
+        assert_eq!(second.detail.id, first.detail.id);
+        assert_eq!(second.detail.created_at, original_created_at);
+        assert_eq!(second.detail.title.as_deref(), Some("Durable Article"));
+
+        // Archiving and re-capturing restores the original item while preserving created_at.
+        db.set_archived(&first.detail.id, true)
+            .await
+            .expect("archive");
+        let restored = db
+            .capture_url(CaptureUrlInput {
+                source_url: "https://example.com/durable".to_owned(),
+                capture_source: None,
+                title: Some("Ignored Replacement".to_owned()),
+            })
+            .await
+            .expect("restore capture");
+        assert!(restored.existing);
+        assert_eq!(restored.detail.id, first.detail.id);
+        assert!(!restored.detail.archived);
+        assert_eq!(restored.detail.created_at, original_created_at);
+        assert_eq!(restored.detail.title.as_deref(), Some("Durable Article"));
     }
 }
