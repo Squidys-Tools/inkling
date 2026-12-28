@@ -1,5 +1,6 @@
 //! Conversions between `inkling_protocol` domain models and `dev.getinkling.v1.*` Protobuf messages.
 
+use crate::state::AppState;
 use buffa::EnumValue;
 use buffa::MessageField;
 use connectrpc::{ConnectError, ErrorCode, RequestContext};
@@ -17,25 +18,44 @@ pub enum ClientScope {
     Web,
 }
 
-pub fn authorize(expected_token: &str, ctx: &RequestContext) -> Result<ClientScope, ConnectError> {
-    let provided = ctx
-        .headers()
+fn extract_bearer_token(ctx: &RequestContext) -> Option<&str> {
+    ctx.headers()
         .get("authorization")
         .and_then(|v| v.to_str().ok())
-        .and_then(|s| s.strip_prefix("Bearer "));
-    match provided {
-        Some(tok) if constant_time_eq(tok, expected_token) => {
-            if ctx
-                .headers()
-                .get("x-inkling-client")
-                .and_then(|v| v.to_str().ok())
-                == Some("desktop")
-            {
-                Ok(ClientScope::Desktop)
-            } else {
-                Ok(ClientScope::Web)
-            }
-        }
+        .and_then(|s| s.strip_prefix("Bearer "))
+}
+
+fn client_scope_from_headers(ctx: &RequestContext) -> ClientScope {
+    if ctx
+        .headers()
+        .get("x-inkling-client")
+        .and_then(|v| v.to_str().ok())
+        == Some("desktop")
+    {
+        ClientScope::Desktop
+    } else {
+        ClientScope::Web
+    }
+}
+
+pub fn authorize(expected_token: &str, ctx: &RequestContext) -> Result<ClientScope, ConnectError> {
+    match extract_bearer_token(ctx) {
+        Some(tok) if constant_time_eq(tok, expected_token) => Ok(client_scope_from_headers(ctx)),
+        _ => Err(ConnectError::new(
+            ErrorCode::Unauthenticated,
+            "unauthorized",
+        )),
+    }
+}
+
+/// Authorizes an incoming `ConnectRPC` request directly against [`AppState`] without
+/// cloning the active pairing token string on every RPC call.
+pub fn authorize_state(
+    state: &AppState,
+    ctx: &RequestContext,
+) -> Result<ClientScope, ConnectError> {
+    match extract_bearer_token(ctx) {
+        Some(tok) if state.verify_pairing_token(tok) => Ok(client_scope_from_headers(ctx)),
         _ => Err(ConnectError::new(
             ErrorCode::Unauthenticated,
             "unauthorized",

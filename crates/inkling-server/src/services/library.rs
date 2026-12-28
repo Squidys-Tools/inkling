@@ -2,7 +2,7 @@
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.LibraryService`.
 
 use crate::services::convert::{
-    authorize, db_err, from_pb_card_scope_owned, from_pb_similarity_by, from_pb_space_color,
+    authorize_state, db_err, from_pb_card_scope_owned, from_pb_similarity_by, from_pb_space_color,
     from_pb_space_kind, from_pb_space_query_owned, lib_err, pb_card, pb_change_event,
     pb_item_detail, pb_job, pb_kind_count, pb_space, pb_spaces, pb_web_access, require_desktop,
 };
@@ -80,7 +80,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetStatusRequest>,
     ) -> ServiceResult<pb::GetStatusResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let st = self.state.db.status().await.map_err(db_err)?;
         Response::ok(pb::GetStatusResponse {
             database_path: st.database_path,
@@ -97,7 +97,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetKindCountsRequest>,
     ) -> ServiceResult<pb::GetKindCountsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let raw_counts = self.state.db.kind_counts().await.map_err(db_err)?;
         let mut counts = Vec::with_capacity(raw_counts.len());
         for kc in &raw_counts {
@@ -114,7 +114,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ListCardsRequest>,
     ) -> ServiceResult<pb::ListCardsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let scope = from_pb_card_scope_owned(req.scope.into_option());
         let page = self
@@ -136,7 +136,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::GetCardsByIdRequest>,
     ) -> ServiceResult<pb::GetCardsByIdResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let raw_cards = self.state.db.cards_by_id(&req.ids).await.map_err(db_err)?;
         let cards = convert_cards_to_pb(raw_cards);
@@ -151,7 +151,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::GetItemRequest>,
     ) -> ServiceResult<pb::GetItemResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let item = self
             .state
@@ -171,7 +171,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::GetArticleHtmlRequest>,
     ) -> ServiceResult<pb::GetArticleHtmlResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         if req.id.trim().is_empty()
             || self
@@ -204,7 +204,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SearchItemsRequest>,
     ) -> ServiceResult<pb::SearchItemsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let raw_cards = self
             .state
@@ -224,7 +224,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::FindSimilarRequest>,
     ) -> ServiceResult<pb::FindSimilarResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let raw_cards = self
             .state
@@ -244,7 +244,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ShuffleCardsRequest>,
     ) -> ServiceResult<pb::ShuffleCardsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let raw_cards = self
             .state
@@ -264,7 +264,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::CreateNoteRequest>,
     ) -> ServiceResult<pb::CreateNoteResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let created = self
             .state
@@ -289,7 +289,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::CreateQuoteRequest>,
     ) -> ServiceResult<pb::CreateQuoteResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let created = self
             .state
@@ -315,7 +315,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::CaptureUrlRequest>,
     ) -> ServiceResult<pb::CaptureUrlResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let captured = self
             .state
@@ -347,7 +347,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SaveFileRequest>,
     ) -> ServiceResult<pb::SaveFileResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let item_id = new_id();
         let safe_name = sanitize_file_name(&req.file_name);
@@ -416,7 +416,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::UpdateItemRequest>,
     ) -> ServiceResult<pb::UpdateItemResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let id = req.id.clone();
         let card = self
@@ -451,7 +451,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SetArchivedRequest>,
     ) -> ServiceResult<pb::SetArchivedResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let card = self
             .state
@@ -472,7 +472,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SetArchivedManyRequest>,
     ) -> ServiceResult<pb::SetArchivedManyResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let moved = self
             .state
@@ -496,7 +496,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::DeleteItemRequest>,
     ) -> ServiceResult<pb::DeleteItemResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         self.state.db.delete_item(&req.id).await.map_err(db_err)?;
         self.state
@@ -509,7 +509,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::DeleteArchivedRequest>,
     ) -> ServiceResult<pb::DeleteArchivedResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let ids = self.state.db.delete_archived().await.map_err(db_err)?;
         self.state.emit_items_removed(&ids);
         Response::ok(pb::DeleteArchivedResponse {
@@ -523,7 +523,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::ListSpacesRequest>,
     ) -> ServiceResult<pb::ListSpacesResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let raw_spaces = self.state.db.list_spaces().await.map_err(db_err)?;
         let spaces = pb_spaces(raw_spaces);
         Response::ok(pb::ListSpacesResponse {
@@ -537,7 +537,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::CreateSpaceRequest>,
     ) -> ServiceResult<pb::CreateSpaceResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         if req.name.trim().is_empty() {
             return Err(ConnectError::new(
@@ -568,7 +568,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::UpdateSpaceRequest>,
     ) -> ServiceResult<pb::UpdateSpaceResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         if req.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
             return Err(ConnectError::new(
@@ -600,7 +600,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::DeleteSpaceRequest>,
     ) -> ServiceResult<pb::DeleteSpaceResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         if let Some(snap) = self.state.db.delete_space(&req.id).await.map_err(db_err)? {
             if let Ok(mut guard) = self.state.deleted_spaces.lock() {
@@ -616,7 +616,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::RestoreSpaceRequest>,
     ) -> ServiceResult<pb::RestoreSpaceResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let snap = self
             .state
@@ -644,7 +644,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SwapSpacesRequest>,
     ) -> ServiceResult<pb::SwapSpacesResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let raw_spaces = self
             .state
@@ -665,7 +665,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::AddItemsToSpaceRequest>,
     ) -> ServiceResult<pb::AddItemsToSpaceResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let changed = self
             .state
@@ -687,7 +687,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::RemoveItemsFromSpaceRequest>,
     ) -> ServiceResult<pb::RemoveItemsFromSpaceResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let changed = self
             .state
@@ -709,7 +709,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ListJobsRequest>,
     ) -> ServiceResult<pb::ListJobsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let raw_jobs = self
             .state
@@ -732,7 +732,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetActiveJobsRequest>,
     ) -> ServiceResult<pb::GetActiveJobsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let count = self.state.db.active_jobs().await.map_err(db_err)?;
         Response::ok(pb::GetActiveJobsResponse {
             count,
@@ -745,7 +745,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::RetryJobRequest>,
     ) -> ServiceResult<pb::RetryJobResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let retried = self.state.db.retry_job(&req.job_id).await.map_err(db_err)?;
         Response::ok(pb::RetryJobResponse {
@@ -759,7 +759,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetWebAccessRequest>,
     ) -> ServiceResult<pb::GetWebAccessResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "GetWebAccess")?;
         Response::ok(pb::GetWebAccessResponse {
             state: MessageField::some(pb_web_access(self.state.current_web_access())),
@@ -772,7 +772,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SetWebAccessRequest>,
     ) -> ServiceResult<pb::SetWebAccessResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "SetWebAccess")?;
         let req = request.to_owned_message();
         let mut access = self.state.current_web_access();
@@ -791,7 +791,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::ResetWebAccessRequest>,
     ) -> ServiceResult<pb::ResetWebAccessResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "ResetWebAccess")?;
         let _ = self.state.rotate_pairing_token();
         Response::ok(pb::ResetWebAccessResponse {
@@ -805,7 +805,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::GetItemContentRequest>,
     ) -> ServiceResult<pb::GetItemContentResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         if req.id.trim().is_empty() {
             return Err(ConnectError::new(
@@ -832,7 +832,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SaveScreenshotRequest>,
     ) -> ServiceResult<pb::SaveScreenshotResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "SaveScreenshot")?;
         let req = request.to_owned_message();
         let saved = self
@@ -875,7 +875,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetSampleCountRequest>,
     ) -> ServiceResult<pb::GetSampleCountResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let count = self.state.db.sample_count().await.map_err(db_err)?;
         Response::ok(pb::GetSampleCountResponse {
             count,
@@ -888,7 +888,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::RemoveSamplesRequest>,
     ) -> ServiceResult<pb::RemoveSamplesResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let deleted_ids = self.state.db.remove_samples().await.map_err(db_err)?;
         self.state.emit_items_removed(&deleted_ids);
         Response::ok(pb::RemoveSamplesResponse {
@@ -902,7 +902,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ListItemSpacesRequest>,
     ) -> ServiceResult<pb::ListItemSpacesResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let space_ids = self
             .state
@@ -921,7 +921,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ListItemSpaceExclusionsRequest>,
     ) -> ServiceResult<pb::ListItemSpaceExclusionsResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let space_ids = self
             .state
@@ -940,7 +940,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::WaitForIdleJobsRequest>,
     ) -> ServiceResult<pb::WaitForIdleJobsResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "WaitForIdleJobs")?;
         for _ in 0..200 {
             if self.state.db.active_jobs().await.map_err(db_err)? == 0 {
@@ -956,7 +956,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::RunOcrRequest>,
     ) -> ServiceResult<pb::RunOcrResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let text = crate::services::library_ops::run_item_ocr(&self.state, &req.item_id).await?;
         Response::ok(pb::RunOcrResponse {
@@ -970,7 +970,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ExportLibraryRequest>,
     ) -> ServiceResult<pb::ExportLibraryResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "ExportLibrary")?;
         let req = request.to_owned_message();
         let report = inkling_sync::export_library(
@@ -994,7 +994,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ImportLibraryRequest>,
     ) -> ServiceResult<pb::ImportLibraryResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "ImportLibrary")?;
         let req = request.to_owned_message();
         let report = inkling_sync::import_library(
@@ -1017,7 +1017,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::ImportLinksRequest>,
     ) -> ServiceResult<pb::ImportLinksResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let resp = crate::services::library_ops::handle_import_links(
             &self.state,
             request.to_owned_message(),
@@ -1031,7 +1031,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::UndoLinkImportRequest>,
     ) -> ServiceResult<pb::UndoLinkImportResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let undo = inkling_sync::undo_link_import(&self.state.db, &req.batch)
             .await
@@ -1049,7 +1049,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetLastLinkImportRequest>,
     ) -> ServiceResult<pb::GetLastLinkImportResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         Response::ok(pb::GetLastLinkImportResponse::default())
     }
 
@@ -1058,7 +1058,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetLastExportRequest>,
     ) -> ServiceResult<pb::GetLastExportResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         Response::ok(pb::GetLastExportResponse::default())
     }
 
@@ -1067,7 +1067,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetLibrarySizeRequest>,
     ) -> ServiceResult<pb::GetLibrarySizeResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let root = self.state.paths.root().to_path_buf();
         let bytes = tokio::task::spawn_blocking(move || {
             crate::services::library_ops::compute_dir_size(&root)
@@ -1085,7 +1085,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetOnboardingCompletedRequest>,
     ) -> ServiceResult<pb::GetOnboardingCompletedResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let completed = self.state.db.onboarding_completed().await.map_err(db_err)?;
         Response::ok(pb::GetOnboardingCompletedResponse {
             completed,
@@ -1098,7 +1098,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::CompleteOnboardingRequest>,
     ) -> ServiceResult<pb::CompleteOnboardingResponse> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         self.state.db.complete_onboarding().await.map_err(db_err)?;
         Response::ok(pb::CompleteOnboardingResponse::default())
     }
@@ -1108,7 +1108,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetAgentAccessRequest>,
     ) -> ServiceResult<pb::GetAgentAccessResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "GetAgentAccess")?;
         let access = self.state.current_agent_access();
         Response::ok(pb::GetAgentAccessResponse {
@@ -1126,7 +1126,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         request: ServiceRequest<'_, pb::SetAgentAccessRequest>,
     ) -> ServiceResult<pb::SetAgentAccessResponse> {
-        let scope = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let scope = authorize_state(&self.state, &ctx)?;
         require_desktop(scope, "SetAgentAccess")?;
         let req = request.to_owned_message();
         if let Ok(mut guard) = self.state.agent_access.lock() {
@@ -1158,7 +1158,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::WatchChangesRequest>,
     ) -> ServiceResult<ServiceStream<pb::WatchChangesResponse>> {
-        let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
+        let _ = authorize_state(&self.state, &ctx)?;
         let rx = self.state.changes.subscribe();
         Response::ok(watch_changes_stream(rx))
     }

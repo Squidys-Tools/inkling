@@ -1,7 +1,7 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.DesktopService`.
 
-use crate::services::convert::{authorize, require_desktop};
+use crate::services::convert::{authorize_state, require_desktop};
 use crate::state::AppState;
 use buffa::MessageField;
 use connectrpc::{
@@ -30,7 +30,7 @@ impl DesktopServiceImpl {
     }
 
     fn require_desktop_ctx(&self, ctx: &RequestContext, method: &str) -> Result<(), ConnectError> {
-        let scope = authorize(&self.state.current_pairing_token(), ctx)?;
+        let scope = authorize_state(&self.state, ctx)?;
         require_desktop(scope, method)
     }
 }
