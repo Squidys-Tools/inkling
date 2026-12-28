@@ -50,14 +50,20 @@ impl InklingMcpServer {
         }
     }
 
-    async fn require_read(&self) -> Result<(), McpError> {
-        let enabled = self
+    async fn is_setting_enabled(&self, key: &str) -> Result<bool, McpError> {
+        Ok(self
             .db
-            .get_setting(SETTING_AGENT_READ)
+            .get_setting(key)
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?
-            .is_some_and(|v| v == "true" || v == "1");
-        if !enabled {
+            .is_some_and(|v| {
+                let trimmed = v.trim();
+                trimmed.eq_ignore_ascii_case("true") || trimmed == "1"
+            }))
+    }
+
+    async fn require_read(&self) -> Result<(), McpError> {
+        if !self.is_setting_enabled(SETTING_AGENT_READ).await? {
             return Err(McpError::invalid_request(
                 "agent read access is turned off in Settings",
                 None,
@@ -67,13 +73,7 @@ impl InklingMcpServer {
     }
 
     async fn require_save(&self) -> Result<(), McpError> {
-        let enabled = self
-            .db
-            .get_setting(SETTING_AGENT_SAVE)
-            .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?
-            .is_some_and(|v| v == "true" || v == "1");
-        if !enabled {
+        if !self.is_setting_enabled(SETTING_AGENT_SAVE).await? {
             return Err(McpError::invalid_request(
                 "agent save access is turned off in Settings",
                 None,
@@ -469,6 +469,88 @@ mod tests {
         assert_eq!(
             found_json["items"].as_array().expect("items array").len(),
             1
+        );
+    }
+
+    #[tokio::test]
+    async fn enforces_agent_read_and_save_gates_independently_across_tools() {
+        let dir = tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path().to_path_buf()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
+        let server = InklingMcpServer::new(Arc::clone(&db), paths);
+
+        // Both gates are off by default.
+        let read_err = server.list_spaces().await.expect_err("read denied");
+        assert!(format!("{read_err:?}").contains("turned off in Settings"));
+        let save_err = server
+            .save_note(Parameters(SaveNoteParams {
+                title: Some("Blocked".to_owned()),
+                text: "must fail".to_owned(),
+            }))
+            .await
+            .expect_err("save denied");
+        assert!(format!("{save_err:?}").contains("turned off in Settings"));
+
+        // Enable read only (including trimmed/case-insensitive setting values): reads work, saves stay blocked.
+        db.set_setting(SETTING_AGENT_READ, " TRUE ")
+            .await
+            .expect("enable read");
+        assert!(server.list_spaces().await.is_ok());
+        assert!(
+            server
+                .list(Parameters(ListParams {
+                    cursor: None,
+                    limit: Some(10),
+                }))
+                .await
+                .is_ok()
+        );
+        assert!(
+            server
+                .save_link(Parameters(SaveLinkParams {
+                    url: "https://example.com".to_owned(),
+                    title: None,
+                }))
+                .await
+                .is_err()
+        );
+        assert!(
+            server
+                .save_quote(Parameters(SaveQuoteParams {
+                    text: "Quote".to_owned(),
+                    attribution: None,
+                    url: None,
+                }))
+                .await
+                .is_err()
+        );
+
+        // Flip to save only: saves succeed, reads are blocked.
+        db.set_setting(SETTING_AGENT_READ, "false")
+            .await
+            .expect("disable read");
+        db.set_setting(SETTING_AGENT_SAVE, "1")
+            .await
+            .expect("enable save");
+        assert!(server.list_spaces().await.is_err());
+        assert!(
+            server
+                .get_item(Parameters(GetItemParams {
+                    id: "any".to_owned(),
+                    text_offset: None,
+                }))
+                .await
+                .is_err()
+        );
+        assert!(
+            server
+                .save_note(Parameters(SaveNoteParams {
+                    title: Some("Allowed".to_owned()),
+                    text: "saved cleanly".to_owned(),
+                }))
+                .await
+                .is_ok()
         );
     }
 }
