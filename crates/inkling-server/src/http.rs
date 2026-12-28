@@ -27,7 +27,14 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
-const MAX_HTTP_BODY_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum body size for upload-capable `ConnectRPC` procedures (`SaveFile`, `ImportLibrary`, etc.).
+pub const MAX_HTTP_BODY_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum body size for standard JSON/Protobuf `ConnectRPC` endpoints (4 MiB).
+pub const MAX_CONNECT_RPC_BODY_BYTES: usize = 4 * 1024 * 1024;
+/// Maximum body size for browser extension `CaptureService` endpoints (2 MiB).
+pub const MAX_CAPTURE_BODY_BYTES: usize = 2 * 1024 * 1024;
+/// Maximum body size for Streamable HTTP MCP `/mcp` requests (1 MiB).
+pub const MAX_MCP_BODY_BYTES: usize = 1024 * 1024;
 const HEALTH_SERVICES: [&str; 4] = [
     "dev.getinkling.v1.LibraryService",
     "dev.getinkling.v1.CaptureService",
@@ -70,7 +77,8 @@ pub fn build_router(state: AppState) -> Router {
         Arc::new(state.db.clone()),
         Arc::new(state.paths.clone()),
         state.shutdown.clone(),
-    );
+    )
+    .layer(RequestBodyLimitLayer::new(MAX_MCP_BODY_BYTES));
 
     let host_state = state.clone();
     Router::new()
@@ -78,6 +86,7 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state)
         .merge(mcp)
         .fallback_service(connect.into_axum_service())
+        .layer(middleware::from_fn(enforce_route_body_limits_middleware))
         .layer(middleware::from_fn_with_state(
             host_state,
             validate_host_middleware,
@@ -134,6 +143,56 @@ pub fn is_allowed_host(host_header: &str, extra_allowed: &[String]) -> bool {
     extra_allowed
         .iter()
         .any(|allowed| host_only.eq_ignore_ascii_case(allowed))
+}
+
+/// Returns the maximum permitted HTTP request body size in bytes for `path`.
+#[must_use]
+pub fn route_body_limit_for_path(path: &str) -> usize {
+    const UPLOAD_PROCEDURES: [&str; 5] = [
+        "/dev.getinkling.v1.LibraryService/SaveFile",
+        "/dev.getinkling.v1.LibraryService/SaveScreenshot",
+        "/dev.getinkling.v1.LibraryService/ImportLibrary",
+        "/dev.getinkling.v1.LibraryService/ImportLinks",
+        "/dev.getinkling.v1.AgentService/AgentSaveFile",
+    ];
+
+    if path == "/mcp" || path.starts_with("/mcp/") {
+        return MAX_MCP_BODY_BYTES;
+    }
+    if path.starts_with("/dev.getinkling.v1.CaptureService/") {
+        return MAX_CAPTURE_BODY_BYTES;
+    }
+    if UPLOAD_PROCEDURES.contains(&path) {
+        return MAX_HTTP_BODY_BYTES;
+    }
+    MAX_CONNECT_RPC_BODY_BYTES
+}
+
+async fn enforce_route_body_limits_middleware(req: Request<Body>, next: Next) -> Response {
+    let limit = route_body_limit_for_path(req.uri().path());
+    if let Some(content_len) = req
+        .headers()
+        .get(header::CONTENT_LENGTH)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        && content_len > limit
+    {
+        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    }
+
+    // For non-upload routes without a trusted Content-Length, enforce the exact byte cap
+    // before forwarding to ConnectRPC/MCP handlers.
+    if limit < MAX_HTTP_BODY_BYTES {
+        let (parts, body) = req.into_parts();
+        let Ok(bytes) = axum::body::to_bytes(body, limit).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        return next
+            .run(Request::from_parts(parts, Body::from(bytes)))
+            .await;
+    }
+
+    next.run(req).await
 }
 
 async fn validate_host_middleware(
@@ -845,5 +904,87 @@ mod tests {
             .await
             .expect("oneshot");
         assert_eq!(allowed.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn computes_strict_per_route_request_body_limits() {
+        assert_eq!(route_body_limit_for_path("/mcp"), MAX_MCP_BODY_BYTES);
+        assert_eq!(
+            route_body_limit_for_path("/dev.getinkling.v1.CaptureService/CapturePage"),
+            MAX_CAPTURE_BODY_BYTES
+        );
+        assert_eq!(
+            route_body_limit_for_path("/dev.getinkling.v1.LibraryService/CreateNote"),
+            MAX_CONNECT_RPC_BODY_BYTES
+        );
+        assert_eq!(
+            route_body_limit_for_path("/dev.getinkling.v1.LibraryService/SaveFile"),
+            MAX_HTTP_BODY_BYTES
+        );
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_bodies_on_mcp_capture_and_connectrpc_routes_with_413() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
+
+        // Oversized MCP request (> 1 MiB)
+        let mcp_over = vec![b'a'; MAX_MCP_BODY_BYTES + 1];
+        let mcp_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/mcp")
+                    .header(header::HOST, "127.0.0.1:41930")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::ACCEPT, "application/json, text/event-stream")
+                    .body(Body::from(mcp_over))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(mcp_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        // Oversized CaptureService request (> 2 MiB)
+        let cap_over = vec![b'b'; MAX_CAPTURE_BODY_BYTES + 1];
+        let cap_resp = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.CaptureService/CaptureNote")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(cap_over))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(cap_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
+
+        // Oversized standard ConnectRPC request (> 4 MiB) via Content-Length fast-reject
+        let rpc_resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/CreateNote")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .header(
+                        header::CONTENT_LENGTH,
+                        (MAX_CONNECT_RPC_BODY_BYTES + 1).to_string(),
+                    )
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(rpc_resp.status(), StatusCode::PAYLOAD_TOO_LARGE);
     }
 }
