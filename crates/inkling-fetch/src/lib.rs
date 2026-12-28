@@ -23,6 +23,8 @@ pub const DEFAULT_POOL_MAX_IDLE_PER_HOST: usize = 4;
 pub const DEFAULT_TCP_KEEPALIVE: Duration = Duration::from_secs(30);
 /// Upper bound on TCP connection establishment timeout.
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+/// Upper ceiling on initial `Vec::with_capacity` preallocation from untrusted `Content-Length`.
+pub const MAX_INITIAL_BODY_PREALLOC_BYTES: usize = 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum FetchError {
@@ -167,6 +169,19 @@ fn resolve_redirect_target(
     validate_http_url(next.as_str(), allow_private_ips)
 }
 
+/// Computes a safe initial buffer capacity from `Content-Length`, capped by `max_bytes`
+/// and [`MAX_INITIAL_BODY_PREALLOC_BYTES`].
+#[must_use]
+pub fn initial_body_capacity(content_length: Option<u64>, max_bytes: usize) -> usize {
+    let Some(len) = content_length else {
+        return 0;
+    };
+    usize::try_from(len)
+        .unwrap_or(usize::MAX)
+        .min(max_bytes)
+        .min(MAX_INITIAL_BODY_PREALLOC_BYTES)
+}
+
 fn build_pinned_client(
     host: &str,
     addrs: &[SocketAddr],
@@ -236,7 +251,10 @@ pub async fn fetch_url(
             });
         }
 
-        let mut bytes = Vec::new();
+        let mut bytes = Vec::with_capacity(initial_body_capacity(
+            resp.content_length(),
+            options.max_bytes,
+        ));
         while let Some(chunk) = resp.chunk().await? {
             if bytes.len().saturating_add(chunk.len()) > options.max_bytes {
                 return Err(FetchError::ResponseTooLarge {
@@ -441,5 +459,16 @@ ok";
         assert!(build_pinned_client("example.com", &[addr], &opts).is_ok());
         assert_eq!(DEFAULT_POOL_IDLE_TIMEOUT, Duration::from_secs(60));
         assert_eq!(DEFAULT_TCP_KEEPALIVE, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn caps_initial_body_preallocation_by_max_bytes_and_ceiling() {
+        assert_eq!(initial_body_capacity(None, MAX_HTML_BYTES), 0);
+        assert_eq!(initial_body_capacity(Some(4096), MAX_HTML_BYTES), 4096);
+        assert_eq!(initial_body_capacity(Some(10_000), 1024), 1024);
+        assert_eq!(
+            initial_body_capacity(Some(u64::MAX), MAX_MEDIA_BYTES),
+            MAX_INITIAL_BODY_PREALLOC_BYTES
+        );
     }
 }
