@@ -12,7 +12,7 @@
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
     "test": "bun test packages apps/extension apps/site tools/repo/version.test.ts",
-    "typecheck": "bun run --cwd packages/inkling-wasm typecheck && bun run --cwd packages/inkling-bom typecheck && bun run --cwd packages/inkling-rpc typecheck && bun run --cwd packages/inkling-library-core typecheck && bun run --cwd packages/inkling-editor typecheck && bun run --cwd packages/inkling-media typecheck && bun run --cwd apps/extension typecheck",
+    "typecheck": "bun run --cwd packages/inkling-wasm typecheck && bun run --cwd packages/inkling-bom typecheck && bun run --cwd packages/inkling-rpc typecheck && bun run --cwd packages/inkling-library-core typecheck && bun run --cwd packages/inkling-editor typecheck && bun run --cwd packages/inkling-media typecheck && bun run --cwd apps/extension typecheck && bun run --cwd apps/site typecheck",
     "build:renderer": "bun run --cwd apps/renderer build",
     "build:web": "bun run --cwd apps/renderer build:web",
     "build:site": "bun run --cwd apps/site build",
@@ -28,7 +28,7 @@
     "@types/react-dom": "^19.0.4",
     "oxfmt": "^0.45.0",
     "oxlint": "^1.60.0",
-    "typescript": "^5.8.2",
+    "tsrs": "7.1.0",
     "vite": "8.4.6"
   },
   "version": "0.2.0"

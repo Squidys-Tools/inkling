@@ -8,7 +8,7 @@
     "build": "vite build --config vite.config.ts",
     "build:web": "vite build --config vite.config.ts --mode preview",
     "build:hosted": "vite build --config vite.config.ts --mode hosted",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@base-ui/react": "1.10.0",
