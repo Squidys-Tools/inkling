@@ -141,7 +141,7 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
 
 function safeUrl(value: string) {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 8_192) return null;
+  if (!trimmed || trimmed.length > 8_192 || /[\u0000-\u001f\u007f\s]/u.test(trimmed)) return null;
   // Only a scheme-less bare host is given https; `javascript:` and friends stay refused.
   const parsed = tryParseHttpUrl(trimmed, { allowPrivateNetwork: true });
   return parsed ? normalizeHttpUrl(parsed.toString()) : null;
@@ -433,9 +433,10 @@ function urlListEntries(text: string): Entry[] | null {
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter((line) => line && !line.startsWith("#"));
-  const entries: Entry[] = [];
+  let validCount = 0;
   for (const line of lines) {
-    if (!/\s/u.test(line) && safeUrl(line)) entries.push({ url: line, tags: [], folder: [] });
+    if (!/\s/u.test(line) && safeUrl(line)) validCount++;
   }
-  return entries.length > 0 && entries.length * 2 >= lines.length ? entries : null;
+  if (validCount === 0 || validCount * 2 < lines.length) return null;
+  return lines.map((line) => ({ url: line, tags: [], folder: [] }));
 }

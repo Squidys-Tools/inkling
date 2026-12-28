@@ -1,0 +1,57 @@
+import { describe, expect, test } from "bun:test";
+import { parseLinkImport } from "./link-import.ts";
+
+describe("web/link-import", () => {
+  test("skips invalid URLs and non-web schemes cleanly in bookmarks HTML", () => {
+    const html = `<!DOCTYPE NETSCAPE-Bookmark-file-1>
+      <DL><p>
+        <DT><A HREF="https://getinkling.dev/docs">Inkling Docs</A>
+        <DT><A HREF="javascript:alert(1)">XSS</A>
+        <DT><A HREF="file:///etc/passwd">Local File</A>
+        <DT><A HREF="data:text/plain;base64,SGVsbG8=">Data URI</A>
+        <DT><A HREF="mailto:test@example.com">Mail</A>
+        <DT><A HREF="chrome://settings">Chrome Settings</A>
+        <DT><A HREF="https://user:secret@example.com/private">Creds</A>
+        <DT><A HREF="ftp://files.example.com/archive.zip">FTP</A>
+        <DT><A HREF="not a valid url">Malformed</A>
+      </DL><p>`;
+    const result = parseLinkImport(html, "bookmarks.html");
+    expect(result).not.toBeNull();
+    expect(result?.source).toBe("bookmarks");
+    expect(result?.links.map((l) => l.url)).toEqual(["https://getinkling.dev/docs"]);
+    expect(result?.skipped).toBe(8);
+  });
+
+  test("skips invalid and non-web schemes cleanly in CSV and plain URL lists", () => {
+    const csv = [
+      "url,title",
+      "https://example.com/a,Article A",
+      "javascript:void(0),Bad",
+      "vbscript:msgbox(1),Bad2",
+      "about:blank,Blank",
+      "http://example.org/b,Article B",
+    ].join("\n");
+    const parsedCsv = parseLinkImport(csv, "links.csv");
+    expect(parsedCsv?.source).toBe("csv");
+    expect(parsedCsv?.links.map((l) => l.url)).toEqual([
+      "https://example.com/a",
+      "http://example.org/b",
+    ]);
+    expect(parsedCsv?.skipped).toBe(3);
+
+    const urlList = [
+      "# comment",
+      "https://example.com/one",
+      "https://example.com/two",
+      "javascript:alert(1)",
+      "file:///tmp/secret.txt",
+    ].join("\n");
+    const parsedList = parseLinkImport(urlList, "urls.txt");
+    expect(parsedList?.source).toBe("urls");
+    expect(parsedList?.links.map((l) => l.url)).toEqual([
+      "https://example.com/one",
+      "https://example.com/two",
+    ]);
+    expect(parsedList?.skipped).toBe(2);
+  });
+});
