@@ -129,7 +129,7 @@ const styles = stylex.create({
     color: { default: paintColor.ink, ":hover": paintColor.cobalt },
     fontWeight: 550,
     textUnderlineOffset: "4px",
-    textDecorationColor: { default: paintColor.ink25, ":hover": "currentColor" },
+    textDecorationColor: { default: paintColor.ink22, ":hover": "currentColor" },
   },
   list: { display: "grid", gap: "8px" },
   card: {

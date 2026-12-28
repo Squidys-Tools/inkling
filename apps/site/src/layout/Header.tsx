@@ -7,10 +7,11 @@ import { base } from "../landing/shared.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { useMediaQuery } from "../landing/environment.ts";
 import { Flyout, Highlight } from "./Flyout.tsx";
+import { isGatedCloudPath, useCloudPagesEnabled } from "../cloudGate.ts";
 import { repository } from "./links.ts";
-import { original, picture } from "../media.ts";
+import { picture } from "../media.ts";
 
-const groups = ["Product", "Explore", "Resources"] as const;
+const groups = ["Product", "Resources"] as const;
 type Group = (typeof groups)[number];
 type Entry = { name: string; href: string; detail?: string; image?: string; external?: boolean };
 const links: Record<Group, Entry[]> = {
@@ -39,52 +40,53 @@ const links: Record<Group, Entry[]> = {
       detail: "Collections that can fill themselves.",
       image: "app/kyotospace",
     },
-  ],
-  Explore: [
     {
-      name: "Try it in your browser",
+      name: "Live demo",
       href: "/#try",
-      image: "nav/try",
       detail: "The real app, with a sample library.",
-    },
-    {
-      name: "Find something",
-      href: "/#find",
-      image: "nav/find",
-      detail: "Describe a thing and watch it surface.",
+      image: "nav/try",
     },
   ],
   Resources: [
     { name: "What’s new", href: "/changelog" },
-    { name: "Privacy", href: "/privacy" },
+    { name: "Security", href: "/security" },
     { name: "Meet the blot", href: "/about" },
+    { name: "Legal", href: "/legal" },
     { name: "GitHub", href: repository, external: true },
     { name: "Report a bug", href: `${repository}/issues/new/choose`, external: true },
   ],
 };
 
-function Menu({ group, close }: { group: Group; close: () => void }) {
+// The bar in reading order: two menus, and the pages that need no menu between them.
+const bar: ({ group: Group } | { name: string; href: string })[] = [
+  { group: "Product" },
+  { name: "Cloud", href: "/cloud" },
+  { name: "Pricing", href: "/pricing" },
+  { group: "Resources" },
+  { name: "Download", href: "/download" },
+];
+
+function Menu({ group, close, cloudPages }: { group: Group; close: () => void; cloudPages: boolean }) {
   const [preview, setPreview] = useState(0);
   const [hot, setHot] = useState<number | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const product = group === "Product";
-  const explore = group === "Explore";
   return (
-    <div id={`menu-${group}`} {...stylex.props(s.menu, product && s.product, explore && s.explore)}>
+    <div id={`menu-${group}`} {...stylex.props(s.menu, product && s.product)}>
       <div
         ref={list}
         onPointerLeave={() => setHot(null)}
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget)) setHot(null);
         }}
-        {...stylex.props(s.entries, explore && s.cards)}
+        {...stylex.props(s.entries)}
       >
         <Highlight target={hot ?? (product ? preview : null)} list={list} />
-        {links[group].map((entry, i) => (
+        {links[group].filter((entry) => cloudPages || !isGatedCloudPath(entry.href)).map((entry, i) => (
           <a
             key={entry.href}
             href={entry.href}
-            target={entry.href.startsWith("https:") ? "_blank" : undefined}
+            target={entry.external ? "_blank" : undefined}
             rel="noreferrer"
             onClick={close}
             onPointerEnter={() => {
@@ -97,7 +99,6 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
             }}
             {...stylex.props(base.link, base.focus, s.entry)}
           >
-            {explore && <img src={original(entry.image!)} alt="" {...stylex.props(s.photo)} />}
             <span {...stylex.props(s.name)}>
               <span>{entry.name}</span>
               {entry.external && (
@@ -125,14 +126,15 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
   );
 }
 
-export function Header({ dark = false }: { dark?: boolean }) {
+export function Header() {
+  const cloudPages = useCloudPagesEnabled();
   const mobile = useMediaQuery("(max-width: 900px)");
   const [open, setOpen] = useState(false);
   const [group, setGroup] = useState<Group | null>(null);
   const [slim, setSlim] = useState(false);
   const root = useRef<HTMLElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  const bar = useRef<HTMLElement>(null);
+  const navRef = useRef<HTMLElement>(null);
   const delay = useRef(0);
   const close = () => {
     window.clearTimeout(delay.current);
@@ -181,7 +183,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
         }}
       >
         <div {...stylex.props(s.shell, slim && s.slim, visible && s.expanded)}>
-          <div {...stylex.props(s.bar, (slim || mobile || dark) && s.glass)} />
+          <div {...stylex.props(s.bar, (slim || mobile) && s.glass)} />
           <a
             href="/"
             aria-label="inkling home"
@@ -207,7 +209,7 @@ export function Header({ dark = false }: { dark?: boolean }) {
             <span {...stylex.props(s.stroke, visible && s.last)} />
           </button>
           <nav
-            ref={bar}
+            ref={navRef}
             id="navigation"
             aria-label="Main navigation"
             data-lenis-prevent=""
@@ -217,69 +219,90 @@ export function Header({ dark = false }: { dark?: boolean }) {
             }}
             onPointerEnter={() => window.clearTimeout(delay.current)}
           >
-            {groups.map((name) => (
-              <div
-                key={name}
-                onPointerEnter={(e) => {
-                  if (!mobile && e.pointerType === "mouse") setGroup(name);
-                }}
-              >
-                <button
-                  type="button"
-                  data-flyout={name}
-                  aria-expanded={group === name}
-                  aria-controls={group === name ? `menu-${name}` : undefined}
-                  onClick={(e) => {
-                    if (
-                      mobile ||
-                      !e.detail ||
-                      group !== name ||
-                      (e.nativeEvent instanceof PointerEvent &&
-                        e.nativeEvent.pointerType === "touch")
-                    )
-                      setGroup(group === name ? null : name);
+            {bar.filter((slot) => "group" in slot || cloudPages || !isGatedCloudPath(slot.href)).map((slot) => {
+              if (!("group" in slot)) {
+                return (
+                  <a
+                    key={slot.href}
+                    href={slot.href}
+                    onPointerEnter={() => setGroup(null)}
+                    onClick={close}
+                    {...stylex.props(base.link, base.focus, s.item)}
+                  >
+                    {slot.name}
+                  </a>
+                );
+              }
+              const name = slot.group;
+              return (
+                <div
+                  key={name}
+                  onPointerEnter={(e) => {
+                    if (!mobile && e.pointerType === "mouse") setGroup(name);
                   }}
-                  onKeyDown={(e) => {
-                    if (e.key === "ArrowDown") {
-                      e.preventDefault();
-                      setGroup(name);
-                      requestAnimationFrame(() =>
-                        document.querySelector<HTMLAnchorElement>(`#menu-${name} a`)?.focus(),
-                      );
-                    }
-                  }}
-                  {...stylex.props(base.button, base.focus, s.item, group === name && s.active)}
                 >
-                  {name}
-                  <Icon
-                    icon={ChevronDownIcon}
-                    size={9}
-                    strokeWidth={4}
-                    aria-hidden="true"
-                    {...stylex.props(s.chevron, group === name && s.up)}
-                  />
-                </button>
-                {mobile && group === name && <Menu group={name} close={close} />}
-              </div>
-            ))}
+                  <button
+                    type="button"
+                    data-flyout={name}
+                    aria-expanded={group === name}
+                    aria-controls={group === name ? `menu-${name}` : undefined}
+                    onClick={(e) => {
+                      if (
+                        mobile ||
+                        !e.detail ||
+                        group !== name ||
+                        (e.nativeEvent instanceof PointerEvent &&
+                          e.nativeEvent.pointerType === "touch")
+                      )
+                        setGroup(group === name ? null : name);
+                    }}
+                    onKeyDown={(e) => {
+                      if (e.key === "ArrowDown") {
+                        e.preventDefault();
+                        setGroup(name);
+                        requestAnimationFrame(() =>
+                          document.querySelector<HTMLAnchorElement>(`#menu-${name} a`)?.focus(),
+                        );
+                      }
+                    }}
+                    {...stylex.props(base.button, base.focus, s.item, group === name && s.active)}
+                  >
+                    {name}
+                    <Icon
+                      icon={ChevronDownIcon}
+                      size={9}
+                      strokeWidth={4}
+                      aria-hidden="true"
+                      {...stylex.props(s.chevron, group === name && s.up)}
+                    />
+                  </button>
+                  {mobile && group === name && <Menu group={name} close={close} cloudPages={cloudPages} />}
+                </div>
+              );
+            })}
             <Flyout
               group={mobile ? null : group}
               order={groups}
-              nav={bar}
-              render={(name) => <Menu group={name} close={close} />}
+              nav={navRef}
+              render={(name) => <Menu group={name} close={close} cloudPages={cloudPages} />}
             />
-            <a
-              href="/download"
-              onPointerEnter={() => setGroup(null)}
-              onClick={close}
-              {...stylex.props(base.link, base.focus, s.item)}
-            >
-              Download
-            </a>
           </nav>
-          <a href="/download" onClick={close} {...stylex.props(base.link, base.focus, s.cta)}>
-            Get inkling
-          </a>
+          <div {...stylex.props(s.actions)}>
+            {cloudPages && (
+              <a
+                href="/cloud"
+                onClick={close}
+                tabIndex={slim && !mobile ? -1 : undefined}
+                aria-hidden={slim && !mobile ? true : undefined}
+                {...stylex.props(base.link, base.focus, s.cloud, slim && s.tucked)}
+              >
+                Cloud
+              </a>
+            )}
+            <a href="/download" onClick={close} {...stylex.props(base.link, base.focus, s.cta)}>
+              Get inkling
+            </a>
+          </div>
         </div>
       </header>
     </>
@@ -311,13 +334,15 @@ const s = stylex.create({
     width: "100%",
     maxWidth: "1024px",
     minHeight: { default: "44px", [media.tablet]: "48px" },
-    padding: { default: "6px 6px 6px 18px", [media.tablet]: "6px 10px 6px 16px" },
+    paddingBlock: "6px",
+    paddingRight: { default: "6px", [media.tablet]: "10px" },
+    paddingLeft: { default: "18px", [media.tablet]: "16px" },
     transitionProperty: "max-width",
     transitionDuration: { default: ".8s", [media.reduced]: "0s" },
     transitionTimingFunction: site.ease,
     pointerEvents: "auto",
   },
-  slim: { maxWidth: "720px" },
+  slim: { maxWidth: "740px" },
   expanded: { gridTemplateRows: "36px auto" },
   bar: {
     position: "absolute",
@@ -342,10 +367,46 @@ const s = stylex.create({
     fontWeight: 800,
     height: "22px",
   },
-  cta: {
+  // The two buttons share the bar's inner radius: 32px tall in a 44px bar with 6px around them.
+  actions: {
     gridColumn: { default: "3", [media.tablet]: "2" },
     gridRow: "1",
     justifySelf: "end",
+    display: "flex",
+    alignItems: "center",
+    marginRight: { default: 0, [media.tablet]: "8px" },
+  },
+  // Quieter than the cream button and drawn like the bar's own links, so it reads as part of it.
+  cloud: {
+    display: { default: "inline-flex", [media.phone]: "none" },
+    alignItems: "center",
+    boxSizing: "border-box",
+    height: "32px",
+    maxWidth: "96px",
+    overflow: "hidden",
+    whiteSpace: "nowrap",
+    lineHeight: 1,
+    paddingInline: { default: "14px", [media.tablet]: "12px" },
+    marginRight: "4px",
+    borderRadius: "999px",
+    color: { default: c.cream84, ":hover": c.cream },
+    backgroundColor: { default: "transparent", ":hover": c.cream07 },
+    fontSize: { default: "13.5px", [media.tablet]: "13px" },
+    fontWeight: 600,
+    opacity: 1,
+    transitionProperty: "max-width, padding, margin, opacity, background-color, color",
+    transitionDuration: { default: ".8s, .8s, .8s, .3s, .2s, .2s", [media.reduced]: "0s" },
+    transitionTimingFunction: site.ease,
+  },
+  // Once the bar slims down, Cloud already sits in the middle, so this one folds away.
+  tucked: {
+    maxWidth: { default: 0, [media.tablet]: "96px" },
+    paddingInline: { default: 0, [media.tablet]: "12px" },
+    marginRight: { default: 0, [media.tablet]: "4px" },
+    opacity: { default: 0, [media.tablet]: 1 },
+    pointerEvents: { default: "none", [media.tablet]: "auto" },
+  },
+  cta: {
     display: "inline-flex",
     alignItems: "center",
     justifyContent: "center",
@@ -357,7 +418,6 @@ const s = stylex.create({
     fontSize: { default: "13.5px", [media.tablet]: "13px" },
     fontWeight: 650,
     paddingInline: { default: "16px", [media.tablet]: "13px" },
-    marginRight: { default: 0, [media.tablet]: "8px" },
     borderRadius: "999px",
     opacity: { default: 1, ":hover": 0.88 },
     transitionProperty: "opacity",
@@ -387,11 +447,13 @@ const s = stylex.create({
     gridColumn: { default: "2", [media.tablet]: "1 / -1" },
     display: { default: "flex", [media.tablet]: "none" },
     alignItems: "center",
-    padding: "3px 11px",
+    paddingBlock: "3px",
+    paddingInline: "11px",
   },
   open: {
     display: { default: "flex", [media.tablet]: "block" },
-    padding: "14px 0",
+    paddingBlock: "14px",
+    paddingInline: 0,
     maxHeight: "calc(100svh - 130px)",
     overflowY: "auto",
   },
@@ -403,7 +465,8 @@ const s = stylex.create({
     justifyContent: "space-between",
     fontSize: { default: "15px", [media.tablet]: "20px" },
     gap: "8px",
-    padding: { default: "4px 12px", [media.tablet]: "14px 10px" },
+    paddingBlock: { default: "4px", [media.tablet]: "14px" },
+    paddingInline: { default: "12px", [media.tablet]: "10px" },
     borderRadius: "99px",
     backgroundColor: { default: "transparent", ":hover": c.cream07 },
     transitionProperty: "background-color",
@@ -432,9 +495,7 @@ const s = stylex.create({
     alignItems: "center",
     gap: "10px",
   },
-  explore: { width: { default: "470px", [media.tablet]: "100%" } },
   entries: { position: "relative", display: "grid", gap: "2px" },
-  cards: { gridTemplateColumns: { default: "1fr 1fr", [media.tablet]: "1fr" }, gap: "10px" },
   entry: {
     display: "flex",
     flexDirection: "column",
@@ -443,7 +504,13 @@ const s = stylex.create({
     padding: "12px",
     borderRadius: "14px",
   },
-  name: { display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "15px", fontWeight: 600 },
+  name: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "5px",
+    fontSize: "15px",
+    fontWeight: 600,
+  },
   detail: { color: c.cream72, fontSize: "12px", lineHeight: 1.4 },
   // The app screenshots are 16:10; the panel keeps that shape so they show whole.
   preview: {
@@ -467,11 +534,4 @@ const s = stylex.create({
     transitionTimingFunction: site.ease,
   },
   show: { opacity: 1, transform: "none" },
-  photo: {
-    width: "100%",
-    height: "110px",
-    borderRadius: "12px",
-    objectFit: "cover",
-    display: { default: "block", [media.tablet]: "none" },
-  },
 });

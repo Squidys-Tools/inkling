@@ -83,7 +83,7 @@ function ChangelogVersion() {
 
 const narrow = "@media (max-width: 700px)";
 const styles = stylex.create({
-  log: { boxSizing: "border-box", minHeight: "52svh", padding: "48px 0 120px", backgroundColor: paintColor.paper },
+  log: { padding: "28px 0 130px", backgroundColor: paintColor.paper },
   nav: {
     display: "flex",
     flexWrap: "wrap",
@@ -101,7 +101,7 @@ const styles = stylex.create({
     fontSize: "14px",
     fontWeight: 550,
     textUnderlineOffset: "4px",
-    textDecorationColor: { default: paintColor.ink25, ":hover": "currentColor" },
+    textDecorationColor: { default: paintColor.ink22, ":hover": "currentColor" },
   },
   backArrow: { transform: "rotate(180deg)" },
   rows: { display: "grid", margin: 0, padding: 0, listStyle: "none" },

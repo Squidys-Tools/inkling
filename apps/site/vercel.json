@@ -18,8 +18,15 @@
   "rewrites": [{ "source": "/og.jpg", "destination": "/og-meadow.jpg" }],
   "redirects": [
     { "source": "/features", "destination": "/", "permanent": true },
-    { "source": "/media/stories/credits.html", "destination": "/credits", "permanent": true },
-    { "source": "/media/stories/credits", "destination": "/credits", "permanent": true }
+    { "source": "/privacy", "destination": "/legal/privacy", "permanent": true },
+    { "source": "/credits", "destination": "/legal/open-source", "permanent": true },
+    { "source": "/waitlist", "destination": "/cloud", "permanent": true },
+    {
+      "source": "/media/stories/credits.html",
+      "destination": "/legal/open-source",
+      "permanent": true
+    },
+    { "source": "/media/stories/credits", "destination": "/legal/open-source", "permanent": true }
   ],
   "git": { "deploymentEnabled": false }
 }
