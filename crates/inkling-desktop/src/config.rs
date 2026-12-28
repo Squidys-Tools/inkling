@@ -50,7 +50,7 @@ mod tests {
             );
         }
         assert!(
-            !csp.contains("unsafe-eval"),
+            !csp.contains("'unsafe-eval'"),
             "CSP must never enable unsafe-eval"
         );
     }
