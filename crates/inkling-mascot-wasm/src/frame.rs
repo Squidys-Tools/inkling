@@ -27,7 +27,7 @@ pub struct EyeTransform {
 
 /// Reusable zero-allocation frame buffer written by the mascot physics engine
 /// and consumed by an `OffscreenCanvas` Web Worker.
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct MascotFrame {
     /// Interleaved `[x0, y0, x1, y1, ...]` contour coordinates (`BODY_SAMPLES * 2` floats).
     pub body_xy: Vec<f32>,
@@ -44,5 +44,24 @@ impl Default for MascotFrame {
             notif: None,
             notch: None,
         }
+    }
+}
+
+impl MascotFrame {
+    /// Ensures `body_xy` holds exactly `BODY_SAMPLES * 2` floats, reusing existing capacity.
+    pub fn ensure_contour_len(&mut self) {
+        const TARGET_LEN: usize = BODY_SAMPLES * 2;
+        if self.body_xy.len() != TARGET_LEN {
+            self.body_xy.resize(TARGET_LEN, 0.0);
+        }
+    }
+
+    /// Copies all frame fields from `src` into `self` without reallocating `body_xy`.
+    pub fn copy_from(&mut self, src: &Self) {
+        self.body_xy.resize(src.body_xy.len(), 0.0);
+        self.body_xy.copy_from_slice(&src.body_xy);
+        self.eyes = src.eyes;
+        self.notif = src.notif;
+        self.notch = src.notch;
     }
 }
