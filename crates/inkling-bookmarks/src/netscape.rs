@@ -3,6 +3,20 @@ use inkling_core::parse_safe_http_url;
 use scraper::{Html, Selector};
 use std::collections::HashSet;
 
+const MAX_INITIAL_CAPACITY: usize = 65_536;
+
+/// Estimates the number of anchor `href=` attributes in a Netscape HTML export
+/// using a single zero-allocation byte scan so output buffers can be preallocated.
+#[must_use]
+fn estimate_netscape_anchor_count(html: &str) -> usize {
+    const NEEDLE: &[u8; 5] = b"href=";
+    html.as_bytes()
+        .windows(NEEDLE.len())
+        .filter(|window| window.eq_ignore_ascii_case(NEEDLE))
+        .count()
+        .min(MAX_INITIAL_CAPACITY)
+}
+
 /// Parses Netscape Bookmark File Format HTML (Chrome, Firefox, Safari, Arc, Brave, Pocket HTML).
 #[must_use]
 pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
@@ -10,8 +24,9 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
     let Ok(sel) = Selector::parse("a[href]") else {
         return Vec::new();
     };
-    let mut out = Vec::new();
-    let mut seen: HashSet<String> = HashSet::new();
+    let estimated = estimate_netscape_anchor_count(html);
+    let mut out = Vec::with_capacity(estimated);
+    let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
     for el in doc.select(&sel) {
         let Some(href) = el.value().attr("href").map(str::trim) else {
             continue;
@@ -80,6 +95,7 @@ fn clean_opt(raw: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fmt::Write as _;
 
     #[test]
     fn decodes_common_html_entities_in_netscape_titles() {
@@ -120,5 +136,31 @@ mod tests {
         assert_eq!(parsed[0].url, "https://example.com/");
         assert_eq!(parsed[0].title.as_deref(), Some("Primary"));
         assert_eq!(parsed[1].url, "https://example.org/guide");
+    }
+
+    #[test]
+    fn estimates_anchor_capacity_and_parses_many_netscape_bookmarks() {
+        assert_eq!(estimate_netscape_anchor_count(""), 0);
+        assert_eq!(
+            estimate_netscape_anchor_count(
+                r#"<A HREF="https://a.example"><a href="https://b.example">"#
+            ),
+            2
+        );
+
+        let mut html = String::from("<!DOCTYPE NETSCAPE-Bookmark-file-1><DL><p>\n");
+        for i in 0..64 {
+            let _ = writeln!(
+                html,
+                "<DT><A HREF=\"https://example.com/item/{i}\">Item {i}</A>"
+            );
+        }
+        html.push_str("</DL>");
+
+        assert_eq!(estimate_netscape_anchor_count(&html), 64);
+        let parsed = parse_netscape_html(&html);
+        assert_eq!(parsed.len(), 64);
+        assert_eq!(parsed[0].url, "https://example.com/item/0");
+        assert_eq!(parsed[63].title.as_deref(), Some("Item 63"));
     }
 }
