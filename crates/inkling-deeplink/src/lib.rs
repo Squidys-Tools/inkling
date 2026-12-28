@@ -75,10 +75,8 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
     match action.as_str() {
         "save" | "capture" => {
             let raw_url = param("url").ok_or(DeepLinkError::MissingParam("url"))?;
-            let safe = parse_safe_http_url(&raw_url)
-                .map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?;
             Ok(DeepLinkIntent::SaveUrl {
-                url: safe.into(),
+                url: resolve_target_url(&parsed, &raw_url)?,
                 title: param("title"),
             })
         }
@@ -98,11 +96,7 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
                 .filter(|b| !b.trim().is_empty())
                 .ok_or(DeepLinkError::MissingParam("body"))?;
             let source_url = match param("url") {
-                Some(raw_url) => Some(
-                    parse_safe_http_url(&raw_url)
-                        .map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?
-                        .into(),
-                ),
+                Some(raw_url) => Some(resolve_target_url(&parsed, &raw_url)?),
                 None => None,
             };
             Ok(DeepLinkIntent::SaveQuote {
@@ -128,6 +122,18 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
         }),
         other => Err(DeepLinkError::UnknownAction(other.to_owned())),
     }
+}
+
+fn resolve_target_url(parsed: &Url, raw_url: &str) -> Result<String, DeepLinkError> {
+    let mut safe =
+        parse_safe_http_url(raw_url).map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?;
+    if safe.fragment().is_none()
+        && let Some(frag) = parsed.fragment().filter(|f| !f.is_empty())
+        && parsed.query_pairs().last().is_some_and(|(k, _)| k == "url")
+    {
+        safe.set_fragment(Some(frag));
+    }
+    Ok(safe.into())
 }
 
 fn decode_plus_param(raw: &str) -> String {
@@ -237,6 +243,44 @@ mod tests {
                 "url={invalid}"
             );
         }
+    }
+
+    #[test]
+    fn preserves_encoded_fragments_raw_trailing_fragments_and_quotes_safely() {
+        let encoded = parse_deeplink(
+            "inkling://save?url=https%3A%2F%2Fexample.com%2Fdocs%23section-2&title=%22Quoted+Title%22",
+        )
+        .expect("encoded fragment save");
+        assert_eq!(
+            encoded,
+            DeepLinkIntent::SaveUrl {
+                url: "https://example.com/docs#section-2".to_owned(),
+                title: Some("\"Quoted Title\"".to_owned()),
+            }
+        );
+
+        let trailing = parse_deeplink("inkling://save?url=https://example.com/docs#intro")
+            .expect("trailing fragment save");
+        assert_eq!(
+            trailing,
+            DeepLinkIntent::SaveUrl {
+                url: "https://example.com/docs#intro".to_owned(),
+                title: None,
+            }
+        );
+
+        let quote = parse_deeplink(
+            "inkling://quote?body=%22Stay+curious%2C%22+she+said.&author=O%27Connor&url=https%3A%2F%2Fexample.com%2Fessay%23fn-1",
+        )
+        .expect("quoted fragment");
+        assert_eq!(
+            quote,
+            DeepLinkIntent::SaveQuote {
+                body: "\"Stay curious,\" she said.".to_owned(),
+                attribution: Some("O'Connor".to_owned()),
+                source_url: Some("https://example.com/essay#fn-1".to_owned()),
+            }
+        );
     }
 
     #[test]
