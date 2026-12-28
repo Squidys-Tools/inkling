@@ -67,25 +67,49 @@ impl Embedder for HashingEmbedder {
 
     fn embed(&self, text: &str) -> Result<Vec<f32>, AiError> {
         let mut vec = vec![0.0_f32; self.dim];
-        let lower = text.to_lowercase();
-        for token in lower
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|t| !t.is_empty())
-        {
-            let h = fnv1a_64(token.as_bytes());
-            let idx = usize::try_from(h % u64::try_from(self.dim).unwrap_or(1)).unwrap_or(0);
-            let sign = if (h >> 63) == 0 { 1.0_f32 } else { -1.0_f32 };
-            vec[idx] += sign;
+        let dim_u64 = u64::try_from(self.dim).unwrap_or(1);
 
-            // Character trigrams give partial typo/stem resilience.
-            let bytes = token.as_bytes();
-            if bytes.len() >= 3 {
-                for tri in bytes.windows(3) {
-                    let th = fnv1a_64(tri);
-                    let tidx =
-                        usize::try_from(th % u64::try_from(self.dim).unwrap_or(1)).unwrap_or(0);
-                    let tsign = if (th >> 63) == 0 { 0.5_f32 } else { -0.5_f32 };
-                    vec[tidx] += tsign;
+        if text.is_ascii() {
+            // Fast path: hash ASCII tokens and trigrams with on-the-fly lowercasing (zero String alloc).
+            for token in text
+                .as_bytes()
+                .split(|b| !b.is_ascii_alphanumeric())
+                .filter(|t| !t.is_empty())
+            {
+                let h = fnv1a_64_ascii_lower(token);
+                let idx = usize::try_from(h % dim_u64).unwrap_or(0);
+                let sign = if (h >> 63) == 0 { 1.0_f32 } else { -1.0_f32 };
+                vec[idx] += sign;
+
+                if token.len() >= 3 {
+                    for tri in token.windows(3) {
+                        let th = fnv1a_64_ascii_lower(tri);
+                        let tidx = usize::try_from(th % dim_u64).unwrap_or(0);
+                        let tsign = if (th >> 63) == 0 { 0.5_f32 } else { -0.5_f32 };
+                        vec[tidx] += tsign;
+                    }
+                }
+            }
+        } else {
+            let lower = text.to_lowercase();
+            for token in lower
+                .split(|c: char| !c.is_alphanumeric())
+                .filter(|t| !t.is_empty())
+            {
+                let bytes = token.as_bytes();
+                let h = fnv1a_64(bytes);
+                let idx = usize::try_from(h % dim_u64).unwrap_or(0);
+                let sign = if (h >> 63) == 0 { 1.0_f32 } else { -1.0_f32 };
+                vec[idx] += sign;
+
+                // Character trigrams give partial typo/stem resilience.
+                if bytes.len() >= 3 {
+                    for tri in bytes.windows(3) {
+                        let th = fnv1a_64(tri);
+                        let tidx = usize::try_from(th % dim_u64).unwrap_or(0);
+                        let tsign = if (th >> 63) == 0 { 0.5_f32 } else { -0.5_f32 };
+                        vec[tidx] += tsign;
+                    }
                 }
             }
         }
@@ -98,6 +122,15 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
         hash ^= u64::from(b);
+        hash = hash.wrapping_mul(0x0100_0000_01b3);
+    }
+    hash
+}
+
+fn fnv1a_64_ascii_lower(bytes: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for &b in bytes {
+        hash ^= u64::from(b.to_ascii_lowercase());
         hash = hash.wrapping_mul(0x0100_0000_01b3);
     }
     hash
@@ -388,6 +421,9 @@ pub fn damerau_levenshtein(a: &str, b: &str) -> usize {
     if a == b {
         return 0;
     }
+    if a.is_ascii() && b.is_ascii() {
+        return damerau_levenshtein_slice(a.as_bytes(), b.as_bytes());
+    }
     if a.is_empty() {
         return b.chars().count();
     }
@@ -572,5 +608,26 @@ mod tests {
         distinct_b.replace_range(40..42, "zz");
         assert_eq!(damerau_levenshtein(&distinct_a, &distinct_b), 2);
         assert_eq!(damerau_levenshtein(&distinct_b, &distinct_a), 2);
+    }
+
+    #[test]
+    fn ascii_fast_paths_preserve_exact_embedder_and_edit_distance_parity() {
+        let embedder = HashingEmbedder::default();
+        let mixed = embedder
+            .embed("Rust Async-IO, SQLite3 & FTS5!")
+            .expect("mixed");
+        let lower = embedder
+            .embed("rust async-io, sqlite3 & fts5!")
+            .expect("lower");
+        assert_eq!(mixed, lower);
+
+        // Unicode path still works cleanly.
+        let unicode = embedder.embed("Café 日本語 Rust").expect("unicode");
+        assert_eq!(unicode.len(), DEFAULT_EMBEDDING_DIM);
+        assert!(unicode.iter().any(|&v| v != 0.0));
+
+        // ASCII damerau_levenshtein matches expected distances including transpositions.
+        assert_eq!(damerau_levenshtein("algorithm", "algrithm"), 1);
+        assert_eq!(damerau_levenshtein("ca", "abc"), 3);
     }
 }
