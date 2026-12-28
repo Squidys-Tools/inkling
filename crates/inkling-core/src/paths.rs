@@ -65,6 +65,12 @@ impl LibraryPaths {
     /// Resolves a relative asset path stored in SQLite (e.g. `assets/items/<id>/file.png`)
     /// and guarantees the canonical target stays strictly inside the library's `assets/` tree.
     pub fn resolve_existing_asset(&self, relative: &str) -> Result<PathBuf, PathError> {
+        self.resolve_contained_asset(relative)
+    }
+
+    /// Resolves a strictly validated relative asset path inside the library's `assets/` tree,
+    /// rejecting empty segments, null bytes, backslashes, and boundary escapes.
+    pub fn resolve_contained_asset(&self, relative: &str) -> Result<PathBuf, PathError> {
         let normalized = normalize_relative(relative)?;
         let candidate = self.root.join(&normalized);
         let canonical_assets = fs::canonicalize(self.assets_dir())?;
@@ -102,15 +108,27 @@ fn normalize_relative(relative: &str) -> Result<PathBuf, PathError> {
     if relative.is_empty() || relative.contains('\0') {
         return Err(PathError::InvalidRelativePath(relative.to_owned()));
     }
+    if relative.contains('\\') {
+        return if relative.contains("..") {
+            Err(PathError::EscapesBoundary(relative.to_owned()))
+        } else {
+            Err(PathError::InvalidRelativePath(relative.to_owned()))
+        };
+    }
     let mut clean = PathBuf::new();
     for component in Path::new(relative).components() {
         match component {
             Component::Normal(part) => clean.push(part),
-            Component::CurDir => {}
+            Component::CurDir => {
+                return Err(PathError::InvalidRelativePath(relative.to_owned()));
+            }
             Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
                 return Err(PathError::EscapesBoundary(relative.to_owned()));
             }
         }
+    }
+    if relative.split('/').any(|seg| seg.is_empty() || seg == ".") {
+        return Err(PathError::InvalidRelativePath(relative.to_owned()));
     }
     if !clean.starts_with("assets") {
         return Err(PathError::EscapesBoundary(relative.to_owned()));
@@ -151,6 +169,36 @@ mod tests {
             paths.resolve_existing_asset("library.sqlite"),
             Err(PathError::EscapesBoundary(_))
         ));
+    }
+
+    #[test]
+    fn rejects_empty_segments_null_bytes_and_backslashes_in_contained_asset() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+
+        let item_dir = paths.item_assets_dir("item-1").expect("item dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        fs::write(item_dir.join("photo.png"), b"png").expect("write");
+
+        for invalid in [
+            "",
+            "assets//items/item-1/photo.png",
+            "assets/items//item-1/photo.png",
+            "assets/items/item-1/photo.png/",
+            "assets/./items/item-1/photo.png",
+            "assets/items/item-1/photo.png\0.jpg",
+            "assets/items/\0/photo.png",
+            r"assets\items\item-1\photo.png",
+        ] {
+            assert!(
+                matches!(
+                    paths.resolve_contained_asset(invalid),
+                    Err(PathError::InvalidRelativePath(_))
+                ),
+                "expected InvalidRelativePath for `{invalid:?}`"
+            );
+        }
     }
 
     #[cfg(unix)]
