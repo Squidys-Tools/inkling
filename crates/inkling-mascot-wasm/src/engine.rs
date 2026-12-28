@@ -46,11 +46,12 @@ impl Default for MascotEngine {
 }
 
 impl MascotEngine {
-    /// Updates the target mascot pose (state + face expression).
+    /// Updates the target mascot pose (state + face expression) and resets blink phase on change.
     pub fn set_pose(&mut self, next: MascotPoseTarget) {
         if next != self.pose {
             self.pose = next;
             self.morph_t = 0.0;
+            self.blink_phase = 0.0;
         }
     }
 
@@ -77,6 +78,12 @@ impl MascotEngine {
     #[must_use]
     pub const fn time_secs(&self) -> f32 {
         self.time_secs
+    }
+
+    /// Returns the current blink cycle phase in `[0.0, 4.6)` seconds.
+    #[must_use]
+    pub const fn blink_phase(&self) -> f32 {
+        self.blink_phase
     }
 
     /// Advances the simulation by `dt_secs` (clamped to `[0.0, MAX_DT_SECS]`)
@@ -129,7 +136,12 @@ impl MascotEngine {
             self.frame.body_xy[i * 2 + 1] = cy + angle.sin() * r * sy;
         }
 
-        // Compute gaze-shifted eye pair with periodic blink squash.
+        self.update_eyes(cx, cy, t);
+        self.update_notification_disc(cx, cy);
+        &self.frame
+    }
+
+    fn update_eyes(&mut self, cx: f32, cy: f32, t: f32) {
         let blink = if self.blink_phase > 4.44 {
             let p = (self.blink_phase - 4.44) / 0.16;
             1.0 - (p * std::f32::consts::PI).sin() * 0.88
@@ -164,7 +176,9 @@ impl MascotEngine {
                 alpha: (1.0 - (gaze_x.abs() / 24.0)).clamp(0.4, 1.0),
             };
         }
+    }
 
+    fn update_notification_disc(&mut self, cx: f32, cy: f32) {
         if matches!(self.pose.state, MascotStateId::Notify) {
             let dot = Disc {
                 x: cx + BASE_RADIUS * 0.76,
@@ -181,8 +195,6 @@ impl MascotEngine {
             self.frame.notif = None;
             self.frame.notch = None;
         }
-
-        &self.frame
     }
 
     #[must_use]
@@ -217,5 +229,56 @@ mod tests {
         assert!((spiked.time_secs() - before).abs() < f32::EPSILON);
         assert!(after_nan.body_xy.iter().all(|v| v.is_finite()));
         assert!(after_neg.body_xy.iter().all(|v| v.is_finite()));
+    }
+
+    #[test]
+    fn mood_transitions_reset_blink_phase_and_keep_contour_and_eyes_finite() {
+        let mut engine = MascotEngine::default();
+        // Advance into the blink window (4.44..4.60).
+        for _ in 0..90 {
+            let _ = engine.step(0.05);
+        }
+        assert!(engine.blink_phase() > 4.44);
+
+        // Setting the identical pose keeps the current blink phase intact.
+        let phase_before = engine.blink_phase();
+        engine.set_pose(MascotPoseTarget {
+            state: MascotStateId::InklingDrift,
+            face: MascotFace::Calm,
+        });
+        assert!((engine.blink_phase() - phase_before).abs() < f32::EPSILON);
+
+        let moods = [
+            MascotPoseTarget {
+                state: MascotStateId::Notify,
+                face: MascotFace::Curious,
+            },
+            MascotPoseTarget {
+                state: MascotStateId::Idle,
+                face: MascotFace::Sad,
+            },
+            MascotPoseTarget {
+                state: MascotStateId::InklingSway,
+                face: MascotFace::Attentive,
+            },
+        ];
+
+        for pose in moods {
+            engine.set_pose(pose);
+            assert!(engine.blink_phase().abs() < f32::EPSILON);
+            let frame = engine.step(0.016).clone();
+            assert!(frame.body_xy.iter().all(|v| v.is_finite()));
+            for eye in &frame.eyes {
+                assert!(eye.matrix.iter().all(|v| v.is_finite()));
+                assert!(eye.width.is_finite() && eye.height.is_finite() && eye.height > 4.0);
+                assert!(eye.alpha.is_finite());
+            }
+            if matches!(pose.state, MascotStateId::Notify) {
+                let dot = frame.notif.expect("notify dot");
+                assert!(dot.x.is_finite() && dot.y.is_finite() && dot.r.is_finite());
+            } else {
+                assert!(frame.notif.is_none());
+            }
+        }
     }
 }
