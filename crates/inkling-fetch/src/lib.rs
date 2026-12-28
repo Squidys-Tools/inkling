@@ -102,6 +102,18 @@ pub async fn resolve_and_validate_host(
 /// # Errors
 /// Returns [`FetchError`] on SSRF violations, redirect overflow, HTTP error
 /// status, size overflow, or transport errors.
+/// Extracts the normalized lowercase media type from a `Content-Type` header,
+/// stripping any `; charset=...` or other parameters.
+#[must_use]
+pub fn parse_content_type(header_value: &str) -> Option<String> {
+    let media_type = header_value.split(';').next()?.trim();
+    if media_type.is_empty() {
+        None
+    } else {
+        Some(media_type.to_ascii_lowercase())
+    }
+}
+
 fn validate_http_url(raw: &str, allow_private_ips: bool) -> Result<Url, FetchError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -193,7 +205,7 @@ pub async fn fetch_url(
             .headers()
             .get(CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
+            .and_then(parse_content_type);
 
         if let Some(len) = resp.content_length()
             && usize::try_from(len).unwrap_or(usize::MAX) > options.max_bytes
@@ -358,5 +370,43 @@ Connection: close
             .await
             .expect_err("must reject excess redirects");
         assert!(matches!(err, FetchError::TooManyRedirects));
+    }
+
+    #[tokio::test]
+    async fn strips_charset_parameters_when_parsing_content_type() {
+        assert_eq!(
+            parse_content_type("text/html; charset=utf-8").as_deref(),
+            Some("text/html")
+        );
+        assert_eq!(
+            parse_content_type("  Application/JSON ; charset=\"UTF-8\" ").as_deref(),
+            Some("application/json")
+        );
+        assert_eq!(parse_content_type("  ; charset=utf-8"), None);
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0_u8; 512];
+                let _ = sock.read(&mut buf).await;
+                let resp = "HTTP/1.1 200 OK
+Content-Type: Text/HTML; charset=UTF-8
+Content-Length: 2
+Connection: close
+
+ok";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let opts = FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        };
+        let doc = fetch_url(&format!("http://{addr}/page"), &opts)
+            .await
+            .expect("fetch");
+        assert_eq!(doc.content_type.as_deref(), Some("text/html"));
     }
 }
