@@ -10,6 +10,10 @@ use tokio::sync::RwLock;
 
 /// Token length (32 alphanumeric chars ≈ 190 bits of entropy).
 pub const PAIRING_TOKEN_LEN: usize = 32;
+/// Maximum byte length accepted for a bearer or pairing token.
+pub const MAX_BEARER_TOKEN_BYTES: usize = 256;
+/// Maximum byte length accepted for an HTTP `Authorization` header value.
+pub const MAX_AUTH_HEADER_BYTES: usize = 512;
 
 /// `ConnectRPC` method suffixes that paired remote browsers are strictly forbidden from calling.
 pub const DESKTOP_ONLY_METHODS: &[&str] = &[
@@ -91,7 +95,7 @@ impl RemoteAccessController {
             g.web_enabled = enabled;
             if !enabled {
                 g.remote_enabled = false;
-                g.active_sessions.clear();
+                clear_session_set(&mut g.active_sessions);
             }
         }
         self.state().await
@@ -122,8 +126,9 @@ impl RemoteAccessController {
             while verify_bearer_token(&g.pairing_token, &next) {
                 next = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
             }
+            clear_credential_string(&mut g.pairing_token);
             g.pairing_token = next;
-            g.active_sessions.clear();
+            clear_session_set(&mut g.active_sessions);
         }
         self.state().await
     }
@@ -184,8 +189,39 @@ pub fn is_desktop_only_procedure(path: &str) -> bool {
 ///
 /// Matches the `Bearer` scheme ASCII case-insensitively and rejects missing schemes, empty tokens,
 /// or tokens containing internal ASCII whitespace.
+/// Validates that a bearer token is non-empty, within [`MAX_BEARER_TOKEN_BYTES`],
+/// and consists solely of printable non-whitespace ASCII bytes (no control characters).
+#[must_use]
+pub fn is_valid_bearer_token_syntax(token: &str) -> bool {
+    !token.is_empty()
+        && token.len() <= MAX_BEARER_TOKEN_BYTES
+        && token.bytes().all(|b| b.is_ascii_graphic())
+}
+
+/// Overwrites and clears a temporary credential byte buffer before deallocation.
+pub fn clear_credential_buffer(buf: &mut Vec<u8>) {
+    buf.fill(0);
+    std::hint::black_box(&*buf);
+    buf.clear();
+}
+
+/// Overwrites and clears a temporary credential string buffer before deallocation.
+pub fn clear_credential_string(secret: &mut String) {
+    let mut bytes = std::mem::take(secret).into_bytes();
+    clear_credential_buffer(&mut bytes);
+}
+
+fn clear_session_set(sessions: &mut HashSet<String>) {
+    for mut token in sessions.drain() {
+        clear_credential_string(&mut token);
+    }
+}
+
 #[must_use]
 pub fn extract_bearer_token(auth_header: &str) -> Option<&str> {
+    if auth_header.len() > MAX_AUTH_HEADER_BYTES {
+        return None;
+    }
     let trimmed = auth_header.trim();
     let rest = if let Some(rest) = trimmed.strip_prefix("Bearer ") {
         rest
@@ -203,7 +239,7 @@ pub fn extract_bearer_token(auth_header: &str) -> Option<&str> {
         return None;
     };
     let token = rest.trim();
-    if token.is_empty() || token.bytes().any(|b| b.is_ascii_whitespace()) {
+    if !is_valid_bearer_token_syntax(token) {
         return None;
     }
     Some(token)
@@ -216,9 +252,13 @@ pub fn verify_authorization_header(expected: &str, auth_header: &str) -> bool {
     extract_bearer_token(auth_header).is_some_and(|tok| verify_bearer_token(expected, tok))
 }
 
-/// Compares two bearer tokens in constant time, rejecting empty and length-mismatched inputs.
+/// Compares two bearer tokens in constant time, rejecting empty, oversized,
+/// control-character, and length-mismatched inputs.
 #[must_use]
 pub fn verify_bearer_token(expected: &str, candidate: &str) -> bool {
+    if !is_valid_bearer_token_syntax(expected) || !is_valid_bearer_token_syntax(candidate) {
+        return false;
+    }
     bool::from(constant_time_choice(
         expected.as_bytes(),
         candidate.as_bytes(),
@@ -379,5 +419,44 @@ mod tests {
                 .await
         );
         assert!(!ctrl.verify_authorization_session("Basic invalid").await);
+    }
+
+    #[test]
+    fn rejects_control_char_and_oversized_bearer_tokens_and_clears_buffers() {
+        for bad in [
+            "tok\0en",
+            "tok\ren",
+            "tok\nen",
+            "tok\x1ben",
+            "tok\x7fen",
+            "tok en",
+            "",
+        ] {
+            assert!(
+                !is_valid_bearer_token_syntax(bad),
+                "expected reject for {bad:?}"
+            );
+            assert!(!verify_bearer_token(bad, bad));
+            assert_eq!(extract_bearer_token(&format!("Bearer {bad}")), None);
+        }
+
+        let oversized_tok = "a".repeat(MAX_BEARER_TOKEN_BYTES + 1);
+        assert!(!is_valid_bearer_token_syntax(&oversized_tok));
+        assert!(!verify_bearer_token(&oversized_tok, &oversized_tok));
+        assert_eq!(
+            extract_bearer_token(&format!("Bearer {oversized_tok}")),
+            None
+        );
+
+        let oversized_hdr = format!("Bearer {}", " ".repeat(MAX_AUTH_HEADER_BYTES));
+        assert_eq!(extract_bearer_token(&oversized_hdr), None);
+
+        let mut buf = b"super-secret-token".to_vec();
+        clear_credential_buffer(&mut buf);
+        assert_eq!(buf.len(), 0);
+
+        let mut secret = "pairing-secret-123".to_owned();
+        clear_credential_string(&mut secret);
+        assert_eq!(secret, "");
     }
 }
