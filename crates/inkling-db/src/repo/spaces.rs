@@ -6,8 +6,8 @@ use inkling_protocol::rpc::{CreateSpaceInput, UpdateSpaceInput};
 use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder, Set,
-    TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder, Set, Statement, TransactionTrait,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -83,30 +83,32 @@ impl LibraryDb {
             .order_by_asc(space::Column::CreatedAt)
             .all(self.conn())
             .await?;
-
-        let memberships = space_item::Entity::find().all(self.conn()).await?;
-        let active_items: HashSet<String> = item::Entity::find()
-            .filter(item::Column::Archived.eq(0))
-            .all(self.conn())
-            .await?
-            .into_iter()
-            .map(|i| i.id)
-            .collect();
-
-        let mut counts: HashMap<String, u64> = HashMap::new();
-        for membership in memberships {
-            if active_items.contains(&membership.item_id) {
-                *counts.entry(membership.space_id).or_insert(0) += 1;
-            }
+        if rows.is_empty() {
+            return Ok(Vec::new());
         }
 
-        Ok(rows
-            .into_iter()
-            .map(|row| {
-                let count = counts.get(&row.id).copied();
-                to_protocol_space(row, count)
-            })
-            .collect())
+        let count_rows = self
+            .conn()
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT si.space_id, COUNT(*) AS cnt                  FROM space_items si                  INNER JOIN items i ON i.id = si.item_id                  WHERE i.archived = 0                  GROUP BY si.space_id"
+                    .to_owned(),
+            ))
+            .await?;
+
+        let mut counts: HashMap<String, u64> = HashMap::with_capacity(count_rows.len());
+        for row in count_rows {
+            let space_id: String = row.try_get_by_index(0)?;
+            let cnt: i64 = row.try_get_by_index(1)?;
+            counts.insert(space_id, u64::try_from(cnt).unwrap_or(0));
+        }
+
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            let count = counts.get(&row.id).copied();
+            out.push(to_protocol_space(row, count));
+        }
+        Ok(out)
     }
 
     /// Creates a new Smart or Regular Space at the next available position.
@@ -170,24 +172,19 @@ impl LibraryDb {
         let updated = active.update(self.conn()).await?;
 
         let count = if updated.kind == "regular" {
-            let members: Vec<String> = space_item::Entity::find()
-                .filter(space_item::Column::SpaceId.eq(&updated.id))
-                .all(self.conn())
-                .await?
-                .into_iter()
-                .map(|m| m.item_id)
-                .collect();
-            if members.is_empty() {
-                Some(0)
-            } else {
-                Some(
-                    item::Entity::find()
-                        .filter(item::Column::Archived.eq(0))
-                        .filter(item::Column::Id.is_in(members))
-                        .count(self.conn())
-                        .await?,
-                )
-            }
+            let row = self
+                .conn()
+                .query_one_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "SELECT COUNT(*)                      FROM space_items si                      INNER JOIN items i ON i.id = si.item_id                      WHERE si.space_id = ?1 AND i.archived = 0",
+                    [updated.id.clone().into()],
+                ))
+                .await?;
+            let cnt = row
+                .map(|r| r.try_get_by_index::<i64>(0))
+                .transpose()?
+                .unwrap_or(0);
+            Some(u64::try_from(cnt).unwrap_or(0))
         } else {
             None
         };
@@ -752,5 +749,96 @@ mod tests {
         // Deleting an existing space twice returns Some first, then None.
         assert!(db.delete_space(&regular.id).await.expect("del 1").is_some());
         assert!(db.delete_space(&regular.id).await.expect("del 2").is_none());
+    }
+
+    #[tokio::test]
+    async fn list_spaces_and_update_space_count_only_active_items_via_sql_join() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("Active 1".to_owned()),
+                body: "a".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n1");
+        let n2 = db
+            .create_note(CreateNoteInput {
+                title: Some("Active 2".to_owned()),
+                body: "b".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n2");
+        let archived = db
+            .create_note(CreateNoteInput {
+                title: Some("Archived".to_owned()),
+                body: "c".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("archived");
+        db.set_archived(&archived.detail.id, true)
+            .await
+            .expect("archive");
+
+        let reg_populated = db
+            .create_space(CreateSpaceInput {
+                name: "Populated".to_owned(),
+                color: Some(SpaceColor::Blue),
+                query: None,
+                kind: Some(SpaceKind::Regular),
+            })
+            .await
+            .expect("reg_populated");
+        let reg_empty = db
+            .create_space(CreateSpaceInput {
+                name: "Empty".to_owned(),
+                color: Some(SpaceColor::Green),
+                query: None,
+                kind: Some(SpaceKind::Regular),
+            })
+            .await
+            .expect("reg_empty");
+        let smart = db
+            .create_space(CreateSpaceInput {
+                name: "Smart".to_owned(),
+                color: Some(SpaceColor::Purple),
+                query: None,
+                kind: Some(SpaceKind::Smart),
+            })
+            .await
+            .expect("smart");
+
+        db.add_many_to_space(
+            &reg_populated.id,
+            &[n1.detail.id, n2.detail.id, archived.detail.id],
+        )
+        .await
+        .expect("add");
+
+        let spaces = db.list_spaces().await.expect("list_spaces");
+        assert_eq!(spaces.len(), 3);
+        assert_eq!(spaces[0].id, reg_populated.id);
+        assert_eq!(spaces[0].item_count, Some(2));
+        assert_eq!(spaces[1].id, reg_empty.id);
+        assert_eq!(spaces[1].item_count, Some(0));
+        assert_eq!(spaces[2].id, smart.id);
+        assert_eq!(spaces[2].item_count, None);
+
+        let updated = db
+            .update_space(UpdateSpaceInput {
+                id: reg_populated.id.clone(),
+                name: Some("Populated Renamed".to_owned()),
+                color: None,
+                query: None,
+                position: None,
+            })
+            .await
+            .expect("update_space");
+        assert_eq!(updated.item_count, Some(2));
     }
 }
