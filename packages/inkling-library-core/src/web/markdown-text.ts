@@ -1,12 +1,13 @@
 import { decodeHTMLStrict } from "entities";
 
-const VOID_HTML_TAGS = new Set(["br", "hr", "img", "input"]);
-
-// A void tag ends a line, so `foo<br>bar` must not come back as `foobar`. An
-// inline wrapper such as `<em>` marks up one run and must not split it, and a
-// word-internal hint like `<wbr>` is a break opportunity, not a boundary. A
-// block-level tag separates blocks, so it is a boundary the way a void tag is.
-const BLOCK_HTML_TAGS = new Set([
+// A void or block-level tag ends a line or separates blocks, so `foo<br>bar` must
+// not come back as `foobar`. An inline wrapper such as `<em>` marks up one run and
+// contributes nothing.
+const BOUNDARY_HTML_TAGS = new Set([
+  "br",
+  "hr",
+  "img",
+  "input",
   "address",
   "article",
   "aside",
@@ -51,85 +52,107 @@ const BLOCK_HTML_TAGS = new Set([
   "ul",
 ]);
 
+const HTML_TAG_NAME_RE = /^<+\/?([a-z][\w-]*)/iu;
+const COMMENT_AT_RE = /<!--[\s\S]*?-->/yu;
+const AUTOLINK_AT_RE = /<([a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^<>\s]*)>/yu;
+const EMAIL_AUTOLINK_AT_RE = /<([^<>\s@]+@[^<>\s@]+)>/yu;
+const TAG_START_AT_RE = /<(?:\/?[a-zA-Z]|![a-zA-Z]|\?)/yu;
+
+const WORD_CHAR_RE = /[\p{L}\p{N}_]/u;
+const UNDERSCORE_3_RE = /(___)(.*?)\1/gu;
+const UNDERSCORE_2_RE = /(__)(.*?)\1/gu;
+const UNDERSCORE_1_RE = /(_)(.*?)\1/gu;
+
+const FENCED_CODE_RE = /```[\s\S]*?```/gu;
+const FENCE_EDGE_RE = /^```[^\n]*\n?|\n?```$/gu;
+const UNCLOSED_FENCE_RE = /^\s*`{3,}[^\n]*$/gmu;
+const INLINE_CODE_RE = /`([^`]+)`/gu;
+const IMAGE_OR_LINK_RE = /!\[([^\]]*)\]\([^)]*\)|\[([^\]]+)\]\([^)]*\)/gu;
+const STAR_3_RE = /(\*\*\*)(.*?)\1/gu;
+const STAR_2_RE = /(\*\*)(.*?)\1/gu;
+const STAR_1_RE = /(\*)(.*?)\1/gu;
+const STRIKE_RE = /(~~)(.*?)\1/gu;
+const HEADING_RE = /^\s{0,3}#{1,6}\s+/gmu;
+const BLOCKQUOTE_RE = /^\s*>\s?/gmu;
+const LIST_MARKER_RE = /^\s*(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gmu;
+const WHITESPACE_COLLAPSE_RE = /\s+/gu;
+const SPACE_BEFORE_PUNCT_RE = / ([.,;!?])/gu;
+const PLACEHOLDER_RE = /\x00(\d+)\x00/gu;
+
 function htmlTagName(raw: string): string {
-  return (
-    raw
-      .trim()
-      .replace(/^<+/u, "")
-      .replace(/^\/+/u, "")
-      .match(/^[a-z][\w-]*/iu)?.[0]
-      .toLocaleLowerCase() ?? ""
-  );
+  const match = HTML_TAG_NAME_RE.exec(raw.trim());
+  return match?.[1]?.toLocaleLowerCase() ?? "";
 }
 
 // A tag is a word boundary when the document put words on either side of it;
 // every other tag is markup around one run and contributes nothing.
 function htmlTagBoundary(raw: string): string {
-  const name = htmlTagName(raw);
-  return VOID_HTML_TAGS.has(name) || BLOCK_HTML_TAGS.has(name) ? " " : "";
+  return BOUNDARY_HTML_TAGS.has(htmlTagName(raw)) ? " " : "";
 }
 
 // CommonMark recognises a raw tag for inline parsing, and anything else is
 // literal text, so a `<` that does not open a tag survives with the words
 // around it.
-function looksLikeTagStart(value: string): boolean {
-  return /^<\/?[a-zA-Z]/u.test(value) || /^<![a-zA-Z]/u.test(value) || /^<\?/u.test(value);
-}
-
 function stripHtmlTags(value: string): string {
+  let opening = value.indexOf("<");
+  if (opening === -1) return value;
+
   let result = "";
   let cursor = 0;
-  while (cursor < value.length) {
-    const opening = value.indexOf("<", cursor);
-    if (opening === -1) {
-      result += value.slice(cursor);
-      break;
-    }
-    const rest = value.slice(opening);
-    const comment = rest.match(/^<!--[\s\S]*?-->/u);
+  while (opening !== -1) {
+    COMMENT_AT_RE.lastIndex = opening;
+    const comment = COMMENT_AT_RE.exec(value);
     if (comment) {
       result += value.slice(cursor, opening);
       cursor = opening + comment[0].length;
+      opening = value.indexOf("<", cursor);
       continue;
     }
     // An autolink unwraps to its inner text, so the URL the user wrote survives.
-    const autolink = rest.match(/^<([a-zA-Z][a-zA-Z0-9+.-]{1,31}:[^<>\s]*)>/u);
+    AUTOLINK_AT_RE.lastIndex = opening;
+    const autolink = AUTOLINK_AT_RE.exec(value);
     if (autolink) {
       result += value.slice(cursor, opening) + autolink[1];
       cursor = opening + autolink[0].length;
+      opening = value.indexOf("<", cursor);
       continue;
     }
-    const emailAutolink = rest.match(/^<([^<>\s@]+@[^<>\s@]+)>/u);
+    EMAIL_AUTOLINK_AT_RE.lastIndex = opening;
+    const emailAutolink = EMAIL_AUTOLINK_AT_RE.exec(value);
     if (emailAutolink) {
       result += value.slice(cursor, opening) + emailAutolink[1];
       cursor = opening + emailAutolink[0].length;
+      opening = value.indexOf("<", cursor);
       continue;
     }
-    if (!looksLikeTagStart(rest)) {
+    TAG_START_AT_RE.lastIndex = opening;
+    if (!TAG_START_AT_RE.test(value)) {
       result += value.slice(cursor, opening + 1);
       cursor = opening + 1;
+      opening = value.indexOf("<", cursor);
       continue;
     }
     const closing = value.indexOf(">", opening + 1);
     if (closing === -1) {
       result += value.slice(cursor);
-      break;
+      return result;
     }
     result += value.slice(cursor, opening) + htmlTagBoundary(value.slice(opening, closing + 1));
     cursor = closing + 1;
+    opening = value.indexOf("<", cursor);
   }
-  return result;
+  return result + value.slice(cursor);
 }
 
 // Intraword `_` is literal in CommonMark in any script (`é_foo_é` is one word),
 // so the guard must recognize non-ASCII letters. Star emphasis has no guard.
-function stripUnderscoreEmphasis(value: string, marker: string): string {
+function stripUnderscoreEmphasis(value: string, pattern: RegExp): string {
   return value.replace(
-    new RegExp(`(${marker})(.*?)\\1`, "gu"),
+    pattern,
     (match, _marker: string, inner: string, offset: number, whole: string) => {
       const before = offset > 0 ? (whole[offset - 1] ?? "") : "";
       const after = offset + match.length < whole.length ? (whole[offset + match.length] ?? "") : "";
-      return /[\p{L}\p{N}_]/u.test(before) || /[\p{L}\p{N}_]/u.test(after) ? match : inner;
+      return WORD_CHAR_RE.test(before) || WORD_CHAR_RE.test(after) ? match : inner;
     },
   );
 }
@@ -145,39 +168,59 @@ export function markdownToPlainText(markdown: string): string {
     const index = code.push(value) - 1;
     return `\u0000${index}\u0000`;
   };
-  let source = markdown.replace(/```[\s\S]*?```/gu, (block) => {
-    const inner = block.replace(/^```[^\n]*\n?|\n?```$/gu, "").trim();
-    return inner ? protect(inner) : "";
-  });
-  // Drop stray unclosed code-fence lines so fence-only inputs reduce to empty text.
-  source = source.replace(/^\s*`{3,}[^\n]*$/gmu, "");
-  source = source.replace(/`([^`]+)`/gu, (_, value: string) => protect(value));
-  source = stripHtmlTags(
-    source
-      .replace(/!\[([^\]]*)\]\([^)]*\)/gu, "$1")
-      .replace(/\[([^\]]+)\]\([^)]*\)/gu, "$1")
-      .replace(/(\*\*\*)(.*?)\1/gu, "$2")
-      .replace(/(\*\*)(.*?)\1/gu, "$2")
-      .replace(/(\*)(.*?)\1/gu, "$2")
-      .replace(/(~~)(.*?)\1/gu, "$2")
-      .replace(/^\s{0,3}#{1,6}\s+/gmu, "")
-      .replace(/^\s*>\s?/gmu, "")
-      .replace(/^\s*(?:[-+*]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/gmu, ""),
-  );
+
+  let source = markdown;
+  if (source.includes("`")) {
+    source = source
+      .replace(FENCED_CODE_RE, (block) => {
+        const inner = block.replace(FENCE_EDGE_RE, "").trim();
+        return inner ? protect(inner) : "";
+      })
+      .replace(UNCLOSED_FENCE_RE, "")
+      .replace(INLINE_CODE_RE, (_, value: string) => protect(value));
+  }
+  if (source.includes("[")) {
+    source = source.replace(IMAGE_OR_LINK_RE, (_, img: string | undefined, link: string | undefined) =>
+      img ?? link ?? "",
+    );
+  }
+  if (source.includes("*")) {
+    source = source
+      .replace(STAR_3_RE, "$2")
+      .replace(STAR_2_RE, "$2")
+      .replace(STAR_1_RE, "$2");
+  }
+  if (source.includes("~~")) {
+    source = source.replace(STRIKE_RE, "$2");
+  }
+  source = source
+    .replace(HEADING_RE, "")
+    .replace(BLOCKQUOTE_RE, "")
+    .replace(LIST_MARKER_RE, "");
+  if (source.includes("<")) {
+    source = stripHtmlTags(source);
+  }
   // Underscore emphasis and entity decoding run after tag stripping, so
   // decoded entities are never re-scanned as tags and underscore rules see
   // the same characters the tag pass saw.
-  source = stripUnderscoreEmphasis(source, "___");
-  source = stripUnderscoreEmphasis(source, "__");
-  source = stripUnderscoreEmphasis(source, "_");
+  if (source.includes("_")) {
+    source = stripUnderscoreEmphasis(source, UNDERSCORE_3_RE);
+    source = stripUnderscoreEmphasis(source, UNDERSCORE_2_RE);
+    source = stripUnderscoreEmphasis(source, UNDERSCORE_1_RE);
+  }
   // Strict decoding requires the closing semicolon, as CommonMark does, and maps
   // &#0; to U+FFFD, so an entity cannot forge the \0N\0 code-span placeholder.
-  source = decodeHTMLStrict(source);
+  if (source.includes("&")) {
+    source = decodeHTMLStrict(source);
+  }
   source = source
-    .replace(/\s+/gu, " ")
+    .replace(WHITESPACE_COLLAPSE_RE, " ")
     .trim()
-    .replace(/ ([.,;!?])/gu, "$1");
+    .replace(SPACE_BEFORE_PUNCT_RE, "$1");
+  if (code.length === 0) {
+    return source;
+  }
   return source
-    .replace(/\x00(\d+)\x00/gu, (_, index: string) => code[Number(index)] ?? "")
+    .replace(PLACEHOLDER_RE, (_, index: string) => code[Number(index)] ?? "")
     .trim();
 }
