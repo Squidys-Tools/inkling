@@ -77,15 +77,14 @@ pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
         .or_else(|| meta_content(&doc, &OG_IMAGE_SELECTOR))
         .and_then(|raw| resolve_url(base_url, &raw));
 
-    let (reader_html, plain_text) = match pick_best_article_html(&doc) {
-        Some((html, text)) => (Some(ammonia::clean(&html)), clean_extracted_text(&text)),
-        None => (None, String::new()),
+    let (reader_html, plain_text, word_count) = match pick_best_article_html(&doc) {
+        Some((html, text)) => {
+            let (cleaned, words) = clean_extracted_text_and_count_words(&text);
+            (Some(ammonia::clean(&html)), cleaned, words)
+        }
+        None => (None, String::new(), 0),
     };
-
-    let word_count = plain_text.split_whitespace().count();
-    let reading_minutes = u32::try_from(word_count.div_ceil(220))
-        .unwrap_or(1)
-        .max(u32::from(word_count > 0));
+    let reading_minutes = reading_minutes_for_words(word_count);
 
     DecruftedPage {
         title,
@@ -101,40 +100,128 @@ pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
     }
 }
 
+/// Computes estimated reading time in minutes (at 220 WPM) from a word count.
+#[must_use]
+pub const fn reading_minutes_for_words(word_count: usize) -> u32 {
+    const WORDS_PER_MINUTE: usize = 220;
+    if word_count == 0 {
+        return 0;
+    }
+    let minutes = word_count.div_ceil(WORDS_PER_MINUTE);
+    if minutes > u32::MAX as usize {
+        1
+    } else {
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            minutes as u32
+        }
+    }
+}
+
+/// Counts whitespace-delimited words and computes reading minutes in a single zero-alloc scan.
+#[must_use]
+pub fn word_count_and_reading_minutes(text: &str) -> (usize, u32) {
+    let mut words = 0_usize;
+    let mut in_word = false;
+    if text.is_ascii() {
+        for &byte in text.as_bytes() {
+            if byte.is_ascii_whitespace() {
+                in_word = false;
+            } else if !in_word {
+                words += 1;
+                in_word = true;
+            }
+        }
+    } else {
+        for ch in text.chars() {
+            if ch.is_whitespace() {
+                in_word = false;
+            } else if !in_word {
+                words += 1;
+                in_word = true;
+            }
+        }
+    }
+    (words, reading_minutes_for_words(words))
+}
+
+#[must_use]
+fn clean_extracted_text_and_count_words(raw: &str) -> (String, usize) {
+    let mut out = String::with_capacity(raw.len());
+    let mut word_count = 0_usize;
+    let mut line_has_content = false;
+    let mut pending_space = false;
+    let mut pending_newlines = 0_u8;
+    let mut prev_was_cr = false;
+
+    for ch in raw.chars() {
+        if matches!(
+            ch,
+            '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{00AD}' | '\u{2060}'
+        ) {
+            continue;
+        }
+        if ch == '\r' {
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if !out.is_empty() {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            prev_was_cr = true;
+            continue;
+        }
+        if ch == '\n' {
+            if prev_was_cr {
+                prev_was_cr = false;
+                continue;
+            }
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if !out.is_empty() {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            continue;
+        }
+        prev_was_cr = false;
+        if ch.is_whitespace() {
+            if line_has_content {
+                pending_space = true;
+            }
+            continue;
+        }
+
+        if !line_has_content {
+            if !out.is_empty() {
+                if pending_newlines >= 2 {
+                    out.push_str("\n\n");
+                } else {
+                    out.push('\n');
+                }
+            }
+            pending_newlines = 0;
+            line_has_content = true;
+            word_count += 1;
+        } else if pending_space {
+            out.push(' ');
+            pending_space = false;
+            word_count += 1;
+        }
+        out.push(ch);
+    }
+
+    (out, word_count)
+}
+
 /// Strips zero-width invisible characters (`\u{200B}`, `\u{200C}`, `\u{200D}`,
 /// `\u{FEFF}`, `\u{00AD}`, `\u{2060}`), normalizes horizontal whitespace and line
 /// endings, and collapses excessive blank lines to at most a single empty line.
 #[must_use]
 pub fn clean_extracted_text(raw: &str) -> String {
-    let stripped: String = raw
-        .chars()
-        .filter(|c| {
-            !matches!(
-                c,
-                '\u{200B}' | '\u{200C}' | '\u{200D}' | '\u{FEFF}' | '\u{00AD}' | '\u{2060}'
-            )
-        })
-        .collect();
-    let normalized = stripped.replace("\r\n", "\n").replace('\r', "\n");
-
-    let mut out = String::with_capacity(normalized.len());
-    let mut consecutive_blanks = 0_usize;
-    for line in normalized.lines() {
-        let trimmed = line.split_whitespace().collect::<Vec<_>>().join(" ");
-        if trimmed.is_empty() {
-            if !out.is_empty() && consecutive_blanks == 0 {
-                out.push('\n');
-            }
-            consecutive_blanks += 1;
-        } else {
-            if !out.is_empty() {
-                out.push('\n');
-            }
-            out.push_str(&trimmed);
-            consecutive_blanks = 0;
-        }
-    }
-    out.trim().to_owned()
+    clean_extracted_text_and_count_words(raw).0
 }
 
 fn meta_content(doc: &Html, selector: &Selector) -> Option<String> {
@@ -256,5 +343,24 @@ mod tests {
         assert!(!page.plain_text.contains('\u{FEFF}'));
         assert!(!page.plain_text.contains('\u{00AD}'));
         assert!(!page.plain_text.contains("\n\n\n"));
+    }
+
+    #[test]
+    fn computes_word_count_and_reading_time_in_single_pass() {
+        assert_eq!(word_count_and_reading_minutes(""), (0, 0));
+        assert_eq!(word_count_and_reading_minutes("   \t\n  "), (0, 0));
+        assert_eq!(word_count_and_reading_minutes("hello world"), (2, 1));
+        assert_eq!(word_count_and_reading_minutes("café\u{00A0}naïve"), (2, 1));
+
+        let words_220 = "rust ".repeat(220);
+        assert_eq!(word_count_and_reading_minutes(&words_220), (220, 1));
+        let words_221 = "rust ".repeat(221);
+        assert_eq!(word_count_and_reading_minutes(&words_221), (221, 2));
+
+        let (cleaned, count) = clean_extracted_text_and_count_words(
+            "  Alpha\u{200B}beta   gamma\r\n\r\n\r\nDelta   epsilon  ",
+        );
+        assert_eq!(cleaned, "Alphabeta gamma\n\nDelta epsilon");
+        assert_eq!(count, 4);
     }
 }
