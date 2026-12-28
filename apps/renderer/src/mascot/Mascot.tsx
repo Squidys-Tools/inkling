@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { mascotColor } from "inkling-ui/tokens.stylex";
 import { useEffect, useState } from "react";
 import { useScheme } from "../settings/theme.ts";
-import { drawEyes, drawFigure, EYES_VIEW } from "./draw.ts";
+import { drawEyes, drawFigure, EYES, EYES_VIEW, FIGURE } from "./draw.ts";
 import { type MascotMood, poseFor } from "./mood.ts";
 import { browserMotion, type MotionEnvironment, useReducedMotion } from "./motion.ts";
 import { MascotPlayer } from "./player.ts";
@@ -43,7 +43,7 @@ export function Mascot({
     size,
     visible,
     (ctx, frame) => drawFigure(ctx, frame, paint),
-    { skipStill: true },
+    { skipStill: FIGURE },
   );
   return (
     <canvas
@@ -86,6 +86,8 @@ export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobb
   // they keep moving for as long as they are on screen.
   const ref = useMascotCanvas(live, size, height, true, (ctx, frame) => drawEyes(ctx, frame, ink), {
     live: true,
+    // Every paint here redraws the top bar over the grid, so only visible steps get one.
+    skipStill: EYES,
   });
   return (
     <canvas
