@@ -6,8 +6,8 @@ use connectrpc::{ConnectError, ErrorCode, RequestContext};
 use inkling_db::DbError;
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::{
-    CardScope, ItemDetail, ItemKind, Job, JobStatus, KindCount, LibraryCard, LibraryChange,
-    LibraryError, SimilarityBy, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
+    CardMetadata, CardScope, ItemDetail, ItemKind, Job, JobStatus, KindCount, LibraryCard,
+    LibraryChange, LibraryError, SimilarityBy, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
     constant_time_eq,
 };
 
@@ -80,8 +80,28 @@ pub fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
     })
 }
 
+fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
+    meta.social.is_none()
+        && meta.image_urls.is_none()
+        && meta.image_dimensions.is_none()
+        && meta.lead_image_path.is_none()
+        && meta.media_width.is_none()
+        && meta.media_height.is_none()
+        && meta.media_aspect_ratio.is_none()
+        && meta.pdf_page_count.is_none()
+        && meta.duration_seconds.is_none()
+        && meta.file_size_bytes.is_none()
+        && meta.reading_minutes.is_none()
+        && meta.author.is_none()
+        && meta.book.is_none()
+}
+
 pub fn pb_card(card: LibraryCard) -> pb::LibraryCard {
-    let metadata_json = serde_json::to_string(&card.metadata).unwrap_or_else(|_| "{}".to_owned());
+    let metadata_json = if is_card_metadata_empty(&card.metadata) {
+        "{}".to_owned()
+    } else {
+        serde_json::to_string(&card.metadata).unwrap_or_else(|_| "{}".to_owned())
+    };
     pb::LibraryCard {
         id: card.id,
         kind: card.kind,
@@ -107,7 +127,11 @@ pub fn pb_item_detail(
     has_article_content: bool,
     existing: bool,
 ) -> pb::ItemDetail {
-    let metadata_json = serde_json::to_string(&detail.metadata).unwrap_or_else(|_| "{}".to_owned());
+    let metadata_json = if detail.metadata.is_empty() {
+        "{}".to_owned()
+    } else {
+        serde_json::to_string(&detail.metadata).unwrap_or_else(|_| "{}".to_owned())
+    };
     pb::ItemDetail {
         id: detail.id,
         kind: detail.kind,
@@ -201,6 +225,15 @@ pub fn from_pb_card_scope(scope: Option<&pb::CardScope>) -> CardScope {
     }
 }
 
+/// Converts an owned protobuf `CardScope` without cloning `space_id`.
+pub fn from_pb_card_scope_owned(scope: Option<pb::CardScope>) -> CardScope {
+    match scope.and_then(|s| s.scope) {
+        Some(pb::card_scope::Scope::Archived(true)) => CardScope::Archived {},
+        Some(pb::card_scope::Scope::SpaceId(space_id)) => CardScope::Space { space_id },
+        _ => CardScope::Active {},
+    }
+}
+
 pub fn from_pb_similarity_by(by: EnumValue<pb::SimilarityBy>) -> SimilarityBy {
     match by.as_known() {
         Some(pb::SimilarityBy::SIMILARITY_BY_IMAGE) => SimilarityBy::Image,
@@ -272,5 +305,34 @@ pub fn pb_change_event(change: LibraryChange) -> pb::WatchChangesResponse {
     pb::WatchChangesResponse {
         change: Some(payload),
         ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fast_paths_empty_card_metadata_and_moves_owned_scope() {
+        let empty = CardMetadata::default();
+        assert!(is_card_metadata_empty(&empty));
+
+        let non_empty = CardMetadata {
+            author: Some(serde_json::Value::String("Ada".to_owned())),
+            ..Default::default()
+        };
+        assert!(!is_card_metadata_empty(&non_empty));
+
+        let scope = from_pb_card_scope_owned(Some(pb::CardScope {
+            scope: Some(pb::card_scope::Scope::SpaceId("sp-42".to_owned())),
+            ..Default::default()
+        }));
+        assert_eq!(
+            scope,
+            CardScope::Space {
+                space_id: "sp-42".to_owned(),
+            }
+        );
+        assert_eq!(from_pb_card_scope_owned(None), CardScope::Active {});
     }
 }
