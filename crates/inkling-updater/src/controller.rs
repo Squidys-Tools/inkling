@@ -3,7 +3,7 @@ use crate::model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
 use crate::platform::TargetPlatform;
-use reqwest::Client;
+use reqwest::{Client, StatusCode, header};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -22,6 +22,13 @@ pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
 const DOWNLOAD_WRITE_BUFFER_BYTES: usize = 64 * 1024;
 const PROGRESS_REPORT_STEP_BYTES: u64 = 256 * 1024;
 
+#[derive(Debug, Default)]
+struct ManifestCache {
+    channel: Option<UpdateChannel>,
+    etag: Option<String>,
+    release: Option<ReleaseInfo>,
+}
+
 /// Stateful, scheduled updater controller backed by `dl.getinkling.dev` with GitHub Releases fallback.
 #[derive(Debug)]
 pub struct UpdateController {
@@ -34,6 +41,7 @@ pub struct UpdateController {
     state: Arc<RwLock<UpdateState>>,
     tx: watch::Sender<UpdateState>,
     cancel_download: Arc<Mutex<Option<watch::Sender<bool>>>>,
+    manifest_cache: Arc<Mutex<ManifestCache>>,
 }
 
 impl UpdateController {
@@ -121,6 +129,7 @@ impl UpdateController {
             state: Arc::new(RwLock::new(initial)),
             tx,
             cancel_download: Arc::new(Mutex::new(None)),
+            manifest_cache: Arc::new(Mutex::new(ManifestCache::default())),
         }
     }
 
@@ -197,18 +206,48 @@ impl UpdateController {
             UpdateChannel::Nightly => "nightly",
         };
         let url = format!("{}/{feed}/manifest.json", dl_base.trim_end_matches('/'));
-        let resp = self.client.get(&url).send().await?;
+        let cached_etag = {
+            let cache = self.manifest_cache.lock().await;
+            if cache.channel == Some(snapshot.channel) {
+                cache.etag.clone()
+            } else {
+                None
+            }
+        };
+
+        let mut request = self.client.get(&url);
+        if let Some(etag) = cached_etag.as_deref() {
+            request = request.header(header::IF_NONE_MATCH, etag);
+        }
+        let resp = request.send().await?;
+        if resp.status() == StatusCode::NOT_MODIFIED {
+            let cache = self.manifest_cache.lock().await;
+            if cache.channel == Some(snapshot.channel) {
+                return Ok(cache.release.clone());
+            }
+        }
         if !resp.status().is_success() {
             return Err(UpdateError::ApiStatus(resp.status().as_u16()));
         }
+
+        let response_etag = resp
+            .headers()
+            .get(header::ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
         let manifest: ReleaseManifest = resp.json().await?;
-        select_from_manifest(
+        let selected = select_from_manifest(
             &snapshot.current_version,
             snapshot.channel,
             self.platform,
             &manifest,
             dl_base,
-        )
+        )?;
+        let mut cache = self.manifest_cache.lock().await;
+        cache.channel = Some(snapshot.channel);
+        cache.etag = response_etag;
+        cache.release.clone_from(&selected);
+        Ok(selected)
     }
 
     async fn check_github_releases(
