@@ -78,7 +78,9 @@ const styles = stylex.create({
     gridTemplateColumns: { default: "minmax(180px, 260px) minmax(0,1fr)", [narrow]: "1fr" },
     gap: { default: "36px", [narrow]: "14px" },
     paddingBlock: { default: "44px", [narrow]: "30px" },
-    borderTop: `1px solid ${paintColor.ink12}`,
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: paintColor.ink12,
   },
   version: {
     position: { default: "sticky", [narrow]: "static" },
@@ -112,7 +114,9 @@ const styles = stylex.create({
     gap: { default: "22px", [narrow]: "8px" },
     alignItems: "baseline",
     paddingBlock: "17px",
-    borderBottom: { default: `1px solid ${paintColor.ink12}`, ":last-child": "none" },
+    borderBottomWidth: { default: "1px", ":last-child": 0 },
+    borderBottomStyle: "solid",
+    borderBottomColor: paintColor.ink12,
   },
   kind: {
     padding: { default: "5px 0", [narrow]: "5px 12px" },

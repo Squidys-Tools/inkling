@@ -205,7 +205,8 @@ const styles = stylex.create({
   hit: {
     position: "absolute",
     inset: 0,
-    border: 0,
+    borderWidth: 0,
+    borderStyle: "none",
     padding: 0,
     backgroundColor: "transparent",
     borderRadius: "inherit",

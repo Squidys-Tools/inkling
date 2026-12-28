@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { homeColor, paintColor } from "../tokens.stylex.ts";
+import { ArrowUpRightIcon, Icon } from "inkling-ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { playDemo } from "./demoTour.ts";
 import { reveal, useReveal } from "./scrollMotion.ts";
@@ -8,8 +9,6 @@ import { column, type } from "./type.ts";
 import { Window } from "./Window.tsx";
 import { demo } from "../layout/links.ts";
 import { original } from "../media.ts";
-
-const IDLE_MS = 5000;
 
 export function Try() {
   const stage = useRef<HTMLDivElement>(null);
@@ -30,14 +29,10 @@ export function Try() {
       },
       { rootMargin: "1200px 0px" },
     );
-    // Once it has scrolled away the page gets its scrolling back.
     const inView = new IntersectionObserver(
       ([entry]) => {
         if (!entry) return;
         setSeen(entry.intersectionRatio >= 0.45);
-        if (entry.isIntersecting) return;
-        setHeld(false);
-        setTaken(false);
       },
       { threshold: [0, 0.45] },
     );
@@ -48,28 +43,6 @@ export function Try() {
       inView.disconnect();
     };
   }, []);
-
-  // Someone who takes over and then leaves it alone for a few seconds hands it back.
-  useEffect(() => {
-    const doc = frame.current?.contentDocument;
-    if (!held || !doc) return;
-    let idle = 0;
-    const wait = () => {
-      window.clearTimeout(idle);
-      idle = window.setTimeout(() => {
-        setHeld(false);
-        setTaken(false);
-      }, IDLE_MS);
-    };
-    const events = new AbortController();
-    for (const name of ["pointermove", "pointerdown", "keydown", "wheel", "input"])
-      doc.addEventListener(name, wait, { capture: true, passive: true, signal: events.signal });
-    wait();
-    return () => {
-      window.clearTimeout(idle);
-      events.abort();
-    };
-  }, [held]);
 
   useEffect(() => {
     if (!ready || !seen || taken || !frame.current) return;
@@ -117,7 +90,7 @@ export function Try() {
               >
                 <span {...stylex.props(styles.badge)}>
                   <i aria-hidden="true" {...stylex.props(styles.dot)} />
-                  {taken ? "Click to use it" : "Playing by itself · click to take over"}
+                  {taken ? "Click to continue" : "Interactive preview · click to take over"}
                 </span>
               </button>
             )}
@@ -126,7 +99,8 @@ export function Try() {
       </div>
       <p {...stylex.props(column.wrap, styles.links)}>
         <a href={demo} target="_blank" rel="noreferrer" {...stylex.props(styles.link)}>
-          Open it full screen ↗
+          <span>Open it full screen</span>
+          <Icon icon={ArrowUpRightIcon} size={14} strokeWidth={2.4} aria-hidden="true" />
         </a>
       </p>
     </section>
@@ -210,5 +184,5 @@ const styles = stylex.create({
     animationIterationCount: "infinite",
   },
   links: { marginTop: "18px", textAlign: "center", fontSize: "15px", fontWeight: 550 },
-  link: { color: paintColor.cream72, textUnderlineOffset: "4px" },
+  link: { display: "inline-flex", alignItems: "center", gap: "5px", color: paintColor.cream72, textUnderlineOffset: "4px" },
 });

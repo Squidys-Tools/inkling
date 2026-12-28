@@ -8,6 +8,7 @@ import { repository } from "../layout/links.ts";
 import { pageStyles } from "../pages/PageTop.tsx";
 import { Wire } from "../pages/Wire.tsx";
 import { useTextReveal } from "../pages/motion.ts";
+import { ArrowUpRightIcon, Icon } from "inkling-ui/icons";
 import { createFileRoute } from "@tanstack/react-router";
 import { page } from "../layout/page.ts";
 import { seo } from "../layout/seo.ts";
@@ -117,9 +118,10 @@ function Privacy() {
             href={repository}
             target="_blank"
             rel="noreferrer"
-            {...stylex.props(pageStyles.button)}
+            {...stylex.props(pageStyles.button, styles.githubButton)}
           >
-            Read the code on GitHub ↗
+            <span>Read the code on GitHub</span>
+            <Icon icon={ArrowUpRightIcon} size={15} strokeWidth={2.4} aria-hidden="true" />
           </a>
         </div>
       </section>
@@ -238,6 +240,7 @@ const styles = stylex.create({
     lineHeight: 1.55,
     color: paintColor.ink64,
   },
+  githubButton: { gap: "8px" },
   details: { paddingBottom: "32px" },
   summary: {
     cursor: "pointer",
