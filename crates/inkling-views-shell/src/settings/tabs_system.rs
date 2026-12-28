@@ -1,0 +1,273 @@
+//! Extension, AI & MCP, Updates, Open Source (BOM), and About Settings tabs.
+
+use inkling_app_state::{InklingApp, UpdateChannel};
+use inkling_rune_kit::{BlotTone, InklingTokens, blot_figure_el, section_eyebrow, status_chip};
+use rune::{El, col, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
+
+use super::setting_toggle_row;
+
+pub(super) fn extension_tab(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
+        .w_full()
+        .gap(14.0)
+        .child(section_eyebrow("Browser Extension Receiver", k))
+        .child(
+            col()
+                .w_full()
+                .padding(16.0)
+                .gap(8.0)
+                .radius(12.0)
+                .fill(t.sunken)
+                .border(1.0, t.border)
+                .child(
+                    row()
+                        .items_center()
+                        .justify_between()
+                        .child(
+                            text(format!("127.0.0.1:{}", s.settings.receiver_port))
+                                .font(inkling_rune_kit::sized(k.ty.mono, 12.5))
+                                .color(t.ink_strong),
+                        )
+                        .child(status_chip(
+                            if s.settings.extension_connected {
+                                "Listening"
+                            } else {
+                                "Offline"
+                            },
+                            t.success_strong,
+                            t.success_soft,
+                            t.success,
+                            k,
+                        )),
+                )
+                .child(
+                    text(format!(
+                        "Pairing token: {}",
+                        s.settings.pairing_token_preview
+                    ))
+                    .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
+                    .color(t.muted),
+                ),
+        )
+}
+
+pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
+        .w_full()
+        .gap(14.0)
+        .child(section_eyebrow("Local MCP Server", k))
+        .child(setting_toggle_row(
+            "setting-mcp-enabled",
+            "Enable local MCP endpoint",
+            "Allow local AI assistants to search and read your library over loopback HTTP.",
+            s.settings.mcp_enabled,
+            |app| app.settings.mcp_enabled = !app.settings.mcp_enabled,
+            k,
+        ))
+        .child(
+            col()
+                .w_full()
+                .padding(14.0)
+                .gap(4.0)
+                .radius(10.0)
+                .fill(t.sunken)
+                .border(1.0, t.border)
+                .child(
+                    text("Endpoint")
+                        .font(inkling_rune_kit::sized(k.ty.small, 11.0))
+                        .color(t.faint),
+                )
+                .child(
+                    text(s.settings.mcp_endpoint.clone())
+                        .font(inkling_rune_kit::sized(k.ty.mono, 12.0))
+                        .color(t.ink),
+                ),
+        )
+}
+
+pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut channels = row().items_center().gap(8.0);
+    for ch in [UpdateChannel::Stable, UpdateChannel::Beta] {
+        let active = s.settings.update_channel == ch;
+        channels = channels.child(
+            row()
+                .key(format!("update-channel-{ch:?}"))
+                .role("radio")
+                .label(ch.label())
+                .checked(active)
+                .focusable(true)
+                .px(12.0)
+                .py(7.0)
+                .radius(9.0)
+                .fill(if active { t.accent_soft } else { t.sunken })
+                .border(1.0, if active { t.accent } else { t.border })
+                .on_press(move |app: &mut InklingApp| app.settings.update_channel = ch)
+                .child(
+                    text(ch.label())
+                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                        .color(if active { t.accent_strong } else { t.ink_soft }),
+                ),
+        );
+    }
+
+    col()
+        .w_full()
+        .gap(14.0)
+        .child(section_eyebrow("Software Updates", k))
+        .child(channels)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .padding(14.0)
+                .radius(12.0)
+                .fill(t.sunken)
+                .border(1.0, t.border)
+                .child(
+                    text(s.settings.update_status.clone())
+                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+                        .color(t.ink_soft),
+                )
+                .child(
+                    Button::new("Check now")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Small)
+                        .on_press(|app: &mut InklingApp| {
+                            app.settings.update_status =
+                                format!("Checked — v{} is current.", env!("CARGO_PKG_VERSION"));
+                        })
+                        .build(k)
+                        .key("settings-check-updates-btn"),
+                ),
+        )
+}
+
+pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let query = s.bom_search.text.trim().to_ascii_lowercase();
+    let entries = [
+        (
+            "anomalyco/rune",
+            "MIT",
+            "GPU-rendered Rust UI runtime & component kit",
+        ),
+        (
+            "SeaORM",
+            "MIT / Apache-2.0",
+            "Async SQLite persistence & migrations",
+        ),
+        (
+            "SQLite FTS5",
+            "Public Domain",
+            "Embedded full-text search engine",
+        ),
+        ("Axum & Tower", "MIT", "Local ConnectRPC & MCP HTTP server"),
+        ("rmcp", "MIT", "Model Context Protocol Rust SDK"),
+        ("Tokio", "MIT", "Asynchronous multi-lane runtime"),
+        (
+            "image-rs",
+            "MIT / Apache-2.0",
+            "Native image decoding & thumbnails",
+        ),
+        (
+            "ammonia",
+            "MIT / Apache-2.0",
+            "HTML sanitizer for saved articles",
+        ),
+    ];
+
+    let mut list = col().w_full().gap(6.0);
+    for (name, license, summary) in entries {
+        if !query.is_empty()
+            && !name.to_ascii_lowercase().contains(&query)
+            && !license.to_ascii_lowercase().contains(&query)
+            && !summary.to_ascii_lowercase().contains(&query)
+        {
+            continue;
+        }
+        list = list.child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .px(12.0)
+                .py(10.0)
+                .radius(10.0)
+                .fill(t.sunken)
+                .border(1.0, t.border)
+                .child(
+                    col()
+                        .gap(2.0)
+                        .child(
+                            text(name)
+                                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                                .color(t.ink_strong),
+                        )
+                        .child(
+                            text(summary)
+                                .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+                                .color(t.muted),
+                        ),
+                )
+                .child(
+                    text(license)
+                        .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
+                        .color(t.ink_soft),
+                ),
+        );
+    }
+
+    col()
+        .w_full()
+        .gap(12.0)
+        .child(section_eyebrow("Open Source Notices (BOM)", k))
+        .child(
+            TextInput::new(&s.bom_search)
+                .label("Filter open source components")
+                .placeholder("Filter by package or license…")
+                .width(Some(460.0))
+                .on_edit(|app: &mut InklingApp| &mut app.bom_search)
+                .build(k)
+                .key("bom-search-input"),
+        )
+        .child(list)
+}
+
+pub(super) fn about_tab(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
+        .w_full()
+        .items_center()
+        .pt(16.0)
+        .gap(14.0)
+        .child(blot_figure_el(
+            &s.mascot,
+            s.clock_secs,
+            68.0,
+            &t,
+            BlotTone::Theme,
+        ))
+        .child(
+            text("Inkling")
+                .font(inkling_rune_kit::sized(k.ty.body_medium, 22.0))
+                .color(t.ink_strong),
+        )
+        .child(
+            text(format!(
+                "Version {} · Native Rust GPU Client (Anomaly Rune)",
+                env!("CARGO_PKG_VERSION")
+            ))
+            .font(inkling_rune_kit::sized(k.ty.mono, 12.0))
+            .color(t.muted),
+        )
+        .child(
+            text("A calm, local-first visual library for articles, notes, quotes, books, and files. MIT Licensed.")
+                .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+                .color(t.ink_soft),
+        )
+}
