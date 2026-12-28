@@ -153,6 +153,13 @@ impl RunningDesktopHost {
         })
     }
 
+    /// Returns once an earlier library, if there is one, has been copied in. For a
+    /// shell that reads the library once instead of watching it change.
+    pub async fn earlier_library_brought_over(&mut self) {
+        let finished = tokio::spawn(async {});
+        let _ = std::mem::replace(&mut self.earlier_handle, finished).await;
+    }
+
     /// Gracefully stops the embedded HTTP/`ConnectRPC`/`/mcp` server, job workers, and updater.
     pub async fn shutdown(self) {
         self.state.shutdown.cancel();

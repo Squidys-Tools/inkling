@@ -2869,17 +2869,27 @@ dependencies = [
 name = "inkling-app"
 version = "0.2.1"
 dependencies = [
+ "clap",
  "inkling-app-state",
+ "inkling-core",
+ "inkling-db",
+ "inkling-desktop",
+ "inkling-protocol",
  "inkling-rune-kit",
+ "inkling-sync",
+ "inkling-updater",
  "inkling-views-shell",
  "rune",
  "rune-kit",
+ "tokio",
 ]
 
 [[package]]
 name = "inkling-app-state"
 version = "0.2.1"
 dependencies = [
+ "inkling-bom",
+ "inkling-bookmarks",
  "inkling-core",
  "inkling-db",
  "inkling-mascot-wasm",

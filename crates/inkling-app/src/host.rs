@@ -13,7 +13,7 @@ use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
 };
 use inkling_app_state::{InklingApp, UpdateChannel};
-use inkling_core::{LibraryPaths, now_millis};
+use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_protocol::{LibraryCard, Space, SpaceColor};
@@ -91,8 +91,13 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     let lib_dir = resolve_library_dir(args.library.clone());
     let mut cfg = DesktopConfig::for_library(lib_dir.clone());
     cfg.bind_addr = SocketAddr::from(([127, 0, 0, 1], args.port));
+    // Only for the default library: naming a folder asks for that one.
+    if args.library.is_none() {
+        cfg.earlier_libraries
+            .extend(inkling_core::earlier_app_library());
+    }
 
-    let host = match runtime.block_on(RunningDesktopHost::start(cfg.clone())) {
+    let mut host = match runtime.block_on(RunningDesktopHost::start(cfg.clone())) {
         Ok(host) => host,
         Err(DesktopError::Io(_)) if args.port != 0 => {
             cfg.bind_addr = SocketAddr::from(([127, 0, 0, 1], 0));
@@ -102,6 +107,8 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     };
 
     let (store, saved_theme) = runtime.block_on(async {
+        // The cards are read once, so an earlier library has to be in first.
+        host.earlier_library_brought_over().await;
         let store = snapshot_from_db(&host.state.db).await.unwrap_or_default();
         let theme = load_saved_theme(&host.state.db).await;
         (store, theme)
@@ -229,21 +236,17 @@ impl PersistenceSink for LiveDesktopSink {
     }
 
     fn export_backup(&self) -> Result<String, String> {
-        let dest = self
-            .paths
-            .root()
-            .join("backups")
-            .join(format!("inkling-backup-{}", now_millis()));
+        let dest = self.paths.root().join("backups");
         let db = self.db.clone();
         let paths = self.paths.clone();
         let summary = self
             .handle
-            .block_on(inkling_sync::export_library(&db, &paths, &dest))
+            // Each export gets a folder of its own, stamped here in UTC.
+            .block_on(inkling_sync::export_library(&db, &paths, &dest, 0))
             .map_err(|err| format!("Backup failed: {err}"))?;
         Ok(format!(
             "Exported {} items to {}",
-            summary.items,
-            dest.display()
+            summary.items, summary.directory
         ))
     }
 
@@ -274,6 +277,7 @@ impl PersistenceSink for LiveDesktopSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use inkling_core::now_millis;
 
     #[test]
     fn boots_real_embedded_desktop_session_and_exports_backup() {
