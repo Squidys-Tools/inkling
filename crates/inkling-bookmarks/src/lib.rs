@@ -34,17 +34,7 @@ fn utf8_char_prefix(input: &str, max_chars: usize) -> &str {
         .map_or(input, |(idx, _)| &input[..idx])
 }
 
-#[must_use]
-fn contains_ascii_ignore_case(haystack: &str, needle: &str) -> bool {
-    let needle_bytes = needle.as_bytes();
-    if needle_bytes.is_empty() {
-        return true;
-    }
-    haystack
-        .as_bytes()
-        .windows(needle_bytes.len())
-        .any(|window| window.eq_ignore_ascii_case(needle_bytes))
-}
+use inkling_core::text::contains_ascii_ci as contains_ascii_ignore_case;
 
 /// Auto-detects format and parses an external export text blob into validated HTTP(S) bookmarks.
 #[must_use]

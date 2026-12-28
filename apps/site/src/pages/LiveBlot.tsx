@@ -1,7 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { mascotColor } from "inkling-ui/tokens.stylex";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { drawFigure } from "../../../renderer/src/mascot/draw.ts";
+import { FIGURE, drawFigure } from "../../../renderer/src/mascot/draw.ts";
 import {
   browserMotion,
   type MotionEnvironment,
@@ -156,7 +156,7 @@ export function LiveBlot({
     side,
     true,
     (ctx, frame) => drawFigure(ctx, busy ? withDot(frame) : frame, paint),
-    { live: true, skipStill: true },
+    { live: true, skipStill: FIGURE },
   );
   return (
     <span

@@ -4,7 +4,6 @@ import { paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
-import { footerMotion } from "./footerMotion.ts";
 import { isGatedCloudPath, useCloudPagesEnabled } from "../cloudGate.ts";
 import { usePlatform } from "../parts/platform.ts";
 import { aspect, picture } from "../media.ts";
@@ -123,14 +122,20 @@ export function SiteFooter() {
     const root = ref.current?.closest<HTMLElement>("[data-footer-1]");
     if (!root) return;
     const query = matchMedia("(prefers-reduced-motion: reduce)");
+    let cancelled = false;
     let undo: (() => void) | undefined;
     const sync = () => {
       undo?.();
-      undo = query.matches ? undefined : footerMotion(root);
+      undo = undefined;
+      if (query.matches) return;
+      void import("./footerMotion.ts").then(({ footerMotion }) => {
+        if (!cancelled && !query.matches) undo = footerMotion(root);
+      });
     };
     sync();
     query.addEventListener("change", sync);
     return () => {
+      cancelled = true;
       query.removeEventListener("change", sync);
       undo?.();
     };

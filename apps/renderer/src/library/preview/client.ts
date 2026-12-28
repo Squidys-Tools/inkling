@@ -12,6 +12,7 @@ import { ITEM_KINDS, type ItemKind } from "inkling-library-core/web/item-kind";
 import { markdownToPlainText } from "inkling-library-core/web/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "inkling-library-core/web/photo-subjects";
 import { nearestTerms } from "inkling-library-core/web/typos";
+import { WasmDemoSearchIndex, initSearchWasm } from "inkling-wasm/search";
 import { normalizeHttpUrl, urlKey } from "inkling-library-core/web/url";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
@@ -38,6 +39,8 @@ type Entry = { card: LibraryCard; body: string; note: string; words?: string };
 const measuredColors = new Map(
   Object.entries(seedColors).map(([id, families]) => [id, new Set(families)]),
 );
+
+if (typeof window !== "undefined") void initSearchWasm();
 
 const unavailable = (what: string) => Promise.reject(new Error(`${what} needs the desktop app.`));
 
@@ -131,8 +134,34 @@ export function createPreviewClient(): LibraryClient {
       job(seed, items.get(seed.itemId)?.card.createdAt),
     ]),
   );
+  let searchEpoch = 1;
+  let syncedSearchEpoch = 0;
+  let wasmSearch: WasmDemoSearchIndex | null = null;
+  let wasmSearchEntries: Entry[] = [];
+
+  const syncWasmSearch = (entries: Entry[]): WasmDemoSearchIndex | null => {
+    wasmSearch ??= WasmDemoSearchIndex.tryCreate();
+    if (!wasmSearch) return null;
+    if (syncedSearchEpoch !== searchEpoch || wasmSearchEntries.length !== entries.length) {
+      wasmSearch.clear();
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]!;
+        wasmSearch.upsert(
+          i,
+          i,
+          entry.card.title ?? "",
+          haystack(entry.card, `${entry.body} ${entry.words ?? ""}`, entry.note),
+        );
+      }
+      wasmSearchEntries = entries;
+      syncedSearchEpoch = searchEpoch;
+    }
+    return wasmSearch;
+  };
+
   const listeners = new Set<(change: LibraryChange) => void>();
   const emit = (change: LibraryChange) => {
+    searchEpoch += 1;
     // Delivered after the call that caused it resolves, as over a real port.
     queueMicrotask(() => {
       for (const listener of listeners) listener(change);
@@ -319,19 +348,27 @@ export function createPreviewClient(): LibraryClient {
       if (instant && families.length) return [];
       const cap = instant ? Math.min(limit, instantSearchLimit) : limit;
       const entries = ordered(false);
-      const words = (rest || query).toLowerCase().split(/\s+/u).filter(Boolean);
-      let found = entries.filter((found) =>
-        matchesSearch(
-          found,
-          words.map((word) => [word]),
-        ),
-      );
-      const corrected = found.length ? null : correctTypos(entries, words);
-      if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
-      // As in the full app, titles that hold the words as typed come first.
-      const phrase = words.join(" ");
-      const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
-      found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
+      const rawQuery = (rest || query).trim();
+      const index = syncWasmSearch(entries);
+      let found: Entry[];
+      if (index) {
+        const slots = index.search(rawQuery, entries.length);
+        found = Array.from(slots, (slot) => entries[slot]!).filter(Boolean);
+      } else {
+        const words = rawQuery.toLowerCase().split(/\s+/u).filter(Boolean);
+        found = entries.filter((found) =>
+          matchesSearch(
+            found,
+            words.map((word) => [word]),
+          ),
+        );
+        const corrected = found.length ? null : correctTypos(entries, words);
+        if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
+        // As in the full app, titles that hold the words as typed come first.
+        const phrase = words.join(" ");
+        const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
+        found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
+      }
       if (!families.length) return found.map((found) => found.card).slice(0, cap);
       const shown = rest
         ? []

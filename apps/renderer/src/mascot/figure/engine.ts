@@ -1,3 +1,4 @@
+import { WasmFigureHandle, initMascotWasm, isMascotWasmReady } from "inkling-wasm/mascot";
 import { FACE_OFFSETS } from "./faceOffsets";
 import {
   COS,
@@ -20,6 +21,8 @@ import {
   type Expression,
 } from "./model";
 import { STATE_BY_ID, type Body, type Pose, type StateDef, type StateId } from "./states";
+
+if (typeof window !== "undefined") void initMascotWasm();
 
 /** A circle, in figure units. */
 interface Disc {
@@ -161,12 +164,24 @@ function keepInside(eyes: Placed[], body: Body, cx: number, cy: number) {
   }
 }
 
+type PendingOp =
+  | { kind: "state"; id: StateId; now: number }
+  | { kind: "expr"; id: string | null; now: number }
+  | { kind: "look"; look: Look | null; now: number };
+
 /**
  * The mascot's motion as a pure function of time: `sample(t)` gives the same
  * frame for the same `t`, so pausing, slowing or seeking never jumps. Changes
  * come in only through the setters, each dated, and morph from that date.
+ *
+ * Delegates frame math to `inkling_mascot_wasm.wasm` as soon as the module is
+ * ready, with an identical TypeScript fallback for synchronous SSR/first-frame boot.
  */
 export class FigureEngine {
+  private readonly initialState: StateId;
+  private readonly initialExprId: string | null;
+  private wasm: WasmFigureHandle | null;
+  private pendingOps: PendingOp[] = [];
   private cur: StateId;
   private prev: StateId | null = null;
   /** Set only when a state change lands mid-morph; see `setState`. */
@@ -182,12 +197,30 @@ export class FigureEngine {
   private lookAt = -10;
 
   constructor(state: StateId, expression: Expression | null) {
+    this.initialState = state;
+    this.initialExprId = expression?.id ?? null;
     this.cur = state;
     this.expr = expression;
+    this.wasm = WasmFigureHandle.tryCreate(state, this.initialExprId);
   }
 
   get state(): StateId {
     return this.cur;
+  }
+
+  private ensureWasm(): WasmFigureHandle | null {
+    if (this.wasm) return this.wasm;
+    if (!isMascotWasmReady()) return null;
+    const handle = WasmFigureHandle.tryCreate(this.initialState, this.initialExprId);
+    if (!handle) return null;
+    for (const op of this.pendingOps) {
+      if (op.kind === "state") handle.setState(op.id, op.now);
+      else if (op.kind === "expr") handle.setExpression(op.id, op.now);
+      else handle.setLook(op.look, op.now);
+    }
+    this.pendingOps = [];
+    this.wasm = handle;
+    return handle;
   }
 
   setExpression(expression: Expression | null, now: number) {
@@ -195,6 +228,9 @@ export class FigureEngine {
     this.exprPrev = this.expr;
     this.expr = expression;
     this.exprAt = now;
+    const id = expression?.id ?? null;
+    if (this.wasm) this.wasm.setExpression(id, now);
+    else this.pendingOps.push({ kind: "expr", id, now });
   }
 
   /**
@@ -207,6 +243,8 @@ export class FigureEngine {
     this.lookPrev = this.lookAtTime(now);
     this.look = look ?? NO_LOOK;
     this.lookAt = now;
+    if (this.wasm) this.wasm.setLook(look, now);
+    else this.pendingOps.push({ kind: "look", look, now });
   }
 
   /**
@@ -223,9 +261,20 @@ export class FigureEngine {
     this.cur = id;
     this.tCur = now;
     if (this.def(id).blinkIn) this.blinkAt = now;
+    if (this.wasm) this.wasm.setState(id, now);
+    else this.pendingOps.push({ kind: "state", id, now });
   }
 
   sample(now: number): Frame {
+    const wasm = this.ensureWasm();
+    if (wasm) {
+      const frame = wasm.sample(now);
+      if (frame) return frame;
+    }
+    return this.sampleJs(now);
+  }
+
+  private sampleJs(now: number): Frame {
     const def = this.def(this.cur);
     const expr = this.exprAtTime(now);
     const since = now - this.tCur;

@@ -1,10 +1,18 @@
-// Deploys the marketing site with the Vercel CLI: `bun tools/ci/site-deploy.ts preview|production`.
-// Run it from the repository root; the Vercel project's root directory is apps/site.
+// Deploys the prebuilt marketing site with the Vercel CLI: `bun tools/ci/site-deploy.ts preview|production`.
+// Expects `bun run build:wasm && bun run build:site` to have produced `apps/site/dist/client`.
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { env, gh, summary, type GitHub } from "./github.ts";
 
 const DOMAIN = "getinkling.dev";
 const VERCEL_API = "https://api.vercel.com";
 const PREVIEW_MARKER = "<!-- inkling-site-preview -->";
+
+interface SiteVercelJson {
+  headers?: Array<{ source: string; headers: Array<{ key: string; value: string }> }>;
+  rewrites?: Array<{ source: string; destination: string }>;
+  redirects?: Array<{ source: string; destination: string; permanent?: boolean }>;
+}
 
 // The CLI can print warnings to stdout ahead of the deployment URL.
 export function deploymentUrl(output: string) {
@@ -16,21 +24,92 @@ export function deploymentUrl(output: string) {
   return urls[0]!;
 }
 
-/** Deploys `directory`, or the repository root for the site, to the project in VERCEL_PROJECT_ID. */
+/**
+ * Packages `apps/site/dist/client` into Vercel Build Output API v3 (`apps/site/.vercel/output`)
+ * so `vercel deploy --prebuilt` uploads static assets + WASM directly without a remote build.
+ */
+export function preparePrebuiltSite(root: string, orgId: string, projectId: string): string {
+  const siteDir = resolve(root, "apps/site");
+  const distClient = resolve(siteDir, "dist/client");
+  const vercelDir = resolve(siteDir, ".vercel");
+  const outputDir = resolve(vercelDir, "output");
+  const staticDir = resolve(outputDir, "static");
+  const siteConfig = JSON.parse(
+    readFileSync(resolve(siteDir, "vercel.json"), "utf8"),
+  ) as SiteVercelJson;
+
+  rmSync(outputDir, { recursive: true, force: true });
+  mkdirSync(staticDir, { recursive: true });
+  cpSync(distClient, staticDir, { recursive: true });
+
+  writeFileSync(
+    resolve(vercelDir, "project.json"),
+    JSON.stringify({ projectId, orgId }, null, 2) + "\n",
+  );
+
+  const routes: Array<Record<string, unknown>> = [];
+
+  for (const r of siteConfig.redirects ?? []) {
+    routes.push({
+      src: `^${r.source}$`,
+      status: r.permanent === false ? 307 : 308,
+      headers: { Location: r.destination },
+    });
+  }
+
+  // Immutable long-term cache headers for content-hashed JS/CSS/font/WASM assets.
+  routes.push(
+    {
+      src: "^/assets/([^/]+-[A-Za-z0-9_-]{8}\\.[a-z0-9]+)$",
+      headers: { "Cache-Control": "public, max-age=31536000, immutable" },
+      continue: true,
+    },
+    {
+      src: "^/demo/assets/([^/]+-[A-Za-z0-9_-]{8}\\.[a-z0-9]+)$",
+      headers: { "Cache-Control": "public, max-age=31536000, immutable" },
+      continue: true,
+    },
+  );
+
+  for (const r of siteConfig.rewrites ?? []) {
+    routes.push({ src: `^${r.source}$`, dest: r.destination });
+  }
+
+  routes.push({ handle: "filesystem" });
+
+  // Clean URLs: serve `/foo.html` or `/foo/index.html` for extensionless paths, fallback to `/404.html`.
+  routes.push(
+    { src: "^/(.+)/$", dest: "/$1/index.html" },
+    { src: "^/(.*)", status: 404, dest: "/404.html" },
+  );
+
+  writeFileSync(
+    resolve(outputDir, "config.json"),
+    JSON.stringify({ version: 3, routes }, null, 2) + "\n",
+  );
+
+  return siteDir;
+}
+
+/** Deploys `directory` (or the prebuilt marketing site when omitted) to VERCEL_PROJECT_ID. */
 export async function deploy(production: boolean, sha: string, directory?: string) {
-  // The CLI reads the project from these; without them it would try to link one interactively.
-  env("VERCEL_ORG_ID");
-  env("VERCEL_PROJECT_ID");
+  const orgId = env("VERCEL_ORG_ID");
+  const projectId = env("VERCEL_PROJECT_ID");
+  const token = env("VERCEL_TOKEN");
+
+  const prebuilt = !directory;
+  const cwd = prebuilt ? preparePrebuiltSite(process.cwd(), orgId, projectId) : process.cwd();
   const args = [
     "deploy",
-    ...(directory ? [directory] : []),
+    ...(prebuilt ? ["--prebuilt"] : [directory!]),
     "--archive=tgz",
     "--yes",
     "--token",
-    env("VERCEL_TOKEN"),
+    token,
   ];
   if (production) args.push("--prod", "--skip-domain");
   const vercel = Bun.spawn(["bunx", "vercel@65.9.0", ...args, "--meta", `githubSha=${sha}`], {
+    cwd,
     stdout: "pipe",
     stderr: "inherit",
   });
@@ -48,13 +127,9 @@ export async function vercel<T>(method: string, path: string) {
   });
   const body = await response.text();
   if (!response.ok) throw new Error(`${method} ${path}: ${response.status} ${body}`);
-  // Promote answers 201 or 202 with no body.
   return (body ? JSON.parse(body) : undefined) as T;
 }
 
-// `deploy --prod` exits 0 even when it fails to move the domain, so promote explicitly and wait
-// until the domain serves this deployment. The CLI's promote needs a signed-in user, and a
-// team-scoped token has none ("User not found"), so this goes through the API.
 export async function promote(url: string, domain = DOMAIN) {
   const { id } = await vercel<{ id: string }>("GET", `/v13/deployments/${new URL(url).host}`);
   await vercel("POST", `/v10/projects/${env("VERCEL_PROJECT_ID")}/promote/${id}`);

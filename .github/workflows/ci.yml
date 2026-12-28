@@ -45,6 +45,7 @@ jobs:
         with:
           toolchain: ${{ steps.rust-version.outputs.channel }}
           components: rustfmt, clippy
+          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo registry and build artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -57,6 +58,15 @@ jobs:
 
       - name: Run Rust workspace test suite
         run: cargo test --workspace
+
+      - name: Verify WASM crates compile for wasm32-unknown-unknown
+        run: |
+          cargo check --target wasm32-unknown-unknown --profile wasm-release \
+            -p inkling-pixels-wasm \
+            -p inkling-mascot-wasm \
+            -p inkling-goo-wasm \
+            -p inkling-layout-wasm \
+            -p inkling-search-wasm
 
   typescript:
     name: TypeScript (version, typecheck, test, builds)
@@ -72,6 +82,28 @@ jobs:
 
       - name: Install dependencies
         run: bun install --frozen-lockfile
+
+      - name: Read Rust version from rust-toolchain.toml
+        id: rust-version
+        shell: bash
+        run: |
+          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+          test -n "$channel"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+
+      - name: Install Rust wasm32 toolchain
+        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: ${{ steps.rust-version.outputs.channel }}
+          targets: wasm32-unknown-unknown
+
+      - name: Cache Cargo WASM artifacts
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: wasm
+
+      - name: Build Rust/WASM modules
+        run: bun run build:wasm
 
       - name: Verify unified VERSION across all manifests
         run: bun run version:check

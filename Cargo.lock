@@ -3008,6 +3008,7 @@ dependencies = [
 name = "inkling-goo-wasm"
 version = "0.2.0"
 dependencies = [
+ "inkling-wasm-abi",
  "serde",
 ]
 
@@ -3060,6 +3061,7 @@ dependencies = [
 name = "inkling-layout-wasm"
 version = "0.2.0"
 dependencies = [
+ "inkling-wasm-abi",
  "serde",
 ]
 
@@ -3067,6 +3069,7 @@ dependencies = [
 name = "inkling-mascot-wasm"
 version = "0.2.0"
 dependencies = [
+ "inkling-wasm-abi",
  "serde",
 ]
 
@@ -3126,6 +3129,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-pixels-wasm"
+version = "0.2.0"
+dependencies = [
+ "inkling-wasm-abi",
+]
+
+[[package]]
 name = "inkling-proto"
 version = "0.2.0"
 dependencies = [
@@ -3179,6 +3189,13 @@ dependencies = [
  "inkling-protocol",
  "thiserror 2.0.24",
  "tokio",
+]
+
+[[package]]
+name = "inkling-search-wasm"
+version = "0.2.0"
+dependencies = [
+ "inkling-wasm-abi",
 ]
 
 [[package]]
@@ -3292,6 +3309,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "inkling-wasm-abi"
+version = "0.2.0"
 
 [[package]]
 name = "inout"

@@ -122,6 +122,18 @@ export default defineConfig(({ command, mode }) => ({
       },
       output: {
         entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
+        codeSplitting: {
+          groups: [
+            { name: "vendor-react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 40 },
+            { name: "vendor-tanstack", test: /node_modules[\\/]@tanstack[\\/]/, priority: 35 },
+            { name: "vendor-tiptap", test: /node_modules[\\/](@tiptap|prosemirror-|orderedmap|rope-sequence|w3c-keyname|linkifyjs)[\\/]/, priority: 30 },
+            { name: "vendor-pdf", test: /node_modules[\\/]pdfjs-dist[\\/]/, priority: 25 },
+            { name: "vendor-dompurify", test: /node_modules[\\/]dompurify[\\/]/, priority: 22 },
+            { name: "vendor-ui", test: /node_modules[\\/](@stylexjs|@base-ui|@floating-ui|lucide-react)[\\/]/, priority: 20 },
+            { name: "inkling-wasm", test: /packages[\\/]inkling-wasm[\\/]/, priority: 18 },
+            { name: "demo-seed", test: /src[\\/]library[\\/]preview[\\/]seed/, priority: 15 },
+          ],
+        },
       },
     },
   },

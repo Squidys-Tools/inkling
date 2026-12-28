@@ -1,0 +1,153 @@
+//! Deterministic pixel-dissolve and page-transition wave compute kernel for the
+//! Inkling marketing site, compiled to WebAssembly (`wasm32-unknown-unknown`).
+
+#![allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+mod ffi;
+
+const LCG_MULT: u64 = 16_807;
+const LCG_MOD: u64 = 2_147_483_647;
+const KNUTH_PRIME: u32 = 0x9e37_79b1;
+const INV_U32_RANGE: f64 = 1.0 / 4_294_967_296.0;
+
+/// Populates `out` with `width * height` deterministic dissolve thresholds in `[0, 1]`
+/// using the Park-Miller LCG (`seed = (seed * 16807) % 2147483647`).
+///
+/// Returns the number of thresholds written.
+#[must_use]
+pub fn fill_thresholds(
+    width: u32,
+    height: u32,
+    noise: f32,
+    initial_seed: u32,
+    out: &mut [f32],
+) -> usize {
+    if width == 0 || height == 0 {
+        return 0;
+    }
+    let total = (width as usize).saturating_mul(height as usize);
+    let count = total.min(out.len());
+    let safe_noise = if noise.is_finite() && noise > 0.0 {
+        f64::from(noise)
+    } else {
+        5.0
+    };
+    let h_minus_1 = f64::from(height - 1);
+    let denom = h_minus_1 + safe_noise;
+    let inv_mod = 1.0 / (LCG_MOD as f64);
+    let w = width as usize;
+
+    let mut seed = u64::from(if initial_seed == 0 { 89 } else { initial_seed }) % LCG_MOD;
+    if seed == 0 {
+        seed = 89;
+    }
+
+    for (i, slot) in out[..count].iter_mut().enumerate() {
+        seed = (seed * LCG_MULT) % LCG_MOD;
+        let row = (i / w) as f64;
+        let val = (h_minus_1 - row + safe_noise * (seed as f64) * inv_mod) / denom;
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            *slot = val as f32;
+        }
+    }
+    count
+}
+
+/// Rasterizes a pixel-dissolve frame into an RGBA buffer (`4` bytes per pixel) in a single
+/// tight linear-memory pass, avoiding per-pixel JS Canvas `fillRect` calls.
+///
+/// Returns the number of RGBA bytes written (`pixels * 4`).
+#[must_use]
+pub fn rasterize_dissolve_rgba(
+    thresholds: &[f32],
+    amount: f32,
+    rgba_fill: [u8; 4],
+    out_rgba: &mut [u8],
+) -> usize {
+    let pixel_count = thresholds.len().min(out_rgba.len() / 4);
+    let safe_amount = if amount.is_finite() { amount } else { 0.0 };
+    for (i, &threshold) in thresholds[..pixel_count].iter().enumerate() {
+        let base = i * 4;
+        if threshold < safe_amount {
+            out_rgba[base] = rgba_fill[0];
+            out_rgba[base + 1] = rgba_fill[1];
+            out_rgba[base + 2] = rgba_fill[2];
+            out_rgba[base + 3] = rgba_fill[3];
+        } else {
+            out_rgba[base] = 0;
+            out_rgba[base + 1] = 0;
+            out_rgba[base + 2] = 0;
+            out_rgba[base + 3] = 0;
+        }
+    }
+    pixel_count * 4
+}
+
+/// Computes deterministic per-tile wave stagger timings in `[0, 1]` for `columns * rows`
+/// page-transition tiles using a Knuth multiplicative hash.
+///
+/// Returns the number of timings written.
+#[must_use]
+pub fn fill_page_wave(columns: u32, rows: u32, out: &mut [f32]) -> usize {
+    if columns == 0 || rows == 0 {
+        return 0;
+    }
+    let total = (columns as usize).saturating_mul(rows as usize);
+    let count = total.min(out.len());
+    let cols = columns as usize;
+    let r_minus_1 = f64::from(rows - 1);
+    let denom = f64::from(rows) + 3.0;
+
+    for (index, slot) in out[..count].iter_mut().enumerate() {
+        #[allow(clippy::cast_possible_truncation)]
+        let mixed = (index as u32).wrapping_add(1).wrapping_mul(KNUTH_PRIME);
+        let jitter = f64::from(mixed ^ (mixed >> 16)) * INV_U32_RANGE;
+        let row = (index / cols) as f64;
+        let wave = (r_minus_1 - row + jitter * 4.0) / denom;
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            *slot = wave as f32;
+        }
+    }
+    count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn thresholds_match_js_park_miller_sequence() {
+        let mut out = vec![0.0_f32; 20 * 10];
+        let written = fill_thresholds(20, 10, 5.0, 89, &mut out);
+        assert_eq!(written, 200);
+        // Verify first element matches (10 - 1 - 0 + 5 * ((89 * 16807) % 2147483647) / 2147483647) / 14
+        let seed1 = 89_u64 * 16_807;
+        let expected0 = (9.0 + 5.0 * (seed1 as f64) / 2_147_483_647.0) / 14.0;
+        assert!((f64::from(out[0]) - expected0).abs() < 1e-6);
+        assert!(out.iter().all(|v| v.is_finite() && *v >= 0.0 && *v <= 1.0));
+    }
+
+    #[test]
+    fn rasterize_dissolve_writes_fill_and_clears_others() {
+        let thresholds = [0.1_f32, 0.5, 0.9, 0.25];
+        let mut rgba = vec![99_u8; 16];
+        let written = rasterize_dissolve_rgba(&thresholds, 0.3, [12, 34, 56, 255], &mut rgba);
+        assert_eq!(written, 16);
+        assert_eq!(&rgba[0..4], &[12, 34, 56, 255]);
+        assert_eq!(&rgba[4..8], &[0, 0, 0, 0]);
+        assert_eq!(&rgba[8..12], &[0, 0, 0, 0]);
+        assert_eq!(&rgba[12..16], &[12, 34, 56, 255]);
+    }
+
+    #[test]
+    fn page_wave_matches_knuth_hash_formula() {
+        let mut out = vec![0.0_f32; 18 * 10];
+        let written = fill_page_wave(18, 10, &mut out);
+        assert_eq!(written, 180);
+        let mixed0 = 1_u32.wrapping_mul(0x9e37_79b1);
+        let jitter0 = f64::from(mixed0 ^ (mixed0 >> 16)) / 4_294_967_296.0;
+        let expected0 = (9.0 + jitter0 * 4.0) / 13.0;
+        assert!((f64::from(out[0]) - expected0).abs() < 1e-6);
+    }
+}
