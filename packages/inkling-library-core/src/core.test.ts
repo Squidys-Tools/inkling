@@ -11,8 +11,11 @@ import {
   channelDisplayLabel,
   channelLabel,
   deriveUpdatePrompt,
+  hasSearchableQuery,
   ITEM_KINDS,
   instantSearchLimit,
+  normalizeSearchQuery,
+  tokenizeSearchQuery,
 } from "./index.ts";
 
 describe("inkling-library-core", () => {
@@ -70,5 +73,22 @@ describe("inkling-library-core", () => {
     );
     expect(() => buildDownloadUrl("", "asset.dmg")).toThrow();
     expect(() => buildDownloadUrl("v0.2.0", "   ")).toThrow();
+  });
+
+  test("handles empty and punctuation-only queries cleanly in search helpers", () => {
+    for (const blank of ["", "   ", "\t\n  ", "...", "???!!!", '--- () [] ""', "— · /"]) {
+      expect(normalizeSearchQuery(blank)).toBe("");
+      expect(tokenizeSearchQuery(blank)).toEqual([]);
+      expect(hasSearchableQuery(blank)).toBe(false);
+    }
+
+    expect(normalizeSearchQuery("  cobalt   porcelain!  ")).toBe("cobalt porcelain!");
+    expect(tokenizeSearchQuery("  Cobalt, porcelain-vase (2026)! ")).toEqual([
+      "cobalt",
+      "porcelain-vase",
+      "2026",
+    ]);
+    expect(hasSearchableQuery("rust")).toBe(true);
+    expect(hasSearchableQuery("42")).toBe(true);
   });
 });
