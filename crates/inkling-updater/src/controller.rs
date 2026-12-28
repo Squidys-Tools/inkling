@@ -293,6 +293,12 @@ impl UpdateController {
         dest: &Path,
         cancel_rx: watch::Receiver<bool>,
     ) -> Result<(), UpdateError> {
+        let validated_expected = release
+            .expected_sha256
+            .as_deref()
+            .map(validate_sha256_hex)
+            .transpose()?;
+
         let mut resp = self.client.get(&release.asset_url).send().await?;
         if !resp.status().is_success() {
             return Err(UpdateError::ApiStatus(resp.status().as_u16()));
@@ -325,13 +331,10 @@ impl UpdateController {
         }
         file.flush().await?;
 
-        if let Some(expected) = &release.expected_sha256 {
+        if let Some(expected) = validated_expected {
             let actual = hex_lower(&hasher.finalize());
-            if &actual != expected {
-                return Err(UpdateError::ChecksumMismatch {
-                    expected: expected.clone(),
-                    actual,
-                });
+            if actual != expected {
+                return Err(UpdateError::ChecksumMismatch { expected, actual });
             }
         }
         Ok(())
@@ -393,4 +396,57 @@ pub(crate) fn hex_lower(bytes: &[u8]) -> String {
         let _ = write!(out, "{b:02x}");
     }
     out
+}
+
+/// Validates that `raw` is a well-formed 64-character hexadecimal SHA-256 digest
+/// (accepting an optional `sha256:` prefix) and returns it lowercased.
+pub(crate) fn validate_sha256_hex(raw: &str) -> Result<String, UpdateError> {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("sha256:")
+        .or_else(|| trimmed.strip_prefix("SHA256:"))
+        .unwrap_or(trimmed);
+    if stripped.len() != 64 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(UpdateError::ChecksumMismatch {
+            expected: raw.to_owned(),
+            actual: "invalid-sha256-format".to_owned(),
+        });
+    }
+    Ok(stripped.to_ascii_lowercase())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_and_rejects_malformed_sha256_digests() {
+        let valid_upper = "ABCDEF0123456789".repeat(4);
+        assert_eq!(
+            validate_sha256_hex(&valid_upper).expect("valid"),
+            valid_upper.to_ascii_lowercase()
+        );
+        assert_eq!(
+            validate_sha256_hex(&format!("sha256:{valid_upper}")).expect("prefixed"),
+            valid_upper.to_ascii_lowercase()
+        );
+
+        for malformed in [
+            "",
+            "   ",
+            "abcdef",
+            &"g".repeat(64),
+            &"a".repeat(63),
+            &"a".repeat(65),
+            "sha256:short",
+        ] {
+            assert!(
+                matches!(
+                    validate_sha256_hex(malformed),
+                    Err(UpdateError::ChecksumMismatch { .. })
+                ),
+                "expected rejection for `{malformed}`"
+            );
+        }
+    }
 }
