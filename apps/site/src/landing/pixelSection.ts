@@ -48,7 +48,6 @@ export function pixelBlock(host: HTMLElement) {
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   )
     return () => {};
-  void initPixelsWasm();
   gsap.registerPlugin(ScrollTrigger);
   const config = host.dataset;
   const canvas = document.createElement("canvas");
@@ -68,6 +67,9 @@ export function pixelBlock(host: HTMLElement) {
   let thresholds: Float32Array<ArrayBufferLike> = new Float32Array(0);
   let imageData: ImageData | null = null;
   let fillRgba: [number, number, number, number] = [11, 10, 9, 255];
+  let disposed = false;
+  let observer: ResizeObserver | null = null;
+  let tween: gsap.core.Tween | null = null;
 
   function draw() {
     if (!ctx || !imageData || thresholds.length === 0) return;
@@ -92,24 +94,29 @@ export function pixelBlock(host: HTMLElement) {
     draw();
   }
 
-  resize();
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  const tween = gsap.to(phase, {
-    amount: 1,
-    ease: "none",
-    onUpdate: draw,
-    scrollTrigger: {
-      trigger: host,
-      start: config.stStart || "bottom 120%",
-      end: () => `+=${canvas.clientHeight}`,
-      scrub: 1,
-    },
+  void initPixelsWasm().then(() => {
+    if (disposed) return;
+    resize();
+    observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    tween = gsap.to(phase, {
+      amount: 1,
+      ease: "none",
+      onUpdate: draw,
+      scrollTrigger: {
+        trigger: host,
+        start: config.stStart || "bottom 120%",
+        end: () => `+=${canvas.clientHeight}`,
+        scrub: 1,
+      },
+    });
   });
+
   return () => {
-    observer.disconnect();
-    tween.scrollTrigger?.kill();
-    tween.kill();
+    disposed = true;
+    observer?.disconnect();
+    tween?.scrollTrigger?.kill();
+    tween?.kill();
     canvas.remove();
     host.style.position = prior;
     mounted.delete(host);
@@ -117,7 +124,6 @@ export function pixelBlock(host: HTMLElement) {
 }
 
 export function pixelSection(scope: ParentNode = document): () => void {
-  void initPixelsWasm();
   const dispose = Array.from(scope.querySelectorAll<HTMLElement>("[data-st-03]"), pixelBlock);
   return () => dispose.forEach((fn) => fn());
 }
