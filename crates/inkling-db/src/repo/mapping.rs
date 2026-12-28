@@ -3,6 +3,46 @@ use crate::entities::item;
 use inkling_protocol::{CardMetadata, ItemDetail, ItemRecord, LibraryCard};
 use serde_json::{Map, Value};
 
+/// Maximum serialized byte size allowed for an item's `metadata` JSON column (2 MiB).
+pub const MAX_METADATA_JSON_BYTES: usize = 2 * 1024 * 1024;
+/// Maximum byte length allowed for an item `title` or `source_label`.
+pub const MAX_TITLE_BYTES: usize = 1_024;
+/// Maximum byte length allowed for an item `description`.
+pub const MAX_DESCRIPTION_BYTES: usize = 16_384;
+/// Maximum byte length allowed for an item `source_url`.
+pub const MAX_URL_BYTES: usize = 8_192;
+/// Maximum byte length allowed for an item user `note` (1 MiB).
+pub const MAX_NOTE_BYTES: usize = 1024 * 1024;
+/// Maximum byte length allowed for an item `body` (8 MiB).
+pub const MAX_BODY_BYTES: usize = 8 * 1024 * 1024;
+/// Maximum byte length allowed for a Space `name`.
+pub const MAX_SPACE_NAME_BYTES: usize = 128;
+
+/// Validates that a string field does not exceed `max_bytes`.
+pub(crate) fn validate_field_len(
+    field: &str,
+    value: &str,
+    max_bytes: usize,
+) -> Result<(), DbError> {
+    if value.len() > max_bytes {
+        return Err(DbError::InvalidArgument(format!(
+            "{field} exceeds maximum length of {max_bytes} bytes"
+        )));
+    }
+    Ok(())
+}
+
+/// Serializes an item metadata JSON map and enforces [`MAX_METADATA_JSON_BYTES`] before persistence.
+pub(crate) fn serialize_bounded_metadata(meta: &Map<String, Value>) -> Result<String, DbError> {
+    let encoded = serde_json::to_string(meta)?;
+    if encoded.len() > MAX_METADATA_JSON_BYTES {
+        return Err(DbError::InvalidArgument(format!(
+            "metadata JSON exceeds maximum size of {MAX_METADATA_JSON_BYTES} bytes"
+        )));
+    }
+    Ok(encoded)
+}
+
 pub(crate) fn parse_metadata(raw: &str) -> Map<String, Value> {
     if raw.is_empty() || raw == "{}" {
         return Map::new();

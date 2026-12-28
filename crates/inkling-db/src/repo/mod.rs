@@ -1,6 +1,11 @@
 pub mod items;
 pub mod jobs;
 pub(crate) mod mapping;
+
+pub use mapping::{
+    MAX_BODY_BYTES, MAX_DESCRIPTION_BYTES, MAX_METADATA_JSON_BYTES, MAX_NOTE_BYTES,
+    MAX_SPACE_NAME_BYTES, MAX_TITLE_BYTES, MAX_URL_BYTES,
+};
 pub mod search;
 pub mod spaces;
 

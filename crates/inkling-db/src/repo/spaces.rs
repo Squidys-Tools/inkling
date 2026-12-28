@@ -1,5 +1,6 @@
 use crate::entities::{item, space, space_exclusion, space_item};
 use crate::repo::mapping::model_to_card;
+use crate::repo::mapping::{MAX_SPACE_NAME_BYTES, validate_field_len};
 use crate::repo::{MAX_QUERY_LIMIT, MAX_SPACES_QUERY_LIMIT, clamp_query_limit};
 use crate::{DbError, LibraryDb};
 use inkling_core::{new_id, now_millis};
@@ -123,6 +124,7 @@ impl LibraryDb {
                 "Space name cannot be empty".to_owned(),
             ));
         }
+        validate_field_len("name", &name, MAX_SPACE_NAME_BYTES)?;
         let existing_count = space::Entity::find().count(self.conn()).await?;
         let position = i64::try_from(existing_count).unwrap_or(i64::MAX);
         let now = now_millis();
@@ -161,6 +163,7 @@ impl LibraryDb {
                     "Space name cannot be empty".to_owned(),
                 ));
             }
+            validate_field_len("name", &trimmed, MAX_SPACE_NAME_BYTES)?;
             active.name = Set(trimmed);
         }
         if let Some(color) = input.color {
