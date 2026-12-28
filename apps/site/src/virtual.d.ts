@@ -1,5 +1,5 @@
 declare module "virtual:latest-release" {
-  const release: {
+  export interface ReleaseChannelAssetInfo {
     version: string;
     tag: string;
     channel: "stable" | "nightly";
@@ -14,8 +14,14 @@ declare module "virtual:latest-release" {
       appImage: number | null;
       deb: number | null;
     };
-  } | null;
-  export default release;
+  }
+
+  const releaseChannels: {
+    stable: ReleaseChannelAssetInfo | null;
+    beta: ReleaseChannelAssetInfo | null;
+    defaultChannel: "stable" | "beta";
+  };
+  export default releaseChannels;
 }
 
 declare module "virtual:site-media" {

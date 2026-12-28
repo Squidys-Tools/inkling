@@ -1,9 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { downloadColor as d, paintColor as c } from "../tokens.stylex.ts";
-import { DownloadIcon, Icon } from "inkling-ui/icons";
+import { CheckIcon, CopyIcon, DownloadIcon, Icon } from "inkling-ui/icons";
 import { createFileRoute } from "@tanstack/react-router";
-import { useRef, useState, useSyncExternalStore } from "react";
-import release from "virtual:latest-release";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import releaseChannels from "virtual:latest-release";
 import { Faq } from "../landing/Faq.tsx";
 import { media, site } from "../landing/site.stylex.ts";
 import { type } from "../landing/type.ts";
@@ -14,23 +14,49 @@ import { dissolve, pageStyles } from "../pages/PageTop.tsx";
 import { useTextReveal } from "../pages/motion.ts";
 import { usePlatform } from "../parts/platform.ts";
 import { original, pictureSource } from "../media.ts";
+
 export const Route = createFileRoute("/download")({
   head: () =>
     seo({
       title: "Download inkling",
       description:
-        "Download inkling for Windows, Linux or an Apple silicon Mac. Free and open source.",
+        "Download inkling for Windows, Linux or an Apple silicon Mac. Choose Stable or Beta, or install via Homebrew.",
       path: "/download",
     }),
   component: Download,
 });
+
 const downloadBase = "https://dl.getinkling.dev";
+const homebrewTapUrl = "https://github.com/getinkling/homebrew-tap";
+
+type ChannelKey = "stable" | "beta";
+
+const CHANNELS: ReadonlyArray<{
+  key: ChannelKey;
+  label: string;
+  pathPrefix: "latest" | "nightly";
+  brewCommand: string;
+}> = [
+  {
+    key: "stable",
+    label: "Stable",
+    pathPrefix: "latest",
+    brewCommand: "brew install --cask getinkling/tap/inkling",
+  },
+  {
+    key: "beta",
+    label: "Beta",
+    pathPrefix: "nightly",
+    brewCommand: "brew install --cask getinkling/tap/inkling-nightly",
+  },
+];
+
 const builds = [
   {
     key: "windows",
     tab: "Windows",
     file: ".exe",
-    fallbackUrl: `${downloadBase}/latest/windows`,
+    fallbackSegment: "windows",
     target: "Windows · x64",
     art: "ridges",
     pose: pose.attentive,
@@ -39,7 +65,7 @@ const builds = [
     key: "mac",
     tab: "Mac",
     file: ".dmg",
-    fallbackUrl: `${downloadBase}/latest/macos`,
+    fallbackSegment: "macos",
     target: "macOS · Apple silicon",
     art: "oaks",
     pose: pose.curious,
@@ -48,7 +74,7 @@ const builds = [
     key: "deb",
     tab: "Debian",
     file: ".deb",
-    fallbackUrl: `${downloadBase}/latest/linux`,
+    fallbackSegment: "linux",
     target: "Debian & Ubuntu · amd64",
     art: "hills",
     pose: pose.wink,
@@ -57,22 +83,29 @@ const builds = [
     key: "appImage",
     tab: "AppImage",
     file: "AppImage",
-    fallbackUrl: `${downloadBase}/latest/linux`,
+    fallbackSegment: "linux",
     target: "Linux · x86_64",
     art: "sky",
     pose: pose.calm,
   },
 ] as const;
+
 const releases = `${repository}/releases`;
-const day = release?.published
-  ? new Date(release.published).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      timeZone: "UTC",
-    })
-  : null;
+
+function formatReleaseDate(published: string | undefined): string | null {
+  if (!published) return null;
+  const date = new Date(published);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+
 const subscribe = () => () => {};
+
 function Download() {
   const ref = useRef<HTMLElement>(null);
   useTextReveal(ref);
@@ -82,12 +115,37 @@ function Download() {
     () => navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1,
     () => false,
   );
+  const [channel, setChannel] = useState<ChannelKey>(releaseChannels.defaultChannel);
   const [pick, select] = useState<number>();
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  const channelIndex = channel === "beta" ? 1 : 0;
+  const channelSpec = CHANNELS[channelIndex]!;
+  const activeRelease = releaseChannels[channel];
+  const day = formatReleaseDate(activeRelease?.published);
+
   const index =
     pick ?? (!platform || tablet ? -1 : platform === "win32" ? 0 : platform === "darwin" ? 1 : 2);
   const selected = builds[index];
-  const asset = selected && release?.[selected.key];
-  const mb = selected && release?.megabytes[selected.key];
+  const asset = selected && activeRelease?.[selected.key];
+  const mb = selected && activeRelease?.megabytes[selected.key];
+  const fallbackHref = selected
+    ? `${downloadBase}/${channelSpec.pathPrefix}/${selected.fallbackSegment}`
+    : `${downloadBase}/${channelSpec.pathPrefix}/`;
+
+  const copyBrewCommand = () => {
+    void navigator.clipboard?.writeText(channelSpec.brewCommand).then(
+      () => setCopied(true),
+      () => setCopied(false),
+    );
+  };
+
   return (
     <main id="main" tabIndex={-1} ref={ref} {...stylex.props(pageStyles.main)}>
       <header
@@ -125,16 +183,51 @@ function Download() {
           <p {...stylex.props(s.meta)}>
             Free and open source ·{" "}
             <a
-              href={release?.tag ? `${releases}/tag/${encodeURIComponent(release.tag)}` : releases}
+              href={
+                activeRelease?.tag
+                  ? `${releases}/tag/${encodeURIComponent(activeRelease.tag)}`
+                  : releases
+              }
               target="_blank"
               rel="noreferrer"
               {...stylex.props(s.metaLink)}
             >
-              {day
-                ? `${release?.channel === "stable" ? `v${release.version}` : "Nightly"}, ${day}`
-                : "Releases"}
+              {activeRelease
+                ? `${channel === "beta" ? `Beta v${activeRelease.version}` : `v${activeRelease.version}`}${day ? `, ${day}` : ""}`
+                : channel === "beta"
+                  ? "Beta builds"
+                  : "Stable releases"}
             </a>
           </p>
+          <div
+            role="radiogroup"
+            aria-label="Choose release channel"
+            {...stylex.props(s.rise, s.channelChooser)}
+          >
+            <span
+              aria-hidden="true"
+              {...stylex.props(s.channelSlider, s.channelSlot(channelIndex))}
+            />
+            {CHANNELS.map((item) => (
+              <label
+                key={item.key}
+                {...stylex.props(s.channelLabel, channel === item.key && s.checked)}
+              >
+                <input
+                  type="radio"
+                  name="release-channel"
+                  checked={channel === item.key}
+                  value={item.key}
+                  onChange={() => {
+                    setChannel(item.key);
+                    setCopied(false);
+                  }}
+                  {...stylex.props(s.fill, s.input)}
+                />
+                {item.label}
+              </label>
+            ))}
+          </div>
           <div
             role="radiogroup"
             aria-label="Choose your installer"
@@ -162,7 +255,7 @@ function Download() {
             {selected ? (
               <>
                 <a
-                  href={asset ?? selected.fallbackUrl}
+                  href={asset ?? fallbackHref}
                   {...stylex.props(
                     stylex.defaultMarker(),
                     pageStyles.button,
@@ -177,21 +270,47 @@ function Download() {
                     aria-hidden="true"
                     {...stylex.props(s.arrow)}
                   />
-                  <span key={selected.key} {...stylex.props(s.change, s.clip)}>
+                  <span key={`${channel}-${selected.key}`} {...stylex.props(s.change, s.clip)}>
                     <span {...stylex.props(s.roll)}>
                       {asset
                         ? `Download ${selected.file}${mb ? ` · ${mb} MB` : ""}`
-                        : `Download for ${selected.tab}`}
+                        : `Download ${channelSpec.label} for ${selected.tab}`}
                     </span>
                   </span>
                 </a>
-                <p key={selected.key} {...stylex.props(s.change, s.target)}>
+                <p key={`${channel}-${selected.key}-meta`} {...stylex.props(s.change, s.target)}>
                   {selected.target}
+                  {channel === "beta" ? " · Beta channel" : ""}
                 </p>
               </>
             ) : (
               <p {...stylex.props(s.change, s.target)}>Choose a build for your computer.</p>
             )}
+          </div>
+          <div {...stylex.props(s.rise, s.brewCard)}>
+            <div {...stylex.props(s.brewRow)}>
+              <code {...stylex.props(s.brewCode)}>{channelSpec.brewCommand}</code>
+              <button
+                type="button"
+                onClick={copyBrewCommand}
+                aria-label="Copy Homebrew install command"
+                {...stylex.props(s.brewCopy)}
+              >
+                <Icon icon={copied ? CheckIcon : CopyIcon} size={14} aria-hidden="true" />
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </button>
+            </div>
+            <p {...stylex.props(s.brewNote)}>
+              macOS Homebrew cask ·{" "}
+              <a
+                href={homebrewTapUrl}
+                target="_blank"
+                rel="noreferrer"
+                {...stylex.props(s.metaLink)}
+              >
+                getinkling/homebrew-tap ↗
+              </a>
+            </p>
           </div>
           <div {...stylex.props(s.rise, s.more)}>
             <a href="/changelog" {...stylex.props(s.link)}>
@@ -207,6 +326,7 @@ function Download() {
     </main>
   );
 }
+
 const small = "@media (max-width: 540px)";
 const short = "@media (max-height: 760px)";
 const rise = stylex.keyframes({ from: { opacity: 0, transform: "translateY(26px)" } });
@@ -216,6 +336,7 @@ const drop = stylex.keyframes({
   "46%": { transform: "translateY(-150%)", opacity: 0 },
   "100%": { transform: "none", opacity: 1 },
 });
+
 const s = stylex.create({
   head: { position: "relative", isolation: "isolate" },
   fill: { position: "absolute", inset: 0, width: "100%", height: "100%" },
@@ -271,7 +392,7 @@ const s = stylex.create({
     fontWeight: 500,
     fontSize: "clamp(13px, 1.25vw, 16px)",
     lineHeight: 1.45,
-    margin: "16px 0 clamp(22px, 4svh, 52px)",
+    margin: "16px 0 clamp(16px, 2.8svh, 28px)",
     textShadow: `0 2px 12px ${d.metaShadow}`,
     textWrap: "balance",
   },
@@ -279,6 +400,45 @@ const s = stylex.create({
     color: "inherit",
     textUnderlineOffset: "4px",
     textDecorationColor: { default: c.peach, ":hover": "currentColor" },
+  },
+  channelChooser: {
+    boxSizing: "border-box",
+    width: "212px",
+    display: "grid",
+    gridTemplateColumns: "repeat(2,minmax(0,1fr))",
+    borderRadius: "50px",
+    padding: "4px",
+    marginBottom: "14px",
+    position: "relative",
+    backgroundColor: d.chooser,
+    border: `1px solid ${c.cream30}`,
+    backdropFilter: "blur(14px)",
+  },
+  channelSlider: {
+    position: "absolute",
+    inset: "4px auto 4px 4px",
+    width: "calc((100% - 8px)/2)",
+    borderRadius: "99px",
+    backgroundColor: c.cream,
+    transition: {
+      default: "transform .4s cubic-bezier(.77,0,.175,1)",
+      [media.reduced]: "none",
+    },
+  },
+  channelSlot: (index: number) => ({ transform: `translateX(${index * 100}%)` }),
+  channelLabel: {
+    position: "relative",
+    display: "grid",
+    placeItems: "center",
+    minHeight: "34px",
+    color: c.cream,
+    fontWeight: 600,
+    fontSize: "13px",
+    cursor: "pointer",
+    transition: { default: "color .18s .08s", [media.reduced]: "none" },
+    borderRadius: "99px",
+    outline: { default: null, ":has(:focus-visible)": `2px solid ${c.peach}` },
+    outlineOffset: "2px",
   },
   chooser: {
     boxSizing: "border-box",
@@ -326,17 +486,17 @@ const s = stylex.create({
     display: "grid",
     placeItems: "center",
     alignContent: "center",
-    gap: { default: "15px", [short]: "12px" },
-    margin: { default: "22px 0", [short]: "16px 0" },
-    minHeight: "94px",
+    gap: { default: "14px", [short]: "10px" },
+    margin: { default: "20px 0 18px", [short]: "14px 0 14px" },
+    minHeight: "90px",
     width: "100%",
   },
   button: {
-    width: "min(322px,100%)",
+    width: "min(340px,100%)",
     gap: "10px",
     fontSize: { default: "16px", [small]: "clamp(13px, 3.85vw, 15px)" },
     height: "58px",
-    padding: "0 12px",
+    padding: "0 14px",
     boxShadow: `0 14px 34px -10px ${d.buttonShadow}`,
   },
   target: {
@@ -344,6 +504,65 @@ const s = stylex.create({
     fontFamily: site.mono,
     fontSize: { default: "13px", [small]: "12px" },
     lineHeight: 1.5,
+    textShadow: `0 1px 8px ${c.night}`,
+  },
+  brewCard: {
+    boxSizing: "border-box",
+    width: "min(510px, 100%)",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: "8px",
+    marginBottom: "20px",
+  },
+  brewRow: {
+    boxSizing: "border-box",
+    width: "100%",
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: "10px",
+    padding: "6px 6px 6px 14px",
+    borderRadius: "999px",
+    backgroundColor: d.chooser,
+    border: `1px solid ${c.cream30}`,
+    backdropFilter: "blur(14px)",
+  },
+  brewCode: {
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontFamily: site.mono,
+    fontSize: { default: "12.5px", [small]: "11.5px" },
+    lineHeight: 1.4,
+    color: c.cream,
+    userSelect: "all",
+  },
+  brewCopy: {
+    flex: "none",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    height: "32px",
+    padding: "0 12px",
+    borderRadius: "999px",
+    border: 0,
+    backgroundColor: { default: c.cream, ":hover": c.paper },
+    color: c.ink,
+    fontFamily: site.body,
+    fontSize: "12.5px",
+    fontWeight: 600,
+    cursor: "pointer",
+    outline: { default: "none", ":focus-visible": `2px solid ${c.peach}` },
+    outlineOffset: "2px",
+  },
+  brewNote: {
+    margin: 0,
+    fontSize: "12.5px",
+    lineHeight: 1.4,
+    color: c.cream,
+    opacity: 0.88,
     textShadow: `0 1px 8px ${c.night}`,
   },
   change: {
