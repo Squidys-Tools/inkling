@@ -1,15 +1,49 @@
 import type { LibraryCard } from "inkling-library-core/models";
 import { isWebUrl } from "inkling-library-core/web/url";
-import type { ExtensionCapturePayload as CapturePayloadV1 } from "./transport.ts";
-
-const videoLinkFromSourceUrl = (url: string) => /(?:youtube\.com\/watch|youtu\.be\/|vimeo\.com\/\d+|twitch\.tv\/videos\/)/iu.test(url);
-const safePublicImageUrl = (raw: string | undefined) =>
-  raw && isWebUrl(raw) ? raw : undefined;
 import {
   buildImageCapturePayload,
   buildQuoteCapturePayload,
   buildUrlCapturePayload,
 } from "./capture";
+import type { ExtensionCapturePayload as CapturePayloadV1 } from "./transport.ts";
+
+const VIDEO_LINK_RE = /(?:youtube\.com\/watch|youtu\.be\/|vimeo\.com\/\d+|twitch\.tv\/videos\/)/iu;
+const WHITESPACE_RE = /\s+/gu;
+const X_POST_HOSTS = new Set(["x.com", "twitter.com", "mobile.twitter.com"]);
+
+// X titles a post's page `Name on X: "text" / X`, after an unread count like `(3) `, in
+// English only; the app fetches the real post after saving.
+const xPostTitle = /^(?:\(\d+\) )?(.+?) on X: "([\s\S]+)" \/ X$/u;
+const xPostPath = /^\/([^/]+)\/status\/(\d{1,30})(?:\/|$)/u;
+
+const videoLinkFromSourceUrl = (url: string) => VIDEO_LINK_RE.test(url);
+const safePublicImageUrl = (raw: string | undefined) => (raw && isWebUrl(raw) ? raw : undefined);
+
+function stripWwwPrefix(hostname: string): string {
+  return hostname.startsWith("www.") ? hostname.slice(4) : hostname;
+}
+
+function lastPathSegment(pathname: string): string {
+  let end = pathname.length;
+  while (end > 0 && pathname.charCodeAt(end - 1) === 47) end -= 1;
+  if (end === 0) return "image";
+  const slash = pathname.lastIndexOf("/", end - 1);
+  return pathname.slice(slash + 1, end) || "image";
+}
+
+function parseWebTabUrl(rawUrl: string | undefined): URL | null {
+  const trimmed = rawUrl?.trim() ?? "";
+  if (!trimmed || !isWebUrl(trimmed)) return null;
+  try {
+    return new URL(buildUrlCapturePayload(trimmed, "").url);
+  } catch {
+    return null;
+  }
+}
+
+function resolvePageTitle(rawPageTitle: string, hostname: string): string {
+  return rawPageTitle || hostname;
+}
 
 /**
  * Runs inside the page through `scripting.executeScript`, so it must stand
@@ -58,7 +92,9 @@ export type Choice = {
 };
 
 const text = (value: unknown, max: number) =>
-  typeof value === "string" ? value.replace(/\s+/gu, " ").trim().slice(0, max) : "";
+  typeof value === "string" && value.length > 0
+    ? value.replace(WHITESPACE_RE, " ").trim().slice(0, max)
+    : "";
 
 const card = (fields: Partial<LibraryCard> & Pick<LibraryCard, "kind" | "title">): LibraryCard => {
   const now = Date.now();
@@ -79,20 +115,15 @@ const card = (fields: Partial<LibraryCard> & Pick<LibraryCard, "kind" | "title">
   };
 };
 
-// X titles a post's page `Name on X: "text" / X`, after an unread count like `(3) `, in
-// English only; the app fetches the real post after saving.
-const xPostTitle = /^(?:\(\d+\) )?(.+?) on X: "([\s\S]+)" \/ X$/u;
-const xPostPath = /^\/([^/]+)\/status\/(\d{1,30})(?:\/|$)/u;
-
-function xPost(url: URL, title: string) {
-  if (!["x.com", "twitter.com", "mobile.twitter.com"].includes(url.hostname.replace(/^www\./u, "")))
-    return undefined;
+function xPost(url: URL, urlHref: string, title: string) {
+  if (!X_POST_HOSTS.has(stripWwwPrefix(url.hostname))) return undefined;
   const path = xPostPath.exec(url.pathname);
+  if (!path) return undefined;
   const words = xPostTitle.exec(title);
-  if (!path || !words) return undefined;
+  if (!words) return undefined;
   return {
     provider: "x",
-    postUrl: url.toString(),
+    postUrl: urlHref,
     postId: path[2],
     authorName: words[1],
     authorHandle: path[1] === "i" ? undefined : path[1],
@@ -100,9 +131,9 @@ function xPost(url: URL, title: string) {
   };
 }
 
-function pageNoun(url: URL, contentType: string, social: unknown) {
+function pageNoun(url: URL, urlHref: string, contentType: string, social: unknown) {
   if (social) return "post";
-  if (videoLinkFromSourceUrl(url.toString())) return "video";
+  if (videoLinkFromSourceUrl(urlHref)) return "video";
   if (contentType === "application/pdf" || url.pathname.toLowerCase().endsWith(".pdf"))
     return "PDF";
   return "page";
@@ -119,23 +150,17 @@ export function pageChoices(
   tab: { url?: string; title?: string },
   facts: Partial<PageFacts> | null,
 ): Choice[] {
-  const rawUrl = tab.url?.trim() ?? "";
-  if (!rawUrl || !isWebUrl(rawUrl)) {
-    return [];
-  }
-  let url: URL;
-  try {
-    url = new URL(buildUrlCapturePayload(rawUrl, "").url);
-  } catch {
-    return [];
-  }
+  const url = parseWebTabUrl(tab.url);
+  if (!url) return [];
+
+  const urlHref = url.href;
   const rawPageTitle = text(tab.title, 500);
   const contentType = text(facts?.contentType, 100).toLowerCase();
   const hostname = url.hostname;
-  const pageTitle = rawPageTitle || hostname;
+  const pageTitle = resolvePageTitle(rawPageTitle, hostname);
 
   if (contentType.startsWith("image/")) {
-    const name = url.pathname.split("/").filter(Boolean).pop() || "image";
+    const name = lastPathSegment(url.pathname);
     const width = Number(facts?.width) || 0;
     const height = Number(facts?.height) || 0;
     return [
@@ -143,38 +168,38 @@ export function pageChoices(
         id: "image",
         noun: "image",
         build: () => ({
-          payload: buildImageCapturePayload(url.toString(), url.toString(), ""),
+          payload: buildImageCapturePayload(urlHref, urlHref, ""),
           card: card({
             kind: "image",
             // The app names a downloaded image after its last path segment.
             title: name.slice(0, 80),
-            sourceUrl: url.toString(),
+            sourceUrl: urlHref,
             sourceLabel: hostname,
             metadata:
               width && height
-                ? { imageUrls: [url.toString()], mediaWidth: width, mediaHeight: height }
-                : { imageUrls: [url.toString()] },
+                ? { imageUrls: [urlHref], mediaWidth: width, mediaHeight: height }
+                : { imageUrls: [urlHref] },
           }),
         }),
       },
     ];
   }
 
-  const social = xPost(url, rawPageTitle);
+  const social = xPost(url, urlHref, rawPageTitle);
   // The popup loads this itself, so a page must not point it at the user's own network.
   const image = safePublicImageUrl(facts?.image);
   const description = text(facts?.description, 300);
   const page: Choice = {
     id: "page",
-    noun: pageNoun(url, contentType, social),
+    noun: pageNoun(url, urlHref, contentType, social),
     field: { label: "Title", value: pageTitle },
     build: (title) => {
-      const payload = buildUrlCapturePayload(url.toString(), title);
+      const payload = buildUrlCapturePayload(urlHref, title);
       return {
         payload,
         card: card({
           kind: "url",
-          title: payload.title || hostname,
+          title: resolvePageTitle(payload.title, hostname),
           description: description || null,
           sourceUrl: payload.url,
           sourceLabel: hostname,
@@ -191,7 +216,7 @@ export function pageChoices(
     noun: "quote",
     field: { label: "Source", value: pageTitle },
     build: (attribution) => {
-      const payload = buildQuoteCapturePayload(url.toString(), selection, attribution);
+      const payload = buildQuoteCapturePayload(urlHref, selection, attribution);
       return {
         payload,
         card: card({
