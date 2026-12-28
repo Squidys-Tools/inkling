@@ -4,6 +4,7 @@
 export const instantSearchLimit = 48;
 
 const HAS_SEARCHABLE_CHAR = /[\p{L}\p{N}]/u;
+const WHITESPACE_RUN_RE = /\s+/gu;
 const SEARCH_TOKEN_RE = /[\p{L}\p{N}]+(?:['_-][\p{L}\p{N}]+)*/gu;
 
 /**
@@ -11,11 +12,10 @@ const SEARCH_TOKEN_RE = /[\p{L}\p{N}]+(?:['_-][\p{L}\p{N}]+)*/gu;
  * for empty, whitespace-only, or punctuation-only queries.
  */
 export function normalizeSearchQuery(query: string): string {
-  const collapsed = query.replace(/\s+/gu, " ").trim();
-  if (!collapsed || !HAS_SEARCHABLE_CHAR.test(collapsed)) {
+  if (!query || !HAS_SEARCHABLE_CHAR.test(query)) {
     return "";
   }
-  return collapsed;
+  return query.replace(WHITESPACE_RUN_RE, " ").trim();
 }
 
 /**
@@ -23,15 +23,13 @@ export function normalizeSearchQuery(query: string): string {
  * an empty array for empty or punctuation-only inputs.
  */
 export function tokenizeSearchQuery(query: string): string[] {
-  const normalized = normalizeSearchQuery(query);
-  if (!normalized) {
+  if (!query || !HAS_SEARCHABLE_CHAR.test(query)) {
     return [];
   }
-  const matches = normalized.toLocaleLowerCase().match(SEARCH_TOKEN_RE);
-  return matches ?? [];
+  return query.toLocaleLowerCase().match(SEARCH_TOKEN_RE) ?? [];
 }
 
 /** Returns true when a query contains at least one searchable letter or digit. */
 export function hasSearchableQuery(query: string): boolean {
-  return normalizeSearchQuery(query).length > 0;
+  return query.length > 0 && HAS_SEARCHABLE_CHAR.test(query);
 }
