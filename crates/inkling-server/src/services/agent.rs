@@ -59,6 +59,47 @@ fn card_to_agent_summary(c: inkling_protocol::LibraryCard) -> pb::AgentItemSumma
     }
 }
 
+fn convert_cards_to_agent_summaries(
+    cards: Vec<inkling_protocol::LibraryCard>,
+) -> Vec<pb::AgentItemSummary> {
+    let mut out = Vec::with_capacity(cards.len());
+    for card in cards {
+        out.push(card_to_agent_summary(card));
+    }
+    out
+}
+
+fn slice_text_page(
+    body: &str,
+    requested_offset: usize,
+    page_size: usize,
+) -> (String, usize, usize, Option<u32>) {
+    let mut start_byte = body.len();
+    let mut end_byte = body.len();
+    let mut total_chars = 0_usize;
+    let end_char = requested_offset.saturating_add(page_size);
+
+    for (byte_idx, _) in body.char_indices() {
+        if total_chars == requested_offset {
+            start_byte = byte_idx;
+        }
+        if total_chars == end_char {
+            end_byte = byte_idx;
+        }
+        total_chars += 1;
+    }
+
+    let offset = requested_offset.min(total_chars);
+    let text = if start_byte < end_byte {
+        body[start_byte..end_byte].to_owned()
+    } else {
+        String::new()
+    };
+    let next_text_offset = (offset.saturating_add(page_size) < total_chars)
+        .then(|| u32::try_from(offset.saturating_add(page_size)).unwrap_or(u32::MAX));
+    (text, offset, total_chars, next_text_offset)
+}
+
 impl pb::AgentService for AgentServiceImpl {
     async fn agent_search(
         &self,
@@ -74,7 +115,7 @@ impl pb::AgentService for AgentServiceImpl {
             .search_text(&req.query, limit, false)
             .await
             .map_err(db_err)?;
-        let items = cards.into_iter().map(card_to_agent_summary).collect();
+        let items = convert_cards_to_agent_summaries(cards);
         Response::ok(pb::AgentSearchResponse {
             items,
             ..Default::default()
@@ -100,7 +141,7 @@ impl pb::AgentService for AgentServiceImpl {
             .await
             .map_err(db_err)?;
         Response::ok(pb::AgentListResponse {
-            items: page.cards.into_iter().map(card_to_agent_summary).collect(),
+            items: convert_cards_to_agent_summaries(page.cards),
             next: page.next,
             ..Default::default()
         })
@@ -118,19 +159,9 @@ impl pb::AgentService for AgentServiceImpl {
         };
         let spaces = self.state.db.item_spaces(&req.id).await.map_err(db_err)?;
         let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
-        let total_chars = item.detail.body.chars().count();
-        let offset = usize::try_from(req.text_offset.unwrap_or(0))
-            .unwrap_or(0)
-            .min(total_chars);
-        let text: String = item
-            .detail
-            .body
-            .chars()
-            .skip(offset)
-            .take(page_size)
-            .collect();
-        let next_text_offset = (offset + page_size < total_chars)
-            .then(|| u32::try_from(offset + page_size).unwrap_or(u32::MAX));
+        let requested_offset = usize::try_from(req.text_offset.unwrap_or(0)).unwrap_or(0);
+        let (text, offset, total_chars, next_text_offset) =
+            slice_text_page(&item.detail.body, requested_offset, page_size);
         let file_name = item.detail.local_asset_path.as_deref().and_then(|p| {
             std::path::Path::new(p)
                 .file_name()
@@ -387,5 +418,32 @@ impl pb::AgentService for AgentServiceImpl {
             status: "created".to_owned(),
             ..Default::default()
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slices_utf8_text_pages_in_single_pass() {
+        let body = "αβγδεζηθ";
+        let (p0, off0, total0, next0) = slice_text_page(body, 0, 3);
+        assert_eq!(p0, "αβγ");
+        assert_eq!(off0, 0);
+        assert_eq!(total0, 8);
+        assert_eq!(next0, Some(3));
+
+        let (p1, off1, total1, next1) = slice_text_page(body, 6, 3);
+        assert_eq!(p1, "ηθ");
+        assert_eq!(off1, 6);
+        assert_eq!(total1, 8);
+        assert_eq!(next1, None);
+
+        let (p2, off2, total2, next2) = slice_text_page(body, 99, 3);
+        assert_eq!(p2, "");
+        assert_eq!(off2, 8);
+        assert_eq!(total2, 8);
+        assert_eq!(next2, None);
     }
 }

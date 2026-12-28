@@ -2,7 +2,7 @@
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.LibraryService`.
 
 use crate::services::convert::{
-    authorize, db_err, from_pb_card_scope, from_pb_similarity_by, from_pb_space_color,
+    authorize, db_err, from_pb_card_scope_owned, from_pb_similarity_by, from_pb_space_color,
     from_pb_space_kind, from_pb_space_query, lib_err, pb_card, pb_change_event, pb_item_detail,
     pb_job, pb_kind_count, pb_space, pb_web_access, require_desktop,
 };
@@ -116,7 +116,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::ListCardsResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let scope = from_pb_card_scope(req.scope.as_option());
+        let scope = from_pb_card_scope_owned(req.scope.into_option());
         let page = self
             .state
             .db
