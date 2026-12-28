@@ -3,7 +3,7 @@ use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::DeletedSpaceSnapshot;
 use inkling_diagnostics::DiagnosticsBuffer;
-use inkling_ocr::{OcrEngine, OcrsEngine};
+use inkling_ocr::{OcrEngine, PaddleEngine};
 use inkling_protocol::{AgentAccess, LibraryChange, WebAccess, constant_time_eq};
 use inkling_remote::RemoteAccessController;
 use inkling_screenshots::ScreenshotConfig;
@@ -77,7 +77,7 @@ impl AppState {
             staging_dir,
         ));
         let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));
-        let ocr = Arc::new(OcrsEngine::new(&paths.models_dir()));
+        let ocr = Arc::new(PaddleEngine::new(&paths.models_dir()));
         Self {
             db,
             paths,

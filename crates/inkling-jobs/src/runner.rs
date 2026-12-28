@@ -332,7 +332,7 @@ mod tests {
             db: Arc::clone(&db),
             paths,
             embedder: Arc::new(HashingEmbedder::default()),
-            ocr: Arc::new(inkling_ocr::OcrsEngine::new(dir.path())),
+            ocr: Arc::new(inkling_ocr::PaddleEngine::new(dir.path())),
             fetch_options: FetchOptions::default(),
         });
         let runner = JobRunner::new(ctx, 2, 1);

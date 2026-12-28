@@ -1,6 +1,7 @@
 //! Optical character recognition that runs on this computer.
 //!
-//! [`OcrsEngine`] runs the `ocrs` text detection and recognition models. They are
+//! [`PaddleEngine`] runs `PaddleOCR`'s PP-OCRv5 mobile models (Latin script) on
+//! ONNX Runtime: one finds the lines of text, the other reads each line. They are
 //! pinned by revision and SHA-256 and downloaded once into the library's
 //! `models/` directory. Nothing here touches the network except
 //! [`OcrEngine::prepare`].
@@ -8,9 +9,11 @@
 mod models;
 
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, GrayImage, ImageDecoder, ImageReader, Limits, Luma, RgbaImage};
-use ocrs::ImageSource;
-use rten_imageproc::{RetrievalMode, RotatedRect, find_contours, min_area_rect, simplify_polygon};
+use image::{DynamicImage, ImageDecoder, ImageReader, Limits, Rgb, RgbImage, RgbaImage};
+use ort::value::Tensor;
+use rten_imageproc::{
+    PointF, RetrievalMode, RotatedRect, Vec2, find_contours, min_area_rect, simplify_polygon,
+};
 use rten_tensor::NdTensor;
 use rten_tensor::prelude::*;
 use std::io::Cursor;
@@ -87,21 +90,21 @@ pub async fn read_text(
         .map_err(|err| OcrError::Failed(err.to_string()))?
 }
 
-/// The `ocrs` models, loaded on first use.
-pub struct OcrsEngine {
+/// The `PaddleOCR` models, loaded on first use.
+pub struct PaddleEngine {
     directory: PathBuf,
-    loaded: Mutex<Option<ocrs::OcrEngine>>,
+    loaded: Mutex<Option<models::Models>>,
 }
 
-impl std::fmt::Debug for OcrsEngine {
+impl std::fmt::Debug for PaddleEngine {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("OcrsEngine")
+        f.debug_struct("PaddleEngine")
             .field("directory", &self.directory)
             .finish_non_exhaustive()
     }
 }
 
-impl OcrsEngine {
+impl PaddleEngine {
     /// `models_directory` is the library's `models/` directory. Creating this reads nothing.
     #[must_use]
     pub fn new(models_directory: &Path) -> Self {
@@ -112,22 +115,22 @@ impl OcrsEngine {
     }
 }
 
-impl OcrEngine for OcrsEngine {
+impl OcrEngine for PaddleEngine {
     fn prepare(&self) -> PrepareFuture<'_> {
         Box::pin(models::fetch(&self.directory))
     }
 
     fn recognize(&self, image_bytes: &[u8]) -> Result<String, OcrError> {
         let image = decode_for_ocr(image_bytes)?;
-        // A panic mid-read leaves an engine that can still be used.
+        // A panic mid-read leaves sessions that can still be used.
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
         if loaded.is_none() {
             *loaded = Some(models::load(&self.directory)?);
         }
-        let Some(engine) = loaded.as_ref() else {
+        let Some(models) = loaded.as_mut() else {
             return Err(OcrError::Unavailable("not loaded".to_owned()));
         };
-        read(engine, &image)
+        read(models, &image)
     }
 }
 
@@ -135,18 +138,33 @@ fn failed(error: impl std::fmt::Display) -> OcrError {
     OcrError::Failed(error.to_string())
 }
 
-/// The detector shrinks what it is given to 600×800, so a large picture is
-/// searched a tile at a time. Each pixel is judged by the one tile whose core
-/// holds it, and the margin gives that tile the pixel's surroundings.
-const CORE_WIDTH: u32 = 400;
-const CORE_HEIGHT: u32 = 600;
-const MARGIN: u32 = 100;
+/// The finder misses small text, so a small picture is enlarged until its short
+/// edge is this long, but no more than [`MOST_ENLARGED`] times.
+const FINDER_SHORT_EDGE: u32 = 736;
+const MOST_ENLARGED: f32 = 4.0;
+/// Enlarging stops here, to bound the time one picture takes.
+const MOST_SEARCHED_PIXELS: f32 = 16_000_000.0;
 
-/// How likely to be text a pixel must be to belong to a word, and how sure the
-/// detector must be of some pixel in it. These models score blank paper about
-/// 0.2, which is where `ocrs` draws its own line, so words are cut out here.
-const WORD_PIXEL: f32 = 0.5;
-const SURE_PIXEL: f32 = 0.9;
+/// A large picture is searched a tile at a time, to bound the memory the finder
+/// takes. Each pixel is judged by the one tile whose core holds it, and the
+/// margin gives that tile the pixel's surroundings.
+const CORE: u32 = 960;
+const MARGIN: u32 = 160;
+/// The finder takes sides that are multiples of this.
+const FINDER_STEP: u32 = 32;
+
+/// How likely to be text a pixel must be to belong to a line, how likely the
+/// line's pixels must be on average, and how far past them the letters reach.
+const LINE_PIXEL: f32 = 0.3;
+const LINE_SCORE: f32 = 0.5;
+const UNCLIP: f32 = 1.6;
+
+/// The reader takes a line this tall, padded to at least this wide.
+const LINE_HEIGHT: u32 = 48;
+const NARROWEST_LINE: u32 = 320;
+const WIDEST_LINE: u32 = 4_800;
+/// A line the reader is less sure of than this is noise.
+const SURE_LINE: f32 = 0.5;
 
 struct Tile {
     /// What is searched: left, top, width, height.
@@ -169,8 +187,8 @@ fn tiles(width: u32, height: u32) -> Vec<Tile> {
         (start, (to + MARGIN).min(length) - start)
     };
     let mut tiles = Vec::new();
-    for down in cores(height, CORE_HEIGHT) {
-        for across in cores(width, CORE_WIDTH) {
+    for down in cores(height, CORE) {
+        for across in cores(width, CORE) {
             let (left, tile_width) = grown(across, width);
             let (top, tile_height) = grown(down, height);
             tiles.push(Tile {
@@ -183,79 +201,279 @@ fn tiles(width: u32, height: u32) -> Vec<Tile> {
     tiles
 }
 
-/// The words marked on a map of how likely each pixel is to be text.
-#[allow(clippy::cast_sign_loss)]
-fn words_in(scores: &NdTensor<f32, 2>) -> Vec<RotatedRect> {
-    let mask = scores.map(|score| *score > WORD_PIXEL);
+/// A picture as the models take it: blue, green and red planes from -1 to 1,
+/// with the space past the picture left at zero.
+#[allow(clippy::cast_possible_truncation)]
+fn tensor(image: &RgbImage, width: u32, height: u32) -> Result<Tensor<f32>, OcrError> {
+    let (wide, tall) = (width as usize, height as usize);
+    let mut values = vec![0.0_f32; 3 * wide * tall];
+    for (x, y, pixel) in image.enumerate_pixels() {
+        let at = y as usize * wide + x as usize;
+        for (plane, channel) in [2, 1, 0].into_iter().enumerate() {
+            values[plane * wide * tall + at] = f32::from(pixel.0[channel]) / 127.5 - 1.0;
+        }
+    }
+    Tensor::from_array(([1_i64, 3, i64::from(height), i64::from(width)], values)).map_err(failed)
+}
+
+/// How much to enlarge a picture before searching it.
+#[allow(clippy::cast_precision_loss)]
+fn finder_scale(width: u32, height: u32) -> f32 {
+    let wanted = FINDER_SHORT_EDGE as f32 / width.min(height) as f32;
+    let room = (MOST_SEARCHED_PIXELS / (width as f32 * height as f32)).sqrt();
+    wanted.min(MOST_ENLARGED).min(room).max(1.0)
+}
+
+/// How likely each pixel of `image` is to be text, row by row.
+fn scores(models: &mut models::Models, image: &RgbImage) -> Result<Vec<f32>, OcrError> {
+    let (width, height) = image.dimensions();
+    let mut scores = vec![0.0_f32; width as usize * height as usize];
+    for tile in tiles(width, height) {
+        let (left, top, tile_width, tile_height) = tile.search;
+        let part = imageops::crop_imm(image, left, top, tile_width, tile_height).to_image();
+        let padded_width = tile_width.next_multiple_of(FINDER_STEP);
+        let padded_height = tile_height.next_multiple_of(FINDER_STEP);
+        let input = tensor(&part, padded_width, padded_height)?;
+        let outputs = models.finder.run(ort::inputs![input]).map_err(failed)?;
+        let (_, found) = outputs[0].try_extract_tensor::<f32>().map_err(failed)?;
+        if found.len() != padded_width as usize * padded_height as usize {
+            return Err(failed("the finder answered with the wrong size"));
+        }
+        for y in tile.down.0..tile.down.1 {
+            let from = (y - top) as usize * padded_width as usize + (tile.across.0 - left) as usize;
+            let to = y as usize * width as usize + tile.across.0 as usize;
+            let length = (tile.across.1 - tile.across.0) as usize;
+            scores[to..to + length].copy_from_slice(&found[from..from + length]);
+        }
+    }
+    Ok(scores)
+}
+
+/// The lines marked on a map of how likely each pixel is to be text.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn lines_in(scores: &[f32], width: usize, height: usize) -> Vec<RotatedRect> {
+    let mut mask = NdTensor::<bool, 2>::zeros([height, width]);
+    for y in 0..height {
+        for x in 0..width {
+            // One pixel of growth joins letters that are a hair apart.
+            mask[[y, x]] = [(0, 0), (1, 0), (0, 1), (1, 1)].iter().any(|&(dx, dy)| {
+                x >= dx && y >= dy && scores[(y - dy) * width + (x - dx)] > LINE_PIXEL
+            });
+        }
+    }
     find_contours(mask.view(), RetrievalMode::External)
         .iter()
         .filter_map(|outline| {
+            let points: Vec<_> = outline.iter().map(|p| p.to_f32()).collect();
+            let line = min_area_rect(&simplify_polygon(&points, 1.))?;
+            if line.width().min(line.height()) < 3. {
+                return None;
+            }
             let across = outline.iter().map(|p| p.x as usize);
             let down = outline.iter().map(|p| p.y as usize);
             let (left, right) = (across.clone().min()?, across.max()?);
             let (top, bottom) = (down.clone().min()?, down.max()?);
-            // Speckled backgrounds make faint blobs; real words are certain somewhere.
-            if !(top..=bottom).any(|y| (left..=right).any(|x| scores[[y, x]] > SURE_PIXEL)) {
+            let (mut total, mut count) = (0.0_f32, 0_u32);
+            for y in top..=bottom {
+                for x in left..=right {
+                    if line.contains(PointF::from_yx(y as f32, x as f32)) {
+                        total += scores[y * width + x];
+                        count += 1;
+                    }
+                }
+            }
+            if count == 0 || total / (count as f32) < LINE_SCORE {
                 return None;
             }
-            let points: Vec<_> = outline.iter().map(|p| p.to_f32()).collect();
-            let mut word = min_area_rect(&simplify_polygon(&points, 2.))?;
-            // The model marks a little inside each word's edges.
-            word.resize(word.width() + 6., word.height() + 6.);
-            (word.area() >= 100.).then_some(word)
+            // The model marks the middle of each line, not the whole of its letters.
+            let around = 2. * (line.width() + line.height());
+            let reach = line.width() * line.height() * UNCLIP / around;
+            Some(line.expanded(2. * reach, 2. * reach))
         })
         .collect()
 }
 
-fn read(engine: &ocrs::OcrEngine, image: &GrayImage) -> Result<String, OcrError> {
-    let input_of = |part: &GrayImage| {
-        let source = ImageSource::from_bytes(part.as_raw(), part.dimensions()).map_err(failed)?;
-        engine.prepare_input(source).map_err(failed)
-    };
-    let scores_of = |input: &ocrs::OcrInput| engine.detect_text_pixels(input).map_err(failed);
-    let (width, height) = image.dimensions();
-    let input = input_of(image)?;
-    let tiles = tiles(width, height);
-    // Letters too large for one tile are found by looking at the whole picture.
-    let mut scores = if tiles.len() > 1 {
-        scores_of(&input)?
-    } else {
-        NdTensor::zeros([height as usize, width as usize])
-    };
-    for tile in tiles {
-        let (left, top, tile_width, tile_height) = tile.search;
-        let part = imageops::crop_imm(image, left, top, tile_width, tile_height).to_image();
-        let found = scores_of(&input_of(&part)?)?;
-        for y in tile.down.0..tile.down.1 {
-            for x in tile.across.0..tile.across.1 {
-                let score = &mut scores[[y as usize, x as usize]];
-                *score = score.max(found[[(y - top) as usize, (x - left) as usize]]);
+/// Where a line sits in the picture, along the way it is read.
+#[derive(Debug, Clone, Copy)]
+struct Line {
+    center: PointF,
+    /// Unit vector from the start of the line to its end.
+    along: Vec2,
+    length: f32,
+    height: f32,
+}
+
+impl Line {
+    /// Of a box's two directions, text runs along the flatter one, left to
+    /// right. A box much taller than it is wide holds text turned on its side.
+    fn of(rect: &RotatedRect) -> Self {
+        let up = rect.up_axis();
+        let side = up.perpendicular();
+        let (mut along, mut length, mut height) = if side.x.abs() >= up.x.abs() {
+            (side, rect.width(), rect.height())
+        } else {
+            (up, rect.height(), rect.width())
+        };
+        if along.x < 0. {
+            along = along * -1.;
+        }
+        if height >= 1.5 * length {
+            along = Vec2::from_xy(-along.y, along.x);
+            if along.y < 0. {
+                along = along * -1.;
             }
+            std::mem::swap(&mut length, &mut height);
+        }
+        Self {
+            center: rect.center(),
+            along,
+            length,
+            height,
         }
     }
-    let words = words_in(&scores);
-    if words.is_empty() {
-        return Ok(String::new());
+
+    /// The line cut out of the picture and laid flat, as tall as the reader takes.
+    #[allow(
+        clippy::cast_precision_loss,
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss
+    )]
+    fn cut_from(&self, image: &RgbImage, scale: f32) -> RgbImage {
+        let wanted = (LINE_HEIGHT as f32 * self.length / self.height).ceil();
+        let width = (wanted as u32).clamp(1, WIDEST_LINE);
+        let down = Vec2::from_xy(-self.along.y, self.along.x);
+        let last = (image.width() - 1, image.height() - 1);
+        RgbImage::from_fn(width, LINE_HEIGHT, |x, y| {
+            let a = ((x as f32 + 0.5) / width as f32 - 0.5) * self.length;
+            let d = ((y as f32 + 0.5) / LINE_HEIGHT as f32 - 0.5) * self.height;
+            // Lines are found on the enlarged picture and cut from the original.
+            let at_x = (self.center.x + self.along.x * a + down.x * d) / scale - 0.5;
+            let at_y = (self.center.y + self.along.y * a + down.y * d) / scale - 0.5;
+            between(
+                image,
+                at_x.clamp(0., last.0 as f32),
+                at_y.clamp(0., last.1 as f32),
+            )
+        })
     }
-    let lines = engine.find_text_lines(&input, &words);
+}
+
+/// The color at a point between pixels.
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn between(image: &RgbImage, x: f32, y: f32) -> Rgb<u8> {
+    let (left, top) = (x as u32, y as u32);
+    let right = (left + 1).min(image.width() - 1);
+    let bottom = (top + 1).min(image.height() - 1);
+    let (fx, fy) = (x - left as f32, y - top as f32);
+    Rgb(std::array::from_fn(|channel| {
+        let at = |x, y| f32::from(image.get_pixel(x, y).0[channel]);
+        let upper = at(left, top) * (1. - fx) + at(right, top) * fx;
+        let lower = at(left, bottom) * (1. - fx) + at(right, bottom) * fx;
+        (upper * (1. - fy) + lower * fy).round() as u8
+    }))
+}
+
+/// Turns the reader's guess at each step into text, with how sure it was of it.
+/// Class 0 is "nothing new", a repeat is the same letter seen twice, and the
+/// class after the alphabet is a space.
+#[allow(clippy::cast_precision_loss)]
+fn spell(steps: &[f32], alphabet: &[&str]) -> (String, f32) {
+    let classes = alphabet.len() + 2;
     let mut text = String::new();
-    for line in engine.recognize_text(&input, &lines).map_err(failed)? {
-        let Some(line) = line else { continue };
-        let line = line.to_string();
-        let line = line.trim();
-        // A lone character is nearly always a mark mistaken for text.
-        if line.chars().filter(|c| c.is_alphanumeric()).count() < 2 {
-            continue;
+    let (mut total, mut count, mut last) = (0.0_f32, 0_u32, 0);
+    for step in steps.chunks_exact(classes) {
+        let (class, sureness) = step
+            .iter()
+            .copied()
+            .enumerate()
+            .max_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap_or_default();
+        if class != 0 && class != last {
+            text.push_str(alphabet.get(class - 1).copied().unwrap_or(" "));
+            total += sureness;
+            count += 1;
         }
-        if text.len() + line.len() + 1 > MAX_OCR_TEXT_BYTES {
+        last = class;
+    }
+    (text, total / count.max(1) as f32)
+}
+
+/// Joins lines top to bottom, putting those level with each other on one row.
+fn in_reading_order(mut lines: Vec<(Line, String)>) -> String {
+    lines.sort_by(|a, b| a.0.center.y.total_cmp(&b.0.center.y));
+    let mut rows: Vec<Vec<(Line, String)>> = Vec::new();
+    for (line, text) in lines {
+        match rows.last_mut() {
+            Some(row)
+                if (line.center.y - row[0].0.center.y).abs()
+                    < 0.5 * line.height.min(row[0].0.height) =>
+            {
+                row.push((line, text));
+            }
+            _ => rows.push(vec![(line, text)]),
+        }
+    }
+    let mut all = String::new();
+    for mut row in rows {
+        row.sort_by(|a, b| a.0.center.x.total_cmp(&b.0.center.x));
+        let row: Vec<_> = row.into_iter().map(|(_, text)| text).collect();
+        let row = row.join(" ");
+        if all.len() + row.len() + 1 > MAX_OCR_TEXT_BYTES {
             break;
         }
-        if !text.is_empty() {
-            text.push('\n');
+        if !all.is_empty() {
+            all.push('\n');
         }
-        text.push_str(line);
+        all.push_str(&row);
     }
-    Ok(text)
+    all
+}
+
+#[allow(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss
+)]
+fn read(models: &mut models::Models, image: &RgbImage) -> Result<String, OcrError> {
+    let (width, height) = image.dimensions();
+    let scale = finder_scale(width, height);
+    let enlarged = (scale > 1.0).then(|| {
+        let size = |side: u32| (side as f32 * scale).round() as u32;
+        imageops::resize(image, size(width), size(height), FilterType::Triangle)
+    });
+    let searched = enlarged.as_ref().unwrap_or(image);
+    let found = scores(models, searched)?;
+    let boxes = lines_in(
+        &found,
+        searched.width() as usize,
+        searched.height() as usize,
+    );
+
+    let alphabet = models::alphabet();
+    let mut lines = Vec::new();
+    for line in boxes.iter().map(Line::of) {
+        let cut = line.cut_from(image, scale);
+        let input = tensor(&cut, cut.width().max(NARROWEST_LINE), LINE_HEIGHT)?;
+        let outputs = models.reader.run(ort::inputs![input]).map_err(failed)?;
+        let (shape, steps) = outputs[0].try_extract_tensor::<f32>().map_err(failed)?;
+        if shape.last() != i64::try_from(alphabet.len() + 2).ok().as_ref() {
+            return Err(failed("the reader does not match its alphabet"));
+        }
+        let (text, sureness) = spell(steps, &alphabet);
+        let text = text.trim();
+        if sureness >= SURE_LINE && !text.is_empty() {
+            lines.push((line, text.to_owned()));
+        }
+    }
+    Ok(in_reading_order(lines))
 }
 
 /// Validates that image dimensions are non-zero and within OCR safety bounds.
@@ -298,21 +516,22 @@ fn read_size(width: u32, height: u32) -> (u32, u32) {
 
 /// Black text on a clear background reads as black on black unless the
 /// background is filled in.
-fn on_white(image: &RgbaImage) -> GrayImage {
-    GrayImage::from_fn(image.width(), image.height(), |x, y| {
+fn on_white(image: &RgbaImage) -> RgbImage {
+    RgbImage::from_fn(image.width(), image.height(), |x, y| {
         let [red, green, blue, alpha] = image.get_pixel(x, y).0;
-        let luma = (u32::from(red) * 299 + u32::from(green) * 587 + u32::from(blue) * 114) / 1000;
         let alpha = u32::from(alpha);
-        let shown = (luma * alpha + 255 * (255 - alpha)) / 255;
-        Luma([u8::try_from(shown).unwrap_or(u8::MAX)])
+        Rgb([red, green, blue].map(|color| {
+            let shown = (u32::from(color) * alpha + 255 * (255 - alpha)) / 255;
+            u8::try_from(shown).unwrap_or(u8::MAX)
+        }))
     })
 }
 
-/// Decodes a picture the right way up, in grey, after checking its size.
+/// Decodes a picture the right way up, in colour, after checking its size.
 ///
 /// # Errors
 /// Returns [`OcrError`] for an empty, oversized or undecodable picture.
-pub fn decode_for_ocr(image_bytes: &[u8]) -> Result<GrayImage, OcrError> {
+pub fn decode_for_ocr(image_bytes: &[u8]) -> Result<RgbImage, OcrError> {
     if image_bytes.is_empty() {
         return Err(OcrError::EmptyImage);
     }
@@ -340,16 +559,16 @@ pub fn decode_for_ocr(image_bytes: &[u8]) -> Result<GrayImage, OcrError> {
     let mut image = DynamicImage::from_decoder(decoder)?;
     image.apply_orientation(orientation);
 
-    let gray = if image.color().has_alpha() {
+    let flat = if image.color().has_alpha() {
         on_white(&image.into_rgba8())
     } else {
-        image.into_luma8()
+        image.into_rgb8()
     };
-    let (width, height) = read_size(gray.width(), gray.height());
-    Ok(if (width, height) == gray.dimensions() {
-        gray
+    let (width, height) = read_size(flat.width(), flat.height());
+    Ok(if (width, height) == flat.dimensions() {
+        flat
     } else {
-        imageops::resize(&gray, width, height, FilterType::Triangle)
+        imageops::resize(&flat, width, height, FilterType::Triangle)
     })
 }
 
@@ -365,13 +584,15 @@ mod tests {
     }
 
     #[test]
-    fn decodes_to_grey_with_clear_areas_filled_white() {
+    fn decodes_to_colour_with_clear_areas_filled_white() {
         let mut image = ImageBuffer::from_pixel(8, 4, Rgba([0_u8, 0, 0, 0]));
         image.put_pixel(1, 1, Rgba([0, 0, 0, 255]));
-        let gray = decode_for_ocr(&png(&DynamicImage::ImageRgba8(image))).expect("decode");
-        assert_eq!(gray.dimensions(), (8, 4));
-        assert_eq!(gray.get_pixel(0, 0).0, [255]);
-        assert_eq!(gray.get_pixel(1, 1).0, [0]);
+        image.put_pixel(2, 2, Rgba([200, 40, 0, 255]));
+        let flat = decode_for_ocr(&png(&DynamicImage::ImageRgba8(image))).expect("decode");
+        assert_eq!(flat.dimensions(), (8, 4));
+        assert_eq!(flat.get_pixel(0, 0).0, [255, 255, 255]);
+        assert_eq!(flat.get_pixel(1, 1).0, [0, 0, 0]);
+        assert_eq!(flat.get_pixel(2, 2).0, [200, 40, 0]);
     }
 
     fn crc32_ieee(bytes: &[u8]) -> u32 {
@@ -446,8 +667,7 @@ mod tests {
                     .collect();
                 assert_eq!(owners.len(), 1, "{x},{y}");
                 let (left, top, tile_width, tile_height) = owners[0].search;
-                // Small enough for the detector to take without shrinking it.
-                assert!(tile_width <= 600 && tile_height <= 800);
+                assert!(tile_width <= CORE + 2 * MARGIN && tile_height <= CORE + 2 * MARGIN);
                 assert!(x >= left && x < left + tile_width);
                 assert!(y >= top && y < top + tile_height);
             }
@@ -455,22 +675,81 @@ mod tests {
     }
 
     #[test]
-    fn finds_certain_words_and_ignores_blank_paper_and_faint_speckles() {
-        // These models score blank paper just over 0.2.
-        let mut scores = NdTensor::zeros([100, 200]);
-        scores.apply(|_| 0.21);
+    fn enlarges_small_pictures_for_the_finder_within_bounds() {
+        assert!((finder_scale(1_920, 1_080) - 1.0).abs() < f32::EPSILON);
+        assert!((finder_scale(1_000, 368) - 2.0).abs() < 0.001);
+        // A thin strip stops at the largest enlargement.
+        assert!((finder_scale(900, 40) - MOST_ENLARGED).abs() < f32::EPSILON);
+        // A long narrow page is not enlarged past the pixel budget.
+        let scale = finder_scale(400, 16_000);
+        assert!(scale * scale * 400.0 * 16_000.0 <= MOST_SEARCHED_PIXELS * 1.001);
+    }
+
+    #[test]
+    fn finds_sure_lines_and_ignores_blank_paper_and_faint_speckles() {
+        let (width, height) = (200, 100);
+        let mut scores = vec![0.21_f32; width * height];
         let mut mark = |left: usize, top: usize, score: f32| {
             for y in top..top + 12 {
                 for x in left..left + 40 {
-                    scores[[y, x]] = score;
+                    scores[y * width + x] = score;
                 }
             }
         };
         mark(10, 10, 0.99);
-        mark(100, 60, 0.75);
-        let words = words_in(&scores);
-        assert_eq!(words.len(), 1);
-        let center = words[0].center();
-        assert!((center.x - 30.).abs() < 2. && (center.y - 16.).abs() < 2.);
+        mark(100, 60, 0.4);
+        let lines = lines_in(&scores, width, height);
+        assert_eq!(lines.len(), 1);
+        let line = Line::of(&lines[0]);
+        assert!((line.center.x - 30.).abs() < 2. && (line.center.y - 16.).abs() < 2.);
+        // Read left to right, and grown to take in the whole of the letters.
+        assert!(line.along.x > 0.99);
+        assert!(line.length > 50. && line.height > 25. && line.height < line.length);
+    }
+
+    #[test]
+    fn a_box_on_its_side_is_read_downwards() {
+        let upright = RotatedRect::new(PointF::from_yx(50., 10.), Vec2::from_xy(0., -1.), 12., 80.);
+        let line = Line::of(&upright);
+        assert!(line.along.y > 0.99);
+        assert!((line.length - 80.).abs() < 0.01 && (line.height - 12.).abs() < 0.01);
+    }
+
+    #[test]
+    fn spells_repeats_once_and_knows_how_sure_it_was() {
+        // Classes: nothing, "a", "é", space.
+        let step = |class: usize, sureness: f32| {
+            let mut step = [0.0_f32; 4];
+            step[class] = sureness;
+            step
+        };
+        let steps = [
+            step(1, 0.9),
+            step(1, 0.9),
+            step(0, 1.0),
+            step(1, 0.7),
+            step(3, 0.8),
+            step(2, 0.6),
+        ]
+        .concat();
+        let (text, sureness) = spell(&steps, &["a", "é"]);
+        assert_eq!(text, "aa é");
+        assert!((sureness - 0.75).abs() < 0.001);
+    }
+
+    #[test]
+    fn rows_read_left_to_right_and_top_to_bottom() {
+        let line = |x: f32, y: f32| Line {
+            center: PointF::from_yx(y, x),
+            along: Vec2::from_xy(1., 0.),
+            length: 40.,
+            height: 20.,
+        };
+        let text = in_reading_order(vec![
+            (line(20., 60.), "second".to_owned()),
+            (line(200., 12.), "right".to_owned()),
+            (line(20., 16.), "left".to_owned()),
+        ]);
+        assert_eq!(text, "left right\nsecond");
     }
 }

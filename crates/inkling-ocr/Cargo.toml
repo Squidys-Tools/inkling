@@ -10,9 +10,9 @@ workspace = true
 
 [dependencies]
 image.workspace = true
-ocrs = { version = "0.14.0", default-features = false, features = ["rten"] }
+inkling-ai = { path = "../inkling-ai" }
+ort.workspace = true
 reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
-rten = { version = "0.28.0", default-features = false, features = ["rten_format"] }
 rten-imageproc = "0.28.0"
 rten-tensor = "0.28.0"
 sha2.workspace = true
