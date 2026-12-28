@@ -6,7 +6,7 @@ use crate::services::convert::{
     from_pb_space_kind, from_pb_space_query_owned, lib_err, pb_card, pb_change_event,
     pb_item_detail, pb_job, pb_kind_count, pb_space, pb_spaces, pb_web_access, require_desktop,
 };
-use crate::state::AppState;
+use crate::state::{AppState, MAX_CONSECUTIVE_WATCH_LAGS, WatchSubscriberLease};
 use buffa::MessageField;
 use connectrpc::{
     ConnectError, ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult, ServiceStream,
@@ -1189,26 +1189,76 @@ impl pb::LibraryService for LibraryServiceImpl {
         _request: ServiceRequest<'_, pb::WatchChangesRequest>,
     ) -> ServiceResult<ServiceStream<pb::WatchChangesResponse>> {
         let _ = authorize_state(&self.state, &ctx)?;
-        let rx = self.state.changes.subscribe();
-        Response::ok(watch_changes_stream(rx))
+        let Some((rx, lease)) = self.state.try_subscribe_changes() else {
+            return Err(ConnectError::new(
+                ErrorCode::ResourceExhausted,
+                "too many active WatchChanges subscribers",
+            ));
+        };
+        Response::ok(watch_changes_stream_bounded(
+            rx,
+            Some(lease),
+            MAX_CONSECUTIVE_WATCH_LAGS,
+        ))
     }
 }
 
+#[cfg(test)]
 fn watch_changes_stream(
     rx: broadcast::Receiver<LibraryChange>,
 ) -> ServiceStream<pb::WatchChangesResponse> {
-    let stream = BroadcastStream::new(rx).filter_map(|msg| async move {
-        match msg {
-            Ok(change) => Some(Ok(pb_change_event(change))),
-            Err(BroadcastStreamRecvError::Lagged(skipped)) => {
-                tracing::warn!(
-                    skipped,
-                    "watch_changes subscriber lagged; emitting synthetic SpacesChanged resync"
-                );
-                Some(Ok(pb_change_event(LibraryChange::SpacesChanged {})))
+    watch_changes_stream_bounded(rx, None, MAX_CONSECUTIVE_WATCH_LAGS)
+}
+
+fn watch_changes_stream_bounded(
+    rx: broadcast::Receiver<LibraryChange>,
+    lease: Option<WatchSubscriberLease>,
+    max_consecutive_lags: u32,
+) -> ServiceStream<pb::WatchChangesResponse> {
+    let stream = futures_util::stream::unfold(
+        (BroadcastStream::new(rx), lease, 0_u32, false),
+        move |(mut inner, lease, mut consecutive_lags, terminated)| async move {
+            if terminated {
+                return None;
             }
-        }
-    });
+            let item = inner.next().await?;
+            match item {
+                Ok(change) => {
+                    consecutive_lags = 0;
+                    Some((
+                        Ok(pb_change_event(change)),
+                        (inner, lease, consecutive_lags, false),
+                    ))
+                }
+                Err(BroadcastStreamRecvError::Lagged(skipped)) => {
+                    consecutive_lags = consecutive_lags.saturating_add(1);
+                    if consecutive_lags > max_consecutive_lags {
+                        tracing::warn!(
+                            skipped,
+                            consecutive_lags,
+                            "watch_changes subscriber exceeded lag threshold; closing stream"
+                        );
+                        return Some((
+                            Err(ConnectError::new(
+                                ErrorCode::ResourceExhausted,
+                                "WatchChanges subscriber lagged beyond queue depth threshold",
+                            )),
+                            (inner, lease, consecutive_lags, true),
+                        ));
+                    }
+                    tracing::warn!(
+                        skipped,
+                        consecutive_lags,
+                        "watch_changes subscriber lagged; emitting synthetic SpacesChanged resync"
+                    );
+                    Some((
+                        Ok(pb_change_event(LibraryChange::SpacesChanged {})),
+                        (inner, lease, consecutive_lags, false),
+                    ))
+                }
+            }
+        },
+    );
     Box::pin(stream)
 }
 
@@ -1500,5 +1550,66 @@ mod tests {
         // Exact boundary count passes validation cleanly.
         let at_limit: Vec<String> = (0..MAX_BATCH_IDS).map(|i| format!("id-{i}")).collect();
         assert!(validate_batch_ids(&at_limit, "ids").is_ok());
+    }
+
+    #[tokio::test]
+    async fn bounds_watch_changes_subscribers_and_terminates_persistently_lagging_streams() {
+        use crate::state::MAX_WATCH_SUBSCRIBERS;
+        use inkling_core::LibraryPaths;
+        use inkling_db::LibraryDb;
+        use tempfile::tempdir;
+
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+
+        // Acquire up to MAX_WATCH_SUBSCRIBERS leases; next attempt must fail closed.
+        let mut active = Vec::with_capacity(MAX_WATCH_SUBSCRIBERS);
+        for _ in 0..MAX_WATCH_SUBSCRIBERS {
+            let sub = state
+                .try_subscribe_changes()
+                .expect("within subscriber limit");
+            active.push(sub);
+        }
+        assert_eq!(state.active_watch_subscribers(), MAX_WATCH_SUBSCRIBERS);
+        assert!(state.try_subscribe_changes().is_none());
+
+        // Dropping one lease immediately releases capacity for a new subscriber.
+        active.pop();
+        assert_eq!(state.active_watch_subscribers(), MAX_WATCH_SUBSCRIBERS - 1);
+        assert!(state.try_subscribe_changes().is_some());
+        drop(active);
+        assert_eq!(state.active_watch_subscribers(), 0);
+
+        // Persistently lagging stream terminates with ResourceExhausted after threshold.
+        let (tx, rx) = broadcast::channel(1);
+        let mut stream = watch_changes_stream_bounded(rx, None, 1);
+
+        // Lag #1 -> synthetic SpacesChanged resync (allowed)
+        for i in 0..3 {
+            let _ = tx.send(LibraryChange::ItemsChanged {
+                ids: vec![format!("a-{i}")],
+            });
+        }
+        let first = stream.next().await.expect("first").expect("resync ok");
+        assert!(matches!(
+            first.change,
+            Some(pb::watch_changes_response::Change::SpacesChanged(true))
+        ));
+
+        // Lag #2 without draining -> exceeds max_consecutive_lags=1 and returns ResourceExhausted
+        for i in 0..3 {
+            let _ = tx.send(LibraryChange::ItemsChanged {
+                ids: vec![format!("b-{i}")],
+            });
+        }
+        let second = stream.next().await.expect("second");
+        assert!(matches!(
+            second,
+            Err(err) if err.code == ErrorCode::ResourceExhausted
+        ));
+        assert!(stream.next().await.is_none());
     }
 }
