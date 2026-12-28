@@ -1,6 +1,8 @@
 use crate::entities::{item, space_item};
 use crate::repo::mapping::{
+    MAX_BODY_BYTES, MAX_DESCRIPTION_BYTES, MAX_NOTE_BYTES, MAX_TITLE_BYTES, MAX_URL_BYTES,
     decode_cursor, encode_cursor, model_to_card, model_to_detail, model_to_record, parse_metadata,
+    serialize_bounded_metadata, validate_field_len,
 };
 use crate::{DbError, LibraryDb};
 use inkling_core::{display_source_label, new_id, now_millis};
@@ -23,11 +25,16 @@ const MAX_PAGE_LIMIT: u64 = MAX_QUERY_LIMIT;
 impl LibraryDb {
     /// Creates a new Note item via `SeaORM` `ActiveModel`.
     pub async fn create_note(&self, input: CreateNoteInput) -> Result<CapturedItem, DbError> {
+        if let Some(ref title) = input.title {
+            validate_field_len("title", title, MAX_TITLE_BYTES)?;
+        }
+        validate_field_len("body", &input.body, MAX_BODY_BYTES)?;
         let now = now_millis();
         let mut meta = input.metadata.unwrap_or_default();
         if input.sample == Some(true) {
             meta.insert("sample".to_owned(), Value::Bool(true));
         }
+        let metadata_json = serialize_bounded_metadata(&meta)?;
         let id = new_id();
         let inserted = item::ActiveModel {
             id: Set(id),
@@ -42,7 +49,7 @@ impl LibraryDb {
             local_asset_path: Set(None),
             thumbnail_path: Set(None),
             ocr_text: Set(String::new()),
-            metadata: Set(serde_json::to_string(&meta)?),
+            metadata: Set(metadata_json),
             created_at: Set(now),
             updated_at: Set(now),
             archived: Set(0),
@@ -59,11 +66,19 @@ impl LibraryDb {
 
     /// Creates a new Quote item via `SeaORM`.
     pub async fn create_quote(&self, input: CreateQuoteInput) -> Result<CapturedItem, DbError> {
+        validate_field_len("body", &input.body, MAX_BODY_BYTES)?;
+        if let Some(ref attr) = input.attribution {
+            validate_field_len("attribution", attr, MAX_TITLE_BYTES)?;
+        }
+        if let Some(ref url) = input.source_url {
+            validate_field_len("sourceUrl", url, MAX_URL_BYTES)?;
+        }
         let now = now_millis();
         let mut meta = input.metadata.unwrap_or_default();
         if input.sample == Some(true) {
             meta.insert("sample".to_owned(), Value::Bool(true));
         }
+        let metadata_json = serialize_bounded_metadata(&meta)?;
         let source_label = input
             .attribution
             .filter(|a| !a.trim().is_empty())
@@ -81,7 +96,7 @@ impl LibraryDb {
             local_asset_path: Set(None),
             thumbnail_path: Set(None),
             ocr_text: Set(String::new()),
-            metadata: Set(serde_json::to_string(&meta)?),
+            metadata: Set(metadata_json),
             created_at: Set(now),
             updated_at: Set(now),
             archived: Set(0),
@@ -103,6 +118,10 @@ impl LibraryDb {
             return Err(DbError::InvalidArgument(
                 "sourceUrl cannot be empty".to_owned(),
             ));
+        }
+        validate_field_len("sourceUrl", &trimmed, MAX_URL_BYTES)?;
+        if let Some(ref title) = input.title {
+            validate_field_len("title", title, MAX_TITLE_BYTES)?;
         }
 
         let cleaned_title = input
@@ -163,7 +182,7 @@ impl LibraryDb {
             local_asset_path: Set(None),
             thumbnail_path: Set(None),
             ocr_text: Set(String::new()),
-            metadata: Set(serde_json::to_string(&meta)?),
+            metadata: Set(serialize_bounded_metadata(&meta)?),
             created_at: Set(now),
             updated_at: Set(now),
             archived: Set(0),
@@ -238,24 +257,31 @@ impl LibraryDb {
         let mut active: item::ActiveModel = existing.into();
         if let Some(title) = input.title {
             let trimmed = title.trim();
+            validate_field_len("title", trimmed, MAX_TITLE_BYTES)?;
             active.title = Set((!trimmed.is_empty()).then(|| trimmed.to_owned()));
         }
         if let Some(description) = input.description {
+            validate_field_len("description", &description, MAX_DESCRIPTION_BYTES)?;
             active.description = Set(Some(description));
         }
         if let Some(body) = input.body {
+            validate_field_len("body", &body, MAX_BODY_BYTES)?;
             active.body = Set(body);
         }
         if let Some(body_format) = input.body_format {
+            validate_field_len("bodyFormat", &body_format, MAX_TITLE_BYTES)?;
             active.body_format = Set(body_format);
         }
         if let Some(note) = input.note {
+            validate_field_len("note", &note, MAX_NOTE_BYTES)?;
             active.note = Set(note);
         }
         if let Some(source_url) = input.source_url {
+            validate_field_len("sourceUrl", &source_url, MAX_URL_BYTES)?;
             active.source_url = Set(Some(source_url));
         }
         if let Some(source_label) = input.source_label {
+            validate_field_len("sourceLabel", &source_label, MAX_TITLE_BYTES)?;
             active.source_label = Set(Some(source_label));
         }
         if let Some(local_asset_path) = input.local_asset_path {
@@ -265,7 +291,7 @@ impl LibraryDb {
             active.thumbnail_path = Set(Some(thumbnail_path));
         }
         if let Some(metadata) = input.metadata {
-            active.metadata = Set(serde_json::to_string(&metadata)?);
+            active.metadata = Set(serialize_bounded_metadata(&metadata)?);
         } else if let Some(patch) = input.metadata_patch {
             let mut merged = parse_metadata(existing_metadata.as_deref().unwrap_or("{}"));
             for (k, v) in patch {
@@ -275,7 +301,7 @@ impl LibraryDb {
                     merged.insert(k, v);
                 }
             }
-            active.metadata = Set(serde_json::to_string(&merged)?);
+            active.metadata = Set(serialize_bounded_metadata(&merged)?);
         }
         active.updated_at = Set(now_millis());
         let updated = active.update(self.conn()).await?;
@@ -1191,5 +1217,82 @@ mod tests {
                 None
             );
         }
+    }
+
+    #[tokio::test]
+    async fn rejects_oversized_metadata_json_and_field_lengths_before_persisting() {
+        use crate::repo::mapping::MAX_METADATA_JSON_BYTES;
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+
+        let mut huge_meta = Map::new();
+        huge_meta.insert(
+            "blob".to_owned(),
+            Value::String("x".repeat(MAX_METADATA_JSON_BYTES + 1)),
+        );
+        let meta_err = db
+            .create_note(CreateNoteInput {
+                title: Some("Too Big".to_owned()),
+                body: "ok".to_owned(),
+                metadata: Some(huge_meta),
+                sample: None,
+            })
+            .await
+            .expect_err("must reject oversized metadata");
+        assert!(matches!(meta_err, DbError::InvalidArgument(_)));
+
+        let title_err = db
+            .create_note(CreateNoteInput {
+                title: Some("t".repeat(MAX_TITLE_BYTES + 1)),
+                body: "ok".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect_err("must reject oversized title");
+        assert!(matches!(title_err, DbError::InvalidArgument(_)));
+
+        let url_err = db
+            .capture_url(CaptureUrlInput {
+                source_url: format!("https://example.com/{}", "a".repeat(MAX_URL_BYTES)),
+                capture_source: None,
+                title: None,
+            })
+            .await
+            .expect_err("must reject oversized url");
+        assert!(matches!(url_err, DbError::InvalidArgument(_)));
+
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Valid".to_owned()),
+                body: "ok".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("valid note");
+        let mut huge_patch = Map::new();
+        huge_patch.insert(
+            "blob".to_owned(),
+            Value::String("y".repeat(MAX_METADATA_JSON_BYTES + 1)),
+        );
+        let patch_err = db
+            .update_item(UpdateItemInput {
+                id: note.detail.id,
+                title: None,
+                description: None,
+                body: None,
+                body_format: None,
+                note: None,
+                source_url: None,
+                source_label: None,
+                local_asset_path: None,
+                thumbnail_path: None,
+                metadata: None,
+                metadata_patch: Some(huge_patch),
+            })
+            .await
+            .expect_err("must reject oversized metadata patch");
+        assert!(matches!(patch_err, DbError::InvalidArgument(_)));
     }
 }
