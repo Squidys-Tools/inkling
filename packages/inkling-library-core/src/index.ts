@@ -7,5 +7,4 @@ export * from "./models.ts";
 export * from "./screenshot.ts";
 export * from "./search.ts";
 export * from "./shortcuts.ts";
-export * from "./signal.ts";
 export * from "./updater.ts";

@@ -125,7 +125,6 @@ function resolveDesktopBridge(): DesktopBridge | undefined {
       diagnostics: existing.diagnostics ?? subBridges.diagnostics,
       screenshots: existing.screenshots ?? subBridges.screenshots,
       agents: existing.agents ?? subBridges.agents,
-      remoteAccess: existing.remoteAccess ?? subBridges.remoteAccess,
     };
   }
   return fallbackBridge;

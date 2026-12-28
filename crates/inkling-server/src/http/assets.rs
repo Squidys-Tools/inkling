@@ -236,7 +236,7 @@ pub(super) fn authorize_asset_request(
     if headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
-        .and_then(inkling_remote::extract_bearer_token)
+        .and_then(crate::auth::extract_bearer_token)
         .is_some_and(|token| state.verify_pairing_token(token))
     {
         return true;

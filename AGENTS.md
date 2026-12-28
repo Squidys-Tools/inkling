@@ -17,7 +17,7 @@ Find the real constraint, then build the smallest thing that makes the correct b
 
 ## Workspace layout
 
-- `crates/` — 35 single-responsibility Rust 2024 crates (`inkling-desktop` Tauri v2 host, `inkling-server` Axum ConnectRPC + `/mcp`, `inkling-db` SeaORM, `inkling-jobs`, `inkling-search`, `inkling-ingest`, `inkling-decruft`, `inkling-media`, `inkling-fetch`, `inkling-updater`, `inkling-mcp` via `rmcp`, `inkling-cli`, `inkling-service`, `inkling-signal`, `inkling-mascot-wasm`, `inkling-layout-wasm`, `inkling-goo-wasm`, etc.).
+- `crates/` — 43 single-responsibility Rust 2024 crates (`inkling-desktop` Tauri v2 host, `inkling-server` Axum ConnectRPC + `/mcp`, `inkling-db` SeaORM, `inkling-jobs`, `inkling-search`, `inkling-ingest`, `inkling-decruft`, `inkling-media`, `inkling-fetch`, `inkling-updater`, `inkling-mcp` via `rmcp`, `inkling-cli`, `inkling-service`, `inkling-mascot-wasm`, `inkling-layout-wasm`, `inkling-goo-wasm`, etc.).
 - `proto/` — canonical `dev.getinkling.v1.*` Protobuf contracts with checked-in Rust (`crates/inkling-proto/src/gen/`) and TypeScript (`packages/inkling-rpc/src/gen/`) bindings.
 - `packages/` — private TypeScript workspace packages (`inkling-rpc`, `inkling-ui`, `inkling-library-core`, `inkling-editor`, `inkling-media`; never use an `@inkling/*` scope).
 - `apps/` — `renderer` (Vite + React + StyleX), `extension` (Chrome MV3 ConnectRPC), and `site` (TanStack Start marketing site + embedded demo).

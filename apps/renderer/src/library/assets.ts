@@ -1,6 +1,5 @@
 import { hasUnsafeUrlInput, isWebUrl } from "inkling-library-core/web/url";
 import { desktop } from "../desktop.ts";
-import { hosted } from "../remote/hosted.ts";
 import { servedByHost } from "./webHost.ts";
 
 const tauriBootstrap =
@@ -14,7 +13,7 @@ const libraryAssets =
     ? `${tauriApiBase}/assets/`
     : desktop !== undefined
       ? "app://local/library-assets/"
-      : servedByHost || hosted
+      : servedByHost
         ? "/library-assets/"
         : undefined;
 

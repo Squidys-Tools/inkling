@@ -14,7 +14,7 @@ import {
 
 type ConnectDesktopSubBridges = Pick<
   DesktopBridge,
-  "updates" | "diagnostics" | "screenshots" | "agents" | "remoteAccess"
+  "updates" | "diagnostics" | "screenshots" | "agents"
 >;
 
 const TRAILING_SLASHES_RE = /\/+$/u;
@@ -93,7 +93,7 @@ function mapScreenshotState(enabled: boolean, directories: readonly string[]) {
 
 /**
  * Creates Connect-RPC backed desktop sub-bridges (`updates`, `diagnostics`,
- * `screenshots`, `agents`, `remoteAccess`) for the Tauri v2 in-process Rust host,
+ * `screenshots`, `agents`) for the Tauri v2 in-process Rust host,
  * caching instances per normalized `(baseUrl, token)`.
  */
 export function createConnectDesktopSubBridges(
@@ -186,28 +186,6 @@ export function createConnectDesktopSubBridges(
       connected: async () => (await desktop.listConnectedAiApps({})).apps as AiApp[],
       set: async (app, connected) =>
         (await desktop.setAiAppConnection({ app, connected })).outcome as AiConnection,
-    },
-    remoteAccess: {
-      state: async () => {
-        const res = await desktop.getRemoteAccess({});
-        return {
-          enabled: res.remoteEnabled,
-          signalingUrl: res.signalingUrl ?? null,
-          pairingUrl: res.pairingUrl ?? null,
-        } as unknown as Awaited<ReturnType<DesktopBridge["remoteAccess"]["state"]>>;
-      },
-      set: async (change) => {
-        const res = await desktop.setRemoteAccess({
-          enabled: change.enabled,
-          signalingUrl: change.signalingUrl ?? undefined,
-        });
-        return {
-          enabled: res.remoteEnabled,
-          signalingUrl: res.signalingUrl ?? null,
-          pairingUrl: res.pairingUrl ?? null,
-        } as unknown as Awaited<ReturnType<DesktopBridge["remoteAccess"]["set"]>>;
-      },
-      onState: () => () => {},
     },
   };
 
