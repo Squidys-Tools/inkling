@@ -23,6 +23,8 @@ use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024 * 1024;
+const IMMUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
+const MUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=3600, must-revalidate";
 
 /// Builds the complete Inkling backend Axum router:
 /// - `ConnectRPC` services (`LibraryService`, `CaptureService`, `AgentService`, `DesktopService`)
@@ -85,6 +87,29 @@ fn etag_matches_if_none_match(header_value: &str, current_etag: &str) -> bool {
     })
 }
 
+fn is_hex_digest(segment: &str) -> bool {
+    segment.len() >= 16 && segment.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn is_content_addressed_asset(rel_path: &str) -> bool {
+    let trimmed = rel_path.trim_matches('/');
+    if trimmed.starts_with("blobs/") || trimmed.starts_with("sha256/") {
+        return true;
+    }
+    std::path::Path::new(trimmed)
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .is_some_and(is_hex_digest)
+}
+
+fn cache_control_for_asset(rel_path: &str) -> &'static str {
+    if is_content_addressed_asset(rel_path) {
+        IMMUTABLE_ASSET_CACHE_CONTROL
+    } else {
+        MUTABLE_ASSET_CACHE_CONTROL
+    }
+}
+
 async fn serve_asset(
     State(state): State<AppState>,
     Path(rel_path): Path<String>,
@@ -98,6 +123,7 @@ async fn serve_asset(
         return StatusCode::NOT_FOUND.into_response();
     };
 
+    let cache_control = cache_control_for_asset(&rel_path);
     let etag = build_weak_etag(&meta);
     let etag_value = HeaderValue::from_str(&etag).ok();
     if req_headers
@@ -107,6 +133,10 @@ async fn serve_asset(
     {
         let mut response = StatusCode::NOT_MODIFIED.into_response();
         let headers = response.headers_mut();
+        headers.insert(
+            header::CACHE_CONTROL,
+            HeaderValue::from_static(cache_control),
+        );
         if let Some(val) = etag_value {
             headers.insert(header::ETAG, val);
         }
@@ -129,6 +159,10 @@ async fn serve_asset(
     let mut response = (StatusCode::OK, bytes).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control),
+    );
     if let Some(val) = etag_value {
         headers.insert(header::ETAG, val);
     }
@@ -179,6 +213,22 @@ mod tests {
         assert!(!etag_matches_if_none_match(r#"W/"8-65f0-123""#, etag));
     }
 
+    #[test]
+    fn selects_immutable_cache_control_for_content_addressed_assets() {
+        assert_eq!(
+            cache_control_for_asset("items/it1/0123456789abcdef0123456789abcdef.png"),
+            IMMUTABLE_ASSET_CACHE_CONTROL
+        );
+        assert_eq!(
+            cache_control_for_asset("blobs/ab/cd/payload.webp"),
+            IMMUTABLE_ASSET_CACHE_CONTROL
+        );
+        assert_eq!(
+            cache_control_for_asset("items/it1/thumb.png"),
+            MUTABLE_ASSET_CACHE_CONTROL
+        );
+    }
+
     #[tokio::test]
     async fn asset_route_returns_weak_etag_and_304_on_if_none_match() {
         let dir = tempdir().expect("tempdir");
@@ -202,6 +252,13 @@ mod tests {
             .await
             .expect("oneshot");
         assert_eq!(first.status(), StatusCode::OK);
+        assert_eq!(
+            first
+                .headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some(MUTABLE_ASSET_CACHE_CONTROL)
+        );
         let etag = first
             .headers()
             .get(header::ETAG)
@@ -226,5 +283,38 @@ mod tests {
             .await
             .expect("body");
         assert!(body.is_empty());
+    }
+
+    #[tokio::test]
+    async fn asset_route_sets_immutable_cache_control_for_content_addressed_file() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let item_dir = paths.item_assets_dir("it-hash").expect("dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        fs::write(
+            item_dir.join("deadbeef0123456789abcdef01234567.png"),
+            b"PNGDATA",
+        )
+        .expect("write");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let app = build_router(AppState::new(db, paths));
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-hash/deadbeef0123456789abcdef01234567.png")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(
+            resp.headers()
+                .get(header::CACHE_CONTROL)
+                .and_then(|v| v.to_str().ok()),
+            Some(IMMUTABLE_ASSET_CACHE_CONTROL)
+        );
     }
 }
