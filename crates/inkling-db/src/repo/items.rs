@@ -186,31 +186,39 @@ impl LibraryDb {
 
     /// Returns the raw body and format of an item.
     pub async fn get_item_content(&self, id: &str) -> Result<ItemContent, DbError> {
-        let model = item::Entity::find_by_id(id.to_owned())
+        let (id, body, body_format) = item::Entity::find_by_id(id.to_owned())
+            .select_only()
+            .columns([
+                item::Column::Id,
+                item::Column::Body,
+                item::Column::BodyFormat,
+            ])
+            .into_tuple::<(String, String, String)>()
             .one(self.conn())
             .await?
             .ok_or_else(|| DbError::NotFound(id.to_owned()))?;
         Ok(ItemContent {
-            id: model.id,
-            body: model.body,
-            body_format: model.body_format,
+            id,
+            body,
+            body_format,
         })
     }
 
     /// Returns sanitized article HTML stored in item metadata, if present.
     pub async fn get_article_html(&self, id: &str) -> Result<Option<String>, DbError> {
-        let Some(model) = item::Entity::find_by_id(id.to_owned())
-            .one(self.conn())
+        let Some(row) = self
+            .conn()
+            .query_one_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "SELECT CASE                      WHEN json_valid(metadata) AND json_type(metadata, '$.articleHtml') = 'text'                      THEN json_extract(metadata, '$.articleHtml')                      ELSE NULL                  END                  FROM items WHERE id = ?1",
+                [id.to_owned().into()],
+            ))
             .await?
         else {
             return Ok(None);
         };
-        let meta = parse_metadata(&model.metadata);
-        Ok(meta
-            .get("articleHtml")
-            .and_then(Value::as_str)
-            .filter(|s| !s.is_empty())
-            .map(ToOwned::to_owned))
+        let html: Option<String> = row.try_get_by_index(0)?;
+        Ok(html.filter(|s| !s.is_empty()))
     }
 
     /// Applies partial updates to an item, preserving untouched fields and merging `metadata_patch`.
@@ -219,8 +227,13 @@ impl LibraryDb {
             .one(self.conn())
             .await?
             .ok_or_else(|| DbError::NotFound(input.id.clone()))?;
+        let existing_metadata = if input.metadata.is_none() && input.metadata_patch.is_some() {
+            Some(existing.metadata.clone())
+        } else {
+            None
+        };
 
-        let mut active: item::ActiveModel = existing.clone().into();
+        let mut active: item::ActiveModel = existing.into();
         if let Some(title) = input.title {
             let trimmed = title.trim();
             active.title = Set((!trimmed.is_empty()).then(|| trimmed.to_owned()));
@@ -252,7 +265,7 @@ impl LibraryDb {
         if let Some(metadata) = input.metadata {
             active.metadata = Set(serde_json::to_string(&metadata)?);
         } else if let Some(patch) = input.metadata_patch {
-            let mut merged = parse_metadata(&existing.metadata);
+            let mut merged = parse_metadata(existing_metadata.as_deref().unwrap_or("{}"));
             for (k, v) in patch {
                 if v.is_null() {
                     merged.remove(&k);
@@ -1092,5 +1105,67 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[tokio::test]
+    async fn narrow_content_and_article_html_queries_handle_valid_empty_and_corrupt_rows() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let mut meta = Map::new();
+        meta.insert(
+            "articleHtml".to_owned(),
+            Value::String("<article>Hello</article>".to_owned()),
+        );
+        let with_html = db
+            .create_note(CreateNoteInput {
+                title: Some("Article".to_owned()),
+                body: "Markdown body".to_owned(),
+                metadata: Some(meta),
+                sample: None,
+            })
+            .await
+            .expect("with_html");
+
+        let content = db
+            .get_item_content(&with_html.detail.id)
+            .await
+            .expect("content");
+        assert_eq!(content.id, with_html.detail.id);
+        assert_eq!(content.body, "Markdown body");
+        assert_eq!(content.body_format, "md");
+        assert!(matches!(
+            db.get_item_content("missing").await,
+            Err(DbError::NotFound(_))
+        ));
+
+        assert_eq!(
+            db.get_article_html(&with_html.detail.id)
+                .await
+                .expect("html")
+                .as_deref(),
+            Some("<article>Hello</article>")
+        );
+        assert_eq!(db.get_article_html("missing").await.expect("missing"), None);
+
+        // Empty string, non-string, and corrupt JSON all yield None safely.
+        for bad_meta in [
+            r#"{"articleHtml":""}"#,
+            r#"{"articleHtml":123}"#,
+            "{corrupt",
+        ] {
+            db.conn()
+                .execute_raw(Statement::from_sql_and_values(
+                    DbBackend::Sqlite,
+                    "UPDATE items SET metadata = ?1 WHERE id = ?2",
+                    [bad_meta.into(), with_html.detail.id.clone().into()],
+                ))
+                .await
+                .expect("update meta");
+            assert_eq!(
+                db.get_article_html(&with_html.detail.id)
+                    .await
+                    .expect("bad meta"),
+                None
+            );
+        }
     }
 }
