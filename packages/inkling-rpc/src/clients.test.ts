@@ -85,4 +85,35 @@ describe("inkling-rpc Connect-RPC clients", () => {
     expect(seenUrl).toBe("http://127.0.0.1:41930/dev.getinkling.v1.CaptureService/CapturePage");
     expect(seenUrl).not.toContain("//dev.getinkling.v1");
   });
+
+  test("omits Authorization header for empty or whitespace tokens and trims padded tokens", async () => {
+    const authHeaders: Array<string | null> = [];
+    const mockFetch: typeof globalThis.fetch = (async (_input, init) => {
+      authHeaders.push(new Headers(init?.headers).get("authorization"));
+      return new Response(JSON.stringify({ totalItems: "0", activeJobs: "0" }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as typeof globalThis.fetch;
+
+    for (const token of ["", "   ", () => "", () => "  \t\n "]) {
+      const clients = createInklingClients({
+        baseUrl: "http://127.0.0.1:41930///",
+        token,
+        useBinaryFormat: false,
+        fetch: mockFetch,
+      });
+      await clients.library.getStatus({});
+    }
+    expect(authHeaders).toEqual([null, null, null, null]);
+
+    const padded = createInklingClients({
+      baseUrl: "  http://127.0.0.1:41930/  ",
+      token: () => "  trimmed-token  ",
+      useBinaryFormat: false,
+      fetch: mockFetch,
+    });
+    await padded.library.getStatus({});
+    expect(authHeaders[authHeaders.length - 1]).toBe("Bearer trimmed-token");
+  });
 });
