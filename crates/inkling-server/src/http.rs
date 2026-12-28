@@ -393,6 +393,43 @@ fn format_unsatisfiable_content_range(total_len: u64) -> String {
     out
 }
 
+/// Maximum byte length allowed for an `/assets/*` key path.
+pub const MAX_ASSET_KEY_BYTES: usize = 1024;
+
+/// Rejects malformed, path-traversing, percent-encoded traversal, drive-qualified,
+/// backslash, or control-character asset keys before any filesystem lookup occurs.
+pub fn validate_asset_key(rel_path: &str) -> Result<(), &'static str> {
+    if rel_path.is_empty() || rel_path.len() > MAX_ASSET_KEY_BYTES {
+        return Err("asset key length out of bounds");
+    }
+    if rel_path.starts_with('/') || rel_path.ends_with('/') {
+        return Err("asset key must not have leading or trailing slash");
+    }
+    if rel_path
+        .bytes()
+        .any(|b| b < 0x20 || b == 0x7f || b == b'\\')
+    {
+        return Err("asset key contains control character or backslash");
+    }
+    let lower = rel_path.to_ascii_lowercase();
+    if lower.contains("%2e")
+        || lower.contains("%2f")
+        || lower.contains("%5c")
+        || lower.contains("%00")
+    {
+        return Err("asset key contains encoded traversal or null sequence");
+    }
+    for segment in rel_path.split('/') {
+        if segment.is_empty() || segment == "." || segment == ".." {
+            return Err("asset key contains invalid path segment");
+        }
+        if segment.as_bytes().get(1) == Some(&b':') && segment.as_bytes()[0].is_ascii_alphabetic() {
+            return Err("asset key contains drive prefix");
+        }
+    }
+    Ok(())
+}
+
 fn authorize_asset_request(state: &AppState, headers: &HeaderMap) -> bool {
     if !state.has_pairing_token() {
         return true;
@@ -414,6 +451,9 @@ async fn serve_asset(
         resp.headers_mut()
             .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
         return resp;
+    }
+    if validate_asset_key(&rel_path).is_err() {
+        return StatusCode::BAD_REQUEST.into_response();
     }
     let relative = build_asset_relative_path(&rel_path);
     let Ok(resolved) = state.paths.resolve_existing_asset(&relative) else {
@@ -1099,5 +1139,67 @@ mod tests {
             .await
             .expect("oneshot");
         assert_eq!(ok_rpc.status(), StatusCode::OK);
+    }
+
+    #[test]
+    fn rejects_path_traversing_and_control_character_asset_keys() {
+        assert!(validate_asset_key("items/it1/pic.png").is_ok());
+        assert!(validate_asset_key("blobs/ab/deadbeef01234567.webp").is_ok());
+
+        for bad in [
+            "",
+            "/items/it1/pic.png",
+            "items/it1/pic.png/",
+            "items//it1/pic.png",
+            "items/./it1/pic.png",
+            "../../etc/passwd",
+            "items/it1/../../library.sqlite",
+            r"items\it1\pic.png",
+            "items/it1/pic.png\0.jpg",
+            "items/it1/bad\nname.png",
+            "items/it1/bad\rname.png",
+            "items/it1/%2e%2e/secret",
+            "items/it1/%2Fsecret",
+            "items/it1/%5csecret",
+            "items/it1/file%00.png",
+            "C:/Windows/System32/cmd.exe",
+        ] {
+            assert!(
+                validate_asset_key(bad).is_err(),
+                "expected validate_asset_key rejection for {bad:?}"
+            );
+        }
+        let oversized = "a".repeat(MAX_ASSET_KEY_BYTES + 1);
+        assert!(validate_asset_key(&oversized).is_err());
+    }
+
+    #[tokio::test]
+    async fn asset_endpoint_returns_400_for_traversing_or_encoded_keys() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
+
+        for uri in [
+            "/assets/../../etc/passwd",
+            "/assets/items/it1/%2e%2e/secret.txt",
+            "/assets/items//it1/pic.png",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(uri)
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .expect("req"),
+                )
+                .await
+                .expect("oneshot");
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "uri={uri}");
+        }
     }
 }
