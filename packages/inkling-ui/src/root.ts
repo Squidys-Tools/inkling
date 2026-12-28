@@ -27,9 +27,27 @@ const styles = stylex.create({
   },
 });
 
+const htmlClassCache: Partial<Record<Scheme, string>> = {};
+const bodyClassCache: Record<string, string> = {};
+let rootClassCache: string | undefined;
+let activeThemeKey: string | undefined;
+
+function resolvedHtmlClass(scheme: Scheme): string {
+  return (htmlClassCache[scheme] ??=
+    stylex.props(styles.html, scheme === "light" && styles.light, ...schemeThemes[scheme])
+      .className ?? "");
+}
+
+function resolvedBodyClass(scheme: Scheme, highContrast: boolean): string {
+  const key = highContrast ? `${scheme}:hc` : "base";
+  return (bodyClassCache[key] ??=
+    stylex.props(styles.body, ...(highContrast ? contrastThemes[scheme] : [])).className ?? "");
+}
+
 export function applyRootStyles(root: HTMLElement) {
   applyTheme({ scheme: "dark", highContrast: false });
-  root.className = stylex.props(styles.root).className ?? "";
+  rootClassCache ??= stylex.props(styles.root).className ?? "";
+  if (root.className !== rootClassCache) root.className = rootClassCache;
 }
 
 /**
@@ -37,9 +55,21 @@ export function applyRootStyles(root: HTMLElement) {
  * and one repaint. Every color reads a variable, so nothing else needs to know.
  */
 export function applyTheme({ scheme, highContrast }: { scheme: Scheme; highContrast: boolean }) {
-  document.documentElement.className =
-    stylex.props(styles.html, scheme === "light" && styles.light, ...schemeThemes[scheme])
-      .className ?? "";
-  document.body.className =
-    stylex.props(styles.body, ...(highContrast ? contrastThemes[scheme] : [])).className ?? "";
+  const themeKey = `${scheme}:${highContrast ? 1 : 0}`;
+  const htmlClass = resolvedHtmlClass(scheme);
+  const bodyClass = resolvedBodyClass(scheme, highContrast);
+  if (
+    activeThemeKey === themeKey &&
+    document.documentElement.className === htmlClass &&
+    document.body.className === bodyClass
+  ) {
+    return;
+  }
+  activeThemeKey = themeKey;
+  if (document.documentElement.className !== htmlClass) {
+    document.documentElement.className = htmlClass;
+  }
+  if (document.body.className !== bodyClass) {
+    document.body.className = bodyClass;
+  }
 }
