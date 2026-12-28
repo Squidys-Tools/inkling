@@ -5,8 +5,8 @@ pub mod masonry;
 pub mod search_merge;
 
 pub use masonry::{
-    CardPlacement, MasonryLayout, compute_lane_count, is_append_only, solve_masonry,
-    visible_indices,
+    CardPlacement, MasonryLayout, MasonryScratch, compute_lane_count, is_append_only,
+    solve_masonry, visible_indices,
 };
 pub use search_merge::merge_stable_search_ids;
 
