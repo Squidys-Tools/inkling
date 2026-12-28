@@ -79,3 +79,28 @@ describe("web/link-import single-pass URL list parsing", () => {
     expect(parsed?.skipped).toBe(2);
   });
 });
+
+describe("web/link-import batch caps and strict scheme rejection", () => {
+  test("caps batch size, honors explicit link limits, and rejects protocol-relative or non-http(s) schemes", async () => {
+    const { capLinkImportBatch, MAX_IMPORT_BATCH_SIZE } = await import("./link-import.ts");
+    const items = Array.from({ length: MAX_IMPORT_BATCH_SIZE + 50 }, (_, i) => i);
+    expect(capLinkImportBatch(items)).toHaveLength(MAX_IMPORT_BATCH_SIZE);
+    expect(capLinkImportBatch(items, 10)).toHaveLength(10);
+
+    const list = [
+      "https://example.com/1",
+      "https://example.com/2",
+      "https://example.com/3",
+      "https://example.com/4",
+      "//evil.example/protocol-relative",
+      "blob:https://example.com/123",
+      "javascript:alert(1)",
+    ].join("\n");
+    const parsed = parseLinkImport(list, "urls.txt", 2);
+    expect(parsed?.links.map((l) => l.url)).toEqual([
+      "https://example.com/1",
+      "https://example.com/2",
+    ]);
+    expect(parsed?.skipped).toBe(5);
+  });
+});
