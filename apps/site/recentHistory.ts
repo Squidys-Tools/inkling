@@ -17,9 +17,10 @@ const kinds = { feat: "New", fix: "Fixed", perf: "Faster" } as const;
 const hiddenScopes = new Set(["site", "ci", "release", "repo", "tests", "verify"]);
 
 export function parseHistory(log: string): Change[] {
-  return log
-    .trim()
-    .split("\n")
+  const trimmed = log.trim();
+  if (!trimmed) return [];
+  return trimmed
+    .split(/\r?\n/u)
     .flatMap((line) => {
       const [sha, date, title] = line.split("\t", 3);
       if (!sha || !/^\d{4}-\d{2}-\d{2}$/u.test(date ?? "") || !title) return [];
@@ -38,7 +39,21 @@ export function parseHistory(log: string): Change[] {
     });
 }
 
-type Commit = { sha: string; commit: { author: { date: string }; message: string } };
+type Commit = { sha?: unknown; commit?: { author?: { date?: unknown }; message?: unknown } };
+
+/** Converts a GitHub commits API JSON payload into public changes, returning [] on empty or malformed data. */
+export function parseGitHubCommits(payload: unknown): Change[] {
+  if (!Array.isArray(payload) || payload.length === 0) return [];
+  const lines: string[] = [];
+  for (const item of payload as Commit[]) {
+    if (!item || typeof item !== "object") continue;
+    const sha = typeof item.sha === "string" ? item.sha.trim() : "";
+    const date = typeof item.commit?.author?.date === "string" ? item.commit.author.date.slice(0, 10) : "";
+    const message = typeof item.commit?.message === "string" ? item.commit.message.split(/\r?\n/u, 1)[0] : "";
+    if (sha && date && message) lines.push(`${sha}\t${date}\t${message}`);
+  }
+  return lines.length > 0 ? parseHistory(lines.join("\n")) : [];
+}
 
 async function lookup() {
   try {
@@ -47,12 +62,9 @@ async function lookup() {
       { signal: AbortSignal.timeout(5000), headers: { Accept: "application/vnd.github+json" } },
     );
     if (response.ok) {
-      const commits = (await response.json()) as Commit[];
-      const log = commits.map(
-        ({ sha, commit }) =>
-          `${sha}\t${commit.author.date.slice(0, 10)}\t${commit.message.split("\n", 1)[0]}`,
-      );
-      if (log.length) return parseHistory(log.join("\n"));
+      const payload: unknown = await response.json();
+      const changes = parseGitHubCommits(payload);
+      if (changes.length > 0) return changes;
     }
   } catch {
     // A static deploy may be offline, and its checkout may be shallow.
