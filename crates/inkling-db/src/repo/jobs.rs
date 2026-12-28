@@ -181,28 +181,43 @@ impl LibraryDb {
         Ok(parse_status(next_status))
     }
 
-    /// Recovers processing jobs whose leases expired before `now_ms`.
-    pub async fn recover_expired_leases(&self, now_ms: i64) -> Result<u64, DbError> {
+    /// Resets processing jobs whose `lease_until < now_ms` (or `NULL`) back to `pending`,
+    /// or marks them `failed` when `retry_count >= max_retries`.
+    pub async fn requeue_expired_leases(&self, now_ms: i64) -> Result<u64, DbError> {
         let stale = job::Entity::find()
             .filter(job::Column::Status.eq("processing"))
             .filter(
                 Condition::any()
                     .add(job::Column::LeaseUntil.is_null())
-                    .add(job::Column::LeaseUntil.lte(now_ms)),
+                    .add(job::Column::LeaseUntil.lt(now_ms)),
             )
             .all(self.conn())
             .await?;
 
         let mut recovered = 0u64;
         for row in stale {
+            let exhausted = row.retry_count >= row.max_retries;
+            let existing_error = row.error_message.clone();
             let mut active: job::ActiveModel = row.into();
-            active.status = Set("pending".to_owned());
             active.worker_id = Set(None);
             active.lease_until = Set(None);
+            if exhausted {
+                active.status = Set("failed".to_owned());
+                active.completed_at = Set(Some(now_ms));
+                active.error_message = Set(existing_error
+                    .or_else(|| Some("job lease expired after reaching max retries".to_owned())));
+            } else {
+                active.status = Set("pending".to_owned());
+            }
             active.update(self.conn()).await?;
             recovered += 1;
         }
         Ok(recovered)
+    }
+
+    /// Alias for [`Self::requeue_expired_leases`].
+    pub async fn recover_expired_leases(&self, now_ms: i64) -> Result<u64, DbError> {
+        self.requeue_expired_leases(now_ms).await
     }
 
     /// Manually retries a failed job, resetting its retry counter to 0.
@@ -374,5 +389,72 @@ mod tests {
         assert_eq!(claimed_ids.len(), 3);
         assert_eq!(unique.len(), 3);
         assert_eq!(unique, expected_ids);
+    }
+
+    #[tokio::test]
+    async fn requeue_expired_leases_retries_stale_and_fails_exhausted_jobs() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("Retryable".to_owned()),
+                body: "a".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n1");
+        let n2 = db
+            .create_note(CreateNoteInput {
+                title: Some("Exhausted".to_owned()),
+                body: "b".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n2");
+
+        let retryable = db
+            .enqueue_job(&n1.detail.id, "extract-url", 2)
+            .await
+            .expect("enq 1");
+        let exhausted = db
+            .enqueue_job(&n2.detail.id, "extract-url", 0)
+            .await
+            .expect("enq 2");
+
+        let c1 = db
+            .claim_next_job("worker-1", 1_000)
+            .await
+            .expect("claim 1")
+            .expect("job 1");
+        let c2 = db
+            .claim_next_job("worker-2", 1_000)
+            .await
+            .expect("claim 2")
+            .expect("job 2");
+        assert_ne!(c1.id, c2.id);
+
+        // Unexpired leases must not be touched.
+        assert_eq!(db.requeue_expired_leases(0).await.expect("not expired"), 0);
+
+        // Once lease_until < now, retryable returns to pending and exhausted becomes failed.
+        let future = now_millis() + 60_000;
+        assert_eq!(db.requeue_expired_leases(future).await.expect("requeue"), 2);
+
+        let jobs = db
+            .jobs_for(&[n1.detail.id, n2.detail.id])
+            .await
+            .expect("jobs_for");
+        let j_retry = jobs
+            .iter()
+            .find(|j| j.id == retryable.id)
+            .expect("retryable");
+        let j_fail = jobs
+            .iter()
+            .find(|j| j.id == exhausted.id)
+            .expect("exhausted");
+        assert_eq!(j_retry.status, JobStatus::Pending);
+        assert_eq!(j_fail.status, JobStatus::Failed);
+        assert!(j_fail.completed_at.is_some());
     }
 }
