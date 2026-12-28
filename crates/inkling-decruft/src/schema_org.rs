@@ -1,6 +1,11 @@
 use scraper::{Html, Selector};
 use serde_json::{Map, Value};
 use std::collections::HashMap;
+use std::sync::LazyLock;
+
+static LD_JSON_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse("script[type='application/ld+json']").expect("valid ld+json selector")
+});
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SchemaOrgMeta {
@@ -18,11 +23,8 @@ pub struct SchemaOrgMeta {
 #[must_use]
 pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
     let mut out = SchemaOrgMeta::default();
-    let Ok(sel) = Selector::parse("script[type='application/ld+json']") else {
-        return out;
-    };
     let mut parsed_roots = Vec::new();
-    for script in doc.select(&sel) {
+    for script in doc.select(&LD_JSON_SELECTOR) {
         let raw: String = script.text().collect();
         if let Ok(value) = serde_json::from_str::<Value>(raw.trim()) {
             parsed_roots.push(value);
