@@ -4,12 +4,14 @@
 #![forbid(unsafe_code)]
 
 pub mod backend;
+pub mod bom;
 pub mod platform;
 pub mod state;
 
 pub use backend::{
     PersistenceSink, SqlitePersistenceSink, arc_sqlite_sink, demo_library_store, snapshot_from_db,
 };
+pub use bom::workspace_bom;
 pub use platform::{PlatformKind, current_platform, format_shortcut, window_chrome};
 pub use state::{
     CaptureForm, CaptureTab, CardSize, InklingApp, KindFilter, LibraryStore, ModalKind,

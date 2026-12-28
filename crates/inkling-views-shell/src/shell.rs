@@ -9,7 +9,9 @@ use rune_kit::shell::{self, PaneMotion, SidebarPeek, SidebarToggle, SplitView, T
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
 
 use inkling_app_state::{InklingApp, ModalKind, Route};
-use inkling_views_library::{inspector_view, item_detail_view, library_grid_view, shuffle_view};
+use inkling_views_library::{
+    inspector_view, item_detail_view, library_grid_view, quick_preview_modal_view, shuffle_view,
+};
 
 use crate::{
     about::about_modal_view,
@@ -154,7 +156,7 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
                 .child(
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .label("Dismiss notice")
                         .on_press(|app: &mut InklingApp| app.toast = None)
                         .build(&k)
@@ -187,7 +189,7 @@ fn modal_content(s: &InklingApp, modal: &ModalKind, k: &Kit) -> El {
         ModalKind::NewSpace => new_space_modal_view(s, k),
         ModalKind::About => about_modal_view(s, k),
         ModalKind::Shortcuts => shortcuts_modal_view(s, k),
-        ModalKind::QuickPreview(id) => item_detail_view(s, id, k),
+        ModalKind::QuickPreview(id) => quick_preview_modal_view(s, id, k),
     }
 }
 

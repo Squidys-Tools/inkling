@@ -166,26 +166,27 @@ impl InklingApp {
 
     fn submit_import_capture(&mut self, now: i64) {
         let raw = self.capture.import_urls.text.clone();
-        let urls: Vec<String> = raw
-            .lines()
-            .map(str::trim)
-            .filter(|l| l.starts_with("http://") || l.starts_with("https://"))
-            .map(ToOwned::to_owned)
-            .collect();
-        if urls.is_empty() {
-            self.capture.validation_error =
-                Some("Paste one or more http:// or https:// links (one per line).".to_owned());
+        let parsed = inkling_bookmarks::parse_export(&raw);
+        if parsed.links.is_empty() {
+            self.capture.validation_error = Some(
+                "Paste URLs, Markdown links, Netscape HTML bookmarks, or CSV rows.".to_owned(),
+            );
             return;
         }
-        let count = urls.len();
-        for url in urls {
-            let host = url_host(&url);
+        let count = parsed.links.len();
+        let source_name = parsed.source.display_name();
+        for link in parsed.links {
+            let host = url_host(&link.url);
+            let title = link
+                .title
+                .filter(|t| !t.trim().is_empty())
+                .unwrap_or_else(|| host.clone());
             let card = LibraryCard {
                 id: Uuid::now_v7().to_string(),
                 kind: ItemKind::Article.as_str().to_owned(),
-                title: Some(host.clone()),
-                description: Some("Imported bookmark".to_owned()),
-                source_url: Some(url),
+                title: Some(title),
+                description: Some(format!("Imported from {source_name}")),
+                source_url: Some(link.url),
                 source_label: Some(host),
                 local_asset_path: None,
                 thumbnail_path: None,
@@ -205,7 +206,7 @@ impl InklingApp {
         self.capture.reset();
         self.modal = None;
         self.toast = Some(ToastNotice {
-            message: format!("Imported {count} link(s)."),
+            message: format!("Imported {count} bookmark(s) ({source_name})."),
             is_error: false,
         });
     }

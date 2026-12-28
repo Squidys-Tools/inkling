@@ -365,43 +365,6 @@ impl pb::DesktopService for DesktopServiceImpl {
         })
     }
 
-    async fn get_remote_access(
-        &self,
-        ctx: RequestContext,
-        _request: ServiceRequest<'_, pb::GetRemoteAccessRequest>,
-    ) -> ServiceResult<pb::GetRemoteAccessResponse> {
-        self.require_desktop_ctx(&ctx, "GetRemoteAccess")?;
-        let st = self.state.remote.state().await;
-        Response::ok(pb::GetRemoteAccessResponse {
-            web_enabled: st.web_enabled,
-            remote_enabled: st.remote_enabled,
-            signaling_url: st.signaling_url,
-            pairing_url: st.pairing_url,
-            ..Default::default()
-        })
-    }
-
-    async fn set_remote_access(
-        &self,
-        ctx: RequestContext,
-        request: ServiceRequest<'_, pb::SetRemoteAccessRequest>,
-    ) -> ServiceResult<pb::SetRemoteAccessResponse> {
-        self.require_desktop_ctx(&ctx, "SetRemoteAccess")?;
-        let req = request.to_owned_message();
-        let st = self
-            .state
-            .remote
-            .set_remote(req.enabled, req.signaling_url)
-            .await;
-        Response::ok(pb::SetRemoteAccessResponse {
-            web_enabled: st.web_enabled,
-            remote_enabled: st.remote_enabled,
-            signaling_url: st.signaling_url,
-            pairing_url: st.pairing_url,
-            ..Default::default()
-        })
-    }
-
     async fn handle_deep_link(
         &self,
         ctx: RequestContext,

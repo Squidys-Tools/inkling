@@ -33,12 +33,24 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         .id("app.settings")
         .key_equivalent(parse_eq("cmd+,")),
         // File menu
-        MenuItem::new("New Note", |s: &mut InklingApp, _: &mut Tx| {
+        MenuItem::new("New Untitled Note", |s: &mut InklingApp, _: &mut Tx| {
+            s.create_untitled_note_and_open();
+        })
+        .id("file.new-untitled")
+        .menu("File")
+        .key_equivalent(parse_eq("cmd+shift+n")),
+        MenuItem::new("New Note…", |s: &mut InklingApp, _: &mut Tx| {
             s.open_capture(CaptureTab::Note);
         })
         .id("file.new-note")
         .menu("File")
         .key_equivalent(parse_eq("cmd+n")),
+        MenuItem::new("Save Changes", |s: &mut InklingApp, _: &mut Tx| {
+            s.save_active_detail();
+        })
+        .id("file.save")
+        .menu("File")
+        .key_equivalent(parse_eq("cmd+s")),
         MenuItem::new("New Quote", |s: &mut InklingApp, _: &mut Tx| {
             s.open_capture(CaptureTab::Quote);
         })

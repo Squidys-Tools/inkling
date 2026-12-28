@@ -94,22 +94,6 @@ pub type OwnedSetAiAppConnectionRequestView = ::buffa::view::OwnedView<
 pub type OwnedSetAiAppConnectionResponseView = ::buffa::view::OwnedView<
     __buffa::view::SetAiAppConnectionResponseView<'static>,
 >;
-///Shorthand for `OwnedView<GetRemoteAccessRequestView<'static>>`.
-pub type OwnedGetRemoteAccessRequestView = ::buffa::view::OwnedView<
-    __buffa::view::GetRemoteAccessRequestView<'static>,
->;
-///Shorthand for `OwnedView<GetRemoteAccessResponseView<'static>>`.
-pub type OwnedGetRemoteAccessResponseView = ::buffa::view::OwnedView<
-    __buffa::view::GetRemoteAccessResponseView<'static>,
->;
-///Shorthand for `OwnedView<SetRemoteAccessRequestView<'static>>`.
-pub type OwnedSetRemoteAccessRequestView = ::buffa::view::OwnedView<
-    __buffa::view::SetRemoteAccessRequestView<'static>,
->;
-///Shorthand for `OwnedView<SetRemoteAccessResponseView<'static>>`.
-pub type OwnedSetRemoteAccessResponseView = ::buffa::view::OwnedView<
-    __buffa::view::SetRemoteAccessResponseView<'static>,
->;
 ///Shorthand for `OwnedView<HandleDeepLinkRequestView<'static>>`.
 pub type OwnedHandleDeepLinkRequestView = ::buffa::view::OwnedView<
     __buffa::view::HandleDeepLinkRequestView<'static>,
@@ -502,70 +486,6 @@ for ::buffa::view::OwnedView<__buffa::view::SetAiAppConnectionResponseView<'stat
         )
     }
 }
-impl ::connectrpc::Encodable<GetRemoteAccessResponse>
-for __buffa::view::GetRemoteAccessResponseView<'_> {
-    fn encode(
-        &self,
-        codec: ::connectrpc::CodecFormat,
-    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
-        ::connectrpc::__codegen::encode_view_body(self, codec)
-    }
-}
-impl ::connectrpc::Encodable<GetRemoteAccessResponse>
-for ::buffa::view::OwnedView<__buffa::view::GetRemoteAccessResponseView<'static>> {
-    fn encode(
-        &self,
-        codec: ::connectrpc::CodecFormat,
-    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
-        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
-    }
-    /// An `OwnedView` still holds the buffer it was decoded from, so
-    /// its large fields can be handed to the response body by
-    /// reference count instead of copied. The bare view impl above
-    /// cannot do this: it has borrows but no buffer to name.
-    fn encode_segments(
-        &self,
-        codec: ::connectrpc::CodecFormat,
-    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
-        ::connectrpc::__codegen::encode_view_body_segments(
-            self.reborrow(),
-            self.bytes(),
-            codec,
-        )
-    }
-}
-impl ::connectrpc::Encodable<SetRemoteAccessResponse>
-for __buffa::view::SetRemoteAccessResponseView<'_> {
-    fn encode(
-        &self,
-        codec: ::connectrpc::CodecFormat,
-    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
-        ::connectrpc::__codegen::encode_view_body(self, codec)
-    }
-}
-impl ::connectrpc::Encodable<SetRemoteAccessResponse>
-for ::buffa::view::OwnedView<__buffa::view::SetRemoteAccessResponseView<'static>> {
-    fn encode(
-        &self,
-        codec: ::connectrpc::CodecFormat,
-    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
-        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
-    }
-    /// An `OwnedView` still holds the buffer it was decoded from, so
-    /// its large fields can be handed to the response body by
-    /// reference count instead of copied. The bare view impl above
-    /// cannot do this: it has borrows but no buffer to name.
-    fn encode_segments(
-        &self,
-        codec: ::connectrpc::CodecFormat,
-    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
-        ::connectrpc::__codegen::encode_view_body_segments(
-            self.reborrow(),
-            self.bytes(),
-            codec,
-        )
-    }
-}
 impl ::connectrpc::Encodable<HandleDeepLinkResponse>
 for __buffa::view::HandleDeepLinkResponseView<'_> {
     fn encode(
@@ -669,18 +589,6 @@ pub const DESKTOP_SERVICE_LIST_CONNECTED_AI_APPS_SPEC: ::connectrpc::Spec = ::co
 /// Static [`Spec`](::connectrpc::Spec) for the `SetAiAppConnection` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const DESKTOP_SERVICE_SET_AI_APP_CONNECTION_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.DesktopService/SetAiAppConnection",
-        ::connectrpc::StreamType::Unary,
-    )
-    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
-/// Static [`Spec`](::connectrpc::Spec) for the `GetRemoteAccess` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
-pub const DESKTOP_SERVICE_GET_REMOTE_ACCESS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
-        "/dev.getinkling.v1.DesktopService/GetRemoteAccess",
-        ::connectrpc::StreamType::Unary,
-    )
-    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
-/// Static [`Spec`](::connectrpc::Spec) for the `SetRemoteAccess` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
-pub const DESKTOP_SERVICE_SET_REMOTE_ACCESS_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
-        "/dev.getinkling.v1.DesktopService/SetRemoteAccess",
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
@@ -978,46 +886,6 @@ pub trait DesktopService: ::std::marker::Send + ::std::marker::Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 SetAiAppConnectionResponse,
-            > + ::std::marker::Send + use<'a, Self>,
-        >,
-    > + ::std::marker::Send;
-    /// Handle the GetRemoteAccess RPC.
-    ///
-    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
-    ///
-    /// `request` is borrowed from the request body and is valid for the
-    /// duration of the call; message fields are read directly on it
-    /// (zero-copy). The response cannot borrow from `request` — use
-    /// `.to_owned_message()` (or copy the specific fields) for anything
-    /// returned, stored, or moved into `tokio::spawn`.
-    fn get_remote_access<'a>(
-        &'a self,
-        ctx: ::connectrpc::RequestContext,
-        request: ::connectrpc::ServiceRequest<'_, GetRemoteAccessRequest>,
-    ) -> impl ::std::future::Future<
-        Output = ::connectrpc::ServiceResult<
-            impl ::connectrpc::Encodable<
-                GetRemoteAccessResponse,
-            > + ::std::marker::Send + use<'a, Self>,
-        >,
-    > + ::std::marker::Send;
-    /// Handle the SetRemoteAccess RPC.
-    ///
-    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
-    ///
-    /// `request` is borrowed from the request body and is valid for the
-    /// duration of the call; message fields are read directly on it
-    /// (zero-copy). The response cannot borrow from `request` — use
-    /// `.to_owned_message()` (or copy the specific fields) for anything
-    /// returned, stored, or moved into `tokio::spawn`.
-    fn set_remote_access<'a>(
-        &'a self,
-        ctx: ::connectrpc::RequestContext,
-        request: ::connectrpc::ServiceRequest<'_, SetRemoteAccessRequest>,
-    ) -> impl ::std::future::Future<
-        Output = ::connectrpc::ServiceResult<
-            impl ::connectrpc::Encodable<
-                SetRemoteAccessResponse,
             > + ::std::marker::Send + use<'a, Self>,
         >,
     > + ::std::marker::Send;
@@ -1376,56 +1244,6 @@ impl<S: DesktopService> DesktopServiceExt for S {
             .with_spec(DESKTOP_SERVICE_SET_AI_APP_CONNECTION_SPEC)
             .route_view(
                 DESKTOP_SERVICE_SERVICE_NAME,
-                "GetRemoteAccess",
-                {
-                    let svc = ::std::sync::Arc::clone(&self);
-                    ::connectrpc::view_handler_fn(move |
-                        ctx,
-                        req: ::buffa::view::OwnedView<
-                            __buffa::view::GetRemoteAccessRequestView<'static>,
-                        >,
-                        format|
-                    {
-                        let svc = ::std::sync::Arc::clone(&svc);
-                        async move {
-                            let sreq = ::connectrpc::ServiceRequest::<
-                                GetRemoteAccessRequest,
-                            >::from_parts(req.reborrow(), req.bytes());
-                            svc.get_remote_access(ctx, sreq)
-                                .await?
-                                .encode::<GetRemoteAccessResponse>(format)
-                        }
-                    })
-                },
-            )
-            .with_spec(DESKTOP_SERVICE_GET_REMOTE_ACCESS_SPEC)
-            .route_view(
-                DESKTOP_SERVICE_SERVICE_NAME,
-                "SetRemoteAccess",
-                {
-                    let svc = ::std::sync::Arc::clone(&self);
-                    ::connectrpc::view_handler_fn(move |
-                        ctx,
-                        req: ::buffa::view::OwnedView<
-                            __buffa::view::SetRemoteAccessRequestView<'static>,
-                        >,
-                        format|
-                    {
-                        let svc = ::std::sync::Arc::clone(&svc);
-                        async move {
-                            let sreq = ::connectrpc::ServiceRequest::<
-                                SetRemoteAccessRequest,
-                            >::from_parts(req.reborrow(), req.bytes());
-                            svc.set_remote_access(ctx, sreq)
-                                .await?
-                                .encode::<SetRemoteAccessResponse>(format)
-                        }
-                    })
-                },
-            )
-            .with_spec(DESKTOP_SERVICE_SET_REMOTE_ACCESS_SPEC)
-            .route_view(
-                DESKTOP_SERVICE_SERVICE_NAME,
                 "HandleDeepLink",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -1573,18 +1391,6 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
                         .with_spec(DESKTOP_SERVICE_SET_AI_APP_CONNECTION_SPEC),
-                )
-            }
-            "GetRemoteAccess" => {
-                ::std::option::Option::Some(
-                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
-                        .with_spec(DESKTOP_SERVICE_GET_REMOTE_ACCESS_SPEC),
-                )
-            }
-            "SetRemoteAccess" => {
-                ::std::option::Option::Some(
-                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
-                        .with_spec(DESKTOP_SERVICE_SET_REMOTE_ACCESS_SPEC),
                 )
             }
             "HandleDeepLink" => {
@@ -1805,42 +1611,6 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                     svc.set_ai_app_connection(ctx, req)
                         .await?
                         .encode::<SetAiAppConnectionResponse>(format)
-                })
-            }
-            "GetRemoteAccess" => {
-                let svc = ::std::sync::Arc::clone(&self.inner);
-                ::std::boxed::Box::pin(async move {
-                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
-                        GetRemoteAccessRequest,
-                    >(request.encoded()?, format)?;
-                    let req: __buffa::view::GetRemoteAccessRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
-                        &body,
-                        ctx.decode_options(),
-                    )?;
-                    let req = ::connectrpc::ServiceRequest::<
-                        GetRemoteAccessRequest,
-                    >::from_parts(&req, &body);
-                    svc.get_remote_access(ctx, req)
-                        .await?
-                        .encode::<GetRemoteAccessResponse>(format)
-                })
-            }
-            "SetRemoteAccess" => {
-                let svc = ::std::sync::Arc::clone(&self.inner);
-                ::std::boxed::Box::pin(async move {
-                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
-                        SetRemoteAccessRequest,
-                    >(request.encoded()?, format)?;
-                    let req: __buffa::view::SetRemoteAccessRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
-                        &body,
-                        ctx.decode_options(),
-                    )?;
-                    let req = ::connectrpc::ServiceRequest::<
-                        SetRemoteAccessRequest,
-                    >::from_parts(&req, &body);
-                    svc.set_remote_access(ctx, req)
-                        .await?
-                        .encode::<SetRemoteAccessResponse>(format)
                 })
             }
             "HandleDeepLink" => {
@@ -2496,80 +2266,6 @@ where
                 &self.transport,
                 &self.config,
                 DESKTOP_SERVICE_SET_AI_APP_CONNECTION_SPEC
-                    .with_origin(::connectrpc::SpecOrigin::Client),
-                request,
-                options,
-            )
-            .await
-    }
-    /// Call the GetRemoteAccess RPC. Sends a request to /dev.getinkling.v1.DesktopService/GetRemoteAccess.
-    pub async fn get_remote_access(
-        &self,
-        request: GetRemoteAccessRequest,
-    ) -> ::std::result::Result<
-        ::connectrpc::client::UnaryResponse<
-            ::buffa::view::OwnedView<__buffa::view::GetRemoteAccessResponseView<'static>>,
-        >,
-        ::connectrpc::ConnectError,
-    > {
-        self.get_remote_access_with_options(
-                request,
-                ::connectrpc::client::CallOptions::default(),
-            )
-            .await
-    }
-    /// Call the GetRemoteAccess RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
-    pub async fn get_remote_access_with_options(
-        &self,
-        request: GetRemoteAccessRequest,
-        options: ::connectrpc::client::CallOptions,
-    ) -> ::std::result::Result<
-        ::connectrpc::client::UnaryResponse<
-            ::buffa::view::OwnedView<__buffa::view::GetRemoteAccessResponseView<'static>>,
-        >,
-        ::connectrpc::ConnectError,
-    > {
-        ::connectrpc::client::call_unary(
-                &self.transport,
-                &self.config,
-                DESKTOP_SERVICE_GET_REMOTE_ACCESS_SPEC
-                    .with_origin(::connectrpc::SpecOrigin::Client),
-                request,
-                options,
-            )
-            .await
-    }
-    /// Call the SetRemoteAccess RPC. Sends a request to /dev.getinkling.v1.DesktopService/SetRemoteAccess.
-    pub async fn set_remote_access(
-        &self,
-        request: SetRemoteAccessRequest,
-    ) -> ::std::result::Result<
-        ::connectrpc::client::UnaryResponse<
-            ::buffa::view::OwnedView<__buffa::view::SetRemoteAccessResponseView<'static>>,
-        >,
-        ::connectrpc::ConnectError,
-    > {
-        self.set_remote_access_with_options(
-                request,
-                ::connectrpc::client::CallOptions::default(),
-            )
-            .await
-    }
-    /// Call the SetRemoteAccess RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
-    pub async fn set_remote_access_with_options(
-        &self,
-        request: SetRemoteAccessRequest,
-        options: ::connectrpc::client::CallOptions,
-    ) -> ::std::result::Result<
-        ::connectrpc::client::UnaryResponse<
-            ::buffa::view::OwnedView<__buffa::view::SetRemoteAccessResponseView<'static>>,
-        >,
-        ::connectrpc::ConnectError,
-    > {
-        ::connectrpc::client::call_unary(
-                &self.transport,
-                &self.config,
-                DESKTOP_SERVICE_SET_REMOTE_ACCESS_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

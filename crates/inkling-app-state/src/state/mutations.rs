@@ -1,9 +1,11 @@
 //! Library mutations: archiving, trash emptying, detail saving, Space membership,
 //! Shuffle stepping, and Blot mascot expression reconciliation.
 
+use super::kind_name;
 use inkling_mascot_wasm::figure::{FigureExpressionId, FigureStateId};
-use inkling_protocol::ItemKind;
+use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor};
 use rune::TextEdit;
+use uuid::Uuid;
 
 use super::{InklingApp, Route, ToastNotice, now_epoch_ms};
 
@@ -109,6 +111,11 @@ impl InklingApp {
             card.updated_at = now_epoch_ms();
         }
         self.library.bodies.insert(id.clone(), body.clone());
+        if note.trim().is_empty() {
+            self.library.notes.remove(&id);
+        } else {
+            self.library.notes.insert(id.clone(), note.clone());
+        }
         if let Some(ref sink) = self.persistence {
             sink.update_item(&id, Some(title), body, note);
         }
@@ -117,6 +124,115 @@ impl InklingApp {
             message: "Saved changes.".to_owned(),
             is_error: false,
         });
+    }
+
+    /// Creates a brand-new untitled note immediately and opens it in the Focus Note Editor.
+    pub fn create_untitled_note_and_open(&mut self) {
+        let now = now_epoch_ms();
+        let id = Uuid::now_v7().to_string();
+        let card = LibraryCard {
+            id: id.clone(),
+            kind: ItemKind::Note.as_str().to_owned(),
+            title: None,
+            description: None,
+            source_url: None,
+            source_label: Some("Quick note".to_owned()),
+            local_asset_path: None,
+            thumbnail_path: None,
+            palette: None,
+            ocr_text: String::new(),
+            created_at: now,
+            updated_at: now,
+            archived: false,
+            has_article_content: false,
+            metadata: CardMetadata::default(),
+        };
+        if let Some(ref sink) = self.persistence {
+            sink.create_note(&card, "");
+        }
+        self.library.bodies.insert(id.clone(), String::new());
+        self.library.cards.insert(0, card);
+        self.open_item(id);
+    }
+
+    /// Renames the currently active Space from `self.space_rename` and persists to SQLite.
+    pub fn rename_active_space(&mut self) {
+        let Route::Space(ref id) = self.route else {
+            return;
+        };
+        let id = id.clone();
+        let kind = self
+            .library
+            .space_by_id(&id)
+            .map_or("Pile", |space| kind_name(space.kind));
+        let trimmed = self.space_rename.text.trim().to_owned();
+        if trimmed.is_empty() {
+            self.toast = Some(ToastNotice {
+                message: format!("{kind} name cannot be empty."),
+                is_error: true,
+            });
+            return;
+        }
+        if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
+            space.name.clone_from(&trimmed);
+            space.updated_at = now_epoch_ms();
+        }
+        if let Some(ref sink) = self.persistence {
+            sink.update_space(&id, Some(trimmed.clone()), None);
+        }
+        self.toast = Some(ToastNotice {
+            message: format!("Renamed {kind} to “{trimmed}”."),
+            is_error: false,
+        });
+    }
+
+    /// Updates a Space's color and persists to SQLite.
+    pub fn recolor_space(&mut self, space_id: &str, color: SpaceColor) {
+        if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == space_id) {
+            space.color = color;
+            space.updated_at = now_epoch_ms();
+        }
+        if let Some(ref sink) = self.persistence {
+            sink.update_space(space_id, None, Some(color));
+        }
+    }
+
+    /// Deletes a Space (preserving all library items) and navigates back to `Everything`.
+    pub fn delete_space(&mut self, space_id: &str) {
+        let removed = self
+            .library
+            .spaces
+            .iter()
+            .find(|sp| sp.id == space_id)
+            .map(|sp| (kind_name(sp.kind), sp.name.clone()));
+        self.library.spaces.retain(|sp| sp.id != space_id);
+        self.library.space_members.remove(space_id);
+        if let Some(ref sink) = self.persistence {
+            sink.delete_space(space_id);
+        }
+        if matches!(&self.route, Route::Space(id) if id == space_id) {
+            self.navigate(Route::Everything);
+        }
+        if let Some((kind, name)) = removed {
+            self.toast = Some(ToastNotice {
+                message: format!("Deleted {kind} “{name}”."),
+                is_error: false,
+            });
+        }
+    }
+
+    /// Swaps the sidebar order of two Spaces and persists to SQLite.
+    pub fn swap_spaces(&mut self, a: &str, b: &str) {
+        let Some(pos_a) = self.library.spaces.iter().position(|sp| sp.id == a) else {
+            return;
+        };
+        let Some(pos_b) = self.library.spaces.iter().position(|sp| sp.id == b) else {
+            return;
+        };
+        self.library.spaces.swap(pos_a, pos_b);
+        if let Some(ref sink) = self.persistence {
+            sink.swap_spaces(a, b);
+        }
     }
 
     /// Toggles membership of `item_id` in regular `space_id`.
@@ -182,9 +298,10 @@ impl InklingApp {
             .and_then(|c| c.title.clone())
             .unwrap_or_default();
         let body = self.library.bodies.get(id).cloned().unwrap_or_default();
+        let note = self.library.notes.get(id).cloned().unwrap_or_default();
         self.detail_title = TextEdit::new(title);
         self.detail_body = TextEdit::new(body);
-        self.detail_note = TextEdit::new("");
+        self.detail_note = TextEdit::new(note);
         self.detail_dirty = false;
         self.reader_mode = self
             .library

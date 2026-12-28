@@ -3209,16 +3209,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "inkling-remote"
-version = "0.2.1"
-dependencies = [
- "inkling-core",
- "serde",
- "subtle",
- "tokio",
-]
-
-[[package]]
 name = "inkling-rune-kit"
 version = "0.2.1"
 dependencies = [
@@ -3280,7 +3270,6 @@ dependencies = [
  "inkling-ocr",
  "inkling-proto",
  "inkling-protocol",
- "inkling-remote",
  "inkling-screenshots",
  "inkling-search",
  "inkling-sync",
@@ -3319,23 +3308,6 @@ dependencies = [
  "inkling-core",
  "tempfile",
  "thiserror 2.0.24",
- "tracing",
-]
-
-[[package]]
-name = "inkling-signal"
-version = "0.2.1"
-dependencies = [
- "axum",
- "clap",
- "connectrpc",
- "connectrpc-health",
- "futures-util",
- "inkling-core",
- "inkling-proto",
- "tokio",
- "tokio-stream",
- "tower",
  "tracing",
 ]
 

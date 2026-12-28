@@ -5,7 +5,6 @@ use inkling_db::repo::spaces::DeletedSpaceSnapshot;
 use inkling_diagnostics::DiagnosticsBuffer;
 use inkling_ocr::{OcrEngine, PaddleEngine};
 use inkling_protocol::{AgentAccess, LibraryChange, WebAccess, constant_time_eq};
-use inkling_remote::RemoteAccessController;
 use inkling_screenshots::ScreenshotConfig;
 use inkling_updater::UpdateController;
 use std::collections::HashMap;
@@ -53,7 +52,6 @@ pub struct AppState {
     pub updater: Arc<UpdateController>,
     pub diagnostics: DiagnosticsBuffer,
     pub screenshots: Arc<Mutex<ScreenshotConfig>>,
-    pub remote: RemoteAccessController,
     pub mcp_http_url: String,
     pub allowed_hosts: Arc<Vec<String>>,
     pub shutdown: CancellationToken,
@@ -100,7 +98,6 @@ impl AppState {
             updater,
             diagnostics: DiagnosticsBuffer::default(),
             screenshots: Arc::new(Mutex::new(ScreenshotConfig::default())),
-            remote: RemoteAccessController::new("http://127.0.0.1:41930"),
             mcp_http_url: "http://127.0.0.1:41930/mcp".to_owned(),
             allowed_hosts: Arc::new(Vec::new()),
             shutdown: CancellationToken::new(),

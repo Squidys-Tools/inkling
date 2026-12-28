@@ -1,6 +1,7 @@
 //! Native `ConnectRPC` (`dev.getinkling.v1.*`, `grpc.health.v1.Health`,
 //! `grpc.reflection.v1`) and strictly contained asset server on Axum 0.8.
 
+mod auth;
 pub mod http;
 pub mod services;
 pub mod state;

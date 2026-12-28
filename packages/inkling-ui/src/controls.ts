@@ -151,13 +151,6 @@ export const namedControls = [
   "sign-out-browsers",
   "cancel-sign-out",
   "confirm-sign-out",
-  "remote-access",
-  "copy-remote-link",
-  "open-remote-link",
-  "signaling-advanced",
-  "signaling-server",
-  "save-signaling-server",
-  "default-signaling-server",
   "auto-import",
   "add-auto-import-folder",
   "updates-advanced",
@@ -166,8 +159,6 @@ export const namedControls = [
   "check-for-updates",
   "download-update",
   "install-update",
-  // Hosted library
-  "forget-library",
 ] as const;
 
 /** Controls repeated per card, toast or page; the suffix is the id `/v1/state` lists with them. */
