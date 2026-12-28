@@ -51,6 +51,15 @@ static CONTOUR_BASIS: LazyLock<ContourBasis> = LazyLock::new(|| {
     }
 });
 
+#[derive(Clone, Copy)]
+struct BodyMotion {
+    cx: f32,
+    cy: f32,
+    sx: f32,
+    sy: f32,
+    wobble: f32,
+}
+
 /// Deterministic, allocation-free mascot physics and contour evaluator designed to run
 /// in a Web Worker (`OffscreenCanvas`) or WASM host completely off the UI main thread.
 #[derive(Debug, Clone)]
@@ -131,8 +140,29 @@ impl MascotEngine {
     }
 
     /// Advances the simulation by `dt_secs` (clamped to `[0.0, MAX_DT_SECS]`)
-    /// and updates the reusable [`MascotFrame`] in place.
+    /// and updates the reusable internal [`MascotFrame`] in place.
     pub fn step(&mut self, dt_secs: f32) -> &MascotFrame {
+        let motion = self.integrate(dt_secs);
+        self.frame.ensure_contour_len();
+        write_contour_into(&mut self.frame.body_xy, motion, self.time_secs);
+        self.frame.eyes = self.compute_eyes(motion.cx, motion.cy, self.time_secs);
+        (self.frame.notif, self.frame.notch) =
+            self.compute_notification_discs(motion.cx, motion.cy);
+        &self.frame
+    }
+
+    /// Advances the simulation by `dt_secs` and writes directly into a caller-owned
+    /// reusable [`MascotFrame`], eliminating per-frame `Vec` allocations when callers
+    /// retain a scratch frame across animation ticks.
+    pub fn step_into(&mut self, dt_secs: f32, out: &mut MascotFrame) {
+        let motion = self.integrate(dt_secs);
+        out.ensure_contour_len();
+        write_contour_into(&mut out.body_xy, motion, self.time_secs);
+        out.eyes = self.compute_eyes(motion.cx, motion.cy, self.time_secs);
+        (out.notif, out.notch) = self.compute_notification_discs(motion.cx, motion.cy);
+    }
+
+    fn integrate(&mut self, dt_secs: f32) -> BodyMotion {
         let dt = if dt_secs.is_finite() {
             dt_secs.clamp(0.0, MAX_DT_SECS)
         } else {
@@ -147,56 +177,47 @@ impl MascotEngine {
         self.blink_phase = (self.blink_phase + dt) % 4.6;
 
         let t = self.time_secs;
-        let (cx, cy, sx, sy, wobble): (f32, f32, f32, f32, f32) = match self.pose.state {
-            MascotStateId::Idle => (0.0, (t * 1.4).sin() * 0.8, 1.0, 1.0, 0.015),
-            MascotStateId::InklingSway => {
-                ((t * 1.1).sin() * 1.6, (t * 2.2).cos() * 0.6, 1.0, 1.0, 0.02)
-            }
+        match self.pose.state {
+            MascotStateId::Idle => BodyMotion {
+                cx: 0.0,
+                cy: (t * 1.4).sin() * 0.8,
+                sx: 1.0,
+                sy: 1.0,
+                wobble: 0.015,
+            },
+            MascotStateId::InklingSway => BodyMotion {
+                cx: (t * 1.1).sin() * 1.6,
+                cy: (t * 2.2).cos() * 0.6,
+                sx: 1.0,
+                sy: 1.0,
+                wobble: 0.02,
+            },
             MascotStateId::InklingDrift => {
                 let s25 = (t * 2.5).sin() * 0.025;
-                (
-                    (t * 1.25).sin() * 2.4,
-                    (t * 1.9).cos() * 1.8,
-                    1.0 + s25,
-                    1.0 - s25,
-                    0.04,
-                )
+                BodyMotion {
+                    cx: (t * 1.25).sin() * 2.4,
+                    cy: (t * 1.9).cos() * 1.8,
+                    sx: 1.0 + s25,
+                    sy: 1.0 - s25,
+                    wobble: 0.04,
+                }
             }
             MascotStateId::Notify => {
                 let (s45, c45) = (t * 4.5).sin_cos();
                 let scale_delta = c45 * 0.03;
-                (
-                    0.0,
-                    -s45.abs() * 2.5,
-                    1.0 + scale_delta,
-                    1.0 - scale_delta,
-                    0.03,
-                )
+                BodyMotion {
+                    cx: 0.0,
+                    cy: -s45.abs() * 2.5,
+                    sx: 1.0 + scale_delta,
+                    sy: 1.0 - scale_delta,
+                    wobble: 0.03,
+                }
             }
-        };
-
-        // Evaluate contour using precomputed sin/cos basis tables via angle-addition identities.
-        let basis = &*CONTOUR_BASIS;
-        let (sin_t3, cos_t3) = (t * 2.1).sin_cos();
-        let (sin_t5, cos_t5) = (t * 1.7).sin_cos();
-        let wobble_half = wobble * 0.5;
-        let horiz_radius = BASE_RADIUS * sx;
-        let vert_radius = BASE_RADIUS * sy;
-
-        for i in 0..BODY_SAMPLES {
-            let h3 = basis.sin_3a[i].mul_add(cos_t3, basis.cos_3a[i] * sin_t3);
-            let h5 = basis.cos_5a[i].mul_add(cos_t5, basis.sin_5a[i] * sin_t5);
-            let harmonic = wobble.mul_add(h3, wobble_half.mul_add(h5, 1.0));
-            self.frame.body_xy[i * 2] = (basis.cos_a[i] * horiz_radius).mul_add(harmonic, cx);
-            self.frame.body_xy[i * 2 + 1] = (basis.sin_a[i] * vert_radius).mul_add(harmonic, cy);
         }
-
-        self.update_eyes(cx, cy, t);
-        self.update_notification_disc(cx, cy);
-        &self.frame
     }
 
-    fn update_eyes(&mut self, cx: f32, cy: f32, t: f32) {
+    #[must_use]
+    fn compute_eyes(&self, cx: f32, cy: f32, t: f32) -> [EyeTransform; 2] {
         let blink = if self.blink_phase > 4.44 {
             let p = (self.blink_phase - 4.44) / 0.16;
             1.0 - (p * std::f32::consts::PI).sin() * 0.88
@@ -214,6 +235,9 @@ impl MascotEngine {
         let gaze_y = self.look_pitch * self.look_mix * 6.5;
 
         let sep = 10.5;
+        let height = (eye_h * blink).max(1.0);
+        let alpha = (1.0 - (gaze_x.abs() / 24.0)).clamp(0.4, 1.0);
+        let mut eyes = [EyeTransform::default(); 2];
         for (idx, side) in [-1.0_f32, 1.0_f32].into_iter().enumerate() {
             let ex = cx + gaze_x + side * sep;
             let ey = cy + gaze_y - 2.0;
@@ -222,39 +246,57 @@ impl MascotEngine {
             } else {
                 0.0
             };
-            let cos_t = tilt.cos();
-            let sin_t = tilt.sin();
-            self.frame.eyes[idx] = EyeTransform {
+            let (sin_t, cos_t) = tilt.sin_cos();
+            eyes[idx] = EyeTransform {
                 matrix: [cos_t, sin_t, -sin_t, cos_t, ex, ey],
                 width: eye_w,
-                height: (eye_h * blink).max(1.0),
-                alpha: (1.0 - (gaze_x.abs() / 24.0)).clamp(0.4, 1.0),
+                height,
+                alpha,
             };
         }
+        eyes
     }
 
-    fn update_notification_disc(&mut self, cx: f32, cy: f32) {
+    #[must_use]
+    fn compute_notification_discs(&self, cx: f32, cy: f32) -> (Option<Disc>, Option<Disc>) {
         if matches!(self.pose.state, MascotStateId::Notify) {
             let dot = Disc {
                 x: cx + BASE_RADIUS * 0.76,
                 y: cy - BASE_RADIUS * 0.76,
                 r: 6.5,
             };
-            self.frame.notif = Some(dot);
-            self.frame.notch = Some(Disc {
+            let notch = Disc {
                 x: dot.x,
                 y: dot.y,
                 r: dot.r + 3.2,
-            });
+            };
+            (Some(dot), Some(notch))
         } else {
-            self.frame.notif = None;
-            self.frame.notch = None;
+            (None, None)
         }
     }
 
     #[must_use]
     pub fn current_frame(&self) -> &MascotFrame {
         &self.frame
+    }
+}
+
+fn write_contour_into(buf: &mut [f32], motion: BodyMotion, t: f32) {
+    let basis = &*CONTOUR_BASIS;
+    let (sin_t3, cos_t3) = (t * 2.1).sin_cos();
+    let (sin_t5, cos_t5) = (t * 1.7).sin_cos();
+    let wobble_half = motion.wobble * 0.5;
+    let horiz_radius = BASE_RADIUS * motion.sx;
+    let vert_radius = BASE_RADIUS * motion.sy;
+
+    let (pairs, _) = buf.as_chunks_mut::<2>();
+    for (i, pair) in pairs.iter_mut().take(BODY_SAMPLES).enumerate() {
+        let h3 = basis.sin_3a[i].mul_add(cos_t3, basis.cos_3a[i] * sin_t3);
+        let h5 = basis.cos_5a[i].mul_add(cos_t5, basis.sin_5a[i] * sin_t5);
+        let harmonic = motion.wobble.mul_add(h3, wobble_half.mul_add(h5, 1.0));
+        pair[0] = (basis.cos_a[i] * horiz_radius).mul_add(harmonic, motion.cx);
+        pair[1] = (basis.sin_a[i] * vert_radius).mul_add(harmonic, motion.cy);
     }
 }
 
@@ -293,6 +335,29 @@ mod tests {
             assert!((frame.body_xy[i * 2] - expected_x).abs() < 1e-4);
             assert!((frame.body_xy[i * 2 + 1] - expected_y).abs() < 1e-4);
         }
+    }
+
+    #[test]
+    fn step_into_reuses_contour_buffer_without_reallocation() {
+        let mut direct = MascotEngine::default();
+        let mut scratch_engine = MascotEngine::default();
+        let mut scratch_frame = MascotFrame::default();
+        let initial_ptr = scratch_frame.body_xy.as_ptr();
+        let initial_cap = scratch_frame.body_xy.capacity();
+
+        for _ in 0..100 {
+            let expected = direct.step(0.016);
+            scratch_engine.step_into(0.016, &mut scratch_frame);
+            assert_eq!(scratch_frame.body_xy.as_ptr(), initial_ptr);
+            assert_eq!(scratch_frame.body_xy.capacity(), initial_cap);
+            assert_eq!(&scratch_frame, expected);
+        }
+
+        let mut copied = MascotFrame::default();
+        let copy_ptr = copied.body_xy.as_ptr();
+        copied.copy_from(&scratch_frame);
+        assert_eq!(copied.body_xy.as_ptr(), copy_ptr);
+        assert_eq!(copied, scratch_frame);
     }
 
     #[test]
