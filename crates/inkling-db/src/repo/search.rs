@@ -11,12 +11,25 @@ use sea_orm::{
 use std::collections::HashMap;
 
 /// Maximum cards returned by keystroke instant search (rule 2: capped at a screenful).
-pub const INSTANT_SEARCH_LIMIT: u32 = 40;
+pub const INSTANT_SEARCH_LIMIT: u32 = 48;
 
 const COLOR_FAMILIES: [&str; 12] = [
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "black",
     "white", "gray",
 ];
+
+fn normalize_color_family(raw: &str) -> Option<&'static str> {
+    let lower = raw
+        .trim()
+        .trim_end_matches(['?', '.', ',', '!'])
+        .trim()
+        .to_ascii_lowercase();
+    let canonical = match lower.as_str() {
+        "grey" => "gray",
+        other => other,
+    };
+    COLOR_FAMILIES.iter().copied().find(|&f| f == canonical)
+}
 
 /// Converts raw user input into a safe FTS5 prefix MATCH expression.
 pub fn build_fts_query(raw: &str) -> Option<String> {
@@ -89,9 +102,8 @@ impl LibraryDb {
         }
 
         // Non-instant single-word color queries search `item_colors` via SeaORM.
-        let lower = trimmed.to_ascii_lowercase();
-        if !instant && COLOR_FAMILIES.contains(&lower.as_str()) {
-            let color_hits = self.search_by_color(&lower, cap).await?;
+        if !instant && let Some(family) = normalize_color_family(trimmed) {
+            let color_hits = self.search_by_color(family, cap).await?;
             if !color_hits.is_empty() {
                 return Ok(color_hits);
             }
@@ -355,5 +367,31 @@ mod tests {
             .expect("sim");
         assert_eq!(sim.len(), 1);
         assert_eq!(sim[0].id, n2.detail.id);
+    }
+
+    #[tokio::test]
+    async fn instant_limit_is_48_and_grey_alias_matches_gray_items() {
+        assert_eq!(INSTANT_SEARCH_LIMIT, 48);
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let item = db
+            .create_note(CreateNoteInput {
+                title: Some("Concrete study".to_owned()),
+                body: "Brutalist architecture".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("create");
+        db.upsert_item_color(&item.detail.id, "gray", 0.85)
+            .await
+            .expect("color");
+
+        let hits = db
+            .search_text("grey", 10, false)
+            .await
+            .expect("grey search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, item.detail.id);
     }
 }
