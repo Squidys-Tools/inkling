@@ -37,6 +37,26 @@ impl LibraryServiceImpl {
     }
 }
 
+fn convert_cards_to_pb(cards: Vec<inkling_protocol::LibraryCard>) -> Vec<pb::LibraryCard> {
+    let mut out = Vec::with_capacity(cards.len());
+    for card in cards {
+        out.push(pb_card(card));
+    }
+    out
+}
+
+fn collect_archived_cards_and_ids(
+    moved: Vec<inkling_protocol::LibraryCard>,
+) -> (Vec<String>, Vec<pb::LibraryCard>) {
+    let mut changed = Vec::with_capacity(moved.len());
+    let mut cards = Vec::with_capacity(moved.len());
+    for card in moved {
+        changed.push(card.id.clone());
+        cards.push(pb_card(card));
+    }
+    (changed, cards)
+}
+
 fn parse_optional_map(raw: Option<String>) -> Option<Map<String, Value>> {
     raw.and_then(|s| serde_json::from_str::<Map<String, Value>>(&s).ok())
 }
@@ -78,15 +98,11 @@ impl pb::LibraryService for LibraryServiceImpl {
         _request: ServiceRequest<'_, pb::GetKindCountsRequest>,
     ) -> ServiceResult<pb::GetKindCountsResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
-        let counts = self
-            .state
-            .db
-            .kind_counts()
-            .await
-            .map_err(db_err)?
-            .iter()
-            .map(pb_kind_count)
-            .collect();
+        let raw_counts = self.state.db.kind_counts().await.map_err(db_err)?;
+        let mut counts = Vec::with_capacity(raw_counts.len());
+        for kc in &raw_counts {
+            counts.push(pb_kind_count(kc));
+        }
         Response::ok(pb::GetKindCountsResponse {
             counts,
             ..Default::default()
@@ -108,7 +124,7 @@ impl pb::LibraryService for LibraryServiceImpl {
             .await
             .map_err(db_err)?;
         Response::ok(pb::ListCardsResponse {
-            cards: page.cards.into_iter().map(pb_card).collect(),
+            cards: convert_cards_to_pb(page.cards),
             next: page.next,
             total: page.total,
             ..Default::default()
@@ -122,15 +138,8 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::GetCardsByIdResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let cards = self
-            .state
-            .db
-            .cards_by_id(&req.ids)
-            .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_card)
-            .collect();
+        let raw_cards = self.state.db.cards_by_id(&req.ids).await.map_err(db_err)?;
+        let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::GetCardsByIdResponse {
             cards,
             ..Default::default()
@@ -197,15 +206,13 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::SearchItemsResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let cards = self
+        let raw_cards = self
             .state
             .db
             .search_text(&req.query, req.limit, req.instant)
             .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_card)
-            .collect();
+            .map_err(db_err)?;
+        let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::SearchItemsResponse {
             cards,
             ..Default::default()
@@ -219,15 +226,13 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::FindSimilarResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let cards = self
+        let raw_cards = self
             .state
             .db
             .similar_items(&req.id, from_pb_similarity_by(req.by), req.limit)
             .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_card)
-            .collect();
+            .map_err(db_err)?;
+        let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::FindSimilarResponse {
             cards,
             ..Default::default()
@@ -241,15 +246,13 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::ShuffleCardsResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let cards = self
+        let raw_cards = self
             .state
             .db
             .shuffle(req.space_id.as_deref(), req.limit)
             .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_card)
-            .collect();
+            .map_err(db_err)?;
+        let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::ShuffleCardsResponse {
             cards,
             ..Default::default()
@@ -485,13 +488,13 @@ impl pb::LibraryService for LibraryServiceImpl {
             .set_archived_many(&req.ids, req.archived)
             .await
             .map_err(db_err)?;
-        let changed: Vec<String> = moved.iter().map(|c| c.id.clone()).collect();
+        let (changed, cards) = collect_archived_cards_and_ids(moved);
         if !changed.is_empty() {
             self.state
                 .emit(LibraryChange::ItemsChanged { ids: changed });
         }
         Response::ok(pb::SetArchivedManyResponse {
-            cards: moved.into_iter().map(pb_card).collect(),
+            cards,
             ..Default::default()
         })
     }
@@ -735,15 +738,16 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::ListJobsResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let jobs = self
+        let raw_jobs = self
             .state
             .db
             .jobs_for(&req.item_ids)
             .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_job)
-            .collect();
+            .map_err(db_err)?;
+        let mut jobs = Vec::with_capacity(raw_jobs.len());
+        for job in raw_jobs {
+            jobs.push(pb_job(job));
+        }
         Response::ok(pb::ListJobsResponse {
             jobs,
             ..Default::default()
@@ -1389,5 +1393,43 @@ mod tests {
             .await
             .expect("oneshot");
         assert_eq!(ok_html.status(), StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn single_pass_archived_card_conversion_preserves_ids_and_order() {
+        use inkling_db::LibraryDb;
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let first = db
+            .create_note(CreateNoteInput {
+                title: Some("First".to_owned()),
+                body: "one".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("first");
+        let second = db
+            .create_note(CreateNoteInput {
+                title: Some("Second".to_owned()),
+                body: "two".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("second");
+
+        let moved = db
+            .set_archived_many(&[first.detail.id.clone(), second.detail.id.clone()], true)
+            .await
+            .expect("archive many");
+        let expected_len = moved.len();
+        let (ids, cards) = collect_archived_cards_and_ids(moved);
+        assert_eq!(ids.len(), expected_len);
+        assert_eq!(cards.len(), expected_len);
+        assert!(cards.capacity() >= expected_len);
+        for (id, card) in ids.iter().zip(cards.iter()) {
+            assert_eq!(id, &card.id);
+        }
     }
 }

@@ -51,20 +51,19 @@ pub(crate) async fn handle_import_links(
     state: &AppState,
     req: pb::ImportLinksRequest,
 ) -> Result<pb::ImportLinksResponse, ConnectError> {
-    let source = req.from.clone();
     let dry_run = req.dry_run;
-    let links = req
-        .links
-        .into_iter()
-        .map(|l| ImportedLink {
-            url: l.url,
-            title: l.title,
-            saved_at: l.saved_at,
-            tags: (!l.tags.is_empty()).then_some(l.tags),
-            folder: (!l.folder.is_empty()).then_some(l.folder),
-            note: l.note,
-        })
-        .collect();
+    let source = (!dry_run).then(|| req.from.clone());
+    let mut links = Vec::with_capacity(req.links.len());
+    for link in req.links {
+        links.push(ImportedLink {
+            url: link.url,
+            title: link.title,
+            saved_at: link.saved_at,
+            tags: (!link.tags.is_empty()).then_some(link.tags),
+            folder: (!link.folder.is_empty()).then_some(link.folder),
+            note: link.note,
+        });
+    }
     let report = inkling_sync::import_links(
         &state.db,
         ImportLinksInput {
@@ -77,7 +76,7 @@ pub(crate) async fn handle_import_links(
     .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
 
     let batch = report.batch.unwrap_or_default();
-    if !dry_run {
+    if let Some(source) = source {
         let meta = json!({
             "batch": batch,
             "from": source,
