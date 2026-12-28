@@ -13,15 +13,22 @@ pub use migration::Migrator;
 use entities::{item, setting};
 use inkling_protocol::LibraryStatus;
 use sea_orm::sea_query::OnConflict;
+use sea_orm::sqlx::sqlite::{
+    SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
+};
 use sea_orm::{
-    ColumnTrait, ConnectOptions, ConnectionTrait, Database, DatabaseConnection, EntityTrait,
-    PaginatorTrait, QueryFilter, Set,
+    ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, QueryFilter, Set,
+    SqlxSqliteConnector,
 };
 use sea_orm_migration::MigratorTrait;
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
+use std::time::Duration;
 
 /// Current logical schema version exposed in `LibraryStatus`.
 pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+/// Busy timeout applied to every pooled SQLite connection.
+const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 /// Async `SeaORM`-backed handle to a single inkling SQLite library.
 #[derive(Debug, Clone)]
@@ -33,50 +40,53 @@ pub struct LibraryDb {
 
 impl LibraryDb {
     /// Opens or creates a persistent SQLite database using `SeaORM` and runs migrations.
+    ///
+    /// Configures `foreign_keys = ON`, `busy_timeout = 5000`, WAL mode, and cache pragmas
+    /// via [`SqliteConnectOptions`] so every connection in the pool enforces them.
     pub async fn open(path: impl AsRef<Path>) -> Result<Self, DbError> {
         let path = path.as_ref().to_path_buf();
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        let url = format!("sqlite://{}?mode=rwc", path.to_string_lossy());
-        let mut opts = ConnectOptions::new(url);
-        opts.max_connections(8)
+        let connect_opts = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .busy_timeout(SQLITE_BUSY_TIMEOUT)
+            .journal_mode(SqliteJournalMode::Wal)
+            .synchronous(SqliteSynchronous::Normal)
+            .pragma("temp_store", "MEMORY")
+            .pragma("cache_size", "-64000")
+            .pragma("mmap_size", "268435456");
+        let pool = SqlitePoolOptions::new()
+            .max_connections(8)
             .min_connections(1)
-            .sqlx_logging(false);
-        let conn = Database::connect(opts).await?;
-        Self::initialize(path, conn, false).await
+            .connect_with(connect_opts)
+            .await
+            .map_err(|err| DbErr::Custom(err.to_string()))?;
+        let conn = SqlxSqliteConnector::from_sqlx_sqlite_pool(pool);
+        Self::initialize(path, conn).await
     }
 
     /// Opens an in-memory SQLite database via `SeaORM` for isolated async tests.
     pub async fn open_in_memory() -> Result<Self, DbError> {
-        let mut opts = ConnectOptions::new("sqlite::memory:".to_owned());
-        opts.max_connections(1)
+        let connect_opts = SqliteConnectOptions::from_str("sqlite::memory:")
+            .map_err(|err| DbErr::Custom(err.to_string()))?
+            .foreign_keys(true)
+            .busy_timeout(SQLITE_BUSY_TIMEOUT)
+            .pragma("temp_store", "MEMORY")
+            .pragma("cache_size", "-64000");
+        let pool = SqlitePoolOptions::new()
+            .max_connections(1)
             .min_connections(1)
-            .sqlx_logging(false);
-        let conn = Database::connect(opts).await?;
-        Self::initialize(PathBuf::from(":memory:"), conn, true).await
+            .connect_with(connect_opts)
+            .await
+            .map_err(|err| DbErr::Custom(err.to_string()))?;
+        let conn = SqlxSqliteConnector::from_sqlx_sqlite_pool(pool);
+        Self::initialize(PathBuf::from(":memory:"), conn).await
     }
 
-    async fn initialize(
-        path: PathBuf,
-        conn: DatabaseConnection,
-        in_memory: bool,
-    ) -> Result<Self, DbError> {
-        conn.execute_unprepared(
-            "PRAGMA foreign_keys = ON;
-             PRAGMA busy_timeout = 5000;
-             PRAGMA temp_store = MEMORY;
-             PRAGMA cache_size = -64000;",
-        )
-        .await?;
-        if !in_memory {
-            conn.execute_unprepared(
-                "PRAGMA journal_mode = WAL;
-                 PRAGMA synchronous = NORMAL;
-                 PRAGMA mmap_size = 268435456;",
-            )
-            .await?;
-        }
+    async fn initialize(path: PathBuf, conn: DatabaseConnection) -> Result<Self, DbError> {
         Migrator::up(&conn, None).await?;
         Ok(Self {
             path,
@@ -141,7 +151,7 @@ impl LibraryDb {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sea_orm::ActiveModelTrait;
+    use sea_orm::{ActiveModelTrait, ConnectionTrait, DbBackend, Statement};
     use tempfile::tempdir;
 
     #[tokio::test]
@@ -176,6 +186,52 @@ mod tests {
                 .as_deref(),
             Some("2")
         );
+    }
+
+    #[tokio::test]
+    async fn enforces_foreign_keys_and_busy_timeout_on_every_pooled_connection() {
+        let dir = tempdir().expect("tempdir");
+        let db = LibraryDb::open(dir.path().join("pooled.sqlite"))
+            .await
+            .expect("open");
+
+        // Fan out concurrent queries to exercise multiple connections in the pool.
+        let mut handles = Vec::new();
+        for _ in 0..8 {
+            let db_clone = db.clone();
+            handles.push(tokio::spawn(async move {
+                let fk_row = db_clone
+                    .conn()
+                    .query_one_raw(Statement::from_string(
+                        DbBackend::Sqlite,
+                        "PRAGMA foreign_keys;".to_owned(),
+                    ))
+                    .await
+                    .expect("fk pragma")
+                    .expect("fk row");
+                let fk_enabled: i64 = fk_row.try_get_by_index(0).expect("fk col");
+                assert_eq!(fk_enabled, 1);
+
+                let busy_row = db_clone
+                    .conn()
+                    .query_one_raw(Statement::from_string(
+                        DbBackend::Sqlite,
+                        "PRAGMA busy_timeout;".to_owned(),
+                    ))
+                    .await
+                    .expect("busy pragma")
+                    .expect("busy row");
+                let busy_ms: i64 = busy_row.try_get_by_index(0).expect("busy col");
+                assert_eq!(busy_ms, 5_000);
+            }));
+        }
+        for handle in handles {
+            handle.await.expect("join");
+        }
+
+        // Foreign key violation referencing a nonexistent item must be rejected.
+        let fk_err = db.upsert_item_color("missing-item", "blue", 0.5).await;
+        assert!(fk_err.is_err());
     }
 
     #[tokio::test]
