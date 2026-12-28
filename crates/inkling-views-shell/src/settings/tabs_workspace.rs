@@ -1,8 +1,10 @@
 //! General, Appearance, and Local Library Settings tabs.
 
-use inkling_app_state::{CardSize, InklingApp};
+use std::path::Path;
+
+use inkling_app_state::{CardSize, InklingApp, ToastNotice};
 use inkling_rune_kit::{InklingThemeMode, InklingTokens, hairline, section_eyebrow, status_chip};
-use rune::{El, col, el, row, text};
+use rune::{El, FileDialogOptions, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::setting_toggle_row;
@@ -136,14 +138,59 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                     .color(t.muted),
                 )
                 .child(
-                    row().items_center().pt(6.0).gap(8.0).child(
-                        Button::new("Export Backup")
-                            .variant(ButtonVariant::Neutral)
-                            .control_size(ControlSize::Regular)
-                            .on_press(InklingApp::export_library_backup)
-                            .build(k)
-                            .key("settings-export-backup-btn"),
-                    ),
+                    row()
+                        .items_center()
+                        .pt(6.0)
+                        .gap(8.0)
+                        .child(
+                            Button::new("Export Backup…")
+                                .variant(ButtonVariant::Neutral)
+                                .control_size(ControlSize::Regular)
+                                .on_press(|_: &mut InklingApp, tx: &mut Tx| {
+                                    choose_folder(
+                                        tx,
+                                        "Choose where to save the backup",
+                                        InklingApp::export_library_backup,
+                                    );
+                                })
+                                .build(k)
+                                .key("settings-export-backup-btn"),
+                        )
+                        .child(
+                            Button::new("Restore Backup…")
+                                .variant(ButtonVariant::Neutral)
+                                .control_size(ControlSize::Regular)
+                                .on_press(|_: &mut InklingApp, tx: &mut Tx| {
+                                    choose_folder(
+                                        tx,
+                                        "Choose the backup folder to restore",
+                                        InklingApp::restore_library_backup,
+                                    );
+                                })
+                                .build(k)
+                                .key("settings-restore-backup-btn"),
+                        ),
                 ),
         )
+}
+
+/// Asks for a folder with the system's picker, then hands it to `then`.
+fn choose_folder(tx: &mut Tx, title: &str, then: fn(&mut InklingApp, &Path)) {
+    let options = FileDialogOptions {
+        title: title.to_owned(),
+        ..FileDialogOptions::default()
+    };
+    tx.open_folder(
+        options,
+        move |app: &mut InklingApp, answer, _| match answer {
+            Ok(Some(folder)) => then(app, &folder),
+            Ok(None) => {}
+            Err(error) => {
+                app.toast = Some(ToastNotice {
+                    message: error.to_string(),
+                    is_error: true,
+                });
+            }
+        },
+    );
 }

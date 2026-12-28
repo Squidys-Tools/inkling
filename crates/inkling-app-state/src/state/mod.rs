@@ -3,6 +3,7 @@
 //! All mutations are pure and deterministic; persistence is bridged asynchronously
 //! through [`crate::backend::PersistenceSink`] so the frame loop never performs I/O.
 
+mod backup;
 pub mod capture;
 mod capture_submit;
 pub mod library;
@@ -193,31 +194,6 @@ impl InklingApp {
         self.settings.theme = mode;
         if let Some(ref sink) = self.persistence {
             sink.save_setting("appearance.theme", mode.label());
-        }
-    }
-
-    /// Triggers a portable library backup export through the active persistence sink.
-    pub fn export_library_backup(&mut self) {
-        let Some(ref sink) = self.persistence else {
-            self.toast = Some(ToastNotice {
-                message: "No local library database attached.".to_owned(),
-                is_error: true,
-            });
-            return;
-        };
-        match sink.export_backup() {
-            Ok(summary) => {
-                self.toast = Some(ToastNotice {
-                    message: summary,
-                    is_error: false,
-                });
-            }
-            Err(err) => {
-                self.toast = Some(ToastNotice {
-                    message: err,
-                    is_error: true,
-                });
-            }
         }
     }
 

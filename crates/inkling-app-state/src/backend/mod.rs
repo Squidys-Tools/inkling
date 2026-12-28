@@ -37,9 +37,15 @@ pub trait PersistenceSink: Send + Sync {
     fn swap_spaces(&self, a: &str, b: &str);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
 
-    /// Exports a portable library backup archive directory and returns a status summary.
-    fn export_backup(&self) -> Result<String, String> {
+    /// Writes a backup into a new folder inside `destination` and returns a status summary.
+    fn export_backup(&self, _destination: &Path) -> Result<String, String> {
         Err("Backup export requires a connected local library.".to_owned())
+    }
+
+    /// Restores the backup in `folder`, and returns a status summary with the library
+    /// as it then is.
+    fn restore_backup(&self, _folder: &Path) -> Result<(String, LibraryStore), String> {
+        Err("Restore requires a connected local library.".to_owned())
     }
 
     /// Runs an asynchronous or blocking software update check for `channel`.
@@ -82,20 +88,29 @@ impl SqlitePersistenceSink {
     }
 }
 
+/// Every card in `scope`. One query answers a page at most, and this app searches and
+/// shows only what it has loaded.
+async fn all_cards(db: &LibraryDb, scope: &CardScope) -> Result<Vec<LibraryCard>, String> {
+    let mut cards = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = db
+            .list_cards(scope, cursor.as_deref(), u32::MAX)
+            .await
+            .map_err(|e| e.to_string())?;
+        cards.extend(page.cards);
+        cursor = page.next;
+        if cursor.is_none() {
+            return Ok(cards);
+        }
+    }
+}
+
 /// Reads all active cards, archived cards, spaces, bodies, and memberships from [`LibraryDb`].
 pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
-    let active = db
-        .list_cards(&CardScope::Active {}, None, 500)
-        .await
-        .map_err(|e| e.to_string())?;
-    let archived = db
-        .list_cards(&CardScope::Archived {}, None, 500)
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut cards = all_cards(db, &CardScope::Active {}).await?;
+    cards.extend(all_cards(db, &CardScope::Archived {}).await?);
     let spaces = db.list_spaces().await.map_err(|e| e.to_string())?;
-
-    let mut cards = active.cards;
-    cards.extend(archived.cards);
 
     let mut bodies = HashMap::new();
     let mut notes = HashMap::new();
@@ -112,18 +127,15 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
 
     let mut space_members: HashMap<String, HashSet<String>> = HashMap::new();
     for space in &spaces {
-        if space.kind == SpaceKind::Regular
-            && let Ok(page) = db
-                .list_cards(
-                    &CardScope::Space {
-                        space_id: space.id.clone(),
-                    },
-                    None,
-                    500,
-                )
-                .await
-        {
-            let set = page.cards.into_iter().map(|c| c.id).collect();
+        if space.kind == SpaceKind::Regular {
+            let scope = CardScope::Space {
+                space_id: space.id.clone(),
+            };
+            let set = all_cards(db, &scope)
+                .await?
+                .into_iter()
+                .map(|c| c.id)
+                .collect();
             space_members.insert(space.id.clone(), set);
         }
     }
@@ -293,4 +305,26 @@ impl PersistenceSink for SqlitePersistenceSink {
 #[must_use]
 pub fn arc_sqlite_sink(db: LibraryDb, handle: tokio::runtime::Handle) -> Arc<dyn PersistenceSink> {
     Arc::new(SqlitePersistenceSink::new(db, handle))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_library_larger_than_one_page_loads_whole() {
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        for number in 0..205 {
+            db.create_note(CreateNoteInput {
+                title: Some(format!("Note {number}")),
+                body: "body".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+        }
+        let library = snapshot_from_db(&db).await.expect("snapshot");
+        assert_eq!(library.cards.len(), 205);
+    }
 }

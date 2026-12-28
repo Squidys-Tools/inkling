@@ -12,7 +12,7 @@ use clap::Parser;
 use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
 };
-use inkling_app_state::{InklingApp, UpdateChannel};
+use inkling_app_state::{InklingApp, LibraryStore, UpdateChannel};
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
@@ -235,19 +235,34 @@ impl PersistenceSink for LiveDesktopSink {
         self.inner.set_space_membership(space_id, item_id, member);
     }
 
-    fn export_backup(&self) -> Result<String, String> {
-        let dest = self.paths.root().join("backups");
-        let db = self.db.clone();
-        let paths = self.paths.clone();
+    fn export_backup(&self, destination: &Path) -> Result<String, String> {
         let summary = self
             .handle
-            // Each export gets a folder of its own, stamped here in UTC.
-            .block_on(inkling_sync::export_library(&db, &paths, &dest, 0))
+            // The folder's name is stamped in UTC.
+            .block_on(inkling_sync::export_library(
+                &self.db,
+                &self.paths,
+                destination,
+                0,
+            ))
             .map_err(|err| format!("Backup failed: {err}"))?;
         Ok(format!(
             "Exported {} items to {}",
             summary.items, summary.directory
         ))
+    }
+
+    fn restore_backup(&self, folder: &Path) -> Result<(String, LibraryStore), String> {
+        self.handle.block_on(async {
+            let report = inkling_sync::import_library(&self.db, &self.paths, folder)
+                .await
+                .map_err(|err| format!("Restore failed: {err}"))?;
+            let summary = format!(
+                "Restored {} items and {} Spaces. {} items were already here.",
+                report.imported_items, report.imported_spaces, report.skipped_duplicate_items
+            );
+            Ok((summary, snapshot_from_db(&self.db).await?))
+        })
     }
 
     fn check_updates(&self, channel: UpdateChannel) -> Option<String> {
@@ -298,7 +313,7 @@ mod tests {
         assert_eq!(app.library.cards.len(), 0);
 
         app.create_untitled_note_and_open();
-        app.export_library_backup();
+        app.export_library_backup(&dir.join("backups"));
         assert!(
             app.toast
                 .as_ref()
