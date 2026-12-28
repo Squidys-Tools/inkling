@@ -1,7 +1,7 @@
 //! Pluggable optical character recognition (OCR) crate with deterministic image
 //! preprocessing (grayscale + contrast normalization) and safe subprocess execution.
 
-use image::DynamicImage;
+use image::{DynamicImage, ImageReader, Limits};
 use std::io::Cursor;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -11,6 +11,10 @@ use tokio::process::Command;
 
 /// Maximum input image bytes accepted for OCR (24 MiB).
 pub const MAX_OCR_IMAGE_BYTES: usize = 24 * 1024 * 1024;
+/// Maximum single edge dimension (width or height) accepted for OCR.
+pub const MAX_OCR_IMAGE_DIMENSION: u32 = 16_384;
+/// Maximum total pixels accepted for OCR before full decode (64 MP).
+pub const MAX_OCR_IMAGE_PIXELS: u64 = 64_000_000;
 /// Maximum text length returned from OCR.
 pub const MAX_OCR_TEXT_BYTES: usize = 128 * 1024;
 
@@ -20,6 +24,12 @@ pub enum OcrError {
     EmptyImage,
     #[error("image has zero width or height")]
     InvalidDimensions,
+    #[error("image dimensions {width}x{height} exceed OCR limit of {max_pixels} pixels")]
+    DimensionsTooLarge {
+        width: u32,
+        height: u32,
+        max_pixels: u64,
+    },
     #[error("image exceeds OCR size limit of {limit} bytes")]
     ImageTooLarge { limit: usize },
     #[error("failed to decode image for OCR: {0}")]
@@ -41,12 +51,39 @@ pub trait OcrEngine: Send + Sync {
     ) -> impl std::future::Future<Output = Result<String, OcrError>> + Send;
 }
 
-/// Validates that decoded image dimensions are non-zero before OCR execution.
+/// Validates that image dimensions are non-zero and within OCR safety bounds.
 pub fn validate_image_dimensions(width: u32, height: u32) -> Result<(), OcrError> {
     if width == 0 || height == 0 {
         return Err(OcrError::InvalidDimensions);
     }
+    let pixels =
+        u64::from(width)
+            .checked_mul(u64::from(height))
+            .ok_or(OcrError::DimensionsTooLarge {
+                width,
+                height,
+                max_pixels: MAX_OCR_IMAGE_PIXELS,
+            })?;
+    if width > MAX_OCR_IMAGE_DIMENSION
+        || height > MAX_OCR_IMAGE_DIMENSION
+        || pixels > MAX_OCR_IMAGE_PIXELS
+    {
+        return Err(OcrError::DimensionsTooLarge {
+            width,
+            height,
+            max_pixels: MAX_OCR_IMAGE_PIXELS,
+        });
+    }
     Ok(())
+}
+
+#[must_use]
+fn ocr_decoder_limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_OCR_IMAGE_DIMENSION);
+    limits.max_image_height = Some(MAX_OCR_IMAGE_DIMENSION);
+    limits.max_alloc = Some(MAX_OCR_IMAGE_PIXELS.saturating_mul(4));
+    limits
 }
 
 #[must_use]
@@ -140,9 +177,19 @@ pub fn preprocess_for_ocr(image_bytes: &[u8]) -> Result<Vec<u8>, OcrError> {
             limit: MAX_OCR_IMAGE_BYTES,
         });
     }
-    let decoded = image::load_from_memory(image_bytes)?;
-    validate_image_dimensions(decoded.width(), decoded.height())?;
-    let gray = DynamicImage::ImageLuma8(decoded.into_luma8());
+    let header_reader = ImageReader::new(Cursor::new(image_bytes))
+        .with_guessed_format()
+        .map_err(image::ImageError::IoError)?;
+    let (width, height) = header_reader.into_dimensions()?;
+    validate_image_dimensions(width, height)?;
+
+    let mut decoder = ImageReader::new(Cursor::new(image_bytes))
+        .with_guessed_format()
+        .map_err(image::ImageError::IoError)?;
+    decoder.limits(ocr_decoder_limits());
+    let image = decoder.decode()?;
+    validate_image_dimensions(image.width(), image.height())?;
+    let gray = DynamicImage::ImageLuma8(image.into_luma8());
     let mut png = Cursor::new(Vec::with_capacity(
         image_bytes.len().min(MAX_OCR_IMAGE_BYTES),
     ));
@@ -290,5 +337,54 @@ mod tests {
             Err(OcrError::EmptyImage)
         ));
         assert!(engine.recognize(b"not an image").await.is_err());
+    }
+
+    fn crc32_ieee(bytes: &[u8]) -> u32 {
+        let mut crc = 0xFFFF_FFFF_u32;
+        for &byte in bytes {
+            crc ^= u32::from(byte);
+            for _ in 0..8 {
+                if crc & 1 != 0 {
+                    crc = (crc >> 1) ^ 0xEDB8_8320;
+                } else {
+                    crc >>= 1;
+                }
+            }
+        }
+        !crc
+    }
+
+    #[test]
+    fn enforces_ocr_file_size_and_header_dimension_caps_before_decode() {
+        let oversized = vec![0u8; MAX_OCR_IMAGE_BYTES + 1];
+        assert!(matches!(
+            preprocess_for_ocr(&oversized),
+            Err(OcrError::ImageTooLarge {
+                limit: MAX_OCR_IMAGE_BYTES
+            })
+        ));
+
+        assert!(matches!(
+            validate_image_dimensions(MAX_OCR_IMAGE_DIMENSION + 1, 64),
+            Err(OcrError::DimensionsTooLarge { .. })
+        ));
+        assert!(matches!(
+            validate_image_dimensions(10_000, 10_000),
+            Err(OcrError::DimensionsTooLarge { .. })
+        ));
+
+        let mut bomb = sample_png();
+        bomb[16..20].copy_from_slice(&12_000_u32.to_be_bytes());
+        bomb[20..24].copy_from_slice(&12_000_u32.to_be_bytes());
+        let crc = crc32_ieee(&bomb[12..29]);
+        bomb[29..33].copy_from_slice(&crc.to_be_bytes());
+        assert!(matches!(
+            preprocess_for_ocr(&bomb),
+            Err(OcrError::DimensionsTooLarge {
+                width: 12_000,
+                height: 12_000,
+                max_pixels: MAX_OCR_IMAGE_PIXELS,
+            })
+        ));
     }
 }
