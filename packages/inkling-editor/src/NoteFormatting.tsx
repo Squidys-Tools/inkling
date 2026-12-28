@@ -16,23 +16,74 @@ import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { TextSelection } from "@tiptap/pm/state";
 import { type ChainedCommands, type Editor, useEditorState } from "@tiptap/react";
-import type { ReactNode } from "react";
+import { memo, type MouseEvent, type ReactNode, useCallback } from "react";
 
 /** A paragraph that is only `/query`, with the caret at its end. */
 export type SlashQuery = { query: string; from: number; to: number };
+
+const SLASH_QUERY_RE = /^\/(\w*)$/u;
+const NON_WHITESPACE_RE = /\S+/gu;
+const SLASH_SPLIT_RE = /[\s-]+/u;
+
+function countWords(value: string): number {
+  if (!value) return 0;
+  let count = 0;
+  NON_WHITESPACE_RE.lastIndex = 0;
+  while (NON_WHITESPACE_RE.exec(value) !== null) count += 1;
+  return count;
+}
+
+type FormatStateValue = {
+  bold: boolean;
+  italic: boolean;
+  link: boolean;
+  heading: boolean;
+  quote: boolean;
+  hasSelection: boolean;
+  focused: boolean;
+  empty: boolean;
+  emptyLine: boolean;
+  words: number;
+  slash: SlashQuery | null;
+};
+
+function formatStateEqual(a: FormatStateValue, b: FormatStateValue | null): boolean {
+  if (a === b) return true;
+  if (!b) return false;
+  if (
+    a.bold !== b.bold ||
+    a.italic !== b.italic ||
+    a.link !== b.link ||
+    a.heading !== b.heading ||
+    a.quote !== b.quote ||
+    a.hasSelection !== b.hasSelection ||
+    a.focused !== b.focused ||
+    a.empty !== b.empty ||
+    a.emptyLine !== b.emptyLine ||
+    a.words !== b.words
+  ) {
+    return false;
+  }
+  if (a.slash === b.slash) return true;
+  if (!a.slash || !b.slash) return false;
+  return a.slash.query === b.slash.query && a.slash.from === b.slash.from && a.slash.to === b.slash.to;
+}
+
+const preventMouseDown = (event: MouseEvent) => event.preventDefault();
 
 // The editor does not re-render on selection changes by itself, so the
 // bubble and the menu subscribe to its state or they would lie about the caret.
 export function useFormatState(editor: Editor) {
   return useEditorState({
     editor,
-    selector: ({ editor: current }) => {
+    equalityFn: formatStateEqual,
+    selector: ({ editor: current }): FormatStateValue => {
       const { selection } = current.state;
       const { $from, empty } = selection;
       const parent = $from.parent;
       const atLineEnd =
         empty && parent.type.name === "paragraph" && $from.parentOffset === parent.content.size;
-      const typed = atLineEnd ? /^\/(\w*)$/u.exec(parent.textContent) : null;
+      const typed = atLineEnd ? SLASH_QUERY_RE.exec(parent.textContent) : null;
       return {
         bold: current.isActive("bold"),
         italic: current.isActive("italic"),
@@ -43,7 +94,7 @@ export function useFormatState(editor: Editor) {
         focused: current.isFocused,
         empty: current.isEmpty,
         emptyLine: atLineEnd && parent.content.size === 0,
-        words: current.getText().split(/\s+/u).filter(Boolean).length,
+        words: countWords(current.getText()),
         slash: typed ? { query: typed[1] ?? "", from: $from.start(), to: $from.pos } : null,
       };
     },
@@ -59,7 +110,9 @@ type Block = {
   apply: (chain: ChainedCommands) => ChainedCommands;
 };
 
-const blocks: readonly Block[] = [
+type IndexedBlock = Block & { tokens: readonly string[] };
+
+const rawBlocks: readonly Block[] = [
   {
     label: "Bulleted list",
     words: "bullet list ul",
@@ -98,14 +151,15 @@ const blocks: readonly Block[] = [
   },
 ];
 
-export const slashBlocks = (query: string) => {
+const blocks: readonly IndexedBlock[] = rawBlocks.map((block) => ({
+  ...block,
+  tokens: `${block.label} ${block.words}`.toLowerCase().split(SLASH_SPLIT_RE),
+}));
+
+export const slashBlocks = (query: string): readonly Block[] => {
+  if (!query) return blocks;
   const typed = query.toLowerCase();
-  return blocks.filter(({ label, words }) =>
-    `${label} ${words}`
-      .toLowerCase()
-      .split(/[\s-]+/u)
-      .some((word) => word.startsWith(typed)),
-  );
+  return blocks.filter(({ tokens }) => tokens.some((word) => word.startsWith(typed)));
 };
 
 /** Replaces the typed `/query` with the block. */
@@ -119,7 +173,7 @@ function caretBox(editor: Editor, pos: number, origin: HTMLElement) {
   return { left: at.left - box.left, top: at.top - box.top, height: at.bottom - at.top };
 }
 
-function BubbleButton({
+const BubbleButton = memo(function BubbleButton({
   control,
   label,
   pressed,
@@ -145,7 +199,7 @@ function BubbleButton({
       {children}
     </button>
   );
-}
+});
 
 /** Bold, italic and link for the selected words, then heading and quote for their block. */
 export function SelectionBubble({
@@ -162,6 +216,19 @@ export function SelectionBubble({
   /** The link field, which opens above the bubble. */
   children?: ReactNode;
 }) {
+  const toggleBold = useCallback(() => {
+    editor.chain().focus().toggleBold().run();
+  }, [editor]);
+  const toggleItalic = useCallback(() => {
+    editor.chain().focus().toggleItalic().run();
+  }, [editor]);
+  const toggleHeading = useCallback(() => {
+    editor.chain().focus().toggleHeading({ level: 2 }).run();
+  }, [editor]);
+  const toggleQuote = useCallback(() => {
+    editor.chain().focus().toggleBlockquote().run();
+  }, [editor]);
+
   const { from, to } = editor.state.selection;
   const start = caretBox(editor, from, origin);
   const end = caretBox(editor, to, origin);
@@ -173,22 +240,17 @@ export function SelectionBubble({
       <div
         role="toolbar"
         aria-label="Format selection"
-        onMouseDown={(event) => event.preventDefault()}
+        onMouseDown={preventMouseDown}
         {...stylex.props(styles.bubble)}
       >
-        <BubbleButton
-          control="format-bold"
-          label="Bold"
-          pressed={state.bold}
-          onClick={() => editor.chain().focus().toggleBold().run()}
-        >
+        <BubbleButton control="format-bold" label="Bold" pressed={state.bold} onClick={toggleBold}>
           <Icon icon={BoldIcon} size={14} />
         </BubbleButton>
         <BubbleButton
           control="format-italic"
           label="Italic"
           pressed={state.italic}
-          onClick={() => editor.chain().focus().toggleItalic().run()}
+          onClick={toggleItalic}
         >
           <Icon icon={ItalicIcon} size={14} />
         </BubbleButton>
@@ -200,7 +262,7 @@ export function SelectionBubble({
           control="format-heading"
           label="Heading"
           pressed={state.heading}
-          onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+          onClick={toggleHeading}
         >
           <span {...stylex.props(styles.letter)}>H</span>
         </BubbleButton>
@@ -208,7 +270,7 @@ export function SelectionBubble({
           control="format-quote"
           label="Quote"
           pressed={state.quote}
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
+          onClick={toggleQuote}
         >
           <Icon icon={QuoteIcon} size={14} />
         </BubbleButton>
@@ -239,7 +301,7 @@ export function SlashMenu({
     <div
       role="listbox"
       aria-label="Insert a block"
-      onMouseDown={(event) => event.preventDefault()}
+      onMouseDown={preventMouseDown}
       {...stylex.props(styles.menu, styles.at(caret.left, caret.top + caret.height + 6))}
     >
       {options.map((block, index) => (
