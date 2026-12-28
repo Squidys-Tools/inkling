@@ -7,6 +7,9 @@ use std::sync::LazyLock;
 
 /// Maximum per-frame delta integrated into physics so waking from a background tab stays smooth.
 pub const MAX_DT_SECS: f32 = 0.05;
+const BLINK_START_SECS: f32 = 4.44;
+const INV_BLINK_WINDOW_SECS: f32 = 1.0 / 0.16;
+const INV_GAZE_ALPHA_RANGE: f32 = 1.0 / 24.0;
 
 struct ContourBasis {
     cos_a: [f32; BODY_SAMPLES],
@@ -218,12 +221,7 @@ impl MascotEngine {
 
     #[must_use]
     fn compute_eyes(&self, cx: f32, cy: f32, t: f32) -> [EyeTransform; 2] {
-        let blink = if self.blink_phase > 4.44 {
-            let p = (self.blink_phase - 4.44) / 0.16;
-            1.0 - (p * std::f32::consts::PI).sin() * 0.88
-        } else {
-            1.0
-        };
+        let blink = blink_scale(self.blink_phase);
         let (eye_w, eye_h) = match self.pose.face {
             MascotFace::Calm => (5.2, 7.6),
             MascotFace::Attentive => (5.6, 8.6),
@@ -236,7 +234,9 @@ impl MascotEngine {
 
         let sep = 10.5;
         let height = (eye_h * blink).max(1.0);
-        let alpha = (1.0 - (gaze_x.abs() / 24.0)).clamp(0.4, 1.0);
+        let alpha = (-gaze_x.abs())
+            .mul_add(INV_GAZE_ALPHA_RANGE, 1.0)
+            .clamp(0.4, 1.0);
         let mut eyes = [EyeTransform::default(); 2];
         for (idx, side) in [-1.0_f32, 1.0_f32].into_iter().enumerate() {
             let ex = cx + gaze_x + side * sep;
@@ -300,13 +300,62 @@ fn write_contour_into(buf: &mut [f32], motion: BodyMotion, t: f32) {
     }
 }
 
+/// Branchless Hermite smoothstep interpolation over `[edge0, edge1]`.
+#[must_use]
+pub fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
+    let span = edge1 - edge0;
+    if !span.is_finite() || span.abs() <= f32::EPSILON {
+        return f32::from(u8::from(x >= edge1));
+    }
+    let t = ((x - edge0) / span).clamp(0.0, 1.0);
+    t * t * (-2.0_f32).mul_add(t, 3.0)
+}
+
+/// Branchless blink eye-height multiplier in `[0.12, 1.0]` with no transcendental calls.
+/// Uses a quartic bell approximation matching `sin(PI * p)` within `1e-3` on `[0, 1]`.
+#[must_use]
+pub fn blink_scale(blink_phase: f32) -> f32 {
+    let p = ((blink_phase - BLINK_START_SECS) * INV_BLINK_WINDOW_SECS).clamp(0.0, 1.0);
+    let para = 4.0 * p * (1.0 - p);
+    let bell = para * 0.225_f32.mul_add(para, 0.775);
+    (-0.88_f32).mul_add(bell, 1.0)
+}
+
+#[inline]
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
-    a + (b - a) * t
+    (b - a).mul_add(t, a)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn smoothstep_and_blink_scale_match_expected_curves_branchlessly() {
+        assert!((smoothstep(0.0, 1.0, -0.5) - 0.0).abs() < f32::EPSILON);
+        assert!((smoothstep(0.0, 1.0, 0.0) - 0.0).abs() < f32::EPSILON);
+        assert!((smoothstep(0.0, 1.0, 0.5) - 0.5).abs() < f32::EPSILON);
+        assert!((smoothstep(0.0, 1.0, 1.0) - 1.0).abs() < f32::EPSILON);
+        assert!((smoothstep(0.0, 1.0, 2.0) - 1.0).abs() < f32::EPSILON);
+        assert!((smoothstep(1.0, 1.0, 0.5) - 0.0).abs() < f32::EPSILON);
+        assert!((smoothstep(1.0, 1.0, 1.0) - 1.0).abs() < f32::EPSILON);
+
+        // Outside blink window must be exactly 1.0.
+        assert!((blink_scale(0.0) - 1.0).abs() < f32::EPSILON);
+        assert!((blink_scale(4.44) - 1.0).abs() < f32::EPSILON);
+        assert!((blink_scale(4.60) - 1.0).abs() < 1e-5);
+        assert!((blink_scale(4.61) - 1.0).abs() < f32::EPSILON);
+        // Peak blink at midpoint (4.52) must be 0.12.
+        assert!((blink_scale(4.52) - 0.12).abs() < 1e-5);
+        // Entire blink window matches reference sine bell within 1e-3.
+        for step in 0..=32 {
+            #[allow(clippy::cast_precision_loss)]
+            let p = (step as f32) / 32.0;
+            let phase = 4.44 + p * 0.16;
+            let expected = 1.0 - (p * std::f32::consts::PI).sin() * 0.88;
+            assert!((blink_scale(phase) - expected).abs() < 1e-3);
+        }
+    }
 
     #[test]
     fn precomputed_harmonic_basis_matches_direct_trig_evaluation() {
