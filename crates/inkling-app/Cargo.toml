@@ -9,8 +9,16 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+clap.workspace = true
 inkling-app-state = { path = "../inkling-app-state" }
+inkling-core = { path = "../inkling-core" }
+inkling-db = { path = "../inkling-db" }
+inkling-desktop = { path = "../inkling-desktop" }
+inkling-protocol = { path = "../inkling-protocol" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
+inkling-sync = { path = "../inkling-sync" }
+inkling-updater = { path = "../inkling-updater" }
 inkling-views-shell = { path = "../inkling-views-shell" }
 rune.workspace = true
 rune-kit.workspace = true
+tokio.workspace = true

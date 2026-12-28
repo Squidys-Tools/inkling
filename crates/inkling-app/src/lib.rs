@@ -2,6 +2,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod host;
 pub mod scenes;
 
 pub use inkling_app_state::{
@@ -16,6 +17,7 @@ use rune::{AppSpec, Key, KeyEvent, Tx};
 use rune_kit::shell;
 
 /// Global keyboard shortcut handler for Inkling (platform-aware `Cmd` on macOS, `Ctrl` on Windows/Linux).
+#[allow(clippy::too_many_lines)]
 pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
     if ev.key == Key::Escape {
         if s.modal.is_some() {
@@ -46,6 +48,14 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
     }
     if ev.is_command('k') {
         s.focus_search();
+        return true;
+    }
+    if ev.is_command('s') && matches!(s.route, Route::Item(_)) {
+        s.save_active_detail();
+        return true;
+    }
+    if ev.is_command('n') && ev.mods.shift {
+        s.create_untitled_note_and_open();
         return true;
     }
     if ev.is_command('n') {
@@ -91,6 +101,34 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
     if ev.is_command('0') {
         s.reset_card_size();
         return true;
+    }
+
+    // Grid keyboard navigation when no modal or text input owns focus.
+    let on_grid = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
+    if on_grid
+        && s.modal.is_none()
+        && !s.search_focused
+        && !ev.mods.cmd
+        && !ev.mods.ctrl
+        && !ev.mods.alt
+    {
+        match &ev.key {
+            Key::Right | Key::Down => {
+                s.move_card_focus(1);
+                return true;
+            }
+            Key::Left | Key::Up => {
+                s.move_card_focus(-1);
+                return true;
+            }
+            Key::Enter => {
+                return s.open_focused_card();
+            }
+            Key::Text(ch) if ch == " " => {
+                return s.toggle_quick_preview_focused();
+            }
+            _ => {}
+        }
     }
     false
 }
