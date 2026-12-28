@@ -6,10 +6,19 @@ import { imagetools } from "vite-imagetools";
 import { stylexPlugin } from "../renderer/stylexPlugin.ts";
 import { demoIndex } from "./demoIndex.ts";
 import { latestRelease } from "./latestRelease.ts";
-import { recentHistory } from "./recentHistory.ts";
+import { readFileSync } from "node:fs";
+import { parseChangelog, recentHistory } from "./recentHistory.ts";
 import { siteMedia } from "./siteMedia.ts";
 import { tunnel } from "./tunnel.ts";
 
+const changelogPages = (() => {
+  try {
+    const raw = readFileSync(fileURLToPath(new URL("../../CHANGELOG.md", import.meta.url)), "utf8");
+    return parseChangelog(raw).map((release) => ({ path: `/changelog/${release.version}` }));
+  } catch {
+    return [];
+  }
+})();
 const production = process.env.VERCEL_PROJECT_PRODUCTION_URL;
 const siteUrl = production ? `https://${production}` : "";
 
@@ -38,6 +47,7 @@ export default defineConfig(({ command }) => ({
         { path: "/" },
         { path: "/download" },
         { path: "/changelog" },
+        ...changelogPages,
         { path: "/about" },
         { path: "/privacy" },
         { path: "/credits" },

@@ -23,7 +23,7 @@ export function PageTop({
 }: {
   title: string;
   accent: string;
-  text: string;
+  text?: string;
   mood?: MascotPose;
   flush?: boolean;
   children?: ReactNode;
@@ -38,14 +38,16 @@ export function PageTop({
         <h1 data-reveal-03="" {...stylex.props(type.display, pageStyles.display)}>
           {title} <em {...stylex.props(type.accent, pageStyles.accent)}>{accent}</em>
         </h1>
-        <p
-          data-reveal-03=""
-          data-delay="0.4"
-          data-stagger="0.018"
-          {...stylex.props(pageStyles.intro)}
-        >
-          {text}
-        </p>
+        {text && (
+          <p
+            data-reveal-03=""
+            data-delay="0.4"
+            data-stagger="0.018"
+            {...stylex.props(pageStyles.intro)}
+          >
+            {text}
+          </p>
+        )}
         {children}
       </div>
     </header>
