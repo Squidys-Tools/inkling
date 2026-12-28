@@ -303,3 +303,65 @@ export const contrastThemes = {
     lightContrastItemColor,
   ],
 } as const;
+
+export type RgbaColor = readonly [r: number, g: number, b: number, a: number];
+
+const RGBA_COLOR_RE = /^rgba\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)$/u;
+const HEX_COLOR_RE = /^#[\da-f]{6}$/iu;
+const parsedColorCache = new Map<string, RgbaColor>();
+const contrastRatioCache = new Map<string, number>();
+
+// Precomputed sRGB-to-linear LUT for integer 0..255 channel values.
+const SRGB_LINEAR_LUT = Float64Array.from({ length: 256 }, (_, value) => {
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+});
+
+function linearChannel(value: number): number {
+  const rounded = Math.round(value);
+  if (rounded === value && rounded >= 0 && rounded <= 255) return SRGB_LINEAR_LUT[rounded]!;
+  const c = value / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+/** Parses a #rrggbb hex or rgba(r, g, b, a) string with module-scope memoization. */
+export function parseThemeColor(value: string): RgbaColor {
+  const cached = parsedColorCache.get(value);
+  if (cached) return cached;
+
+  let parsed: RgbaColor;
+  const rgba = RGBA_COLOR_RE.exec(value);
+  if (rgba) {
+    parsed = [Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), Number(rgba[4])];
+  } else {
+    if (!HEX_COLOR_RE.test(value)) throw new Error(`not a color: ${value}`);
+    const hex = Number.parseInt(value.slice(1), 16);
+    parsed = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 1];
+  }
+  parsedColorCache.set(value, parsed);
+  return parsed;
+}
+
+function relativeLuminance(r: number, g: number, b: number): number {
+  return 0.2126 * linearChannel(r) + 0.7152 * linearChannel(g) + 0.0722 * linearChannel(b);
+}
+
+/** Computes the WCAG contrast ratio of `top` composited over `ground`, cached per pair. */
+export function themeContrastRatio(top: string, ground: string): number {
+  const cacheKey = `${top}\0${ground}`;
+  const cached = contrastRatioCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+
+  const [r, g, b, a] = parseThemeColor(top);
+  const [R, G, B] = parseThemeColor(ground);
+  const topLum =
+    a === 1
+      ? relativeLuminance(r, g, b)
+      : relativeLuminance(r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a));
+  const groundLum = relativeLuminance(R, G, B);
+  const light = topLum >= groundLum ? topLum : groundLum;
+  const dark = topLum >= groundLum ? groundLum : topLum;
+  const ratio = (light + 0.05) / (dark + 0.05);
+  contrastRatioCache.set(cacheKey, ratio);
+  return ratio;
+}

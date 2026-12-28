@@ -11,7 +11,8 @@ mock.module("@stylexjs/stylex", () => ({
   }),
 }));
 const tokens = await import("./tokens.stylex.ts");
-const { contrastThemes, schemeThemes } = await import("./themes.ts");
+const { contrastThemes, parseThemeColor, schemeThemes, themeContrastRatio } =
+  await import("./themes.ts");
 
 type Palette = Record<string, string>;
 type Override = { vars: object; overrides: Palette };
@@ -28,32 +29,7 @@ function paletteOf(group: object, scheme: Scheme, highContrast: boolean) {
   ) as Palette;
 }
 
-type Rgba = [number, number, number, number];
-const parse = (value: string): Rgba => {
-  const rgba = /^rgba\(([\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)$/.exec(value);
-  if (rgba) return [Number(rgba[1]), Number(rgba[2]), Number(rgba[3]), Number(rgba[4])];
-  const hex = Number.parseInt(value.slice(1), 16);
-  if (!/^#[\da-f]{6}$/i.test(value)) throw new Error(`not a color: ${value}`);
-  return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255, 1];
-};
-// A translucent color is measured as it looks over its ground.
-const over = (top: string, ground: string) => {
-  const [r, g, b, a] = parse(top);
-  const [R, G, B] = parse(ground);
-  return [r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a)];
-};
-const channel = (value: number) => {
-  const c = value / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-};
-const luminance = ([r, g, b]: number[]) =>
-  0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
-const contrast = (top: string, ground: string) => {
-  const [light, dark] = [luminance(over(top, ground)), luminance(over(ground, ground))].sort(
-    (x, y) => y - x,
-  );
-  return (light! + 0.05) / (dark! + 0.05);
-};
+const contrast = themeContrastRatio;
 
 /** Each pair of roles below `minimum`, as `fg on bg: ratio`, so a failure names what to tune. */
 function failures(
@@ -147,6 +123,7 @@ test("the dark palette is the variables' defaults: dark themes override nothing"
 });
 
 test("contrast ratio helper satisfies WCAG boundary identities and translucent compositing", () => {
+  expect(parseThemeColor("#ffffff")).toBe(parseThemeColor("#ffffff"));
   expect(contrast("#ffffff", "#000000")).toBeCloseTo(21, 5);
   expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
   expect(contrast("#777777", "#777777")).toBeCloseTo(1, 5);
