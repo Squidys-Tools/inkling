@@ -1,6 +1,7 @@
 //! Pure-Rust PDF inspection crate for metadata, page counts, and bounded text extraction.
 
 use lopdf::{Document, Object};
+use std::io::{BufReader, Read};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use thiserror::Error;
 
@@ -29,6 +30,27 @@ pub struct PdfMetadata {
 pub struct ExtractedPdf {
     pub metadata: PdfMetadata,
     pub text: String,
+}
+
+/// Reads a PDF from any [`Read`] stream via a [`BufReader`] enforcing [`MAX_PDF_BYTES`],
+/// then extracts metadata, page count, and bounded searchable text.
+///
+/// # Errors
+/// Returns [`PdfError`] if reading fails, the PDF exceeds [`MAX_PDF_BYTES`], or parsing fails.
+pub fn extract_pdf_from_reader<R: Read>(reader: R) -> Result<ExtractedPdf, PdfError> {
+    const INITIAL_READ_CAP: usize = 64 * 1024;
+    let buffered = BufReader::new(reader);
+    let mut bytes = Vec::with_capacity(INITIAL_READ_CAP);
+    buffered
+        .take((MAX_PDF_BYTES as u64) + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|err| PdfError::Parse(lopdf::Error::IO(err)))?;
+    if bytes.len() > MAX_PDF_BYTES {
+        return Err(PdfError::TooLarge {
+            limit: MAX_PDF_BYTES,
+        });
+    }
+    extract_pdf(&bytes)
 }
 
 /// Extracts PDF metadata, page count, and bounded searchable text from raw PDF bytes.
@@ -61,11 +83,11 @@ pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
         metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
     }
 
-    let mut page_numbers: Vec<u32> = pages.keys().copied().collect();
-    page_numbers.sort_unstable();
-
-    let mut text = String::new();
-    for page_num in page_numbers {
+    let estimated_text_cap = pages.len().saturating_mul(2048).min(MAX_PDF_CHARS);
+    let mut text = String::with_capacity(estimated_text_cap);
+    // `Document::get_pages` returns a sorted `BTreeMap<u32, ObjectId>`, so iterating
+    // its keys directly preserves ascending page order without an intermediate `Vec`.
+    for &page_num in pages.keys() {
         if text.len() >= MAX_PDF_CHARS {
             break;
         }
@@ -407,5 +429,15 @@ mod tests {
         let extracted = extract_pdf(&pdf_bytes).expect("extract");
         assert!(!extracted.text.contains('\0'));
         assert_eq!(extracted.text, "Clean PDF Text");
+    }
+
+    #[test]
+    fn extracts_pdf_from_buffered_reader_with_parity() {
+        let pdf = build_sample_pdf();
+        let from_slice = extract_pdf(&pdf).expect("extract slice");
+        let from_reader =
+            extract_pdf_from_reader(std::io::Cursor::new(&pdf)).expect("extract reader");
+        assert_eq!(from_reader.metadata, from_slice.metadata);
+        assert_eq!(from_reader.text, from_slice.text);
     }
 }
