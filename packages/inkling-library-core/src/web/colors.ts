@@ -20,30 +20,56 @@ export type ColorFamily = (typeof COLOR_FAMILIES)[number];
 /** The share of an image's pixels a family must cover for the image to count as that color. */
 export const COLOR_MATCH_COVERAGE = 0.05;
 
+const BARE_STRIP_RE = /[^\p{L}&]/gu;
+const WHITESPACE_SPLIT_RE = /\s+/u;
+
+const SRGB_TO_LINEAR_LUT = Float64Array.from({ length: 256 }, (_, channel) => {
+  const value = channel / 255;
+  return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+});
+
 const clampChannel = (channel: number) =>
   Number.isFinite(channel) ? Math.min(255, Math.max(0, channel)) : 0;
 
 const linear = (channel: number) => {
-  const value = clampChannel(channel) / 255;
+  const clamped = clampChannel(channel);
+  const idx = clamped | 0;
+  if (idx === clamped) {
+    return SRGB_TO_LINEAR_LUT[idx]!;
+  }
+  const value = clamped / 255;
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 };
+
+function hexNibble(code: number): number {
+  if (code >= 0x30 && code <= 0x39) return code - 0x30;
+  if (code >= 0x61 && code <= 0x66) return code - 0x57;
+  if (code >= 0x41 && code <= 0x46) return code - 0x37;
+  return -1;
+}
 
 /** Parses a `#rgb` or `#rrggbb` hex string into sRGB channels, or returns null when malformed. */
 export function parseHexColor(value: string): [number, number, number] | null {
   const trimmed = value.trim();
-  const short = /^#([0-9a-f]{3})$/iu.exec(trimmed);
-  if (short) {
-    const digits = short[1]!;
-    return [
-      Number.parseInt(digits[0]! + digits[0]!, 16),
-      Number.parseInt(digits[1]! + digits[1]!, 16),
-      Number.parseInt(digits[2]! + digits[2]!, 16),
-    ];
+  const len = trimmed.length;
+  if ((len !== 4 && len !== 7) || trimmed.charCodeAt(0) !== 0x23) {
+    return null;
   }
-  const full = /^#([0-9a-f]{6})$/iu.exec(trimmed);
-  if (!full) return null;
-  const hex = Number.parseInt(full[1]!, 16);
-  return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+  if (len === 4) {
+    const r = hexNibble(trimmed.charCodeAt(1));
+    const g = hexNibble(trimmed.charCodeAt(2));
+    const b = hexNibble(trimmed.charCodeAt(3));
+    if ((r | g | b) < 0) return null;
+    return [(r << 4) | r, (g << 4) | g, (b << 4) | b];
+  }
+  const rHi = hexNibble(trimmed.charCodeAt(1));
+  const rLo = hexNibble(trimmed.charCodeAt(2));
+  const gHi = hexNibble(trimmed.charCodeAt(3));
+  const gLo = hexNibble(trimmed.charCodeAt(4));
+  const bHi = hexNibble(trimmed.charCodeAt(5));
+  const bLo = hexNibble(trimmed.charCodeAt(6));
+  if ((rHi | rLo | gHi | gLo | bHi | bLo) < 0) return null;
+  return [(rHi << 4) | rLo, (gHi << 4) | gLo, (bHi << 4) | bLo];
 }
 
 /** Classifies a hex color string into its search color family, returning null for malformed hex. */
@@ -110,28 +136,40 @@ const familyOfWord = new Map(
 const shades = new Set(["light", "dark", "bright", "pale", "deep"]);
 const fillers = new Set(["and", "or", "&", "the", "a", "an"]);
 
-const bare = (token: string) => token.toLowerCase().replace(/[^\p{L}&]/gu, "");
+const bare = (token: string) => token.toLowerCase().replace(BARE_STRIP_RE, "");
 
 /** The color families a query names, and the rest of its words to search as text:
  *  "light blue car" is blue plus "car", and "red and black" is only colors. */
 export function colorQuery(query: string) {
-  const tokens = query.split(/\s+/u).filter(Boolean);
+  const tokens = query.split(WHITESPACE_SPLIT_RE).filter(Boolean);
   const families = new Set<ColorFamily>();
   const rest: string[] = [];
-  tokens.forEach((token, index) => {
-    const family = familyOfWord.get(bare(token));
-    if (family) return void families.add(family);
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index]!;
+    const cleaned = bare(token);
+    const family = familyOfWord.get(cleaned);
+    if (family) {
+      families.add(family);
+      continue;
+    }
     const next = tokens[index + 1];
-    if (shades.has(bare(token)) && next && familyOfWord.has(bare(next))) return;
+    if (shades.has(cleaned) && next && familyOfWord.has(bare(next))) continue;
     rest.push(token);
-  });
+  }
   const words = families.size ? rest.filter((token) => !fillers.has(bare(token))) : rest;
   return { families: [...families], rest: words.join(" ") };
 }
 
 /** The families a card's own words name, so a note titled "red car ideas" counts as red. */
 export function namedColors(text: string) {
-  return new Set(text.split(/\s+/u).flatMap((token) => familyOfWord.get(bare(token)) ?? []));
+  const found = new Set<ColorFamily>();
+  if (!text) return found;
+  for (const token of text.split(WHITESPACE_SPLIT_RE)) {
+    if (!token) continue;
+    const family = familyOfWord.get(bare(token));
+    if (family) found.add(family);
+  }
+  return found;
 }
 
 type DescribedCard = {
@@ -148,13 +186,16 @@ export function rankByColor<Card extends DescribedCard>(
   families: readonly ColorFamily[],
   measured: ReadonlyMap<string, ReadonlySet<ColorFamily>>,
 ) {
-  const score = (card: Card) => {
+  if (families.length === 0) return [...cards];
+  const scored = cards.map((card) => {
     const named = namedColors(`${card.title ?? ""} ${card.description ?? ""} ${card.ocrText}`);
     const shown = measured.get(card.id);
-    return families.filter((family) => shown?.has(family) || named.has(family)).length;
-  };
-  return cards
-    .map((card) => ({ card, score: score(card) }))
-    .sort((left, right) => right.score - left.score)
-    .map(({ card }) => card);
+    let score = 0;
+    for (const family of families) {
+      if (shown?.has(family) || named.has(family)) score++;
+    }
+    return { card, score };
+  });
+  scored.sort((left, right) => right.score - left.score);
+  return scored.map(({ card }) => card);
 }

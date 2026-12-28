@@ -40,3 +40,24 @@ describe("web/colors", () => {
     }
   });
 });
+
+describe("web/colors charCode hex parser and LUT parity", () => {
+  test("parses upper/lowercase hex with whitespace and rejects invalid lengths or chars", () => {
+    expect(parseHexColor("  #0aF ")).toEqual([0, 170, 255]);
+    expect(parseHexColor("#AbCdEf")).toEqual([0xab, 0xcd, 0xef]);
+    expect(parseHexColor("#000000")).toEqual([0, 0, 0]);
+    expect(parseHexColor("#FFFFFF")).toEqual([255, 255, 255]);
+    expect(parseHexColor("#1234")).toBeNull();
+    expect(parseHexColor("#12345g")).toBeNull();
+    expect(parseHexColor("ffffff")).toBeNull();
+    expect(parseHexColor("#/00")).toBeNull();
+  });
+
+  test("classifies integer and fractional RGB channels consistently", () => {
+    expect(colorFamily(255, 0, 0)).toBe("red");
+    expect(colorFamily(254.6, 0.4, 0.2)).toBe("red");
+    expect(colorFamily(0, 128, 128)).toBe("teal");
+    expect(colorFamily(255, 255, 255)).toBe("white");
+    expect(colorFamily(0, 0, 0)).toBe("black");
+  });
+});
