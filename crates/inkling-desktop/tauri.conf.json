@@ -6,7 +6,6 @@
   "build": {
     "beforeDevCommand": "bun run --cwd ../../apps/renderer dev",
     "devUrl": "http://127.0.0.1:5173",
-    "beforeBuildCommand": "bun run --cwd ../../apps/renderer build",
     "frontendDist": "../../dist/renderer"
   },
   "app": {
