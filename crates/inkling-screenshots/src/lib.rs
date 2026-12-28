@@ -3,6 +3,7 @@
 use inkling_media::ImageHash;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
@@ -34,17 +35,15 @@ pub struct DiscoveredScreenshot {
     pub byte_len: u64,
 }
 
-/// Returns true if a filename looks like a supported raster screenshot image,
-/// rejecting hidden dotfiles and in-progress download/temp files.
 #[must_use]
-pub fn is_screenshot_candidate(path: &Path) -> bool {
-    let Some(file_name) = path.file_name().and_then(|n| n.to_str()) else {
+fn is_screenshot_file_name(file_name: &OsStr) -> bool {
+    let Some(name) = file_name.to_str() else {
         return false;
     };
-    if file_name.is_empty() || file_name.starts_with('.') || file_name.starts_with('~') {
+    if name.is_empty() || name.starts_with('.') || name.starts_with('~') {
         return false;
     }
-    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+    let Some(ext) = Path::new(name).extension().and_then(|e| e.to_str()) else {
         return false;
     };
     if ext.eq_ignore_ascii_case("part")
@@ -58,6 +57,13 @@ pub fn is_screenshot_candidate(path: &Path) -> bool {
         || ext.eq_ignore_ascii_case("jpg")
         || ext.eq_ignore_ascii_case("jpeg")
         || ext.eq_ignore_ascii_case("webp")
+}
+
+/// Returns true if a filename looks like a supported raster screenshot image,
+/// rejecting hidden dotfiles and in-progress download/temp files.
+#[must_use]
+pub fn is_screenshot_candidate(path: &Path) -> bool {
+    path.file_name().is_some_and(is_screenshot_file_name)
 }
 
 /// Scans configured directories for new, non-duplicate screenshots.
@@ -100,13 +106,17 @@ fn inspect_dir_entry<S: std::hash::BuildHasher>(
     seen_paths: &mut HashSet<PathBuf, S>,
     seen_hashes: &mut Vec<ImageHash>,
 ) -> Option<DiscoveredScreenshot> {
+    let file_name_os = entry.file_name();
+    if !is_screenshot_file_name(&file_name_os) {
+        return None;
+    }
     let file_type = entry.file_type().ok()?;
     // `DirEntry::file_type` does not follow symlinks, so non-regular files and symlinks are skipped.
     if !file_type.is_file() || file_type.is_symlink() {
         return None;
     }
     let path = entry.path();
-    if !is_screenshot_candidate(&path) || seen_paths.contains(&path) {
+    if seen_paths.contains(&path) {
         return None;
     }
     let meta = fs::symlink_metadata(&path).ok()?;
@@ -124,11 +134,7 @@ fn inspect_dir_entry<S: std::hash::BuildHasher>(
         return None;
     }
     seen_hashes.push(fp);
-    let file_name = path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .unwrap_or("screenshot.png")
-        .to_owned();
+    let file_name = file_name_os.to_str().unwrap_or("screenshot.png").to_owned();
     Some(DiscoveredScreenshot {
         path,
         file_name,
@@ -188,6 +194,8 @@ mod tests {
         assert!(!is_screenshot_candidate(Path::new("capture.png.part")));
         assert!(!is_screenshot_candidate(Path::new("capture.crdownload")));
         assert!(is_screenshot_candidate(Path::new("capture.png")));
+        assert!(!is_screenshot_file_name(OsStr::new("notes.txt")));
+        assert!(is_screenshot_file_name(OsStr::new("capture.png")));
 
         let dir = tempdir().expect("tempdir");
         let outside = tempdir().expect("outside");
