@@ -17,8 +17,8 @@ use sea_orm::sqlx::sqlite::{
     SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous,
 };
 use sea_orm::{
-    ColumnTrait, DatabaseConnection, DbErr, EntityTrait, PaginatorTrait, QueryFilter, Set,
-    SqlxSqliteConnector,
+    ColumnTrait, ConnectionTrait, DatabaseConnection, DbBackend, DbErr, EntityTrait,
+    PaginatorTrait, QueryFilter, Set, SqlxSqliteConnector, Statement,
 };
 use sea_orm_migration::MigratorTrait;
 use std::path::{Path, PathBuf};
@@ -29,6 +29,14 @@ use std::time::Duration;
 pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 /// Busy timeout applied to every pooled SQLite connection.
 const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
+/// Per-connection SQLite page cache budget in KiB (negative value = KiB).
+const SQLITE_CACHE_SIZE: &str = "-64000";
+/// Memory-mapped I/O window in bytes (256 MiB) for persistent databases.
+const SQLITE_MMAP_SIZE: &str = "268435456";
+/// Upper bound on persistent WAL/journal file retention after checkpoint (64 MiB).
+const SQLITE_JOURNAL_SIZE_LIMIT: &str = "67108864";
+/// WAL auto-checkpoint threshold in pages.
+const SQLITE_WAL_AUTOCHECKPOINT: &str = "1000";
 
 /// Async `SeaORM`-backed handle to a single inkling SQLite library.
 #[derive(Debug, Clone)]
@@ -56,8 +64,10 @@ impl LibraryDb {
             .journal_mode(SqliteJournalMode::Wal)
             .synchronous(SqliteSynchronous::Normal)
             .pragma("temp_store", "MEMORY")
-            .pragma("cache_size", "-64000")
-            .pragma("mmap_size", "268435456");
+            .pragma("cache_size", SQLITE_CACHE_SIZE)
+            .pragma("mmap_size", SQLITE_MMAP_SIZE)
+            .pragma("journal_size_limit", SQLITE_JOURNAL_SIZE_LIMIT)
+            .pragma("wal_autocheckpoint", SQLITE_WAL_AUTOCHECKPOINT);
         let pool = SqlitePoolOptions::new()
             .max_connections(8)
             .min_connections(1)
@@ -75,7 +85,7 @@ impl LibraryDb {
             .foreign_keys(true)
             .busy_timeout(SQLITE_BUSY_TIMEOUT)
             .pragma("temp_store", "MEMORY")
-            .pragma("cache_size", "-64000");
+            .pragma("cache_size", SQLITE_CACHE_SIZE);
         let pool = SqlitePoolOptions::new()
             .max_connections(1)
             .min_connections(1)
@@ -88,6 +98,11 @@ impl LibraryDb {
 
     async fn initialize(path: PathBuf, conn: DatabaseConnection) -> Result<Self, DbError> {
         Migrator::up(&conn, None).await?;
+        conn.execute_raw(Statement::from_string(
+            DbBackend::Sqlite,
+            "PRAGMA optimize;".to_owned(),
+        ))
+        .await?;
         Ok(Self {
             path,
             conn,
@@ -169,7 +184,7 @@ impl LibraryDb {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sea_orm::{ActiveModelTrait, ConnectionTrait, DbBackend, Statement};
+    use sea_orm::ActiveModelTrait;
     use tempfile::tempdir;
 
     #[tokio::test]
@@ -363,5 +378,52 @@ mod tests {
         Migrator::up(db.conn(), None)
             .await
             .expect("reapply perf indexes");
+    }
+
+    #[tokio::test]
+    async fn applies_performance_pragmas_on_persistent_pool_connections() {
+        let dir = tempdir().expect("tempdir");
+        let db = LibraryDb::open(dir.path().join("pragmas.sqlite"))
+            .await
+            .expect("open");
+
+        let temp_store: i64 = db
+            .conn()
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "PRAGMA temp_store;".to_owned(),
+            ))
+            .await
+            .expect("temp_store")
+            .expect("row")
+            .try_get_by_index(0)
+            .expect("col");
+        assert_eq!(temp_store, 2, "temp_store=MEMORY must report 2");
+
+        let cache_size: i64 = db
+            .conn()
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "PRAGMA cache_size;".to_owned(),
+            ))
+            .await
+            .expect("cache_size")
+            .expect("row")
+            .try_get_by_index(0)
+            .expect("col");
+        assert_eq!(cache_size, -64_000);
+
+        let journal_limit: i64 = db
+            .conn()
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "PRAGMA journal_size_limit;".to_owned(),
+            ))
+            .await
+            .expect("journal_size_limit")
+            .expect("row")
+            .try_get_by_index(0)
+            .expect("col");
+        assert_eq!(journal_limit, 67_108_864);
     }
 }
