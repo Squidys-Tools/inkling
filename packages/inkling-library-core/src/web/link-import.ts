@@ -1,4 +1,4 @@
-import { tryParseHttpUrl, urlKeyFromParsed } from "./url.ts";
+import { hasUnsafeUrlInput, tryParseHttpUrl, urlKeyFromParsed } from "./url.ts";
 
 /**
  * Reads the link lists other apps export: browser bookmarks (Netscape HTML, which Raindrop,
@@ -40,6 +40,10 @@ export const linkImportSourceName: Record<LinkImportSource, string> = {
 };
 
 export const MAX_IMPORT_LINKS = 50_000;
+/** Maximum number of links submitted in a single link-import batch. */
+export const MAX_IMPORT_BATCH_SIZE = 5_000;
+/** Maximum raw candidate entries scanned before halting untrusted import parsing. */
+export const MAX_RAW_IMPORT_ENTRIES = MAX_IMPORT_LINKS * 2;
 /** Larger than any real export of a link list. */
 export const MAX_IMPORT_FILE_BYTES = 64 * 1024 * 1024;
 const MAX_TITLE = 1_000;
@@ -97,22 +101,37 @@ export function recogniseLinkExport(text: string): LinkImportSource | null {
   return csv === "csv" ? null : csv;
 }
 
-/** Reads an export, or answers null when the text is none of the formats above. */
-export function parseLinkImport(text: string, fileName = ""): LinkImport | null {
+/** Caps an array of imported links to `maxBatchSize` (default `MAX_IMPORT_BATCH_SIZE`). */
+export function capLinkImportBatch<T>(
+  links: readonly T[],
+  maxBatchSize = MAX_IMPORT_BATCH_SIZE,
+): T[] {
+  const limit = Math.max(0, Math.min(maxBatchSize, MAX_IMPORT_LINKS));
+  return links.length <= limit ? [...links] : links.slice(0, limit);
+}
+
+/** Reads an export, or answers null when the text is oversized or none of the formats above. */
+export function parseLinkImport(
+  text: string,
+  fileName = "",
+  maxLinks = MAX_IMPORT_LINKS,
+): LinkImport | null {
+  if (text.length > MAX_IMPORT_FILE_BYTES) return null;
+  const effectiveMax = Math.max(0, Math.min(maxLinks, MAX_IMPORT_LINKS));
   const content = stripBom(text);
   const head = content.slice(0, 4_096);
   const isNetscape = NETSCAPE_SIGNATURE.test(head);
   if (isNetscape || POCKET_HTML_SIGNATURE.test(head)) {
-    return collect(isNetscape ? "bookmarks" : "pocket", bookmarkEntries(content));
+    return collect(isNetscape ? "bookmarks" : "pocket", bookmarkEntries(content), effectiveMax);
   }
   if (HTML_FILENAME_RE.test(fileName) && ANCHOR_HREF_RE.test(content)) {
-    return collect("bookmarks", bookmarkEntries(content));
+    return collect("bookmarks", bookmarkEntries(content), effectiveMax);
   }
   const rows = parseCsv(content);
   const source = csvSource(rows[0]);
-  if (source) return collect(source, csvEntries(source, rows));
+  if (source) return collect(source, csvEntries(source, rows), effectiveMax);
   const urls = urlListEntries(content);
-  return urls ? collect("urls", urls) : null;
+  return urls ? collect("urls", urls, effectiveMax) : null;
 }
 
 type ResolvedUrl = { url: string; key: string };
@@ -125,7 +144,11 @@ type Entry = Omit<ImportedLink, "tags" | "folder"> & {
 
 // One link per page: a link filed twice keeps its first title, date and folder, and gains the
 // other's tags and note.
-function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport {
+function collect(
+  source: LinkImportSource,
+  entries: Iterable<Entry>,
+  maxLinks = MAX_IMPORT_LINKS,
+): LinkImport {
   const byKey = new Map<string, ImportedLink>();
   let skipped = 0;
   for (const entry of entries) {
@@ -145,7 +168,7 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
       }
       continue;
     }
-    if (byKey.size >= MAX_IMPORT_LINKS) {
+    if (byKey.size >= maxLinks) {
       skipped++;
       continue;
     }
@@ -168,10 +191,17 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
 // normalized URL string and its canonical deduplication key.
 function resolveSafeUrl(value: string): ResolvedUrl | null {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 8_192 || UNSAFE_URL_CHARS_RE.test(trimmed)) return null;
-  // Only a scheme-less bare host is given https; `javascript:` and friends stay refused.
+  if (
+    !trimmed ||
+    trimmed.length > 8_192 ||
+    UNSAFE_URL_CHARS_RE.test(trimmed) ||
+    hasUnsafeUrlInput(trimmed)
+  ) {
+    return null;
+  }
+  // Only a scheme-less bare host is given https; non-http(s) schemes stay refused.
   const parsed = tryParseHttpUrl(trimmed, { allowPrivateNetwork: true });
-  if (!parsed) return null;
+  if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) return null;
   parsed.hash = "";
   return { url: parsed.toString(), key: urlKeyFromParsed(parsed) };
 }
@@ -351,7 +381,10 @@ function bookmarkEntries(html: string): Entry[] {
           tags: (attrs.get("tags") ?? "").split(","),
         }
       : null;
-    if (last) entries.push(last);
+    if (last) {
+      entries.push(last);
+      if (entries.length >= MAX_RAW_IMPORT_ENTRIES) break;
+    }
     BOOKMARK_TAG_RE.lastIndex = after;
   }
   return entries;
@@ -481,6 +514,7 @@ function urlListEntries(text: string): Entry[] | null {
         const resolved = resolveSafeUrl(line);
         if (resolved) validCount++;
         entries.push({ url: line, tags: [], folder: [], resolved });
+        if (entries.length >= MAX_RAW_IMPORT_ENTRIES) break;
       }
     }
     if (nl === -1) break;
