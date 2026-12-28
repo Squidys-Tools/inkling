@@ -2,6 +2,7 @@
 
 use clap::{Parser, Subcommand};
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -38,17 +39,48 @@ pub enum InstallerCommand {
     Recover { root: PathBuf },
 }
 
-fn remove_path_if_exists(path: &Path, step: &'static str) -> Result<bool, InstallerError> {
-    let Ok(meta) = fs::symlink_metadata(path) else {
-        return Ok(false);
-    };
+fn remove_path_with_meta(
+    path: &Path,
+    meta: &fs::Metadata,
+    step: &'static str,
+) -> Result<(), InstallerError> {
     let result = if meta.is_dir() {
         fs::remove_dir_all(path)
     } else {
         fs::remove_file(path)
     };
-    result.map_err(|source| InstallerError::Io { step, source })?;
+    result.map_err(|source| InstallerError::Io { step, source })
+}
+
+fn remove_path_if_exists(path: &Path, step: &'static str) -> Result<bool, InstallerError> {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return Ok(false);
+    };
+    remove_path_with_meta(path, &meta, step)?;
     Ok(true)
+}
+
+fn recover_swap_with_paths(
+    live_dir: &Path,
+    backup: &Path,
+    staging_copy: &Path,
+) -> Result<bool, InstallerError> {
+    let mut recovered = false;
+
+    if let Ok(backup_meta) = fs::symlink_metadata(backup) {
+        if live_dir.exists() {
+            remove_path_with_meta(backup, &backup_meta, "clean stale backup")?;
+        } else {
+            fs::rename(backup, live_dir).map_err(|source| InstallerError::Io {
+                step: "restore backup",
+                source,
+            })?;
+        }
+        recovered = true;
+    }
+
+    recovered |= remove_path_if_exists(staging_copy, "clean stale staging")?;
+    Ok(recovered)
 }
 
 /// Atomically swaps `staged_dir` into `live_dir` with rollback on failure.
@@ -68,21 +100,24 @@ pub fn atomic_swap(live_dir: &Path, staged_dir: &Path) -> Result<(), InstallerEr
 
     // Recover any interrupted prior swap first: restore missing live_dir from backup
     // instead of deleting the only copy, or remove stale backup/staging leftovers.
-    let _ = recover_swap(live_dir)?;
+    let _ = recover_swap_with_paths(live_dir, &backup, &staging_copy)?;
 
     fs::rename(staged_dir, &staging_copy).map_err(|source| InstallerError::Io {
         step: "stage release",
         source,
     })?;
 
-    let had_live = live_dir.exists();
-    if had_live && let Err(source) = fs::rename(live_dir, &backup) {
-        let _ = fs::rename(&staging_copy, staged_dir);
-        return Err(InstallerError::Io {
-            step: "backup live install",
-            source,
-        });
-    }
+    let had_live = match fs::rename(live_dir, &backup) {
+        Ok(()) => true,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => false,
+        Err(source) => {
+            let _ = fs::rename(&staging_copy, staged_dir);
+            return Err(InstallerError::Io {
+                step: "backup live install",
+                source,
+            });
+        }
+    };
 
     if let Err(source) = fs::rename(&staging_copy, live_dir) {
         if had_live {
@@ -94,7 +129,9 @@ pub fn atomic_swap(live_dir: &Path, staged_dir: &Path) -> Result<(), InstallerEr
         });
     }
 
-    let _ = remove_path_if_exists(&backup, "clean backup");
+    if had_live {
+        let _ = remove_path_if_exists(&backup, "clean backup");
+    }
     Ok(())
 }
 
@@ -112,22 +149,7 @@ pub fn recover_swap(live_dir: &Path) -> Result<bool, InstallerError> {
     let parent = live_dir.parent().unwrap_or_else(|| Path::new("."));
     let backup = parent.join(BACKUP_DIR);
     let staging_copy = parent.join(STAGING_DIR);
-    let mut recovered = false;
-
-    if backup.exists() {
-        if live_dir.exists() {
-            recovered |= remove_path_if_exists(&backup, "clean stale backup")?;
-        } else {
-            fs::rename(&backup, live_dir).map_err(|source| InstallerError::Io {
-                step: "restore backup",
-                source,
-            })?;
-            recovered = true;
-        }
-    }
-
-    recovered |= remove_path_if_exists(&staging_copy, "clean stale staging")?;
-    Ok(recovered)
+    recover_swap_with_paths(live_dir, &backup, &staging_copy)
 }
 
 #[cfg(test)]
@@ -151,6 +173,23 @@ mod tests {
             "2.0.0"
         );
         assert!(!dir.path().join(BACKUP_DIR).exists());
+    }
+
+    #[test]
+    fn atomic_swap_installs_cleanly_when_live_dir_is_absent() {
+        let dir = tempdir().expect("tempdir");
+        let live = dir.path().join("app");
+        let staged = dir.path().join("initial");
+        fs::create_dir_all(&staged).expect("staged");
+        fs::write(staged.join("version.txt"), "1.0.0").expect("v1");
+
+        atomic_swap(&live, &staged).expect("fresh install");
+        assert_eq!(
+            fs::read_to_string(live.join("version.txt")).expect("read"),
+            "1.0.0"
+        );
+        assert!(!dir.path().join(BACKUP_DIR).exists());
+        assert!(!dir.path().join(STAGING_DIR).exists());
     }
 
     #[test]
