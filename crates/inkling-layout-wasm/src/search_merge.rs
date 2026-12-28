@@ -95,6 +95,58 @@ pub fn merge_scored_search_hits(
     merged
 }
 
+/// Retains and orders the top `limit` hits in `O(N + K log K)` average time using
+/// `select_nth_unstable_by` partial selection instead of sorting all `N` elements.
+pub fn top_k_search_hits(hits: &mut Vec<ScoredSearchHit>, limit: usize) {
+    if limit == 0 {
+        hits.clear();
+        return;
+    }
+    if limit < hits.len() {
+        hits.select_nth_unstable_by(limit, cmp_scored_hits);
+        hits.truncate(limit);
+    }
+    hits.sort_unstable_by(cmp_scored_hits);
+}
+
+/// Deduplicates and merges instant and semantic scored search hits, returning only
+/// the top `limit` hits using partial `O(N + K log K)` selection.
+#[must_use]
+pub fn merge_top_k_search_hits(
+    instant_hits: &[ScoredSearchHit],
+    full_hits: &[ScoredSearchHit],
+    limit: usize,
+) -> Vec<ScoredSearchHit> {
+    if limit == 0 {
+        return Vec::new();
+    }
+    let max_hits = instant_hits.len().saturating_add(full_hits.len());
+    if max_hits == 0 {
+        return Vec::new();
+    }
+    let mut index_by_id: HashMap<&str, usize> = HashMap::with_capacity(max_hits);
+    let mut merged: Vec<ScoredSearchHit> = Vec::with_capacity(max_hits);
+
+    for hit in instant_hits.iter().chain(full_hits.iter()) {
+        let score = sanitize_score(hit.score);
+        if let Some(&pos) = index_by_id.get(hit.id.as_str()) {
+            if score > merged[pos].score {
+                merged[pos].score = score;
+            }
+        } else {
+            let pos = merged.len();
+            index_by_id.insert(hit.id.as_str(), pos);
+            merged.push(ScoredSearchHit {
+                id: hit.id.clone(),
+                score,
+            });
+        }
+    }
+
+    top_k_search_hits(&mut merged, limit);
+    merged
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -110,6 +162,30 @@ mod tests {
             merge_stable_search_ids(&shown, &fresh, &empty),
             vec!["a", "b", "c"]
         );
+    }
+
+    #[test]
+    fn top_k_partial_selection_matches_full_sort_across_limits_and_ties() {
+        let instant: Vec<ScoredSearchHit> = (0_u16..64)
+            .map(|i| ScoredSearchHit {
+                id: format!("id-{i:03}"),
+                score: f32::from((i * 17) % 23) * 0.1,
+            })
+            .collect();
+        let full: Vec<ScoredSearchHit> = (32_u16..96)
+            .map(|i| ScoredSearchHit {
+                id: format!("id-{i:03}"),
+                score: f32::from((i * 13) % 29) * 0.1,
+            })
+            .collect();
+
+        let expected_all = merge_scored_search_hits(&instant, &full);
+        assert_eq!(merge_top_k_search_hits(&instant, &full, 0).len(), 0);
+        for limit in [1, 5, 16, 48, expected_all.len(), expected_all.len() + 10] {
+            let actual = merge_top_k_search_hits(&instant, &full, limit);
+            let want_len = limit.min(expected_all.len());
+            assert_eq!(actual, expected_all[..want_len]);
+        }
     }
 
     #[test]
