@@ -8,7 +8,7 @@ use crate::services::library::LibraryServiceImpl;
 use crate::state::AppState;
 use axum::Router;
 use axum::extract::{Path, State};
-use axum::http::{HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use connectrpc::Router as ConnectRouter;
@@ -18,6 +18,7 @@ use inkling_proto::dev::getinkling::v1::{
     AgentServiceExt, CaptureServiceExt, DesktopServiceExt, LibraryServiceExt,
 };
 use std::sync::Arc;
+use std::time::UNIX_EPOCH;
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
@@ -62,11 +63,64 @@ pub fn build_router(state: AppState) -> Router {
         .layer(TraceLayer::new_for_http())
 }
 
-async fn serve_asset(State(state): State<AppState>, Path(rel_path): Path<String>) -> Response {
+fn build_weak_etag(meta: &std::fs::Metadata) -> String {
+    let len = meta.len();
+    let (secs, nanos) = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or((0, 0), |d| (d.as_secs(), d.subsec_nanos()));
+    format!("W/\"{len:x}-{secs:x}-{nanos:x}\"")
+}
+
+fn strip_weak_prefix(tag: &str) -> &str {
+    tag.strip_prefix("W/").unwrap_or(tag)
+}
+
+fn etag_matches_if_none_match(header_value: &str, current_etag: &str) -> bool {
+    let current_opaque = strip_weak_prefix(current_etag.trim());
+    header_value.split(',').any(|candidate| {
+        let trimmed = candidate.trim();
+        trimmed == "*" || strip_weak_prefix(trimmed) == current_opaque
+    })
+}
+
+async fn serve_asset(
+    State(state): State<AppState>,
+    Path(rel_path): Path<String>,
+    req_headers: HeaderMap,
+) -> Response {
     let relative = format!("assets/{rel_path}");
     let Ok(resolved) = state.paths.resolve_existing_asset(&relative) else {
         return StatusCode::NOT_FOUND.into_response();
     };
+    let Ok(meta) = tokio::fs::metadata(&resolved).await else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+
+    let etag = build_weak_etag(&meta);
+    let etag_value = HeaderValue::from_str(&etag).ok();
+    if req_headers
+        .get(header::IF_NONE_MATCH)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|inm| etag_matches_if_none_match(inm, &etag))
+    {
+        let mut response = StatusCode::NOT_MODIFIED.into_response();
+        let headers = response.headers_mut();
+        if let Some(val) = etag_value {
+            headers.insert(header::ETAG, val);
+        }
+        headers.insert(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        );
+        headers.insert(
+            header::REFERRER_POLICY,
+            HeaderValue::from_static("no-referrer"),
+        );
+        return response;
+    }
+
     let Ok(bytes) = tokio::fs::read(&resolved).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -75,6 +129,9 @@ async fn serve_asset(State(state): State<AppState>, Path(rel_path): Path<String>
     let mut response = (StatusCode::OK, bytes).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+    if let Some(val) = etag_value {
+        headers.insert(header::ETAG, val);
+    }
     headers.insert(
         header::X_CONTENT_TYPE_OPTIONS,
         HeaderValue::from_static("nosniff"),
@@ -95,5 +152,79 @@ fn guess_content_type(ext: Option<&str>) -> &'static str {
         Some("svg") => "image/svg+xml",
         Some("pdf") => "application/pdf",
         _ => "application/octet-stream",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use inkling_core::LibraryPaths;
+    use inkling_db::LibraryDb;
+    use std::fs;
+    use tempfile::tempdir;
+    use tower::ServiceExt;
+
+    #[test]
+    fn matches_weak_and_strong_if_none_match_etags() {
+        let etag = r#"W/"7-65f0-123""#;
+        assert!(etag_matches_if_none_match(etag, etag));
+        assert!(etag_matches_if_none_match(r#""7-65f0-123""#, etag));
+        assert!(etag_matches_if_none_match(
+            r#""other", W/"7-65f0-123""#,
+            etag
+        ));
+        assert!(etag_matches_if_none_match("*", etag));
+        assert!(!etag_matches_if_none_match(r#"W/"8-65f0-123""#, etag));
+    }
+
+    #[tokio::test]
+    async fn asset_route_returns_weak_etag_and_304_on_if_none_match() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let item_dir = paths.item_assets_dir("it-etag").expect("dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        fs::write(item_dir.join("pic.png"), b"PNGDATA").expect("write");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let app = build_router(AppState::new(db, paths));
+
+        let first = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-etag/pic.png")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(first.status(), StatusCode::OK);
+        let etag = first
+            .headers()
+            .get(header::ETAG)
+            .expect("etag header")
+            .to_str()
+            .expect("etag str")
+            .to_owned();
+        assert!(etag.starts_with("W/\""));
+
+        let cached = app
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-etag/pic.png")
+                    .header(header::IF_NONE_MATCH, &etag)
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
+        let body = axum::body::to_bytes(cached.into_body(), 1024)
+            .await
+            .expect("body");
+        assert!(body.is_empty());
     }
 }
