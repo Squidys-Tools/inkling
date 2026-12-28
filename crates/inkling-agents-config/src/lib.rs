@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
+use std::io::{self, Write as _};
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -252,13 +252,42 @@ pub fn set_app_connection(
         return Ok(outcome);
     }
 
+    write_config_atomically(&path, &normalized)?;
+    Ok(outcome)
+}
+
+fn write_config_atomically(path: &Path, contents: &str) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
     let tmp = path.with_extension("json.inkling-tmp");
-    fs::write(&tmp, normalized)?;
-    fs::rename(&tmp, &path)?;
-    Ok(outcome)
+    match fs::remove_file(&tmp) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        Err(err) => return Err(err),
+    }
+
+    let mut opts = fs::OpenOptions::new();
+    opts.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        opts.mode(0o600);
+    }
+
+    let mut file = opts.open(&tmp)?;
+    file.write_all(contents.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600))?;
+    }
+
+    fs::rename(&tmp, path)?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -457,5 +486,34 @@ mod tests {
             .expect("set");
         assert_eq!(res, AiConnectionOutcome::Unreadable);
         assert_eq!(fs::read_to_string(&path).expect("read"), "{ not valid json");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writes_mcp_config_atomically_with_owner_only_0600_permissions() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let home = tempdir().expect("home");
+        let target = sample_target();
+        let path = AiApp::Cursor.config_path(home.path());
+
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), true, &target).expect("add"),
+            AiConnectionOutcome::Added
+        );
+        let mode = fs::metadata(&path).expect("meta").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600);
+        assert!(!path.with_extension("json.inkling-tmp").exists());
+
+        assert_eq!(
+            set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("remove"),
+            AiConnectionOutcome::Removed
+        );
+        let mode_after = fs::metadata(&path)
+            .expect("meta after")
+            .permissions()
+            .mode()
+            & 0o777;
+        assert_eq!(mode_after, 0o600);
     }
 }
