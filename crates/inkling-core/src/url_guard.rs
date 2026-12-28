@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use thiserror::Error;
 use url::Url;
@@ -17,6 +18,18 @@ pub enum UrlError {
 ///
 /// Trailing FQDN dots (e.g. `example.com.` or `localhost.`) are stripped before
 /// validation and normalized onto the returned lowercase URL host.
+/// Normalizes a URL host by stripping trailing FQDN dots and lowercasing ASCII bytes,
+/// returning `Cow::Borrowed` without allocating when already lowercase.
+#[must_use]
+pub fn normalize_host(host: &str) -> Cow<'_, str> {
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.bytes().any(|b| b.is_ascii_uppercase()) {
+        Cow::Owned(trimmed.to_ascii_lowercase())
+    } else {
+        Cow::Borrowed(trimmed)
+    }
+}
+
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     let trimmed = raw.trim();
     let mut parsed = Url::parse(trimmed).map_err(|err| UrlError::Invalid(err.to_string()))?;
@@ -24,11 +37,10 @@ pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
         "http" | "https" => {}
         other => return Err(UrlError::UnsupportedScheme(other.to_owned())),
     }
-    let Some(host) = parsed.host_str().map(ToOwned::to_owned) else {
+    let Some(raw_host) = parsed.host_str() else {
         return Err(UrlError::Invalid("missing host".to_owned()));
     };
-    let lower = host.to_ascii_lowercase();
-    let normalized = lower.trim_end_matches('.');
+    let normalized = normalize_host(raw_host);
     if normalized.is_empty() {
         return Err(UrlError::Invalid("empty host".to_owned()));
     }
@@ -36,7 +48,7 @@ pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
         || normalized.ends_with(".localhost")
         || normalized.rsplit('.').next() == Some("local")
     {
-        return Err(UrlError::BlockedHost(host));
+        return Err(UrlError::BlockedHost(raw_host.to_owned()));
     }
     if let Ok(ip) = normalized
         .trim_start_matches('[')
@@ -44,11 +56,12 @@ pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
         .parse::<IpAddr>()
         && !is_safe_fetch_ip(ip)
     {
-        return Err(UrlError::BlockedHost(host));
+        return Err(UrlError::BlockedHost(raw_host.to_owned()));
     }
-    if normalized != host {
+    if normalized.as_ref() != raw_host {
+        let updated = normalized.into_owned();
         parsed
-            .set_host(Some(normalized))
+            .set_host(Some(&updated))
             .map_err(|err| UrlError::Invalid(err.to_string()))?;
     }
     Ok(parsed)
@@ -96,12 +109,19 @@ fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
 /// Extracts a clean display label (e.g. `example.com`) from a URL string.
 pub fn display_source_label(raw: &str) -> Option<String> {
     let parsed = Url::parse(raw).ok()?;
-    let host = parsed.host_str()?.to_ascii_lowercase();
-    let trimmed = host.trim_end_matches('.');
-    if trimmed.is_empty() {
+    let normalized = normalize_host(parsed.host_str()?);
+    if normalized.is_empty() {
         return None;
     }
-    Some(trimmed.strip_prefix("www.").unwrap_or(trimmed).to_owned())
+    match normalized {
+        Cow::Borrowed(host) => Some(host.strip_prefix("www.").unwrap_or(host).to_owned()),
+        Cow::Owned(mut host) => {
+            if host.starts_with("www.") {
+                host.drain(..4);
+            }
+            Some(host)
+        }
+    }
 }
 
 #[cfg(test)]
@@ -162,5 +182,20 @@ mod tests {
                 "expected block for {blocked}"
             );
         }
+    }
+
+    #[test]
+    fn normalize_host_borrows_when_lowercase_and_allocates_only_for_uppercase() {
+        assert!(matches!(
+            normalize_host("example.com"),
+            Cow::Borrowed("example.com")
+        ));
+        assert!(matches!(
+            normalize_host("example.com.."),
+            Cow::Borrowed("example.com")
+        ));
+        let owned = normalize_host("Example.COM.");
+        assert!(matches!(owned, Cow::Owned(_)));
+        assert_eq!(owned.as_ref(), "example.com");
     }
 }
