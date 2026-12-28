@@ -3,9 +3,53 @@ use crate::frame::{
 };
 use crate::mood::{MascotFace, MascotPoseTarget, MascotStateId};
 use std::f32::consts::TAU;
+use std::sync::LazyLock;
 
 /// Maximum per-frame delta integrated into physics so waking from a background tab stays smooth.
 pub const MAX_DT_SECS: f32 = 0.05;
+
+struct ContourBasis {
+    cos_a: [f32; BODY_SAMPLES],
+    sin_a: [f32; BODY_SAMPLES],
+    sin_3a: [f32; BODY_SAMPLES],
+    cos_3a: [f32; BODY_SAMPLES],
+    cos_5a: [f32; BODY_SAMPLES],
+    sin_5a: [f32; BODY_SAMPLES],
+}
+
+static CONTOUR_BASIS: LazyLock<ContourBasis> = LazyLock::new(|| {
+    let mut cos_a = [0.0_f32; BODY_SAMPLES];
+    let mut sin_a = [0.0_f32; BODY_SAMPLES];
+    let mut sin_3a = [0.0_f32; BODY_SAMPLES];
+    let mut cos_3a = [0.0_f32; BODY_SAMPLES];
+    let mut cos_5a = [0.0_f32; BODY_SAMPLES];
+    let mut sin_5a = [0.0_f32; BODY_SAMPLES];
+
+    #[allow(clippy::cast_precision_loss)]
+    let step = TAU / (BODY_SAMPLES as f32);
+    for i in 0..BODY_SAMPLES {
+        #[allow(clippy::cast_precision_loss)]
+        let angle = (i as f32) * step;
+        let (sa, ca) = angle.sin_cos();
+        let (s3, c3) = (angle * 3.0).sin_cos();
+        let (s5, c5) = (angle * 5.0).sin_cos();
+        cos_a[i] = ca;
+        sin_a[i] = sa;
+        sin_3a[i] = s3;
+        cos_3a[i] = c3;
+        cos_5a[i] = c5;
+        sin_5a[i] = s5;
+    }
+
+    ContourBasis {
+        cos_a,
+        sin_a,
+        sin_3a,
+        cos_3a,
+        cos_5a,
+        sin_5a,
+    }
+});
 
 /// Deterministic, allocation-free mascot physics and contour evaluator designed to run
 /// in a Web Worker (`OffscreenCanvas`) or WASM host completely off the UI main thread.
@@ -103,37 +147,48 @@ impl MascotEngine {
         self.blink_phase = (self.blink_phase + dt) % 4.6;
 
         let t = self.time_secs;
-        let (cx, cy, sx, sy, wobble) = match self.pose.state {
+        let (cx, cy, sx, sy, wobble): (f32, f32, f32, f32, f32) = match self.pose.state {
             MascotStateId::Idle => (0.0, (t * 1.4).sin() * 0.8, 1.0, 1.0, 0.015),
             MascotStateId::InklingSway => {
                 ((t * 1.1).sin() * 1.6, (t * 2.2).cos() * 0.6, 1.0, 1.0, 0.02)
             }
-            MascotStateId::InklingDrift => (
-                (t * 1.25).sin() * 2.4,
-                (t * 1.9).cos() * 1.8,
-                1.0 + (t * 2.5).sin() * 0.025,
-                1.0 - (t * 2.5).sin() * 0.025,
-                0.04,
-            ),
-            MascotStateId::Notify => (
-                0.0,
-                -(t * 4.5).sin().abs() * 2.5,
-                1.0 + (t * 4.5).cos() * 0.03,
-                1.0 - (t * 4.5).cos() * 0.03,
-                0.03,
-            ),
+            MascotStateId::InklingDrift => {
+                let s25 = (t * 2.5).sin() * 0.025;
+                (
+                    (t * 1.25).sin() * 2.4,
+                    (t * 1.9).cos() * 1.8,
+                    1.0 + s25,
+                    1.0 - s25,
+                    0.04,
+                )
+            }
+            MascotStateId::Notify => {
+                let (s45, c45) = (t * 4.5).sin_cos();
+                let scale_delta = c45 * 0.03;
+                (
+                    0.0,
+                    -s45.abs() * 2.5,
+                    1.0 + scale_delta,
+                    1.0 - scale_delta,
+                    0.03,
+                )
+            }
         };
 
-        // Write smooth organic contour directly into reusable buffer (0 heap allocations).
+        // Evaluate contour using precomputed sin/cos basis tables via angle-addition identities.
+        let basis = &*CONTOUR_BASIS;
+        let (sin_t3, cos_t3) = (t * 2.1).sin_cos();
+        let (sin_t5, cos_t5) = (t * 1.7).sin_cos();
+        let wobble_half = wobble * 0.5;
+        let horiz_radius = BASE_RADIUS * sx;
+        let vert_radius = BASE_RADIUS * sy;
+
         for i in 0..BODY_SAMPLES {
-            #[allow(clippy::cast_precision_loss)]
-            let angle = (i as f32 / BODY_SAMPLES as f32) * TAU;
-            let harmonic = 1.0
-                + wobble * (angle * 3.0 + t * 2.1).sin()
-                + (wobble * 0.5) * (angle * 5.0 - t * 1.7).cos();
-            let r = BASE_RADIUS * harmonic;
-            self.frame.body_xy[i * 2] = cx + angle.cos() * r * sx;
-            self.frame.body_xy[i * 2 + 1] = cy + angle.sin() * r * sy;
+            let h3 = basis.sin_3a[i].mul_add(cos_t3, basis.cos_3a[i] * sin_t3);
+            let h5 = basis.cos_5a[i].mul_add(cos_t5, basis.sin_5a[i] * sin_t5);
+            let harmonic = wobble.mul_add(h3, wobble_half.mul_add(h5, 1.0));
+            self.frame.body_xy[i * 2] = (basis.cos_a[i] * horiz_radius).mul_add(harmonic, cx);
+            self.frame.body_xy[i * 2 + 1] = (basis.sin_a[i] * vert_radius).mul_add(harmonic, cy);
         }
 
         self.update_eyes(cx, cy, t);
@@ -210,6 +265,35 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn precomputed_harmonic_basis_matches_direct_trig_evaluation() {
+        let mut engine = MascotEngine::default();
+        for _ in 0..25 {
+            let _ = engine.step(0.032);
+        }
+        let t = engine.time_secs();
+        let frame = engine.current_frame();
+
+        let cx = (t * 1.25).sin() * 2.4;
+        let cy = (t * 1.9).cos() * 1.8;
+        let sx = 1.0 + (t * 2.5).sin() * 0.025;
+        let sy = 1.0 - (t * 2.5).sin() * 0.025;
+        let wobble = 0.04_f32;
+
+        for i in 0..BODY_SAMPLES {
+            #[allow(clippy::cast_precision_loss)]
+            let angle = (i as f32 / BODY_SAMPLES as f32) * TAU;
+            let harmonic = 1.0
+                + wobble * (angle * 3.0 + t * 2.1).sin()
+                + (wobble * 0.5) * (angle * 5.0 - t * 1.7).cos();
+            let r = BASE_RADIUS * harmonic;
+            let expected_x = cx + angle.cos() * r * sx;
+            let expected_y = cy + angle.sin() * r * sy;
+            assert!((frame.body_xy[i * 2] - expected_x).abs() < 1e-4);
+            assert!((frame.body_xy[i * 2 + 1] - expected_y).abs() < 1e-4);
+        }
+    }
 
     #[test]
     fn clamps_dt_spikes_and_non_finite_steps_safely() {
