@@ -15,28 +15,52 @@ export type Change = {
 };
 const kinds = { feat: "New", fix: "Fixed", perf: "Faster" } as const;
 const hiddenScopes = new Set(["site", "ci", "release", "repo", "tests", "verify"]);
+const LINE_SPLIT_RE = /\r?\n/u;
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/u;
+const COMMIT_TITLE_RE = /^(feat|fix|perf)(?:\((\w+)[^)]*\))?!?: (.+?)(?: \(#(\d+)\))?$/u;
+
+function parseCommitEntry(sha: string, date: string, title: string): Change | null {
+  if (!sha || !title || !ISO_DATE_RE.test(date)) return null;
+  const match = COMMIT_TITLE_RE.exec(title);
+  if (!match || (match[2] !== undefined && hiddenScopes.has(match[2]))) return null;
+  const kind = match[1] as keyof typeof kinds;
+  const text = match[3]!;
+  return {
+    id: sha,
+    date,
+    kind: kinds[kind],
+    text: text.charAt(0).toUpperCase() + text.slice(1),
+    pr: match[4],
+  };
+}
+
+function firstLineOf(message: string): string {
+  const nl = message.indexOf("\n");
+  if (nl === -1) {
+    return message.endsWith("\r") ? message.slice(0, -1) : message;
+  }
+  return nl > 0 && message.charCodeAt(nl - 1) === 13 ? message.slice(0, nl - 1) : message.slice(0, nl);
+}
 
 export function parseHistory(log: string): Change[] {
   const trimmed = log.trim();
   if (!trimmed) return [];
-  return trimmed
-    .split(/\r?\n/u)
-    .flatMap((line) => {
-      const [sha, date, title] = line.split("\t", 3);
-      if (!sha || !/^\d{4}-\d{2}-\d{2}$/u.test(date ?? "") || !title) return [];
-      const match = /^(feat|fix|perf)(?:\((\w+)[^)]*\))?!?: (.+?)(?: \(#(\d+)\))?$/u.exec(title);
-      if (!match || hiddenScopes.has(match[2])) return [];
-      const [, kind, , text, pr] = match;
-      return [
-        {
-          id: sha,
-          date,
-          kind: kinds[kind as keyof typeof kinds],
-          text: text.charAt(0).toUpperCase() + text.slice(1),
-          pr,
-        },
-      ];
-    });
+  const lines = trimmed.split(LINE_SPLIT_RE);
+  const out: Change[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    const firstTab = line.indexOf("\t");
+    if (firstTab <= 0) continue;
+    const secondTab = line.indexOf("\t", firstTab + 1);
+    if (secondTab <= firstTab + 1) continue;
+    const entry = parseCommitEntry(
+      line.slice(0, firstTab),
+      line.slice(firstTab + 1, secondTab),
+      line.slice(secondTab + 1),
+    );
+    if (entry) out.push(entry);
+  }
+  return out;
 }
 
 type Commit = { sha?: unknown; commit?: { author?: { date?: unknown }; message?: unknown } };
@@ -44,15 +68,19 @@ type Commit = { sha?: unknown; commit?: { author?: { date?: unknown }; message?:
 /** Converts a GitHub commits API JSON payload into public changes, returning [] on empty or malformed data. */
 export function parseGitHubCommits(payload: unknown): Change[] {
   if (!Array.isArray(payload) || payload.length === 0) return [];
-  const lines: string[] = [];
-  for (const item of payload as Commit[]) {
+  const out: Change[] = [];
+  for (let i = 0; i < payload.length; i++) {
+    const item = payload[i] as Commit;
     if (!item || typeof item !== "object") continue;
     const sha = typeof item.sha === "string" ? item.sha.trim() : "";
-    const date = typeof item.commit?.author?.date === "string" ? item.commit.author.date.slice(0, 10) : "";
-    const message = typeof item.commit?.message === "string" ? item.commit.message.split(/\r?\n/u, 1)[0] : "";
-    if (sha && date && message) lines.push(`${sha}\t${date}\t${message}`);
+    const rawDate = item.commit?.author?.date;
+    const date = typeof rawDate === "string" ? rawDate.slice(0, 10) : "";
+    const rawMessage = item.commit?.message;
+    const title = typeof rawMessage === "string" ? firstLineOf(rawMessage) : "";
+    const entry = parseCommitEntry(sha, date, title);
+    if (entry) out.push(entry);
   }
-  return lines.length > 0 ? parseHistory(lines.join("\n")) : [];
+  return out;
 }
 
 async function lookup() {
@@ -81,15 +109,15 @@ async function lookup() {
 }
 
 export function recentHistory(): Plugin {
-  let history: ReturnType<typeof lookup> | undefined;
+  let moduleCode: Promise<string> | undefined;
   return {
     name: "inkling-recent-history",
     resolveId: { filter: { id: /^virtual:recent-history$/u }, handler: () => `\0${id}` },
     load: {
       filter: { id: /^\0virtual:recent-history$/u },
-      async handler() {
-        history ??= lookup();
-        return `export default ${JSON.stringify(await history)};`;
+      handler() {
+        moduleCode ??= lookup().then((changes) => `export default ${JSON.stringify(changes)};`);
+        return moduleCode;
       },
     },
   };
