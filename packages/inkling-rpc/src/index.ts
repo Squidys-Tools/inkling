@@ -7,6 +7,8 @@ export {
 export {
   createAuthInterceptor,
   createInklingTransport,
+  normalizeAuthToken,
+  validateHttpBaseUrl,
   type TransportOptions,
 } from "./transport.ts";
 
