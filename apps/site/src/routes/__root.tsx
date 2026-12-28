@@ -1,5 +1,4 @@
 import * as stylex from "@stylexjs/stylex";
-import { color, font } from "inkling-ui/tokens.stylex";
 import { paintColor, siteColor } from "../tokens.stylex.ts";
 import {
   createRootRoute,
@@ -14,14 +13,14 @@ import { Header } from "../layout/Header.tsx";
 import { NotFound } from "../layout/NotFound.tsx";
 import { shareImage, shareImageAlt } from "../layout/seo.ts";
 import { site, media } from "../landing/site.stylex.ts";
-import { registerFonts } from "inkling-ui";
 import { stylesFor } from "../allStyles.ts";
+import { isGatedCloudPath, registerCloudPagesConsoleApi, useCloudPagesEnabled } from "../cloudGate.ts";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
 import lora from "@fontsource/lora/files/lora-latin-500-italic.woff2?url";
 import mono from "@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url";
 import epilogue from "../media/epilogue-latin.woff2?url";
 import epilogueExtended from "../media/epilogue-ext.woff2?url";
-import { type ReactNode, Suspense, useEffect } from "react";
+import { type ReactNode, Suspense } from "react";
 // Epilogue is split in two so a page loads only the letters it uses: Latin with its accents, and
 // the rarer letters, figures and symbols the face also draws.
 const epilogueRange =
@@ -82,22 +81,22 @@ export const Route = createRootRoute({
     </Suspense>
   ),
 });
+registerCloudPagesConsoleApi();
+
 function Layout() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const dark = path === "/waitlist" || path === "/credits";
-  useEffect(() => {
-    if (dark) registerFonts();
-  }, [dark]);
+  const cloudPagesEnabled = useCloudPagesEnabled();
+  const gated = isGatedCloudPath(path) && !cloudPagesEnabled;
   return (
     <>
       <a href="#main" {...stylex.props(styles.skip)}>
         Skip to content
       </a>
       <PageChange />
-      <Header key={path} dark={dark} />
+      <Header key={path} />
       <div data-footer-1="" data-theme="dark" {...stylex.props(styles.ground)}>
-        <div data-footer-page="" {...stylex.props(styles.page, dark && styles.dark)}>
-          <Outlet />
+        <div data-footer-page="" {...stylex.props(styles.page)}>
+          {gated ? <NotFound /> : <Outlet />}
         </div>
         <SiteFooter />
       </div>
@@ -137,20 +136,13 @@ const styles = stylex.create({
     transformOrigin: "50% 100%",
     willChange: "transform",
   },
-  dark: {
-    colorScheme: "dark",
-    color: color.ink,
-    backgroundColor: color.window,
-    fontFamily: font.body,
-    paddingTop: "76px",
-    minHeight: "80svh",
-  },
   skip: {
     position: "fixed",
     zIndex: 250,
     top: "12px",
     left: "20px",
-    padding: "12px 20px",
+    paddingBlock: "12px",
+    paddingInline: "20px",
     borderRadius: "999px",
     backgroundColor: paintColor.ink,
     color: paintColor.cream,

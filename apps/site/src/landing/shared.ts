@@ -9,7 +9,9 @@ export const base = stylex.create({
     outlineOffset: "3px",
   },
   button: {
+    appearance: "none",
     padding: 0,
+    borderWidth: 0,
     borderStyle: "none",
     backgroundColor: "transparent",
     color: "inherit",
