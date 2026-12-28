@@ -5,7 +5,7 @@ pub mod engine;
 pub mod frame;
 pub mod mood;
 
-pub use engine::MascotEngine;
+pub use engine::{MascotEngine, blink_scale, smoothstep};
 pub use frame::{BASE_RADIUS, BODY_SAMPLES, Disc, EyeTransform, MascotFrame};
 pub use mood::{
     MascotFace, MascotMood, MascotPoseTarget, MascotSignals, MascotStateId, SearchFocus, mood_for,
