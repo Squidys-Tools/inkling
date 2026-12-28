@@ -85,8 +85,8 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
     files.sort_by(|a, b| a.0.cmp(&b.0));
 
     let mut payloads = Vec::new();
-    for (path, _byte_len) in files {
-        let Some(raw) = read_bounded_inbox_file(&path) else {
+    for (path, byte_len) in files {
+        let Some(raw) = read_bounded_inbox_file(&path, byte_len) else {
             continue;
         };
         if let Ok(payload) = serde_json::from_slice::<CaptureIntentPayloadV1>(&raw) {
@@ -96,11 +96,14 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
     Ok(payloads)
 }
 
-fn read_bounded_inbox_file(path: &Path) -> Option<Vec<u8>> {
+fn read_bounded_inbox_file(path: &Path, expected_len: u64) -> Option<Vec<u8>> {
     let Ok(file) = fs::File::open(path) else {
         return None;
     };
-    let mut raw = Vec::new();
+    let initial_cap = usize::try_from(expected_len.min(MAX_INBOX_FILE_BYTES))
+        .unwrap_or(0)
+        .saturating_add(1);
+    let mut raw = Vec::with_capacity(initial_cap);
     let read_ok = file
         .take(MAX_INBOX_FILE_BYTES + 1)
         .read_to_end(&mut raw)
@@ -176,6 +179,27 @@ mod tests {
         assert_eq!(drained.len(), 1);
         assert!(!path.exists());
         assert_eq!(drain_inbox(dir.path()).expect("second drain").len(), 0);
+    }
+
+    #[test]
+    fn drains_large_valid_payload_and_skips_empty_json_file() {
+        let dir = tempdir().expect("tempdir");
+        fs::write(dir.path().join("0-empty.json"), b"").expect("write empty");
+        let big_text = "x".repeat(64 * 1024);
+        let payload =
+            CaptureIntentPayloadV1::Note(inkling_protocol::capture::TextNoteCapturePayloadV1 {
+                version: 1,
+                text: big_text.clone(),
+            });
+        let _ = write_inbox_drop(dir.path(), &payload).expect("write large");
+
+        let drained = drain_inbox(dir.path()).expect("drain");
+        assert_eq!(drained.len(), 1);
+        match &drained[0] {
+            CaptureIntentPayloadV1::Note(note) => assert_eq!(note.text, big_text),
+            other => panic!("unexpected payload: {other:?}"),
+        }
+        assert!(!dir.path().join("0-empty.json").exists());
     }
 
     #[test]
