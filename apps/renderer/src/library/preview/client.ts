@@ -11,7 +11,7 @@ import { colorQuery, rankByColor } from "inkling-library-core/web/colors";
 import { ITEM_KINDS, type ItemKind } from "inkling-library-core/web/item-kind";
 import { markdownToPlainText } from "inkling-library-core/web/markdown-text";
 import { mentionsSubject, smartSpaceSubjects } from "inkling-library-core/web/photo-subjects";
-import { nearestTerms } from "inkling-library-core/web/typos";
+import { WasmDemoSearchIndex } from "inkling-wasm/search";
 import { normalizeHttpUrl, urlKey } from "inkling-library-core/web/url";
 import { displayKind, toCardView } from "../cardModel.ts";
 import type { LibraryClient } from "../connection.ts";
@@ -61,33 +61,6 @@ function haystack(card: LibraryCard, body = "", note = "") {
     .toLowerCase();
 }
 
-// Plain text, as in the full app: every word, or one of its corrections, must appear, and
-// `kind:` is a word too.
-function matchesSearch(
-  { card, body, note, words: extra = "" }: Entry,
-  words: ReadonlyArray<ReadonlyArray<string>>,
-) {
-  const text = haystack(card, `${body} ${extra}`, note);
-  return words.every((choices) => choices.some((word) => text.includes(word)));
-}
-
-// As in the full app, a word no card contains stands for its nearest words, and only
-// when the exact words matched nothing.
-function correctTypos(entries: ReadonlyArray<Entry>, words: ReadonlyArray<string>) {
-  const texts = entries.map(({ card, body, note, words = "" }) =>
-    haystack(card, `${body} ${words}`, note),
-  );
-  const docs = new Map<string, number>();
-  for (const text of texts)
-    for (const term of new Set(text.split(/[^\p{L}]+/u))) docs.set(term, (docs.get(term) ?? 0) + 1);
-  const terms = [...docs].map(([term, count]) => ({ term, docs: count }));
-  const corrected = words.map((word) =>
-    texts.some((text) => text.includes(word)) ? [] : nearestTerms(word, terms),
-  );
-  if (!corrected.some((choices) => choices.length)) return null;
-  return corrected.map((choices, index) => (choices.length ? choices : [words[index]]));
-}
-
 function job({ itemId, status, kind, message }: SeedJob, now = Date.now()): Job {
   return {
     id: `job-${itemId}`,
@@ -131,8 +104,33 @@ export function createPreviewClient(): LibraryClient {
       job(seed, items.get(seed.itemId)?.card.createdAt),
     ]),
   );
+  let searchEpoch = 1;
+  let syncedSearchEpoch = 0;
+  let wasmSearch: WasmDemoSearchIndex | null = null;
+  let wasmSearchEntries: Entry[] = [];
+
+  const syncWasmSearch = (entries: Entry[]): WasmDemoSearchIndex => {
+    wasmSearch ??= WasmDemoSearchIndex.create();
+    if (syncedSearchEpoch !== searchEpoch || wasmSearchEntries.length !== entries.length) {
+      wasmSearch.clear();
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i]!;
+        wasmSearch.upsert(
+          i,
+          i,
+          entry.card.title ?? "",
+          haystack(entry.card, `${entry.body} ${entry.words ?? ""}`, entry.note),
+        );
+      }
+      wasmSearchEntries = entries;
+      syncedSearchEpoch = searchEpoch;
+    }
+    return wasmSearch;
+  };
+
   const listeners = new Set<(change: LibraryChange) => void>();
   const emit = (change: LibraryChange) => {
+    searchEpoch += 1;
     // Delivered after the call that caused it resolves, as over a real port.
     queueMicrotask(() => {
       for (const listener of listeners) listener(change);
@@ -319,19 +317,10 @@ export function createPreviewClient(): LibraryClient {
       if (instant && families.length) return [];
       const cap = instant ? Math.min(limit, instantSearchLimit) : limit;
       const entries = ordered(false);
-      const words = (rest || query).toLowerCase().split(/\s+/u).filter(Boolean);
-      let found = entries.filter((found) =>
-        matchesSearch(
-          found,
-          words.map((word) => [word]),
-        ),
-      );
-      const corrected = found.length ? null : correctTypos(entries, words);
-      if (corrected) found = entries.filter((found) => matchesSearch(found, corrected));
-      // As in the full app, titles that hold the words as typed come first.
-      const phrase = words.join(" ");
-      const titled = ({ card }: Entry) => (card.title ?? "").toLowerCase().includes(phrase);
-      found = [...found.filter(titled), ...found.filter((found) => !titled(found))];
+      const rawQuery = (rest || query).trim();
+      const index = syncWasmSearch(entries);
+      const slots = index.search(rawQuery, entries.length);
+      const found = Array.from(slots, (slot) => entries[slot]!).filter(Boolean);
       if (!families.length) return found.map((found) => found.card).slice(0, cap);
       const shown = rest
         ? []

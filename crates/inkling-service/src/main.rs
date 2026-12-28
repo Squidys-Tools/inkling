@@ -2,7 +2,6 @@
 //! official `rmcp` (`/mcp`), multi-lane `inkling-jobs`, and scheduled GitHub Releases updates.
 
 use clap::Parser;
-use inkling_ai::HashingEmbedder;
 use inkling_core::LibraryPaths;
 use inkling_core::logging::init_tracing;
 use inkling_db::LibraryDb;
@@ -96,10 +95,13 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let job_ctx = Arc::new(JobContext {
         db: Arc::new(db),
         paths: Arc::new(paths),
-        embedder: Arc::new(HashingEmbedder::default()),
+        embedder: Arc::clone(&state.embedder),
+        ocr: Arc::clone(&state.ocr),
         fetch_options: FetchOptions::default(),
     });
-    let runner = Arc::new(JobRunner::new(job_ctx, fast_workers, heavy_workers));
+    let runner = Arc::new(
+        JobRunner::new(job_ctx, fast_workers, heavy_workers).with_changes(state.changes.clone()),
+    );
     let worker_handle = runner.spawn(shutdown_rx.clone());
     let updater_handle = state
         .updater

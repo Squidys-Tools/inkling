@@ -20,3 +20,6 @@ apps/site/.output/
 *.njsproj
 *.sln
 *.sw?
+
+packages/inkling-wasm/wasm/*.wasm
+.vercel/

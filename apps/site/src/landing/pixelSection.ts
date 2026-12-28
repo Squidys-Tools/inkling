@@ -1,6 +1,12 @@
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import * as stylex from "@stylexjs/stylex";
+import {
+  computePixelThresholds,
+  initPixelsWasm,
+  rasterizePixelDissolve,
+} from "inkling-wasm/pixels";
+
 const styles = stylex.create({
   wave: {
     position: "absolute",
@@ -13,7 +19,28 @@ const styles = stylex.create({
     imageRendering: "pixelated",
   },
 });
+
 const mounted = new WeakSet<HTMLElement>();
+
+/** Parses a browser-computed CSS color string (`rgb(...)`, `rgba(...)`, or `#rrggbb`) into RGBA bytes. */
+function parseComputedColor(cssColor: string): [number, number, number, number] {
+  const nums = cssColor.match(/[\d.]+/g);
+  if (nums && nums.length >= 3) {
+    const r = Math.max(0, Math.min(255, Math.round(Number(nums[0]))));
+    const g = Math.max(0, Math.min(255, Math.round(Number(nums[1]))));
+    const b = Math.max(0, Math.min(255, Math.round(Number(nums[2]))));
+    const aRaw = nums[3] !== undefined ? Number(nums[3]) : 1;
+    const a = Math.max(0, Math.min(255, Math.round(aRaw <= 1 ? aRaw * 255 : aRaw)));
+    return [r, g, b, a];
+  }
+  const hex = cssColor.trim().match(/^#([0-9a-f]{6})$/i);
+  if (hex) {
+    const n = Number.parseInt(hex[1]!, 16);
+    return [(n >> 16) & 255, (n >> 8) & 255, n & 255, 255];
+  }
+  return [11, 10, 9, 255];
+}
+
 export function pixelBlock(host: HTMLElement) {
   if (
     mounted.has(host) ||
@@ -37,58 +64,65 @@ export function pixelBlock(host: HTMLElement) {
     config.stFillColor || getComputedStyle(host.nextElementSibling).backgroundColor;
   host.append(canvas);
   const phase = { amount: 0 };
-  let thresholds: number[] = [];
+  let thresholds: Float32Array<ArrayBufferLike> = new Float32Array(0);
+  let imageData: ImageData | null = null;
+  let fillRgba: [number, number, number, number] = [11, 10, 9, 255];
+  let disposed = false;
+  let observer: ResizeObserver | null = null;
+  let tween: gsap.core.Tween | null = null;
+
   function draw() {
-    if (!ctx) return;
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    thresholds.forEach((value, i) => {
-      if (value < phase.amount) ctx.fillRect(i % canvas.width, Math.floor(i / canvas.width), 1, 1);
-    });
+    if (!ctx || !imageData || thresholds.length === 0) return;
+    rasterizePixelDissolve(thresholds, phase.amount, fillRgba, imageData.data);
+    ctx.putImageData(imageData, 0, 0);
   }
+
   function resize() {
     if (!ctx) return;
     const small = matchMedia("(max-width:768px)").matches;
     const count = Number(small && config.stMobileResolution) || Number(config.st03) || 20;
-    canvas.width = count;
-    canvas.height = Math.max(
+    const height = Math.max(
       1,
       Math.ceil((count * canvas.clientHeight) / Math.max(1, canvas.clientWidth)),
     );
-    ctx.fillStyle = getComputedStyle(canvas).color;
+    canvas.width = count;
+    canvas.height = height;
+    fillRgba = parseComputedColor(getComputedStyle(canvas).color);
+    imageData = ctx.createImageData(count, height);
     const noise = Number(config.stSpread) || 5;
-    let seed = 89;
-    thresholds = Array.from({ length: count * canvas.height }, (_, i) => {
-      seed = (seed * 16807) % 2147483647;
-      return (
-        (canvas.height - 1 - Math.floor(i / count) + (noise * seed) / 2147483647) /
-        (canvas.height - 1 + noise)
-      );
-    });
+    thresholds = computePixelThresholds(count, height, noise, 89);
     draw();
   }
-  resize();
-  const observer = new ResizeObserver(resize);
-  observer.observe(canvas);
-  const tween = gsap.to(phase, {
-    amount: 1,
-    ease: "none",
-    onUpdate: draw,
-    scrollTrigger: {
-      trigger: host,
-      start: config.stStart || "bottom 120%",
-      end: () => `+=${canvas.clientHeight}`,
-      scrub: 1,
-    },
+
+  void initPixelsWasm().then(() => {
+    if (disposed) return;
+    resize();
+    observer = new ResizeObserver(resize);
+    observer.observe(canvas);
+    tween = gsap.to(phase, {
+      amount: 1,
+      ease: "none",
+      onUpdate: draw,
+      scrollTrigger: {
+        trigger: host,
+        start: config.stStart || "bottom 120%",
+        end: () => `+=${canvas.clientHeight}`,
+        scrub: 1,
+      },
+    });
   });
+
   return () => {
-    observer.disconnect();
-    tween.scrollTrigger?.kill();
-    tween.kill();
+    disposed = true;
+    observer?.disconnect();
+    tween?.scrollTrigger?.kill();
+    tween?.kill();
     canvas.remove();
     host.style.position = prior;
     mounted.delete(host);
   };
 }
+
 export function pixelSection(scope: ParentNode = document): () => void {
   const dispose = Array.from(scope.querySelectorAll<HTMLElement>("[data-st-03]"), pixelBlock);
   return () => dispose.forEach((fn) => fn());

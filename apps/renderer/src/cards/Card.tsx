@@ -69,7 +69,10 @@ const LibraryCard = memo(function LibraryCard({
     },
     [view, navigate],
   );
-  const handlePick = useCallback((event: MouseEvent<HTMLElement>) => onPick(view.id, event), [onPick, view.id]);
+  const handlePick = useCallback(
+    (event: MouseEvent<HTMLElement>) => onPick(view.id, event),
+    [onPick, view.id],
+  );
   const handleToggle = useCallback(
     () => selection.set((state) => toggled(state, view.id)),
     [view.id],

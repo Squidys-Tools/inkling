@@ -106,7 +106,7 @@ const styles = stylex.create({
   grid: {
     display: "grid",
     gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-    gap: "2px",
+    columnGap: "2px",
     padding: "6px",
     borderWidth: 1,
     borderStyle: "solid",
@@ -118,7 +118,7 @@ const styles = stylex.create({
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "6px",
+    rowGap: "6px",
     minWidth: 0,
     paddingTop: "12px",
     paddingInline: "2px",
@@ -131,7 +131,7 @@ const styles = stylex.create({
     transitionProperty: "background-color, color",
     transitionDuration: motion.micro,
   },
-  tileHighlighted: { backgroundColor: color.overlayActive, color: color.ink },
+  tileHighlighted: { backgroundColor: color.overlayActive, color: color.inkStrong },
   tileLabel: {
     maxWidth: "100%",
     overflow: "hidden",

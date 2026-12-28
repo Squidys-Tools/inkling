@@ -1,325 +1,27 @@
 import * as stylex from "@stylexjs/stylex";
-import { Icon, LinkIcon, ShieldCheckIcon } from "inkling-ui/icons";
+import { ChevronDownIcon, Icon, LinkIcon, ShieldCheckIcon } from "inkling-ui/icons";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import acceptableUse from "../legal/acceptable-use.md?raw";
-import cookies from "../legal/cookies.md?raw";
-import copyright from "../legal/copyright.md?raw";
-import openSource from "../legal/open-source.md?raw";
-import privacy from "../legal/privacy.md?raw";
-import refunds from "../legal/refunds.md?raw";
-import subprocessors from "../legal/subprocessors.md?raw";
-import terms from "../legal/terms.md?raw";
-import trademarks from "../legal/trademarks.md?raw";
 import { paintColor as c } from "../tokens.stylex.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { column } from "../landing/type.ts";
 import { pose } from "./LiveBlot.tsx";
 import { PageTop, pageStyles } from "./PageTop.tsx";
+import { type LegalSlug, legalDocument, legalDocuments } from "./legalDocuments.ts";
+import {
+  type Block,
+  type Section,
+  clauseId,
+  inlineToken,
+  linkParts,
+  parseLegal,
+  resolveLink,
+} from "./legalMarkdown.ts";
+import { keepInRail, stepLinks, useCurrentSection } from "./legalNav.ts";
 import { useTextReveal } from "./motion.ts";
 
 // ---------------------------------------------------------------------------------------------
-// The documents
+// Inline Markdown
 // ---------------------------------------------------------------------------------------------
-
-export type LegalSlug =
-  | "privacy"
-  | "terms"
-  | "acceptable-use"
-  | "copyright"
-  | "refunds"
-  | "cookies"
-  | "subprocessors"
-  | "open-source"
-  | "trademarks";
-
-export const legalDocuments: {
-  slug: LegalSlug;
-  path: `/legal/${LegalSlug}`;
-  label: string;
-  title: string;
-  accent: string;
-  summary: string;
-  source: string;
-}[] = [
-  {
-    slug: "privacy",
-    path: "/legal/privacy",
-    label: "Privacy Policy",
-    title: "Privacy",
-    accent: "policy.",
-    summary:
-      "What we collect through Inkling Cloud and this site, what we never collect from the app, and your rights.",
-    source: privacy,
-  },
-  {
-    slug: "terms",
-    path: "/legal/terms",
-    label: "Terms of Service",
-    title: "Terms of",
-    accent: "service.",
-    summary:
-      "The agreement for Inkling Cloud: the beta, encryption and your keys, shared links, fees and leaving.",
-    source: terms,
-  },
-  {
-    slug: "acceptable-use",
-    path: "/legal/acceptable-use",
-    label: "Acceptable Use",
-    title: "Acceptable",
-    accent: "use.",
-    summary:
-      "What is not allowed on Inkling Cloud or shared Pile and Trail links, and how abuse reports are handled.",
-    source: acceptableUse,
-  },
-  {
-    slug: "copyright",
-    path: "/legal/copyright",
-    label: "Copyright & Takedown",
-    title: "Copyright &",
-    accent: "takedowns.",
-    summary:
-      "How to submit DMCA or copyright takedown notices, counter-notices, and repeat-infringer rules.",
-    source: copyright,
-  },
-  {
-    slug: "refunds",
-    path: "/legal/refunds",
-    label: "Billing & Refunds",
-    title: "Billing &",
-    accent: "refunds.",
-    summary:
-      "Invite-only beta terms, Beta Founder lock-in rules, cancellations, and 14-day initial refunds.",
-    source: refunds,
-  },
-  {
-    slug: "cookies",
-    path: "/legal/cookies",
-    label: "Cookie Notice",
-    title: "Cookies",
-    accent: "& storage.",
-    summary:
-      "The cookies and browser storage each inkling property uses, and the ones we never use.",
-    source: cookies,
-  },
-  {
-    slug: "subprocessors",
-    path: "/legal/subprocessors",
-    label: "Subprocessors",
-    // A soft hyphen, so the long word can break on a phone.
-    title: "Sub­processors",
-    accent: "notice.",
-    summary:
-      "Who helps run inkling, what each of them receives, and where your library is stored.",
-    source: subprocessors,
-  },
-  {
-    slug: "open-source",
-    path: "/legal/open-source",
-    label: "Open Source & Credits",
-    title: "Open source",
-    accent: "& credits.",
-    summary:
-      "The MIT License, what it covers, third-party components, trademarks, and the people behind our pictures.",
-    source: openSource,
-  },
-  {
-    slug: "trademarks",
-    path: "/legal/trademarks",
-    label: "Brand & Forks",
-    title: "Brand &",
-    accent: "forks.",
-    summary:
-      "What you can do freely with MIT forks, and how to name and icon modified builds cleanly.",
-    source: trademarks,
-  },
-];
-
-export function legalDocument(slug: LegalSlug) {
-  return legalDocuments.find((entry) => entry.slug === slug)!;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Parsing: just the Markdown these five files use, read once per file.
-// ---------------------------------------------------------------------------------------------
-
-type Block =
-  | { kind: "paragraph"; text: string; clause?: string }
-  | { kind: "letters"; items: { mark: string; text: string }[] }
-  | { kind: "bullets"; items: string[] }
-  | { kind: "numbers"; items: string[] }
-  | { kind: "table"; head: string[]; rows: string[][] }
-  | { kind: "quote"; paragraphs: string[] }
-  | { kind: "subheading"; text: string; id: string };
-
-type Section = { id: string; number: string; title: string; blocks: Block[] };
-
-export type ParsedDocument = {
-  title: string;
-  meta: { label: string; value: string }[];
-  sections: Section[];
-};
-
-const slugify = (text: string) =>
-  text
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "");
-
-const cells = (line: string) =>
-  line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split("|")
-    .map((cell) => cell.trim());
-
-const clauseStart = /^(\d+(?:\.\d+)+\.)\s+/;
-const letterStart = /^\(([a-z]{1,4})\)\s+/;
-const numberStart = /^\d+\.\s+/;
-
-const parsed = new Map<string, ParsedDocument>();
-
-export function parseLegal(source: string): ParsedDocument {
-  const known = parsed.get(source);
-  if (known) return known;
-
-  const doc: ParsedDocument = { title: "", meta: [], sections: [] };
-  const lines = source.replace(/<!--[\s\S]*?-->/g, "").split(/\r?\n/);
-  let section: Section | null = null;
-  let paragraph: string[] = [];
-
-  const push = (block: Block) => {
-    section?.blocks.push(block);
-  };
-  const flush = () => {
-    if (!paragraph.length) return;
-    const text = paragraph.join(" ");
-    paragraph = [];
-    const clause = clauseStart.exec(text);
-    if (clause) push({ kind: "paragraph", clause: clause[1], text: text.slice(clause[0].length) });
-    else push({ kind: "paragraph", text });
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]!.trimEnd();
-    const bare = line.trim();
-
-    if (!bare) {
-      flush();
-      continue;
-    }
-    if (bare.startsWith("# ")) {
-      flush();
-      doc.title = bare.slice(2).trim();
-      continue;
-    }
-    if (bare.startsWith("## ")) {
-      flush();
-      const heading = bare.slice(3).trim();
-      const numbered = /^(\d+)\.\s+(.+)$/.exec(heading);
-      section = {
-        id: slugify(heading),
-        number: numbered ? numbered[1]! : "",
-        title: numbered ? numbered[2]! : heading,
-        blocks: [],
-      };
-      doc.sections.push(section);
-      continue;
-    }
-    // Before the first section, the bold label lines are the document's dates.
-    if (!section) {
-      const meta = /^\*\*(.+?):\*\*\s*(.*)$/.exec(bare);
-      if (meta) doc.meta.push({ label: meta[1]!, value: meta[2]! });
-      continue;
-    }
-    if (bare.startsWith("### ")) {
-      flush();
-      const text = bare.slice(4).trim();
-      push({ kind: "subheading", text, id: `${section.id}-${slugify(text)}` });
-      continue;
-    }
-    if (bare.startsWith("|")) {
-      flush();
-      const rows: string[][] = [];
-      for (; i < lines.length && lines[i]!.trim().startsWith("|"); i++) {
-        const row = lines[i]!.trim();
-        if (/^\|?\s*:?-{3,}/.test(row)) continue;
-        rows.push(cells(row));
-      }
-      i--;
-      const [head = [], ...body] = rows;
-      push({ kind: "table", head, rows: body });
-      continue;
-    }
-    if (bare.startsWith(">")) {
-      flush();
-      const paragraphs: string[] = [];
-      let current: string[] = [];
-      for (; i < lines.length && lines[i]!.trim().startsWith(">"); i++) {
-        const text = lines[i]!.trim().replace(/^>\s?/, "");
-        if (text) current.push(text);
-        else if (current.length) {
-          paragraphs.push(current.join(" "));
-          current = [];
-        }
-      }
-      if (current.length) paragraphs.push(current.join(" "));
-      i--;
-      push({ kind: "quote", paragraphs });
-      continue;
-    }
-    if (bare.startsWith("- ")) {
-      flush();
-      const items: string[] = [];
-      for (; i < lines.length && lines[i]!.trim().startsWith("- "); i++) {
-        items.push(lines[i]!.trim().slice(2));
-      }
-      i--;
-      push({ kind: "bullets", items });
-      continue;
-    }
-    if (letterStart.test(bare)) {
-      flush();
-      const items: { mark: string; text: string }[] = [];
-      for (; i < lines.length; i++) {
-        const match = letterStart.exec(lines[i]!.trim());
-        if (!match) break;
-        items.push({ mark: `(${match[1]})`, text: lines[i]!.trim().slice(match[0].length) });
-      }
-      i--;
-      push({ kind: "letters", items });
-      continue;
-    }
-    if (numberStart.test(bare) && !clauseStart.test(bare) && !paragraph.length) {
-      const items: string[] = [];
-      for (; i < lines.length; i++) {
-        const row = lines[i]!.trim();
-        if (!numberStart.test(row) || clauseStart.test(row)) break;
-        items.push(row.replace(numberStart, ""));
-      }
-      i--;
-      push({ kind: "numbers", items });
-      continue;
-    }
-    paragraph.push(bare);
-  }
-  flush();
-  parsed.set(source, doc);
-  return doc;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Inline Markdown: code, bold, italic and links.
-// ---------------------------------------------------------------------------------------------
-
-const inlineToken = /(`[^`]+`)|(\*\*.+?\*\*)|(\*[^*\s][^*]*\*)|(\[[^\]]+\]\([^)\s]+\))/g;
-
-// A link between the documents points at its page here; anything else leaves the site.
-function resolve(href: string) {
-  const local = /^([a-z-]+)\.md(#.*)?$/.exec(href);
-  if (local) return { href: `/legal/${local[1]}${local[2] ?? ""}`, external: false };
-  return { href, external: /^https?:/.test(href) };
-}
 
 function Inline({ text }: { text: string }) {
   const out: ReactNode[] = [];
@@ -362,8 +64,8 @@ function Inline({ text }: { text: string }) {
         </em>,
       );
     } else if (link) {
-      const split = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(link)!;
-      const target = resolve(split[2]!);
+      const split = linkParts.exec(link)!;
+      const target = resolveLink(split[2]!);
       out.push(
         <a
           key={key++}
@@ -385,8 +87,6 @@ function Inline({ text }: { text: string }) {
 // ---------------------------------------------------------------------------------------------
 // Blocks
 // ---------------------------------------------------------------------------------------------
-
-const clauseId = (clause: string) => `clause-${clause.replace(/\.$/, "").replaceAll(".", "-")}`;
 
 function Dash() {
   return <span aria-hidden="true" {...stylex.props(read.dash)} />;
@@ -509,36 +209,15 @@ function BlockView({ block }: { block: Block }) {
 // The page
 // ---------------------------------------------------------------------------------------------
 
-/** Which section's heading has passed the top of the screen, for the rail's marker. */
-function useCurrentSection(ids: string[]) {
-  const [current, setCurrent] = useState<string | null>(null);
-  useEffect(() => {
-    let frame = 0;
-    const measure = () => {
-      frame = 0;
-      let found: string | null = null;
-      for (const id of ids) {
-        const element = document.getElementById(id);
-        if (element && element.getBoundingClientRect().top <= 160) found = id;
-      }
-      setCurrent(found);
-    };
-    const schedule = () => {
-      if (!frame) frame = requestAnimationFrame(measure);
-    };
-    measure();
-    window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
-    };
-  }, [ids]);
-  return current;
-}
-
-function Contents({ sections, current }: { sections: Section[]; current: string | null }) {
+function Contents({
+  sections,
+  current,
+  onPick,
+}: {
+  sections: Section[];
+  current: string | null;
+  onPick?: () => void;
+}) {
   return (
     <ol {...stylex.props(rail.list)}>
       {sections.map((section) => (
@@ -546,6 +225,7 @@ function Contents({ sections, current }: { sections: Section[]; current: string 
           <a
             href={`#${section.id}`}
             aria-current={current === section.id ? "location" : undefined}
+            onClick={onPick}
             {...stylex.props(rail.link, rail.section, current === section.id && rail.active)}
           >
             <span {...stylex.props(rail.number)}>{section.number}</span>
@@ -574,8 +254,16 @@ export function LegalDocument({
   const doc = parseLegal(entry.source);
   const [ids] = useState(() => doc.sections.map((section) => section.id));
   const current = useCurrentSection(ids);
+  const [contentsOpen, setContentsOpen] = useState(false);
+  const aside = useRef<HTMLElement>(null);
+  const wide = useRef<HTMLDivElement>(null);
   const summary = doc.sections.find((section) => !section.number);
   const numbered = doc.sections.filter((section) => section !== summary);
+  const currentTitle = doc.sections.find((section) => section.id === current)?.title;
+
+  useEffect(() => {
+    keepInRail(aside.current, wide.current?.querySelector<HTMLElement>("[aria-current]") ?? null);
+  }, [current]);
 
   return (
     <main id="main" tabIndex={-1} ref={ref} {...stylex.props(pageStyles.main)}>
@@ -592,7 +280,13 @@ export function LegalDocument({
 
       <div {...stylex.props(read.ground)}>
         <div {...stylex.props(column.wrap, read.layout)}>
-          <aside aria-label="Legal documents" {...stylex.props(rail.aside)}>
+          {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- key events bubble from the rail's links; the aside itself is never a keyboard target. */}
+          <aside
+            ref={aside}
+            aria-label="Legal documents"
+            onKeyDown={stepLinks}
+            {...stylex.props(rail.aside)}
+          >
             <p {...stylex.props(rail.kicker)}>Legal</p>
             <ul {...stylex.props(rail.list, rail.documents)}>
               {legalDocuments.map((other) => (
@@ -612,15 +306,36 @@ export function LegalDocument({
               <span>Security at inkling</span>
             </a>
 
-            <div {...stylex.props(rail.wide)}>
+            <div ref={wide} {...stylex.props(rail.wide)}>
               <p {...stylex.props(rail.kicker, rail.gap)}>On this page</p>
               <Contents sections={doc.sections} current={current} />
             </div>
-            <details {...stylex.props(rail.narrow)}>
+            {/* On a phone the contents fold into one row that names where the reader is. */}
+            <details
+              open={contentsOpen}
+              onToggle={(event) => setContentsOpen(event.currentTarget.open)}
+              {...stylex.props(rail.narrow)}
+            >
               <summary {...stylex.props(rail.summary)}>
-                On this page · {doc.sections.length} sections
+                <span {...stylex.props(rail.summaryLabel)}>On this page</span>
+                <span {...stylex.props(rail.summaryCurrent)}>
+                  {currentTitle ?? `${doc.sections.length} sections`}
+                </span>
+                <Icon
+                  icon={ChevronDownIcon}
+                  size={10}
+                  strokeWidth={3}
+                  aria-hidden="true"
+                  {...stylex.props(rail.chevron, contentsOpen && rail.chevronOpen)}
+                />
               </summary>
-              <Contents sections={doc.sections} current={current} />
+              <div {...stylex.props(rail.narrowList)}>
+                <Contents
+                  sections={doc.sections}
+                  current={current}
+                  onPick={() => setContentsOpen(false)}
+                />
+              </div>
             </details>
           </aside>
 
@@ -679,6 +394,7 @@ export function LegalDocument({
 }
 
 const stack = "@media (max-width: 960px)";
+const ring = `2px solid ${c.copper}`;
 
 const rail = stylex.create({
   aside: {
@@ -711,7 +427,8 @@ const rail = stylex.create({
     display: "grid",
     marginBlock: 0,
     marginInline: 0,
-    padding: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
     listStyleType: "none",
     borderLeftWidth: "1px",
     borderLeftStyle: "solid",
@@ -720,7 +437,8 @@ const rail = stylex.create({
   documents: {
     display: { default: "grid", [stack]: "flex" },
     flexWrap: "wrap",
-    gap: { default: 0, [stack]: "6px" },
+    rowGap: { default: 0, [stack]: "6px" },
+    columnGap: { default: 0, [stack]: "6px" },
     borderLeftWidth: { default: "1px", [stack]: 0 },
   },
   link: {
@@ -735,23 +453,28 @@ const rail = stylex.create({
     color: { default: c.ink64, ":hover": c.ink },
     textDecoration: "none",
     lineHeight: 1.35,
-    transitionProperty: "color, border-color",
-    transitionDuration: ".2s",
-    outline: { default: "none", ":focus-visible": `2px solid ${c.copper}` },
-    outlineOffset: "2px",
+    transitionProperty: "color, border-color, background-color",
+    transitionDuration: { default: ".2s", [media.reduced]: "0s" },
+    outline: { default: "none", ":focus-visible": ring },
+    // Drawn inside the link, so the rail's scroll box never clips the ring.
+    outlineOffset: "-2px",
   },
   document: {
     fontSize: "14.5px",
     fontWeight: 550,
     // On a phone the documents become a row of soft pills.
     marginLeft: { default: "-1px", [stack]: 0 },
-    paddingLeft: { default: "14px", [stack]: "12px" },
-    paddingRight: { default: "4px", [stack]: "12px" },
+    paddingBlock: { default: "6px", [stack]: "8px" },
+    paddingRight: { default: "4px", [stack]: "14px" },
     borderLeftWidth: { default: "2px", [stack]: 0 },
     borderRadius: { default: 0, [stack]: "99px" },
     boxShadow: { default: "none", [stack]: `inset 0 0 0 1px ${c.ink12}` },
+    backgroundColor: {
+      default: "transparent",
+      [stack]: { default: "transparent", ":hover": c.paperDeep },
+    },
   },
-  section: { gap: "10px", fontSize: "13.5px" },
+  section: { columnGap: "10px", fontSize: "13.5px" },
   active: {
     color: c.ink,
     fontWeight: 650,
@@ -771,7 +494,7 @@ const rail = stylex.create({
   security: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "8px",
+    columnGap: "8px",
     marginTop: "18px",
     paddingLeft: { default: "16px", [stack]: 0 },
     fontSize: "13.5px",
@@ -781,20 +504,59 @@ const rail = stylex.create({
     textDecorationThickness: "1px",
     textUnderlineOffset: "4px",
     textDecorationColor: { default: c.ink22, ":hover": "currentColor" },
-    outline: { default: "none", ":focus-visible": `2px solid ${c.copper}` },
+    transitionProperty: "color, text-decoration-color",
+    transitionDuration: { default: ".2s", [media.reduced]: "0s" },
+    borderRadius: "4px",
+    outline: { default: "none", ":focus-visible": ring },
     outlineOffset: "3px",
   },
   wide: { display: { default: "block", [stack]: "none" } },
   narrow: { display: { default: "none", [stack]: "block" }, marginTop: "22px" },
+  // One full-width row, tall enough for a thumb, naming the section in view.
   summary: {
+    display: "flex",
+    alignItems: "center",
+    columnGap: "12px",
+    minHeight: "44px",
+    boxSizing: "border-box",
+    paddingBlock: "8px",
+    paddingInline: "16px",
+    borderRadius: "14px",
+    backgroundColor: c.cream,
+    boxShadow: `inset 0 0 0 1px ${c.ink12}`,
     cursor: "pointer",
-    marginBottom: "12px",
+    listStyleType: "none",
+    userSelect: "none",
+    "::-webkit-details-marker": { display: "none" },
+    outline: { default: "none", ":focus-visible": ring },
+    outlineOffset: "2px",
+  },
+  summaryLabel: {
+    flex: "none",
     fontFamily: site.mono,
     fontSize: "11.5px",
     letterSpacing: "0.14em",
     textTransform: "uppercase",
     color: c.ink64,
   },
+  summaryCurrent: {
+    flex: "1",
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: "14px",
+    fontWeight: 600,
+    color: c.ink,
+  },
+  chevron: {
+    flex: "none",
+    color: c.ink64,
+    transitionProperty: "transform",
+    transitionDuration: { default: ".2s", [media.reduced]: "0s" },
+  },
+  chevronOpen: { transform: "rotate(180deg)" },
+  narrowList: { marginTop: "14px", paddingLeft: "4px" },
 });
 
 const read = stylex.create({
@@ -812,15 +574,22 @@ const read = stylex.create({
     gridTemplateColumns: { default: "220px minmax(0, 820px)", [stack]: "minmax(0, 1fr)" },
     justifyContent: "center",
     columnGap: "clamp(40px, 6vw, 96px)",
-    rowGap: "40px",
+    rowGap: { default: "40px", [stack]: "32px" },
     paddingTop: { default: "72px", [stack]: "40px" },
     paddingBottom: { default: "128px", [stack]: "88px" },
   },
-  article: { minWidth: 0, fontSize: "16.5px", lineHeight: 1.72, color: c.ink76 },
+  article: {
+    minWidth: 0,
+    fontSize: "16.5px",
+    lineHeight: 1.72,
+    color: c.ink76,
+    // Long legal words break cleanly in a narrow column instead of leaving ragged gaps.
+    hyphens: { default: "manual", [media.phone]: "auto" },
+  },
   keyBox: {
     marginBottom: "64px",
     paddingBlock: "24px",
-    paddingInline: "28px",
+    paddingInline: { default: "28px", [media.phone]: "20px" },
     borderRadius: "18px",
     backgroundColor: c.cream,
     boxShadow: `0 0 0 1px ${c.ink12}`,
@@ -859,10 +628,10 @@ const read = stylex.create({
   anchor: {
     display: "inline-flex",
     alignItems: "baseline",
-    gap: "0.4em",
+    columnGap: "0.4em",
     color: "inherit",
     textDecoration: "none",
-    outline: { default: "none", ":focus-visible": `2px solid ${c.copper}` },
+    outline: { default: "none", ":focus-visible": ring },
     outlineOffset: "4px",
     borderRadius: "4px",
   },
@@ -894,9 +663,16 @@ const read = stylex.create({
     letterSpacing: "-0.02em",
     lineHeight: 1.3,
     color: c.ink,
+    textWrap: "balance",
     scrollMarginTop: "100px",
   },
-  paragraph: { marginTop: 0, marginBottom: "16px", marginInline: 0, textWrap: "pretty" },
+  // The last block of a section drops its margin, so every section closes on the same space.
+  paragraph: {
+    marginTop: 0,
+    marginBottom: { default: "16px", ":last-child": 0 },
+    marginInline: 0,
+    textWrap: "pretty",
+  },
   // A numbered clause hangs its number in a narrow margin, so the text keeps one left edge.
   clause: {
     display: "grid",
@@ -905,6 +681,7 @@ const read = stylex.create({
     scrollMarginTop: "100px",
   },
   clauseNumber: {
+    justifySelf: "start",
     paddingTop: "0.22em",
     fontFamily: site.mono,
     fontSize: "12.5px",
@@ -913,20 +690,24 @@ const read = stylex.create({
     color: { default: c.ink60, ":hover": c.copper },
     textDecoration: "none",
     fontVariantNumeric: "tabular-nums",
-    outline: { default: "none", ":focus-visible": `2px solid ${c.copper}` },
+    transitionProperty: "color",
+    transitionDuration: { default: ".2s", [media.reduced]: "0s" },
+    borderRadius: "3px",
+    outline: { default: "none", ":focus-visible": ring },
     outlineOffset: "2px",
   },
   letters: {
     display: "grid",
     rowGap: "8px",
     marginTop: "-4px",
-    marginBottom: "18px",
+    marginBottom: { default: "18px", ":last-child": 0 },
     marginInline: 0,
+    paddingBlock: 0,
     paddingRight: 0,
     paddingLeft: { default: "4.1em", [media.phone]: "0.4em" },
     listStyleType: "none",
   },
-  letter: { display: "grid", gridTemplateColumns: "2.6em minmax(0, 1fr)" },
+  letter: { display: "grid", gridTemplateColumns: "2.6em minmax(0, 1fr)", textWrap: "pretty" },
   mark: {
     fontFamily: site.mono,
     fontSize: "12.5px",
@@ -938,12 +719,13 @@ const read = stylex.create({
     display: "grid",
     rowGap: "10px",
     marginTop: 0,
-    marginBottom: "18px",
+    marginBottom: { default: "18px", ":last-child": 0 },
     marginInline: 0,
-    padding: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
     listStyleType: "none",
   },
-  bullet: { display: "grid", gridTemplateColumns: "22px minmax(0, 1fr)" },
+  bullet: { display: "grid", gridTemplateColumns: "22px minmax(0, 1fr)", textWrap: "pretty" },
   dash: {
     display: "block",
     width: "9px",
@@ -956,15 +738,15 @@ const read = stylex.create({
     display: "grid",
     rowGap: "8px",
     marginTop: 0,
-    marginBottom: "18px",
+    marginBottom: { default: "18px", ":last-child": 0 },
     marginInline: 0,
     paddingLeft: "1.4em",
   },
-  numbered: { paddingLeft: "0.3em" },
+  numbered: { paddingLeft: "0.3em", textWrap: "pretty" },
   tableWrap: {
     overflowX: { default: "visible", "@media (max-width: 640px)": "auto" },
     marginTop: "10px",
-    marginBottom: "28px",
+    marginBottom: { default: "28px", ":last-child": 0 },
     marginInline: 0,
     borderTopWidth: "1px",
     borderTopStyle: "solid",
@@ -976,6 +758,9 @@ const read = stylex.create({
     borderCollapse: "collapse",
     fontSize: "13.5px",
     lineHeight: 1.5,
+    fontVariantNumeric: "tabular-nums",
+    // Cells keep whole words; the wrapper scrolls on a phone instead.
+    hyphens: "manual",
   },
   th: {
     paddingTop: "12px",
@@ -1007,7 +792,7 @@ const read = stylex.create({
   firstCell: { color: c.ink, fontWeight: 600 },
   quote: {
     marginTop: "8px",
-    marginBottom: "24px",
+    marginBottom: { default: "24px", ":last-child": 0 },
     marginInline: 0,
     paddingBlock: "4px",
     paddingLeft: "22px",
@@ -1018,7 +803,12 @@ const read = stylex.create({
     fontSize: "15px",
     lineHeight: 1.7,
   },
-  quoteParagraph: { marginTop: 0, marginBottom: "14px", marginInline: 0 },
+  quoteParagraph: {
+    marginTop: 0,
+    marginBottom: { default: "14px", ":last-child": 0 },
+    marginInline: 0,
+    textWrap: "pretty",
+  },
   strong: { color: c.ink, fontWeight: 650 },
   code: {
     paddingInline: "0.36em",
@@ -1029,6 +819,7 @@ const read = stylex.create({
     fontFamily: site.mono,
     fontSize: "0.84em",
     overflowWrap: "anywhere",
+    hyphens: "manual",
   },
   link: {
     color: { default: c.ink, ":hover": c.cobalt },
@@ -1037,8 +828,9 @@ const read = stylex.create({
     textUnderlineOffset: "3px",
     textDecorationColor: { default: c.ink22, ":hover": "currentColor" },
     transitionProperty: "color, text-decoration-color",
-    transitionDuration: ".2s",
-    outline: { default: "none", ":focus-visible": `2px solid ${c.copper}` },
+    transitionDuration: { default: ".2s", [media.reduced]: "0s" },
+    borderRadius: "2px",
+    outline: { default: "none", ":focus-visible": ring },
     outlineOffset: "2px",
   },
   after: {

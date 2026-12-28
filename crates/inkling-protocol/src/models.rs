@@ -153,6 +153,18 @@ pub struct ItemDetail {
     pub updated_at: i64,
 }
 
+impl ItemDetail {
+    /// The item's words: its body, else what was read from its own file.
+    #[must_use]
+    pub fn readable_text(&self) -> &str {
+        if self.body.is_empty() {
+            &self.ocr_text
+        } else {
+            &self.body
+        }
+    }
+}
+
 /// Item detail with article availability indicator.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -305,6 +317,16 @@ pub struct Space {
     pub updated_at: i64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub item_count: Option<u64>,
+}
+
+/// The kinds of background job, as stored in the queue.
+pub mod job_kind {
+    pub const EXTRACT_URL: &str = "extract-url";
+    pub const PROCESS_IMAGE: &str = "process-image";
+    pub const EXTRACT_PDF: &str = "extract-pdf";
+    pub const EXTRACT_EPUB: &str = "extract-epub";
+    pub const OCR_IMAGE: &str = "ocr-image";
+    pub const OCR_PDF: &str = "ocr-pdf";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

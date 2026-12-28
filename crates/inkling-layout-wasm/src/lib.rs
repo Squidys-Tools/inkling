@@ -1,6 +1,7 @@
 //! Fast Rust/WASM virtualized masonry lane layout solver and stable incremental
 //! search result merger.
 
+mod ffi;
 pub mod masonry;
 pub mod search_merge;
 

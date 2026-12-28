@@ -1,6 +1,6 @@
 {
   "name": "inkling-rpc",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -13,6 +13,6 @@
     "@connectrpc/connect-web": "^2.0.2"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }

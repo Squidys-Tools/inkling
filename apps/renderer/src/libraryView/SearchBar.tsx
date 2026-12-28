@@ -1,4 +1,4 @@
-import { Icon, SearchIcon } from "inkling-ui/icons";
+import { ChevronDownIcon, ChevronUpIcon, Icon, SearchIcon } from "inkling-ui/icons";
 import { Glass, Kbd } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -135,7 +135,7 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
             <span {...stylex.props(styles.restIcon)}>
               <Icon icon={SearchIcon} size={14} />
             </span>
-            {viewName}
+            <span {...stylex.props(styles.restName)}>{viewName}</span>
           </span>
         )}
         {focused && (
@@ -197,7 +197,10 @@ export function SearchBar({ viewName, inLibrary }: { viewName: string; inLibrary
           <span {...stylex.props(styles.hint)}>
             {mode && (
               <>
-                <Kbd style={styles.key}>↑↓</Kbd>
+                <Kbd style={styles.key}>
+                  <Icon icon={ChevronUpIcon} size={10} strokeWidth={2} />
+                  <Icon icon={ChevronDownIcon} size={10} strokeWidth={2} />
+                </Kbd>
                 <Kbd style={styles.key}>Enter</Kbd>
               </>
             )}
@@ -283,7 +286,7 @@ const styles = stylex.create({
     position: "relative",
     display: "flex",
     alignItems: "center",
-    gap: "8px",
+    columnGap: "8px",
     width: "100%",
     paddingLeft: "13px",
     paddingRight: "16px",
@@ -291,14 +294,15 @@ const styles = stylex.create({
     whiteSpace: "nowrap",
   },
   labelExpanded: {
-    gap: "12px",
+    columnGap: "12px",
     paddingInline: "16px",
     cursor: "text",
   },
   rest: {
     display: "inline-flex",
     alignItems: "center",
-    gap: "8px",
+    columnGap: "7px",
+    minWidth: 0,
     fontFamily: font.body,
     fontSize: text.md,
     lineHeight: "16px",
@@ -311,7 +315,8 @@ const styles = stylex.create({
     animationDelay: { default: "90ms", [reduced]: "0s" },
     animationFillMode: "backwards",
   },
-  restIcon: { display: "grid", opacity: 0.55 },
+  restIcon: { display: "grid", flexShrink: 0, color: color.muted },
+  restName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
   eyes: {
     display: "flex",
     alignItems: "center",
@@ -368,7 +373,7 @@ const styles = stylex.create({
   },
   hint: {
     alignItems: "center",
-    gap: "6px",
+    columnGap: "6px",
     fontFamily: font.body,
     fontSize: text.xs,
     lineHeight: "14px",
@@ -382,5 +387,5 @@ const styles = stylex.create({
     animationFillMode: "backwards",
   },
   hintWords: { marginInlineEnd: space.s1 },
-  key: { height: "18px", minWidth: "18px", fontSize: "10px" },
+  key: { height: "18px", minWidth: "18px", fontSize: "10px", columnGap: "1px" },
 });

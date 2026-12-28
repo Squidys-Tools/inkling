@@ -3,19 +3,23 @@
 
 pub mod hybrid;
 pub mod query;
+pub mod spaces;
+pub mod subjects;
 
 pub use hybrid::{SearchError, SearchOptions, search_library};
 pub use query::{
     COLOR_FAMILIES, INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, MAX_FTS_QUERY_TOKENS, ParsedQuery,
     parse_query, truncate_query_bytes,
 };
+pub use spaces::{shuffle, space_page};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use inkling_ai::HashingEmbedder;
+    use inkling_ai::{Embedder, HashingEmbedder};
     use inkling_db::LibraryDb;
     use inkling_protocol::rpc::CreateNoteInput;
+    use std::sync::Arc;
 
     #[test]
     fn instant_limit_matches_ui_contract() {
@@ -39,7 +43,7 @@ mod tests {
 
         let hits = search_library(
             &db,
-            Some(&HashingEmbedder::default()),
+            Some(&(Arc::new(HashingEmbedder::default()) as Arc<dyn Embedder>)),
             "porcelain",
             &SearchOptions {
                 limit: 100,

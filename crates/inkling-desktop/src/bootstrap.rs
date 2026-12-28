@@ -1,5 +1,5 @@
 use crate::config::DesktopConfig;
-use inkling_ai::HashingEmbedder;
+use inkling_ai::Embedder;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_fetch::FetchOptions;
@@ -60,6 +60,22 @@ impl RunningDesktopHost {
     /// # Errors
     /// Returns [`DesktopError`] if library directory creation, SQLite migration, or bind fails.
     pub async fn start(config: DesktopConfig) -> Result<Self, DesktopError> {
+        Self::boot(config, None).await
+    }
+
+    /// [`Self::start`] with another search model, so tests run without the download.
+    #[cfg(test)]
+    pub(crate) async fn start_with_embedder(
+        config: DesktopConfig,
+        embedder: Arc<dyn Embedder>,
+    ) -> Result<Self, DesktopError> {
+        Self::boot(config, Some(embedder)).await
+    }
+
+    async fn boot(
+        config: DesktopConfig,
+        embedder: Option<Arc<dyn Embedder>>,
+    ) -> Result<Self, DesktopError> {
         let paths = LibraryPaths::new(&config.library_directory);
         paths.ensure_dirs()?;
         let db = LibraryDb::open(paths.database()).await?;
@@ -72,6 +88,9 @@ impl RunningDesktopHost {
 
         let mut state = AppState::new(db.clone(), paths.clone());
         state.mcp_http_url.clone_from(&mcp_http_url);
+        if let Some(embedder) = embedder {
+            state.embedder = embedder;
+        }
         let pairing_token = state.current_pairing_token();
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
@@ -79,14 +98,14 @@ impl RunningDesktopHost {
         let job_ctx = Arc::new(JobContext {
             db: Arc::new(db),
             paths: Arc::new(paths),
-            embedder: Arc::new(HashingEmbedder::default()),
+            embedder: Arc::clone(&state.embedder),
+            ocr: Arc::clone(&state.ocr),
             fetch_options: FetchOptions::default(),
         });
-        let runner = Arc::new(JobRunner::new(
-            job_ctx,
-            config.fast_workers,
-            config.heavy_workers,
-        ));
+        let runner = Arc::new(
+            JobRunner::new(job_ctx, config.fast_workers, config.heavy_workers)
+                .with_changes(state.changes.clone()),
+        );
         let worker_handle = runner.spawn(shutdown_rx.clone());
 
         let updater_handle = config.check_updates_on_start.then(|| {

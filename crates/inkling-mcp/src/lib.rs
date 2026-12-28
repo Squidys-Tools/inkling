@@ -20,13 +20,19 @@ mod tests {
     use tokio_util::sync::CancellationToken;
     use tower::ServiceExt;
 
+    fn no_model() -> Arc<dyn inkling_ai::Embedder> {
+        Arc::new(inkling_ai::NomicEmbedder::new(std::path::Path::new(
+            "missing",
+        )))
+    }
+
     #[tokio::test]
     async fn streamable_http_mcp_endpoint_initializes_cleanly() {
         let dir = tempdir().expect("tempdir");
         let paths = Arc::new(LibraryPaths::new(dir.path().to_path_buf()));
         paths.ensure_dirs().expect("dirs");
         let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
-        let app = mcp_router(db, paths, CancellationToken::new());
+        let app = mcp_router(db, paths, no_model(), CancellationToken::new());
 
         let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0.0"}}}"#;
         let resp = app
@@ -59,7 +65,13 @@ mod tests {
         paths.ensure_dirs().expect("dirs");
         let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
         let token = Arc::new("mcp-secret-token-1234567890".to_owned());
-        let app = mcp_router_with_bearer_token(db, paths, CancellationToken::new(), Some(token));
+        let app = mcp_router_with_bearer_token(
+            db,
+            paths,
+            no_model(),
+            CancellationToken::new(),
+            Some(token),
+        );
 
         let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26","capabilities":{},"clientInfo":{"name":"test-client","version":"1.0.0"}}}"#;
 

@@ -10,7 +10,15 @@ import { useMascotCanvas } from "./useMascotCanvas.ts";
 
 // One engine for the sidebar figure and the search field's eyes, so the two
 // show the same moment and the mascot keeps its clock as it moves between them.
-const live = new MascotPlayer(browserMotion, { state: "inkling-drift", expression: "neutre" });
+// Initialized lazily on first render so WASM init in main.tsx completes first.
+let liveInstance: MascotPlayer | null = null;
+function getLive(): MascotPlayer {
+  liveInstance ??= new MascotPlayer(browserMotion, {
+    state: "inkling-drift",
+    expression: "neutre",
+  });
+  return liveInstance;
+}
 const paints = {
   dark: { ink: mascotColor.body, paper: null, notification: mascotColor.notification },
   light: { ink: mascotColor.bodyLight, paper: null, notification: mascotColor.notification },
@@ -33,9 +41,10 @@ export function Mascot({
   const reducedMotion = useReducedMotion();
   const paint = paints[useScheme()];
   const { busy, face } = mood;
+  const live = getLive();
   useEffect(
     () => live.setPose(poseFor({ busy, face }, reducedMotion)),
-    [busy, face, reducedMotion],
+    [busy, face, live, reducedMotion],
   );
   const ref = useMascotCanvas(
     live,
@@ -82,6 +91,7 @@ export function MascotStill({ size }: { size: number }) {
 export function MascotEyes({ size = 22, bobbing = false }: { size?: number; bobbing?: boolean }) {
   const height = (size * EYES_VIEW.height) / EYES_VIEW.width;
   const { ink } = paints[useScheme()];
+  const live = getLive();
   // The eyes show only while search has focus: the user is interacting, so
   // they keep moving for as long as they are on screen.
   const ref = useMascotCanvas(live, size, height, true, (ctx, frame) => drawEyes(ctx, frame, ink), {

@@ -109,7 +109,6 @@ const styles = stylex.create({
     boxSizing: "border-box",
     minWidth: 0,
     backgroundColor: color.surface,
-    borderWidth: 0,
     borderRadius: radius.card,
     boxShadow: `0 0 0 1px ${color.glassSheen}`,
     overflow: "hidden",

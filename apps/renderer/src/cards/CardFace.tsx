@@ -1,6 +1,13 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter opens the focused card and Space previews it. */
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, type KeyboardEvent, memo, type MouseEvent, type ReactNode, use } from "react";
+import {
+  type DragEvent,
+  type KeyboardEvent,
+  memo,
+  type MouseEvent,
+  type ReactNode,
+  use,
+} from "react";
 import { CheckIcon, Icon } from "inkling-ui/icons";
 import { cardColor, color, motion, radius } from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
@@ -186,7 +193,8 @@ const styles = stylex.create({
     right: 0,
     bottom: "12px",
     borderRadius: radius.card,
-    boxShadow: `0 10px 24px ${cardColor.hoverShadow}`,
+    // A close contact shadow under a soft wide one, so the card lifts off the grid like paper.
+    boxShadow: `0 1px 3px ${cardColor.hoverShadow}, 0 14px 32px ${cardColor.hoverShadow}`,
     opacity: { default: 0, [stylex.when.ancestor(":hover", cardMarker)]: 1 },
     transform: "translateY(-2px)",
     transitionProperty: "opacity",
@@ -265,6 +273,7 @@ const styles = stylex.create({
     placeItems: "center",
     width: "18px",
     height: "18px",
+    appearance: "none",
     padding: 0,
     borderWidth: "1.5px",
     borderStyle: "solid",
@@ -284,7 +293,7 @@ const styles = stylex.create({
       [stylex.when.ancestor(":hover", cardMarker)]: "translateY(-2px)",
       [stylex.when.ancestor(":focus-within", cardMarker)]: "translateY(-2px)",
     },
-    transitionProperty: "opacity, transform, border-color",
+    transitionProperty: "opacity, transform, border-color, background-color",
     transitionDuration: motion.layout,
     transitionTimingFunction: motion.standard,
     outline: "none",

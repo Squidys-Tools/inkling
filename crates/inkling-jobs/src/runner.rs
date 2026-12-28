@@ -1,13 +1,34 @@
+use crate::files::repair_file_notes;
 use crate::handlers::{JobContext, execute_job};
-use crate::lanes::{JobLane, lane_for_job, select_next_lane};
+use crate::indexer::Indexer;
+use crate::lanes::{HEAVY_KINDS, JobLane, OCR_KINDS, SLOW_KINDS};
 use inkling_core::now_millis;
+use inkling_db::repo::jobs::JobKinds;
+use inkling_protocol::{Job, LibraryChange};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::sync::{Semaphore, watch};
+use tokio::sync::{broadcast, watch};
 
 const DEFAULT_LEASE_MS: i64 = 60_000;
+/// How often a running job's lease is renewed, so no other worker takes it over.
+const HEARTBEAT: Duration = Duration::from_secs(20);
 const DEFAULT_POLL_MIN: Duration = Duration::from_millis(250);
 const DEFAULT_POLL_MAX: Duration = Duration::from_secs(5);
+const WORKER: &str = "inkling-worker";
+/// How long a lane waits after finding its model missing, at first and at most.
+const FIRST_MODEL_RETRY: Duration = Duration::from_secs(30);
+const LAST_MODEL_RETRY: Duration = Duration::from_secs(300);
+
+/// What one worker step did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// No job was waiting.
+    Idle,
+    /// A job ran, and completed or failed.
+    Ran,
+    /// A job went back to the queue to wait for its model.
+    Waiting,
+}
 
 /// Adaptive exponential backoff schedule for idle worker polling loops.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,108 +69,196 @@ impl IdleBackoff {
     }
 }
 
-/// Multi-lane background worker pool with separate concurrency budgets for
-/// fast interactive jobs and heavy document/AI jobs.
+/// Resolves once shutdown is signalled, or its sender is gone.
+async fn stopped(shutdown: &mut watch::Receiver<bool>) {
+    let _ = shutdown.wait_for(|stop| *stop).await;
+}
+
+/// Multi-lane background worker pool. Each lane has its own workers.
 #[derive(Debug)]
 pub struct JobRunner {
     ctx: Arc<JobContext>,
-    fast_permits: Arc<Semaphore>,
-    heavy_permits: Arc<Semaphore>,
+    fast_workers: usize,
+    heavy_workers: usize,
+    changes: Option<broadcast::Sender<LibraryChange>>,
     poll_interval: Duration,
     max_poll_interval: Duration,
 }
 
 impl JobRunner {
     #[must_use]
-    pub fn new(ctx: Arc<JobContext>, fast_concurrency: usize, heavy_concurrency: usize) -> Self {
+    pub fn new(ctx: Arc<JobContext>, fast_workers: usize, heavy_workers: usize) -> Self {
         Self {
             ctx,
-            fast_permits: Arc::new(Semaphore::new(fast_concurrency.max(1))),
-            heavy_permits: Arc::new(Semaphore::new(heavy_concurrency.max(1))),
+            fast_workers: fast_workers.max(1),
+            heavy_workers: heavy_workers.max(1),
+            changes: None,
             poll_interval: DEFAULT_POLL_MIN,
             max_poll_interval: DEFAULT_POLL_MAX,
         }
     }
 
-    /// Returns the number of currently available permits on the fast lane.
+    /// Announces each job's progress, so that a card changes when its job does.
     #[must_use]
-    pub fn available_fast_permits(&self) -> usize {
-        self.fast_permits.available_permits()
+    pub fn with_changes(mut self, changes: broadcast::Sender<LibraryChange>) -> Self {
+        self.changes = Some(changes);
+        self
     }
 
-    /// Returns the number of currently available permits on the heavy lane.
-    #[must_use]
-    pub fn available_heavy_permits(&self) -> usize {
-        self.heavy_permits.available_permits()
-    }
-
-    /// Runs a single claim-and-execute step; returns `true` if a job was processed.
-    pub async fn step_once(&self) -> bool {
-        if select_next_lane(
-            self.available_fast_permits(),
-            self.available_heavy_permits(),
-        )
-        .is_none()
-        {
-            return false;
+    fn announce(&self, change: LibraryChange) {
+        if let Some(changes) = &self.changes {
+            // Sending fails only when nobody is listening.
+            let _ = changes.send(change);
         }
-        let now = now_millis();
-        let _ = self.ctx.db.recover_expired_leases(now).await;
-        let Ok(Some(job)) = self
-            .ctx
+    }
+
+    fn announce_job(&self, job: &Job) {
+        self.announce(LibraryChange::JobsChanged {
+            item_ids: vec![job.item_id.clone()],
+        });
+    }
+
+    fn announce_item(&self, id: String) {
+        self.announce(LibraryChange::ItemsChanged { ids: vec![id] });
+    }
+
+    async fn claim(&self, lane: JobLane) -> Option<Job> {
+        let kinds = match lane {
+            JobLane::Fast => JobKinds::Except(SLOW_KINDS),
+            JobLane::Heavy => JobKinds::Only(HEAVY_KINDS),
+            JobLane::Ocr => JobKinds::Only(OCR_KINDS),
+        };
+        let _ = self.ctx.db.recover_expired_leases(now_millis()).await;
+        self.ctx
             .db
-            .claim_next_job("inkling-worker", DEFAULT_LEASE_MS)
+            .claim_next_job_of(WORKER, DEFAULT_LEASE_MS, kinds)
             .await
-        else {
-            return false;
+            .ok()
+            .flatten()
+    }
+
+    /// Renews a job's lease for as long as it is polled.
+    async fn keep_leased(&self, job_id: &str) {
+        loop {
+            tokio::time::sleep(HEARTBEAT).await;
+            let _ = self
+                .ctx
+                .db
+                .heartbeat_job(job_id, WORKER, DEFAULT_LEASE_MS)
+                .await;
+        }
+    }
+
+    /// Runs a claimed job to its end, keeping its lease alive meanwhile.
+    async fn run(&self, job: Job) -> Step {
+        self.announce_job(&job);
+        // Both are polled together: a heartbeat awaited on its own could wait for the
+        // database connection that the paused job is holding.
+        let result = tokio::select! {
+            result = execute_job(&self.ctx, &job) => result,
+            () = self.keep_leased(&job.id) => return Step::Ran,
         };
-        let semaphore = match lane_for_job(&job.kind) {
-            JobLane::Fast => &self.fast_permits,
-            JobLane::Heavy => &self.heavy_permits,
-        };
-        let Ok(permit) = semaphore.acquire().await else {
-            return false;
-        };
-        let result = execute_job(&self.ctx, &job).await;
-        // Release the lane permit before updating job state so failures never hold or leak capacity.
-        drop(permit);
-        match result {
+        let step = match result {
             Ok(()) => {
                 let _ = self.ctx.db.complete_job(&job.id).await;
+                Step::Ran
             }
-            Err(err) => {
-                tracing::warn!(job_id = %job.id, kind = %job.kind, error = %err, "background job failed");
-                let _ = self.ctx.db.fail_job(&job.id, &err.to_string()).await;
+            Err(error) if error.is_waiting_for_model() => {
+                tracing::warn!(job_id = %job.id, kind = %job.kind, %error, "background job is waiting");
+                let _ = self.ctx.db.release_job(&job.id).await;
+                Step::Waiting
             }
-        }
-        true
+            Err(error) => {
+                tracing::warn!(job_id = %job.id, kind = %job.kind, %error, "background job failed");
+                let _ = self.ctx.db.fail_job(&job.id, &error.to_string()).await;
+                Step::Ran
+            }
+        };
+        self.announce_item(job.item_id.clone());
+        self.announce_job(&job);
+        step
     }
 
-    /// Spawns the background polling loop until `shutdown` signals `true`.
-    pub fn spawn(
-        self: Arc<Self>,
-        mut shutdown: watch::Receiver<bool>,
-    ) -> tokio::task::JoinHandle<()> {
-        tokio::spawn(async move {
-            let mut backoff = IdleBackoff::new(self.poll_interval, self.max_poll_interval);
-            loop {
-                if *shutdown.borrow() {
-                    break;
+    /// Claims and runs one job from `lane`.
+    pub async fn step(&self, lane: JobLane) -> Step {
+        match self.claim(lane).await {
+            Some(job) => self.run(job).await,
+            None => Step::Idle,
+        }
+    }
+
+    /// Runs one job from the first lane that has one; returns `true` if it did.
+    pub async fn step_once(&self) -> bool {
+        for lane in [JobLane::Fast, JobLane::Heavy, JobLane::Ocr] {
+            if self.step(lane).await != Step::Idle {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// One worker of `lane`, until `shutdown` signals `true`.
+    async fn work(self: Arc<Self>, lane: JobLane, mut shutdown: watch::Receiver<bool>) {
+        let mut backoff = IdleBackoff::new(self.poll_interval, self.max_poll_interval);
+        let mut model = IdleBackoff::new(FIRST_MODEL_RETRY, LAST_MODEL_RETRY);
+        while !*shutdown.borrow() {
+            let Some(job) = self.claim(lane).await else {
+                let delay = backoff.next_idle_delay();
+                tokio::select! {
+                    () = tokio::time::sleep(delay) => {}
+                    () = stopped(&mut shutdown) => {}
                 }
-                if self.step_once().await {
-                    backoff.on_busy();
-                } else {
-                    let delay = backoff.next_idle_delay();
-                    tokio::select! {
-                        () = tokio::time::sleep(delay) => {}
-                        _ = shutdown.changed() => {
-                            if *shutdown.borrow() {
-                                break;
-                            }
-                        }
+                continue;
+            };
+            backoff.on_busy();
+            let id = job.id.clone();
+            // A long read must not hold up quitting; it starts again next time.
+            let step = tokio::select! {
+                step = self.run(job) => Some(step),
+                () = stopped(&mut shutdown) => None,
+            };
+            // Released only once the job's future, and what it held, is gone.
+            let Some(step) = step else {
+                let _ = self.ctx.db.release_job(&id).await;
+                break;
+            };
+            if step == Step::Waiting {
+                let delay = model.next_idle_delay();
+                tokio::select! {
+                    () = tokio::time::sleep(delay) => {}
+                    () = stopped(&mut shutdown) => {}
+                }
+            } else {
+                model.on_busy();
+            }
+        }
+    }
+
+    /// Spawns every lane's workers and the search [`Indexer`](crate::Indexer) until
+    /// `shutdown` signals `true`. The indexer has its own task, so a model download
+    /// or a long document never holds up a capture's jobs.
+    pub fn spawn(self: Arc<Self>, shutdown: watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
+        let indexer = Indexer::new(Arc::clone(&self.ctx)).spawn(shutdown.clone());
+        tokio::spawn(async move {
+            match repair_file_notes(&self.ctx.db, &self.ctx.paths).await {
+                Ok(repaired) => {
+                    for id in repaired {
+                        self.announce_item(id);
                     }
                 }
+                Err(error) => tracing::warn!(%error, "added files could not be repaired"),
             }
+            let lanes = std::iter::repeat_n(JobLane::Fast, self.fast_workers)
+                .chain(std::iter::repeat_n(JobLane::Heavy, self.heavy_workers))
+                // One reader: recognition already uses every core.
+                .chain([JobLane::Ocr]);
+            let workers: Vec<_> = lanes
+                .map(|lane| tokio::spawn(Arc::clone(&self).work(lane, shutdown.clone())))
+                .collect();
+            for worker in workers {
+                let _ = worker.await;
+            }
+            let _ = indexer.await;
         })
     }
 }
@@ -166,7 +275,7 @@ mod tests {
     use tempfile::tempdir;
 
     #[tokio::test]
-    async fn heavy_lane_errors_never_starve_fast_lane_job_processing() {
+    async fn a_failing_heavy_job_leaves_the_fast_lane_working() {
         let dir = tempdir().expect("tempdir");
         let paths = Arc::new(LibraryPaths::new(dir.path().to_path_buf()));
         paths.ensure_dirs().expect("dirs");
@@ -223,17 +332,14 @@ mod tests {
             db: Arc::clone(&db),
             paths,
             embedder: Arc::new(HashingEmbedder::default()),
+            ocr: Arc::new(inkling_ocr::PaddleEngine::new(dir.path())),
             fetch_options: FetchOptions::default(),
         });
         let runner = JobRunner::new(ctx, 2, 1);
 
         assert!(runner.step_once().await);
-        assert_eq!(runner.available_heavy_permits(), 1);
-        assert_eq!(runner.available_fast_permits(), 2);
 
         assert!(runner.step_once().await);
-        assert_eq!(runner.available_heavy_permits(), 1);
-        assert_eq!(runner.available_fast_permits(), 2);
         assert_eq!(db.active_jobs().await.expect("active"), 0);
 
         let jobs = db

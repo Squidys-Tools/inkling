@@ -87,7 +87,7 @@ function Menu({ group, close, cloudPages }: { group: Group; close: () => void; c
             key={entry.href}
             href={entry.href}
             target={entry.external ? "_blank" : undefined}
-            rel="noreferrer"
+            rel={entry.external ? "noreferrer" : undefined}
             onClick={close}
             onPointerEnter={() => {
               setPreview(i);
@@ -366,6 +366,7 @@ const s = stylex.create({
     letterSpacing: "-.04em",
     fontWeight: 800,
     height: "22px",
+    borderRadius: "6px",
   },
   // The two buttons share the bar's inner radius: 32px tall in a 44px bar with 6px around them.
   actions: {
@@ -420,8 +421,9 @@ const s = stylex.create({
     paddingInline: { default: "16px", [media.tablet]: "13px" },
     borderRadius: "999px",
     opacity: { default: 1, ":hover": 0.88 },
-    transitionProperty: "opacity",
-    transitionDuration: ".2s",
+    transform: { default: "none", ":active": "scale(0.97)" },
+    transitionProperty: "opacity, transform",
+    transitionDuration: { default: ".2s", [media.reduced]: "0s" },
   },
   toggle: {
     gridColumn: "3",
@@ -431,14 +433,18 @@ const s = stylex.create({
     display: { default: "none", [media.tablet]: "grid" },
     justifyItems: "center",
     alignContent: "center",
-    gap: "6px",
+    rowGap: "6px",
+    borderRadius: "99px",
+    backgroundColor: { default: "transparent", ":hover": c.cream07 },
+    transitionProperty: "background-color",
+    transitionDuration: ".2s",
   },
   stroke: {
     width: "16px",
     height: "1.5px",
     backgroundColor: "currentColor",
     transitionProperty: "transform",
-    transitionDuration: ".35s",
+    transitionDuration: { default: ".35s", [media.reduced]: "0s" },
   },
   first: { transform: "translateY(3.75px) rotate(45deg)" },
   last: { transform: "translateY(-3.75px) rotate(-45deg)" },
@@ -473,12 +479,16 @@ const s = stylex.create({
     transitionDuration: ".2s",
   },
   active: { backgroundColor: c.cream07 },
-  chevron: { transitionProperty: "transform", transitionDuration: ".15s" },
+  chevron: {
+    transitionProperty: "transform",
+    transitionDuration: { default: ".15s", [media.reduced]: "0s" },
+  },
   up: { transform: "rotate(180deg)" },
   // On desktop the shared flyout panel draws the sheet; on a phone each menu draws its own.
   menu: {
     position: "relative",
-    padding: "8px",
+    paddingBlock: "8px",
+    paddingInline: "8px",
     boxSizing: "border-box",
     backgroundColor: { default: null, [media.tablet]: c.cream03 },
     borderRadius: { default: null, [media.tablet]: "22px" },
@@ -499,9 +509,10 @@ const s = stylex.create({
   entry: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    rowGap: "6px",
     position: "relative",
-    padding: "12px",
+    paddingBlock: "12px",
+    paddingInline: "12px",
     borderRadius: "14px",
   },
   name: {

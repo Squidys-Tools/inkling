@@ -20,10 +20,12 @@ inkling-media = { path = "../inkling-media" }
 inkling-ocr = { path = "../inkling-ocr" }
 inkling-pdf = { path = "../inkling-pdf" }
 inkling-protocol = { path = "../inkling-protocol" }
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+inkling-ai = { path = "../inkling-ai", features = ["test-support"] }
 tempfile.workspace = true

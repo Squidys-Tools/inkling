@@ -1,3 +1,4 @@
+import { computeLaneCountWasm } from "inkling-wasm/layout";
 import { type Appearance, parseAppearance } from "../settings/appearanceModel.ts";
 
 type CardSize = Appearance["cardSize"];
@@ -19,7 +20,7 @@ export const minCardWidth = 216;
  */
 export function columnsFor(width: number, size: CardSize) {
   const near = Math.round((width + gridGap) / (cardWidths[size] + gridGap));
-  const most = Math.floor((width + gridGap) / (minCardWidth + gridGap));
+  const most = computeLaneCountWasm(width, minCardWidth, gridGap);
   return Math.max(1, Math.min(near, most));
 }
 

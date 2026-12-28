@@ -226,16 +226,7 @@ fn starts_with_ascii_ignore_case(haystack: &str, prefix_lower: &str) -> bool {
         .is_some_and(|head| head.eq_ignore_ascii_case(prefix_lower.as_bytes()))
 }
 
-fn contains_ascii_ignore_case(haystack: &str, needle_lower: &str) -> bool {
-    let needle = needle_lower.as_bytes();
-    if needle.is_empty() {
-        return true;
-    }
-    haystack
-        .as_bytes()
-        .windows(needle.len())
-        .any(|win| win.eq_ignore_ascii_case(needle))
-}
+use inkling_core::text::contains_ascii_ci as contains_ascii_ignore_case;
 
 fn contains_sensitive_path_or_param(token: &str) -> bool {
     contains_ascii_ignore_case(token, "/users/")

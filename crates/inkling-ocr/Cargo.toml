@@ -10,5 +10,14 @@ workspace = true
 
 [dependencies]
 image.workspace = true
+inkling-ai = { path = "../inkling-ai" }
+ort.workspace = true
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+rten-imageproc = "0.28.0"
+rten-tensor = "0.28.0"
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

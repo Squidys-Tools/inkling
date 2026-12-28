@@ -53,4 +53,120 @@ mod tests {
 
         host.shutdown().await;
     }
+
+    /// Stands in for the real model: everything about baking means the same thing.
+    struct Meanings;
+
+    impl inkling_ai::Embedder for Meanings {
+        fn model_id(&self) -> &'static str {
+            "meanings"
+        }
+
+        fn dimensions(&self) -> usize {
+            2
+        }
+
+        fn embed(&self, text: &str) -> Result<Vec<f32>, inkling_ai::AiError> {
+            let baking = ["sourdough", "loaf", "bake", "baking", "bread"]
+                .iter()
+                .any(|word| text.to_lowercase().contains(word));
+            Ok(if baking {
+                vec![1.0, 0.0]
+            } else {
+                vec![0.0, 1.0]
+            })
+        }
+
+        fn similarity_floor(&self) -> f32 {
+            0.5
+        }
+    }
+
+    #[tokio::test]
+    async fn search_finds_a_new_note_by_meaning_without_shared_words() {
+        let dir = tempdir().expect("tempdir");
+        let mut cfg = DesktopConfig::for_library(dir.path().to_path_buf());
+        cfg.check_updates_on_start = false;
+        let host = RunningDesktopHost::start_with_embedder(cfg, std::sync::Arc::new(Meanings))
+            .await
+            .expect("boot host");
+        let client = reqwest::Client::new();
+        let call = async |method: &str, body: serde_json::Value| -> serde_json::Value {
+            client
+                .post(format!(
+                    "{}/dev.getinkling.v1.LibraryService/{method}",
+                    host.info.rpc_base_url
+                ))
+                .bearer_auth(&host.info.pairing_token)
+                .json(&body)
+                .send()
+                .await
+                .expect("rpc")
+                .error_for_status()
+                .expect("status")
+                .json()
+                .await
+                .expect("json")
+        };
+
+        for (title, body) in [
+            ("Starter", "Feed it daily, then make a crusty loaf."),
+            ("Taxes", "Deductions for the home office."),
+        ] {
+            call(
+                "CreateNote",
+                serde_json::json!({ "title": title, "body": body }),
+            )
+            .await;
+        }
+
+        let search = |semantic: bool, instant: bool| {
+            serde_json::json!({
+                "query": "baking bread",
+                "limit": 48,
+                "semantic": semantic,
+                "instant": instant,
+            })
+        };
+        let mut found = serde_json::Value::Null;
+        for _ in 0..200 {
+            found = call("SearchItems", search(true, false)).await;
+            if found["cards"].is_array() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+        let titles: Vec<&str> = found["cards"]
+            .as_array()
+            .expect("a match by meaning")
+            .iter()
+            .filter_map(|card| card["title"].as_str())
+            .collect();
+        assert_eq!(titles, ["Starter"]);
+
+        // A Smart Space runs the same search each time it loads.
+        let space = call(
+            "CreateSpace",
+            serde_json::json!({
+                "name": "Kitchen",
+                "kind": "SPACE_KIND_SMART",
+                "query": { "text": "baking bread" },
+            }),
+        )
+        .await;
+        let shown = call(
+            "ListCards",
+            serde_json::json!({ "scope": { "spaceId": space["space"]["id"] }, "limit": 200 }),
+        )
+        .await;
+        assert_eq!(shown["cards"][0]["title"], "Starter", "{shown}");
+
+        // The text pass and keystrokes stay word-only.
+        for (semantic, instant) in [(false, false), (true, true)] {
+            let words = call("SearchItems", search(semantic, instant)).await;
+            assert!(words["cards"].is_null(), "{words}");
+        }
+
+        host.shutdown().await;
+    }
 }

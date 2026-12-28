@@ -26,7 +26,7 @@ function subscribePixelRatio(listener: () => void) {
  * skips frames whose step is too small to see.
  */
 export function useMascotCanvas(
-  player: MascotPlayer,
+  player: MascotPlayer | null,
   width: number,
   height: number,
   visible: boolean,
@@ -42,7 +42,7 @@ export function useMascotCanvas(
     () => 1,
   );
   return (canvas: HTMLCanvasElement | null) => {
-    if (!canvas || !visible) return;
+    if (!canvas || !visible || !player) return;
     // Assigning a size clears the canvas, even an unchanged one.
     const pixelWidth = Math.round(width * ratio);
     const pixelHeight = Math.round(height * ratio);

@@ -1,6 +1,6 @@
 {
   "name": "inkling-library-core",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "exports": {
@@ -26,6 +26,6 @@
     "ipaddr.js": "^2.5.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }

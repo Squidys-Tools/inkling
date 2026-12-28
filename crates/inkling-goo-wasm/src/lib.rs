@@ -1,6 +1,8 @@
 //! Rust/WASM metaball goo-liquid field and cover-gradient shader evaluator,
 //! offloading per-pixel CPU fallback & GPU uniform computation off the UI main thread.
 
+mod ffi;
+
 use serde::{Deserialize, Serialize};
 
 const NEUTRAL_FALLBACK_RGB: [f32; 3] = [0.5, 0.5, 0.5];

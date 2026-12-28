@@ -37,10 +37,13 @@ members = [
   "crates/inkling-desktop",
   "crates/inkling-goo-wasm",
   "crates/inkling-bom",
+  "crates/inkling-wasm-abi",
+  "crates/inkling-pixels-wasm",
+  "crates/inkling-search-wasm",
 ]
 
 [workspace.package]
-version = "0.2.0"
+version = "0.2.1"
 edition = "2024"
 rust-version = "1.101.0"
 license = "MIT"
@@ -72,6 +75,8 @@ futures-util = "0.3.34"
 fast_image_resize = { version = "6.2.0", features = ["image"] }
 getrandom = "0.4.4"
 hmac = "0.13.0"
+# Statically links the ONNX Runtime that `download-binaries` fetches at build time.
+ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
 scraper = { version = "0.29.0", features = ["deterministic"] }
 sea-orm = { version = "2.0.4", default-features = false, features = ["sqlx-sqlite", "runtime-tokio-rustls", "macros", "with-json", "sqlite-use-returning-for-3_35"] }
@@ -83,6 +88,7 @@ subtle = "2.6.1"
 tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio-stream = { version = "0.1.19", features = ["sync"] }
+tokenizers = { version = "1.0.1", default-features = false, features = ["convert", "normalizers", "wordpiece"] }
 tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["limit", "trace"] }
@@ -99,4 +105,12 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "unwind"
+strip = true
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
 strip = true

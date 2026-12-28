@@ -1,46 +1,39 @@
-/// Execution lanes that isolate fast user-visible enrichment from heavy CPU/AI jobs.
+use inkling_protocol::job_kind;
+
+/// Execution lanes, each with its own workers, so slow work never stands in front
+/// of the work that makes a new card look right.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JobLane {
-    /// Metadata fetch, thumbnailing, color analysis (keeps capture feeling instant).
+    /// Page fetches, thumbnails, color analysis (keeps capture feeling instant).
     Fast,
-    /// PDF/EPUB full-text extraction, OCR, and vector embedding inference.
+    /// PDF and EPUB text extraction.
     Heavy,
+    /// Text recognition, which may first wait for its model.
+    Ocr,
 }
+
+/// Job kinds taken by the heavy lane.
+pub const HEAVY_KINDS: &[&str] = &[job_kind::EXTRACT_PDF, job_kind::EXTRACT_EPUB];
+/// Job kinds taken by the OCR lane.
+pub const OCR_KINDS: &[&str] = &[job_kind::OCR_IMAGE, job_kind::OCR_PDF];
+/// Every kind the fast lane leaves to another.
+pub const SLOW_KINDS: &[&str] = &[
+    job_kind::EXTRACT_PDF,
+    job_kind::EXTRACT_EPUB,
+    job_kind::OCR_IMAGE,
+    job_kind::OCR_PDF,
+];
 
 /// Classifies a persisted job kind string into its execution lane.
 #[must_use]
 pub fn lane_for_job(kind: &str) -> JobLane {
-    match kind {
-        "extract-pdf" | "extract-epub" | "ocr-image" | "embed-item" => JobLane::Heavy,
-        _ => JobLane::Fast,
-    }
-}
-
-/// Selects the next lane with available capacity without allocating, prioritizing
-/// the interactive `Fast` lane whenever permits are available.
-#[must_use]
-pub const fn select_next_lane(fast_available: usize, heavy_available: usize) -> Option<JobLane> {
-    if fast_available > 0 {
-        Some(JobLane::Fast)
-    } else if heavy_available > 0 {
-        Some(JobLane::Heavy)
+    if HEAVY_KINDS.contains(&kind) {
+        JobLane::Heavy
+    } else if OCR_KINDS.contains(&kind) {
+        JobLane::Ocr
     } else {
-        None
+        JobLane::Fast
     }
-}
-
-/// Counts `(fast, heavy)` job kinds in a single zero-allocation pass.
-#[must_use]
-pub fn count_jobs_by_lane(kinds: &[&str]) -> (usize, usize) {
-    let mut fast = 0_usize;
-    let mut heavy = 0_usize;
-    for kind in kinds {
-        match lane_for_job(kind) {
-            JobLane::Fast => fast += 1,
-            JobLane::Heavy => heavy += 1,
-        }
-    }
-    (fast, heavy)
 }
 
 #[cfg(test)]
@@ -48,18 +41,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn selects_next_lane_and_counts_kinds_without_allocating() {
-        assert_eq!(select_next_lane(2, 1), Some(JobLane::Fast));
-        assert_eq!(select_next_lane(0, 1), Some(JobLane::Heavy));
-        assert_eq!(select_next_lane(0, 0), None);
-
-        let counts = count_jobs_by_lane(&[
-            "extract-url",
-            "process-image",
-            "extract-pdf",
-            "embed-item",
-            "ocr-image",
-        ]);
-        assert_eq!(counts, (2, 3));
+    fn routes_slow_jobs_away_from_fast_jobs() {
+        assert_eq!(lane_for_job(job_kind::EXTRACT_URL), JobLane::Fast);
+        assert_eq!(lane_for_job(job_kind::PROCESS_IMAGE), JobLane::Fast);
+        assert_eq!(lane_for_job(job_kind::EXTRACT_PDF), JobLane::Heavy);
+        assert_eq!(lane_for_job(job_kind::OCR_IMAGE), JobLane::Ocr);
+        for kind in SLOW_KINDS {
+            assert_ne!(lane_for_job(kind), JobLane::Fast);
+        }
+        assert_eq!(SLOW_KINDS.len(), HEAVY_KINDS.len() + OCR_KINDS.len());
     }
 }

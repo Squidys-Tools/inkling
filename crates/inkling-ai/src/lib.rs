@@ -1,11 +1,17 @@
 //! Semantic embedding, vector similarity, typo-tolerant lexical scoring, and
 //! Reciprocal Rank Fusion (RRF) for hybrid search.
 
+mod nomic;
+
+pub use nomic::{NomicEmbedder, TEXT_DIMENSION, TEXT_MODEL, onnx_environment};
+
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use thiserror::Error;
 
-/// Default embedding dimension matching BGE-small / MiniLM-class local models.
-pub const DEFAULT_EMBEDDING_DIM: usize = 384;
+/// What [`Embedder::prepare`] returns.
+pub type PrepareFuture<'a> = Pin<Box<dyn Future<Output = Result<(), AiError>> + Send + 'a>>;
 
 /// Standard Reciprocal Rank Fusion constant (`k = 60`).
 pub const RRF_K: f32 = 60.0;
@@ -14,45 +20,71 @@ pub const RRF_K: f32 = 60.0;
 pub enum AiError {
     #[error("embedding model unavailable: {0}")]
     ModelUnavailable(String),
+    #[error("embedding model download failed: {0}")]
+    Download(String),
+    #[error("embedding failed: {0}")]
+    Inference(String),
     #[error("invalid embedding dimensions: expected {expected}, got {actual}")]
     DimensionMismatch { expected: usize, actual: usize },
 }
 
-/// Pluggable text embedding backend (e.g. local ONNX Runtime or deterministic test stub).
+/// A text embedding backend. The app runs [`NomicEmbedder`].
 pub trait Embedder: Send + Sync {
+    /// Stored with every vector; vectors are compared only within one model.
+    fn model_id(&self) -> &str;
+
     /// Dimensionality of vectors produced by this embedder.
     fn dimensions(&self) -> usize;
 
-    /// Embed a document or search query into an L2-normalized dense vector.
+    /// Embed a document into an L2-normalized dense vector. Blocks while it computes.
     ///
     /// # Errors
-    /// Returns [`AiError`] if the underlying model fails.
+    /// Returns [`AiError`] if the model is not here or fails.
     fn embed(&self, text: &str) -> Result<Vec<f32>, AiError>;
 
-    /// Embed a batch of texts. Implementations may override for batched inference.
+    /// Embed a search query. Blocks while it computes.
     ///
     /// # Errors
-    /// Returns [`AiError`] if any item fails to embed.
-    fn embed_batch(&self, texts: &[&str]) -> Result<Vec<Vec<f32>>, AiError> {
-        texts.iter().map(|t| self.embed(t)).collect()
+    /// Returns [`AiError`] if the model is not here or fails.
+    fn embed_query(&self, text: &str) -> Result<Vec<f32>, AiError> {
+        self.embed(text)
     }
+
+    /// The lowest cosine similarity to a query that counts as a match.
+    fn similarity_floor(&self) -> f32 {
+        0.0
+    }
+
+    /// Whether the model's files are on this computer.
+    fn is_ready(&self) -> bool {
+        true
+    }
+
+    /// Fetches what the model still needs. This is the only call that uses the network.
+    fn prepare(&self) -> PrepareFuture<'_> {
+        Box::pin(async { Ok(()) })
+    }
+
+    /// Gives back the memory that embedding documents holds, once there are none left.
+    fn release(&self) {}
 }
 
-/// Deterministic, zero-dependency hashed bag-of-trigrams embedder used for
-/// offline fallbacks and fast deterministic tests.
+/// Hashed bag-of-trigrams stand-in for tests. It matches spelling, not meaning,
+/// so it is compiled only for tests and can never ship as the app's embedder.
+#[cfg(any(test, feature = "test-support"))]
 #[derive(Debug, Clone)]
 pub struct HashingEmbedder {
     dim: usize,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl Default for HashingEmbedder {
     fn default() -> Self {
-        Self {
-            dim: DEFAULT_EMBEDDING_DIM,
-        }
+        Self { dim: 384 }
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl HashingEmbedder {
     #[must_use]
     pub fn new(dim: usize) -> Self {
@@ -60,7 +92,12 @@ impl HashingEmbedder {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl Embedder for HashingEmbedder {
+    fn model_id(&self) -> &'static str {
+        "hashing-test"
+    }
+
     fn dimensions(&self) -> usize {
         self.dim
     }
@@ -118,6 +155,7 @@ impl Embedder for HashingEmbedder {
     }
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn fnv1a_64(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
@@ -127,6 +165,7 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     hash
 }
 
+#[cfg(any(test, feature = "test-support"))]
 fn fnv1a_64_ascii_lower(bytes: &[u8]) -> u64 {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for &b in bytes {
@@ -446,7 +485,7 @@ mod tests {
         let b = embedder.embed("rust async database migrations").expect("b");
         let c = embedder.embed("sourdough banana bread recipe").expect("c");
 
-        assert_eq!(a.len(), DEFAULT_EMBEDDING_DIM);
+        assert_eq!(a.len(), 384);
         let related_score = cosine_similarity(&a, &b).expect("related_score");
         let unrelated_score = cosine_similarity(&a, &c).expect("unrelated_score");
         assert!(
@@ -623,7 +662,7 @@ mod tests {
 
         // Unicode path still works cleanly.
         let unicode = embedder.embed("Café 日本語 Rust").expect("unicode");
-        assert_eq!(unicode.len(), DEFAULT_EMBEDDING_DIM);
+        assert_eq!(unicode.len(), 384);
         assert!(unicode.iter().any(|&v| v != 0.0));
 
         // ASCII damerau_levenshtein matches expected distances including transpositions.

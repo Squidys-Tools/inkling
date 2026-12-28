@@ -4,7 +4,6 @@ import { paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
-import { footerMotion } from "./footerMotion.ts";
 import { isGatedCloudPath, useCloudPagesEnabled } from "../cloudGate.ts";
 import { usePlatform } from "../parts/platform.ts";
 import { aspect, picture } from "../media.ts";
@@ -123,14 +122,20 @@ export function SiteFooter() {
     const root = ref.current?.closest<HTMLElement>("[data-footer-1]");
     if (!root) return;
     const query = matchMedia("(prefers-reduced-motion: reduce)");
+    let cancelled = false;
     let undo: (() => void) | undefined;
     const sync = () => {
       undo?.();
-      undo = query.matches ? undefined : footerMotion(root);
+      undo = undefined;
+      if (query.matches) return;
+      void import("./footerMotion.ts").then(({ footerMotion }) => {
+        if (!cancelled && !query.matches) undo = footerMotion(root);
+      });
     };
     sync();
     query.addEventListener("change", sync);
     return () => {
+      cancelled = true;
       query.removeEventListener("change", sync);
       undo?.();
     };
@@ -385,7 +390,8 @@ const s = stylex.create({
   },
   wide: { gridColumn: { default: "auto", [media.phone]: "1 / -1" } },
   title: {
-    margin: 0,
+    marginBlock: 0,
+    marginInline: 0,
     fontFamily: site.mono,
     fontSize: "12px",
     fontWeight: 400,
@@ -399,7 +405,8 @@ const s = stylex.create({
     justifyItems: "start",
     marginBlock: "-5px",
     marginInline: 0,
-    padding: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
     listStyleType: "none",
   },
   link: {
@@ -465,10 +472,13 @@ const s = stylex.create({
     fontSize: "13px",
     fontWeight: 500,
     color: { default: paintColor.cream62, ":hover": paintColor.cream },
-    textDecorationLine: { default: "none", ":hover": "underline" },
+    // The underline is always laid out and only fades in, so hover never shifts the text.
+    textDecorationLine: "underline",
+    textDecorationColor: { default: "transparent", ":hover": "currentColor" },
     textUnderlineOffset: "4px",
     textDecorationThickness: "1px",
-    transitionProperty: "color",
+    borderRadius: "3px",
+    transitionProperty: "color, text-decoration-color",
     transitionDuration: ".2s",
   },
   closing: {
