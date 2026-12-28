@@ -61,12 +61,109 @@ fn match_color_family(token: &str) -> Option<&'static str> {
         .find(|&family| token.eq_ignore_ascii_case(family))
 }
 
+/// Strips FTS5 column-filter prefixes (`col:term`, `{col1 col2}:term`), boolean/proximity
+/// injection operators (`AND`, `OR`, `NOT`, `NEAR`, `NEAR/N`), and FTS5 metacharacters
+/// (`"`, `*`, `^`, `:`, `(`, `)`, `{`, `}`, `+`) from untrusted query input while preserving
+/// normal search terms and enforcing [`MAX_FTS_QUERY_BYTES`] and [`MAX_FTS_QUERY_TOKENS`].
+#[must_use]
+pub fn sanitize_fts5_query(raw: &str) -> String {
+    let bounded = truncate_query_bytes(raw.trim(), MAX_FTS_QUERY_BYTES);
+    if bounded.is_empty() {
+        return String::new();
+    }
+
+    let without_braces = strip_braced_column_filters(bounded);
+    let mut out = String::with_capacity(without_braces.len());
+    let mut kept = 0_usize;
+
+    for raw_token in without_braces.split_whitespace() {
+        let candidate = strip_column_filter_prefix(raw_token);
+        if is_fts5_boolean_operator(candidate) {
+            continue;
+        }
+        let clean: String = candidate
+            .chars()
+            .filter(|&c| {
+                !matches!(
+                    c,
+                    '"' | '*' | '^' | ':' | '(' | ')' | '{' | '}' | '+' | ';' | '\\'
+                ) && !c.is_control()
+            })
+            .collect();
+        let trimmed = clean.trim_matches(|c: char| matches!(c, '-' | '?' | '.' | ',' | '!'));
+        if trimmed.is_empty() || !trimmed.chars().any(char::is_alphanumeric) {
+            continue;
+        }
+        if is_fts5_boolean_operator(trimmed) {
+            continue;
+        }
+        if kept > 0 {
+            out.push(' ');
+        }
+        out.push_str(trimmed);
+        kept += 1;
+        if kept == MAX_FTS_QUERY_TOKENS {
+            break;
+        }
+    }
+    out
+}
+
+#[must_use]
+fn strip_braced_column_filters(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '{' {
+            let mut depth = 1_usize;
+            for inner in chars.by_ref() {
+                if inner == '{' {
+                    depth += 1;
+                } else if inner == '}' {
+                    depth -= 1;
+                    if depth == 0 {
+                        break;
+                    }
+                }
+            }
+            if chars.peek() == Some(&':') {
+                let _ = chars.next();
+            }
+            out.push(' ');
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+#[must_use]
+fn strip_column_filter_prefix(token: &str) -> &str {
+    let trimmed = token.trim_start_matches(['(', '+', '^']);
+    if let Some((prefix, rest)) = trimmed.split_once(':') {
+        let col = prefix.trim_start_matches('-');
+        let is_column_ident =
+            !col.is_empty() && col.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+        if is_column_ident {
+            return rest;
+        }
+    }
+    trimmed
+}
+
+#[must_use]
+fn is_fts5_boolean_operator(token: &str) -> bool {
+    matches!(token, "AND" | "OR" | "NOT" | "NEAR")
+        || token
+            .strip_prefix("NEAR/")
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
 /// Normalizes a user search string and detects single-word color queries.
 #[must_use]
 pub fn parse_query(raw: &str, instant: bool) -> ParsedQuery {
-    let bounded_raw = truncate_query_bytes(raw.trim(), MAX_FTS_QUERY_BYTES);
-    let trimmed = bounded_raw.trim_end_matches(['?', '.', ',', '!']).trim();
-    let normalized = collapse_whitespace(trimmed);
+    let sanitized = sanitize_fts5_query(raw);
+    let normalized = collapse_whitespace(&sanitized);
     let color_family = if instant {
         None
     } else {
@@ -142,5 +239,25 @@ mod tests {
             parsed_tokens.normalized.split_whitespace().count(),
             MAX_FTS_QUERY_TOKENS
         );
+    }
+
+    #[test]
+    fn strips_fts5_column_filters_and_boolean_injection_operators() {
+        assert_eq!(sanitize_fts5_query("title:secret"), "secret");
+        assert_eq!(sanitize_fts5_query("ocr_text:password"), "password");
+        assert_eq!(sanitize_fts5_query("{title body}:injected"), "injected");
+        assert_eq!(
+            sanitize_fts5_query("alpha OR beta NOT gamma AND delta"),
+            "alpha beta gamma delta"
+        );
+        assert_eq!(sanitize_fts5_query("foo NEAR/5 bar"), "foo bar");
+        assert_eq!(sanitize_fts5_query("foo NEAR bar"), "foo bar");
+        assert_eq!(
+            sanitize_fts5_query(r#""unclosed* ^boost (term)"#),
+            "unclosed boost term"
+        );
+        assert_eq!(sanitize_fts5_query("AND OR NOT NEAR"), "");
+        assert_eq!(sanitize_fts5_query("nonexistent_col:"), "");
+        assert_eq!(sanitize_fts5_query("bread and butter"), "bread and butter");
     }
 }
