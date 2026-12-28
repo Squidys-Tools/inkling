@@ -96,3 +96,39 @@ describe("pdfLayout", () => {
     expect(resolveVisiblePageIndex(tops, 100, 500, -100)).toBe(0);
   });
 });
+
+describe("pdfLayout binary search parity", () => {
+  test("matches linear scan across 5,000 pages, exact boundaries, and duplicate tops", () => {
+    const pages = Array.from({ length: 5_000 }, (_, i) => ({
+      width: 600,
+      height: 700 + (i % 5) * 40,
+    }));
+    const { heights, tops } = computePageColumn(pages, 1);
+    const scrollHeight = tops[tops.length - 1]! + heights[heights.length - 1]! + PDF_PAD_TOP;
+    const clientHeight = 800;
+
+    const linearReference = (scrollTop: number) => {
+      if (scrollTop + clientHeight >= scrollHeight - 1) return tops.length - 1;
+      const midLine = scrollTop + clientHeight / 2;
+      let idx = 0;
+      while (idx + 1 < tops.length && tops[idx + 1]! <= midLine) idx++;
+      return idx;
+    };
+
+    for (const pageIdx of [0, 1, 2, 500, 2_499, 2_500, 4_998, 4_999]) {
+      const boundaryTop = tops[pageIdx]! - clientHeight / 2;
+      for (const delta of [-1, 0, 1]) {
+        const scrollTop = Math.max(1, boundaryTop + delta);
+        expect(resolveVisiblePageIndex(tops, scrollTop, clientHeight, scrollHeight)).toBe(
+          linearReference(scrollTop),
+        );
+      }
+    }
+
+    // Duplicate tops must resolve to the rightmost index whose top <= midLine.
+    const dupTops = [24, 100, 100, 100, 500];
+    expect(resolveVisiblePageIndex(dupTops, 50, 100, 2_000)).toBe(3);
+    expect(resolveVisiblePageIndex(dupTops, 49, 100, 2_000)).toBe(0);
+    expect(resolveVisiblePageIndex([24], 50, 100, 500)).toBe(0);
+  });
+});
