@@ -1,7 +1,7 @@
 //! Writing the library out to a folder of its own.
 
 use super::assets::{Copied, copy_assets_off_thread, recorded_assets};
-use super::{
+use super::manifest::{
     ExportManifest, ExportedColor, ExportedItem, ExportedMember, ExportedSpace,
     normalize_space_color, sort_exported_spaces, write_manifest_file,
 };

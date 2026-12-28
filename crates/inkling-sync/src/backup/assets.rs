@@ -1,6 +1,7 @@
 //! Copying an item's files from one assets folder to another.
 
-use super::{ExportedItem, ensure_no_symlink_components_under, validate_archive_entry_path};
+use super::manifest::{ExportedItem, ensure_no_symlink_components_under};
+use super::zip_guard::validate_archive_entry_path;
 use crate::SyncError;
 use std::fs;
 use std::io;

@@ -1,7 +1,7 @@
 //! Bringing items and Spaces in, from an export or an earlier library.
 
 use super::assets::{copy_assets_off_thread, recorded_assets};
-use super::{
+use super::manifest::{
     ExportManifest, ExportedColor, ExportedMember, normalize_space_color, read_manifest_file,
     sort_exported_spaces, validate_manifest_safety,
 };
