@@ -125,6 +125,15 @@ impl LibraryDb {
 
     /// Creates a new Smart or Regular Space at the next available position.
     pub async fn create_space(&self, input: CreateSpaceInput) -> Result<Space, DbError> {
+        self.create_space_with_id(new_id(), input).await
+    }
+
+    /// Creates a new Smart or Regular Space using a caller-supplied unique `id`.
+    pub async fn create_space_with_id(
+        &self,
+        id: String,
+        input: CreateSpaceInput,
+    ) -> Result<Space, DbError> {
         let name = input.name.trim().to_owned();
         if name.is_empty() {
             return Err(DbError::InvalidArgument(
@@ -140,7 +149,7 @@ impl LibraryDb {
         let query = input.query.unwrap_or_default();
 
         let inserted = space::ActiveModel {
-            id: Set(new_id()),
+            id: Set(id),
             name: Set(name),
             color: Set(color_to_str(color).to_owned()),
             query: Set(serde_json::to_string(&query)?),
