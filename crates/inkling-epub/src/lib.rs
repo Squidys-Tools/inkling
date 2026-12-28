@@ -140,6 +140,7 @@ fn validate_archive_limits<R: Read + Seek>(
     for idx in 0..entry_count {
         let entry = archive.by_index_raw(idx)?;
         let entry_name = entry.name()?;
+        let _ = sanitize_archive_path(&entry_name)?;
         let uncompressed = entry.size();
         let compressed = entry.compressed_size();
         check_decompression_ratio(&entry_name, compressed, uncompressed, max_ratio)?;
@@ -262,16 +263,25 @@ const fn hex_val(b: u8) -> Option<u8> {
     }
 }
 
+#[must_use]
+fn has_windows_drive_prefix(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
 fn sanitize_archive_path(raw: &str) -> Result<String, EpubError> {
     let decoded = percent_decode(raw);
     if decoded.contains('\0') {
         return Err(EpubError::UnsafePath(raw.to_owned()));
     }
     // Normalize Windows path separators before inspecting components so `..\`
-    // traversal attempts are rejected on every OS.
+    // and absolute/drive-prefixed paths are rejected on every OS.
     let forward = decoded.replace('\\', "/");
+    if forward.starts_with('/') || has_windows_drive_prefix(&forward) {
+        return Err(EpubError::UnsafePath(raw.to_owned()));
+    }
     let mut normalized = PathBuf::new();
-    for component in Path::new(forward.trim_start_matches('/')).components() {
+    for component in Path::new(&forward).components() {
         match component {
             Component::Normal(part) => normalized.push(part),
             Component::CurDir => {}
@@ -291,6 +301,9 @@ fn resolve_relative(base_dir: &Path, href: &str) -> Result<String, EpubError> {
     let without_frag = href.split('#').next().unwrap_or(href);
     let without_query = without_frag.split('?').next().unwrap_or(without_frag);
     let decoded = percent_decode(without_query).replace('\\', "/");
+    if decoded.starts_with('/') || has_windows_drive_prefix(&decoded) {
+        return Err(EpubError::UnsafePath(href.to_owned()));
+    }
     let joined = base_dir.join(decoded);
     sanitize_archive_path(&joined.to_string_lossy())
 }
@@ -1037,5 +1050,43 @@ mod tests {
             validate_archive_limits(&mut archive, MAX_ZIP_ENTRIES, 32, MAX_DECOMPRESSION_RATIO),
             Err(EpubError::TotalUncompressedTooLarge { limit: 32, .. })
         ));
+    }
+
+    #[test]
+    fn rejects_zip_slip_traversal_and_absolute_paths_inside_epub_archives() {
+        for bad in [
+            "/etc/passwd",
+            r"\Windows\System32\cmd.exe",
+            "C:/Users/secret.txt",
+            r"C:\Users\secret.txt",
+            "OEBPS/../../escape.txt",
+        ] {
+            assert!(
+                matches!(sanitize_archive_path(bad), Err(EpubError::UnsafePath(_))),
+                "bad={bad}"
+            );
+        }
+        assert!(matches!(
+            resolve_relative(Path::new("OEBPS"), "/etc/passwd"),
+            Err(EpubError::UnsafePath(_))
+        ));
+
+        for entry_name in ["../escape.txt", "/etc/passwd"] {
+            let mut cursor = Cursor::new(Vec::new());
+            {
+                let mut zip = zip::ZipWriter::new(&mut cursor);
+                let opts = SimpleFileOptions::default();
+                zip.start_file(entry_name, opts).expect("start");
+                zip.write_all(b"evil").expect("write");
+                zip.finish().expect("finish");
+            }
+            assert!(
+                matches!(
+                    extract_epub(&cursor.into_inner()),
+                    Err(EpubError::UnsafePath(_))
+                ),
+                "entry={entry_name}"
+            );
+        }
     }
 }
