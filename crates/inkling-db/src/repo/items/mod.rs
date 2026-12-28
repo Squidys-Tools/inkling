@@ -40,6 +40,15 @@ pub struct BlankNote {
 impl LibraryDb {
     /// Creates a new Note item via `SeaORM` `ActiveModel`.
     pub async fn create_note(&self, input: CreateNoteInput) -> Result<CapturedItem, DbError> {
+        self.create_note_with_id(new_id(), input).await
+    }
+
+    /// Creates a new Note item using a caller-supplied unique `id` (for optimistic UI write-through).
+    pub async fn create_note_with_id(
+        &self,
+        id: String,
+        input: CreateNoteInput,
+    ) -> Result<CapturedItem, DbError> {
         if let Some(ref title) = input.title {
             validate_field_len("title", title, MAX_TITLE_BYTES)?;
         }
@@ -50,7 +59,6 @@ impl LibraryDb {
             meta.insert("sample".to_owned(), Value::Bool(true));
         }
         let metadata_json = serialize_bounded_metadata(&meta)?;
-        let id = new_id();
         let inserted = item::ActiveModel {
             id: Set(id),
             kind: Set(ItemKind::Note.as_str().to_owned()),
@@ -81,6 +89,15 @@ impl LibraryDb {
 
     /// Creates a new Quote item via `SeaORM`.
     pub async fn create_quote(&self, input: CreateQuoteInput) -> Result<CapturedItem, DbError> {
+        self.create_quote_with_id(new_id(), input).await
+    }
+
+    /// Creates a new Quote item using a caller-supplied unique `id`.
+    pub async fn create_quote_with_id(
+        &self,
+        id: String,
+        input: CreateQuoteInput,
+    ) -> Result<CapturedItem, DbError> {
         validate_field_len("body", &input.body, MAX_BODY_BYTES)?;
         if let Some(ref attr) = input.attribution {
             validate_field_len("attribution", attr, MAX_TITLE_BYTES)?;
@@ -99,7 +116,7 @@ impl LibraryDb {
             .filter(|a| !a.trim().is_empty())
             .or_else(|| input.source_url.as_deref().and_then(display_source_label));
         let inserted = item::ActiveModel {
-            id: Set(new_id()),
+            id: Set(id),
             kind: Set(ItemKind::Quote.as_str().to_owned()),
             title: Set(None),
             description: Set(None),
@@ -128,6 +145,15 @@ impl LibraryDb {
 
     /// Captures a URL instantaneously (rule 1: capture is instant), deduplicating by `source_url`.
     pub async fn capture_url(&self, input: CaptureUrlInput) -> Result<CapturedItem, DbError> {
+        self.capture_url_with_id(new_id(), input).await
+    }
+
+    /// Captures a URL using a caller-supplied unique `id` when inserting a new row.
+    pub async fn capture_url_with_id(
+        &self,
+        id: String,
+        input: CaptureUrlInput,
+    ) -> Result<CapturedItem, DbError> {
         let trimmed = input.source_url.trim().to_owned();
         if trimmed.is_empty() {
             return Err(DbError::InvalidArgument(
@@ -185,7 +211,7 @@ impl LibraryDb {
         }
         let source_label = display_source_label(&trimmed);
         let inserted = item::ActiveModel {
-            id: Set(new_id()),
+            id: Set(id),
             kind: Set(ItemKind::Article.as_str().to_owned()),
             title: Set(cleaned_title),
             description: Set(None),
