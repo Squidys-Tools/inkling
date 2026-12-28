@@ -61,6 +61,10 @@ pub fn extract_pdf_from_reader<R: Read>(reader: R) -> Result<ExtractedPdf, PdfEr
 /// # Errors
 /// Returns [`PdfError`] if the PDF exceeds [`MAX_PDF_BYTES`] or fails to parse.
 pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
+    extract_pdf_with_budget(bytes, MAX_PDF_CHARS)
+}
+
+fn extract_pdf_with_budget(bytes: &[u8], max_chars: usize) -> Result<ExtractedPdf, PdfError> {
     if bytes.len() > MAX_PDF_BYTES {
         return Err(PdfError::TooLarge {
             limit: MAX_PDF_BYTES,
@@ -83,12 +87,12 @@ pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
         metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
     }
 
-    let estimated_text_cap = pages.len().saturating_mul(2048).min(MAX_PDF_CHARS);
+    let estimated_text_cap = pages.len().saturating_mul(2048).min(max_chars);
     let mut text = String::with_capacity(estimated_text_cap);
     // `Document::get_pages` returns a sorted `BTreeMap<u32, ObjectId>`, so iterating
     // its keys directly preserves ascending page order without an intermediate `Vec`.
     for &page_num in pages.keys() {
-        if text.len() >= MAX_PDF_CHARS {
+        if text.len() >= max_chars {
             break;
         }
         let extracted = catch_unwind(AssertUnwindSafe(|| doc.extract_text(&[page_num])))
@@ -97,22 +101,8 @@ pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
         let Some(page_text) = extracted else {
             continue;
         };
-        let cleaned = clean_pdf_text(&page_text);
-        if cleaned.is_empty() {
-            continue;
-        }
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        let remaining = MAX_PDF_CHARS.saturating_sub(text.len());
-        if cleaned.len() <= remaining {
-            text.push_str(&cleaned);
-        } else {
-            let mut end = remaining;
-            while end > 0 && !cleaned.is_char_boundary(end) {
-                end -= 1;
-            }
-            text.push_str(&cleaned[..end]);
+        if append_cleaned_pdf_text_bounded(&mut text, &page_text, max_chars) {
+            break;
         }
     }
 
@@ -150,12 +140,10 @@ fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// Strips NUL and non-whitespace control characters, normalizes line endings,
-/// collapses runs of horizontal whitespace, and limits consecutive blank lines
-/// to a single empty line.
-#[must_use]
-pub fn clean_pdf_text(raw: &str) -> String {
-    let mut out = String::with_capacity(raw.len());
+/// Streams cleaned PDF text directly into `out` up to `max_bytes`, returning `true`
+/// when the byte budget was exhausted and remaining pages can be skipped.
+fn append_cleaned_pdf_text_bounded(out: &mut String, raw: &str, max_bytes: usize) -> bool {
+    let mut page_has_content = false;
     let mut line_has_content = false;
     let mut pending_space = false;
     let mut pending_newlines = 0_u8;
@@ -169,7 +157,7 @@ pub fn clean_pdf_text(raw: &str) -> String {
             if line_has_content {
                 pending_newlines = 1;
                 line_has_content = false;
-            } else if !out.is_empty() {
+            } else if page_has_content {
                 pending_newlines = 2;
             }
             pending_space = false;
@@ -184,7 +172,7 @@ pub fn clean_pdf_text(raw: &str) -> String {
             if line_has_content {
                 pending_newlines = 1;
                 line_has_content = false;
-            } else if !out.is_empty() {
+            } else if page_has_content {
                 pending_newlines = 2;
             }
             pending_space = false;
@@ -198,22 +186,37 @@ pub fn clean_pdf_text(raw: &str) -> String {
             continue;
         }
 
-        if !line_has_content {
-            if !out.is_empty() {
-                if pending_newlines >= 2 {
-                    out.push_str("\n\n");
-                } else {
-                    out.push('\n');
-                }
-            }
-            pending_newlines = 0;
-            line_has_content = true;
+        let sep: &str = if !page_has_content {
+            if out.is_empty() { "" } else { "\n\n" }
+        } else if !line_has_content {
+            if pending_newlines >= 2 { "\n\n" } else { "\n" }
         } else if pending_space {
-            out.push(' ');
-            pending_space = false;
+            " "
+        } else {
+            ""
+        };
+
+        if out.len() + sep.len() + ch.len_utf8() > max_bytes {
+            return true;
         }
+        out.push_str(sep);
         out.push(ch);
+        page_has_content = true;
+        line_has_content = true;
+        pending_space = false;
+        pending_newlines = 0;
     }
+
+    out.len() >= max_bytes
+}
+
+/// Strips NUL and non-whitespace control characters, normalizes line endings,
+/// collapses runs of horizontal whitespace, and limits consecutive blank lines
+/// to a single empty line.
+#[must_use]
+pub fn clean_pdf_text(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len());
+    append_cleaned_pdf_text_bounded(&mut out, raw, usize::MAX);
     out
 }
 
@@ -480,5 +483,68 @@ mod tests {
             extract_pdf_from_reader(std::io::Cursor::new(&pdf)).expect("extract reader");
         assert_eq!(from_reader.metadata, from_slice.metadata);
         assert_eq!(from_reader.text, from_slice.text);
+    }
+
+    #[test]
+    fn short_circuits_multi_page_extraction_once_text_budget_is_satisfied() {
+        let mut doc = Document::with_version("1.5");
+        let pages_tree_id = doc.new_object_id();
+        let font_id = doc.add_object(dictionary! {
+            "Type" => "Font",
+            "Subtype" => "Type1",
+            "BaseFont" => "Helvetica",
+        });
+        let resources_id = doc.add_object(dictionary! {
+            "Font" => dictionary! { "F1" => font_id },
+        });
+        let mut kids = Vec::new();
+        for label in [
+            "First page content",
+            "Second page content",
+            "Third page content",
+        ] {
+            let content = Content {
+                operations: vec![
+                    Operation::new("BT", vec![]),
+                    Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                    Operation::new("Td", vec![72.into(), 720.into()]),
+                    Operation::new("Tj", vec![Object::string_literal(label)]),
+                    Operation::new("ET", vec![]),
+                ],
+            };
+            let content_id = doc.add_object(Stream::new(
+                Dictionary::new(),
+                content.encode().expect("encode"),
+            ));
+            let page_id = doc.add_object(dictionary! {
+                "Type" => "Page",
+                "Parent" => pages_tree_id,
+                "Contents" => content_id,
+                "Resources" => resources_id,
+                "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            });
+            kids.push(page_id.into());
+        }
+        doc.objects.insert(
+            pages_tree_id,
+            Object::Dictionary(dictionary! {
+                "Type" => "Pages",
+                "Kids" => kids,
+                "Count" => 3,
+            }),
+        );
+        let catalog_id = doc.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages_tree_id,
+        });
+        doc.trailer.set("Root", catalog_id);
+        let mut pdf_bytes = Vec::new();
+        doc.save_to(&mut pdf_bytes).expect("save");
+
+        let bounded = extract_pdf_with_budget(&pdf_bytes, 24).expect("bounded");
+        assert_eq!(bounded.metadata.page_count, 3);
+        assert!(bounded.text.len() <= 24);
+        assert!(bounded.text.starts_with("First page content"));
+        assert!(!bounded.text.contains("Third page"));
     }
 }
