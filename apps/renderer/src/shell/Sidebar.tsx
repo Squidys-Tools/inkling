@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch as useRouteSearch } from "@tanstack/react-router";
 import { type KeyboardEvent, type ReactNode, useLayoutEffect, useRef } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { useCaptureState } from "../capture/capture.ts";
 import { chrome } from "../desktop.ts";
 import { assetUrl } from "../library/assets.ts";
@@ -20,7 +19,6 @@ import { endShuffle, useShuffling } from "../shuffle/session.ts";
 import { AddMenu } from "./AddMenu.tsx";
 import { IndexingRing } from "./IndexingRing.tsx";
 import { NavButton, NavLink } from "./NavRow.tsx";
-import { railRow } from "./railRow.stylex.ts";
 import { compactSidebarWidth, sidebarExpanded } from "./sidebarGeometry.ts";
 import { SpacesSection } from "./SpacesSection.tsx";
 import { UpdateRow } from "./UpdateRow.tsx";
@@ -323,5 +321,3 @@ export function Sidebar({
     </>
   );
 }
-
-// The rail's rows are 38px tall, so each tile control sits evenly in the rail.
