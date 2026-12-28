@@ -43,8 +43,12 @@ pub fn write_inbox_drop(
 ) -> Result<PathBuf, InboxError> {
     fs::create_dir_all(inbox_dir)?;
     let id = new_id();
-    let tmp = inbox_dir.join(format!("{id}.json.tmp"));
-    let final_path = inbox_dir.join(format!("{id}.json"));
+    let mut name = String::with_capacity(id.len() + 9);
+    name.push_str(&id);
+    name.push_str(".json");
+    let final_path = inbox_dir.join(&name);
+    name.push_str(".tmp");
+    let tmp = inbox_dir.join(&name);
     let bytes = serde_json::to_vec(payload)?;
     fs::write(&tmp, bytes)?;
     fs::rename(&tmp, &final_path)?;
@@ -82,11 +86,11 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
         }
         files.push((path, meta.len()));
     }
-    files.sort_by(|a, b| a.0.cmp(&b.0));
+    files.sort_unstable_by(|a, b| a.0.cmp(&b.0));
 
-    let mut payloads = Vec::new();
-    for (path, byte_len) in files {
-        let Some(raw) = read_bounded_inbox_file(&path, byte_len) else {
+    let mut payloads = Vec::with_capacity(files.len());
+    for (path, byte_len) in &files {
+        let Some(raw) = read_bounded_inbox_file(path, *byte_len) else {
             continue;
         };
         if let Ok(payload) = serde_json::from_slice::<CaptureIntentPayloadV1>(&raw) {
@@ -179,6 +183,34 @@ mod tests {
         assert_eq!(drained.len(), 1);
         assert!(!path.exists());
         assert_eq!(drain_inbox(dir.path()).expect("second drain").len(), 0);
+    }
+
+    #[test]
+    fn drains_multiple_drops_in_sorted_filename_order() {
+        let dir = tempdir().expect("tempdir");
+        for (file, text) in [
+            ("03-third.json", "third"),
+            ("01-first.json", "first"),
+            ("02-second.json", "second"),
+        ] {
+            let payload =
+                CaptureIntentPayloadV1::Note(inkling_protocol::capture::TextNoteCapturePayloadV1 {
+                    version: 1,
+                    text: text.to_owned(),
+                });
+            let bytes = serde_json::to_vec(&payload).expect("ser");
+            fs::write(dir.path().join(file), bytes).expect("write");
+        }
+
+        let drained = drain_inbox(dir.path()).expect("drain");
+        let texts: Vec<&str> = drained
+            .iter()
+            .map(|p| match p {
+                CaptureIntentPayloadV1::Note(n) => n.text.as_str(),
+                other => panic!("unexpected payload: {other:?}"),
+            })
+            .collect();
+        assert_eq!(texts, vec!["first", "second", "third"]);
     }
 
     #[test]
