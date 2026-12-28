@@ -11,6 +11,16 @@ use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
 use zip::ZipArchive;
 
+/// Maximum raw EPUB archive size accepted in memory (128 MiB).
+pub const MAX_EPUB_ARCHIVE_BYTES: usize = 128 * 1024 * 1024;
+/// Maximum ZIP entry count allowed inside an EPUB archive.
+pub const MAX_ZIP_ENTRIES: usize = 10_000;
+/// Maximum cumulative uncompressed bytes across all entries in an EPUB archive (256 MiB).
+pub const MAX_TOTAL_UNCOMPRESSED_BYTES: u64 = 256 * 1024 * 1024;
+/// Maximum decompression ratio allowed for large EPUB entries.
+pub const MAX_DECOMPRESSION_RATIO: u64 = 100;
+/// Minimum uncompressed entry size (64 KiB) before enforcing the decompression ratio cap.
+const MIN_RATIO_CHECK_UNCOMPRESSED_BYTES: u64 = 64 * 1024;
 /// Maximum uncompressed bytes read from any single XML/HTML entry (4 MiB).
 pub const MAX_TEXT_ENTRY_BYTES: u64 = 4 * 1024 * 1024;
 /// Maximum uncompressed bytes read from a cover image entry (16 MiB).
@@ -24,6 +34,20 @@ pub enum EpubError {
     Archive(#[from] zip::result::ZipError),
     #[error("i/o error reading epub: {0}")]
     Io(#[from] std::io::Error),
+    #[error("epub archive exceeds size limit of {limit} bytes")]
+    ArchiveTooLarge { limit: usize },
+    #[error("epub archive contains {count} entries, exceeding limit of {limit}")]
+    TooManyEntries { count: usize, limit: usize },
+    #[error("epub total uncompressed size {total} exceeds limit of {limit} bytes")]
+    TotalUncompressedTooLarge { total: u64, limit: u64 },
+    #[error(
+        "epub entry `{name}` has suspicious decompression ratio ({uncompressed} from {compressed} bytes)"
+    )]
+    DecompressionBomb {
+        name: String,
+        compressed: u64,
+        uncompressed: u64,
+    },
     #[error("missing required epub file: {0}")]
     MissingEntry(String),
     #[error("epub entry `{name}` exceeds size limit of {limit} bytes")]
@@ -62,6 +86,11 @@ pub struct ExtractedEpub {
 /// Returns [`EpubError`] if the archive is malformed, missing its OPF manifest,
 /// or violates archive safety limits.
 pub fn extract_epub(bytes: &[u8]) -> Result<ExtractedEpub, EpubError> {
+    if bytes.len() > MAX_EPUB_ARCHIVE_BYTES {
+        return Err(EpubError::ArchiveTooLarge {
+            limit: MAX_EPUB_ARCHIVE_BYTES,
+        });
+    }
     extract_epub_from_archive(ZipArchive::new(Cursor::new(bytes))?)
 }
 
@@ -75,9 +104,70 @@ pub fn extract_epub_from_reader<R: Read + Seek>(reader: R) -> Result<ExtractedEp
     extract_epub_from_archive(ZipArchive::new(BufReader::new(reader))?)
 }
 
+fn check_decompression_ratio(
+    name: &str,
+    compressed: u64,
+    uncompressed: u64,
+    max_ratio: u64,
+) -> Result<(), EpubError> {
+    if uncompressed < MIN_RATIO_CHECK_UNCOMPRESSED_BYTES {
+        return Ok(());
+    }
+    if compressed == 0 || uncompressed / compressed > max_ratio {
+        return Err(EpubError::DecompressionBomb {
+            name: name.to_owned(),
+            compressed,
+            uncompressed,
+        });
+    }
+    Ok(())
+}
+
+fn validate_archive_limits<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    max_entries: usize,
+    max_total_uncompressed: u64,
+    max_ratio: u64,
+) -> Result<(), EpubError> {
+    let entry_count = archive.len();
+    if entry_count > max_entries {
+        return Err(EpubError::TooManyEntries {
+            count: entry_count,
+            limit: max_entries,
+        });
+    }
+    let mut total_uncompressed = 0_u64;
+    for idx in 0..entry_count {
+        let entry = archive.by_index_raw(idx)?;
+        let entry_name = entry.name()?;
+        let uncompressed = entry.size();
+        let compressed = entry.compressed_size();
+        check_decompression_ratio(&entry_name, compressed, uncompressed, max_ratio)?;
+        total_uncompressed = total_uncompressed.checked_add(uncompressed).ok_or(
+            EpubError::TotalUncompressedTooLarge {
+                total: u64::MAX,
+                limit: max_total_uncompressed,
+            },
+        )?;
+        if total_uncompressed > max_total_uncompressed {
+            return Err(EpubError::TotalUncompressedTooLarge {
+                total: total_uncompressed,
+                limit: max_total_uncompressed,
+            });
+        }
+    }
+    Ok(())
+}
+
 fn extract_epub_from_archive<R: Read + Seek>(
     mut archive: ZipArchive<R>,
 ) -> Result<ExtractedEpub, EpubError> {
+    validate_archive_limits(
+        &mut archive,
+        MAX_ZIP_ENTRIES,
+        MAX_TOTAL_UNCOMPRESSED_BYTES,
+        MAX_DECOMPRESSION_RATIO,
+    )?;
     let container_xml =
         read_bounded_utf8(&mut archive, "META-INF/container.xml", MAX_TEXT_ENTRY_BYTES)?;
     let opf_path = parse_rootfile_path(&container_xml)
@@ -238,22 +328,31 @@ fn read_bounded_bytes<R: Read + Seek>(
         .by_name(name)
         .map_err(|_| EpubError::MissingEntry(name.to_owned()))?;
     let declared_size = entry.size();
+    let compressed_size = entry.compressed_size();
     if declared_size > limit {
         return Err(EpubError::EntryTooLarge {
             name: name.to_owned(),
             limit,
         });
     }
+    check_decompression_ratio(
+        name,
+        compressed_size,
+        declared_size,
+        MAX_DECOMPRESSION_RATIO,
+    )?;
     let prealloc = usize::try_from(declared_size).unwrap_or(0);
     let mut limited = entry.take(limit + 1);
     let mut out = Vec::with_capacity(prealloc);
     limited.read_to_end(&mut out)?;
-    if u64::try_from(out.len()).unwrap_or(u64::MAX) > limit {
+    let actual_size = u64::try_from(out.len()).unwrap_or(u64::MAX);
+    if actual_size > limit {
         return Err(EpubError::EntryTooLarge {
             name: name.to_owned(),
             limit,
         });
     }
+    check_decompression_ratio(name, compressed_size, actual_size, MAX_DECOMPRESSION_RATIO)?;
     Ok(out)
 }
 
@@ -903,6 +1002,40 @@ mod tests {
         assert!(matches!(
             percent_decode("OEBPS/ch1.xhtml"),
             Cow::Borrowed(_)
+        ));
+    }
+
+    #[test]
+    fn rejects_zip_bomb_decompression_ratio_entry_count_and_total_uncompressed_caps() {
+        let mut bomb_cursor = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut bomb_cursor);
+            let opts = SimpleFileOptions::default();
+            zip.start_file("OEBPS/bomb.xhtml", opts).expect("start");
+            // 256 KiB of zeros deflates to a few hundred bytes (> 500:1 ratio).
+            zip.write_all(&vec![0u8; 256 * 1024]).expect("write");
+            zip.finish().expect("finish");
+        }
+        let bomb_bytes = bomb_cursor.into_inner();
+        assert!(matches!(
+            extract_epub(&bomb_bytes),
+            Err(EpubError::DecompressionBomb { .. })
+        ));
+
+        let sample = build_sample_epub();
+        let mut archive = ZipArchive::new(Cursor::new(&sample)).expect("archive");
+        assert!(matches!(
+            validate_archive_limits(
+                &mut archive,
+                2,
+                MAX_TOTAL_UNCOMPRESSED_BYTES,
+                MAX_DECOMPRESSION_RATIO
+            ),
+            Err(EpubError::TooManyEntries { count: 4, limit: 2 })
+        ));
+        assert!(matches!(
+            validate_archive_limits(&mut archive, MAX_ZIP_ENTRIES, 32, MAX_DECOMPRESSION_RATIO),
+            Err(EpubError::TotalUncompressedTooLarge { limit: 32, .. })
         ));
     }
 }
