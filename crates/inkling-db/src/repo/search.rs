@@ -91,6 +91,66 @@ fn decode_vector_checked(bytes: &[u8], stored_dim: i32, expected_dim: usize) -> 
     Some(values)
 }
 
+/// Precomputes the `f64` L2 norm of a finite non-empty slice, returning `None` if empty,
+/// zero, or containing any non-finite element.
+fn checked_l2_norm(values: &[f32]) -> Option<f64> {
+    if values.is_empty() {
+        return None;
+    }
+    let mut sum_sq = 0.0_f64;
+    for &v in values {
+        if !v.is_finite() {
+            return None;
+        }
+        let vf = f64::from(v);
+        sum_sq += vf * vf;
+    }
+    let norm = sum_sq.sqrt();
+    if !norm.is_finite() || norm <= f64::from(f32::EPSILON) {
+        None
+    } else {
+        Some(norm)
+    }
+}
+
+/// Scores cosine similarity directly between a query slice (with precomputed `query_norm`)
+/// and a raw little-endian `f32` SQLite `BLOB` using `as_chunks::<4>()` without allocating
+/// an intermediate `Vec<f32>`.
+fn cosine_similarity_with_blob(
+    query: &[f32],
+    query_norm: f64,
+    blob: &[u8],
+    stored_dim: i32,
+) -> Option<f32> {
+    let expected_dim = query.len();
+    if expected_dim == 0 || usize::try_from(stored_dim).ok() != Some(expected_dim) {
+        return None;
+    }
+    let (chunks, remainder) = blob.as_chunks::<4>();
+    if !remainder.is_empty() || chunks.len() != expected_dim {
+        return None;
+    }
+    let mut dot = 0.0_f64;
+    let mut norm_b_sq = 0.0_f64;
+    for (&q, &chunk) in query.iter().zip(chunks) {
+        let v = f32::from_le_bytes(chunk);
+        if !v.is_finite() {
+            return None;
+        }
+        let qf = f64::from(q);
+        let vf = f64::from(v);
+        dot += qf * vf;
+        norm_b_sq += vf * vf;
+    }
+    let denom = query_norm * norm_b_sq.sqrt();
+    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+        return Some(0.0);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let sim = (dot / denom).clamp(-1.0, 1.0) as f32;
+    Some(if sim.is_finite() { sim } else { 0.0 })
+}
+
 /// Computes cosine similarity in `[-1.0, 1.0]` between two equal-length finite vectors.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if a.len() != b.len()
@@ -283,6 +343,9 @@ impl LibraryDb {
         else {
             return Ok(Vec::new());
         };
+        let Some(anchor_norm) = checked_l2_norm(&anchor_vec) else {
+            return Ok(Vec::new());
+        };
         let candidates = embedding::Entity::find()
             .filter(embedding::Column::Kind.eq(kind))
             .filter(embedding::Column::Model.eq(&anchor.model))
@@ -290,14 +353,15 @@ impl LibraryDb {
             .all(self.conn())
             .await?;
 
-        let mut scored: Vec<(String, f32)> = candidates
-            .into_iter()
-            .filter_map(|row| {
-                let vec = decode_vector_checked(&row.vector, row.dimension, expected_dim)?;
-                let score = cosine_similarity(&anchor_vec, &vec);
-                (score > 0.0).then_some((row.item_id, score))
-            })
-            .collect();
+        let mut scored: Vec<(String, f32)> = Vec::with_capacity(candidates.len());
+        for row in candidates {
+            if let Some(score) =
+                cosine_similarity_with_blob(&anchor_vec, anchor_norm, &row.vector, row.dimension)
+                && score > 0.0
+            {
+                scored.push((row.item_id, score));
+            }
+        }
         let k = usize::try_from(limit.clamp(1, 100)).unwrap_or(10);
         select_top_k(&mut scored, k);
 
@@ -334,9 +398,9 @@ impl LibraryDb {
         by: SimilarityBy,
         limit: u32,
     ) -> Result<Vec<LibraryCard>, DbError> {
-        if query_vec.is_empty() || query_vec.iter().any(|v| !v.is_finite()) {
+        let Some(query_norm) = checked_l2_norm(query_vec) else {
             return Ok(Vec::new());
-        }
+        };
         let kind = match by {
             SimilarityBy::Text => "text",
             SimilarityBy::Image => "image",
@@ -345,15 +409,15 @@ impl LibraryDb {
             .filter(embedding::Column::Kind.eq(kind))
             .all(self.conn())
             .await?;
-        let expected_dim = query_vec.len();
-        let mut scored: Vec<(String, f32)> = candidates
-            .into_iter()
-            .filter_map(|row| {
-                let vec = decode_vector_checked(&row.vector, row.dimension, expected_dim)?;
-                let score = cosine_similarity(query_vec, &vec);
-                (score > 0.0).then_some((row.item_id, score))
-            })
-            .collect();
+        let mut scored: Vec<(String, f32)> = Vec::with_capacity(candidates.len());
+        for row in candidates {
+            if let Some(score) =
+                cosine_similarity_with_blob(query_vec, query_norm, &row.vector, row.dimension)
+                && score > 0.0
+            {
+                scored.push((row.item_id, score));
+            }
+        }
         let k = usize::try_from(limit.clamp(1, 200)).unwrap_or(20);
         select_top_k(&mut scored, k);
 
@@ -633,5 +697,33 @@ mod tests {
         let got: Vec<&str> = top3.iter().map(|c| c.id.as_str()).collect();
         // Descending x: idx 3 (1.0), idx 1 (0.9), idx 4 (0.7)
         assert_eq!(got, vec![ids[3].as_str(), ids[1].as_str(), ids[4].as_str()]);
+    }
+
+    #[test]
+    fn zero_alloc_blob_cosine_matches_decoded_cosine_and_rejects_bad_blobs() {
+        let query = [0.6_f32, 0.8_f32, 0.0_f32];
+        let target = [0.8_f32, 0.6_f32, 0.0_f32];
+        let norm = checked_l2_norm(&query).expect("norm");
+        let blob = encode_vector(&target);
+
+        let direct = cosine_similarity_with_blob(&query, norm, &blob, 3).expect("direct");
+        let ref_sim = cosine_similarity(&query, &target);
+        assert!((direct - ref_sim).abs() < 1e-6);
+
+        // Wrong declared dim, truncated/trailing byte, and non-finite payload are rejected.
+        assert_eq!(cosine_similarity_with_blob(&query, norm, &blob, 2), None);
+        let mut bad_len = blob.clone();
+        bad_len.push(0);
+        assert_eq!(cosine_similarity_with_blob(&query, norm, &bad_len, 3), None);
+        let nan_blob = encode_vector(&[f32::NAN, 1.0, 0.0]);
+        assert_eq!(
+            cosine_similarity_with_blob(&query, norm, &nan_blob, 3),
+            None
+        );
+        let zero_blob = encode_vector(&[0.0, 0.0, 0.0]);
+        assert_eq!(
+            cosine_similarity_with_blob(&query, norm, &zero_blob, 3),
+            Some(0.0)
+        );
     }
 }
