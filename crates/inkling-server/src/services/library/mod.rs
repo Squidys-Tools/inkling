@@ -1128,11 +1128,12 @@ impl pb::LibraryService for LibraryServiceImpl {
                 "too many active WatchChanges subscribers",
             ));
         };
-        Response::ok(watch_changes_stream_bounded(
-            rx,
-            Some(lease),
-            MAX_CONSECUTIVE_WATCH_LAGS,
-        ))
+        // Ends with the server: an open stream would otherwise hold up quitting.
+        let shutdown = self.state.shutdown.clone().cancelled_owned();
+        let changes = watch_changes_stream_bounded(rx, Some(lease), MAX_CONSECUTIVE_WATCH_LAGS);
+        Response::ok(
+            Box::pin(changes.take_until(shutdown)) as ServiceStream<pb::WatchChangesResponse>
+        )
     }
 }
 
