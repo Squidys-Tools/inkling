@@ -174,6 +174,20 @@ pub fn solve_masonry(heights: &[f32], container_width: f32, lanes: u16, gap: f32
     }
 }
 
+/// Finds the lowest-index shortest lane using a tight branchless-friendly scan.
+#[inline]
+#[must_use]
+fn shortest_lane(lane_heights: &[f32]) -> (usize, f32) {
+    let mut best_lane = 0_usize;
+    let mut best_y = lane_heights[0];
+    for (offset, &lh) in lane_heights[1..].iter().enumerate() {
+        let is_shorter = lh < best_y;
+        best_y = if is_shorter { lh } else { best_y };
+        best_lane = if is_shorter { offset + 1 } else { best_lane };
+    }
+    (best_lane, best_y)
+}
+
 fn solve_into_buffers(
     heights: &[f32],
     lane_width: f32,
@@ -182,25 +196,40 @@ fn solve_into_buffers(
     placements: &mut Vec<CardPlacement>,
 ) -> f32 {
     placements.clear();
-    let lane_stride = lane_width + safe_gap;
 
+    // Fast-path single-lane grids (mobile / narrow containers): zero lane scanning.
+    if lane_heights.len() == 1 {
+        let mut y = 0.0_f32;
+        for (idx, &raw_h) in heights.iter().enumerate() {
+            let h = if raw_h.is_finite() {
+                raw_h.max(1.0)
+            } else {
+                1.0
+            };
+            placements.push(CardPlacement {
+                index: u32::try_from(idx).unwrap_or(u32::MAX),
+                lane: 0,
+                x: 0.0,
+                y,
+                width: lane_width,
+                height: h,
+            });
+            y += h + safe_gap;
+        }
+        lane_heights[0] = y;
+        return y.max(0.0);
+    }
+
+    let lane_stride = lane_width + safe_gap;
     for (idx, &raw_h) in heights.iter().enumerate() {
         let h = if raw_h.is_finite() {
             raw_h.max(1.0)
         } else {
             1.0
         };
-        let mut best_lane = 0_usize;
-        let mut best_y = lane_heights[0];
-        for (lane_idx, &lh) in lane_heights.iter().enumerate().skip(1) {
-            if lh < best_y {
-                best_y = lh;
-                best_lane = lane_idx;
-            }
-        }
+        let (best_lane, y) = shortest_lane(lane_heights);
         #[allow(clippy::cast_precision_loss)]
         let x = (best_lane as f32) * lane_stride;
-        let y = best_y;
         lane_heights[best_lane] = y + h + safe_gap;
         placements.push(CardPlacement {
             index: u32::try_from(idx).unwrap_or(u32::MAX),
@@ -270,6 +299,24 @@ pub fn is_append_only(prev_ids: &[String], next_ids: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shortest_lane_breaks_ties_leftmost_and_single_lane_fast_path_matches() {
+        assert_eq!(shortest_lane(&[120.0]), (0, 120.0));
+        assert_eq!(shortest_lane(&[100.0, 100.0, 100.0]), (0, 100.0));
+        assert_eq!(shortest_lane(&[200.0, 150.0, 150.0, 180.0]), (1, 150.0));
+        assert_eq!(shortest_lane(&[200.0, 180.0, 160.0, 90.0]), (3, 90.0));
+
+        let heights = [100.0, 150.0, 75.0, 200.0];
+        let single = solve_masonry(&heights, 360.0, 1, 12.0);
+        assert_eq!(single.lanes, 1);
+        assert_eq!(single.placements.len(), 4);
+        assert!((single.placements[0].y - 0.0).abs() < f32::EPSILON);
+        assert!((single.placements[1].y - 112.0).abs() < f32::EPSILON);
+        assert!((single.placements[2].y - 274.0).abs() < f32::EPSILON);
+        assert!((single.placements[3].y - 361.0).abs() < f32::EPSILON);
+        assert!((single.total_height - 573.0).abs() < f32::EPSILON);
+    }
 
     #[test]
     fn masonry_scratch_reuses_buffers_across_resizes_and_scrolls() {
