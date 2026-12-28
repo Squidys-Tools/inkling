@@ -5,6 +5,7 @@ use crate::services::convert::{
     authorize_state, db_err, from_pb_card_scope_owned, from_pb_similarity_by, from_pb_space_color,
     from_pb_space_kind, from_pb_space_query_owned, lib_err, pb_card, pb_change_event,
     pb_item_detail, pb_job, pb_kind_count, pb_space, pb_spaces, pb_web_access, require_desktop,
+    search_err,
 };
 use crate::state::{AppState, MAX_CONSECUTIVE_WATCH_LAGS, WatchSubscriberLease};
 use buffa::MessageField;
@@ -20,6 +21,7 @@ use inkling_protocol::rpc::{
     UpdateSpaceInput,
 };
 use inkling_protocol::{LibraryChange, LibraryError};
+use inkling_search::{SearchOptions, search_library, shuffle, space_page};
 use serde_json::{Map, Value};
 use std::fs;
 use tokio::sync::broadcast;
@@ -143,12 +145,15 @@ impl pb::LibraryService for LibraryServiceImpl {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
         let scope = from_pb_card_scope_owned(req.scope.into_option());
-        let page = self
-            .state
-            .db
-            .list_cards(&scope, req.cursor.as_deref(), req.limit)
-            .await
-            .map_err(db_err)?;
+        let page = space_page(
+            &self.state.db,
+            Some(&self.state.embedder),
+            &scope,
+            req.cursor.as_deref(),
+            req.limit,
+        )
+        .await
+        .map_err(search_err)?;
         Response::ok(pb::ListCardsResponse {
             cards: convert_cards_to_pb(page.cards),
             next: page.next,
@@ -233,12 +238,18 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::SearchItemsResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
-        let raw_cards = self
-            .state
-            .db
-            .search_text(&req.query, req.limit, req.instant)
-            .await
-            .map_err(db_err)?;
+        let raw_cards = search_library(
+            &self.state.db,
+            Some(&self.state.embedder),
+            &req.query,
+            &SearchOptions {
+                limit: req.limit,
+                semantic: req.semantic,
+                instant: req.instant,
+            },
+        )
+        .await
+        .map_err(search_err)?;
         let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::SearchItemsResponse {
             cards,
@@ -273,12 +284,14 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::ShuffleCardsResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
-        let raw_cards = self
-            .state
-            .db
-            .shuffle(req.space_id.as_deref(), req.limit)
-            .await
-            .map_err(db_err)?;
+        let raw_cards = shuffle(
+            &self.state.db,
+            Some(&self.state.embedder),
+            req.space_id.as_deref(),
+            req.limit,
+        )
+        .await
+        .map_err(search_err)?;
         let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::ShuffleCardsResponse {
             cards,

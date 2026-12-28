@@ -1,10 +1,12 @@
 //! `inkling-command` CLI and official `rmcp` stdio MCP server built with `clap` v4 and `SeaORM`.
 
 use clap::{Parser, Subcommand};
+use inkling_ai::{Embedder, NomicEmbedder};
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_mcp::InklingMcpServer;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput};
+use inkling_search::{SearchOptions, search_library};
 use rmcp::ServiceExt;
 use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
@@ -133,7 +135,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             })?;
         }
         Command::Search { query, limit } => {
-            let hits = db.search_text(&query, limit, false).await?;
+            // Uses the search model when the app has already downloaded it.
+            let embedder: Arc<dyn Embedder> = Arc::new(NomicEmbedder::new(&paths.models_dir()));
+            let options = SearchOptions {
+                limit,
+                semantic: true,
+                instant: false,
+            };
+            let hits = search_library(&db, Some(&embedder), &query, &options).await?;
             write_pretty_json_buffered(io::stdout().lock(), |w| {
                 serde_json::to_writer_pretty(w, &hits)
             })?;
@@ -166,7 +175,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             })?;
         }
         Command::Mcp => {
-            let server = InklingMcpServer::new(Arc::new(db), Arc::new(paths));
+            let server = InklingMcpServer::new(
+                Arc::new(db),
+                Arc::new(paths.clone()),
+                Arc::new(NomicEmbedder::new(&paths.models_dir())),
+            );
             let running = server.serve(rmcp::transport::stdio()).await?;
             let _ = running.waiting().await?;
         }

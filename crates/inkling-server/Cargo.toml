@@ -17,6 +17,7 @@ connectrpc-health.workspace = true
 connectrpc-reflection.workspace = true
 futures-util.workspace = true
 inkling-agents-config = { path = "../inkling-agents-config" }
+inkling-ai = { path = "../inkling-ai" }
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
 inkling-deeplink = { path = "../inkling-deeplink" }
@@ -28,6 +29,7 @@ inkling-proto = { path = "../inkling-proto" }
 inkling-protocol = { path = "../inkling-protocol" }
 inkling-remote = { path = "../inkling-remote" }
 inkling-screenshots = { path = "../inkling-screenshots" }
+inkling-search = { path = "../inkling-search" }
 inkling-sync = { path = "../inkling-sync" }
 inkling-updater = { path = "../inkling-updater" }
 serde_json.workspace = true

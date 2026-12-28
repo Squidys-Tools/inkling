@@ -1,4 +1,5 @@
 use crate::handlers::{JobContext, execute_job};
+use crate::indexer::Indexer;
 use crate::lanes::{JobLane, lane_for_job, select_next_lane};
 use inkling_core::now_millis;
 use std::sync::Arc;
@@ -125,11 +126,14 @@ impl JobRunner {
         true
     }
 
-    /// Spawns the background polling loop until `shutdown` signals `true`.
+    /// Spawns the job polling loop and the search [`Indexer`](crate::Indexer) until
+    /// `shutdown` signals `true`. The indexer has its own task, so a model download
+    /// or a long document never holds up a capture's jobs.
     pub fn spawn(
         self: Arc<Self>,
         mut shutdown: watch::Receiver<bool>,
     ) -> tokio::task::JoinHandle<()> {
+        let indexer = Indexer::new(Arc::clone(&self.ctx)).spawn(shutdown.clone());
         tokio::spawn(async move {
             let mut backoff = IdleBackoff::new(self.poll_interval, self.max_poll_interval);
             loop {
@@ -150,6 +154,7 @@ impl JobRunner {
                     }
                 }
             }
+            let _ = indexer.await;
         })
     }
 }

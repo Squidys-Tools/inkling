@@ -3,12 +3,10 @@ use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_fetch::{FetchOptions, fetch_url};
 use inkling_ocr::{NoopOcrEngine, OcrEngine};
+use inkling_protocol::Job;
 use inkling_protocol::rpc::UpdateItemInput;
-use inkling_protocol::{Job, SimilarityBy};
 use std::sync::Arc;
 use thiserror::Error;
-
-const DEFAULT_MAX_ATTEMPTS: u32 = 3;
 
 #[derive(Debug, Error)]
 pub enum JobExecError {
@@ -26,8 +24,6 @@ pub enum JobExecError {
     Epub(#[from] inkling_epub::EpubError),
     #[error("ocr error: {0}")]
     Ocr(#[from] inkling_ocr::OcrError),
-    #[error("ai error: {0}")]
-    Ai(#[from] inkling_ai::AiError),
     #[error("asset path error: {0}")]
     Path(#[from] inkling_core::PathError),
     #[error("i/o error: {0}")]
@@ -61,7 +57,8 @@ pub async fn execute_job(ctx: &JobContext, job: &Job) -> Result<(), JobExecError
         "extract-pdf" => handle_extract_pdf(ctx, &job.item_id).await,
         "extract-epub" => handle_extract_epub(ctx, &job.item_id).await,
         "ocr-image" => handle_ocr_image(ctx, &job.item_id).await,
-        "embed-item" => handle_embed_item(ctx, &job.item_id).await,
+        // Queued by earlier versions. The indexer embeds every item that needs it.
+        "embed-item" => Ok(()),
         other => {
             tracing::debug!(job_id = %job.id, kind = other, "ignoring unknown job kind");
             Ok(())
@@ -81,40 +78,6 @@ fn build_thumb_rel_path(item_id: &str) -> String {
     out.push_str(item_id);
     out.push_str(SUFFIX);
     out
-}
-
-fn build_embedding_input(
-    title: Option<&str>,
-    description: Option<&str>,
-    body: &str,
-) -> Option<String> {
-    let parts = [
-        title.map_or("", str::trim),
-        description.map_or("", str::trim),
-        body.trim(),
-    ];
-    let mut total_len = 0_usize;
-    let mut non_empty = 0_usize;
-    for part in parts {
-        if !part.is_empty() {
-            total_len += part.len();
-            non_empty += 1;
-        }
-    }
-    if non_empty == 0 {
-        return None;
-    }
-    let mut out = String::with_capacity(total_len + non_empty - 1);
-    for part in parts {
-        if part.is_empty() {
-            continue;
-        }
-        if !out.is_empty() {
-            out.push('\n');
-        }
-        out.push_str(part);
-    }
-    Some(out)
 }
 
 async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobExecError> {
@@ -154,10 +117,6 @@ async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobEx
             metadata: None,
             metadata_patch: None,
         })
-        .await?;
-    let _ = ctx
-        .db
-        .enqueue_job(item_id, "embed-item", DEFAULT_MAX_ATTEMPTS)
         .await?;
     Ok(())
 }
@@ -248,10 +207,6 @@ async fn handle_extract_pdf(ctx: &JobContext, item_id: &str) -> Result<(), JobEx
                 metadata_patch: None,
             })
             .await?;
-        let _ = ctx
-            .db
-            .enqueue_job(item_id, "embed-item", DEFAULT_MAX_ATTEMPTS)
-            .await?;
     }
     Ok(())
 }
@@ -293,10 +248,6 @@ async fn handle_extract_epub(ctx: &JobContext, item_id: &str) -> Result<(), JobE
                 metadata_patch: None,
             })
             .await?;
-        let _ = ctx
-            .db
-            .enqueue_job(item_id, "embed-item", DEFAULT_MAX_ATTEMPTS)
-            .await?;
     }
     Ok(())
 }
@@ -334,49 +285,4 @@ async fn handle_ocr_image(ctx: &JobContext, item_id: &str) -> Result<(), JobExec
             .await?;
     }
     Ok(())
-}
-
-async fn handle_embed_item(ctx: &JobContext, item_id: &str) -> Result<(), JobExecError> {
-    let item = ctx
-        .db
-        .get_item(item_id)
-        .await?
-        .ok_or_else(|| JobExecError::ItemNotFound(item_id.to_owned()))?;
-    let Some(owned) = build_embedding_input(
-        item.detail.title.as_deref(),
-        item.detail.description.as_deref(),
-        &item.detail.body,
-    ) else {
-        return Ok(());
-    };
-    let embedder = Arc::clone(&ctx.embedder);
-    let vector = tokio::task::spawn_blocking(move || embedder.embed(&owned))
-        .await
-        .map_err(|err| std::io::Error::other(err.to_string()))??;
-    ctx.db
-        .upsert_embedding(item_id, SimilarityBy::Text, "inkling-v1", &vector)
-        .await?;
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn builds_single_allocation_embedding_input_and_skips_blank_items() {
-        assert!(build_embedding_input(None, Some("   "), " \n\t ").is_none());
-        assert_eq!(
-            build_embedding_input(Some("  Title "), None, "  Body  ").as_deref(),
-            Some("Title\nBody")
-        );
-        assert_eq!(
-            build_embedding_input(Some("A"), Some("B"), "C").as_deref(),
-            Some("A\nB\nC")
-        );
-        assert_eq!(
-            build_thumb_rel_path("item-123"),
-            "assets/items/item-123/thumb.png"
-        );
-    }
 }

@@ -13,6 +13,7 @@ inkling-ai = { path = "../inkling-ai" }
 inkling-db = { path = "../inkling-db" }
 inkling-protocol = { path = "../inkling-protocol" }
 thiserror.workspace = true
+tokio.workspace = true
 
 [dev-dependencies]
-tokio.workspace = true
+inkling-ai = { path = "../inkling-ai", features = ["test-support"] }

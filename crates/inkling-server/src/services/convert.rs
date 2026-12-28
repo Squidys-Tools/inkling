@@ -12,6 +12,7 @@ use inkling_protocol::{
     LibraryChange, LibraryError, SimilarityBy, Space, SpaceColor, SpaceKind, SpaceQuery, WebAccess,
     constant_time_eq,
 };
+use inkling_search::SearchError;
 
 static CLIENT_HEADER: HeaderName = HeaderName::from_static("x-inkling-client");
 
@@ -82,6 +83,13 @@ pub fn db_err(err: DbError) -> ConnectError {
         DbError::NotFound(msg) => ConnectError::new(ErrorCode::NotFound, msg),
         DbError::InvalidArgument(msg) => ConnectError::new(ErrorCode::InvalidArgument, msg),
         other => ConnectError::new(ErrorCode::Internal, other.to_string()),
+    }
+}
+
+pub fn search_err(err: SearchError) -> ConnectError {
+    match err {
+        SearchError::Db(err) => db_err(err),
+        SearchError::Ai(err) => ConnectError::new(ErrorCode::Internal, err.to_string()),
     }
 }
 
