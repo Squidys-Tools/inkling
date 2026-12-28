@@ -1,10 +1,11 @@
 //! Automatic screenshot directory scanner and perceptual `dHash` deduplicator.
 
-use inkling_media::ImageHash;
+use inkling_media::{ImageHash, decode_image_checked};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::ffi::OsStr;
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -77,15 +78,18 @@ pub fn scan_new_screenshots<S: std::hash::BuildHasher>(
         if dir.as_os_str().is_empty() || !dir.is_dir() {
             continue;
         }
-        let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
-        if !scanned_dirs.insert(canonical) {
+        let Ok(canonical) = fs::canonicalize(dir) else {
+            continue;
+        };
+        if !scanned_dirs.insert(canonical.clone()) {
             continue;
         }
-        let Ok(entries) = fs::read_dir(dir) else {
+        let Ok(entries) = fs::read_dir(&canonical) else {
             continue;
         };
         for entry in entries.flatten() {
-            if let Some(discovered) = inspect_dir_entry(&entry, seen_paths, seen_hashes) {
+            if let Some(discovered) = inspect_dir_entry(&entry, &canonical, seen_paths, seen_hashes)
+            {
                 found.push(discovered);
             }
         }
@@ -94,8 +98,41 @@ pub fn scan_new_screenshots<S: std::hash::BuildHasher>(
     Ok(found)
 }
 
+/// Returns `true` only when `candidate` is a non-symlink regular file whose canonical path
+/// remains strictly inside `canonical_watched_dir`.
+#[must_use]
+pub fn is_contained_screenshot_file(canonical_watched_dir: &Path, candidate: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(candidate) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        return false;
+    }
+    let Ok(canonical_candidate) = fs::canonicalize(candidate) else {
+        return false;
+    };
+    canonical_candidate.starts_with(canonical_watched_dir)
+}
+
+fn read_bounded_screenshot_bytes(path: &Path, max_bytes: u64) -> Option<Vec<u8>> {
+    let file = fs::File::open(path).ok()?;
+    let file_meta = file.metadata().ok()?;
+    if !file_meta.is_file() || file_meta.len() == 0 || file_meta.len() > max_bytes {
+        return None;
+    }
+    let initial_cap = usize::try_from(file_meta.len().min(max_bytes)).unwrap_or(0);
+    let mut bytes = Vec::with_capacity(initial_cap);
+    file.take(max_bytes + 1).read_to_end(&mut bytes).ok()?;
+    let actual_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    if actual_len == 0 || actual_len > max_bytes {
+        return None;
+    }
+    Some(bytes)
+}
+
 fn inspect_dir_entry<S: std::hash::BuildHasher>(
     entry: &fs::DirEntry,
+    canonical_watched_dir: &Path,
     seen_paths: &mut HashSet<PathBuf, S>,
     seen_hashes: &mut Vec<ImageHash>,
 ) -> Option<DiscoveredScreenshot> {
@@ -112,12 +149,12 @@ fn inspect_dir_entry<S: std::hash::BuildHasher>(
     if seen_paths.contains(&path) {
         return None;
     }
-    let meta = fs::symlink_metadata(&path).ok()?;
-    if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > MAX_SCREENSHOT_BYTES {
+    if !is_contained_screenshot_file(canonical_watched_dir, &path) {
         return None;
     }
-    let bytes = fs::read(&path).ok()?;
-    let decoded = image::load_from_memory(&bytes).ok()?;
+    let bytes = read_bounded_screenshot_bytes(&path, MAX_SCREENSHOT_BYTES)?;
+    let byte_len = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
+    let decoded = decode_image_checked(&bytes).ok()?;
     let fp = ImageHash::compute(&decoded);
     let is_dup = seen_hashes
         .iter()
@@ -133,7 +170,7 @@ fn inspect_dir_entry<S: std::hash::BuildHasher>(
         path,
         file_name,
         dhash: fp.0,
-        byte_len: meta.len(),
+        byte_len,
     })
 }
 
@@ -307,5 +344,34 @@ mod tests {
             scan_new_screenshots(&mixed_cfg, &mut seen_paths, &mut seen_hashes).expect("mixed");
         assert_eq!(mixed.len(), 1);
         assert_eq!(mixed[0].file_name, "shot.png");
+    }
+
+    #[test]
+    fn rejects_escaping_symlinks_and_enforces_bounded_screenshot_file_size() {
+        let watched = tempdir().expect("watched");
+        let outside = tempdir().expect("outside");
+        let canonical_watched = fs::canonicalize(watched.path()).expect("canonical");
+
+        let valid_path = watched.path().join("ok.png");
+        let png = make_png([30, 90, 210]);
+        fs::write(&valid_path, &png).expect("write ok");
+        assert!(is_contained_screenshot_file(
+            &canonical_watched,
+            &valid_path
+        ));
+        assert!(read_bounded_screenshot_bytes(&valid_path, MAX_SCREENSHOT_BYTES).is_some());
+        assert!(read_bounded_screenshot_bytes(&valid_path, 16).is_none());
+
+        #[cfg(unix)]
+        {
+            let outside_img = outside.path().join("secret.png");
+            fs::write(&outside_img, &png).expect("write outside");
+            let escape_link = watched.path().join("escape.png");
+            std::os::unix::fs::symlink(&outside_img, &escape_link).expect("symlink");
+            assert!(!is_contained_screenshot_file(
+                &canonical_watched,
+                &escape_link
+            ));
+        }
     }
 }
