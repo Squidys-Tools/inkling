@@ -4,8 +4,8 @@ use inkling_core::{new_id, now_millis};
 use inkling_protocol::{Job, JobStatus};
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    Set,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, PaginatorTrait,
+    QueryFilter, QueryOrder, Set, Statement, TransactionTrait,
 };
 
 fn parse_status(raw: &str) -> JobStatus {
@@ -126,35 +126,31 @@ impl LibraryDb {
         worker_id: &str,
         lease_ms: i64,
     ) -> Result<bool, DbError> {
-        let Some(existing) = job::Entity::find_by_id(job_id.to_owned())
+        let lease_until = now_millis().saturating_add(lease_ms);
+        let res = job::Entity::update_many()
+            .col_expr(job::Column::LeaseUntil, Expr::value(lease_until))
+            .filter(job::Column::Id.eq(job_id))
             .filter(job::Column::Status.eq("processing"))
             .filter(job::Column::WorkerId.eq(worker_id))
-            .one(self.conn())
-            .await?
-        else {
-            return Ok(false);
-        };
-        let mut active: job::ActiveModel = existing.into();
-        active.lease_until = Set(Some(now_millis().saturating_add(lease_ms)));
-        active.update(self.conn()).await?;
-        Ok(true)
+            .exec(self.conn())
+            .await?;
+        Ok(res.rows_affected > 0)
     }
 
     /// Marks a job completed and clears its lease.
     pub async fn complete_job(&self, job_id: &str) -> Result<(), DbError> {
-        let Some(existing) = job::Entity::find_by_id(job_id.to_owned())
-            .one(self.conn())
-            .await?
-        else {
-            return Ok(());
-        };
-        let mut active: job::ActiveModel = existing.into();
-        active.status = Set("completed".to_owned());
-        active.completed_at = Set(Some(now_millis()));
-        active.worker_id = Set(None);
-        active.lease_until = Set(None);
-        active.error_message = Set(None);
-        active.update(self.conn()).await?;
+        job::Entity::update_many()
+            .col_expr(job::Column::Status, Expr::value("completed"))
+            .col_expr(job::Column::CompletedAt, Expr::value(Some(now_millis())))
+            .col_expr(job::Column::WorkerId, Expr::value(Option::<String>::None))
+            .col_expr(job::Column::LeaseUntil, Expr::value(Option::<i64>::None))
+            .col_expr(
+                job::Column::ErrorMessage,
+                Expr::value(Option::<String>::None),
+            )
+            .filter(job::Column::Id.eq(job_id))
+            .exec(self.conn())
+            .await?;
         Ok(())
     }
 
@@ -184,35 +180,25 @@ impl LibraryDb {
     /// Resets processing jobs whose `lease_until < now_ms` (or `NULL`) back to `pending`,
     /// or marks them `failed` when `retry_count >= max_retries`.
     pub async fn requeue_expired_leases(&self, now_ms: i64) -> Result<u64, DbError> {
-        let stale = job::Entity::find()
-            .filter(job::Column::Status.eq("processing"))
-            .filter(
-                Condition::any()
-                    .add(job::Column::LeaseUntil.is_null())
-                    .add(job::Column::LeaseUntil.lt(now_ms)),
-            )
-            .all(self.conn())
+        let txn = self.conn().begin().await?;
+        let failed = txn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE jobs                  SET status = 'failed',                      worker_id = NULL,                      lease_until = NULL,                      completed_at = ?1,                      error_message = COALESCE(error_message, 'job lease expired after reaching max retries')                  WHERE status = 'processing'                    AND (lease_until IS NULL OR lease_until < ?1)                    AND retry_count >= max_retries",
+                [now_ms.into()],
+            ))
             .await?;
-
-        let mut recovered = 0u64;
-        for row in stale {
-            let exhausted = row.retry_count >= row.max_retries;
-            let existing_error = row.error_message.clone();
-            let mut active: job::ActiveModel = row.into();
-            active.worker_id = Set(None);
-            active.lease_until = Set(None);
-            if exhausted {
-                active.status = Set("failed".to_owned());
-                active.completed_at = Set(Some(now_ms));
-                active.error_message = Set(existing_error
-                    .or_else(|| Some("job lease expired after reaching max retries".to_owned())));
-            } else {
-                active.status = Set("pending".to_owned());
-            }
-            active.update(self.conn()).await?;
-            recovered += 1;
-        }
-        Ok(recovered)
+        let requeued = txn
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE jobs                  SET status = 'pending',                      worker_id = NULL,                      lease_until = NULL                  WHERE status = 'processing'                    AND (lease_until IS NULL OR lease_until < ?1)                    AND retry_count < max_retries",
+                [now_ms.into()],
+            ))
+            .await?;
+        txn.commit().await?;
+        Ok(failed
+            .rows_affected()
+            .saturating_add(requeued.rows_affected()))
     }
 
     /// Alias for [`Self::requeue_expired_leases`].
@@ -222,20 +208,19 @@ impl LibraryDb {
 
     /// Manually retries a failed job, resetting its retry counter to 0.
     pub async fn retry_job(&self, job_id: &str) -> Result<bool, DbError> {
-        let Some(existing) = job::Entity::find_by_id(job_id.to_owned())
+        let res = job::Entity::update_many()
+            .col_expr(job::Column::Status, Expr::value("pending"))
+            .col_expr(job::Column::RetryCount, Expr::value(0_i32))
+            .col_expr(
+                job::Column::ErrorMessage,
+                Expr::value(Option::<String>::None),
+            )
+            .col_expr(job::Column::CompletedAt, Expr::value(Option::<i64>::None))
+            .filter(job::Column::Id.eq(job_id))
             .filter(job::Column::Status.eq("failed"))
-            .one(self.conn())
-            .await?
-        else {
-            return Ok(false);
-        };
-        let mut active: job::ActiveModel = existing.into();
-        active.status = Set("pending".to_owned());
-        active.retry_count = Set(0);
-        active.error_message = Set(None);
-        active.completed_at = Set(None);
-        active.update(self.conn()).await?;
-        Ok(true)
+            .exec(self.conn())
+            .await?;
+        Ok(res.rows_affected > 0)
     }
 
     /// Lists all jobs associated with any of the given item IDs.
@@ -244,11 +229,15 @@ impl LibraryDb {
             return Ok(Vec::new());
         }
         let rows = job::Entity::find()
-            .filter(job::Column::ItemId.is_in(item_ids.iter().cloned()))
+            .filter(job::Column::ItemId.is_in(item_ids.iter().map(String::as_str)))
             .order_by_desc(job::Column::CreatedAt)
             .all(self.conn())
             .await?;
-        Ok(rows.into_iter().map(model_to_job).collect())
+        let mut out = Vec::with_capacity(rows.len());
+        for row in rows {
+            out.push(model_to_job(row));
+        }
+        Ok(out)
     }
 
     /// Counts jobs currently `pending` or `processing`.
@@ -456,5 +445,54 @@ mod tests {
         assert_eq!(j_retry.status, JobStatus::Pending);
         assert_eq!(j_fail.status, JobStatus::Failed);
         assert!(j_fail.completed_at.is_some());
+    }
+
+    #[tokio::test]
+    async fn direct_sql_job_updates_reject_wrong_worker_or_status_cleanly() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Note".to_owned()),
+                body: "body".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+
+        let job = db
+            .enqueue_job(&note.detail.id, "embed", 2)
+            .await
+            .expect("enqueue");
+        // Cannot heartbeat or retry a pending job.
+        assert!(
+            !db.heartbeat_job(&job.id, "worker-1", 5_000)
+                .await
+                .expect("hb pending")
+        );
+        assert!(!db.retry_job(&job.id).await.expect("retry pending"));
+
+        let claimed = db
+            .claim_next_job("worker-1", 5_000)
+            .await
+            .expect("claim")
+            .expect("claimed");
+        // Wrong worker cannot heartbeat.
+        assert!(
+            !db.heartbeat_job(&claimed.id, "worker-other", 5_000)
+                .await
+                .expect("hb wrong worker")
+        );
+        assert!(
+            db.heartbeat_job(&claimed.id, "worker-1", 5_000)
+                .await
+                .expect("hb right worker")
+        );
+        // Completing an absent job is a safe no-op.
+        db.complete_job("missing-job")
+            .await
+            .expect("absent complete");
+        db.complete_job(&claimed.id).await.expect("complete");
+        assert_eq!(db.active_jobs().await.expect("active"), 0);
     }
 }
