@@ -53,6 +53,7 @@
     "@tiptap/react": "3.35.3",
     "@tiptap/starter-kit": "3.35.3",
     "dompurify": "3.5.2",
+    "inkling-bom": "workspace:*",
     "inkling-editor": "workspace:*",
     "inkling-library-core": "workspace:*",
     "inkling-media": "workspace:*",

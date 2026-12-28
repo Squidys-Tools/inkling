@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig, normalizePath, type Plugin } from "vite";
 import { imagetools } from "vite-imagetools";
 import { findSeedLeaks } from "../../tools/repo/assert-no-demo-seed.ts";
-import { thirdPartyLicenses } from "./licenses/plugin.ts";
+import { inklingBomPlugin } from "../../packages/inkling-bom/src/plugin.ts";
 import { stylexPlugin } from "./stylexPlugin.ts";
 
 const workspace = fileURLToPath(new URL("../..", import.meta.url));
@@ -91,7 +91,7 @@ export default defineConfig(({ command, mode }) => ({
     stylexPlugin(command),
     react({ compiler: true }),
     linkStylexCss(command),
-    thirdPartyLicenses(workspace),
+    inklingBomPlugin(workspace),
     mode === "site" && siteDemo(),
     // The site seed's photos are full camera files; the cards only show them at column width.
     mode === "site" &&

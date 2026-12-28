@@ -17,7 +17,7 @@
     },
     "apps/extension": {
       "name": "inkling-extension",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@connectrpc/connect": "^2.0.2",
         "@stylexjs/stylex": "0.19.2",
@@ -34,7 +34,7 @@
     },
     "apps/renderer": {
       "name": "inkling-renderer",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@base-ui/react": "1.10.0",
         "@clerk/react": "6.22.4",
@@ -78,6 +78,7 @@
         "@tiptap/react": "3.35.3",
         "@tiptap/starter-kit": "3.35.3",
         "dompurify": "3.5.2",
+        "inkling-bom": "workspace:*",
         "inkling-editor": "workspace:*",
         "inkling-library-core": "workspace:*",
         "inkling-media": "workspace:*",
@@ -97,7 +98,7 @@
     },
     "apps/site": {
       "name": "inkling-site",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@clerk/tanstack-react-start": "1.8.1",
         "@fontsource-variable/dm-sans": "6.0.0",
@@ -124,9 +125,13 @@
         "vite-imagetools": "12.0.2",
       },
     },
+    "packages/inkling-bom": {
+      "name": "inkling-bom",
+      "version": "0.1.1",
+    },
     "packages/inkling-editor": {
       "name": "inkling-editor",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@stylexjs/stylex": "0.19.2",
         "@tiptap/core": "3.35.3",
@@ -146,7 +151,7 @@
     },
     "packages/inkling-library-core": {
       "name": "inkling-library-core",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@bufbuild/protobuf": "^2.2.5",
         "entities": "^9.0.0",
@@ -157,7 +162,7 @@
     },
     "packages/inkling-media": {
       "name": "inkling-media",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@stylexjs/stylex": "0.19.2",
         "pdfjs-dist": "6.5.438",
@@ -166,7 +171,7 @@
     },
     "packages/inkling-rpc": {
       "name": "inkling-rpc",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@bufbuild/protobuf": "^2.2.5",
         "@connectrpc/connect": "^2.0.2",
@@ -175,7 +180,7 @@
     },
     "packages/inkling-ui": {
       "name": "inkling-ui",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "dependencies": {
         "@fontsource-variable/dm-sans": "^5.2.5",
         "@fontsource/dm-mono": "^5.2.5",
@@ -800,6 +805,8 @@
     "html-encoding-sniffer": ["html-encoding-sniffer@6.0.0", "", { "dependencies": { "@exodus/bytes": "^1.6.0" } }, "sha512-CV9TW3Y3f8/wT0BRFc1/KAVQ3TUHiXmaAb6VW9vtiMFf7SLoMd1PdAc4W3KFOFETBJUb90KatHqlsZMWV+R9Gg=="],
 
     "imagetools-core": ["imagetools-core@12.0.0", "", {}, "sha512-9u1nEZrA6qd/dv1okXT/i1bLOnL9YAAg7k5BqnBJe5PxYYRecZ/GNyGxUXG5x6ybyvCa25zlx5XX++nSEAkjQw=="],
+
+    "inkling-bom": ["inkling-bom@workspace:packages/inkling-bom"],
 
     "inkling-editor": ["inkling-editor@workspace:packages/inkling-editor"],
 
