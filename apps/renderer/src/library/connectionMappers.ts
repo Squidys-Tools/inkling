@@ -17,10 +17,13 @@ import {
 } from "inkling-rpc";
 
 export function parseJsonObject(raw: string | undefined): Record<string, unknown> {
-  if (!raw) return {};
+  const trimmed = raw?.trim();
+  if (!trimmed) return {};
   try {
-    const parsed: unknown = JSON.parse(raw);
-    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
+    const parsed: unknown = JSON.parse(trimmed);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
   } catch {
     return {};
   }
