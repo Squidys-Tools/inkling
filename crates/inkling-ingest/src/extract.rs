@@ -296,14 +296,45 @@ fn pick_main_html(doc: &Html) -> Option<String> {
     None
 }
 
+#[must_use]
+fn detect_url_scheme(input: &str) -> Option<(&str, bool)> {
+    let bytes = input.as_bytes();
+    if bytes.is_empty() || !bytes[0].is_ascii_alphabetic() {
+        return None;
+    }
+    for (idx, &byte) in bytes.iter().enumerate().skip(1) {
+        if byte == b':' {
+            let has_authority = bytes.get(idx + 1..idx + 3) == Some(b"//");
+            return Some((&input[..idx], has_authority));
+        }
+        if !(byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'-' | b'.')) {
+            return None;
+        }
+    }
+    None
+}
+
 fn resolve_url(base: Option<&Url>, raw: &str) -> Option<String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
-    let resolved = Url::parse(trimmed)
-        .ok()
-        .or_else(|| base.and_then(|b| b.join(trimmed).ok()))?;
+    let resolved = match detect_url_scheme(trimmed) {
+        Some((scheme, true))
+            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") =>
+        {
+            Url::parse(trimmed).ok()?
+        }
+        Some((scheme, false))
+            if scheme.eq_ignore_ascii_case("http") || scheme.eq_ignore_ascii_case("https") =>
+        {
+            Url::parse(trimmed)
+                .ok()
+                .or_else(|| base.and_then(|b| b.join(trimmed).ok()))?
+        }
+        Some(_) => return None,
+        None => base?.join(trimmed).ok()?,
+    };
     if !matches!(resolved.scheme(), "http" | "https") || resolved.host_str().is_none() {
         return None;
     }
@@ -496,6 +527,15 @@ mod tests {
             ("javascript:alert(1)", None),
             ("data:image/svg+xml,<svg/>", None),
             ("file:///etc/passwd", None),
+            (
+                "https://cdn.example.com/direct.png",
+                Some("https://cdn.example.com/direct.png"),
+            ),
+            (
+                "HTTPS://CDN.EXAMPLE.COM/upper.webp",
+                Some("https://cdn.example.com/upper.webp"),
+            ),
+            ("ftp://files.example.com/image.png", None),
         ];
 
         for (content, expected) in cases {
