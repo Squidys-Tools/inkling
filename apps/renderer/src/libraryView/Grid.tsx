@@ -161,8 +161,18 @@ export function Grid({
   // The card the grid's one Tab stop is on. A card scrolled out of the DOM hands the stop to the
   // first card drawn, so Tab always finds the grid.
   const [current, setCurrent] = useState<string | null>(null);
-  const drawn = items.map((item) => ids[item.index]).filter((id) => id && id !== addTileKey);
-  const tabStop = current && drawn.includes(current) ? current : drawn[0];
+  let firstDrawn: string | undefined;
+  let currentDrawn = false;
+  for (let i = 0; i < items.length; i++) {
+    const id = ids[items[i]!.index];
+    if (!id || id === addTileKey) continue;
+    firstDrawn ??= id;
+    if (id === current) {
+      currentDrawn = true;
+      break;
+    }
+  }
+  const tabStop = current && currentDrawn ? current : firstDrawn;
   // A card the keys moved to, focused once it is drawn.
   const focusing = useRef<string | null>(null);
   const cardIn = (id: string) =>
@@ -323,9 +333,22 @@ export function Grid({
         element.style.setProperty("--card-zoom", rememberedZoom);
     };
     fit(element.clientWidth);
-    const observer = new ResizeObserver(([entry]) => fit(entry.contentRect.width));
+    let rafId: number | null = null;
+    let pendingWidth = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      if (!entry) return;
+      pendingWidth = entry.contentRect.width;
+      if (rafId !== null) return;
+      rafId = requestAnimationFrame(() => {
+        rafId = null;
+        fit(pendingWidth);
+      });
+    });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      observer.disconnect();
+    };
   }, [cardSize]);
 
   useEffect(() => {
