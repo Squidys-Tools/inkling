@@ -6,9 +6,23 @@ use inkling_db::LibraryDb;
 use inkling_db::entities::item;
 use inkling_protocol::rpc::{CaptureUrlInput, ImportLinksInput, UpdateItemInput};
 use inkling_protocol::{LinkImportReport, LinkImportUndo};
-use sea_orm::EntityTrait;
+use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::{Map, Value};
 use std::collections::HashSet;
+
+async fn load_active_source_urls(db: &LibraryDb) -> Result<HashSet<String>, SyncError> {
+    let rows = item::Entity::find()
+        .filter(item::Column::Archived.eq(0))
+        .all(db.conn())
+        .await?;
+    let mut urls = HashSet::with_capacity(rows.len());
+    for row in rows {
+        if let Some(url) = row.source_url {
+            urls.insert(url);
+        }
+    }
+    Ok(urls)
+}
 
 /// Imports external links into the library, deduplicating identical normalized URLs
 /// within the same batch as well as against already-saved items.
@@ -21,36 +35,39 @@ pub async fn import_links(
     let mut added = 0u64;
     let mut existing = 0u64;
     let mut rejected = 0u64;
-    let mut seen_urls = HashSet::new();
+    let mut seen_urls = HashSet::with_capacity(input.links.len());
+    let existing_urls = if dry_run {
+        load_active_source_urls(db).await?
+    } else {
+        HashSet::new()
+    };
+    let capture_source = (!dry_run).then(|| format!("import:{}", input.from));
 
     for link in input.links {
         let Ok(parsed) = parse_safe_http_url(&link.url) else {
             rejected += 1;
             continue;
         };
-        let normalized = parsed.as_str().to_owned();
-        if !seen_urls.insert(normalized.clone()) {
+        if seen_urls.contains(parsed.as_str()) {
             existing += 1;
             continue;
         }
+        let normalized: String = parsed.into();
         if dry_run {
-            let found = item::Entity::find()
-                .all(db.conn())
-                .await?
-                .into_iter()
-                .any(|row| row.archived == 0 && row.source_url.as_deref() == Some(&normalized));
-            if found {
+            if existing_urls.contains(&normalized) {
                 existing += 1;
             } else {
                 added += 1;
             }
+            seen_urls.insert(normalized);
             continue;
         }
+        seen_urls.insert(normalized.clone());
 
         let captured = db
             .capture_url(CaptureUrlInput {
                 source_url: normalized,
-                capture_source: Some(format!("import:{}", input.from)),
+                capture_source: capture_source.clone(),
                 title: link.title,
             })
             .await?;
@@ -108,8 +125,12 @@ pub async fn undo_link_import(db: &LibraryDb, batch: &str) -> Result<LinkImportU
     let rows = item::Entity::find().all(db.conn()).await?;
     let mut removed = Vec::new();
     let mut kept = 0u64;
+    let can_substring_filter = !batch.contains(['"', '\\']);
 
     for row in rows {
+        if can_substring_filter && !row.metadata.contains(batch) {
+            continue;
+        }
         let meta: Map<String, Value> = serde_json::from_str(&row.metadata).unwrap_or_default();
         if meta.get("importBatch").and_then(Value::as_str) != Some(batch) {
             continue;
@@ -130,7 +151,7 @@ pub async fn undo_link_import(db: &LibraryDb, batch: &str) -> Result<LinkImportU
 #[cfg(test)]
 mod tests {
     use super::*;
-    use inkling_protocol::rpc::ImportedLink;
+    use inkling_protocol::rpc::{CreateNoteInput, ImportedLink};
 
     fn link(url: &str) -> ImportedLink {
         ImportedLink {
@@ -181,5 +202,52 @@ mod tests {
         assert_eq!(committed.existing, 1);
         assert_eq!(committed.rejected, 0);
         assert!(committed.batch.is_some());
+    }
+
+    #[tokio::test]
+    async fn dry_run_detects_existing_library_urls_and_undo_ignores_unrelated_items() {
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let _ = db
+            .create_note(CreateNoteInput {
+                title: Some("Unrelated Note".to_owned()),
+                body: "keep me".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+
+        let first = import_links(
+            &db,
+            ImportLinksInput {
+                from: "Pocket".to_owned(),
+                dry_run: Some(false),
+                links: vec![link("https://example.com/saved")],
+            },
+        )
+        .await
+        .expect("first import");
+        assert_eq!(first.added, 1);
+        let batch = first.batch.expect("batch");
+
+        let dry = import_links(
+            &db,
+            ImportLinksInput {
+                from: "Pocket".to_owned(),
+                dry_run: Some(true),
+                links: vec![
+                    link("https://example.com/saved"),
+                    link("https://example.com/fresh"),
+                ],
+            },
+        )
+        .await
+        .expect("dry run");
+        assert_eq!(dry.existing, 1);
+        assert_eq!(dry.added, 1);
+
+        let undo = undo_link_import(&db, &batch).await.expect("undo");
+        assert_eq!(undo.removed.len(), 1);
+        assert_eq!(undo.kept, 0);
     }
 }
