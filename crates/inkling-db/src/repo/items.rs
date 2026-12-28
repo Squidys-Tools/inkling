@@ -195,7 +195,8 @@ impl LibraryDb {
 
         let mut active: item::ActiveModel = existing.clone().into();
         if let Some(title) = input.title {
-            active.title = Set(Some(title));
+            let trimmed = title.trim();
+            active.title = Set((!trimmed.is_empty()).then(|| trimmed.to_owned()));
         }
         if let Some(description) = input.description {
             active.description = Set(Some(description));
@@ -605,5 +606,119 @@ mod tests {
             .await
             .expect("large limit");
         assert_eq!(large_page.cards.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn update_item_trims_blank_titles_merges_metadata_and_recovers_corrupt_json() {
+        use sea_orm::{ConnectionTrait, DbBackend, Statement};
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let mut initial_meta = Map::new();
+        initial_meta.insert("keep".to_owned(), Value::String("original".to_owned()));
+        initial_meta.insert("removeMe".to_owned(), Value::Bool(true));
+
+        let created = db
+            .create_note(CreateNoteInput {
+                title: Some("Initial".to_owned()),
+                body: "body".to_owned(),
+                metadata: Some(initial_meta),
+                sample: None,
+            })
+            .await
+            .expect("create");
+
+        // Padded title is trimmed; metadata_patch preserves untouched keys and deletes nulls.
+        let mut patch = Map::new();
+        patch.insert("added".to_owned(), Value::from(42));
+        patch.insert("removeMe".to_owned(), Value::Null);
+        let updated = db
+            .update_item(UpdateItemInput {
+                id: created.detail.id.clone(),
+                title: Some("   Trimmed Title   ".to_owned()),
+                description: None,
+                body: None,
+                body_format: None,
+                note: None,
+                source_url: None,
+                source_label: None,
+                local_asset_path: None,
+                thumbnail_path: None,
+                metadata: None,
+                metadata_patch: Some(patch),
+            })
+            .await
+            .expect("update 1");
+        assert_eq!(updated.title.as_deref(), Some("Trimmed Title"));
+
+        let fetched = db
+            .get_item(&created.detail.id)
+            .await
+            .expect("get")
+            .expect("some");
+        assert_eq!(
+            fetched.detail.metadata.get("keep"),
+            Some(&Value::String("original".to_owned()))
+        );
+        assert_eq!(fetched.detail.metadata.get("added"), Some(&Value::from(42)));
+        assert!(!fetched.detail.metadata.contains_key("removeMe"));
+
+        // Blank whitespace-only title clears title to None.
+        let cleared = db
+            .update_item(UpdateItemInput {
+                id: created.detail.id.clone(),
+                title: Some("   \t\n  ".to_owned()),
+                description: None,
+                body: None,
+                body_format: None,
+                note: None,
+                source_url: None,
+                source_label: None,
+                local_asset_path: None,
+                thumbnail_path: None,
+                metadata: None,
+                metadata_patch: None,
+            })
+            .await
+            .expect("clear title");
+        assert_eq!(cleared.title, None);
+
+        // Corrupt stored metadata JSON is recovered safely during metadata_patch.
+        db.conn()
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE items SET metadata = ?1 WHERE id = ?2",
+                ["{corrupt-json".into(), created.detail.id.clone().into()],
+            ))
+            .await
+            .expect("corrupt");
+
+        let mut recovery_patch = Map::new();
+        recovery_patch.insert("recovered".to_owned(), Value::Bool(true));
+        db.update_item(UpdateItemInput {
+            id: created.detail.id.clone(),
+            title: None,
+            description: None,
+            body: None,
+            body_format: None,
+            note: None,
+            source_url: None,
+            source_label: None,
+            local_asset_path: None,
+            thumbnail_path: None,
+            metadata: None,
+            metadata_patch: Some(recovery_patch),
+        })
+        .await
+        .expect("recover metadata");
+
+        let after = db
+            .get_item(&created.detail.id)
+            .await
+            .expect("get after")
+            .expect("some");
+        assert_eq!(
+            after.detail.metadata.get("recovered"),
+            Some(&Value::Bool(true))
+        );
     }
 }
