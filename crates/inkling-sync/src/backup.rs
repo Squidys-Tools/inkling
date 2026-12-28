@@ -9,8 +9,8 @@ use sea_orm::{ActiveModelTrait, EntityTrait, Set};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
-use std::io;
-use std::path::Path;
+use std::io::{self, Write as _};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Serialize, Deserialize)]
 struct ExportManifest {
@@ -52,6 +52,42 @@ struct ExportedSpace {
     updated_at: i64,
 }
 
+struct CountingWriter<W> {
+    inner: W,
+    bytes_written: u64,
+}
+
+impl<W> CountingWriter<W> {
+    const fn new(inner: W) -> Self {
+        Self {
+            inner,
+            bytes_written: 0,
+        }
+    }
+}
+
+impl<W: io::Write> io::Write for CountingWriter<W> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let written = self.inner.write(buf)?;
+        self.bytes_written = self
+            .bytes_written
+            .saturating_add(u64::try_from(written).unwrap_or(0));
+        Ok(written)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.inner.flush()
+    }
+}
+
+fn write_manifest_file(destination: &Path, manifest: &ExportManifest) -> Result<u64, SyncError> {
+    let manifest_file = fs::File::create(destination.join("manifest.json"))?;
+    let mut writer = CountingWriter::new(io::BufWriter::new(manifest_file));
+    serde_json::to_writer_pretty(&mut writer, manifest)?;
+    writer.flush()?;
+    Ok(writer.bytes_written)
+}
+
 fn normalize_space_color(raw: &str) -> String {
     match raw.trim().to_ascii_lowercase().as_str() {
         "orange" => "orange".to_owned(),
@@ -76,6 +112,7 @@ fn copy_export_asset(
     paths: &LibraryPaths,
     destination: &Path,
     rel: &str,
+    created_dirs: &mut HashSet<PathBuf>,
 ) -> Result<Option<u64>, SyncError> {
     let Ok(src) = paths.resolve_existing_asset(rel) else {
         tracing::warn!(asset = %rel, "skipping missing asset during export");
@@ -86,8 +123,11 @@ fn copy_export_asset(
         return Ok(None);
     }
     let dst = destination.join(rel);
-    if let Some(parent) = dst.parent() {
+    if let Some(parent) = dst.parent()
+        && !created_dirs.contains(parent)
+    {
         fs::create_dir_all(parent)?;
+        created_dirs.insert(parent.to_path_buf());
     }
     match fs::copy(&src, &dst) {
         Ok(copied) => Ok(Some(copied)),
@@ -115,6 +155,7 @@ pub async fn export_library(
     let mut skipped_assets = 0u64;
     let mut assets_bytes = 0u64;
     let mut copied_assets = HashSet::new();
+    let mut created_dirs = HashSet::new();
 
     let mut exported_items = Vec::with_capacity(items.len());
     for row in items {
@@ -132,7 +173,7 @@ pub async fn export_library(
             if !copied_assets.insert(rel.to_owned()) {
                 continue;
             }
-            if let Some(copied) = copy_export_asset(paths, destination, rel)? {
+            if let Some(copied) = copy_export_asset(paths, destination, rel, &mut created_dirs)? {
                 asset_files += 1;
                 assets_bytes += copied;
             } else {
@@ -180,8 +221,7 @@ pub async fn export_library(
         items: exported_items,
         spaces: exported_spaces,
     };
-    let manifest_bytes = serde_json::to_vec_pretty(&manifest)?;
-    fs::write(destination.join("manifest.json"), &manifest_bytes)?;
+    let database_bytes = write_manifest_file(destination, &manifest)?;
 
     Ok(ExportReport {
         directory: destination.to_string_lossy().into_owned(),
@@ -190,7 +230,7 @@ pub async fn export_library(
         spaces: u64::try_from(manifest.spaces.len()).unwrap_or(0),
         asset_files,
         skipped_assets,
-        database_bytes: u64::try_from(manifest_bytes.len()).unwrap_or(0),
+        database_bytes,
         assets_bytes,
     })
 }
@@ -299,7 +339,8 @@ mod tests {
         assert_eq!(empty_report.spaces, 0);
         assert_eq!(empty_report.asset_files, 0);
         assert_eq!(empty_report.skipped_assets, 0);
-        assert!(empty_export.path().join("manifest.json").exists());
+        let manifest_meta = fs::metadata(empty_export.path().join("manifest.json")).expect("meta");
+        assert_eq!(empty_report.database_bytes, manifest_meta.len());
 
         let created = db
             .create_note(CreateNoteInput {
@@ -411,5 +452,58 @@ mod tests {
             .expect("re-import");
         assert_eq!(second_imp.imported_spaces, 0);
         assert_eq!(second_imp.skipped_duplicate_spaces, 3);
+    }
+
+    #[tokio::test]
+    async fn streams_manifest_bytes_accurately_and_exports_shared_asset_dir() {
+        let src_dir = tempdir().expect("src");
+        let export_dir = tempdir().expect("export");
+        let paths = LibraryPaths::new(src_dir.path());
+        paths.ensure_dirs().expect("dirs");
+
+        let asset_dir = src_dir.path().join("assets").join("shared");
+        fs::create_dir_all(&asset_dir).expect("asset dir");
+        fs::write(asset_dir.join("a.bin"), b"payload-a").expect("write a");
+        fs::write(asset_dir.join("b.bin"), b"payload-b-longer").expect("write b");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Asset Note".to_owned()),
+                body: "with two files".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+        let _ = db
+            .update_item(UpdateItemInput {
+                id: note.detail.id,
+                title: None,
+                description: None,
+                body: None,
+                body_format: None,
+                note: None,
+                source_url: None,
+                source_label: None,
+                local_asset_path: Some("assets/shared/a.bin".to_owned()),
+                thumbnail_path: Some("assets/shared/b.bin".to_owned()),
+                metadata: None,
+                metadata_patch: None,
+            })
+            .await
+            .expect("update");
+
+        let report = export_library(&db, &paths, export_dir.path())
+            .await
+            .expect("export");
+        assert_eq!(report.asset_files, 2);
+        assert_eq!(report.assets_bytes, 9 + 16);
+        let on_disk = fs::metadata(export_dir.path().join("manifest.json"))
+            .expect("manifest meta")
+            .len();
+        assert_eq!(report.database_bytes, on_disk);
+        assert!(export_dir.path().join("assets/shared/a.bin").exists());
+        assert!(export_dir.path().join("assets/shared/b.bin").exists());
     }
 }
