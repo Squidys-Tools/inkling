@@ -14,33 +14,71 @@ export interface InklingClients {
   signal: Client<typeof SignalService>;
 }
 
+const MAX_CACHE_ENTRIES = 64;
+const normalizedBaseUrlCache = new Map<string, string>();
+const sharedTransportCache = new Map<string, Transport>();
+
 /** Strips surrounding whitespace and trailing slashes to prevent double-slash RPC paths. */
 export function normalizeBaseUrl(baseUrl: string): string {
-  return baseUrl.trim().replace(/\/+$/u, "");
-}
+  const cached = normalizedBaseUrlCache.get(baseUrl);
+  if (cached !== undefined) return cached;
 
-function normalizeTokenOption(
-  token: TransportOptions["token"],
-): TransportOptions["token"] {
-  if (typeof token === "function") {
-    return () => normalizeAuthToken(token());
+  const trimmed = baseUrl.trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 0x2f) {
+    end--;
   }
-  return normalizeAuthToken(token);
+  const normalized = end === trimmed.length ? trimmed : trimmed.slice(0, end);
+
+  if (normalizedBaseUrlCache.size >= MAX_CACHE_ENTRIES) {
+    normalizedBaseUrlCache.clear();
+  }
+  normalizedBaseUrlCache.set(baseUrl, normalized);
+  return normalized;
 }
 
-function withNormalizedOptions(options: TransportOptions): TransportOptions {
-  return {
-    ...options,
-    baseUrl: normalizeBaseUrl(options.baseUrl),
-    token: normalizeTokenOption(options.token),
-  };
+function getOrCreateTransport(options: TransportOptions): Transport {
+  const baseUrl = normalizeBaseUrl(options.baseUrl);
+  const useBinaryFormat = options.useBinaryFormat ?? true;
+  const desktopClient = Boolean(options.desktopClient);
+
+  // Only cache transports with static options and default fetch so custom fetch
+  // mocks and dynamic token closures remain strictly isolated.
+  if (options.fetch === undefined && typeof options.token !== "function") {
+    const token = normalizeAuthToken(options.token);
+    const cacheKey = `${baseUrl}\0${token ?? ""}\0${desktopClient ? "1" : "0"}\0${useBinaryFormat ? "1" : "0"}`;
+    const cached = sharedTransportCache.get(cacheKey);
+    if (cached) return cached;
+
+    const transport = createInklingTransport({
+      baseUrl,
+      token,
+      desktopClient,
+      useBinaryFormat,
+    });
+    if (sharedTransportCache.size >= MAX_CACHE_ENTRIES) {
+      sharedTransportCache.clear();
+    }
+    sharedTransportCache.set(cacheKey, transport);
+    return transport;
+  }
+
+  return createInklingTransport({
+    baseUrl,
+    token: typeof options.token === "function" ? options.token : normalizeAuthToken(options.token),
+    desktopClient,
+    fetch: options.fetch,
+    useBinaryFormat,
+  });
 }
 
 /** Creates typed Connect-RPC clients for every `dev.getinkling.v1.*` service. */
-export function createInklingClients(transportOrOptions: Transport | TransportOptions): InklingClients {
+export function createInklingClients(
+  transportOrOptions: Transport | TransportOptions,
+): InklingClients {
   const transport =
     "baseUrl" in transportOrOptions
-      ? createInklingTransport(withNormalizedOptions(transportOrOptions))
+      ? getOrCreateTransport(transportOrOptions)
       : transportOrOptions;
   return {
     library: createClient(LibraryService, transport),
@@ -55,5 +93,5 @@ export function createInklingClients(transportOrOptions: Transport | TransportOp
 export function createExtensionCaptureClient(
   options: TransportOptions,
 ): Client<typeof CaptureService> {
-  return createClient(CaptureService, createInklingTransport(withNormalizedOptions(options)));
+  return createClient(CaptureService, getOrCreateTransport(options));
 }
