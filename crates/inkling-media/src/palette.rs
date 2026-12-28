@@ -1,3 +1,4 @@
+use crate::thumbnail::validate_dimensions;
 use image::{DynamicImage, GenericImageView};
 use std::borrow::Cow;
 
@@ -24,6 +25,9 @@ pub fn analyze_colors(
     max_swatches: usize,
 ) -> (Vec<String>, Vec<ColorCoverage>) {
     let (w, h) = img.dimensions();
+    if validate_dimensions(w, h).is_err() {
+        return (Vec::new(), Vec::new());
+    }
     let sampled: Cow<'_, DynamicImage> = if w <= 64 && h <= 64 {
         Cow::Borrowed(img)
     } else {
@@ -104,7 +108,8 @@ fn build_swatches(bucket_counts: &[u64; BUCKET_COUNT], max_swatches: usize) -> V
     if max_swatches == 0 {
         return Vec::new();
     }
-    let mut buckets = Vec::with_capacity(max_swatches.max(16));
+    let capped_swatches = max_swatches.min(BUCKET_COUNT);
+    let mut buckets = Vec::with_capacity(capped_swatches.max(16));
     for (idx, &count) in bucket_counts.iter().enumerate() {
         if count > 0 {
             buckets.push((idx, count));
@@ -112,7 +117,7 @@ fn build_swatches(bucket_counts: &[u64; BUCKET_COUNT], max_swatches: usize) -> V
     }
     buckets.sort_by_key(|&(idx, count)| (std::cmp::Reverse(count), idx));
 
-    let take_count = max_swatches.min(buckets.len());
+    let take_count = capped_swatches.min(buckets.len());
     let mut swatches = Vec::with_capacity(take_count);
     for &(idx, _) in &buckets[..take_count] {
         let (r, g, b) = bucket_center_rgb(idx);
@@ -394,5 +399,18 @@ mod tests {
         let (gray_swatches, gray_cov) = analyze_colors(&gray, 2);
         assert_eq!(gray_swatches, vec!["#909090"]);
         assert_eq!(gray_cov[0].family, "gray");
+    }
+
+    #[test]
+    fn rejects_zero_dimension_images_and_caps_extreme_swatch_requests() {
+        let zero = DynamicImage::ImageRgba8(RgbaImage::new(0, 0));
+        let (swatches, coverages) = analyze_colors(&zero, 4);
+        assert_eq!(swatches.len(), 0);
+        assert_eq!(coverages.len(), 0);
+
+        let tiny = DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, Rgb([20, 80, 230])));
+        let (capped_swatches, capped_coverages) = analyze_colors(&tiny, usize::MAX);
+        assert_eq!(capped_swatches, vec!["#1050f0"]);
+        assert_eq!(capped_coverages.len(), 1);
     }
 }
