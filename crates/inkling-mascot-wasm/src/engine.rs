@@ -1,5 +1,6 @@
 use crate::frame::{
-    BASE_RADIUS, BODY_SAMPLES, Disc, EyeTransform, FACE_MORPH_SECS, LOOK_MORPH_SECS, MascotFrame,
+    BASE_RADIUS, BODY_SAMPLES, Disc, EyeTransform, FACE_MORPH_SECS, FLAT_FRAME_FLOATS,
+    LOOK_MORPH_SECS, MascotFrame,
 };
 use crate::mood::{MascotFace, MascotPoseTarget, MascotStateId};
 use std::f32::consts::TAU;
@@ -165,6 +166,34 @@ impl MascotEngine {
         (out.notif, out.notch) = self.compute_notification_discs(motion.cx, motion.cy);
     }
 
+    /// Advances the simulation by `dt_secs` and packs the entire frame into a flat
+    /// `f32` slice for zero-copy WASM linear-memory transfer.
+    ///
+    /// Returns [`FLAT_FRAME_FLOATS`] on success, or `0` if `out.len() < FLAT_FRAME_FLOATS`
+    /// (without mutating simulation state).
+    pub fn step_into_slice(&mut self, dt_secs: f32, out: &mut [f32]) -> usize {
+        const CONTOUR_LEN: usize = BODY_SAMPLES * 2;
+        if out.len() < FLAT_FRAME_FLOATS {
+            return 0;
+        }
+        let motion = self.integrate(dt_secs);
+        write_contour_into(&mut out[..CONTOUR_LEN], motion, self.time_secs);
+        let eyes = self.compute_eyes(motion.cx, motion.cy, self.time_secs);
+        let (notif, notch) = self.compute_notification_discs(motion.cx, motion.cy);
+
+        let mut offset = CONTOUR_LEN;
+        for eye in &eyes {
+            out[offset..offset + 6].copy_from_slice(&eye.matrix);
+            out[offset + 6] = eye.width;
+            out[offset + 7] = eye.height;
+            out[offset + 8] = eye.alpha;
+            offset += 9;
+        }
+        write_disc_slot(&mut out[offset..offset + 4], notif);
+        write_disc_slot(&mut out[offset + 4..offset + 8], notch);
+        FLAT_FRAME_FLOATS
+    }
+
     fn integrate(&mut self, dt_secs: f32) -> BodyMotion {
         let dt = if dt_secs.is_finite() {
             dt_secs.clamp(0.0, MAX_DT_SECS)
@@ -322,6 +351,18 @@ pub fn blink_scale(blink_phase: f32) -> f32 {
 }
 
 #[inline]
+fn write_disc_slot(dst: &mut [f32], disc: Option<Disc>) {
+    if let Some(d) = disc {
+        dst[0] = 1.0;
+        dst[1] = d.x;
+        dst[2] = d.y;
+        dst[3] = d.r;
+    } else {
+        dst.fill(0.0);
+    }
+}
+
+#[inline]
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     (b - a).mul_add(t, a)
 }
@@ -329,6 +370,54 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn step_into_slice_matches_structured_frame_and_guards_short_slices() {
+        let mut structured = MascotEngine::default();
+        let mut flat_engine = MascotEngine::default();
+        let mut short_buf = [0.0_f32; FLAT_FRAME_FLOATS - 1];
+        assert_eq!(flat_engine.step_into_slice(0.016, &mut short_buf), 0);
+        assert!(flat_engine.time_secs().abs() < f32::EPSILON);
+
+        let mut buf = [0.0_f32; FLAT_FRAME_FLOATS];
+        for pose in [
+            MascotPoseTarget {
+                state: MascotStateId::InklingDrift,
+                face: MascotFace::Calm,
+            },
+            MascotPoseTarget {
+                state: MascotStateId::Notify,
+                face: MascotFace::Curious,
+            },
+            MascotPoseTarget {
+                state: MascotStateId::Idle,
+                face: MascotFace::Sad,
+            },
+        ] {
+            structured.set_pose(pose);
+            flat_engine.set_pose(pose);
+            let frame = structured.step(0.02);
+            let written = flat_engine.step_into_slice(0.02, &mut buf);
+            assert_eq!(written, FLAT_FRAME_FLOATS);
+            assert_eq!(&buf[..BODY_SAMPLES * 2], frame.body_xy.as_slice());
+
+            let eye0_off = BODY_SAMPLES * 2;
+            assert_eq!(&buf[eye0_off..eye0_off + 6], &frame.eyes[0].matrix);
+            assert!((buf[eye0_off + 6] - frame.eyes[0].width).abs() < f32::EPSILON);
+            assert!((buf[eye0_off + 7] - frame.eyes[0].height).abs() < f32::EPSILON);
+            assert!((buf[eye0_off + 8] - frame.eyes[0].alpha).abs() < f32::EPSILON);
+
+            let disc_off = BODY_SAMPLES * 2 + 18;
+            if let Some(dot) = frame.notif {
+                assert!((buf[disc_off] - 1.0).abs() < f32::EPSILON);
+                assert!((buf[disc_off + 1] - dot.x).abs() < f32::EPSILON);
+                assert!((buf[disc_off + 2] - dot.y).abs() < f32::EPSILON);
+                assert!((buf[disc_off + 3] - dot.r).abs() < f32::EPSILON);
+            } else {
+                assert_eq!(&buf[disc_off..disc_off + 4], &[0.0; 4]);
+            }
+        }
+    }
 
     #[test]
     fn smoothstep_and_blink_scale_match_expected_curves_branchlessly() {

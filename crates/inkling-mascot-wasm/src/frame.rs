@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 
 /// Contour sample resolution (smooth closed curve around the mascot blob).
 pub const BODY_SAMPLES: usize = 64;
+/// Number of `f32` values written by [`crate::MascotEngine::step_into_slice`]:
+/// `BODY_SAMPLES * 2` contour coordinates, `2 * 9` eye fields (`matrix[6], width, height, alpha`),
+/// `4` notification disc floats (`present, x, y, r`), and `4` notch disc floats (`present, x, y, r`).
+pub const FLAT_FRAME_FLOATS: usize = BODY_SAMPLES * 2 + 2 * 9 + 8;
 /// Base resting body radius in figure coordinates.
 pub const BASE_RADIUS: f32 = 34.0;
 /// Face transition duration in seconds.
