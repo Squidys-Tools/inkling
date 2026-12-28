@@ -15,9 +15,28 @@ export const spaceColors: readonly SpaceColor[] = [
   "yellow",
 ];
 
-type SpacesState = { spaces: readonly Space[]; loaded: boolean; error: string | null };
+type SpacesState = {
+  spaces: readonly Space[];
+  byId: ReadonlyMap<string, Space>;
+  loaded: boolean;
+  error: string | null;
+};
 
-export const spacesStore = createAtom<SpacesState>({ spaces: [], loaded: false, error: null });
+function indexById(spaces: readonly Space[]): ReadonlyMap<string, Space> {
+  const byId = new Map<string, Space>();
+  for (let i = 0; i < spaces.length; i++) {
+    const space = spaces[i]!;
+    byId.set(space.id, space);
+  }
+  return byId;
+}
+
+export const spacesStore = createAtom<SpacesState>({
+  spaces: [],
+  byId: new Map(),
+  loaded: false,
+  error: null,
+});
 
 const ordered = (spaces: readonly Space[]) => [...spaces].sort((a, b) => a.position - b.position);
 
@@ -27,7 +46,7 @@ function swapWithNeighbor(spaces: readonly Space[], id: string, direction: -1 | 
   const index = sorted.findIndex((space) => space.id === id);
   const neighbor = sorted[index + direction];
   if (index < 0 || !neighbor) return null;
-  const position = sorted[index].position;
+  const position = sorted[index]!.position;
   return {
     neighborId: neighbor.id,
     spaces: ordered(
@@ -52,8 +71,15 @@ export async function reloadSpaces() {
   const mine = ++reloads;
   try {
     const spaces = await (await libraryClient()).spaces({});
-    if (mine === reloads)
-      spacesStore.set((state) => ({ ...state, spaces: ordered(spaces), loaded: true }));
+    if (mine === reloads) {
+      const nextSpaces = ordered(spaces);
+      spacesStore.set((state) => ({
+        ...state,
+        spaces: nextSpaces,
+        byId: indexById(nextSpaces),
+        loaded: true,
+      }));
+    }
   } catch (error) {
     if (mine === reloads) fail(errorMessage(error));
   }
@@ -80,10 +106,17 @@ export function createSpace(name: string, kind: SpaceKind, queryText: string) {
       color: spaceColors[spaces.length % spaceColors.length],
       query: kind === "smart" && queryText.trim() ? { text: queryText.trim() } : {},
     });
-    spacesStore.set((state) => ({
-      ...state,
-      spaces: ordered([...state.spaces.filter((space) => space.id !== created.id), created]),
-    }));
+    spacesStore.set((state) => {
+      const nextSpaces = ordered([
+        ...state.spaces.filter((space) => space.id !== created.id),
+        created,
+      ]);
+      return {
+        ...state,
+        spaces: nextSpaces,
+        byId: indexById(nextSpaces),
+      };
+    });
     notify("Space created", {
       description: created.name,
       subject: { _tag: "Space", space: created },
@@ -93,10 +126,16 @@ export function createSpace(name: string, kind: SpaceKind, queryText: string) {
 }
 
 function replace(updated: Space) {
-  spacesStore.set((state) => ({
-    ...state,
-    spaces: state.spaces.map((space) => (space.id === updated.id ? updated : space)),
-  }));
+  spacesStore.set((state) => {
+    const nextSpaces = state.spaces.map((space) => (space.id === updated.id ? updated : space));
+    const byId = new Map(state.byId);
+    byId.set(updated.id, updated);
+    return {
+      ...state,
+      spaces: nextSpaces,
+      byId,
+    };
+  });
 }
 
 export async function renameSpace(space: Space, name: string) {
@@ -152,7 +191,7 @@ export async function moveSpace(space: Space, direction: -1 | 1) {
   const swap = swapWithNeighbor(spacesStore.get().spaces, space.id, direction);
   if (!swap) return;
   // Shown at once, so quick repeated moves chain off the order on screen.
-  spacesStore.set((state) => ({ ...state, spaces: swap.spaces }));
+  spacesStore.set((state) => ({ ...state, spaces: swap.spaces, byId: indexById(swap.spaces) }));
   const mine = ++reloads;
   try {
     const confirmed = await (
@@ -161,7 +200,14 @@ export async function moveSpace(space: Space, direction: -1 | 1) {
       firstId: space.id,
       secondId: swap.neighborId,
     });
-    if (mine === reloads) spacesStore.set((state) => ({ ...state, spaces: ordered(confirmed) }));
+    if (mine === reloads) {
+      const nextSpaces = ordered(confirmed);
+      spacesStore.set((state) => ({
+        ...state,
+        spaces: nextSpaces,
+        byId: indexById(nextSpaces),
+      }));
+    }
   } catch {
     fail("Couldn’t move this Space.");
     void reloadSpaces();
@@ -175,10 +221,15 @@ export async function deleteSpace(space: Space) {
     return true;
   });
   if (!done) return false;
-  spacesStore.set((state) => ({
-    ...state,
-    spaces: state.spaces.filter((candidate) => candidate.id !== space.id),
-  }));
+  spacesStore.set((state) => {
+    const byId = new Map(state.byId);
+    byId.delete(space.id);
+    return {
+      ...state,
+      spaces: state.spaces.filter((candidate) => candidate.id !== space.id),
+      byId,
+    };
+  });
   let restored = false;
   notify("Space deleted", {
     id: `space-deleted:${space.id}`,
@@ -190,7 +241,12 @@ export async function deleteSpace(space: Space) {
         const spaces = await (await libraryClient()).restoreSpace({ id: space.id });
         restored = true;
         ++reloads;
-        spacesStore.set((state) => ({ ...state, spaces: ordered(spaces) }));
+        const nextSpaces = ordered(spaces);
+        spacesStore.set((state) => ({
+          ...state,
+          spaces: nextSpaces,
+          byId: indexById(nextSpaces),
+        }));
       },
     },
     // Kept until Undo is no longer offered, so a restored Space shows its cover and count again.
@@ -210,7 +266,7 @@ export async function setInSpace(spaceId: string, itemId: string, filed: boolean
       const client = await libraryClient();
       if (filed) await client.addToSpace({ spaceId, itemId });
       else await client.removeFromSpace({ spaceId, itemId });
-      const space = spacesStore.get().spaces.find((candidate) => candidate.id === spaceId);
+      const space = spaceById(spaceId);
       const name = space?.name ?? "Space";
       notify(filed ? `Added to ${name}` : `Removed from ${name}`, {
         subject: space && { _tag: "Space", space },
@@ -220,9 +276,10 @@ export async function setInSpace(spaceId: string, itemId: string, filed: boolean
   );
 }
 
+/** O(1) lookup for a Space by id, backed by the store's index map. */
+export const spaceById = (id: string) => spacesStore.get().byId.get(id);
+
 export const useSpaces = () => useSelector(spacesStore, (state) => state.spaces);
 export const useSpace = (id: string | null) =>
-  useSelector(spacesStore, (state) =>
-    id ? state.spaces.find((space) => space.id === id) : undefined,
-  );
+  useSelector(spacesStore, (state) => (id ? state.byId.get(id) : undefined));
 export const useSpaceError = () => useSelector(spacesStore, (state) => state.error);

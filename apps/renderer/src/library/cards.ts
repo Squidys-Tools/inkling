@@ -16,7 +16,7 @@ import {
 import { refreshJobs } from "./jobs.ts";
 import { activeScope, archivedScope, scopeKey } from "./scope.ts";
 import { thumbPaths } from "./spaceThumbs.ts";
-import { spacesStore } from "./spaces.ts";
+import { spaceById } from "./spaces.ts";
 import { createAtom, useSelector } from "@tanstack/react-store";
 
 import { warmThumbnail } from "../cards/thumbnailCache.ts";
@@ -34,6 +34,7 @@ const active = scopeKey(activeScope);
 const archived = scopeKey(archivedScope);
 // The scopes the library pages by its order; a card belongs to one by its `archived` flag.
 const paged = [active, archived];
+const pagedSet = new Set(paged);
 const home = (card: LibraryCard) => (card.archived ? archived : active);
 
 const libraryIndex = createAtom<IndexState>(emptyIndex);
@@ -84,17 +85,28 @@ export function storeCards(cards: readonly LibraryCard[]) {
  * id missing from `cards` was deleted. Returns the ids that left the library.
  */
 export function reconcileItems(ids: readonly string[], cards: readonly LibraryCard[]) {
-  const found = new Set(cards.map((card) => card.id));
-  const deleted = ids.filter((id) => !found.has(id));
-  const archivedIds = cards.filter((card) => card.archived).map((card) => card.id);
+  const found = new Set<string>();
+  const archivedIds: string[] = [];
+  for (let i = 0; i < cards.length; i++) {
+    const card = cards[i]!;
+    found.add(card.id);
+    if (card.archived) archivedIds.push(card.id);
+  }
+  const deleted: string[] = [];
+  for (let i = 0; i < ids.length; i++) {
+    const id = ids[i]!;
+    if (!found.has(id)) deleted.push(id);
+  }
   let next = placeCards(libraryIndex.get(), cards, paged, home);
   next = removeIds(next, deleted, "everywhere");
   // Spaces hold active items only.
-  next = removeIds(
-    next,
-    archivedIds,
-    [...next.scopes.keys()].filter((key) => !paged.includes(key)),
-  );
+  if (archivedIds.length > 0) {
+    const spaceScopeKeys: typeof paged = [];
+    for (const key of next.scopes.keys()) {
+      if (!pagedSet.has(key)) spaceScopeKeys.push(key);
+    }
+    next = removeIds(next, archivedIds, spaceScopeKeys);
+  }
   libraryIndex.set(next);
   return [...deleted, ...archivedIds];
 }
@@ -136,7 +148,7 @@ export function showScope(next: CardScope) {
 export function reevaluateShownSpace() {
   const shown = shownScope.get();
   if (shown._tag !== "Space") return;
-  const space = spacesStore.get().spaces.find((candidate) => candidate.id === shown.spaceId);
+  const space = spaceById(shown.spaceId);
   if (space?.kind !== "regular" && libraryIndex.get().scopes.has(scopeKey(shown)))
     void loadScope(shown);
 }
