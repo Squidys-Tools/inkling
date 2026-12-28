@@ -4,7 +4,7 @@ import { CaptureService } from "./gen/dev/getinkling/v1/capture_pb.ts";
 import { DesktopService } from "./gen/dev/getinkling/v1/desktop_pb.ts";
 import { LibraryService } from "./gen/dev/getinkling/v1/library_pb.ts";
 import { SignalService } from "./gen/dev/getinkling/v1/signal_pb.ts";
-import { createInklingTransport, type TransportOptions } from "./transport.ts";
+import { createInklingTransport, normalizeAuthToken, type TransportOptions } from "./transport.ts";
 
 export interface InklingClients {
   library: Client<typeof LibraryService>;
@@ -19,15 +19,28 @@ export function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.trim().replace(/\/+$/u, "");
 }
 
-function withNormalizedBaseUrl(options: TransportOptions): TransportOptions {
-  return { ...options, baseUrl: normalizeBaseUrl(options.baseUrl) };
+function normalizeTokenOption(
+  token: TransportOptions["token"],
+): TransportOptions["token"] {
+  if (typeof token === "function") {
+    return () => normalizeAuthToken(token());
+  }
+  return normalizeAuthToken(token);
+}
+
+function withNormalizedOptions(options: TransportOptions): TransportOptions {
+  return {
+    ...options,
+    baseUrl: normalizeBaseUrl(options.baseUrl),
+    token: normalizeTokenOption(options.token),
+  };
 }
 
 /** Creates typed Connect-RPC clients for every `dev.getinkling.v1.*` service. */
 export function createInklingClients(transportOrOptions: Transport | TransportOptions): InklingClients {
   const transport =
     "baseUrl" in transportOrOptions
-      ? createInklingTransport(withNormalizedBaseUrl(transportOrOptions))
+      ? createInklingTransport(withNormalizedOptions(transportOrOptions))
       : transportOrOptions;
   return {
     library: createClient(LibraryService, transport),
@@ -42,5 +55,5 @@ export function createInklingClients(transportOrOptions: Transport | TransportOp
 export function createExtensionCaptureClient(
   options: TransportOptions,
 ): Client<typeof CaptureService> {
-  return createClient(CaptureService, createInklingTransport(withNormalizedBaseUrl(options)));
+  return createClient(CaptureService, createInklingTransport(withNormalizedOptions(options)));
 }

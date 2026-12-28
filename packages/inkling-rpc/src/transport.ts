@@ -14,10 +14,17 @@ export interface TransportOptions {
   useBinaryFormat?: boolean;
 }
 
+/** Trims bearer tokens and treats empty or whitespace-only tokens as absent. */
+export function normalizeAuthToken(token: string | undefined): string | undefined {
+  const trimmed = token?.trim();
+  return trimmed ? trimmed : undefined;
+}
+
 /** Creates an interceptor that injects Authorization and client-scope headers. */
 export function createAuthInterceptor(options: Pick<TransportOptions, "token" | "desktopClient">): Interceptor {
   return (next) => async (req) => {
-    const token = typeof options.token === "function" ? options.token() : options.token;
+    const rawToken = typeof options.token === "function" ? options.token() : options.token;
+    const token = normalizeAuthToken(rawToken);
     if (token) {
       req.header.set("Authorization", `Bearer ${token}`);
     }
@@ -31,7 +38,7 @@ export function createAuthInterceptor(options: Pick<TransportOptions, "token" | 
 /** Creates a Connect-Web transport targeting `dev.getinkling.v1.*`. */
 export function createInklingTransport(options: TransportOptions): Transport {
   return createConnectTransport({
-    baseUrl: options.baseUrl.replace(/\/+$/, ""),
+    baseUrl: options.baseUrl.trim().replace(/\/+$/u, ""),
     useBinaryFormat: options.useBinaryFormat ?? true,
     fetch: options.fetch,
     interceptors: [createAuthInterceptor(options)],
