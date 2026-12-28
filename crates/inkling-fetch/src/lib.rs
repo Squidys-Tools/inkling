@@ -2,7 +2,10 @@
 //! walking, streaming response size caps, and strict timeouts.
 
 use inkling_core::{UrlError, is_safe_fetch_ip, parse_safe_http_url};
-use reqwest::header::{CONTENT_TYPE, LOCATION};
+use reqwest::header::{
+    AUTHORIZATION, CONTENT_TYPE, COOKIE, HeaderMap, HeaderName, HeaderValue, LOCATION,
+    PROXY_AUTHORIZATION,
+};
 use reqwest::{Client, redirect};
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -87,16 +90,37 @@ impl FetchedDocument {
 
 /// Configurable SSRF-hardened async HTTP fetcher that enforces URL validation,
 /// DNS IP pinning, scheme-downgrade protection, and response size caps.
+/// Header names stripped automatically whenever a redirect crosses an origin boundary.
+pub const SENSITIVE_REDIRECT_HEADERS: [&str; 4] = [
+    "authorization",
+    "proxy-authorization",
+    "cookie",
+    "x-api-key",
+];
+
 #[derive(Debug, Clone, Default)]
 pub struct SafeFetcher {
     options: FetchOptions,
+    headers: HeaderMap,
 }
 
 impl SafeFetcher {
     /// Creates a new [`SafeFetcher`] with the given [`FetchOptions`].
     #[must_use]
     pub fn new(options: FetchOptions) -> Self {
-        Self { options }
+        Self {
+            options,
+            headers: HeaderMap::new(),
+        }
+    }
+
+    /// Adds a request header sent on the initial hop and same-origin redirects.
+    /// Sensitive headers (`Authorization`, `Proxy-Authorization`, `Cookie`, `X-Api-Key`)
+    /// are automatically stripped on cross-origin redirects.
+    #[must_use]
+    pub fn with_header(mut self, name: HeaderName, value: HeaderValue) -> Self {
+        self.headers.insert(name, value);
+        self
     }
 
     /// Returns a reference to the configured [`FetchOptions`].
@@ -107,8 +131,31 @@ impl SafeFetcher {
 
     /// Fetches `raw_url` under all configured security controls.
     pub async fn fetch(&self, raw_url: &str) -> Result<FetchedDocument, FetchError> {
-        fetch_url(raw_url, &self.options).await
+        fetch_url_with_headers(raw_url, &self.options, &self.headers).await
     }
+}
+
+/// Returns `true` when `a` and `b` share the same scheme, normalized host, and effective port.
+#[must_use]
+pub fn is_same_origin(a: &Url, b: &Url) -> bool {
+    a.scheme().eq_ignore_ascii_case(b.scheme())
+        && a.port_or_known_default() == b.port_or_known_default()
+        && match (a.host_str(), b.host_str()) {
+            (Some(ha), Some(hb)) => ha.eq_ignore_ascii_case(hb),
+            _ => false,
+        }
+}
+
+/// Removes sensitive authentication and session headers from `headers` when redirecting
+/// across origins (`!is_same_origin(from, to)`).
+pub fn strip_sensitive_headers_on_cross_origin(from: &Url, to: &Url, headers: &mut HeaderMap) {
+    if is_same_origin(from, to) {
+        return;
+    }
+    headers.remove(AUTHORIZATION);
+    headers.remove(PROXY_AUTHORIZATION);
+    headers.remove(COOKIE);
+    headers.remove("x-api-key");
 }
 
 /// Returns `true` when redirecting from `from` to `to` downgrades HTTPS to plaintext HTTP.
@@ -196,6 +243,9 @@ fn validate_http_url(raw: &str, allow_private_ips: bool) -> Result<Url, FetchErr
             )));
         }
     }
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(FetchError::UnsafeUrl(UrlError::EmbeddedCredentials));
+    }
     if parsed.host_str().is_none() {
         return Err(FetchError::UnsafeUrl(UrlError::Invalid(
             "missing host".to_owned(),
@@ -263,7 +313,18 @@ pub async fn fetch_url(
     raw_url: &str,
     options: &FetchOptions,
 ) -> Result<FetchedDocument, FetchError> {
+    fetch_url_with_headers(raw_url, options, &HeaderMap::new()).await
+}
+
+/// Fetches `raw_url` with custom request headers, validating every redirect hop
+/// against `url_guard` and stripping sensitive headers on cross-origin redirects.
+pub async fn fetch_url_with_headers(
+    raw_url: &str,
+    options: &FetchOptions,
+    initial_headers: &HeaderMap,
+) -> Result<FetchedDocument, FetchError> {
     let mut current = validate_http_url(raw_url, options.allow_private_ips)?;
+    let mut hop_headers = initial_headers.clone();
 
     for hop in 0..=MAX_REDIRECTS {
         let addrs = resolve_and_validate_host(&current, options.allow_private_ips).await?;
@@ -274,7 +335,11 @@ pub async fn fetch_url(
         // Pin DNS resolution to the already-validated IP addresses to prevent DNS rebinding.
         let client = build_pinned_client(host, &addrs, options)?;
 
-        let mut resp = client.get(current.clone()).send().await?;
+        let mut resp = client
+            .get(current.clone())
+            .headers(hop_headers.clone())
+            .send()
+            .await?;
         let status = resp.status();
 
         if status.is_redirection() {
@@ -286,7 +351,9 @@ pub async fn fetch_url(
                     status: status.as_u16(),
                 });
             };
-            current = resolve_redirect_target(&current, loc, options.allow_private_ips)?;
+            let next = resolve_redirect_target(&current, loc, options.allow_private_ips)?;
+            strip_sensitive_headers_on_cross_origin(&current, &next, &mut hop_headers);
+            current = next;
             continue;
         }
 
@@ -594,5 +661,114 @@ ok";
             .await
             .expect("fetch");
         assert_eq!(doc.text_lossy(), "hello");
+    }
+
+    #[test]
+    fn validates_redirect_hops_against_url_guard_and_strips_cross_origin_secrets() {
+        let base = Url::parse("https://public.example.com/start").expect("base");
+        for blocked in [
+            "http://169.254.169.254/latest/meta-data/",
+            "https://[::ffff:127.0.0.1]/admin",
+            "https://metadata.google.internal/computeMetadata/v1/",
+            "https://internal.local/secret",
+            "https://user:pass@other.example.com/leak",
+        ] {
+            assert!(
+                resolve_redirect_target(&base, blocked, false).is_err(),
+                "expected url_guard rejection on redirect to {blocked}"
+            );
+        }
+
+        let same = Url::parse("https://public.example.com:443/next").expect("same");
+        let cross_host = Url::parse("https://other.example.com/next").expect("cross host");
+        let cross_port = Url::parse("https://public.example.com:8443/next").expect("cross port");
+        assert!(is_same_origin(&base, &same));
+        assert!(!is_same_origin(&base, &cross_host));
+        assert!(!is_same_origin(&base, &cross_port));
+
+        let mut headers = HeaderMap::new();
+        headers.insert(AUTHORIZATION, HeaderValue::from_static("Bearer secret"));
+        headers.insert(COOKIE, HeaderValue::from_static("sid=123"));
+        headers.insert(PROXY_AUTHORIZATION, HeaderValue::from_static("Basic abc"));
+        headers.insert(
+            HeaderName::from_static("x-api-key"),
+            HeaderValue::from_static("k-1"),
+        );
+        headers.insert(
+            reqwest::header::ACCEPT,
+            HeaderValue::from_static("text/html"),
+        );
+
+        strip_sensitive_headers_on_cross_origin(&base, &same, &mut headers);
+        assert!(headers.contains_key(AUTHORIZATION));
+        assert!(headers.contains_key(COOKIE));
+
+        strip_sensitive_headers_on_cross_origin(&base, &cross_host, &mut headers);
+        assert!(!headers.contains_key(AUTHORIZATION));
+        assert!(!headers.contains_key(PROXY_AUTHORIZATION));
+        assert!(!headers.contains_key(COOKIE));
+        assert!(!headers.contains_key("x-api-key"));
+        assert!(headers.contains_key(reqwest::header::ACCEPT));
+    }
+
+    #[tokio::test]
+    async fn strips_authorization_and_cookie_headers_across_origin_redirect() {
+        let origin_b = TcpListener::bind("127.0.0.1:0").await.expect("bind b");
+        let addr_b = origin_b.local_addr().expect("addr b");
+        let (tx, rx) = tokio::sync::oneshot::channel::<String>();
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = origin_b.accept().await {
+                let mut buf = [0_u8; 2048];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let req_text = String::from_utf8_lossy(&buf[..n]).to_ascii_lowercase();
+                let _ = tx.send(req_text);
+                let resp = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let origin_a = TcpListener::bind("127.0.0.1:0").await.expect("bind a");
+        let addr_a = origin_a.local_addr().expect("addr a");
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = origin_a.accept().await {
+                let mut buf = [0_u8; 2048];
+                let _ = sock.read(&mut buf).await;
+                let resp = format!(
+                    "HTTP/1.1 302 Found\r\nLocation: http://{addr_b}/target\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let fetcher = SafeFetcher::new(FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        })
+        .with_header(AUTHORIZATION, HeaderValue::from_static("Bearer topsecret"))
+        .with_header(COOKIE, HeaderValue::from_static("session=abc"))
+        .with_header(
+            reqwest::header::ACCEPT,
+            HeaderValue::from_static("text/plain"),
+        );
+
+        let doc = fetcher
+            .fetch(&format!("http://{addr_a}/start"))
+            .await
+            .expect("cross-origin fetch");
+        assert_eq!(doc.text_lossy(), "ok");
+
+        let received_at_b = rx.await.expect("origin b request");
+        assert!(
+            !received_at_b.contains("authorization:"),
+            "Authorization leaked to cross-origin target: {received_at_b}"
+        );
+        assert!(
+            !received_at_b.contains("cookie:"),
+            "Cookie leaked to cross-origin target: {received_at_b}"
+        );
+        assert!(
+            received_at_b.contains("accept: text/plain"),
+            "non-sensitive Accept header should remain"
+        );
     }
 }
