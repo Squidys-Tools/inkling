@@ -1,7 +1,7 @@
 //! HTML metadata, OpenGraph/JSON-LD, and readable article body extraction.
 
 use crate::providers::classify_url;
-use crate::sanitize::sanitize_article_html;
+use crate::sanitize::{has_forbidden_uri_scheme, sanitize_article_html};
 use inkling_protocol::ItemKind;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
@@ -110,7 +110,11 @@ pub fn strip_tracking_params(url: &Url) -> Url {
 /// Parses an HTTP(S) URL string and strips common tracking query parameters.
 #[must_use]
 pub fn normalize_url(raw: &str) -> Option<String> {
-    let mut parsed = Url::parse(raw.trim()).ok()?;
+    let trimmed = raw.trim();
+    if trimmed.bytes().any(|b| b < 0x20 || b == 0x7F) || has_forbidden_uri_scheme(trimmed) {
+        return None;
+    }
+    let mut parsed = Url::parse(trimmed).ok()?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
         return None;
     }
@@ -316,7 +320,10 @@ fn detect_url_scheme(input: &str) -> Option<(&str, bool)> {
 
 fn resolve_url(base: Option<&Url>, raw: &str) -> Option<String> {
     let trimmed = raw.trim();
-    if trimmed.is_empty() {
+    if trimmed.is_empty()
+        || trimmed.bytes().any(|b| b < 0x20 || b == 0x7F)
+        || has_forbidden_uri_scheme(trimmed)
+    {
         return None;
     }
     let resolved = match detect_url_scheme(trimmed) {
@@ -525,6 +532,8 @@ mod tests {
                 Some("https://cdn.example.com/og.jpg"),
             ),
             ("javascript:alert(1)", None),
+            ("java\tscript:alert(1)", None),
+            ("vbscript:msgbox(1)", None),
             ("data:image/svg+xml,<svg/>", None),
             ("file:///etc/passwd", None),
             (
