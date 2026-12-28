@@ -1,30 +1,58 @@
 import type { Space } from "inkling-library-core";
 import * as stylex from "@stylexjs/stylex";
-import type { ImgHTMLAttributes } from "react";
+import { type ImgHTMLAttributes, memo } from "react";
 import { color, spaceColor } from "inkling-ui/tokens.stylex";
 
-/**
- * A Space's picture in its color, drawn by kind: a Regular Space's newest picture in a dashed
- * outline, a slot you file into; a Smart Space's two latest matches split by a diagonal seam.
- */
-export function SpaceCover({
-  space,
-  thumbs,
-  style,
-  glide,
-}: {
+const SMART_STRIP_CUTS = [1, 2, 3] as const;
+
+function thumbsEqual(a: readonly string[], b: readonly string[], limit: number): boolean {
+  if (a === b) return true;
+  const lenA = Math.min(a.length, limit);
+  const lenB = Math.min(b.length, limit);
+  if (lenA !== lenB) return false;
+  for (let i = 0; i < lenA; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+type SpaceCoverProps = {
   space: Pick<Space, "kind" | "color">;
   thumbs: readonly string[];
   style?: stylex.StyleXStyles;
   /** Grows or shrinks to a new size over the sidebar's layout glide. */
   glide?: string;
-}) {
-  if (space.kind === "regular")
+};
+
+/**
+ * A Space's picture in its color, drawn by kind: a Regular Space's newest picture in a dashed
+ * outline, a slot you file into; a Smart Space's two latest matches split by a diagonal seam.
+ */
+export const SpaceCover = memo(
+  function SpaceCover({ space, thumbs, style, glide }: SpaceCoverProps) {
+    if (space.kind === "regular")
+      return (
+        <span
+          aria-hidden="true"
+          data-glide-scale={glide}
+          {...stylex.props(styles.slot, tints[space.color], style)}
+        >
+          {thumbs[0] && (
+            <img
+              key={thumbs[0]}
+              src={thumbs[0]}
+              alt=""
+              {...thumbProps}
+              {...stylex.props(styles.inner)}
+            />
+          )}
+        </span>
+      );
     return (
       <span
         aria-hidden="true"
         data-glide-scale={glide}
-        {...stylex.props(styles.slot, tints[space.color], style)}
+        {...stylex.props(styles.split, tints[space.color], style)}
       >
         {thumbs[0] && (
           <img
@@ -32,98 +60,102 @@ export function SpaceCover({
             src={thumbs[0]}
             alt=""
             {...thumbProps}
-            {...stylex.props(styles.inner)}
+            {...stylex.props(styles.half, styles.upper)}
           />
         )}
+        {thumbs[1] && (
+          <img
+            key={thumbs[1]}
+            src={thumbs[1]}
+            alt=""
+            {...thumbProps}
+            {...stylex.props(styles.half, styles.lower)}
+          />
+        )}
+        {/* Dashed while it has no picture to show, as before a Smart Space is first opened. */}
+        <span {...stylex.props(styles.seam, thumbs.length === 0 && styles.seamDashed)} />
       </span>
     );
-  return (
-    <span
-      aria-hidden="true"
-      data-glide-scale={glide}
-      {...stylex.props(styles.split, tints[space.color], style)}
-    >
-      {thumbs[0] && (
-        <img
-          key={thumbs[0]}
-          src={thumbs[0]}
-          alt=""
-          {...thumbProps}
-          {...stylex.props(styles.half, styles.upper)}
-        />
-      )}
-      {thumbs[1] && (
-        <img
-          key={thumbs[1]}
-          src={thumbs[1]}
-          alt=""
-          {...thumbProps}
-          {...stylex.props(styles.half, styles.lower)}
-        />
-      )}
-      {/* Dashed while it has no picture to show, as before a Smart Space is first opened. */}
-      <span {...stylex.props(styles.seam, thumbs.length === 0 && styles.seamDashed)} />
-    </span>
-  );
-}
+  },
+  (prev, next) =>
+    prev.space.kind === next.space.kind &&
+    prev.space.color === next.space.color &&
+    prev.glide === next.glide &&
+    prev.style === next.style &&
+    thumbsEqual(prev.thumbs, next.thumbs, prev.space.kind === "regular" ? 1 : 2),
+);
+
+type SpaceStripProps = {
+  space: Pick<Space, "kind" | "color">;
+  thumbs: readonly string[];
+};
 
 /**
  * The Strip look's four newest pictures, marked the same way: a Regular Space's share a dashed
  * outline; a Smart Space keeps four slots cut by slanted seams, dashed past its last known match.
  */
-export function SpaceStrip({
-  space,
-  thumbs,
-}: {
-  space: Pick<Space, "kind" | "color">;
-  thumbs: readonly string[];
-}) {
-  if (space.kind === "regular")
+export const SpaceStrip = memo(
+  function SpaceStrip({ space, thumbs }: SpaceStripProps) {
+    const visibleThumbs = thumbs.length > 4 ? thumbs.slice(0, 4) : thumbs;
+    if (space.kind === "regular")
+      return (
+        <span {...stylex.props(styles.strip, styles.stripSlot, tints[space.color])}>
+          {visibleThumbs.map((url) => (
+            <img
+              key={url}
+              src={url}
+              alt=""
+              {...thumbProps}
+              {...stylex.props(styles.stripImage, styles.stripSlotImage)}
+            />
+          ))}
+        </span>
+      );
     return (
-      <span {...stylex.props(styles.strip, styles.stripSlot, tints[space.color])}>
-        {thumbs.slice(0, 4).map((url) => (
-          <img
-            key={url}
-            src={url}
-            alt=""
-            {...thumbProps}
-            {...stylex.props(styles.stripImage, styles.stripSlotImage)}
+      <span {...stylex.props(styles.strip, styles.stripSplit, tints[space.color])}>
+        {visibleThumbs.map((url, slot) => (
+          <span key={url} {...stylex.props(styles.pane, styles.paneAt(slot))}>
+            <img src={url} alt="" {...thumbProps} {...stylex.props(styles.paneImage)} />
+          </span>
+        ))}
+        {SMART_STRIP_CUTS.map((slot) => (
+          <span
+            key={slot}
+            {...stylex.props(
+              styles.cut,
+              styles.cutAt(slot),
+              !visibleThumbs[slot - 1] && styles.cutDashed,
+            )}
           />
         ))}
       </span>
     );
-  return (
-    <span {...stylex.props(styles.strip, styles.stripSplit, tints[space.color])}>
-      {thumbs.slice(0, 4).map((url, slot) => (
-        <span key={url} {...stylex.props(styles.pane, styles.paneAt(slot))}>
-          <img src={url} alt="" {...thumbProps} {...stylex.props(styles.paneImage)} />
-        </span>
-      ))}
-      {[1, 2, 3].map((slot) => (
-        <span
-          key={slot}
-          {...stylex.props(styles.cut, styles.cutAt(slot), !thumbs[slot - 1] && styles.cutDashed)}
-        />
-      ))}
-    </span>
-  );
-}
+  },
+  (prev, next) =>
+    prev.space.kind === next.space.kind &&
+    prev.space.color === next.space.color &&
+    thumbsEqual(prev.thumbs, next.thumbs, 4),
+);
 
 /** The same mark without pictures, for a line of text: a dashed square or a split one. */
-export function SpaceSwatch({ space }: { space: Pick<Space, "kind" | "color"> }) {
-  return (
-    <span
-      aria-hidden="true"
-      {...stylex.props(
-        styles.swatch,
-        space.kind === "regular" ? styles.swatchSlot : styles.swatchSplit,
-        tints[space.color],
-      )}
-    >
-      {space.kind === "smart" && <span {...stylex.props(styles.seam, styles.swatchSeam)} />}
-    </span>
-  );
-}
+export const SpaceSwatch = memo(
+  function SpaceSwatch({ space }: { space: Pick<Space, "kind" | "color"> }) {
+    return (
+      <span
+        aria-hidden="true"
+        {...stylex.props(
+          styles.swatch,
+          space.kind === "regular" ? styles.swatchSlot : styles.swatchSplit,
+          tints[space.color],
+        )}
+      >
+        {space.kind === "smart" && <span {...stylex.props(styles.seam, styles.swatchSeam)} />}
+      </span>
+    );
+  },
+  (prev, next) =>
+    prev.space.kind === next.space.kind && prev.space.color === next.space.color,
+);
 
 const thumbProps = {
   draggable: false,
