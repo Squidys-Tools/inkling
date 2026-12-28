@@ -4,8 +4,9 @@ use inkling_core::{new_id, now_millis};
 use inkling_protocol::CaptureIntentPayloadV1;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
+use std::ffi::OsStr;
 use std::fs;
-use std::io::Read as _;
+use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
@@ -56,18 +57,35 @@ pub fn write_inbox_drop(
 /// # Errors
 /// Returns [`InboxError`] on fatal directory read failure.
 pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, InboxError> {
-    if !inbox_dir.exists() {
-        return Ok(Vec::new());
+    let entries = match fs::read_dir(inbox_dir) {
+        Ok(entries) => entries,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => return Err(InboxError::Io(err)),
+    };
+
+    let mut files: Vec<(PathBuf, u64)> = Vec::new();
+    for entry in entries.flatten() {
+        let file_name = entry.file_name();
+        if !is_drainable_inbox_file_name(&file_name) {
+            continue;
+        }
+        let Ok(meta) = entry.metadata() else {
+            continue;
+        };
+        if !meta.is_file() {
+            continue;
+        }
+        let path = entry.path();
+        if meta.len() > MAX_INBOX_FILE_BYTES {
+            let _ = fs::remove_file(&path);
+            continue;
+        }
+        files.push((path, meta.len()));
     }
-    let mut files: Vec<PathBuf> = fs::read_dir(inbox_dir)?
-        .flatten()
-        .map(|entry| entry.path())
-        .filter(|path| is_drainable_inbox_file(path))
-        .collect();
-    files.sort();
+    files.sort_by(|a, b| a.0.cmp(&b.0));
 
     let mut payloads = Vec::new();
-    for path in files {
+    for (path, _byte_len) in files {
         let Some(raw) = read_bounded_inbox_file(&path) else {
             continue;
         };
@@ -79,13 +97,6 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
 }
 
 fn read_bounded_inbox_file(path: &Path) -> Option<Vec<u8>> {
-    let Ok(meta) = fs::metadata(path) else {
-        return None;
-    };
-    if meta.len() > MAX_INBOX_FILE_BYTES {
-        let _ = fs::remove_file(path);
-        return None;
-    }
     let Ok(file) = fs::File::open(path) else {
         return None;
     };
@@ -101,17 +112,16 @@ fn read_bounded_inbox_file(path: &Path) -> Option<Vec<u8>> {
     Some(raw)
 }
 
-fn is_drainable_inbox_file(path: &Path) -> bool {
-    if !path.is_file() {
-        return false;
-    }
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
+#[must_use]
+fn is_drainable_inbox_file_name(file_name: &OsStr) -> bool {
+    let Some(name) = file_name.to_str() else {
         return false;
     };
     if name.starts_with('.') {
         return false;
     }
-    path.extension()
+    Path::new(file_name)
+        .extension()
         .is_some_and(|ext| ext.eq_ignore_ascii_case("json"))
 }
 
@@ -192,6 +202,8 @@ mod tests {
         let partial_tmp = dir.path().join("in-flight.json.tmp");
         let raw_tmp = dir.path().join("partial.tmp");
         let text_file = dir.path().join("readme.txt");
+        let json_subdir = dir.path().join("nested.json");
+        fs::create_dir_all(&json_subdir).expect("mkdir json subdir");
 
         for p in [
             &ds_store,
@@ -223,9 +235,13 @@ mod tests {
             &partial_tmp,
             &raw_tmp,
             &text_file,
+            &json_subdir,
         ] {
             assert!(p.exists(), "expected {} to remain untouched", p.display());
         }
+
+        let missing = dir.path().join("does-not-exist");
+        assert_eq!(drain_inbox(&missing).expect("missing dir").len(), 0);
     }
 
     #[test]
