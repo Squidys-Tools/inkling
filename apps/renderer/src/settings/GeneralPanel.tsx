@@ -4,7 +4,6 @@ import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, space, text } from "inkling-ui/tokens.stylex";
 import { desktop } from "../desktop.ts";
 import { servedByHost } from "../library/webHost.ts";
-import { hosted } from "../remote/hosted.ts";
 import { DiagnosticsSection } from "./DiagnosticsSection.tsx";
 import { ActionButton, CardRow, Panel, PanelBody, Section, settingsText } from "./parts.tsx";
 import { RustServiceSection } from "./RustServiceSection.tsx";
@@ -74,7 +73,7 @@ function LibraryPlace({ transfer }: { transfer: ReturnType<typeof useLibraryTran
   const { outcome, showFolder } = transfer;
   const things =
     count === undefined ? null : `${count.toLocaleString()} ${count === 1 ? "thing" : "things"}`;
-  const preview = !desktop && !servedByHost && !hosted;
+  const preview = !desktop && !servedByHost;
   const title = desktop
     ? things
       ? `${things} on this computer`

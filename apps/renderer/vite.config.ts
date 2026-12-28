@@ -76,8 +76,6 @@ const siteDemo = (): Plugin => ({
 
 const outDirs: Record<string, string> = {
   production: "dist/renderer",
-  // app.getinkling.dev: the app without a library of its own, reaching one over WebRTC.
-  hosted: "dist/hosted",
   // `build:web` carries the demo seed, so it never lands where the app is packed from.
   preview: "dist/web",
   site: "apps/site/public/demo",
@@ -109,19 +107,13 @@ export default defineConfig(({ command, mode }) => ({
     rolldownOptions: {
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
-        // Web access serves the remote access page to the computer's own hidden window.
         ...(mode === "production" && {
-          peer: fileURLToPath(new URL("./peer.html", import.meta.url)),
           // The desktop app's screenshot overlay, one window over each display.
           screenshot: fileURLToPath(new URL("./screenshot.html", import.meta.url)),
         }),
-        // A service worker must sit at the root it controls, under a fixed name.
-        ...(mode === "hosted" && {
-          sw: fileURLToPath(new URL("./src/remote/sw.ts", import.meta.url)),
-        }),
       },
       output: {
-        entryFileNames: (chunk) => (chunk.name === "sw" ? "sw.js" : "assets/[name]-[hash].js"),
+        entryFileNames: "assets/[name]-[hash].js",
         codeSplitting: {
           groups: [
             { name: "vendor-react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 40 },

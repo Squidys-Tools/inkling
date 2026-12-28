@@ -28,7 +28,7 @@ fn extract_bearer_token(ctx: &RequestContext) -> Option<&str> {
     ctx.headers()
         .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
-        .and_then(inkling_remote::extract_bearer_token)
+        .and_then(crate::auth::extract_bearer_token)
 }
 
 fn client_scope_from_headers(ctx: &RequestContext) -> ClientScope {
