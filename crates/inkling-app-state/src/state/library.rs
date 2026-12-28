@@ -1,0 +1,245 @@
+//! Library view state: card density, kind filter, multi-selection, and search state.
+
+use std::collections::{HashMap, HashSet};
+
+use inkling_protocol::{ItemKind, LibraryCard, Space, SpaceKind};
+
+/// Grid card density preset (Small = dense, Medium = balanced default, Large = gallery).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CardSize {
+    Small,
+    #[default]
+    Medium,
+    Large,
+}
+
+impl CardSize {
+    /// Target column width in logical points for the masonry solver.
+    #[must_use]
+    pub const fn target_width(self) -> f32 {
+        match self {
+            Self::Small => 210.0,
+            Self::Medium => 268.0,
+            Self::Large => 348.0,
+        }
+    }
+
+    /// Display label shown in Appearance settings.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Small => "Compact",
+            Self::Medium => "Balanced",
+            Self::Large => "Spacious",
+        }
+    }
+
+    /// Steps card size up (+1) or down (-1), clamped at both ends.
+    #[must_use]
+    pub const fn step(self, delta: i8) -> Self {
+        match (self, delta) {
+            (Self::Small, d) if d > 0 => Self::Medium,
+            (Self::Medium, d) if d > 0 => Self::Large,
+            (Self::Large, d) if d < 0 => Self::Medium,
+            (Self::Medium, d) if d < 0 => Self::Small,
+            _ => self,
+        }
+    }
+}
+
+/// Filter applied on top of the active scope (`Everything`, `Space`, `Trash`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum KindFilter {
+    #[default]
+    All,
+    Article,
+    Note,
+    Quote,
+    Image,
+    Pdf,
+    Book,
+    Video,
+}
+
+impl KindFilter {
+    /// Filter chips shown beneath the search bar.
+    pub const ALL: [Self; 8] = [
+        Self::All,
+        Self::Article,
+        Self::Note,
+        Self::Quote,
+        Self::Image,
+        Self::Pdf,
+        Self::Book,
+        Self::Video,
+    ];
+
+    /// Short editorial chip label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Article => "Articles",
+            Self::Note => "Notes",
+            Self::Quote => "Quotes",
+            Self::Image => "Images",
+            Self::Pdf => "PDFs",
+            Self::Book => "Books",
+            Self::Video => "Videos",
+        }
+    }
+
+    /// Returns whether `kind` matches this filter.
+    #[must_use]
+    pub const fn matches(self, kind: ItemKind) -> bool {
+        match self {
+            Self::All => true,
+            Self::Article => matches!(kind, ItemKind::Article | ItemKind::Post),
+            Self::Note => matches!(kind, ItemKind::Note),
+            Self::Quote => matches!(kind, ItemKind::Quote),
+            Self::Image => matches!(kind, ItemKind::Image),
+            Self::Pdf => matches!(kind, ItemKind::Pdf),
+            Self::Book => matches!(kind, ItemKind::Book),
+            Self::Video => matches!(kind, ItemKind::Video),
+        }
+    }
+}
+
+/// In-memory library snapshot held by [`crate::state::InklingApp`] so `view` never performs I/O.
+#[derive(Debug, Clone, Default)]
+pub struct LibraryStore {
+    pub cards: Vec<LibraryCard>,
+    pub bodies: HashMap<String, String>,
+    pub articles: HashMap<String, String>,
+    pub spaces: Vec<Space>,
+    pub space_members: HashMap<String, HashSet<String>>,
+    pub selected_ids: HashSet<String>,
+    pub kind_filter: KindFilter,
+    pub card_size: CardSize,
+    pub shuffle_index: usize,
+    pub error_banner: Option<String>,
+    pub active_jobs: usize,
+}
+
+impl LibraryStore {
+    /// Returns active (non-archived) card count.
+    #[must_use]
+    pub fn active_count(&self) -> usize {
+        self.cards.iter().filter(|c| !c.archived).count()
+    }
+
+    /// Returns archived (Trash) card count.
+    #[must_use]
+    pub fn trash_count(&self) -> usize {
+        self.cards.iter().filter(|c| c.archived).count()
+    }
+
+    /// Looks up a card by id.
+    #[must_use]
+    pub fn card_by_id(&self, id: &str) -> Option<&LibraryCard> {
+        self.cards.iter().find(|c| c.id == id)
+    }
+
+    /// Looks up a Space by id.
+    #[must_use]
+    pub fn space_by_id(&self, id: &str) -> Option<&Space> {
+        self.spaces.iter().find(|s| s.id == id)
+    }
+
+    /// Computes member count for a Space (regular membership or smart query).
+    #[must_use]
+    pub fn space_count(&self, space: &Space) -> usize {
+        self.cards
+            .iter()
+            .filter(|card| !card.archived && self.card_in_space(card, space))
+            .count()
+    }
+
+    /// Evaluates whether a card belongs to `space`.
+    #[must_use]
+    pub fn card_in_space(&self, card: &LibraryCard, space: &Space) -> bool {
+        match space.kind {
+            SpaceKind::Regular => self
+                .space_members
+                .get(&space.id)
+                .is_some_and(|set| set.contains(&card.id)),
+            SpaceKind::Smart => {
+                if let Some(ref q_kind) = space.query.kind
+                    && ItemKind::parse_or_default(&card.kind) != ItemKind::parse_or_default(q_kind)
+                {
+                    return false;
+                }
+                if let Some(ref q_text) = space.query.text {
+                    let needle = q_text.trim().to_ascii_lowercase();
+                    if !needle.is_empty() {
+                        let hay = self.card_haystack(card);
+                        return hay.contains(&needle);
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    /// Lowercase searchable text across a card's title, description, source, OCR, and body.
+    #[must_use]
+    pub fn card_haystack(&self, card: &LibraryCard) -> String {
+        let mut s = String::new();
+        if let Some(ref t) = card.title {
+            s.push_str(t);
+            s.push(' ');
+        }
+        if let Some(ref d) = card.description {
+            s.push_str(d);
+            s.push(' ');
+        }
+        if let Some(ref lbl) = card.source_label {
+            s.push_str(lbl);
+            s.push(' ');
+        }
+        if let Some(ref url) = card.source_url {
+            s.push_str(url);
+            s.push(' ');
+        }
+        if !card.ocr_text.is_empty() {
+            s.push_str(&card.ocr_text);
+            s.push(' ');
+        }
+        if let Some(body) = self.bodies.get(&card.id) {
+            s.push_str(body);
+        }
+        s.to_ascii_lowercase()
+    }
+
+    /// Filters cards for the current scope (`archived`, optional `space_id`, `query`, and `kind_filter`).
+    #[must_use]
+    pub fn visible_cards(
+        &self,
+        archived: bool,
+        space_id: Option<&str>,
+        query: &str,
+    ) -> Vec<&LibraryCard> {
+        let space = space_id.and_then(|id| self.space_by_id(id));
+        let terms: Vec<String> = query
+            .split_whitespace()
+            .map(str::to_ascii_lowercase)
+            .collect();
+
+        self.cards
+            .iter()
+            .filter(|card| card.archived == archived)
+            .filter(|card| space.is_none_or(|sp| self.card_in_space(card, sp)))
+            .filter(|card| {
+                self.kind_filter
+                    .matches(ItemKind::parse_or_default(&card.kind))
+            })
+            .filter(|card| {
+                if terms.is_empty() {
+                    return true;
+                }
+                let hay = self.card_haystack(card);
+                terms.iter().all(|term| hay.contains(term))
+            })
+            .collect()
+    }
+}

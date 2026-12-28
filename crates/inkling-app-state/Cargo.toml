@@ -1,0 +1,21 @@
+[package]
+name = "inkling-app-state"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-core = { path = "../inkling-core" }
+inkling-db = { path = "../inkling-db" }
+inkling-mascot-wasm = { path = "../inkling-mascot-wasm" }
+inkling-protocol = { path = "../inkling-protocol" }
+inkling-rune-kit = { path = "../inkling-rune-kit" }
+rune.workspace = true
+rune-kit.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+uuid.workspace = true
