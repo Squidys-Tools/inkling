@@ -17,6 +17,8 @@ const ALLOWED_EMBED_HOSTS: &[&str] = &[
     "codepen.io",
     "www.figma.com",
     "embed.bsky.app",
+    "gist.github.com",
+    "substack.com",
 ];
 
 const VIDEO_HOSTS: &[&str] = &[
@@ -51,7 +53,8 @@ pub fn is_allowed_embed_url(raw_url: &str) -> bool {
     let Some(host) = parsed.host_str() else {
         return false;
     };
-    ALLOWED_EMBED_HOSTS.contains(&host.to_ascii_lowercase().as_str())
+    let lower = host.to_ascii_lowercase();
+    ALLOWED_EMBED_HOSTS.contains(&lower.as_str()) || lower.ends_with(".substack.com")
 }
 
 /// Classifies a URL into an `ItemKind` across social posts, video platforms,
@@ -66,7 +69,7 @@ pub fn classify_url(url: &Url) -> ItemKind {
         .and_then(|seg| seg.rsplit_once('.'))
         .map(|(_, e)| e);
 
-    if ext == Some("pdf") || (host == "arxiv.org" && path.starts_with("/pdf/")) {
+    if ext == Some("pdf") || is_arxiv_pdf(host, &path) {
         return ItemKind::Pdf;
     }
     if ext.is_some_and(|e| IMAGE_EXTENSIONS.contains(&e)) || IMAGE_HOSTS.contains(&host) {
@@ -87,6 +90,10 @@ pub fn classify_url(url: &Url) -> ItemKind {
     ItemKind::Article
 }
 
+fn is_arxiv_pdf(host: &str, path: &str) -> bool {
+    (host == "arxiv.org" || host.ends_with(".arxiv.org")) && path.starts_with("/pdf/")
+}
+
 fn is_video_url(host: &str) -> bool {
     VIDEO_HOSTS
         .iter()
@@ -103,25 +110,52 @@ fn is_book_url(host: &str, path: &str) -> bool {
 
 fn is_post_url(host: &str, path: &str) -> bool {
     (matches!(host, "x.com" | "twitter.com") && path.contains("/status/"))
-        || (host == "bsky.app" && path.contains("/post/"))
+        || ((host == "bsky.app" || host.ends_with(".bsky.app")) && path.contains("/post/"))
         || (matches!(host, "threads.net" | "threads.com") && path.contains("/post/"))
         || ((host == "reddit.com" || host.ends_with(".reddit.com")) && path.contains("/comments/"))
         || (host == "news.ycombinator.com" && path == "/item")
         || (host == "lobste.rs" && path.starts_with("/s/"))
         || (host == "linkedin.com"
             && (path.starts_with("/posts/") || path.starts_with("/feed/update/")))
+        || is_substack_note(host, path)
+        || is_github_gist(host, path)
         || is_fediverse_post(path)
 }
 
+fn is_substack_note(host: &str, path: &str) -> bool {
+    (host == "substack.com" || host.ends_with(".substack.com"))
+        && (path.contains("/note/") || path.starts_with("/home/post/"))
+}
+
+fn is_github_gist(host: &str, path: &str) -> bool {
+    if host != "gist.github.com" {
+        return false;
+    }
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    segments.len() >= 2 && segments[1].bytes().all(|b| b.is_ascii_hexdigit())
+}
+
 fn is_fediverse_post(path: &str) -> bool {
-    let mut segments = path.split('/').filter(|s| !s.is_empty());
-    let Some(first) = segments.next() else {
-        return false;
-    };
-    let Some(second) = segments.next() else {
-        return false;
-    };
-    first.starts_with('@') && second.chars().all(|c| c.is_ascii_digit())
+    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
+    match segments.as_slice() {
+        // Mastodon / Pleroma: /@user/1122334455
+        [user, id, ..]
+            if user.starts_with('@')
+                && !id.is_empty()
+                && id.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            true
+        }
+        // ActivityPub canonical Mastodon status: /users/<user>/statuses/<id>
+        ["users", _, "statuses", id, ..]
+            if !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) =>
+        {
+            true
+        }
+        // GoToSocial / Mastodon alternate: /@user/statuses/<id> or /@user/posts/<id>
+        [user, "statuses" | "posts", id, ..] if user.starts_with('@') && !id.is_empty() => true,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
@@ -136,7 +170,26 @@ mod tests {
                 "https://bsky.app/profile/alice.bsky.social/post/3kabc",
                 ItemKind::Post,
             ),
+            (
+                "https://staging.bsky.app/profile/alice.bsky.social/post/3kabc",
+                ItemKind::Post,
+            ),
             ("https://mastodon.social/@rust/1122334455", ItemKind::Post),
+            (
+                "https://hachyderm.io/users/rust/statuses/1122334455",
+                ItemKind::Post,
+            ),
+            ("https://fosstodon.org/@alice/posts/01HQXYZ", ItemKind::Post),
+            ("https://substack.com/@author/note/c-12345", ItemKind::Post),
+            ("https://substack.com/home/post/p-98765", ItemKind::Post),
+            (
+                "https://newsletter.substack.com/p/systems-design",
+                ItemKind::Article,
+            ),
+            (
+                "https://gist.github.com/octocat/6cad326836d38bd3a7ae",
+                ItemKind::Post,
+            ),
             ("https://www.threads.net/@user/post/C123", ItemKind::Post),
             (
                 "https://old.reddit.com/r/rust/comments/abc123/title/",
@@ -159,6 +212,8 @@ mod tests {
                 ItemKind::Book,
             ),
             ("https://arxiv.org/pdf/2501.00001", ItemKind::Pdf),
+            ("https://export.arxiv.org/pdf/2501.00001", ItemKind::Pdf),
+            ("https://arxiv.org/abs/2501.00001", ItemKind::Article),
             ("https://i.redd.it/sample.png", ItemKind::Image),
             ("https://example.com/archive.epub", ItemKind::File),
             ("https://example.com/blog/post", ItemKind::Article),
@@ -176,6 +231,12 @@ mod tests {
         ));
         assert!(is_allowed_embed_url("https://www.loom.com/embed/123"));
         assert!(is_allowed_embed_url("https://embed.bsky.app/post/1"));
+        assert!(is_allowed_embed_url(
+            "https://gist.github.com/octocat/6cad326836d38bd3a7ae"
+        ));
+        assert!(is_allowed_embed_url(
+            "https://newsletter.substack.com/embed"
+        ));
         assert!(!is_allowed_embed_url("http://www.youtube.com/embed/abc"));
         assert!(!is_allowed_embed_url("https://evil.example/embed"));
     }
