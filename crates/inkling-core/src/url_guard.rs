@@ -11,6 +11,8 @@ pub enum UrlError {
     UnsupportedScheme(String),
     #[error("URL host `{0}` is not reachable from the public internet")]
     BlockedHost(String),
+    #[error("URL must not contain embedded userinfo credentials")]
+    EmbeddedCredentials,
 }
 
 /// Parses and validates an external HTTP(S) URL, rejecting loopback, private,
@@ -30,12 +32,27 @@ pub fn normalize_host(host: &str) -> Cow<'_, str> {
     }
 }
 
+#[must_use]
+fn authority_contains_userinfo(raw: &str) -> bool {
+    let Some((_, rest)) = raw.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    authority.contains('@')
+}
+
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     let trimmed = raw.trim();
     let mut parsed = Url::parse(trimmed).map_err(|err| UrlError::Invalid(err.to_string()))?;
     match parsed.scheme() {
         "http" | "https" => {}
         other => return Err(UrlError::UnsupportedScheme(other.to_owned())),
+    }
+    if !parsed.username().is_empty()
+        || parsed.password().is_some()
+        || authority_contains_userinfo(trimmed)
+    {
+        return Err(UrlError::EmbeddedCredentials);
     }
     let Some(raw_host) = parsed.host_str() else {
         return Err(UrlError::Invalid("missing host".to_owned()));
@@ -343,5 +360,26 @@ mod tests {
             let ip: IpAddr = allowed.parse().expect("valid ip");
             assert!(is_safe_fetch_ip(ip), "expected allowed IP {allowed}");
         }
+    }
+
+    #[test]
+    fn rejects_embedded_userinfo_credentials_but_allows_at_in_path_or_query() {
+        for bad in [
+            "https://user:pass@example.com/article",
+            "https://alice@example.com/private",
+            "https://:secret@example.com/",
+            "http://@example.com/",
+            "https://example.com@127.0.0.1/",
+        ] {
+            assert_eq!(
+                parse_safe_http_url(bad),
+                Err(UrlError::EmbeddedCredentials),
+                "expected EmbeddedCredentials for {bad}"
+            );
+        }
+
+        let valid_path = parse_safe_http_url("https://example.com/@author/post?contact=a@b.com")
+            .expect("path/query @ must remain valid");
+        assert_eq!(valid_path.host_str(), Some("example.com"));
     }
 }
