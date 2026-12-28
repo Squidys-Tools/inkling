@@ -150,7 +150,7 @@ mod tests {
             )
             .await
             .expect("oneshot");
-        assert_eq!(bad.status(), StatusCode::NOT_FOUND);
+        assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
     }
 
     #[tokio::test]
