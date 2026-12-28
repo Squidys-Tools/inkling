@@ -108,7 +108,14 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const record = (value: unknown) => (isRecord(value) ? value : undefined);
 const records = (value: unknown) => (Array.isArray(value) ? value.filter(isRecord) : []);
+export const MIN_MEDIA_ASPECT_RATIO = 0.25;
+export const MAX_MEDIA_ASPECT_RATIO = 4;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+const safeRatio = (value: unknown, min = MIN_MEDIA_ASPECT_RATIO, max = MAX_MEDIA_ASPECT_RATIO) => {
+  const num = positive(value);
+  return num !== undefined ? clamp(num, min, max) : undefined;
+};
 const offset = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
 
@@ -181,7 +188,7 @@ function postMedia(value: unknown) {
       {
         kind: media.kind === "video" || media.kind === "gif" ? media.kind : "photo",
         url,
-        ratio: width && height ? width / height : 1,
+        ratio: width && height ? (safeRatio(width / height) ?? 1) : 1,
         durationSeconds: positive(media.durationSeconds),
       },
     ];
@@ -227,7 +234,7 @@ function linkCardArt(value: unknown): PostArt["linkCard"] {
     title,
     domain,
     image: assetUrl(text(card.imagePath)),
-    ratio: width && height ? clamp(width / height, 1, 2.2) : 1.91,
+    ratio: width && height ? (safeRatio(width / height, 1, 2.2) ?? 1.91) : 1.91,
     large: card.large !== false,
   };
 }
@@ -378,7 +385,9 @@ export function cardAsset(
   if (card.thumbnailPath) return assetUrl(card.thumbnailPath);
   const pixels =
     (positive(card.metadata.mediaWidth) ?? 0) * (positive(card.metadata.mediaHeight) ?? 0);
-  return pixels > maxDrawnOriginalPixels ? undefined : assetUrl(card.localAssetPath);
+  return !Number.isFinite(pixels) || pixels > maxDrawnOriginalPixels
+    ? undefined
+    : assetUrl(card.localAssetPath);
 }
 
 function remoteImage(metadata: LibraryCard["metadata"]) {
@@ -413,7 +422,9 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
   const width = positive(metadata.mediaWidth) ?? dimensions?.width;
   const height = positive(metadata.mediaHeight) ?? dimensions?.height;
   const ratio =
-    positive(metadata.mediaAspectRatio) ?? (width && height ? width / height : fallbackRatio(kind));
+    safeRatio(metadata.mediaAspectRatio) ??
+    (width && height ? safeRatio(width / height) : undefined) ??
+    fallbackRatio(kind);
   const aspectRatio = kind === "Book" ? clamp(ratio, 0.55, 0.8) : ratio;
   const title = card.title?.trim() || (kind === "Note" ? "Untitled note" : "Untitled");
   const description =
@@ -557,6 +568,7 @@ export function fileExtensionLabel(name: string) {
 }
 
 export function formatDuration(totalSeconds: number) {
+  if (!Number.isFinite(totalSeconds) || totalSeconds <= 0) return "0:00";
   const seconds = Math.floor(totalSeconds);
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
