@@ -1,6 +1,7 @@
 //! Conversions between `inkling_protocol` domain models and `dev.getinkling.v1.*` Protobuf messages.
 
 use crate::state::AppState;
+use axum::http::header::{AUTHORIZATION, HeaderName};
 use buffa::EnumValue;
 use buffa::MessageField;
 use connectrpc::{ConnectError, ErrorCode, RequestContext};
@@ -12,6 +13,8 @@ use inkling_protocol::{
     constant_time_eq,
 };
 
+static CLIENT_HEADER: HeaderName = HeaderName::from_static("x-inkling-client");
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ClientScope {
     Desktop,
@@ -20,7 +23,7 @@ pub enum ClientScope {
 
 fn extract_bearer_token(ctx: &RequestContext) -> Option<&str> {
     ctx.headers()
-        .get("authorization")
+        .get(AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.strip_prefix("Bearer "))
 }
@@ -28,7 +31,7 @@ fn extract_bearer_token(ctx: &RequestContext) -> Option<&str> {
 fn client_scope_from_headers(ctx: &RequestContext) -> ClientScope {
     if ctx
         .headers()
-        .get("x-inkling-client")
+        .get(&CLIENT_HEADER)
         .and_then(|v| v.to_str().ok())
         == Some("desktop")
     {

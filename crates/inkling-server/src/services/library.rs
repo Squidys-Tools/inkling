@@ -62,11 +62,16 @@ fn parse_optional_map(raw: Option<String>) -> Option<Map<String, Value>> {
 }
 
 fn sanitize_file_name(raw: &str) -> String {
-    let clean: String = raw
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
-        .take(120)
-        .collect();
+    const MAX_LEN: usize = 120;
+    let mut clean = String::with_capacity(raw.len().min(MAX_LEN));
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+            clean.push(ch);
+            if clean.len() == MAX_LEN {
+                break;
+            }
+        }
+    }
     if clean.is_empty() || clean == "." || clean == ".." {
         "file.bin".to_owned()
     } else {
@@ -1396,5 +1401,19 @@ mod tests {
         for (id, card) in ids.iter().zip(cards.iter()) {
             assert_eq!(id, &card.id);
         }
+    }
+
+    #[test]
+    fn sanitizes_file_names_with_bounded_preallocated_buffer() {
+        assert_eq!(
+            sanitize_file_name("report_2026-01.pdf"),
+            "report_2026-01.pdf"
+        );
+        assert_eq!(sanitize_file_name("///"), "file.bin");
+        assert_eq!(sanitize_file_name("."), "file.bin");
+        assert_eq!(sanitize_file_name(".."), "file.bin");
+        assert_eq!(sanitize_file_name(""), "file.bin");
+        let long = "a".repeat(200);
+        assert_eq!(sanitize_file_name(&long).len(), 120);
     }
 }

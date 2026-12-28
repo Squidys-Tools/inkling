@@ -17,6 +17,7 @@ use inkling_proto::FILE_DESCRIPTOR_SET;
 use inkling_proto::dev::getinkling::v1::{
     AgentServiceExt, CaptureServiceExt, DesktopServiceExt, LibraryServiceExt,
 };
+use std::fmt::Write as _;
 use std::io::SeekFrom;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
@@ -211,12 +212,32 @@ fn apply_security_and_cache_headers(
     );
 }
 
+fn build_asset_relative_path(rel_path: &str) -> String {
+    const PREFIX: &str = "assets/";
+    let mut out = String::with_capacity(PREFIX.len() + rel_path.len());
+    out.push_str(PREFIX);
+    out.push_str(rel_path);
+    out
+}
+
+fn format_content_range(start: u64, end_inclusive: u64, total_len: u64) -> String {
+    let mut out = String::with_capacity(48);
+    let _ = write!(out, "bytes {start}-{end_inclusive}/{total_len}");
+    out
+}
+
+fn format_unsatisfiable_content_range(total_len: u64) -> String {
+    let mut out = String::with_capacity(32);
+    let _ = write!(out, "bytes */{total_len}");
+    out
+}
+
 async fn serve_asset(
     State(state): State<AppState>,
     Path(rel_path): Path<String>,
     req_headers: HeaderMap,
 ) -> Response {
-    let relative = format!("assets/{rel_path}");
+    let relative = build_asset_relative_path(&rel_path);
     let Ok(resolved) = state.paths.resolve_existing_asset(&relative) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -245,7 +266,9 @@ async fn serve_asset(
                 let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
                 let headers = response.headers_mut();
                 headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-                if let Ok(val) = HeaderValue::from_str(&format!("bytes */{total_len}")) {
+                if let Ok(val) =
+                    HeaderValue::from_str(&format_unsatisfiable_content_range(total_len))
+                {
                     headers.insert(header::CONTENT_RANGE, val);
                 }
                 apply_security_and_cache_headers(headers, cache_control, etag_value);
@@ -267,7 +290,7 @@ async fn serve_asset(
                     headers.insert(header::CONTENT_LENGTH, val);
                 }
                 if let Ok(val) =
-                    HeaderValue::from_str(&format!("bytes {start}-{end_inclusive}/{total_len}"))
+                    HeaderValue::from_str(&format_content_range(start, end_inclusive, total_len))
                 {
                     headers.insert(header::CONTENT_RANGE, val);
                 }
@@ -321,6 +344,16 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
     use tower::ServiceExt;
+
+    #[test]
+    fn preallocates_asset_relative_path_and_content_range_headers() {
+        assert_eq!(
+            build_asset_relative_path("items/it1/pic.png"),
+            "assets/items/it1/pic.png"
+        );
+        assert_eq!(format_content_range(0, 1023, 4096), "bytes 0-1023/4096");
+        assert_eq!(format_unsatisfiable_content_range(4096), "bytes */4096");
+    }
 
     #[test]
     fn detects_asset_content_type_case_insensitively_without_allocation() {
