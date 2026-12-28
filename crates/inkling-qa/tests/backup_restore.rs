@@ -30,7 +30,7 @@ fn a_backup_exported_from_settings_restores_into_another_library() {
     };
 
     let (first, mut drv) = session("first");
-    drv.act(|app| app.create_untitled_note_and_open());
+    drv.act(inkling_app::InklingApp::create_untitled_note_and_open);
     // The note is written in the background.
     std::thread::sleep(std::time::Duration::from_millis(300));
     choose(&mut drv, "settings-export-backup-btn", &backups);
