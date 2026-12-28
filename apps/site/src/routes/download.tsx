@@ -27,8 +27,6 @@ export const Route = createFileRoute("/download")({
 });
 
 const downloadBase = "https://dl.getinkling.dev";
-const homebrewTapUrl = "https://github.com/getinkling/homebrew-tap";
-
 type ChannelKey = "stable" | "beta";
 
 const CHANNELS: ReadonlyArray<{
@@ -71,20 +69,11 @@ const builds = [
     pose: pose.curious,
   },
   {
-    key: "deb",
-    tab: "Debian",
-    file: ".deb",
-    fallbackSegment: "linux",
-    target: "Debian & Ubuntu · amd64",
-    art: "hills",
-    pose: pose.wink,
-  },
-  {
     key: "appImage",
-    tab: "AppImage",
-    file: "AppImage",
+    tab: "Linux",
+    file: ".AppImage",
     fallbackSegment: "linux",
-    target: "Linux · x86_64",
+    target: "Linux · x86_64 AppImage",
     art: "sky",
     pose: pose.calm,
   },
@@ -165,12 +154,12 @@ function Download() {
                 {...stylex.props(
                   s.fill,
                   s.image,
-                  build.key === (selected?.key ?? "deb") && s.active,
+                  build.key === (selected?.key ?? "appImage") && s.active,
                 )}
                 src={original(`art/${build.art}`)}
                 alt=""
                 // The page opens on the Linux art; the rest wait behind it and the page's text.
-                fetchPriority={build.key === "deb" ? undefined : "low"}
+                fetchPriority={build.key === "appImage" ? undefined : "low"}
               />
             </picture>
           ))}
@@ -193,7 +182,7 @@ function Download() {
               {...stylex.props(s.metaLink)}
             >
               {activeRelease
-                ? `${channel === "beta" ? `Beta v${activeRelease.version}` : `v${activeRelease.version}`}${day ? `, ${day}` : ""}`
+                ? `${channel === "beta" ? "Beta · " : ""}${/^\d/u.test(activeRelease.version) ? `v${activeRelease.version}` : "Nightly"}${day ? `, ${day}` : ""}`
                 : channel === "beta"
                   ? "Beta builds"
                   : "Stable releases"}
@@ -287,31 +276,22 @@ function Download() {
               <p {...stylex.props(s.change, s.target)}>Choose a build for your computer.</p>
             )}
           </div>
-          <div {...stylex.props(s.rise, s.brewCard)}>
-            <div {...stylex.props(s.brewRow)}>
-              <code {...stylex.props(s.brewCode)}>{channelSpec.brewCommand}</code>
-              <button
-                type="button"
-                onClick={copyBrewCommand}
-                aria-label="Copy Homebrew install command"
-                {...stylex.props(s.brewCopy)}
-              >
-                <Icon icon={copied ? CheckIcon : CopyIcon} size={14} aria-hidden="true" />
-                <span>{copied ? "Copied" : "Copy"}</span>
-              </button>
+          {selected?.key === "mac" && (
+            <div {...stylex.props(s.rise, s.brewCard)}>
+              <div {...stylex.props(s.brewRow)}>
+                <code {...stylex.props(s.brewCode)}>{channelSpec.brewCommand}</code>
+                <button
+                  type="button"
+                  onClick={copyBrewCommand}
+                  aria-label="Copy Homebrew install command"
+                  {...stylex.props(s.brewCopy)}
+                >
+                  <Icon icon={copied ? CheckIcon : CopyIcon} size={14} aria-hidden="true" />
+                  <span>{copied ? "Copied" : "Copy"}</span>
+                </button>
+              </div>
             </div>
-            <p {...stylex.props(s.brewNote)}>
-              macOS Homebrew cask ·{" "}
-              <a
-                href={homebrewTapUrl}
-                target="_blank"
-                rel="noreferrer"
-                {...stylex.props(s.metaLink)}
-              >
-                getinkling/homebrew-tap ↗
-              </a>
-            </p>
-          </div>
+          )}
           <div {...stylex.props(s.rise, s.more)}>
             <a href="/changelog" {...stylex.props(s.link)}>
               What’s new
@@ -442,9 +422,9 @@ const s = stylex.create({
   },
   chooser: {
     boxSizing: "border-box",
-    width: "min(470px, 100%)",
+    width: "min(380px, 100%)",
     display: "grid",
-    gridTemplateColumns: "repeat(4,minmax(0,1fr))",
+    gridTemplateColumns: "repeat(3,minmax(0,1fr))",
     borderRadius: "50px",
     padding: "5px",
     position: "relative",
@@ -456,7 +436,7 @@ const s = stylex.create({
   slider: {
     position: "absolute",
     inset: "5px auto 5px 5px",
-    width: "calc((100% - 10px)/4)",
+    width: "calc((100% - 10px)/3)",
     borderRadius: "110px",
     backgroundColor: c.cream,
     transition: {
