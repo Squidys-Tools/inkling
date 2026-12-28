@@ -7,6 +7,12 @@ use thiserror::Error;
 
 /// Maximum PDF bytes accepted for in-memory inspection (64 MiB).
 pub const MAX_PDF_BYTES: usize = 64 * 1024 * 1024;
+/// Maximum PDF page count accepted before text extraction.
+pub const MAX_PDF_PAGES: usize = 2_000;
+/// Maximum indirect PDF object count accepted to mitigate xref/object bombs.
+pub const MAX_PDF_OBJECTS: usize = 250_000;
+/// Maximum raw byte length decoded for a single PDF metadata string.
+pub const MAX_PDF_METADATA_BYTES: usize = 4_096;
 /// Maximum extracted characters returned for indexing.
 pub const MAX_PDF_CHARS: usize = 250_000;
 
@@ -14,6 +20,10 @@ pub const MAX_PDF_CHARS: usize = 250_000;
 pub enum PdfError {
     #[error("pdf file exceeds maximum size of {limit} bytes")]
     TooLarge { limit: usize },
+    #[error("pdf page count {count} exceeds maximum of {limit}")]
+    TooManyPages { count: usize, limit: usize },
+    #[error("pdf object count {count} exceeds maximum of {limit}")]
+    TooManyObjects { count: usize, limit: usize },
     #[error("failed to parse pdf: {0}")]
     Parse(#[from] lopdf::Error),
 }
@@ -61,17 +71,42 @@ pub fn extract_pdf_from_reader<R: Read>(reader: R) -> Result<ExtractedPdf, PdfEr
 /// # Errors
 /// Returns [`PdfError`] if the PDF exceeds [`MAX_PDF_BYTES`] or fails to parse.
 pub fn extract_pdf(bytes: &[u8]) -> Result<ExtractedPdf, PdfError> {
-    extract_pdf_with_budget(bytes, MAX_PDF_CHARS)
+    extract_pdf_with_limits(bytes, MAX_PDF_BYTES, MAX_PDF_PAGES, MAX_PDF_CHARS)
 }
 
+#[cfg(test)]
 fn extract_pdf_with_budget(bytes: &[u8], max_chars: usize) -> Result<ExtractedPdf, PdfError> {
-    if bytes.len() > MAX_PDF_BYTES {
-        return Err(PdfError::TooLarge {
-            limit: MAX_PDF_BYTES,
-        });
+    extract_pdf_with_limits(bytes, MAX_PDF_BYTES, MAX_PDF_PAGES, max_chars)
+}
+
+/// Extracts PDF metadata and searchable text while enforcing explicit byte, page-count,
+/// and extracted-text limits against parser bombs.
+///
+/// # Errors
+/// Returns [`PdfError`] if the PDF exceeds any configured limit or fails to parse.
+pub fn extract_pdf_with_limits(
+    bytes: &[u8],
+    max_bytes: usize,
+    max_pages: usize,
+    max_chars: usize,
+) -> Result<ExtractedPdf, PdfError> {
+    if bytes.len() > max_bytes {
+        return Err(PdfError::TooLarge { limit: max_bytes });
     }
     let doc = Document::load_mem(bytes)?;
+    if doc.objects.len() > MAX_PDF_OBJECTS {
+        return Err(PdfError::TooManyObjects {
+            count: doc.objects.len(),
+            limit: MAX_PDF_OBJECTS,
+        });
+    }
     let pages = doc.get_pages();
+    if pages.len() > max_pages {
+        return Err(PdfError::TooManyPages {
+            count: pages.len(),
+            limit: max_pages,
+        });
+    }
     let page_count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
 
     let mut metadata = PdfMetadata {
@@ -137,9 +172,10 @@ fn decode_utf16_metadata(bytes: &[u8], from_pair: fn([u8; 2]) -> u16) -> Option<
 }
 
 fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
-    let Object::String(bytes, _) = obj? else {
+    let Object::String(raw_bytes, _) = obj? else {
         return None;
     };
+    let bytes = &raw_bytes[..raw_bytes.len().min(MAX_PDF_METADATA_BYTES)];
     if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
         return decode_utf16_metadata(rest, u16::from_be_bytes);
     }
@@ -592,5 +628,25 @@ mod tests {
 
         let blank = Object::String(b"\0 \t \x07 ".to_vec(), StringFormat::Literal);
         assert_eq!(read_pdf_string(Some(&blank)), None);
+    }
+
+    #[test]
+    fn enforces_pdf_byte_size_page_count_and_metadata_caps() {
+        let sample = build_sample_pdf();
+        assert!(matches!(
+            extract_pdf_with_limits(&sample, 16, MAX_PDF_PAGES, MAX_PDF_CHARS),
+            Err(PdfError::TooLarge { limit: 16 })
+        ));
+        assert!(matches!(
+            extract_pdf_with_limits(&sample, MAX_PDF_BYTES, 0, MAX_PDF_CHARS),
+            Err(PdfError::TooManyPages { count: 1, limit: 0 })
+        ));
+
+        let giant_meta = Object::String(
+            vec![b'A'; MAX_PDF_METADATA_BYTES * 2],
+            StringFormat::Literal,
+        );
+        let decoded = read_pdf_string(Some(&giant_meta)).expect("capped metadata");
+        assert_eq!(decoded.len(), MAX_PDF_METADATA_BYTES);
     }
 }
