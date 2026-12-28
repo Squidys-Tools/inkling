@@ -67,11 +67,14 @@ impl RemoteAccessController {
     pub async fn state(&self) -> RemoteAccessState {
         let g = self.inner.read().await;
         let pairing_url = g.web_enabled.then(|| {
-            format!(
-                "{}/#pair={}",
-                g.base_url.trim_end_matches('/'),
-                g.pairing_token
-            )
+            const FRAGMENT: &str = "/#pair=";
+            let base = g.base_url.trim_end_matches('/');
+            let mut url =
+                String::with_capacity(base.len() + FRAGMENT.len() + g.pairing_token.len());
+            url.push_str(base);
+            url.push_str(FRAGMENT);
+            url.push_str(&g.pairing_token);
+            url
         });
         RemoteAccessState {
             web_enabled: g.web_enabled,
@@ -159,6 +162,15 @@ impl RemoteAccessController {
         }
         bool::from(matched)
     }
+
+    /// Parses an HTTP `Authorization: Bearer <token>` header without allocating and verifies
+    /// the extracted session token in constant time.
+    pub async fn verify_authorization_session(&self, auth_header: &str) -> bool {
+        let Some(token) = extract_bearer_token(auth_header) else {
+            return false;
+        };
+        self.verify_session(token).await
+    }
 }
 
 /// Returns true if a `ConnectRPC` procedure path is restricted to local desktop callers only.
@@ -166,6 +178,42 @@ impl RemoteAccessController {
 pub fn is_desktop_only_procedure(path: &str) -> bool {
     let method = path.rsplit('/').next().unwrap_or(path);
     DESKTOP_ONLY_METHODS.contains(&method)
+}
+
+/// Extracts the token slice from an HTTP `Authorization: Bearer <token>` header without allocating.
+///
+/// Matches the `Bearer` scheme ASCII case-insensitively and rejects missing schemes, empty tokens,
+/// or tokens containing internal ASCII whitespace.
+#[must_use]
+pub fn extract_bearer_token(auth_header: &str) -> Option<&str> {
+    let trimmed = auth_header.trim();
+    let rest = if let Some(rest) = trimmed.strip_prefix("Bearer ") {
+        rest
+    } else if trimmed
+        .get(..6)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("bearer"))
+    {
+        let tail = &trimmed[6..];
+        let first = tail.as_bytes().first()?;
+        if !first.is_ascii_whitespace() {
+            return None;
+        }
+        tail
+    } else {
+        return None;
+    };
+    let token = rest.trim();
+    if token.is_empty() || token.bytes().any(|b| b.is_ascii_whitespace()) {
+        return None;
+    }
+    Some(token)
+}
+
+/// Verifies an `Authorization: Bearer <token>` header against `expected` in constant time
+/// without allocating.
+#[must_use]
+pub fn verify_authorization_header(expected: &str, auth_header: &str) -> bool {
+    extract_bearer_token(auth_header).is_some_and(|tok| verify_bearer_token(expected, tok))
 }
 
 /// Compares two bearer tokens in constant time, rejecting empty and length-mismatched inputs.
@@ -300,5 +348,36 @@ mod tests {
         assert!(!is_desktop_only_procedure(
             "/dev.getinkling.v1.LibraryService/ListCards"
         ));
+    }
+
+    #[tokio::test]
+    async fn extracts_and_verifies_authorization_bearer_headers_without_allocating() {
+        assert_eq!(extract_bearer_token("Bearer tok123"), Some("tok123"));
+        assert_eq!(extract_bearer_token("  bearer   tok123  "), Some("tok123"));
+        assert_eq!(extract_bearer_token("BEARER\ttok123"), Some("tok123"));
+        assert_eq!(extract_bearer_token("Basic abc"), None);
+        assert_eq!(extract_bearer_token("Bearer "), None);
+        assert_eq!(extract_bearer_token("Bearer tok extra"), None);
+        assert_eq!(extract_bearer_token("BearerX tok"), None);
+
+        assert!(verify_authorization_header("secret-1", "Bearer secret-1"));
+        assert!(verify_authorization_header("secret-1", "bearer secret-1"));
+        assert!(!verify_authorization_header("secret-1", "Bearer wrong"));
+
+        let ctrl = RemoteAccessController::new("http://127.0.0.1:41930");
+        let st = ctrl.set_web_enabled(true).await;
+        let token = st
+            .pairing_url
+            .expect("pairing url")
+            .split("#pair=")
+            .nth(1)
+            .expect("token")
+            .to_owned();
+        let session = ctrl.exchange_pairing_token(&token).await.expect("session");
+        assert!(
+            ctrl.verify_authorization_session(&format!("Bearer {session}"))
+                .await
+        );
+        assert!(!ctrl.verify_authorization_session("Basic invalid").await);
     }
 }
