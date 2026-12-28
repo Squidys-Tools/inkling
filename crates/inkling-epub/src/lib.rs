@@ -5,7 +5,7 @@
 use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 use std::collections::HashMap;
-use std::io::{Cursor, Read};
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::{Component, Path, PathBuf};
 use thiserror::Error;
 use zip::ZipArchive;
@@ -61,7 +61,22 @@ pub struct ExtractedEpub {
 /// Returns [`EpubError`] if the archive is malformed, missing its OPF manifest,
 /// or violates archive safety limits.
 pub fn extract_epub(bytes: &[u8]) -> Result<ExtractedEpub, EpubError> {
-    let mut archive = ZipArchive::new(Cursor::new(bytes))?;
+    extract_epub_from_archive(ZipArchive::new(Cursor::new(bytes))?)
+}
+
+/// Streams an EPUB from any seekable [`Read`] source via [`BufReader`], extracting
+/// metadata, optional cover image, and bounded plain text.
+///
+/// # Errors
+/// Returns [`EpubError`] if the archive is malformed, missing its OPF manifest,
+/// or violates archive safety limits.
+pub fn extract_epub_from_reader<R: Read + Seek>(reader: R) -> Result<ExtractedEpub, EpubError> {
+    extract_epub_from_archive(ZipArchive::new(BufReader::new(reader))?)
+}
+
+fn extract_epub_from_archive<R: Read + Seek>(
+    mut archive: ZipArchive<R>,
+) -> Result<ExtractedEpub, EpubError> {
     let container_xml =
         read_bounded_utf8(&mut archive, "META-INF/container.xml", MAX_TEXT_ENTRY_BYTES)?;
     let opf_path = parse_rootfile_path(&container_xml)
@@ -95,7 +110,7 @@ pub fn extract_epub(bytes: &[u8]) -> Result<ExtractedEpub, EpubError> {
         let Some(item) = parsed.manifest.get(idref) else {
             continue;
         };
-        if !item.media_type.contains("html") && !item.media_type.contains("xml") {
+        if !is_content_media_type(&item.media_type) {
             continue;
         }
         let Ok(chapter_path) = resolve_relative(&opf_dir, &item.href) else {
@@ -192,22 +207,48 @@ fn resolve_relative(base_dir: &Path, href: &str) -> Result<String, EpubError> {
     sanitize_archive_path(&joined.to_string_lossy())
 }
 
-fn read_bounded_bytes(
-    archive: &mut ZipArchive<Cursor<&[u8]>>,
+#[must_use]
+fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
+    let needle_bytes = needle.as_bytes();
+    if needle_bytes.is_empty() {
+        return true;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle_bytes.len())
+        .any(|window| window.eq_ignore_ascii_case(needle_bytes))
+}
+
+#[must_use]
+fn is_content_media_type(media_type: &str) -> bool {
+    if media_type.len() >= 6
+        && (media_type.as_bytes()[..6].eq_ignore_ascii_case(b"image/")
+            || media_type.as_bytes()[..6].eq_ignore_ascii_case(b"audio/")
+            || media_type.as_bytes()[..6].eq_ignore_ascii_case(b"video/"))
+    {
+        return false;
+    }
+    contains_ascii_ci(media_type, "html") || contains_ascii_ci(media_type, "xml")
+}
+
+fn read_bounded_bytes<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     name: &str,
     limit: u64,
 ) -> Result<Vec<u8>, EpubError> {
     let entry = archive
         .by_name(name)
         .map_err(|_| EpubError::MissingEntry(name.to_owned()))?;
-    if entry.size() > limit {
+    let declared_size = entry.size();
+    if declared_size > limit {
         return Err(EpubError::EntryTooLarge {
             name: name.to_owned(),
             limit,
         });
     }
+    let prealloc = usize::try_from(declared_size).unwrap_or(0);
     let mut limited = entry.take(limit + 1);
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(prealloc);
     limited.read_to_end(&mut out)?;
     if u64::try_from(out.len()).unwrap_or(u64::MAX) > limit {
         return Err(EpubError::EntryTooLarge {
@@ -218,13 +259,16 @@ fn read_bounded_bytes(
     Ok(out)
 }
 
-fn read_bounded_utf8(
-    archive: &mut ZipArchive<Cursor<&[u8]>>,
+fn read_bounded_utf8<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
     name: &str,
     limit: u64,
 ) -> Result<String, EpubError> {
     let bytes = read_bounded_bytes(archive, name, limit)?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
+    Ok(match String::from_utf8(bytes) {
+        Ok(valid) => valid,
+        Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
+    })
 }
 
 fn parse_rootfile_path(container_xml: &str) -> Option<String> {
@@ -675,5 +719,21 @@ mod tests {
         let cover = extracted.cover.expect("fallback cover");
         assert_eq!(cover.mime_type, "image/jpeg");
         assert_eq!(cover.bytes, vec![0xFF, 0xD8, 0xFF, 0xE0]);
+    }
+
+    #[test]
+    fn streams_epub_via_buf_reader_and_skips_non_content_spine_entries() {
+        let epub = build_sample_epub();
+        let from_slice = extract_epub(&epub).expect("slice");
+        let from_reader = extract_epub_from_reader(Cursor::new(&epub)).expect("reader");
+        assert_eq!(from_reader.metadata, from_slice.metadata);
+        assert_eq!(from_reader.text, from_slice.text);
+        assert_eq!(from_reader.chapter_count, from_slice.chapter_count);
+
+        assert!(is_content_media_type("application/xhtml+xml"));
+        assert!(is_content_media_type("text/html"));
+        assert!(!is_content_media_type("image/svg+xml"));
+        assert!(!is_content_media_type("text/css"));
+        assert!(!is_content_media_type("audio/mpeg"));
     }
 }
