@@ -425,6 +425,76 @@ impl GooRasterizer {
     }
 }
 
+/// Liquid bridge formed when two metaballs merge at their midpoint above a threshold.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct GooConnector {
+    pub a: usize,
+    pub b: usize,
+    pub mid_x: f32,
+    pub mid_y: f32,
+    pub strength: f32,
+}
+
+/// Returns `true` when `a` and `b` bridge at their midpoint under `threshold`,
+/// comparing squared distances directly without calling `sqrt`.
+#[must_use]
+pub fn blobs_connect(a: GooBlob, b: GooBlob, threshold: f32) -> bool {
+    if !threshold.is_finite() {
+        return false;
+    }
+    let (Some(pa), Some(pb)) = (prepare_blob(a), prepare_blob(b)) else {
+        return false;
+    };
+    if threshold <= 0.0 {
+        return true;
+    }
+    let dx = pb.x - pa.x;
+    let dy = pb.y - pa.y;
+    let dist_sq = dx.mul_add(dx, dy * dy);
+    let mid_denom = dist_sq.mul_add(0.25, FIELD_EPS);
+    (pa.r_sq + pb.r_sq) >= threshold * mid_denom
+}
+
+/// Finds all metaball pairs that form a liquid connector bridge at their midpoint,
+/// writing into a reusable `out` buffer using squared-distance comparisons (zero `sqrt` calls).
+pub fn solve_goo_connectors(blobs: &[GooBlob], threshold: f32, out: &mut Vec<GooConnector>) {
+    out.clear();
+    if blobs.len() < 2 || !threshold.is_finite() {
+        return;
+    }
+
+    // Store (original_index, PreparedBlob) so indices remain aligned with `blobs`.
+    let mut valid: Vec<(usize, PreparedBlob)> = Vec::with_capacity(blobs.len());
+    for (idx, &blob) in blobs.iter().enumerate() {
+        if let Some(p) = prepare_blob(blob) {
+            valid.push((idx, p));
+        }
+    }
+    if valid.len() < 2 {
+        return;
+    }
+
+    for i in 0..valid.len() {
+        let (idx_a, pa) = valid[i];
+        for &(idx_b, pb) in &valid[i + 1..] {
+            let dx = pb.x - pa.x;
+            let dy = pb.y - pa.y;
+            let dist_sq = dx.mul_add(dx, dy * dy);
+            let mid_denom = dist_sq.mul_add(0.25, FIELD_EPS);
+            let r_sum = pa.r_sq + pb.r_sq;
+            if threshold <= 0.0 || r_sum >= threshold * mid_denom {
+                out.push(GooConnector {
+                    a: idx_a,
+                    b: idx_b,
+                    mid_x: f32::midpoint(pa.x, pb.x),
+                    mid_y: f32::midpoint(pa.y, pb.y),
+                    strength: r_sum / mid_denom,
+                });
+            }
+        }
+    }
+}
+
 /// Converts a `#rrggbb` hex swatch into normalized `[r, g, b]` GPU shader uniforms,
 /// returning a neutral `[0.5, 0.5, 0.5]` fallback on malformed or non-ASCII inputs.
 #[must_use]
@@ -486,6 +556,53 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn goo_connector_solver_matches_midpoint_field_without_sqrt() {
+        let blobs = [
+            GooBlob {
+                x: 0.2,
+                y: 0.5,
+                radius: 0.2,
+            },
+            GooBlob {
+                x: 0.45,
+                y: 0.5,
+                radius: 0.2,
+            },
+            GooBlob {
+                x: 0.9,
+                y: 0.9,
+                radius: 0.1,
+            },
+            GooBlob {
+                x: f32::NAN,
+                y: 0.5,
+                radius: 0.2,
+            },
+        ];
+
+        let threshold = 2.0_f32;
+        assert!(blobs_connect(blobs[0], blobs[1], threshold));
+        assert!(!blobs_connect(blobs[0], blobs[2], threshold));
+        assert!(!blobs_connect(blobs[0], blobs[3], threshold));
+
+        let mut connectors = Vec::with_capacity(8);
+        let initial_ptr = connectors.as_ptr();
+        solve_goo_connectors(&blobs, threshold, &mut connectors);
+        assert_eq!(connectors.len(), 1);
+        assert_eq!(connectors[0].a, 0);
+        assert_eq!(connectors[0].b, 1);
+        assert!((connectors[0].mid_x - 0.325).abs() < 1e-6);
+        assert!((connectors[0].mid_y - 0.5).abs() < 1e-6);
+        let expected_strength = sample_goo_field(&[blobs[0], blobs[1]], 0.325, 0.5);
+        assert!((connectors[0].strength - expected_strength).abs() < 1e-4);
+
+        // Re-running reuses capacity without reallocating.
+        solve_goo_connectors(&blobs, threshold, &mut connectors);
+        assert_eq!(connectors.as_ptr(), initial_ptr);
+        assert_eq!(connectors.len(), 1);
     }
 
     #[test]
