@@ -6,8 +6,8 @@ CARGO ?= cargo
 BUN ?= bun
 BUF ?= buf
 
-.PHONY: help setup proto proto-rust proto-ts fmt fmt-check lint rust-fmt rust-lint rust-test rust-build \
-        ts-lint ts-typecheck ts-test build build-renderer build-web build-site build-extension \
+.PHONY: help setup proto proto-rust proto-ts fmt fmt-check lint rust-fmt rust-lint rust-test rust-qa rust-build \
+        ts-lint ts-typecheck ts-test build build-site build-extension \
         build-desktop check clean
 
 help: ## Show available Inkling workspace targets
@@ -31,21 +31,23 @@ rust-lint: ## Run strict Clippy across all workspace crates
 rust-test: ## Run all Rust workspace unit and integration tests
 	$(CARGO) test --workspace
 
+rust-qa: ## Run automated headless Rune UI QA suite
+	$(CARGO) run -p inkling-qa -- run
+
 rust-build: ## Build all Rust workspace release binaries
 	$(CARGO) build --workspace --release
 
-ts-lint: ## Run oxlint across TypeScript packages and apps
+ts-lint: ## Run oxlint across remaining TypeScript packages and apps
 	$(BUN) x oxlint
 
-ts-typecheck: ## Run TypeScript typechecking across packages
+ts-typecheck: ## Run TypeScript typechecking across remaining packages
 	$(BUN) run --cwd packages/inkling-rpc typecheck
 	$(BUN) run --cwd packages/inkling-library-core typecheck
-	$(BUN) run --cwd packages/inkling-editor typecheck
-	$(BUN) run --cwd packages/inkling-media typecheck
 	$(BUN) run --cwd apps/extension typecheck
+	$(BUN) run --cwd apps/site typecheck
 
-ts-test: ## Run Bun tests across packages, extension, site, and licenses
-	$(BUN) test packages apps/extension apps/site apps/renderer/licenses
+ts-test: ## Run Bun tests across remaining packages, extension, and site
+	$(BUN) test packages apps/extension apps/site tools/repo/version.test.ts
 
 fmt: ## Format Rust and TypeScript sources
 	$(CARGO) fmt --all
@@ -56,24 +58,18 @@ fmt-check: rust-fmt ## Verify Rust and TypeScript formatting
 
 lint: rust-lint ts-lint ## Run Rust and TypeScript linters
 
-test: rust-test ts-test ## Run Rust and TypeScript test suites
+test: rust-test rust-qa ts-test ## Run Rust, QA, and TypeScript test suites
 
-build-renderer: ## Build desktop renderer bundle
-	$(BUN) run --cwd apps/renderer build
-
-build-web: ## Build web preview bundle
-	$(BUN) run --cwd apps/renderer build:web
-
-build-site: ## Build marketing site and embedded demo
+build-site: ## Build marketing site
 	$(BUN) run --cwd apps/site build
 
 build-extension: ## Build Chrome MV3 extension bundle
 	$(BUN) run --cwd apps/extension build
 
-build-desktop: build-renderer ## Build native Tauri v2 desktop binary
-	$(CARGO) build --release -p inkling-desktop -p inkling-service -p inkling-cli
+build-desktop: ## Build native Rust desktop binary (Anomaly Rune)
+	$(CARGO) build --release -p inkling-app -p inkling-service -p inkling-cli
 
-build: build-renderer build-web build-extension build-desktop ## Build all frontends and native Rust binaries
+build: build-extension build-desktop ## Build extension and native Rust binaries
 
 version-check: ## Verify all manifests match root VERSION
 	$(BUN) tools/repo/version.ts --check
@@ -81,7 +77,7 @@ version-check: ## Verify all manifests match root VERSION
 version-sync: ## Sync all manifests from root VERSION
 	$(BUN) tools/repo/version.ts --sync
 
-check: version-check rust-fmt rust-lint rust-test ts-typecheck ts-test build-renderer build-web build-extension ## Run full verification suite
+check: version-check rust-fmt rust-lint rust-test rust-qa ts-typecheck ts-test build-extension ## Run full verification suite
 
 clean: ## Clean build outputs
 	rm -rf target dist .artifacts apps/site/public/demo apps/site/dist apps/site/.tanstack apps/site/.output
