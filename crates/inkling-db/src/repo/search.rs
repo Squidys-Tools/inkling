@@ -19,16 +19,14 @@ const COLOR_FAMILIES: [&str; 12] = [
 ];
 
 fn normalize_color_family(raw: &str) -> Option<&'static str> {
-    let lower = raw
-        .trim()
-        .trim_end_matches(['?', '.', ',', '!'])
-        .trim()
-        .to_ascii_lowercase();
-    let canonical = match lower.as_str() {
-        "grey" => "gray",
-        other => other,
-    };
-    COLOR_FAMILIES.iter().copied().find(|&f| f == canonical)
+    let trimmed = raw.trim().trim_end_matches(['?', '.', ',', '!']).trim();
+    if trimmed.eq_ignore_ascii_case("grey") {
+        return Some("gray");
+    }
+    COLOR_FAMILIES
+        .iter()
+        .copied()
+        .find(|&f| trimmed.eq_ignore_ascii_case(f))
 }
 
 /// Maximum number of search tokens included in a single FTS5 MATCH expression.
@@ -40,18 +38,31 @@ const MAX_FTS_TOKENS: usize = 32;
 /// quotes every token so FTS5 reserved keywords (`AND`, `OR`, `NOT`, `NEAR`)
 /// are searched as literal text, and caps total tokens.
 pub fn build_fts_query(raw: &str) -> Option<String> {
-    let tokens: Vec<String> = raw
-        .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
-        .map(|t| t.trim().trim_matches('-'))
-        .filter(|t| !t.is_empty() && t.chars().any(char::is_alphanumeric))
-        .take(MAX_FTS_TOKENS)
-        .map(|t| format!("\"{}\"*", t.replace('"', "")))
-        .collect();
-    if tokens.is_empty() {
-        None
-    } else {
-        Some(tokens.join(" AND "))
+    let mut out = String::new();
+    let mut count = 0usize;
+    for part in raw.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-') {
+        let token = part.trim().trim_matches('-');
+        if token.is_empty() || !token.chars().any(char::is_alphanumeric) {
+            continue;
+        }
+        if count == 0 {
+            out.reserve(raw.len().saturating_add(16));
+        } else {
+            out.push_str(" AND ");
+        }
+        out.push('"');
+        for ch in token.chars() {
+            if ch != '"' {
+                out.push(ch);
+            }
+        }
+        out.push_str("\"*");
+        count += 1;
+        if count == MAX_FTS_TOKENS {
+            break;
+        }
     }
+    if count == 0 { None } else { Some(out) }
 }
 
 /// Encodes an `f32` embedding slice as little-endian bytes for SQLite `BLOB` storage.
