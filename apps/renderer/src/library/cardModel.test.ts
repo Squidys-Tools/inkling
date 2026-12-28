@@ -1,7 +1,15 @@
 import type { LibraryCard } from "inkling-library-core";
 import { describe, expect, it } from "bun:test";
 import { assetUrl } from "./assets.ts";
-import { cardView, metaDate, postParts, toCardView } from "./cardModel.ts";
+import {
+  cardView,
+  formatDuration,
+  MAX_MEDIA_ASPECT_RATIO,
+  metaDate,
+  MIN_MEDIA_ASPECT_RATIO,
+  postParts,
+  toCardView,
+} from "./cardModel.ts";
 import { scopeFromPath } from "./scope.ts";
 
 const card = (fields: Partial<LibraryCard> = {}): LibraryCard => ({
@@ -260,5 +268,50 @@ describe("library routes", () => {
     ["/space/a/extra", null],
   ] as const)("%s shows %o", (path, scope) => {
     expect(scopeFromPath(path)).toEqual(scope);
+  });
+});
+
+describe("media dimension clamping", () => {
+  it("clamps extreme, invalid, or non-finite media dimensions and ratios cleanly", () => {
+    const nonFinite = toCardView(
+      card({
+        kind: "image",
+        metadata: {
+          mediaWidth: Number.NaN,
+          mediaHeight: Number.POSITIVE_INFINITY,
+          mediaAspectRatio: Number.NEGATIVE_INFINITY,
+        },
+      }),
+    );
+    expect(Number.isFinite(nonFinite.aspectRatio)).toBe(true);
+    expect(nonFinite.aspectRatio).toBeCloseTo(4 / 3, 5);
+
+    const overflowRatio = toCardView(
+      card({
+        kind: "image",
+        metadata: { mediaWidth: 1e308, mediaHeight: 1e-308 },
+      }),
+    );
+    expect(Number.isFinite(overflowRatio.aspectRatio)).toBe(true);
+    expect(overflowRatio.aspectRatio).toBeCloseTo(4 / 3, 5);
+
+    const wide = toCardView(
+      card({ kind: "image", metadata: { mediaWidth: 20000, mediaHeight: 100 } }),
+    );
+    expect(wide.aspectRatio).toBe(MAX_MEDIA_ASPECT_RATIO);
+
+    const tall = toCardView(
+      card({ kind: "image", metadata: { mediaWidth: 100, mediaHeight: 20000 } }),
+    );
+    expect(tall.aspectRatio).toBe(MIN_MEDIA_ASPECT_RATIO);
+
+    const neg = toCardView(
+      card({ kind: "image", metadata: { mediaWidth: -800, mediaHeight: 0 } }),
+    );
+    expect(neg.aspectRatio).toBeCloseTo(4 / 3, 5);
+
+    expect(formatDuration(-10)).toBe("0:00");
+    expect(formatDuration(Number.NaN)).toBe("0:00");
+    expect(formatDuration(Number.POSITIVE_INFINITY)).toBe("0:00");
   });
 });
