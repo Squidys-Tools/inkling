@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 use url::Url;
 
+/// Maximum raw HTML byte size accepted before DOM parsing (5 MiB).
+pub const MAX_HTML_BYTES: usize = 5 * 1024 * 1024;
 /// Maximum byte length retained for extracted document titles.
 pub const MAX_TITLE_BYTES: usize = 512;
 /// Maximum byte length retained for extracted document descriptions/excerpts.
@@ -207,11 +209,35 @@ fn extract_meta_fields(doc: &Html) -> MetaFields<'_> {
     fields
 }
 
-/// Extracts metadata, sanitized reader HTML, plain text, and reading time from HTML.
+/// Extracts metadata, sanitized reader HTML, plain text, and reading time from HTML,
+/// rejecting inputs larger than `MAX_HTML_BYTES` before DOM parsing.
 #[must_use]
 pub fn extract_document(raw_html: &str, page_url: Option<&Url>) -> ExtractedDocument {
-    let doc = Html::parse_document(raw_html);
+    extract_document_with_limit(raw_html, page_url, MAX_HTML_BYTES)
+}
+
+/// Extracts document content while enforcing an explicit `max_html_bytes` cap before DOM parsing.
+#[must_use]
+pub fn extract_document_with_limit(
+    raw_html: &str,
+    page_url: Option<&Url>,
+    max_html_bytes: usize,
+) -> ExtractedDocument {
     let kind = page_url.map_or(ItemKind::Article, classify_url);
+    if raw_html.len() > max_html_bytes {
+        return ExtractedDocument {
+            kind,
+            title: None,
+            description: None,
+            author: None,
+            published_date: None,
+            lead_image_url: None,
+            article_html: None,
+            plain_text: String::new(),
+            reading_minutes: 0,
+        };
+    }
+    let doc = Html::parse_document(raw_html);
     let meta = extract_meta_fields(&doc);
 
     let title = meta
@@ -581,5 +607,26 @@ mod tests {
             extracted.plain_text,
             "First paragraph with tabs Second bold line"
         );
+    }
+
+    #[test]
+    fn rejects_oversized_html_before_dom_parsing() {
+        let base = Url::parse("https://example.com/huge").expect("url");
+        let small = "<html><head><title>Bounded</title></head><body><article><p>Hello world</p></article></body></html>";
+        let rejected = extract_document_with_limit(small, Some(&base), 16);
+        assert_eq!(rejected.kind, ItemKind::Article);
+        assert_eq!(rejected.title, None);
+        assert_eq!(rejected.article_html, None);
+        assert_eq!(rejected.plain_text, "");
+        assert_eq!(rejected.reading_minutes, 0);
+
+        let accepted = extract_document_with_limit(small, Some(&base), small.len());
+        assert_eq!(accepted.title.as_deref(), Some("Bounded"));
+        assert_eq!(accepted.plain_text, "Hello world");
+
+        let huge = "a".repeat(MAX_HTML_BYTES + 1);
+        let huge_doc = extract_document(&huge, Some(&base));
+        assert_eq!(huge_doc.plain_text, "");
+        assert_eq!(sanitize_article_html(&huge, Some(&base)), "");
     }
 }

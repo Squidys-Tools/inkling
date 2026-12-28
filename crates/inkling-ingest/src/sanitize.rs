@@ -124,6 +124,9 @@ static REWRITE_RELATIVE_SANITIZER: LazyLock<Builder<'static>> = LazyLock::new(||
 /// adding allowlisted HTTPS `<iframe>` embeds and rewriting relative links to `base_url`.
 #[must_use]
 pub fn sanitize_article_html(html: &str, base_url: Option<&Url>) -> String {
+    if html.len() > crate::extract::MAX_HTML_BYTES {
+        return String::new();
+    }
     if let Some(base) = base_url {
         let _guard = BaseUrlGuard::set(base);
         REWRITE_RELATIVE_SANITIZER.clean(html).to_string()
