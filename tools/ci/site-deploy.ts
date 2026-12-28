@@ -31,7 +31,7 @@ export function deploymentUrl(output: string) {
 export function preparePrebuiltSite(root: string, orgId: string, projectId: string): string {
   const siteDir = resolve(root, "apps/site");
   const distClient = resolve(siteDir, "dist/client");
-  const vercelDir = resolve(siteDir, ".vercel");
+  const vercelDir = resolve(root, ".vercel");
   const outputDir = resolve(vercelDir, "output");
   const staticDir = resolve(outputDir, "static");
   const siteConfig = JSON.parse(
@@ -42,10 +42,10 @@ export function preparePrebuiltSite(root: string, orgId: string, projectId: stri
   mkdirSync(staticDir, { recursive: true });
   cpSync(distClient, staticDir, { recursive: true });
 
-  const projectJson = JSON.stringify({ projectId, orgId }, null, 2) + "\n";
-  writeFileSync(resolve(vercelDir, "project.json"), projectJson);
-  mkdirSync(resolve(root, ".vercel"), { recursive: true });
-  writeFileSync(resolve(root, ".vercel/project.json"), projectJson);
+  writeFileSync(
+    resolve(vercelDir, "project.json"),
+    JSON.stringify({ projectId, orgId }, null, 2) + "\n",
+  );
 
   const routes: Array<Record<string, unknown>> = [];
 
