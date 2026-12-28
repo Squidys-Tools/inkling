@@ -5,7 +5,10 @@ pub mod backup;
 pub mod inbox;
 pub mod links;
 
-pub use backup::{export_library, import_library};
+pub use backup::{
+    ZipArchiveSummary, export_library, import_library, validate_archive_entry_path,
+    validate_zip_import_bytes,
+};
 pub use inbox::drain_inbox;
 pub use links::{import_links, undo_link_import};
 
@@ -24,6 +27,12 @@ pub enum SyncError {
     Io(#[from] io::Error),
     #[error("json codec error: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("unsafe archive or asset path: {0}")]
+    UnsafePath(String),
+    #[error("import safety limit exceeded: {0}")]
+    ImportLimitExceeded(String),
+    #[error("invalid import archive: {0}")]
+    InvalidArchive(String),
 }
 
 impl From<SyncError> for LibraryError {

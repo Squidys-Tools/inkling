@@ -9,8 +9,196 @@ use sea_orm::{ActiveModelTrait, EntityTrait, QuerySelect, Set};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
-use std::io::{self, Write as _};
-use std::path::{Path, PathBuf};
+use std::io::{self, Read as _, Write as _};
+use std::path::{Component, Path, PathBuf};
+
+/// Maximum manifest JSON size accepted during library import (64 MiB).
+pub const MAX_IMPORT_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum combined items + spaces accepted in a single import manifest.
+pub const MAX_IMPORT_ENTRIES: usize = 50_000;
+/// Maximum number of entries permitted inside an imported ZIP archive.
+pub const MAX_ZIP_ENTRIES: usize = 10_000;
+/// Maximum cumulative uncompressed bytes permitted across a ZIP archive (512 MiB).
+pub const MAX_ZIP_UNCOMPRESSED_BYTES: u64 = 512 * 1024 * 1024;
+/// Maximum uncompressed-to-compressed ratio permitted for large ZIP entries.
+pub const MAX_ZIP_DECOMPRESSION_RATIO: u64 = 100;
+const MIN_ZIP_RATIO_CHECK_BYTES: u64 = 64 * 1024;
+const ZIP_EOCD_SIG: [u8; 4] = [0x50, 0x4B, 0x05, 0x06];
+const ZIP_CDFH_SIG: [u8; 4] = [0x50, 0x4B, 0x01, 0x02];
+
+/// Verified metadata summary for an imported ZIP archive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ZipArchiveSummary {
+    pub entry_count: usize,
+    pub total_compressed_bytes: u64,
+    pub total_uncompressed_bytes: u64,
+}
+
+#[must_use]
+fn has_windows_drive_prefix(path: &str) -> bool {
+    let bytes = path.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
+/// Validates an archive or manifest relative path against zip-slip traversal (`..`),
+/// absolute paths, Windows drive prefixes, backslashes, and NUL bytes.
+pub fn validate_archive_entry_path(raw: &str) -> Result<String, SyncError> {
+    if raw.is_empty() || raw.contains('\0') {
+        return Err(SyncError::UnsafePath(raw.to_owned()));
+    }
+    let forward = raw.replace('\\', "/");
+    if forward.starts_with('/') || has_windows_drive_prefix(&forward) {
+        return Err(SyncError::UnsafePath(raw.to_owned()));
+    }
+    let mut normalized = PathBuf::new();
+    for component in Path::new(&forward).components() {
+        match component {
+            Component::Normal(part) => normalized.push(part),
+            Component::CurDir => {}
+            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
+                return Err(SyncError::UnsafePath(raw.to_owned()));
+            }
+        }
+    }
+    let out = normalized.to_string_lossy().replace('\\', "/");
+    if out.is_empty() {
+        return Err(SyncError::UnsafePath(raw.to_owned()));
+    }
+    Ok(out)
+}
+
+fn find_zip_eocd(bytes: &[u8]) -> Option<usize> {
+    if bytes.len() < 22 {
+        return None;
+    }
+    let min_offset = bytes.len().saturating_sub(22 + usize::from(u16::MAX));
+    let mut pos = bytes.len() - 22;
+    loop {
+        if bytes.get(pos..pos + 4) == Some(&ZIP_EOCD_SIG) {
+            return Some(pos);
+        }
+        if pos == min_offset {
+            return None;
+        }
+        pos -= 1;
+    }
+}
+
+fn read_u16_le(bytes: &[u8], offset: usize) -> Result<u16, SyncError> {
+    let slice = bytes
+        .get(offset..offset + 2)
+        .ok_or_else(|| SyncError::InvalidArchive("truncated zip header".to_owned()))?;
+    let arr: [u8; 2] = slice
+        .try_into()
+        .map_err(|_| SyncError::InvalidArchive("truncated zip header".to_owned()))?;
+    Ok(u16::from_le_bytes(arr))
+}
+
+fn read_u32_le(bytes: &[u8], offset: usize) -> Result<u32, SyncError> {
+    let slice = bytes
+        .get(offset..offset + 4)
+        .ok_or_else(|| SyncError::InvalidArchive("truncated zip header".to_owned()))?;
+    let arr: [u8; 4] = slice
+        .try_into()
+        .map_err(|_| SyncError::InvalidArchive("truncated zip header".to_owned()))?;
+    Ok(u32::from_le_bytes(arr))
+}
+
+/// Validates a ZIP archive's Central Directory against entry-count caps, total uncompressed
+/// size limits, decompression-bomb ratios, and zip-slip path traversal before extraction.
+pub fn validate_zip_import_bytes(bytes: &[u8]) -> Result<ZipArchiveSummary, SyncError> {
+    validate_zip_import_bytes_with_limits(
+        bytes,
+        MAX_ZIP_ENTRIES,
+        MAX_ZIP_UNCOMPRESSED_BYTES,
+        MAX_ZIP_DECOMPRESSION_RATIO,
+    )
+}
+
+fn validate_zip_import_bytes_with_limits(
+    bytes: &[u8],
+    max_entries: usize,
+    max_total_uncompressed: u64,
+    max_ratio: u64,
+) -> Result<ZipArchiveSummary, SyncError> {
+    let eocd_pos = find_zip_eocd(bytes)
+        .ok_or_else(|| SyncError::InvalidArchive("missing zip central directory".to_owned()))?;
+    let entry_count = usize::from(read_u16_le(bytes, eocd_pos + 10)?);
+    if entry_count > max_entries {
+        return Err(SyncError::ImportLimitExceeded(format!(
+            "zip entry count {entry_count} exceeds limit of {max_entries}"
+        )));
+    }
+    let cd_size = usize::try_from(read_u32_le(bytes, eocd_pos + 12)?)
+        .map_err(|_| SyncError::InvalidArchive("central directory size overflow".to_owned()))?;
+    let cd_offset = usize::try_from(read_u32_le(bytes, eocd_pos + 16)?)
+        .map_err(|_| SyncError::InvalidArchive("central directory offset overflow".to_owned()))?;
+    let cd_end = cd_offset
+        .checked_add(cd_size)
+        .ok_or_else(|| SyncError::InvalidArchive("central directory range overflow".to_owned()))?;
+    if cd_end > eocd_pos {
+        return Err(SyncError::InvalidArchive(
+            "central directory extends past EOCD".to_owned(),
+        ));
+    }
+
+    let mut pos = cd_offset;
+    let mut total_compressed = 0_u64;
+    let mut total_uncompressed = 0_u64;
+    for _ in 0..entry_count {
+        if bytes.get(pos..pos + 4) != Some(&ZIP_CDFH_SIG) {
+            return Err(SyncError::InvalidArchive(
+                "invalid central directory file header signature".to_owned(),
+            ));
+        }
+        let compressed = u64::from(read_u32_le(bytes, pos + 20)?);
+        let uncompressed = u64::from(read_u32_le(bytes, pos + 24)?);
+        let name_len = usize::from(read_u16_le(bytes, pos + 28)?);
+        let extra_len = usize::from(read_u16_le(bytes, pos + 30)?);
+        let comment_len = usize::from(read_u16_le(bytes, pos + 32)?);
+
+        let name_start = pos + 46;
+        let name_end = name_start
+            .checked_add(name_len)
+            .ok_or_else(|| SyncError::InvalidArchive("zip entry name overflow".to_owned()))?;
+        let name_bytes = bytes
+            .get(name_start..name_end)
+            .ok_or_else(|| SyncError::InvalidArchive("truncated zip entry name".to_owned()))?;
+        let name = std::str::from_utf8(name_bytes)
+            .map_err(|_| SyncError::UnsafePath("non-utf8 zip entry name".to_owned()))?;
+        let _ = validate_archive_entry_path(name)?;
+
+        if uncompressed >= MIN_ZIP_RATIO_CHECK_BYTES
+            && (compressed == 0 || uncompressed / compressed > max_ratio)
+        {
+            return Err(SyncError::ImportLimitExceeded(format!(
+                "zip entry `{name}` decompression ratio exceeds {max_ratio}:1"
+            )));
+        }
+        total_compressed = total_compressed.saturating_add(compressed);
+        total_uncompressed = total_uncompressed
+            .checked_add(uncompressed)
+            .ok_or_else(|| {
+                SyncError::ImportLimitExceeded("zip total uncompressed size overflow".to_owned())
+            })?;
+        if total_uncompressed > max_total_uncompressed {
+            return Err(SyncError::ImportLimitExceeded(format!(
+                "zip uncompressed bytes {total_uncompressed} exceed limit of {max_total_uncompressed}"
+            )));
+        }
+
+        pos = name_end
+            .checked_add(extra_len)
+            .and_then(|p| p.checked_add(comment_len))
+            .ok_or_else(|| SyncError::InvalidArchive("zip header offset overflow".to_owned()))?;
+    }
+
+    Ok(ZipArchiveSummary {
+        entry_count,
+        total_compressed_bytes: total_compressed,
+        total_uncompressed_bytes: total_uncompressed,
+    })
+}
 
 #[derive(Debug, Serialize, Deserialize)]
 struct ExportManifest {
@@ -90,8 +278,38 @@ fn write_manifest_file(destination: &Path, manifest: &ExportManifest) -> Result<
 
 fn read_manifest_file(export_directory: &Path) -> Result<ExportManifest, SyncError> {
     let manifest_file = fs::File::open(export_directory.join("manifest.json"))?;
-    let reader = io::BufReader::new(manifest_file);
-    Ok(serde_json::from_reader(reader)?)
+    let mut bytes = Vec::new();
+    io::BufReader::new(manifest_file)
+        .take(MAX_IMPORT_MANIFEST_BYTES + 1)
+        .read_to_end(&mut bytes)?;
+    if u64::try_from(bytes.len()).unwrap_or(u64::MAX) > MAX_IMPORT_MANIFEST_BYTES {
+        return Err(SyncError::ImportLimitExceeded(format!(
+            "manifest.json exceeds maximum size of {MAX_IMPORT_MANIFEST_BYTES} bytes"
+        )));
+    }
+    Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn validate_manifest_safety(manifest: &ExportManifest) -> Result<(), SyncError> {
+    let total_entries = manifest.items.len().saturating_add(manifest.spaces.len());
+    if total_entries > MAX_IMPORT_ENTRIES {
+        return Err(SyncError::ImportLimitExceeded(format!(
+            "manifest entry count {total_entries} exceeds limit of {MAX_IMPORT_ENTRIES}"
+        )));
+    }
+    for row in &manifest.items {
+        if let Some(rel) = row.local_asset_path.as_deref()
+            && !rel.trim().is_empty()
+        {
+            let _ = validate_archive_entry_path(rel)?;
+        }
+        if let Some(rel) = row.thumbnail_path.as_deref()
+            && !rel.trim().is_empty()
+        {
+            let _ = validate_archive_entry_path(rel)?;
+        }
+    }
+    Ok(())
 }
 
 async fn load_existing_item_ids(
@@ -289,6 +507,7 @@ pub async fn import_library(
     export_directory: &Path,
 ) -> Result<ImportReport, SyncError> {
     let mut manifest = read_manifest_file(export_directory)?;
+    validate_manifest_safety(&manifest)?;
     sort_exported_spaces(&mut manifest.spaces);
 
     let mut seen_item_ids = load_existing_item_ids(db, manifest.items.len()).await?;
@@ -617,5 +836,99 @@ mod tests {
             .expect("import");
         assert_eq!(report.imported_items, 1);
         assert_eq!(report.skipped_duplicate_items, 1);
+    }
+
+    fn build_synthetic_zip(entries: &[(&str, u32, u32)]) -> Vec<u8> {
+        let mut cd = Vec::new();
+        for &(name, compressed, uncompressed) in entries {
+            let name_bytes = name.as_bytes();
+            cd.extend_from_slice(&ZIP_CDFH_SIG);
+            cd.extend_from_slice(&[0u8; 16]);
+            cd.extend_from_slice(&compressed.to_le_bytes());
+            cd.extend_from_slice(&uncompressed.to_le_bytes());
+            let name_len = u16::try_from(name_bytes.len()).expect("short name");
+            cd.extend_from_slice(&name_len.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&[0u8; 12]);
+            cd.extend_from_slice(name_bytes);
+        }
+        let cd_size = u32::try_from(cd.len()).expect("cd size");
+        let count = u16::try_from(entries.len()).expect("entry count");
+        let mut out = cd;
+        out.extend_from_slice(&ZIP_EOCD_SIG);
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&count.to_le_bytes());
+        out.extend_from_slice(&cd_size.to_le_bytes());
+        out.extend_from_slice(&0u32.to_le_bytes());
+        out.extend_from_slice(&0u16.to_le_bytes());
+        out
+    }
+
+    #[tokio::test]
+    async fn enforces_zip_ratio_entry_limit_and_zip_slip_rejection_on_import() {
+        let valid_zip = build_synthetic_zip(&[
+            ("manifest.json", 512, 1024),
+            ("assets/items/1/photo.png", 4096, 8192),
+        ]);
+        let summary = validate_zip_import_bytes(&valid_zip).expect("valid zip");
+        assert_eq!(summary.entry_count, 2);
+        assert_eq!(summary.total_uncompressed_bytes, 9216);
+
+        let bomb_zip = build_synthetic_zip(&[("assets/bomb.bin", 100, 50_000_000)]);
+        assert!(matches!(
+            validate_zip_import_bytes(&bomb_zip),
+            Err(SyncError::ImportLimitExceeded(_))
+        ));
+
+        let slip_zip = build_synthetic_zip(&[("../escape.txt", 10, 10)]);
+        assert!(matches!(
+            validate_zip_import_bytes(&slip_zip),
+            Err(SyncError::UnsafePath(_))
+        ));
+
+        let abs_zip = build_synthetic_zip(&[("/etc/passwd", 10, 10)]);
+        assert!(matches!(
+            validate_zip_import_bytes(&abs_zip),
+            Err(SyncError::UnsafePath(_))
+        ));
+
+        assert!(matches!(
+            validate_zip_import_bytes_with_limits(&valid_zip, 1, MAX_ZIP_UNCOMPRESSED_BYTES, 100),
+            Err(SyncError::ImportLimitExceeded(_))
+        ));
+
+        let export_dir = tempdir().expect("export");
+        let malicious = ExportManifest {
+            version: 1,
+            items: vec![ExportedItem {
+                id: "item-slip".to_owned(),
+                kind: "note".to_owned(),
+                title: Some("Slip".to_owned()),
+                description: None,
+                body: String::new(),
+                body_format: "plain".to_owned(),
+                note: String::new(),
+                source_url: None,
+                source_label: None,
+                local_asset_path: Some("../../etc/passwd".to_owned()),
+                thumbnail_path: None,
+                ocr_text: String::new(),
+                metadata: "{}".to_owned(),
+                created_at: 1,
+                updated_at: 1,
+                archived: 0,
+                favorite: 0,
+            }],
+            spaces: Vec::new(),
+        };
+        let _ = write_manifest_file(export_dir.path(), &malicious).expect("write");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        assert!(matches!(
+            import_library(&db, export_dir.path()).await,
+            Err(SyncError::UnsafePath(_))
+        ));
     }
 }
