@@ -44,17 +44,27 @@ impl ItemKind {
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "article" => Some(Self::Article),
-            "image" => Some(Self::Image),
-            "note" => Some(Self::Note),
-            "pdf" => Some(Self::Pdf),
-            "quote" => Some(Self::Quote),
-            "video" => Some(Self::Video),
-            "post" => Some(Self::Post),
-            "book" => Some(Self::Book),
-            "file" => Some(Self::File),
-            _ => None,
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("article") {
+            Some(Self::Article)
+        } else if trimmed.eq_ignore_ascii_case("image") {
+            Some(Self::Image)
+        } else if trimmed.eq_ignore_ascii_case("note") {
+            Some(Self::Note)
+        } else if trimmed.eq_ignore_ascii_case("pdf") {
+            Some(Self::Pdf)
+        } else if trimmed.eq_ignore_ascii_case("quote") {
+            Some(Self::Quote)
+        } else if trimmed.eq_ignore_ascii_case("video") {
+            Some(Self::Video)
+        } else if trimmed.eq_ignore_ascii_case("post") {
+            Some(Self::Post)
+        } else if trimmed.eq_ignore_ascii_case("book") {
+            Some(Self::Book)
+        } else if trimmed.eq_ignore_ascii_case("file") {
+            Some(Self::File)
+        } else {
+            None
         }
     }
 
@@ -195,6 +205,26 @@ pub enum SpaceKind {
     Regular,
 }
 
+impl SpaceKind {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Smart => "smart",
+            Self::Regular => "regular",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("smart") {
+            Some(Self::Smart)
+        } else if trimmed.eq_ignore_ascii_case("regular") {
+            Some(Self::Regular)
+        } else {
+            None
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SpaceColor {
@@ -228,14 +258,21 @@ impl SpaceColor {
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        match raw.trim().to_ascii_lowercase().as_str() {
-            "blue" => Some(Self::Blue),
-            "orange" => Some(Self::Orange),
-            "green" => Some(Self::Green),
-            "pink" => Some(Self::Pink),
-            "purple" => Some(Self::Purple),
-            "yellow" => Some(Self::Yellow),
-            _ => None,
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("blue") {
+            Some(Self::Blue)
+        } else if trimmed.eq_ignore_ascii_case("orange") {
+            Some(Self::Orange)
+        } else if trimmed.eq_ignore_ascii_case("green") {
+            Some(Self::Green)
+        } else if trimmed.eq_ignore_ascii_case("pink") {
+            Some(Self::Pink)
+        } else if trimmed.eq_ignore_ascii_case("purple") {
+            Some(Self::Purple)
+        } else if trimmed.eq_ignore_ascii_case("yellow") {
+            Some(Self::Yellow)
+        } else {
+            None
         }
     }
 
@@ -277,6 +314,32 @@ pub enum JobStatus {
     Processing,
     Completed,
     Failed,
+}
+
+impl JobStatus {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Processing => "processing",
+            Self::Completed => "completed",
+            Self::Failed => "failed",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        let trimmed = raw.trim();
+        if trimmed.eq_ignore_ascii_case("pending") {
+            Some(Self::Pending)
+        } else if trimmed.eq_ignore_ascii_case("processing") {
+            Some(Self::Processing)
+        } else if trimmed.eq_ignore_ascii_case("completed") {
+            Some(Self::Completed)
+        } else if trimmed.eq_ignore_ascii_case("failed") {
+            Some(Self::Failed)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -522,5 +585,43 @@ mod tests {
         assert_eq!(value["spaceId"], "sp_1");
         let back: CardScope = serde_json::from_value(value).expect("deserialize");
         assert_eq!(back, scope);
+    }
+
+    #[test]
+    fn zero_alloc_enum_parsers_and_static_as_str_round_trip_case_insensitively() {
+        for kind in ItemKind::ALL {
+            let mixed = format!("  {}  ", kind.as_str().to_ascii_uppercase());
+            assert_eq!(ItemKind::parse(&mixed), Some(kind));
+        }
+        assert_eq!(ItemKind::parse("unknown"), None);
+
+        for color in SpaceColor::ALL {
+            let mixed = format!(" {} ", color.as_str().to_ascii_uppercase());
+            assert_eq!(SpaceColor::parse(&mixed), Some(color));
+        }
+        assert_eq!(SpaceColor::parse("teal"), None);
+
+        for sk in [SpaceKind::Smart, SpaceKind::Regular] {
+            assert_eq!(SpaceKind::parse(sk.as_str()), Some(sk));
+            assert_eq!(
+                SpaceKind::parse(&sk.as_str().to_ascii_uppercase()),
+                Some(sk)
+            );
+        }
+        assert_eq!(SpaceKind::parse("other"), None);
+
+        for js in [
+            JobStatus::Pending,
+            JobStatus::Processing,
+            JobStatus::Completed,
+            JobStatus::Failed,
+        ] {
+            assert_eq!(JobStatus::parse(js.as_str()), Some(js));
+            assert_eq!(
+                JobStatus::parse(&js.as_str().to_ascii_uppercase()),
+                Some(js)
+            );
+        }
+        assert_eq!(JobStatus::parse("cancelled"), None);
     }
 }
