@@ -60,6 +60,16 @@ pub enum SetupCommand {
     },
 }
 
+#[must_use]
+fn encode_trailer(html_len: u64, nsis_len: u64, installed_bytes: u64) -> [u8; 32] {
+    let mut trailer = [0_u8; 32];
+    trailer[0..8].copy_from_slice(&html_len.to_le_bytes());
+    trailer[8..16].copy_from_slice(&nsis_len.to_le_bytes());
+    trailer[16..24].copy_from_slice(&installed_bytes.to_le_bytes());
+    trailer[24..32].copy_from_slice(MAGIC);
+    trailer
+}
+
 /// Appends an `INKSETUP` payload trailer onto `writer`.
 ///
 /// # Errors
@@ -75,12 +85,10 @@ pub fn write_payload<W: Write>(
         return Err(SetupError::HtmlTooLarge);
     }
     let nsis_len = u64::try_from(nsis.len()).unwrap_or(u64::MAX);
+    let trailer = encode_trailer(html_len, nsis_len, installed_bytes);
     writer.write_all(html)?;
     writer.write_all(nsis)?;
-    writer.write_all(&html_len.to_le_bytes())?;
-    writer.write_all(&nsis_len.to_le_bytes())?;
-    writer.write_all(&installed_bytes.to_le_bytes())?;
-    writer.write_all(MAGIC)?;
+    writer.write_all(&trailer)?;
     Ok(())
 }
 
@@ -122,8 +130,13 @@ pub fn read_payload<R: Read + Seek>(reader: &mut R) -> Result<SetupPayload, Setu
         vec![0_u8; usize::try_from(html_len).map_err(|_| SetupError::CorruptOffsets)?];
     reader.read_exact(&mut html_bytes)?;
 
+    let html = match String::from_utf8(html_bytes) {
+        Ok(valid) => valid,
+        Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
+    };
+
     Ok(SetupPayload {
-        html: String::from_utf8_lossy(&html_bytes).into_owned(),
+        html,
         nsis_offset,
         nsis_len,
         installed_bytes,
@@ -152,6 +165,22 @@ mod tests {
         assert_eq!(parsed.nsis_len, 10);
         assert_eq!(parsed.installed_bytes, 42_000);
         assert_eq!(parsed.nsis_offset, 14 + 28);
+    }
+
+    #[test]
+    fn encodes_single_trailer_and_handles_invalid_utf8_html_lossily() {
+        let trailer = encode_trailer(10, 20, 30);
+        assert_eq!(&trailer[24..32], MAGIC);
+        assert_eq!(
+            u64::from_le_bytes(trailer[0..8].try_into().expect("slice")),
+            10
+        );
+
+        let mut buf = b"STUB".to_vec();
+        write_payload(&mut buf, b"<html>\xff</html>", b"NSIS", 99).expect("write");
+        let parsed = read_payload(&mut Cursor::new(buf)).expect("read");
+        assert_eq!(parsed.html, "<html>\u{FFFD}</html>");
+        assert_eq!(parsed.nsis_len, 4);
     }
 
     #[test]
