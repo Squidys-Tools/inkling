@@ -10,6 +10,8 @@ use inkling_fetch::FetchOptions;
 use inkling_jobs::{JobContext, JobRunner};
 use inkling_server::{AppState, build_router};
 use inkling_updater::DEFAULT_CHECK_INTERVAL;
+use std::fmt::Write as _;
+use std::io;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -44,22 +46,52 @@ struct Args {
     heavy_workers: usize,
 }
 
+fn format_mcp_http_url(bound: SocketAddr) -> String {
+    let mut url = String::with_capacity(40);
+    let _ = write!(url, "http://{bound}/mcp");
+    url
+}
+
+const fn clamp_worker_counts(fast_workers: usize, heavy_workers: usize) -> (usize, usize) {
+    let fast = if fast_workers == 0 { 1 } else { fast_workers };
+    let heavy = if heavy_workers == 0 { 1 } else { heavy_workers };
+    (fast, heavy)
+}
+
+fn verify_library_health(paths: &LibraryPaths) -> io::Result<()> {
+    if !paths.root().is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "library root directory is missing",
+        ));
+    }
+    if !paths.assets_dir().is_dir() {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "library assets directory is missing",
+        ));
+    }
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args = Args::parse();
     init_tracing(args.json_logs);
 
-    let paths = LibraryPaths::new(&args.library_directory);
+    let paths = LibraryPaths::new(args.library_directory);
     paths.ensure_dirs()?;
+    verify_library_health(&paths)?;
     let db = LibraryDb::open(paths.database()).await?;
 
     let listener = TcpListener::bind(args.listen).await?;
     let bound = listener.local_addr()?;
 
     let mut state = AppState::new(db.clone(), paths.clone());
-    state.mcp_http_url = format!("http://{bound}/mcp");
+    state.mcp_http_url = format_mcp_http_url(bound);
 
     let (shutdown_tx, shutdown_rx) = watch::channel(false);
+    let (fast_workers, heavy_workers) = clamp_worker_counts(args.fast_workers, args.heavy_workers);
 
     let job_ctx = Arc::new(JobContext {
         db: Arc::new(db),
@@ -67,11 +99,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         embedder: Arc::new(HashingEmbedder::default()),
         fetch_options: FetchOptions::default(),
     });
-    let runner = Arc::new(JobRunner::new(
-        job_ctx,
-        args.fast_workers,
-        args.heavy_workers,
-    ));
+    let runner = Arc::new(JobRunner::new(job_ctx, fast_workers, heavy_workers));
     let worker_handle = runner.spawn(shutdown_rx.clone());
     let updater_handle = state
         .updater
@@ -92,4 +120,34 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _ = worker_handle.await;
     let _ = updater_handle.await;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn formats_mcp_http_url_and_clamps_worker_counts() {
+        let v4: SocketAddr = "127.0.0.1:41930".parse().expect("ipv4");
+        assert_eq!(format_mcp_http_url(v4), "http://127.0.0.1:41930/mcp");
+
+        let v6: SocketAddr = "[::1]:41930".parse().expect("ipv6");
+        assert_eq!(format_mcp_http_url(v6), "http://[::1]:41930/mcp");
+
+        assert_eq!(clamp_worker_counts(0, 0), (1, 1));
+        assert_eq!(clamp_worker_counts(3, 2), (3, 2));
+    }
+
+    #[test]
+    fn verifies_library_health_directories_cleanly() {
+        let root =
+            std::env::temp_dir().join(format!("inkling-svc-health-{}", inkling_core::new_id()));
+        let paths = LibraryPaths::new(&root);
+        assert!(verify_library_health(&paths).is_err());
+
+        paths.ensure_dirs().expect("ensure dirs");
+        assert!(verify_library_health(&paths).is_ok());
+
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }
