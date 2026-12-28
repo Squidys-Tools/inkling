@@ -24,34 +24,24 @@ interface LayoutExports extends WasmMemoryExports {
 }
 
 const mod = createWasmModule<LayoutExports>(
+  "inkling_layout_wasm",
   layoutWasmUrl,
   new URL("../wasm/inkling_layout_wasm.wasm", import.meta.url),
 );
 
-export const initLayoutWasm = () => mod.init().then((m) => m !== null);
-export const isLayoutWasmReady = () => mod.ready() !== null;
+export const initLayoutWasm = async (): Promise<void> => {
+  await mod.init();
+};
+export const isLayoutWasmReady = () => mod.ready();
 
-/** Computes the optimal column count for `containerWidth` in Rust/WASM (or JS fallback). */
+/** Computes the optimal column count for `containerWidth` in Rust/WASM. */
 export function computeLaneCountWasm(
   containerWidth: number,
   minLaneWidth: number,
   gap: number,
 ): number {
-  const exports = mod.ready();
-  if (exports) {
-    return exports.layout_compute_lane_count(containerWidth, minLaneWidth, gap);
-  }
-  void mod.init();
-  if (
-    !Number.isFinite(containerWidth) ||
-    !Number.isFinite(minLaneWidth) ||
-    containerWidth <= 0 ||
-    minLaneWidth <= 0
-  ) {
-    return 1;
-  }
-  const safeGap = Number.isFinite(gap) ? Math.max(0, gap) : 0;
-  return Math.max(1, Math.min(16, Math.floor((containerWidth + safeGap) / (minLaneWidth + safeGap))));
+  const exports = mod.require();
+  return exports.layout_compute_lane_count(containerWidth, minLaneWidth, gap);
 }
 
 /**
@@ -63,13 +53,12 @@ export function solveMasonryWasm(
   containerWidth: number,
   lanes: number,
   gap: number,
-): { totalHeight: number; placements: Float32Array } | null {
-  const exports = mod.ready();
-  if (!exports || heights.length === 0) {
-    if (!exports) void mod.init();
-    return null;
-  }
+): { totalHeight: number; placements: Float32Array } {
+  const exports = mod.require();
   const count = heights.length;
+  if (count === 0) {
+    return { totalHeight: 0, placements: new Float32Array(0) };
+  }
   const inBytes = count * 4;
   const outFloats = count * 6;
   const outBytes = outFloats * 4;
@@ -101,13 +90,10 @@ export function visibleIndicesWasm(
   scrollTop: number,
   viewportHeight: number,
   overscan: number,
-): Uint32Array | null {
-  const exports = mod.ready();
+): Uint32Array {
+  const exports = mod.require();
   const count = Math.floor(placements.length / 6);
-  if (!exports || count === 0) {
-    if (!exports) void mod.init();
-    return null;
-  }
+  if (count === 0) return new Uint32Array(0);
   const inBytes = count * 6 * 4;
   const outBytes = count * 4;
   const inPtr = exports.wasm_alloc(inBytes);
