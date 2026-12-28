@@ -1,10 +1,11 @@
 //! Paired web/remote access token controller, constant-time bearer verifier,
 //! and desktop-only RPC boundary enforcement.
 
-use inkling_core::random_alphanumeric_token;
+use inkling_core::{SlidingWindowLimiter, random_alphanumeric_token};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::sync::Arc;
+use std::time::Duration;
 use subtle::ConstantTimeEq;
 use tokio::sync::RwLock;
 
@@ -14,6 +15,10 @@ pub const PAIRING_TOKEN_LEN: usize = 32;
 pub const MAX_BEARER_TOKEN_BYTES: usize = 256;
 /// Maximum byte length accepted for an HTTP `Authorization` header value.
 pub const MAX_AUTH_HEADER_BYTES: usize = 512;
+/// Default maximum pairing-token exchange attempts allowed within [`PAIRING_RATE_LIMIT_WINDOW`].
+pub const PAIRING_MAX_ATTEMPTS_PER_WINDOW: usize = 10;
+/// Default sliding window duration for remote pairing-token verification rate limiting.
+pub const PAIRING_RATE_LIMIT_WINDOW: Duration = Duration::from_secs(60);
 
 /// `ConnectRPC` method suffixes that paired remote browsers are strictly forbidden from calling.
 pub const DESKTOP_ONLY_METHODS: &[&str] = &[
@@ -51,11 +56,27 @@ struct Inner {
     signaling_url: Option<String>,
     pairing_token: String,
     active_sessions: HashSet<String>,
+    pairing_limiter: SlidingWindowLimiter,
 }
 
 impl RemoteAccessController {
     #[must_use]
     pub fn new(base_url: impl Into<String>) -> Self {
+        Self::with_pairing_rate_limit(
+            base_url,
+            PAIRING_MAX_ATTEMPTS_PER_WINDOW,
+            PAIRING_RATE_LIMIT_WINDOW,
+        )
+    }
+
+    /// Creates a [`RemoteAccessController`] with an explicit sliding-window rate limit
+    /// enforced on pairing-token exchange attempts.
+    #[must_use]
+    pub fn with_pairing_rate_limit(
+        base_url: impl Into<String>,
+        max_attempts: usize,
+        window: Duration,
+    ) -> Self {
         Self {
             inner: Arc::new(RwLock::new(Inner {
                 web_enabled: false,
@@ -64,6 +85,7 @@ impl RemoteAccessController {
                 signaling_url: None,
                 pairing_token: random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG"),
                 active_sessions: HashSet::new(),
+                pairing_limiter: SlidingWindowLimiter::new(max_attempts, window),
             })),
         }
     }
@@ -138,12 +160,32 @@ impl RemoteAccessController {
         self.inner.read().await.active_sessions.len()
     }
 
-    /// Exchanges a valid pairing token for a fresh session token using constant-time comparison.
+    /// Exchanges a valid pairing token for a fresh session token using sliding-window
+    /// rate limiting and constant-time comparison.
     pub async fn exchange_pairing_token(&self, candidate: &str) -> Option<String> {
-        if candidate.is_empty() {
+        let mut g = self.inner.write().await;
+        if !g.pairing_limiter.allow() {
             return None;
         }
+        if !g.web_enabled || !verify_bearer_token(&g.pairing_token, candidate) {
+            return None;
+        }
+        let session = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
+        g.active_sessions.insert(session.clone());
+        Some(session)
+    }
+
+    /// Exchanges a valid pairing token for a fresh session token while enforcing per-client
+    /// sliding-window rate limiting and constant-time comparison.
+    pub async fn exchange_pairing_token_for_client(
+        &self,
+        client_key: &str,
+        candidate: &str,
+    ) -> Option<String> {
         let mut g = self.inner.write().await;
+        if !g.pairing_limiter.allow_key(client_key) {
+            return None;
+        }
         if !g.web_enabled || !verify_bearer_token(&g.pairing_token, candidate) {
             return None;
         }
@@ -458,5 +500,52 @@ mod tests {
         let mut secret = "pairing-secret-123".to_owned();
         clear_credential_string(&mut secret);
         assert_eq!(secret, "");
+    }
+
+    #[tokio::test]
+    async fn enforces_rate_limiting_and_constant_time_verification_on_pairing_checks() {
+        let ctrl = RemoteAccessController::with_pairing_rate_limit(
+            "http://127.0.0.1:41930",
+            3,
+            Duration::from_secs(60),
+        );
+        let st = ctrl.set_web_enabled(true).await;
+        let valid_token = st
+            .pairing_url
+            .expect("pairing url")
+            .split("#pair=")
+            .nth(1)
+            .expect("token")
+            .to_owned();
+
+        // Exhaust the 3-attempt global pairing window with wrong guesses.
+        for idx in 0..3 {
+            assert!(
+                ctrl.exchange_pairing_token(&format!("wrong-guess-{idx}"))
+                    .await
+                    .is_none()
+            );
+        }
+        // Subsequent attempt with the valid token is throttled until the window expires.
+        assert!(ctrl.exchange_pairing_token(&valid_token).await.is_none());
+
+        // Per-client keyed rate limiting isolates an abusive client without blocking others.
+        for idx in 0..3 {
+            assert!(
+                ctrl.exchange_pairing_token_for_client("attacker-ip", &format!("bad-{idx}"))
+                    .await
+                    .is_none()
+            );
+        }
+        assert!(
+            ctrl.exchange_pairing_token_for_client("attacker-ip", &valid_token)
+                .await
+                .is_none()
+        );
+        let legit_session = ctrl
+            .exchange_pairing_token_for_client("legit-ip", &valid_token)
+            .await
+            .expect("legit client remains unblocked");
+        assert!(ctrl.verify_session(&legit_session).await);
     }
 }
