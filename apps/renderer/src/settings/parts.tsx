@@ -2,10 +2,17 @@ import type { ControlId } from "inkling-ui/controls";
 import { ChevronRightIcon, Icon, XIcon, type IconComponent } from "inkling-ui/icons";
 import { Button } from "inkling-ui";
 import * as stylex from "@stylexjs/stylex";
-import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { type ComponentProps, type ReactNode, useId, useState } from "react";
 import { ScrollArea } from "../reader/ScrollArea.tsx";
-import { actionLooks, flow, flowLabels, flowTones, inset, settingsText, styles } from "./settingsPartsStyles.ts";
+import {
+  actionLooks,
+  flow,
+  flowLabels,
+  flowTones,
+  inset,
+  settingsText,
+  styles,
+} from "./settingsPartsStyles.ts";
 
 /** One settings section: a header with the close button, then a scrolling body. */
 export function Panel({

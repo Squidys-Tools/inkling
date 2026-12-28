@@ -42,10 +42,10 @@ export function preparePrebuiltSite(root: string, orgId: string, projectId: stri
   mkdirSync(staticDir, { recursive: true });
   cpSync(distClient, staticDir, { recursive: true });
 
-  writeFileSync(
-    resolve(vercelDir, "project.json"),
-    JSON.stringify({ projectId, orgId }, null, 2) + "\n",
-  );
+  const projectJson = JSON.stringify({ projectId, orgId }, null, 2) + "\n";
+  writeFileSync(resolve(vercelDir, "project.json"), projectJson);
+  mkdirSync(resolve(root, ".vercel"), { recursive: true });
+  writeFileSync(resolve(root, ".vercel/project.json"), projectJson);
 
   const routes: Array<Record<string, unknown>> = [];
 
@@ -98,7 +98,8 @@ export async function deploy(production: boolean, sha: string, directory?: strin
   const token = env("VERCEL_TOKEN");
 
   const prebuilt = !directory;
-  const cwd = prebuilt ? preparePrebuiltSite(process.cwd(), orgId, projectId) : process.cwd();
+  if (prebuilt) preparePrebuiltSite(process.cwd(), orgId, projectId);
+  const cwd = process.cwd();
   const args = [
     "deploy",
     ...(prebuilt ? ["--prebuilt"] : [directory!]),

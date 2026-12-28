@@ -1,6 +1,6 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { Button, Kbd } from "inkling-ui";
-import { Icon, XIcon } from "inkling-ui/icons";
+import { ChevronLeftIcon, ChevronRightIcon, Icon, XIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
 import { type KeyboardEvent, useEffect, useRef } from "react";
 import { color, font, itemColor, motion, radius, space, text } from "inkling-ui/tokens.stylex";
@@ -101,11 +101,16 @@ export function QuickPreview({
                   </Dialog.Description>
                 </div>
                 <span aria-hidden="true" {...stylex.props(styles.hint)}>
-                  <Kbd>←</Kbd>
-                  <Kbd>→</Kbd>
+                  <Kbd>
+                    <Icon icon={ChevronLeftIcon} size={11} strokeWidth={2} />
+                  </Kbd>
+                  <Kbd>
+                    <Icon icon={ChevronRightIcon} size={11} strokeWidth={2} />
+                  </Kbd>
                 </span>
                 <Button data-control="preview-open" style={styles.open} onClick={onOpen}>
-                  Open <Kbd>↵</Kbd>
+                  Open
+                  <Kbd>Enter</Kbd>
                 </Button>
               </div>
             </>
@@ -220,14 +225,20 @@ const styles = stylex.create({
     placeItems: "center",
     width: "30px",
     height: "30px",
+    appearance: "none",
     padding: 0,
     borderWidth: 1,
     borderStyle: "solid",
     borderColor: color.glassEdge,
     borderRadius: radius.round,
     backgroundColor: { default: color.raised, ":hover": color.hover },
-    color: { default: color.inkSoft, ":hover": color.ink },
+    boxShadow: color.glassLift,
+    color: { default: color.inkSoft, ":hover": color.inkStrong },
     cursor: "pointer",
+    transform: { default: "none", ":active": "scale(0.94)" },
+    transitionProperty: "color, background-color, transform",
+    transitionDuration: motion.micro,
+    transitionTimingFunction: motion.enter,
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: "2px",
   },
@@ -235,7 +246,7 @@ const styles = stylex.create({
   caption: {
     display: "flex",
     alignItems: "center",
-    gap: space.s4,
+    columnGap: space.s4,
     paddingBlock: space.s4,
     paddingInline: space.s6,
     borderTopWidth: 1,
@@ -249,14 +260,15 @@ const styles = stylex.create({
     overflow: "hidden",
     fontFamily: font.display,
     fontSize: text.lg,
-    fontWeight: 500,
+    fontWeight: 600,
     lineHeight: "20px",
-    color: color.ink,
+    letterSpacing: "-0.01em",
+    color: color.inkStrong,
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
   meta: {
-    marginTop: "2px",
+    marginTop: "3px",
     marginBottom: 0,
     overflow: "hidden",
     fontSize: text.sm,
@@ -264,7 +276,7 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  hint: { display: "flex", flexShrink: 0, gap: space.s1 },
+  hint: { display: "flex", flexShrink: 0, columnGap: space.s1 },
   open: {
     flexShrink: 0,
     height: "28px",

@@ -9,6 +9,6 @@
     "./plugin": "./src/plugin.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }

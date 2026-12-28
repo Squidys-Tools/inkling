@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { cardColor, color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
+import { cardColor, color, font, motion, radius, text } from "inkling-ui/tokens.stylex";
 import { railRow } from "./railRow.stylex.ts";
 
 export const railRows = stylex.createTheme(railRow, { height: "38px" });
@@ -44,7 +44,9 @@ export const styles = stylex.create({
     zIndex: 25,
     width: "100%",
     height: "100%",
-    padding: 0,
+    appearance: "none",
+    paddingBlock: 0,
+    paddingInline: 0,
     borderWidth: 0,
     backgroundColor: cardColor.sidebarScrim,
     cursor: "pointer",
@@ -67,7 +69,9 @@ export const styles = stylex.create({
     width: "40px",
     height: "40px",
     flexShrink: 0,
-    padding: 0,
+    appearance: "none",
+    paddingBlock: 0,
+    paddingInline: 0,
     borderWidth: 0,
     borderRadius: radius.tile,
     backgroundColor: "transparent",
@@ -92,7 +96,9 @@ export const styles = stylex.create({
     width: "30px",
     height: "30px",
     flexShrink: 0,
-    padding: 0,
+    appearance: "none",
+    paddingBlock: 0,
+    paddingInline: 0,
     borderWidth: 0,
     borderRadius: radius.control,
     backgroundColor: { default: "transparent", ":hover": color.overlayActive },
@@ -103,6 +109,7 @@ export const styles = stylex.create({
     transitionDuration: motion.micro,
     transitionTimingFunction: motion.enter,
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+    outlineOffset: "1px",
   },
   track: { display: "flex", flexDirection: "column", gap: "14px", minHeight: 0 },
   railTrack: { gap: "6px" },
@@ -111,8 +118,9 @@ export const styles = stylex.create({
   railRowsGap: { gap: "6px" },
   hero: {
     display: "grid",
-    gap: "8px",
-    padding: "6px",
+    rowGap: "8px",
+    paddingTop: "6px",
+    paddingInline: "6px",
     paddingBottom: "8px",
     borderRadius: radius.panel,
     backgroundColor: {
@@ -134,7 +142,11 @@ export const styles = stylex.create({
   heroActive: {
     fontWeight: 600,
     backgroundColor: { default: color.hover, ":hover": color.hover },
-    boxShadow: `inset 0 0 0 1px ${color.borderStrong}`,
+    // Its resting fill already matches focus, so a keyboard visit draws the edge in accent.
+    boxShadow: {
+      default: `inset 0 0 0 1px ${color.borderStrong}`,
+      ":focus-visible": `inset 0 0 0 2px ${color.accent}`,
+    },
     color: color.inkStrong,
   },
   strip: {

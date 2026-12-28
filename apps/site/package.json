@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun ../../tools/dev/site-demo.ts && vite",
     "build": "vite build --config ../renderer/vite.config.ts --mode site && vite build && bun inlineStyles.ts",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "6.0.0",

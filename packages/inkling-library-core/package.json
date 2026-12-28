@@ -26,6 +26,6 @@
     "ipaddr.js": "^2.5.0"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }

@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { seo } from "../layout/seo.ts";
-import { LegalDocument, legalDocument } from "../pages/LegalDocument.tsx";
+import { LegalDocument } from "../pages/LegalDocument.tsx";
+import { legalDocument } from "../pages/legalDocuments.ts";
 
 const entry = legalDocument("subprocessors");
 

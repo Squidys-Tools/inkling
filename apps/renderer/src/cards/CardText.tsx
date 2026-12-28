@@ -57,7 +57,8 @@ export const CardMeta = memo(function CardMeta({
           onKeyDown={(event) => event.stopPropagation()}
           {...stylex.props(styles.read)}
         >
-          Read <Icon icon={ArrowUpRightIcon} size={12} />
+          Read
+          <Icon icon={ArrowUpRightIcon} size={12} />
         </button>
       )}
     </div>
@@ -65,7 +66,13 @@ export const CardMeta = memo(function CardMeta({
 });
 
 /** A saved page: its lead picture when it has one, its title and the start of its summary. */
-export const ArticleBody = memo(function ArticleBody({ view, priority }: { view: CardView; priority: boolean }) {
+export const ArticleBody = memo(function ArticleBody({
+  view,
+  priority,
+}: {
+  view: CardView;
+  priority: boolean;
+}) {
   return (
     <>
       {view.image && (
@@ -85,7 +92,13 @@ export const ArticleBody = memo(function ArticleBody({ view, priority }: { view:
  * A note, PDF or file with no picture, on the card's own surface: its footnote, title and
  * words, or its file's extension when it has none. The meta line names its kind.
  */
-export const WordsBody = memo(function WordsBody({ view, waiting }: { view: CardView; waiting?: boolean }) {
+export const WordsBody = memo(function WordsBody({
+  view,
+  waiting,
+}: {
+  view: CardView;
+  waiting?: boolean;
+}) {
   const { title, excerpt, footnote, extension } = typedText(view, waiting);
   return (
     <div {...stylex.props(styles.words, styles.grow)}>
@@ -139,7 +152,7 @@ const styles = stylex.create({
   meta: {
     display: "flex",
     alignItems: "center",
-    gap: "6px",
+    columnGap: "6px",
     boxSizing: "border-box",
     minWidth: 0,
     paddingInline: "14px",
@@ -176,7 +189,7 @@ const styles = stylex.create({
     transitionTimingFunction: motion.standard,
   },
   origin: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
-  part: { display: "inline-flex", gap: "6px", flexShrink: 0 },
+  part: { display: "inline-flex", columnGap: "6px", flexShrink: 0 },
   dot: { color: color.faint },
   minutes: { display: { default: "inline-flex", "@container (max-width: 250px)": "none" } },
   dateBesideRead: { display: { default: "inline-flex", "@container (max-width: 320px)": "none" } },
@@ -184,9 +197,11 @@ const styles = stylex.create({
     display: "inline-flex",
     flexShrink: 0,
     alignItems: "center",
-    gap: "3px",
+    columnGap: "3px",
     marginLeft: "auto",
     height: "22px",
+    appearance: "none",
+    paddingBlock: 0,
     paddingInline: "9px",
     borderRadius: radius.round,
     borderWidth: 1,
@@ -198,7 +213,8 @@ const styles = stylex.create({
     fontSize: text.xs,
     fontWeight: 500,
     cursor: "pointer",
-    transitionProperty: "color, border-color, background-color",
+    transform: { default: "none", ":active": "scale(0.96)" },
+    transitionProperty: "color, border-color, background-color, transform",
     transitionDuration: motion.micro,
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: "2px",
@@ -213,7 +229,7 @@ const styles = stylex.create({
   words: {
     display: "flex",
     flexDirection: "column",
-    gap: "6px",
+    rowGap: "6px",
     minWidth: 0,
     paddingTop: "14px",
     paddingInline: "14px",

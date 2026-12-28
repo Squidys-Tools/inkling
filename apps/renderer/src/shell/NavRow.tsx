@@ -140,7 +140,7 @@ const styles = stylex.create({
   row: {
     display: "flex",
     alignItems: "center",
-    gap: "11px",
+    columnGap: "11px",
     // Every rail control is centered on the rail column and this tall, so each takes the same click.
     height: railRow.height,
     minWidth: 0,
@@ -175,7 +175,14 @@ const styles = stylex.create({
   compactTone: {
     color: { default: color.inkSoft, ":hover": color.inkStrong, ":focus-visible": color.inkStrong },
   },
-  button: { width: "100%", borderWidth: 0, fontFamily: font.body, textAlign: "left" },
+  button: {
+    appearance: "none",
+    width: "100%",
+    marginBlock: 0,
+    borderWidth: 0,
+    fontFamily: font.body,
+    textAlign: "left",
+  },
   nav: { fontSize: "14px", color: { default: color.inkSoft, ":hover": color.inkStrong } },
   footer: { fontSize: text.md, color: { default: color.muted, ":hover": color.ink } },
   active: {
@@ -222,6 +229,7 @@ const styles = stylex.create({
     fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 400,
+    fontVariantNumeric: "tabular-nums",
     color: color.muted,
   },
 });

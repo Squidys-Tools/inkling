@@ -85,10 +85,12 @@ const styles = stylex.create({
   trigger: {
     display: "flex",
     alignItems: "center",
-    gap: "5px",
+    columnGap: "6px",
     height: "30px",
     paddingLeft: "8px",
     paddingRight: "10px",
+    appearance: "none",
+    marginBlock: 0,
     borderWidth: 0,
     borderRadius: radius.control,
     backgroundColor: {
