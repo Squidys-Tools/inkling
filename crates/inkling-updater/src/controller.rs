@@ -1,5 +1,6 @@
 use crate::github::{
-    GithubRelease, ReleaseManifest, select_best_update, select_from_manifest, validate_asset_name,
+    GithubRelease, ReleaseManifest, parse_release_version, select_best_update,
+    select_from_manifest, validate_asset_name,
 };
 use crate::model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
@@ -221,19 +222,45 @@ impl UpdateController {
         dl_base: &str,
         snapshot: &UpdateState,
     ) -> Result<Option<ReleaseInfo>, UpdateError> {
-        let feed = match snapshot.channel {
-            UpdateChannel::Stable => "latest",
-            UpdateChannel::Nightly => "nightly",
-        };
+        match snapshot.channel {
+            UpdateChannel::Stable => {
+                self.fetch_single_manifest_feed(dl_base, "latest", snapshot, true)
+                    .await
+            }
+            UpdateChannel::Nightly => {
+                let nightly_res = self
+                    .fetch_single_manifest_feed(dl_base, "nightly", snapshot, false)
+                    .await;
+                let stable_res = self
+                    .fetch_single_manifest_feed(dl_base, "latest", snapshot, false)
+                    .await;
+                let nightly = nightly_res?;
+                match stable_res {
+                    Ok(stable) => Ok(pick_newer_release(nightly, stable)),
+                    Err(_) => Ok(nightly),
+                }
+            }
+        }
+    }
+
+    async fn fetch_single_manifest_feed(
+        &self,
+        dl_base: &str,
+        feed: &str,
+        snapshot: &UpdateState,
+        use_etag_cache: bool,
+    ) -> Result<Option<ReleaseInfo>, UpdateError> {
         let url = format!("{}/{feed}/manifest.json", dl_base.trim_end_matches('/'));
         let validated_url = validate_update_url(&url, self.allow_loopback_http)?;
-        let cached_etag = {
+        let cached_etag = if use_etag_cache {
             let cache = self.manifest_cache.lock().await;
             if cache.channel == Some(snapshot.channel) {
                 cache.etag.clone()
             } else {
                 None
             }
+        } else {
+            None
         };
 
         let mut request = self.client.get(validated_url);
@@ -241,7 +268,7 @@ impl UpdateController {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
         let resp = request.send().await?;
-        if resp.status() == StatusCode::NOT_MODIFIED {
+        if use_etag_cache && resp.status() == StatusCode::NOT_MODIFIED {
             let cache = self.manifest_cache.lock().await;
             if cache.channel == Some(snapshot.channel) {
                 return Ok(cache.release.clone());
@@ -264,10 +291,12 @@ impl UpdateController {
             &manifest,
             dl_base,
         )?;
-        let mut cache = self.manifest_cache.lock().await;
-        cache.channel = Some(snapshot.channel);
-        cache.etag = response_etag;
-        cache.release.clone_from(&selected);
+        if use_etag_cache {
+            let mut cache = self.manifest_cache.lock().await;
+            cache.channel = Some(snapshot.channel);
+            cache.etag = response_etag;
+            cache.release.clone_from(&selected);
+        }
         Ok(selected)
     }
 
@@ -494,6 +523,27 @@ fn safe_filename(raw: &str) -> String {
         .collect()
 }
 
+/// Picks the release with the higher semantic version between two optional candidates.
+#[must_use]
+pub(crate) fn pick_newer_release(
+    first: Option<ReleaseInfo>,
+    second: Option<ReleaseInfo>,
+) -> Option<ReleaseInfo> {
+    match (first, second) {
+        (Some(a), Some(b)) => {
+            let va = parse_release_version(&a.version).ok();
+            let vb = parse_release_version(&b.version).ok();
+            match (va, vb) {
+                (Some(va), Some(vb)) if vb > va => Some(b),
+                _ => Some(a),
+            }
+        }
+        (Some(a), None) => Some(a),
+        (None, Some(b)) => Some(b),
+        (None, None) => None,
+    }
+}
+
 pub(crate) fn hex_lower(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
     for b in bytes {
@@ -612,5 +662,42 @@ mod tests {
             validate_update_url("http://evil.example.com/update.dmg", true),
             Err(UpdateError::InsecureUrl(_))
         ));
+    }
+
+    #[test]
+    fn nightly_channel_prefers_newer_stable_release_over_older_nightly() {
+        let older_nightly = ReleaseInfo {
+            version: "0.1.1-nightly.20261227.1".to_owned(),
+            tag_name: "v0.1.1-nightly.20261227.1".to_owned(),
+            published_at: None,
+            notes: String::new(),
+            asset_name: "Inkling-0.1.1-macos-aarch64.dmg".to_owned(),
+            asset_url: "https://dl.getinkling.dev/nightly/Inkling-0.1.1-macos-aarch64.dmg"
+                .to_owned(),
+            asset_size: 1024,
+            expected_sha256: Some("a".repeat(64)),
+        };
+        let newer_stable = ReleaseInfo {
+            version: "0.2.0".to_owned(),
+            tag_name: "v0.2.0".to_owned(),
+            published_at: None,
+            notes: String::new(),
+            asset_name: "Inkling-0.2.0-macos-aarch64.dmg".to_owned(),
+            asset_url: "https://dl.getinkling.dev/v0.2.0/Inkling-0.2.0-macos-aarch64.dmg"
+                .to_owned(),
+            asset_size: 2048,
+            expected_sha256: Some("b".repeat(64)),
+        };
+        let chosen = pick_newer_release(Some(older_nightly.clone()), Some(newer_stable.clone()))
+            .expect("chosen");
+        assert_eq!(chosen.version, "0.2.0");
+
+        let newer_nightly = ReleaseInfo {
+            version: "0.2.1-nightly.1".to_owned(),
+            ..older_nightly
+        };
+        let chosen_nightly =
+            pick_newer_release(Some(newer_nightly), Some(newer_stable)).expect("chosen");
+        assert_eq!(chosen_nightly.version, "0.2.1-nightly.1");
     }
 }
