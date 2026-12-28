@@ -1,7 +1,12 @@
+use super::manifest::*;
 use super::zip_guard::*;
 use super::*;
+use crate::SyncError;
+use inkling_core::LibraryPaths;
+use inkling_db::LibraryDb;
 use inkling_protocol::SpaceColor;
 use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateItemInput};
+use std::fs;
 use tempfile::tempdir;
 
 #[test]
