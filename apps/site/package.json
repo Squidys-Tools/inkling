@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "bun ../../tools/dev/site-demo.ts && vite",
-    "build": "vite build --config ../renderer/vite.config.ts --mode site && vite build && bun inlineStyles.ts",
+    "dev": "vite",
+    "build": "vite build && bun inlineStyles.ts",
     "typecheck": "tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
