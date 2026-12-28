@@ -12,6 +12,28 @@ import {
   UpdateStatus as PbUpdateStatus,
 } from "inkling-rpc";
 
+type ConnectDesktopSubBridges = Pick<
+  DesktopBridge,
+  "updates" | "diagnostics" | "screenshots" | "agents" | "remoteAccess"
+>;
+
+const TRAILING_SLASHES_RE = /\/+$/u;
+const UPDATE_STATUS_MAP: Partial<Record<PbUpdateStatus, UiUpdateState["status"]>> = {
+  [PbUpdateStatus.CHECKING]: "checking",
+  [PbUpdateStatus.UP_TO_DATE]: "up-to-date",
+  [PbUpdateStatus.AVAILABLE]: "available",
+  [PbUpdateStatus.DOWNLOADING]: "downloading",
+  [PbUpdateStatus.READY]: "downloaded",
+  [PbUpdateStatus.ERROR]: "error",
+};
+
+const subBridgeCache = new Map<string, ConnectDesktopSubBridges>();
+
+/** Clears cached Connect-RPC desktop sub-bridge instances (primarily for tests). */
+export function clearConnectDesktopSubBridgeCache(): void {
+  subBridgeCache.clear();
+}
+
 /** Maps a Protobuf `DesktopService.UpdateSnapshot` into Inkling's UI `UpdateState`. */
 export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdateState {
   const channel: UiUpdateChannel =
@@ -38,30 +60,7 @@ export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdat
   const total = Number(snapshot.totalBytes);
   const done = Number(snapshot.downloadedBytes);
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-
-  let status: UiUpdateState["status"] = "idle";
-  switch (snapshot.status) {
-    case PbUpdateStatus.CHECKING:
-      status = "checking";
-      break;
-    case PbUpdateStatus.UP_TO_DATE:
-      status = "up-to-date";
-      break;
-    case PbUpdateStatus.AVAILABLE:
-      status = "available";
-      break;
-    case PbUpdateStatus.DOWNLOADING:
-      status = "downloading";
-      break;
-    case PbUpdateStatus.READY:
-      status = "downloaded";
-      break;
-    case PbUpdateStatus.ERROR:
-      status = "error";
-      break;
-    default:
-      status = "idle";
-  }
+  const status = UPDATE_STATUS_MAP[snapshot.status] ?? "idle";
 
   return {
     status,
@@ -77,17 +76,43 @@ export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdat
   };
 }
 
+function mapScreenshotState(enabled: boolean, directories: readonly string[]) {
+  const status = enabled ? ("watching" as const) : ("off" as const);
+  return {
+    enabled,
+    folders: directories.map((directory) => ({
+      directory,
+      status,
+      message: null,
+    })),
+    status,
+    imported: 0,
+    message: null,
+  };
+}
+
 /**
  * Creates Connect-RPC backed desktop sub-bridges (`updates`, `diagnostics`,
- * `screenshots`, `agents`, `remoteAccess`) for the Tauri v2 in-process Rust host.
+ * `screenshots`, `agents`, `remoteAccess`) for the Tauri v2 in-process Rust host,
+ * caching instances per normalized `(baseUrl, token)`.
  */
-export function createConnectDesktopSubBridges(baseUrl: string, token?: string): Pick<
-  DesktopBridge,
-  "updates" | "diagnostics" | "screenshots" | "agents" | "remoteAccess"
-> {
-  const { desktop } = createInklingClients({ baseUrl, token, desktopClient: true });
+export function createConnectDesktopSubBridges(
+  baseUrl: string,
+  token?: string,
+): ConnectDesktopSubBridges {
+  const normalizedBaseUrl = baseUrl.trim().replace(TRAILING_SLASHES_RE, "");
+  const normalizedToken = token?.trim() ?? "";
+  const cacheKey = `${normalizedBaseUrl}\0${normalizedToken}`;
+  const cached = subBridgeCache.get(cacheKey);
+  if (cached) return cached;
 
-  return {
+  const { desktop } = createInklingClients({
+    baseUrl: normalizedBaseUrl,
+    token: normalizedToken || undefined,
+    desktopClient: true,
+  });
+
+  const subBridges: ConnectDesktopSubBridges = {
     updates: {
       state: async () => mapUpdateSnapshot((await desktop.getUpdateState({})).state),
       check: async () => mapUpdateSnapshot((await desktop.checkForUpdates({})).state),
@@ -122,46 +147,33 @@ export function createConnectDesktopSubBridges(baseUrl: string, token?: string):
       report: async () => (await desktop.getDiagnosticsReport({})).report,
       showFolder: async () => {},
     },
-    screenshots: (() => {
-      const mapState = (enabled: boolean, directories: readonly string[]) => ({
-        enabled,
-        folders: directories.map((directory) => ({
-          directory,
-          status: enabled ? ("watching" as const) : ("off" as const),
-          message: null,
-        })),
-        status: enabled ? ("watching" as const) : ("off" as const),
-        imported: 0,
-        message: null,
-      });
-      return {
-        state: async () => {
-          const res = await desktop.getScreenshotSettings({});
-          return mapState(res.enabled, res.directories);
-        },
-        setEnabled: async (enabled: boolean) => {
-          const cur = await desktop.getScreenshotSettings({});
-          const res = await desktop.setScreenshotSettings({
-            enabled,
-            directories: [...cur.directories],
-          });
-          return mapState(res.enabled, res.directories);
-        },
-        addDirectory: async () => {
-          const res = await desktop.getScreenshotSettings({});
-          return mapState(res.enabled, res.directories);
-        },
-        removeDirectory: async (directory: string) => {
-          const cur = await desktop.getScreenshotSettings({});
-          const next = cur.directories.filter((d) => d !== directory);
-          const res = await desktop.setScreenshotSettings({
-            enabled: cur.enabled,
-            directories: next,
-          });
-          return mapState(res.enabled, res.directories);
-        },
-      };
-    })(),
+    screenshots: {
+      state: async () => {
+        const res = await desktop.getScreenshotSettings({});
+        return mapScreenshotState(res.enabled, res.directories);
+      },
+      setEnabled: async (enabled: boolean) => {
+        const cur = await desktop.getScreenshotSettings({});
+        const res = await desktop.setScreenshotSettings({
+          enabled,
+          directories: [...cur.directories],
+        });
+        return mapScreenshotState(res.enabled, res.directories);
+      },
+      addDirectory: async () => {
+        const res = await desktop.getScreenshotSettings({});
+        return mapScreenshotState(res.enabled, res.directories);
+      },
+      removeDirectory: async (directory: string) => {
+        const cur = await desktop.getScreenshotSettings({});
+        const next = cur.directories.filter((d) => d !== directory);
+        const res = await desktop.setScreenshotSettings({
+          enabled: cur.enabled,
+          directories: next,
+        });
+        return mapScreenshotState(res.enabled, res.directories);
+      },
+    },
     agents: {
       setup: async () => {
         const res = await desktop.listConnectedAiApps({});
@@ -198,4 +210,7 @@ export function createConnectDesktopSubBridges(baseUrl: string, token?: string):
       onState: () => () => {},
     },
   };
+
+  subBridgeCache.set(cacheKey, subBridges);
+  return subBridges;
 }
