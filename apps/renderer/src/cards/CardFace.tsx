@@ -1,6 +1,6 @@
 /* oxlint-disable jsx-a11y/no-noninteractive-element-interactions -- A card holds its own buttons, so the article cannot be a button; Enter opens the focused card and Space previews it. */
 import * as stylex from "@stylexjs/stylex";
-import { type DragEvent, type KeyboardEvent, type MouseEvent, type ReactNode, use } from "react";
+import { type DragEvent, type KeyboardEvent, memo, type MouseEvent, type ReactNode, use } from "react";
 import { CheckIcon, Icon } from "inkling-ui/icons";
 import { cardColor, color, motion, radius } from "inkling-ui/tokens.stylex";
 import type { CardView } from "../library/cardModel.ts";
@@ -16,7 +16,7 @@ import { CardTabIndex, cardKeyDown } from "./cardKeys.ts";
 const priorityCount = 8;
 
 /** A card as it draws, apart from the library stores, so the marketing site can show real cards. */
-export function CardFace({
+export const CardFace = memo(function CardFace({
   view,
   index,
   processing,
@@ -134,7 +134,7 @@ export function CardFace({
       {children}
     </div>
   );
-}
+});
 
 /**
  * Cards of words keep the meta line under their artwork. Pictures, videos and books fill the card
