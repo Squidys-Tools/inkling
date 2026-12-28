@@ -44,18 +44,24 @@ impl ItemKind {
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        match raw {
-            "Article" => Some(Self::Article),
-            "Image" => Some(Self::Image),
-            "Note" => Some(Self::Note),
-            "PDF" => Some(Self::Pdf),
-            "Quote" => Some(Self::Quote),
-            "Video" => Some(Self::Video),
-            "Post" => Some(Self::Post),
-            "Book" => Some(Self::Book),
-            "File" => Some(Self::File),
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "article" => Some(Self::Article),
+            "image" => Some(Self::Image),
+            "note" => Some(Self::Note),
+            "pdf" => Some(Self::Pdf),
+            "quote" => Some(Self::Quote),
+            "video" => Some(Self::Video),
+            "post" => Some(Self::Post),
+            "book" => Some(Self::Book),
+            "file" => Some(Self::File),
             _ => None,
         }
+    }
+
+    /// Parses an `ItemKind` case-insensitively, falling back to `ItemKind::File`
+    /// when `raw` is empty or unrecognized.
+    pub fn parse_or_default(raw: &str) -> Self {
+        Self::parse(raw).unwrap_or(Self::File)
     }
 }
 
@@ -198,6 +204,46 @@ pub enum SpaceColor {
     Pink,
     Purple,
     Yellow,
+}
+
+impl SpaceColor {
+    pub const ALL: [Self; 6] = [
+        Self::Blue,
+        Self::Orange,
+        Self::Green,
+        Self::Pink,
+        Self::Purple,
+        Self::Yellow,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Blue => "blue",
+            Self::Orange => "orange",
+            Self::Green => "green",
+            Self::Pink => "pink",
+            Self::Purple => "purple",
+            Self::Yellow => "yellow",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        match raw.trim().to_ascii_lowercase().as_str() {
+            "blue" => Some(Self::Blue),
+            "orange" => Some(Self::Orange),
+            "green" => Some(Self::Green),
+            "pink" => Some(Self::Pink),
+            "purple" => Some(Self::Purple),
+            "yellow" => Some(Self::Yellow),
+            _ => None,
+        }
+    }
+
+    /// Parses a `SpaceColor` case-insensitively, falling back to `SpaceColor::Blue`
+    /// when `raw` is empty or unrecognized.
+    pub fn parse_or_default(raw: &str) -> Self {
+        Self::parse(raw).unwrap_or(Self::Blue)
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
