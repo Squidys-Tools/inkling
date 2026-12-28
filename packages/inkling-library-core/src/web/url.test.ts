@@ -48,3 +48,22 @@ describe("web/url", () => {
     ).toBe("localhost.");
   });
 });
+
+describe("web/url canonicalization helpers", () => {
+  test("urlKey strips tracking params, sorts remaining params, and normalizes trailing dots/slashes", () => {
+    expect(
+      urlKey("https://Example.COM.:443/docs///?b=2&utm_source=x&fbclid=1&a=1#frag"),
+    ).toBe("example.com/docs?a=1&b=2");
+    expect(urlKey("https://example.com.:8443/path/?UTM_MEDIUM=email")).toBe(
+      "example.com:8443/path",
+    );
+    expect(urlKey("https://example.com/")).toBe("example.com");
+  });
+
+  test("normalizes whitespace and deduplicates non-empty strings in order", async () => {
+    const { normalizeText, uniqueStrings } = await import("./url.ts");
+    expect(normalizeText("  hello \n\t  world  ")).toBe("hello world");
+    expect(normalizeText(null)).toBe("");
+    expect(uniqueStrings(["", "a", "b", "a", "", "c", "b"])).toEqual(["a", "b", "c"]);
+  });
+});
