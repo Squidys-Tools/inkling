@@ -2609,7 +2609,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-agents-config"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2619,14 +2619,14 @@ dependencies = [
 
 [[package]]
 name = "inkling-ai"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "thiserror 2.0.24",
 ]
 
 [[package]]
 name = "inkling-bom"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -2636,7 +2636,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-bookmarks"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "scraper",
@@ -2645,7 +2645,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-capture-inbox"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "inkling-protocol",
@@ -2657,7 +2657,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "clap",
  "inkling-core",
@@ -2671,7 +2671,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-companion"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "clap",
  "inkling-core",
@@ -2681,7 +2681,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "getrandom 0.4.4",
  "tempfile",
@@ -2693,7 +2693,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-db"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "inkling-protocol",
@@ -2707,7 +2707,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-decruft"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "scraper",
@@ -2718,7 +2718,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-deeplink"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "serde",
@@ -2728,7 +2728,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-desktop"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "clap",
@@ -2752,7 +2752,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-diagnostics"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "serde",
@@ -2760,7 +2760,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-epub"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "quick-xml 0.43.0",
  "thiserror 2.0.24",
@@ -2769,7 +2769,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-fetch"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "reqwest 0.12.28",
@@ -2780,14 +2780,14 @@ dependencies = [
 
 [[package]]
 name = "inkling-goo-wasm"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "inkling-ingest"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "ammonia",
  "inkling-protocol",
@@ -2798,7 +2798,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-installer"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "clap",
  "inkling-core",
@@ -2809,7 +2809,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-jobs"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "image",
  "inkling-ai",
@@ -2831,21 +2831,21 @@ dependencies = [
 
 [[package]]
 name = "inkling-layout-wasm"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "inkling-mascot-wasm"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "inkling-mcp"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "base64 0.23.1",
@@ -2863,7 +2863,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-media"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "fast_image_resize",
  "image",
@@ -2873,7 +2873,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-ocr"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "image",
  "thiserror 2.0.24",
@@ -2882,7 +2882,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-pdf"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "lopdf",
  "thiserror 2.0.24",
@@ -2890,7 +2890,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-proto"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "buffa",
  "connectrpc",
@@ -2899,7 +2899,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-protocol"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "base64 0.23.1",
  "getrandom 0.4.4",
@@ -2914,7 +2914,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-remote"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "serde",
@@ -2924,7 +2924,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-screenshots"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "image",
  "inkling-media",
@@ -2935,7 +2935,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-search"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-ai",
  "inkling-db",
@@ -2946,7 +2946,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-server"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "buffa",
@@ -2980,7 +2980,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-service"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "clap",
@@ -2997,7 +2997,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-setup"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "clap",
  "inkling-core",
@@ -3008,7 +3008,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-signal"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "axum",
  "clap",
@@ -3025,7 +3025,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-sync"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "inkling-core",
  "inkling-db",
@@ -3041,7 +3041,7 @@ dependencies = [
 
 [[package]]
 name = "inkling-updater"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "reqwest 0.12.28",
  "semver",
