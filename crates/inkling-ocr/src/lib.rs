@@ -61,6 +61,19 @@ fn truncate_utf8_boundary(s: &str, max_bytes: usize) -> &str {
     &s[..end]
 }
 
+fn trim_and_cap_in_place(buf: &mut String, max_bytes: usize) {
+    let trimmed_end = buf.trim_end().len();
+    buf.truncate(trimmed_end);
+    let leading_ws = buf.len() - buf.trim_start().len();
+    if leading_ws > 0 {
+        buf.drain(..leading_ws);
+    }
+    if buf.len() > max_bytes {
+        let end = truncate_utf8_boundary(buf, max_bytes).len();
+        buf.truncate(end);
+    }
+}
+
 /// Normalizes raw OCR stdout bytes by stripping `NUL` bytes, converting `CRLF`/`CR` line
 /// endings to `LF`, trimming outer whitespace, and capping length on a UTF-8 boundary.
 #[must_use]
@@ -109,7 +122,8 @@ pub fn normalize_ocr_output(raw: &[u8]) -> String {
     if chunk_start < bytes.len() {
         cleaned.push_str(&decoded[chunk_start..]);
     }
-    truncate_utf8_boundary(cleaned.trim(), MAX_OCR_TEXT_BYTES).to_owned()
+    trim_and_cap_in_place(&mut cleaned, MAX_OCR_TEXT_BYTES);
+    cleaned
 }
 
 /// Converts raw image bytes into a normalized grayscale PNG suitable for OCR engines.
@@ -129,7 +143,9 @@ pub fn preprocess_for_ocr(image_bytes: &[u8]) -> Result<Vec<u8>, OcrError> {
     let decoded = image::load_from_memory(image_bytes)?;
     validate_image_dimensions(decoded.width(), decoded.height())?;
     let gray = DynamicImage::ImageLuma8(decoded.into_luma8());
-    let mut png = Cursor::new(Vec::new());
+    let mut png = Cursor::new(Vec::with_capacity(
+        image_bytes.len().min(MAX_OCR_IMAGE_BYTES),
+    ));
     gray.write_to(&mut png, image::ImageFormat::Png)?;
     Ok(png.into_inner())
 }
@@ -253,8 +269,12 @@ mod tests {
             "Clean café\nsecond line"
         );
         assert_eq!(normalize_ocr_output(b"ok\xff\r\nend"), "ok\u{FFFD}\nend");
+        assert_eq!(
+            normalize_ocr_output("\u{00A0}  hello\r\nworld  \u{00A0}".as_bytes()),
+            "hello\nworld"
+        );
 
-        let oversized = "é".repeat(MAX_OCR_TEXT_BYTES);
+        let oversized = format!("  {}\r\n", "é".repeat(MAX_OCR_TEXT_BYTES));
         let truncated = normalize_ocr_output(oversized.as_bytes());
         assert!(truncated.len() <= MAX_OCR_TEXT_BYTES);
         assert!(truncated.chars().all(|c| c == 'é'));
