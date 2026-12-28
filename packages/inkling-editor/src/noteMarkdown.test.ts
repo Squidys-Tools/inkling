@@ -138,6 +138,34 @@ describe("note title heading", () => {
     expect(saved.split("- [x] ").length - 1).toBe(1);
     expect(saved.split("- [ ] ").length - 1).toBe(3);
   });
+
+  test("preserves fenced code blocks containing blank lines in noteBodyForStorage", () => {
+    const fencedWithBlanks = [
+      "```ts",
+      "const first = 1;",
+      "",
+      "const second = 2;",
+      "",
+      "export function sum() {",
+      "  return first + second;",
+      "}",
+      "```",
+    ].join("\n");
+    const storedWithHeading = noteBodyForStorage(
+      "# Snippet\n\nold",
+      "Snippet",
+      "\n" + fencedWithBlanks.replaceAll("\n", "\r\n") + "\n\n",
+    );
+    expect(storedWithHeading).toBe("# Snippet\n\n" + fencedWithBlanks);
+    expect(noteBodyForEditor(storedWithHeading, "Snippet")).toBe(fencedWithBlanks);
+
+    const storedStandalone = noteBodyForStorage(fencedWithBlanks, "```ts", fencedWithBlanks);
+    expect(storedStandalone).toBe(fencedWithBlanks);
+
+    const roundTripped = roundTrip(storedWithHeading);
+    expect(roundTripped).toContain("const first = 1;\n\nconst second = 2;");
+    expect(roundTripped).toContain("return first + second;");
+  });
 });
 
 describe("note changes", () => {
