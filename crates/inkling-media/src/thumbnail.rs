@@ -36,27 +36,33 @@ pub fn resize_to_thumbnail(
     }
 
     let (dst_w, dst_h) = fit_within(src_w, src_h, max_edge.max(1));
-    let rgba = img.to_rgba8();
-    let dst_rgba = if dst_w == src_w && dst_h == src_h {
-        rgba
-    } else {
-        let src_image =
-            fir::images::Image::from_vec_u8(src_w, src_h, rgba.into_raw(), fir::PixelType::U8x4)
-                .map_err(|e| MediaError::Resize(e.to_string()))?;
+    let mut out = Cursor::new(Vec::new());
+    if dst_w == src_w && dst_h == src_h {
+        img.write_to(&mut out, ImageFormat::Png)?;
+        return Ok(ThumbnailOutput {
+            bytes: out.into_inner(),
+            width: dst_w,
+            height: dst_h,
+            source_width: src_w,
+            source_height: src_h,
+        });
+    }
 
-        let mut dst_image = fir::images::Image::new(dst_w, dst_h, fir::PixelType::U8x4);
-        let mut resizer = fir::Resizer::new();
-        let options = fir::ResizeOptions::new()
-            .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::CatmullRom));
-        resizer
-            .resize(&src_image, &mut dst_image, Some(&options))
+    let rgba = img.to_rgba8();
+    let src_image =
+        fir::images::Image::from_vec_u8(src_w, src_h, rgba.into_raw(), fir::PixelType::U8x4)
             .map_err(|e| MediaError::Resize(e.to_string()))?;
 
-        RgbaImage::from_raw(dst_w, dst_h, dst_image.into_vec())
-            .ok_or(MediaError::InvalidDimensions)?
-    };
+    let mut dst_image = fir::images::Image::new(dst_w, dst_h, fir::PixelType::U8x4);
+    let mut resizer = fir::Resizer::new();
+    let options = fir::ResizeOptions::new()
+        .resize_alg(fir::ResizeAlg::Convolution(fir::FilterType::CatmullRom));
+    resizer
+        .resize(&src_image, &mut dst_image, Some(&options))
+        .map_err(|e| MediaError::Resize(e.to_string()))?;
 
-    let mut out = Cursor::new(Vec::new());
+    let dst_rgba = RgbaImage::from_raw(dst_w, dst_h, dst_image.into_vec())
+        .ok_or(MediaError::InvalidDimensions)?;
     DynamicImage::ImageRgba8(dst_rgba).write_to(&mut out, ImageFormat::Png)?;
     Ok(ThumbnailOutput {
         bytes: out.into_inner(),
@@ -80,4 +86,34 @@ fn fit_within(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
         u32::try_from(scaled_w).unwrap_or(max_edge),
         u32::try_from(scaled_h).unwrap_or(max_edge),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgb, RgbImage, Rgba};
+
+    #[test]
+    fn fast_paths_images_already_within_target_dimensions() {
+        let rgb = DynamicImage::ImageRgb8(RgbImage::from_pixel(120, 80, Rgb([10, 140, 220])));
+        let thumb = resize_to_thumbnail(&rgb, 300).expect("rgb fast path");
+        assert_eq!(thumb.source_width, 120);
+        assert_eq!(thumb.source_height, 80);
+        assert_eq!(thumb.width, 120);
+        assert_eq!(thumb.height, 80);
+        let decoded = image::load_from_memory(&thumb.bytes).expect("valid png");
+        assert_eq!(decoded.dimensions(), (120, 80));
+        assert_eq!(decoded.to_rgb8().get_pixel(0, 0).0, [10, 140, 220]);
+
+        let exact =
+            DynamicImage::ImageRgba8(RgbaImage::from_pixel(300, 200, Rgba([50, 60, 70, 200])));
+        let exact_thumb = resize_to_thumbnail(&exact, 300).expect("exact fit fast path");
+        assert_eq!(exact_thumb.width, 300);
+        assert_eq!(exact_thumb.height, 200);
+        let decoded_exact = image::load_from_memory(&exact_thumb.bytes).expect("valid png");
+        assert_eq!(
+            decoded_exact.to_rgba8().get_pixel(0, 0).0,
+            [50, 60, 70, 200]
+        );
+    }
 }
