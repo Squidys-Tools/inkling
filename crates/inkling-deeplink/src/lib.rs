@@ -2,6 +2,7 @@
 
 use inkling_core::parse_safe_http_url;
 use serde::{Deserialize, Serialize};
+use std::borrow::Cow;
 use thiserror::Error;
 use url::Url;
 
@@ -99,8 +100,7 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
             .filter(|(k, _)| k == key)
             .find_map(|(_, v)| {
                 let decoded = decode_plus_param(&v);
-                let truncated = truncate_str(decoded.trim(), MAX_TEXT_LEN);
-                let trimmed = truncated.trim();
+                let trimmed = truncate_str(decoded.trim(), MAX_TEXT_LEN).trim();
                 (!trimmed.is_empty()).then(|| trimmed.to_owned())
             })
     };
@@ -168,10 +168,14 @@ fn resolve_target_url(parsed: &Url, raw_url: &str) -> Result<String, DeepLinkErr
     Ok(safe.into())
 }
 
-fn decode_plus_param(raw: &str) -> String {
+#[must_use]
+fn decode_plus_param(raw: &str) -> Cow<'_, str> {
     // `url::Url::query_pairs()` decodes `+` to space per application/x-www-form-urlencoded;
     // normalize non-breaking/invisible whitespace so whitespace-only payloads are rejected cleanly.
-    raw.replace('\u{200B}', "")
+    if !raw.contains('\u{200B}') {
+        return Cow::Borrowed(raw);
+    }
+    Cow::Owned(raw.replace('\u{200B}', ""))
 }
 
 fn first_path_segment(url: &Url) -> Option<String> {
@@ -184,15 +188,16 @@ fn first_path_segment(url: &Url) -> Option<String> {
         .map(str::to_owned)
 }
 
-fn truncate_str(s: &str, max_bytes: usize) -> String {
+#[must_use]
+fn truncate_str(s: &str, max_bytes: usize) -> &str {
     if s.len() <= max_bytes {
-        return s.to_owned();
+        return s;
     }
     let mut end = max_bytes;
     while end > 0 && !s.is_char_boundary(end) {
         end -= 1;
     }
-    s[..end].to_owned()
+    &s[..end]
 }
 
 #[cfg(test)]
@@ -255,6 +260,20 @@ mod tests {
             parse_deeplink("inkling://UnKnown?id=1"),
             Err(DeepLinkError::UnknownAction("unknown".to_owned()))
         );
+    }
+
+    #[test]
+    fn borrows_clean_params_and_truncates_utf8_boundaries_without_extra_copies() {
+        assert!(matches!(
+            decode_plus_param("plain value"),
+            Cow::Borrowed("plain value")
+        ));
+        let stripped = decode_plus_param("a\u{200B}b");
+        assert!(matches!(stripped, Cow::Owned(_)));
+        assert_eq!(stripped.as_ref(), "ab");
+
+        assert_eq!(truncate_str("café", 4), "caf");
+        assert_eq!(truncate_str("café", 5), "café");
     }
 
     #[test]
