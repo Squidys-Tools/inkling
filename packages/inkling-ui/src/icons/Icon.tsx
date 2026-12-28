@@ -1,4 +1,4 @@
-import type { ComponentType, SVGProps } from "react";
+import { type ComponentType, memo, type SVGProps } from "react";
 
 export type IconComponent = ComponentType<SVGProps<SVGSVGElement>>;
 
@@ -7,6 +7,12 @@ type IconProps = Omit<SVGProps<SVGSVGElement>, "width" | "height"> & {
   size?: number;
 };
 
-export function Icon({ icon: Svg, size = 24, ...props }: IconProps) {
+const DEFAULT_ICON_SIZE = 24;
+
+export const Icon = memo(function Icon({
+  icon: Svg,
+  size = DEFAULT_ICON_SIZE,
+  ...props
+}: IconProps) {
   return <Svg width={size} height={size} {...props} />;
-}
+});
