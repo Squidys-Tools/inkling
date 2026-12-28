@@ -109,35 +109,54 @@ fn extract_pdf_with_budget(bytes: &[u8], max_chars: usize) -> Result<ExtractedPd
     Ok(ExtractedPdf { metadata, text })
 }
 
+#[must_use]
+const fn is_kept_metadata_char(ch: char) -> bool {
+    ch != '\0' && (!ch.is_control() || ch.is_whitespace())
+}
+
+fn trim_in_place(buf: &mut String) {
+    let trimmed_end = buf.trim_end().len();
+    buf.truncate(trimmed_end);
+    let leading = buf.len() - buf.trim_start().len();
+    if leading > 0 {
+        buf.drain(..leading);
+    }
+}
+
+fn decode_utf16_metadata(bytes: &[u8], from_pair: fn([u8; 2]) -> u16) -> Option<String> {
+    let (pairs, _) = bytes.as_chunks::<2>();
+    let mut cleaned = String::with_capacity(pairs.len());
+    for decoded in char::decode_utf16(pairs.iter().map(|&pair| from_pair(pair))) {
+        let ch = decoded.unwrap_or(char::REPLACEMENT_CHARACTER);
+        if is_kept_metadata_char(ch) {
+            cleaned.push(ch);
+        }
+    }
+    trim_in_place(&mut cleaned);
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
 fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
     let Object::String(bytes, _) = obj? else {
         return None;
     };
-    let decoded = if bytes.starts_with(&[0xFE, 0xFF]) {
-        let units: Vec<u16> = bytes[2..]
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| u16::from_be_bytes(*pair))
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else if bytes.starts_with(&[0xFF, 0xFE]) {
-        let units: Vec<u16> = bytes[2..]
-            .as_chunks::<2>()
-            .0
-            .iter()
-            .map(|pair| u16::from_le_bytes(*pair))
-            .collect();
-        String::from_utf16_lossy(&units)
-    } else {
-        String::from_utf8_lossy(bytes).into_owned()
-    };
-    let cleaned: String = decoded
-        .chars()
-        .filter(|&c| c != '\0' && (!c.is_control() || c.is_whitespace()))
-        .collect();
-    let trimmed = cleaned.trim();
-    (!trimmed.is_empty()).then(|| trimmed.to_owned())
+    if let Some(rest) = bytes.strip_prefix(&[0xFE, 0xFF]) {
+        return decode_utf16_metadata(rest, u16::from_be_bytes);
+    }
+    if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE]) {
+        return decode_utf16_metadata(rest, u16::from_le_bytes);
+    }
+    let decoded = String::from_utf8_lossy(bytes);
+    if decoded.chars().all(is_kept_metadata_char) {
+        let trimmed = decoded.trim();
+        return (!trimmed.is_empty()).then(|| trimmed.to_owned());
+    }
+    let mut cleaned = String::with_capacity(decoded.len());
+    for ch in decoded.chars().filter(|&ch| is_kept_metadata_char(ch)) {
+        cleaned.push(ch);
+    }
+    trim_in_place(&mut cleaned);
+    (!cleaned.is_empty()).then_some(cleaned)
 }
 
 /// Streams cleaned PDF text directly into `out` up to `max_bytes`, returning `true`
@@ -546,5 +565,32 @@ mod tests {
         assert!(bounded.text.len() <= 24);
         assert!(bounded.text.starts_with("First page content"));
         assert!(!bounded.text.contains("Third page"));
+    }
+
+    #[test]
+    fn decodes_pdf_metadata_strings_without_redundant_intermediate_allocations() {
+        let be = utf16be_pdf_string("  Hello\0 \x07World 🦀  ");
+        assert_eq!(
+            read_pdf_string(Some(&be)).as_deref(),
+            Some("Hello World 🦀")
+        );
+
+        let le = utf16le_pdf_string("\0\t  Systems Guide  \n");
+        assert_eq!(read_pdf_string(Some(&le)).as_deref(), Some("Systems Guide"));
+
+        let clean_utf8 = Object::string_literal("  Clean Title  ");
+        assert_eq!(
+            read_pdf_string(Some(&clean_utf8)).as_deref(),
+            Some("Clean Title")
+        );
+
+        let dirty_utf8 = Object::String(b"\0  Dirty\x07Title\0  ".to_vec(), StringFormat::Literal);
+        assert_eq!(
+            read_pdf_string(Some(&dirty_utf8)).as_deref(),
+            Some("DirtyTitle")
+        );
+
+        let blank = Object::String(b"\0 \t \x07 ".to_vec(), StringFormat::Literal);
+        assert_eq!(read_pdf_string(Some(&blank)), None);
     }
 }
