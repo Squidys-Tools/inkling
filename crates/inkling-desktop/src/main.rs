@@ -42,14 +42,23 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let host = rt.block_on(RunningDesktopHost::start(DesktopConfig::for_library(
-        lib_dir,
-    )))?;
-    tracing::info!(
-        rpc = %host.info.rpc_base_url,
-        mcp = %host.info.mcp_http_url,
-        "inkling-desktop embedded backend ready"
-    );
+    // The library opens while the window and its web view start, which takes far
+    // longer; the page's first calls wait in the reserved listener's queue.
+    let config = DesktopConfig::for_library(lib_dir);
+    let reserved = RunningDesktopHost::reserve(&config)?;
+    let info = reserved.info.clone();
+    let host_task = rt.spawn(async move {
+        let host = reserved.start(config).await;
+        match &host {
+            Ok(host) => tracing::info!(
+                rpc = %host.info.rpc_base_url,
+                mcp = %host.info.mcp_http_url,
+                "inkling-desktop embedded backend ready"
+            ),
+            Err(err) => tracing::error!(%err, "inkling-desktop embedded backend failed to start"),
+        }
+        host
+    });
 
     let platform = if cfg!(target_os = "macos") {
         "darwin"
@@ -59,14 +68,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "linux"
     };
     let bootstrap_json = serde_json::json!({
-        "apiUrl": host.info.rpc_base_url,
-        "rpcBaseUrl": host.info.rpc_base_url,
-        "token": host.info.pairing_token,
-        "pairingToken": host.info.pairing_token,
-        "mcpHttpUrl": host.info.mcp_http_url,
+        "apiUrl": info.rpc_base_url,
+        "rpcBaseUrl": info.rpc_base_url,
+        "token": info.pairing_token,
+        "pairingToken": info.pairing_token,
+        "mcpHttpUrl": info.mcp_http_url,
         "platform": platform,
     });
-    let init_script = format!("window.__INKLING_BOOTSTRAP__ = {bootstrap_json};");
+    let init_script = format!(
+        "window.__INKLING_BOOTSTRAP__ = {bootstrap_json};\n{}",
+        include_str!("first_cards.js")
+    );
 
     let run_result = tauri::Builder::default()
         .setup(move |app| {
@@ -88,7 +100,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .run(tauri::generate_context!());
 
-    rt.block_on(host.shutdown());
+    if let Ok(Ok(host)) = rt.block_on(host_task) {
+        rt.block_on(host.shutdown());
+    }
     run_result?;
     Ok(())
 }

@@ -5,7 +5,7 @@
 pub mod bootstrap;
 pub mod config;
 
-pub use bootstrap::{DesktopBootstrapInfo, DesktopError, RunningDesktopHost};
+pub use bootstrap::{DesktopBootstrapInfo, DesktopError, ReservedHost, RunningDesktopHost};
 pub use config::DesktopConfig;
 
 #[cfg(test)]
@@ -80,6 +80,37 @@ mod tests {
         fn similarity_floor(&self) -> f32 {
             0.5
         }
+    }
+
+    #[tokio::test]
+    async fn a_call_made_before_the_library_opens_is_answered_once_it_has() {
+        let dir = tempdir().expect("tempdir");
+        let mut cfg = DesktopConfig::for_library(dir.path().to_path_buf());
+        cfg.check_updates_on_start = false;
+
+        // The window gets the address and token first, and may call before the
+        // library has opened: that call waits instead of failing.
+        let reserved = RunningDesktopHost::reserve(&cfg).expect("reserve");
+        let info = reserved.info.clone();
+        let early = tokio::spawn(async move {
+            reqwest::Client::new()
+                .post(format!(
+                    "{}/dev.getinkling.v1.LibraryService/GetStatus",
+                    info.rpc_base_url
+                ))
+                .bearer_auth(&info.pairing_token)
+                .json(&serde_json::json!({}))
+                .send()
+                .await
+                .expect("early rpc")
+                .status()
+        });
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+
+        let host = reserved.start(cfg).await.expect("boot host");
+        assert_eq!(early.await.expect("join"), reqwest::StatusCode::OK);
+        assert!(host.state.verify_pairing_token(&host.info.pairing_token));
+        host.shutdown().await;
     }
 
     #[tokio::test]

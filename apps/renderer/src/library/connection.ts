@@ -26,6 +26,7 @@ import type {
 } from "inkling-library-core";
 import {
   createInklingClients,
+  listCardsResponseFromJson,
   type ItemDetail as PbItemDetail,
   type Job as PbJob,
   JobStatus as PbJobStatus,
@@ -175,6 +176,21 @@ export function clampQueryLimit(limit: number): number {
   return Math.floor(limit);
 }
 
+/** The page size the desktop app's first_cards.js asks for, the same as the library view's. */
+const earlyFirstPageLimit = 100;
+
+/**
+ * The first page of the library that the desktop app asked its backend for before
+ * the page loaded (crates/inkling-desktop/src/first_cards.js). Taken once; any later
+ * or different page asks itself.
+ */
+function takeEarlyFirstPage(): Promise<unknown> | undefined {
+  const holder = globalThis as { __INKLING_FIRST_CARDS__?: Promise<unknown> };
+  const early = holder.__INKLING_FIRST_CARDS__;
+  holder.__INKLING_FIRST_CARDS__ = undefined;
+  return early;
+}
+
 export function createConnectLibraryClient(
   baseUrl: string,
   token?: string,
@@ -216,6 +232,21 @@ export function createConnectLibraryClient(
     async cards({ scope, cursor, limit }) {
       const safeLimit = clampQueryLimit(limit);
       if (safeLimit === 0) return { cards: [], next: null, total: 0 };
+      if (scope._tag === "Active" && !cursor && safeLimit === earlyFirstPageLimit) {
+        const early = await takeEarlyFirstPage();
+        if (early) {
+          try {
+            const res = listCardsResponseFromJson(early);
+            return {
+              cards: res.cards.map(mapCard),
+              next: res.next ?? null,
+              total: Number(res.total),
+            };
+          } catch {
+            // Falls through to asking again.
+          }
+        }
+      }
       const pbScope =
         scope._tag === "Active"
           ? { scope: { case: "active" as const, value: true } }

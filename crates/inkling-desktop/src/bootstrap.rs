@@ -1,6 +1,6 @@
 use crate::config::DesktopConfig;
 use inkling_ai::Embedder;
-use inkling_core::LibraryPaths;
+use inkling_core::{LibraryPaths, random_alphanumeric_token};
 use inkling_db::LibraryDb;
 use inkling_fetch::FetchOptions;
 use inkling_jobs::{JobContext, JobRunner};
@@ -53,14 +53,58 @@ impl std::fmt::Debug for RunningDesktopHost {
     }
 }
 
+/// The backend's loopback address and pairing token, taken before the library opens,
+/// so the window can be built while the library starts behind it.
+#[derive(Debug)]
+pub struct ReservedHost {
+    pub info: DesktopBootstrapInfo,
+    listener: std::net::TcpListener,
+}
+
+impl ReservedHost {
+    /// Opens the library and starts serving on the reserved address. Calls the window
+    /// makes before then wait in the listener's queue instead of failing.
+    ///
+    /// # Errors
+    /// Returns [`DesktopError`] if library directory creation or SQLite migration fails.
+    pub async fn start(self, config: DesktopConfig) -> Result<RunningDesktopHost, DesktopError> {
+        RunningDesktopHost::boot(self, config, None).await
+    }
+}
+
 impl RunningDesktopHost {
+    /// Binds the loopback address and picks the pairing token without touching the
+    /// library, so it takes a moment and can run before the window is built.
+    ///
+    /// # Errors
+    /// Returns [`DesktopError`] if the bind fails or no random token can be made.
+    pub fn reserve(config: &DesktopConfig) -> Result<ReservedHost, DesktopError> {
+        let listener = std::net::TcpListener::bind(config.bind_addr)?;
+        listener.set_nonblocking(true)?;
+        let bound_addr = listener.local_addr()?;
+        let pairing_token =
+            random_alphanumeric_token(32).map_err(|err| std::io::Error::other(err.to_string()))?;
+        let rpc_base_url = format!("http://{bound_addr}");
+        let mcp_http_url = format!("{rpc_base_url}/mcp");
+        Ok(ReservedHost {
+            info: DesktopBootstrapInfo {
+                rpc_base_url,
+                mcp_http_url,
+                pairing_token,
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+            },
+            listener,
+        })
+    }
+
     /// Boots the in-process `ConnectRPC` + `/mcp` Axum server, multi-lane background jobs,
     /// and scheduled GitHub Releases update checker on loopback.
     ///
     /// # Errors
     /// Returns [`DesktopError`] if library directory creation, SQLite migration, or bind fails.
     pub async fn start(config: DesktopConfig) -> Result<Self, DesktopError> {
-        Self::boot(config, None).await
+        let reserved = Self::reserve(&config)?;
+        Self::boot(reserved, config, None).await
     }
 
     /// [`Self::start`] with another search model, so tests run without the download.
@@ -69,29 +113,31 @@ impl RunningDesktopHost {
         config: DesktopConfig,
         embedder: Arc<dyn Embedder>,
     ) -> Result<Self, DesktopError> {
-        Self::boot(config, Some(embedder)).await
+        let reserved = Self::reserve(&config)?;
+        Self::boot(reserved, config, Some(embedder)).await
     }
 
     async fn boot(
+        reserved: ReservedHost,
         config: DesktopConfig,
         embedder: Option<Arc<dyn Embedder>>,
     ) -> Result<Self, DesktopError> {
+        let ReservedHost { info, listener } = reserved;
         let paths = LibraryPaths::new(&config.library_directory);
         paths.ensure_dirs()?;
         let db = LibraryDb::open(paths.database()).await?;
 
-        let listener = TcpListener::bind(config.bind_addr).await?;
+        let listener = TcpListener::from_std(listener)?;
         let bound_addr = listener.local_addr()?;
 
-        let rpc_base_url = format!("http://{bound_addr}");
-        let mcp_http_url = format!("{rpc_base_url}/mcp");
-
         let mut state = AppState::new(db.clone(), paths.clone());
-        state.mcp_http_url.clone_from(&mcp_http_url);
+        state.mcp_http_url.clone_from(&info.mcp_http_url);
+        if let Ok(mut token) = state.pairing_token.lock() {
+            token.clone_from(&info.pairing_token);
+        }
         if let Some(embedder) = embedder {
             state.embedder = embedder;
         }
-        let pairing_token = state.current_pairing_token();
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
@@ -129,13 +175,6 @@ impl RunningDesktopHost {
                 })
                 .await;
         });
-
-        let info = DesktopBootstrapInfo {
-            rpc_base_url,
-            mcp_http_url,
-            pairing_token,
-            version: env!("CARGO_PKG_VERSION").to_owned(),
-        };
 
         Ok(Self {
             info,

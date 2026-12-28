@@ -12,6 +12,8 @@ export {
   type TransportOptions,
 } from "./transport.ts";
 
+export { listCardsResponseFromJson } from "./json.ts";
+
 export * from "./gen/dev/getinkling/v1/agent_pb.ts";
 export * from "./gen/dev/getinkling/v1/capture_pb.ts";
 export * from "./gen/dev/getinkling/v1/desktop_pb.ts";
