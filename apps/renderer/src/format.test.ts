@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { dayAndMonth, dayMonthYear, formatByteSize, fullDate, monthDayStamp } from "./format.ts";
+import { dayAndMonth, dayMonthYear, formatByteSize, formatNumber, fullDate, monthDayStamp } from "./format.ts";
 
 test.each([
   [1023, "1023 B"],
@@ -34,4 +34,10 @@ test("the shared date formats match the inline options they replaced", () => {
       year: "numeric",
     }),
   );
+});
+
+test("cached formatNumber matches locale number formatting", () => {
+  for (const n of [0, 1, 42, 1234, 1234567]) {
+    expect(formatNumber(n)).toBe(n.toLocaleString());
+  }
 });
