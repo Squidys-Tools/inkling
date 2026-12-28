@@ -21,7 +21,6 @@ describe("inkling-rpc Connect-RPC clients", () => {
     expect(typeof clients.agent.agentSearch).toBe("function");
     expect(typeof clients.desktop.checkForUpdates).toBe("function");
     expect(typeof clients.desktop.watchUpdateState).toBe("function");
-    expect(typeof clients.signal.relay).toBe("function");
   });
 
   test("attaches Authorization and desktop headers on wire requests", async () => {

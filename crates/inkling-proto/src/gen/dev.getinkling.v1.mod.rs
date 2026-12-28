@@ -3,7 +3,6 @@
 include!("dev.getinkling.v1.library.rs");
 include!("dev.getinkling.v1.capture.rs");
 include!("dev.getinkling.v1.agent.rs");
-include!("dev.getinkling.v1.signal.rs");
 include!("dev.getinkling.v1.desktop.rs");
 #[allow(
     non_camel_case_types,
@@ -25,7 +24,6 @@ pub mod __buffa {
         include!("dev.getinkling.v1.library.__view.rs");
         include!("dev.getinkling.v1.capture.__view.rs");
         include!("dev.getinkling.v1.agent.__view.rs");
-        include!("dev.getinkling.v1.signal.__view.rs");
         include!("dev.getinkling.v1.desktop.__view.rs");
         pub mod oneof {
             #[allow(unused_imports)]
@@ -189,8 +187,6 @@ pub mod __buffa {
         reg.register_json_any(super::__AGENT_SAVE_QUOTE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__AGENT_SAVE_FILE_REQUEST_JSON_ANY);
         reg.register_json_any(super::__AGENT_SAVE_FILE_RESPONSE_JSON_ANY);
-        reg.register_json_any(super::__RELAY_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__RELAY_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__RELEASE_SUMMARY_JSON_ANY);
         reg.register_json_any(super::__UPDATE_SNAPSHOT_JSON_ANY);
         reg.register_json_any(super::__GET_UPDATE_STATE_REQUEST_JSON_ANY);
@@ -219,10 +215,6 @@ pub mod __buffa {
         reg.register_json_any(super::__LIST_CONNECTED_AI_APPS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SET_AI_APP_CONNECTION_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SET_AI_APP_CONNECTION_RESPONSE_JSON_ANY);
-        reg.register_json_any(super::__GET_REMOTE_ACCESS_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__GET_REMOTE_ACCESS_RESPONSE_JSON_ANY);
-        reg.register_json_any(super::__SET_REMOTE_ACCESS_REQUEST_JSON_ANY);
-        reg.register_json_any(super::__SET_REMOTE_ACCESS_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__HANDLE_DEEP_LINK_REQUEST_JSON_ANY);
         reg.register_json_any(super::__HANDLE_DEEP_LINK_RESPONSE_JSON_ANY);
     }
@@ -824,14 +816,6 @@ pub use self::__buffa::view::AgentSaveFileResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::AgentSaveFileResponseOwnedView;
 #[doc(inline)]
-pub use self::__buffa::view::RelayRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::RelayRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::RelayResponseView;
-#[doc(inline)]
-pub use self::__buffa::view::RelayResponseOwnedView;
-#[doc(inline)]
 pub use self::__buffa::view::ReleaseSummaryView;
 #[doc(inline)]
 pub use self::__buffa::view::ReleaseSummaryOwnedView;
@@ -944,22 +928,6 @@ pub use self::__buffa::view::SetAiAppConnectionResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::SetAiAppConnectionResponseOwnedView;
 #[doc(inline)]
-pub use self::__buffa::view::GetRemoteAccessRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::GetRemoteAccessRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::GetRemoteAccessResponseView;
-#[doc(inline)]
-pub use self::__buffa::view::GetRemoteAccessResponseOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SetRemoteAccessRequestView;
-#[doc(inline)]
-pub use self::__buffa::view::SetRemoteAccessRequestOwnedView;
-#[doc(inline)]
-pub use self::__buffa::view::SetRemoteAccessResponseView;
-#[doc(inline)]
-pub use self::__buffa::view::SetRemoteAccessResponseOwnedView;
-#[doc(inline)]
 pub use self::__buffa::view::HandleDeepLinkRequestView;
 #[doc(inline)]
 pub use self::__buffa::view::HandleDeepLinkRequestOwnedView;
@@ -972,5 +940,4 @@ pub use self::__buffa::register_types;
 include!("dev.getinkling.v1.library.__connect.rs");
 include!("dev.getinkling.v1.capture.__connect.rs");
 include!("dev.getinkling.v1.agent.__connect.rs");
-include!("dev.getinkling.v1.signal.__connect.rs");
 include!("dev.getinkling.v1.desktop.__connect.rs");

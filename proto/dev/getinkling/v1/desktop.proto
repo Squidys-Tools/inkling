@@ -137,27 +137,6 @@ message SetAiAppConnectionResponse {
   string outcome = 1;
 }
 
-message GetRemoteAccessRequest {}
-
-message GetRemoteAccessResponse {
-  bool web_enabled = 1;
-  bool remote_enabled = 2;
-  optional string signaling_url = 3;
-  optional string pairing_url = 4;
-}
-
-message SetRemoteAccessRequest {
-  bool enabled = 1;
-  optional string signaling_url = 2;
-}
-
-message SetRemoteAccessResponse {
-  bool web_enabled = 1;
-  bool remote_enabled = 2;
-  optional string signaling_url = 3;
-  optional string pairing_url = 4;
-}
-
 message HandleDeepLinkRequest {
   string url = 1;
 }
@@ -181,7 +160,5 @@ service DesktopService {
   rpc SetScreenshotSettings(SetScreenshotSettingsRequest) returns (SetScreenshotSettingsResponse);
   rpc ListConnectedAiApps(ListConnectedAiAppsRequest) returns (ListConnectedAiAppsResponse);
   rpc SetAiAppConnection(SetAiAppConnectionRequest) returns (SetAiAppConnectionResponse);
-  rpc GetRemoteAccess(GetRemoteAccessRequest) returns (GetRemoteAccessResponse);
-  rpc SetRemoteAccess(SetRemoteAccessRequest) returns (SetRemoteAccessResponse);
   rpc HandleDeepLink(HandleDeepLinkRequest) returns (HandleDeepLinkResponse);
 }

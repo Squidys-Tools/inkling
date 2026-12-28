@@ -8,14 +8,14 @@ pub mod model;
 pub mod platform;
 
 pub use controller::{
-    DEFAULT_CHECK_INTERVAL, DEFAULT_DL_BASE, DEFAULT_GITHUB_REPO, Quit, UpdateController,
+    DEFAULT_CHECK_INTERVAL, DEFAULT_DL_BASE, DEFAULT_GITHUB_REPO, UpdateController,
     validate_update_url,
 };
 pub use github::{
     GithubAsset, GithubRelease, ManifestAsset, ReleaseManifest, parse_release_version,
     select_best_update, select_from_manifest, validate_asset_name, validate_manifest_sha256,
 };
-pub use install::{InstallTarget, Installer};
+pub use install::InstallTarget;
 pub use model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
@@ -331,11 +331,11 @@ mod tests {
 
         // Only the version the person was shown is installed.
         controller.install("1.9.0").await;
-        assert_eq!(*quit.borrow_and_update(), None);
+        assert!(!*quit.borrow_and_update());
 
         let installed = controller.install("2.0.0").await;
         assert!(matches!(installed.phase, UpdatePhase::Installing { .. }));
-        assert_eq!(*quit.borrow_and_update(), Some(Quit::Restart));
+        assert!(*quit.borrow_and_update());
         assert_eq!(
             std::fs::read(dir.path().join("Inkling.AppImage")).expect("image"),
             b"new"
@@ -359,7 +359,7 @@ mod tests {
             }
             other => panic!("expected Ready, got {other:?}"),
         }
-        assert_eq!(*controller.quit_requests().borrow(), None);
+        assert!(!*controller.quit_requests().borrow());
         assert_eq!(
             std::fs::read(dir.path().join("Inkling.AppImage")).expect("image"),
             b"old"
@@ -408,15 +408,19 @@ mod tests {
             controller.download_available().await,
             Err(UpdateError::CannotSelfUpdate)
         ));
-        assert!(!dir.path().join(".updates/Inkling-2.0.0-x64.AppImage").exists());
+        assert!(
+            !dir.path()
+                .join(".updates/Inkling-2.0.0-x64.AppImage")
+                .exists()
+        );
     }
 
     #[tokio::test]
     async fn channel_and_automatic_choice_survive_a_restart() {
         let dir = tempdir().expect("tempdir");
         let path = dir.path().join("updates.json");
-        let controller = UpdateController::new("1.0.0", dir.path().to_path_buf())
-            .with_preferences(path.clone());
+        let controller =
+            UpdateController::new("1.0.0", dir.path().to_path_buf()).with_preferences(path.clone());
         controller.set_channel(UpdateChannel::Nightly).await;
         controller.set_automatic_updates(true).await;
 

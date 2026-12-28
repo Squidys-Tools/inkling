@@ -68,7 +68,10 @@ impl TargetPlatform {
             }
             _ => false,
         };
-        if !self.package.map_or(os_ok, |package| package.matches(filename)) {
+        if !self
+            .package
+            .map_or(os_ok, |package| package.matches(filename))
+        {
             return false;
         }
         let arch_tokens: &[&str] = match self.arch {

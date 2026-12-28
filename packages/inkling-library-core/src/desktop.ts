@@ -92,19 +92,6 @@ export type ScreenshotImportState = {
 };
 
 /**
- * Reaching this library from the hosted web app. The computer keeps a connection to
- * a signaling server, ours unless `signalingUrl` names another, and browsers holding
- * `link` connect to it directly. `link` carries the pairing key.
- */
-export type RemoteAccess = {
-  enabled: boolean;
-  signalingUrl: string | null;
-  status: "off" | "connecting" | "online" | "error";
-  link: string | null;
-  message: string | null;
-};
-
-/**
  * An outside capture main could not save. Main saves every capture itself; saved
  * ones reach the window as library changes, failures through `onCaptures`. `url`
  * is the capture's address when it has one, otherwise the failed inbox file name.
@@ -208,12 +195,6 @@ export type DesktopBridge = {
     /** Asks for a folder with the system picker and adds it; cancelling changes nothing. */
     addDirectory: () => Promise<ScreenshotImportState>;
     removeDirectory: (directory: string) => Promise<ScreenshotImportState>;
-  };
-  remoteAccess: {
-    state: () => Promise<RemoteAccess>;
-    /** Turning it on also turns on web access, which serves the library to the connection. */
-    set: (change: { enabled: boolean; signalingUrl: string | null }) => Promise<RemoteAccess>;
-    onState: (listener: (state: RemoteAccess) => void) => () => void;
   };
   diagnostics: {
     /** The newest part of the log, to paste somewhere: it holds nothing the user saved. */

@@ -7,7 +7,7 @@ use clap::Parser;
 use inkling_core::logging::init_tracing;
 use inkling_desktop::{DesktopConfig, RunningDesktopHost};
 #[cfg(feature = "tauri-gui")]
-use inkling_updater::{InstallTarget, Package, Quit};
+use inkling_updater::{InstallTarget, Package};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -76,12 +76,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let app = tauri::Builder::default()
         .setup(move |app| {
             let handle = app.handle().clone();
+            // An update asks the app to close; `host.quit` starts what comes next.
             runtime.spawn(async move {
-                if let Ok(quit) = quit_requests.wait_for(Option::is_some).await {
-                    match *quit {
-                        Some(Quit::Restart) => handle.request_restart(),
-                        _ => handle.exit(0),
-                    }
+                if quit_requests.wait_for(|quit| *quit).await.is_ok() {
+                    handle.exit(0);
                 }
             });
             let mut builder =

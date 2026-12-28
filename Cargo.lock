@@ -2849,6 +2849,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-app"
+version = "0.2.1"
+dependencies = [
+ "inkling-app-state",
+ "inkling-rune-kit",
+ "inkling-views-shell",
+ "rune",
+ "rune-kit",
+]
+
+[[package]]
 name = "inkling-app-state"
 version = "0.2.1"
 dependencies = [
@@ -3176,13 +3187,25 @@ dependencies = [
 ]
 
 [[package]]
-name = "inkling-remote"
+name = "inkling-qa"
 version = "0.2.1"
 dependencies = [
+ "clap",
+ "image",
+ "inkling-app",
+ "inkling-app-state",
  "inkling-core",
+ "inkling-db",
+ "inkling-protocol",
+ "inkling-rune-kit",
+ "rmcp",
+ "rune",
  "serde",
- "subtle",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -3247,7 +3270,6 @@ dependencies = [
  "inkling-ocr",
  "inkling-proto",
  "inkling-protocol",
- "inkling-remote",
  "inkling-screenshots",
  "inkling-search",
  "inkling-sync",
@@ -3286,23 +3308,6 @@ dependencies = [
  "inkling-core",
  "tempfile",
  "thiserror 2.0.24",
- "tracing",
-]
-
-[[package]]
-name = "inkling-signal"
-version = "0.2.1"
-dependencies = [
- "axum",
- "clap",
- "connectrpc",
- "connectrpc-health",
- "futures-util",
- "inkling-core",
- "inkling-proto",
- "tokio",
- "tokio-stream",
- "tower",
  "tracing",
 ]
 
@@ -3348,6 +3353,18 @@ dependencies = [
  "rune",
  "rune-kit",
  "serde_json",
+]
+
+[[package]]
+name = "inkling-views-shell"
+version = "0.2.1"
+dependencies = [
+ "inkling-app-state",
+ "inkling-protocol",
+ "inkling-rune-kit",
+ "inkling-views-library",
+ "rune",
+ "rune-kit",
 ]
 
 [[package]]

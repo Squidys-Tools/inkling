@@ -47,4 +47,24 @@ describe("desktopConnect", () => {
       progress: 25,
     });
   });
+
+  test("keeps a failed download or install retryable", () => {
+    const failed = (status: PbUpdateStatus) =>
+      mapUpdateSnapshot({
+        status,
+        errorMessage: "no space left",
+        release: { version: "0.3.0" },
+      } as Parameters<typeof mapUpdateSnapshot>[0]);
+    expect(failed(PbUpdateStatus.ERROR)).toMatchObject({
+      status: "error",
+      errorContext: "download",
+      availableVersion: "0.3.0",
+      downloadedVersion: null,
+    });
+    expect(failed(PbUpdateStatus.READY)).toMatchObject({
+      status: "error",
+      errorContext: "install",
+      downloadedVersion: "0.3.0",
+    });
+  });
 });

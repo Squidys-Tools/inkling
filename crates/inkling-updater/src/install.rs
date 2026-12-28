@@ -1,12 +1,12 @@
 //! Puts a verified download in place of the copy of inkling that is running.
 //!
-//! Linux and macOS swap the files while the app runs, and the new version starts on
-//! the next launch. Windows holds them open, so its installer runs once the app has
-//! exited.
+//! Linux and macOS swap the files while the app runs, and the new version is started
+//! once the old one has exited. Windows holds them open, so its installer runs then.
 
 use crate::model::UpdateError;
 use crate::platform::Package;
 use serde::{Deserialize, Serialize};
+use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -22,15 +22,15 @@ pub enum InstallTarget {
     Msi,
 }
 
-/// A program the host starts after inkling has exited.
+/// A program to start as inkling exits: the new version, or a Windows installer.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Installer {
-    pub program: PathBuf,
-    pub args: Vec<String>,
+pub(crate) struct AfterExit {
+    pub(crate) program: PathBuf,
+    pub(crate) args: Vec<OsString>,
 }
 
-impl Installer {
-    pub fn spawn(&self) -> std::io::Result<()> {
+impl AfterExit {
+    pub(crate) fn spawn(&self) -> std::io::Result<()> {
         Command::new(&self.program)
             .args(&self.args)
             .spawn()
@@ -82,48 +82,53 @@ impl InstallTarget {
         }
     }
 
-    /// Installs `staged`, which the caller has already verified. Returns the installer
-    /// to start after exit, or `None` when the new version is already in place.
-    /// `relaunch` asks a Windows installer to reopen inkling when it finishes.
+    /// Installs `staged`, which the caller has already verified, and returns what to
+    /// start as inkling exits. `relaunch` asks for inkling to open again, with the
+    /// arguments it was given.
     pub(crate) fn apply(
         &self,
         staged: &Path,
         relaunch: bool,
-    ) -> Result<Option<Installer>, UpdateError> {
+    ) -> Result<Option<AfterExit>, UpdateError> {
+        let given = || std::env::args_os().skip(1);
         match self {
             Self::AppImage(current) => {
                 replace_appimage(current, staged).map_err(|err| cannot_replace(current, &err))?;
-                Ok(None)
+                Ok(relaunch.then(|| AfterExit {
+                    program: current.clone(),
+                    args: given().collect(),
+                }))
             }
             Self::MacApp(bundle) => {
                 replace_mac_app(bundle, staged)?;
-                Ok(None)
+                // `open -n` starts it through LaunchServices, as a double click would.
+                Ok(relaunch.then(|| AfterExit {
+                    program: PathBuf::from("/usr/bin/open"),
+                    args: ["-n".into(), bundle.into(), "--args".into()]
+                        .into_iter()
+                        .chain(given())
+                        .collect(),
+                }))
             }
             // The flags Tauri's NSIS template reads: passive or silent, then relaunch.
             Self::Nsis => {
-                let mut args = vec![
-                    if relaunch { "/P" } else { "/S" }.to_owned(),
-                    "/UPDATE".to_owned(),
-                ];
+                let mut args: Vec<OsString> =
+                    vec![if relaunch { "/P" } else { "/S" }.into(), "/UPDATE".into()];
                 if relaunch {
-                    args.push("/R".to_owned());
+                    args.push("/R".into());
                 }
-                Ok(Some(Installer {
+                Ok(Some(AfterExit {
                     program: staged.to_path_buf(),
                     args,
                 }))
             }
             // Passive on quit too: a silent MSI cannot ask for the elevation it needs.
             Self::Msi => {
-                let mut args = vec![
-                    "/i".to_owned(),
-                    staged.to_string_lossy().into_owned(),
-                    "/passive".to_owned(),
-                ];
+                let mut args: Vec<OsString> = vec!["/i".into(), staged.into(), "/passive".into()];
                 if relaunch {
-                    args.push("AUTOLAUNCHAPP=True".to_owned());
+                    args.push("AUTOLAUNCHAPP=True".into());
                 }
-                Ok(Some(Installer {
+                Ok(Some(AfterExit {
                     program: PathBuf::from("msiexec.exe"),
                     args,
                 }))
@@ -142,7 +147,7 @@ fn cannot_replace(current: &Path, err: &std::io::Error) -> UpdateError {
 /// Copies beside the running image and renames over it, so a failure part way leaves
 /// the old version whole.
 fn replace_appimage(current: &Path, staged: &Path) -> std::io::Result<()> {
-    let mut name = std::ffi::OsString::from(".");
+    let mut name = OsString::from(".");
     name.push(current.file_name().unwrap_or_default());
     name.push(".update");
     let next = current.with_file_name(name);
@@ -265,9 +270,12 @@ mod tests {
             .apply(&staged, true)
             .expect("install");
 
-        assert_eq!(after, None);
+        assert_eq!(after.expect("relaunch").program, current);
         assert_eq!(fs::read(&current).expect("read"), b"new");
-        let mode = fs::metadata(&current).expect("metadata").permissions().mode();
+        let mode = fs::metadata(&current)
+            .expect("metadata")
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o111, 0o111);
         assert_eq!(fs::read_dir(dir.path()).expect("dir").count(), 2);
     }

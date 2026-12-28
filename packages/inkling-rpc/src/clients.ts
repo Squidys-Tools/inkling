@@ -3,7 +3,6 @@ import { AgentService } from "./gen/dev/getinkling/v1/agent_pb.ts";
 import { CaptureService } from "./gen/dev/getinkling/v1/capture_pb.ts";
 import { DesktopService } from "./gen/dev/getinkling/v1/desktop_pb.ts";
 import { LibraryService } from "./gen/dev/getinkling/v1/library_pb.ts";
-import { SignalService } from "./gen/dev/getinkling/v1/signal_pb.ts";
 import { createInklingTransport, normalizeAuthToken, type TransportOptions } from "./transport.ts";
 
 export interface InklingClients {
@@ -11,7 +10,6 @@ export interface InklingClients {
   capture: Client<typeof CaptureService>;
   agent: Client<typeof AgentService>;
   desktop: Client<typeof DesktopService>;
-  signal: Client<typeof SignalService>;
 }
 
 const MAX_CACHE_ENTRIES = 64;
@@ -85,7 +83,6 @@ export function createInklingClients(
     capture: createClient(CaptureService, transport),
     agent: createClient(AgentService, transport),
     desktop: createClient(DesktopService, transport),
-    signal: createClient(SignalService, transport),
   };
 }
 

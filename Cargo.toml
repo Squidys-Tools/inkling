@@ -11,7 +11,6 @@ members = [
   "crates/inkling-service",
   "crates/inkling-cli",
   "crates/inkling-sync",
-  "crates/inkling-signal",
   "crates/inkling-ai",
   "crates/inkling-fetch",
   "crates/inkling-epub",
@@ -25,7 +24,6 @@ members = [
   "crates/inkling-mcp",
   "crates/inkling-deeplink",
   "crates/inkling-agents-config",
-  "crates/inkling-remote",
   "crates/inkling-diagnostics",
   "crates/inkling-screenshots",
   "crates/inkling-search",
@@ -43,6 +41,9 @@ members = [
   "crates/inkling-rune-kit",
   "crates/inkling-app-state",
   "crates/inkling-views-library",
+  "crates/inkling-views-shell",
+  "crates/inkling-app",
+  "crates/inkling-qa",
 ]
 
 [workspace.package]
