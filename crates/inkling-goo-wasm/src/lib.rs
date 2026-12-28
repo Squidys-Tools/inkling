@@ -97,6 +97,136 @@ fn field_to_alpha(field: f32, edge0: f32) -> u8 {
     alpha
 }
 
+#[derive(Clone, Copy)]
+struct ActiveBounds {
+    row_start: usize,
+    row_end: usize,
+    col_start: usize,
+    col_end: usize,
+}
+
+/// Computes a conservative pixel bounding box outside which the total metaball field is
+/// mathematically guaranteed to stay below `edge0` (hence exact alpha = 0).
+#[must_use]
+fn compute_active_bounds(
+    prepared: &[PreparedBlob],
+    width: usize,
+    height: usize,
+    edge0: f32,
+) -> ActiveBounds {
+    if edge0 <= 0.0 {
+        return ActiveBounds {
+            row_start: 0,
+            row_end: height,
+            col_start: 0,
+            col_end: width,
+        };
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    let inv_per_blob_edge = (prepared.len() as f32) / edge0;
+    #[allow(clippy::cast_precision_loss)]
+    let wf = width as f32;
+    #[allow(clippy::cast_precision_loss)]
+    let hf = height as f32;
+
+    let mut row_start = height;
+    let mut row_end = 0_usize;
+    let mut col_start = width;
+    let mut col_end = 0_usize;
+
+    for blob in prepared {
+        let max_dist_sq = blob.r_sq * inv_per_blob_edge - FIELD_EPS;
+        if max_dist_sq <= 0.0 {
+            continue;
+        }
+        let reach = max_dist_sq.sqrt();
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let c0 = (((blob.x - reach) * wf).floor().max(0.0) as usize).saturating_sub(1);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let c1 = (((blob.x + reach) * wf).ceil().max(0.0) as usize)
+            .saturating_add(1)
+            .min(width);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let r0 = (((blob.y - reach) * hf).floor().max(0.0) as usize).saturating_sub(1);
+        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+        let r1 = (((blob.y + reach) * hf).ceil().max(0.0) as usize)
+            .saturating_add(1)
+            .min(height);
+        row_start = row_start.min(r0);
+        row_end = row_end.max(r1);
+        col_start = col_start.min(c0);
+        col_end = col_end.max(c1);
+    }
+
+    if row_start >= row_end || col_start >= col_end {
+        ActiveBounds {
+            row_start: 0,
+            row_end: 0,
+            col_start: 0,
+            col_end: 0,
+        }
+    } else {
+        ActiveBounds {
+            row_start,
+            row_end,
+            col_start,
+            col_end,
+        }
+    }
+}
+
+fn rasterize_prepared_mask(
+    prepared: &[PreparedBlob],
+    row_dy_sq: &mut [f32],
+    width: usize,
+    height: usize,
+    edge0: f32,
+    tint_rgb: [u8; 3],
+    pixels: &mut [[u8; 4]],
+) {
+    let transparent = [tint_rgb[0], tint_rgb[1], tint_rgb[2], 0];
+    if prepared.is_empty() {
+        let zero_alpha = field_to_alpha(0.0, edge0);
+        pixels.fill([tint_rgb[0], tint_rgb[1], tint_rgb[2], zero_alpha]);
+        return;
+    }
+
+    let bounds = compute_active_bounds(prepared, width, height, edge0);
+    if bounds.row_start >= bounds.row_end || bounds.col_start >= bounds.col_end {
+        pixels.fill(transparent);
+        return;
+    }
+
+    #[allow(clippy::cast_precision_loss)]
+    let inv_w = 1.0 / (width as f32);
+    #[allow(clippy::cast_precision_loss)]
+    let inv_h = 1.0 / (height as f32);
+
+    for (y, row) in pixels.chunks_exact_mut(width).enumerate() {
+        if y < bounds.row_start || y >= bounds.row_end {
+            row.fill(transparent);
+            continue;
+        }
+        #[allow(clippy::cast_precision_loss)]
+        let py = (y as f32 + 0.5) * inv_h;
+        precompute_row_dy_sq(prepared, py, row_dy_sq);
+        row[..bounds.col_start].fill(transparent);
+        row[bounds.col_end..].fill(transparent);
+        for (offset, pixel) in row[bounds.col_start..bounds.col_end].iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            let px = ((bounds.col_start + offset) as f32 + 0.5) * inv_w;
+            let field = sample_row_field(prepared, row_dy_sq, px);
+            *pixel = [
+                tint_rgb[0],
+                tint_rgb[1],
+                tint_rgb[2],
+                field_to_alpha(field, edge0),
+            ];
+        }
+    }
+}
+
 /// Renders a smooth alpha mask of the metaball field into a reusable `rgba` buffer
 /// (`width * height * 4` bytes) with zero per-frame heap allocations for up to 16 blobs.
 pub fn rasterize_goo_mask(
@@ -130,13 +260,6 @@ pub fn rasterize_goo_mask(
 
     let edge0 = threshold - SMOOTHSTEP_HALF_BAND;
     let (pixels, _) = out_rgba[..expected].as_chunks_mut::<4>();
-    if prepared.is_empty() {
-        let zero_alpha = field_to_alpha(0.0, edge0);
-        let fill = [tint_rgb[0], tint_rgb[1], tint_rgb[2], zero_alpha];
-        pixels.fill(fill);
-        return;
-    }
-
     let mut stack_dy_sq = [0.0_f32; MAX_STACK_BLOBS];
     let mut heap_dy_sq = Vec::new();
     let row_dy_sq: &mut [f32] = if prepared.len() <= MAX_STACK_BLOBS {
@@ -146,27 +269,7 @@ pub fn rasterize_goo_mask(
         &mut heap_dy_sq
     };
 
-    #[allow(clippy::cast_precision_loss)]
-    let inv_w = 1.0 / (width as f32);
-    #[allow(clippy::cast_precision_loss)]
-    let inv_h = 1.0 / (height as f32);
-
-    for (y, row) in pixels.chunks_exact_mut(width).enumerate() {
-        #[allow(clippy::cast_precision_loss)]
-        let py = (y as f32 + 0.5) * inv_h;
-        precompute_row_dy_sq(prepared, py, row_dy_sq);
-        for (x, pixel) in row.iter_mut().enumerate() {
-            #[allow(clippy::cast_precision_loss)]
-            let px = (x as f32 + 0.5) * inv_w;
-            let field = sample_row_field(prepared, row_dy_sq, px);
-            *pixel = [
-                tint_rgb[0],
-                tint_rgb[1],
-                tint_rgb[2],
-                field_to_alpha(field, edge0),
-            ];
-        }
-    }
+    rasterize_prepared_mask(prepared, row_dy_sq, width, height, edge0, tint_rgb, pixels);
 }
 
 /// Converts a `#rrggbb` hex swatch into normalized `[r, g, b]` GPU shader uniforms,
@@ -230,6 +333,58 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn bounding_box_culling_is_bit_exact_for_sparse_edge_and_negative_thresholds() {
+        let cases: &[(&[GooBlob], f32)] = &[
+            (
+                &[GooBlob {
+                    x: 0.15,
+                    y: 0.2,
+                    radius: 0.08,
+                }],
+                1.0,
+            ),
+            (
+                &[
+                    GooBlob {
+                        x: 0.05,
+                        y: 0.05,
+                        radius: 0.1,
+                    },
+                    GooBlob {
+                        x: 0.95,
+                        y: 0.92,
+                        radius: 0.09,
+                    },
+                ],
+                1.4,
+            ),
+            (
+                &[GooBlob {
+                    x: 0.5,
+                    y: 0.5,
+                    radius: 0.001,
+                }],
+                50.0,
+            ),
+            (
+                &[GooBlob {
+                    x: 0.5,
+                    y: 0.5,
+                    radius: 0.15,
+                }],
+                0.05,
+            ),
+        ];
+
+        for &(blobs, threshold) in cases {
+            let mut actual = vec![0_u8; 32 * 24 * 4];
+            rasterize_goo_mask(blobs, 32, 24, threshold, [200, 120, 80], &mut actual);
+            let expected = reference_rasterize(blobs, 32, 24, threshold, [200, 120, 80]);
+            assert_eq!(actual, expected);
+        }
     }
 
     #[test]
