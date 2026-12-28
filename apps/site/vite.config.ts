@@ -70,4 +70,24 @@ export default defineConfig(({ command }) => ({
     }),
     react({ compiler: true }),
   ],
+  environments: {
+    client: {
+      build: {
+        rolldownOptions: {
+          output: {
+            codeSplitting: {
+              groups: [
+                { name: "vendor-react", test: /react-dom|scheduler|[\\/]react[\\/@]/, priority: 40 },
+                { name: "vendor-tanstack", test: /tanstack/i, priority: 35, minShareCount: 1 },
+                { name: "vendor-motion", test: /gsap|lenis/i, priority: 30, minShareCount: 1 },
+                { name: "vendor-stylex", test: /stylex/i, priority: 25 },
+                { name: "site-legal", test: /apps[\\/]site[\\/]src[\\/]legal[\\/]/, priority: 22 },
+                { name: "inkling-wasm", test: /inkling-wasm/, priority: 20, minShareCount: 1 },
+              ],
+            },
+          },
+        },
+      },
+    },
+  },
 }));

@@ -1,6 +1,5 @@
 import { useRouter } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { pixelPage } from "./pixelPage.ts";
 import { loadAllStyles } from "../allStyles.ts";
 
 // Following a link to another page is covered by the pixel change. It listens before the router's
@@ -40,14 +39,14 @@ export function PageChange() {
       event.stopPropagation();
       // The next page may need rules this one left out; fetch them while the change covers it.
       void loadAllStyles();
-      pixelPage(() => {
+      void import("./pixelPage.ts").then(({ pixelPage }) => pixelPage(() => {
         const root = document.documentElement;
         root.style.scrollBehavior = "auto";
         router.history.push(`${url.pathname}${url.search}${url.hash}`);
         requestAnimationFrame(() => {
           root.style.scrollBehavior = "";
         });
-      });
+      }));
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
