@@ -43,10 +43,94 @@ pub fn compute_lane_count(container_width: f32, min_lane_width: f32, gap: f32) -
     u16::try_from(count).unwrap_or(1)
 }
 
-/// Solves balanced shortest-lane masonry layout in O(n * lanes), stack-allocating
-/// column height buffers for up to 16 lanes and precomputing the lane stride.
-#[must_use]
-pub fn solve_masonry(heights: &[f32], container_width: f32, lanes: u16, gap: f32) -> MasonryLayout {
+/// Reusable scratch workspace that eliminates heap allocations across resize relayouts
+/// and per-frame virtualized scroll culling.
+#[derive(Debug, Clone, Default)]
+pub struct MasonryScratch {
+    lanes: u16,
+    lane_width: f32,
+    total_height: f32,
+    lane_heights: Vec<f32>,
+    placements: Vec<CardPlacement>,
+    visible: Vec<u32>,
+}
+
+impl MasonryScratch {
+    /// Preallocates buffers for `card_capacity` placements and `lane_capacity` lanes.
+    #[must_use]
+    pub fn with_capacity(card_capacity: usize, lane_capacity: usize) -> Self {
+        Self {
+            lanes: 1,
+            lane_width: 0.0,
+            total_height: 0.0,
+            lane_heights: Vec::with_capacity(lane_capacity),
+            placements: Vec::with_capacity(card_capacity),
+            visible: Vec::with_capacity(card_capacity.min(128)),
+        }
+    }
+
+    /// Solves the masonry layout into the internal reusable buffers without reallocating
+    /// once capacity is established.
+    pub fn solve(&mut self, heights: &[f32], container_width: f32, lanes: u16, gap: f32) {
+        let (safe_lanes, lane_width, safe_gap) = compute_grid_metrics(container_width, lanes, gap);
+        let lane_count = usize::from(safe_lanes);
+        self.lane_heights.clear();
+        self.lane_heights.resize(lane_count, 0.0);
+        if self.placements.capacity() < heights.len() {
+            self.placements
+                .reserve(heights.len() - self.placements.capacity());
+        }
+        self.lanes = safe_lanes;
+        self.lane_width = lane_width;
+        self.total_height = solve_into_buffers(
+            heights,
+            lane_width,
+            safe_gap,
+            &mut self.lane_heights,
+            &mut self.placements,
+        );
+    }
+
+    /// Computes visible card indices into the internal reusable `visible` buffer.
+    pub fn visible_indices(
+        &mut self,
+        scroll_top: f32,
+        viewport_height: f32,
+        overscan: f32,
+    ) -> &[u32] {
+        collect_visible_indices_into(
+            &self.placements,
+            scroll_top,
+            viewport_height,
+            overscan,
+            &mut self.visible,
+        );
+        &self.visible
+    }
+
+    #[must_use]
+    pub const fn lanes(&self) -> u16 {
+        self.lanes
+    }
+
+    #[must_use]
+    pub const fn lane_width(&self) -> f32 {
+        self.lane_width
+    }
+
+    #[must_use]
+    pub const fn total_height(&self) -> f32 {
+        self.total_height
+    }
+
+    #[must_use]
+    pub fn placements(&self) -> &[CardPlacement] {
+        &self.placements
+    }
+}
+
+#[inline]
+fn compute_grid_metrics(container_width: f32, lanes: u16, gap: f32) -> (u16, f32, f32) {
     let safe_lanes = lanes.max(1);
     let lane_count = usize::from(safe_lanes);
     let safe_width = if container_width.is_finite() {
@@ -59,6 +143,15 @@ pub fn solve_masonry(heights: &[f32], container_width: f32, lanes: u16, gap: f32
     let total_gaps = safe_gap * (lane_count.saturating_sub(1) as f32);
     #[allow(clippy::cast_precision_loss)]
     let lane_width = ((safe_width - total_gaps).max(0.0)) / (lane_count as f32);
+    (safe_lanes, lane_width, safe_gap)
+}
+
+/// Solves balanced shortest-lane masonry layout in O(n * lanes), stack-allocating
+/// column height buffers for up to 16 lanes and precomputing the lane stride.
+#[must_use]
+pub fn solve_masonry(heights: &[f32], container_width: f32, lanes: u16, gap: f32) -> MasonryLayout {
+    let (safe_lanes, lane_width, safe_gap) = compute_grid_metrics(container_width, lanes, gap);
+    let lane_count = usize::from(safe_lanes);
 
     let mut stack_heights = [0.0_f32; MAX_STACK_LANES];
     let mut heap_heights = Vec::new();
@@ -134,12 +227,25 @@ pub fn visible_indices(
     viewport_height: f32,
     overscan: f32,
 ) -> Vec<u32> {
+    let mut out = Vec::with_capacity(placements.len().min(64));
+    collect_visible_indices_into(placements, scroll_top, viewport_height, overscan, &mut out);
+    out
+}
+
+fn collect_visible_indices_into(
+    placements: &[CardPlacement],
+    scroll_top: f32,
+    viewport_height: f32,
+    overscan: f32,
+    out: &mut Vec<u32>,
+) {
+    out.clear();
     if placements.is_empty()
         || !scroll_top.is_finite()
         || !viewport_height.is_finite()
         || viewport_height <= 0.0
     {
-        return Vec::new();
+        return;
     }
     let safe_overscan = if overscan.is_finite() {
         overscan.max(0.0)
@@ -148,13 +254,11 @@ pub fn visible_indices(
     };
     let min_y = (scroll_top - safe_overscan).max(0.0);
     let max_y = scroll_top + viewport_height + safe_overscan;
-    let mut out = Vec::with_capacity(placements.len().min(64));
     for p in placements {
         if p.y + p.height >= min_y && p.y <= max_y {
             out.push(p.index);
         }
     }
-    out
 }
 
 /// Returns `true` when `next_ids` is a pure append onto `prev_ids` (no full relayout required).
@@ -166,6 +270,37 @@ pub fn is_append_only(prev_ids: &[String], next_ids: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masonry_scratch_reuses_buffers_across_resizes_and_scrolls() {
+        let heights: Vec<f32> = (0_u16..120)
+            .map(|i| 80.0 + f32::from((i * 29) % 140))
+            .collect();
+        let mut scratch = MasonryScratch::with_capacity(120, 8);
+        scratch.solve(&heights, 1024.0, 4, 16.0);
+
+        let placements_ptr = scratch.placements().as_ptr();
+        let placements_cap = scratch.placements.capacity();
+        let lanes_ptr = scratch.lane_heights.as_ptr();
+
+        for (width, lanes) in [(800.0, 3), (1440.0, 6), (640.0, 2), (1280.0, 5)] {
+            scratch.solve(&heights, width, lanes, 16.0);
+            let expected = solve_masonry(&heights, width, lanes, 16.0);
+            assert_eq!(scratch.lanes(), expected.lanes);
+            assert!((scratch.lane_width() - expected.lane_width).abs() < f32::EPSILON);
+            assert!((scratch.total_height() - expected.total_height).abs() < f32::EPSILON);
+            assert_eq!(scratch.placements(), expected.placements.as_slice());
+            assert_eq!(scratch.placements().as_ptr(), placements_ptr);
+            assert_eq!(scratch.placements.capacity(), placements_cap);
+            assert_eq!(scratch.lane_heights.as_ptr(), lanes_ptr);
+
+            let vis = scratch.visible_indices(300.0, 600.0, 100.0).to_vec();
+            assert_eq!(
+                vis,
+                visible_indices(&expected.placements, 300.0, 600.0, 100.0)
+            );
+        }
+    }
 
     #[test]
     fn stack_and_heap_lane_paths_produce_consistent_geometry() {
