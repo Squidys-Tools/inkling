@@ -43,20 +43,12 @@ fn is_screenshot_file_name(file_name: &OsStr) -> bool {
     if name.is_empty() || name.starts_with('.') || name.starts_with('~') {
         return false;
     }
-    let Some(ext) = Path::new(name).extension().and_then(|e| e.to_str()) else {
-        return false;
-    };
-    if ext.eq_ignore_ascii_case("part")
-        || ext.eq_ignore_ascii_case("crdownload")
-        || ext.eq_ignore_ascii_case("tmp")
-        || ext.eq_ignore_ascii_case("download")
-    {
-        return false;
-    }
-    ext.eq_ignore_ascii_case("png")
-        || ext.eq_ignore_ascii_case("jpg")
-        || ext.eq_ignore_ascii_case("jpeg")
-        || ext.eq_ignore_ascii_case("webp")
+    Path::new(file_name).extension().is_some_and(|ext| {
+        ext.eq_ignore_ascii_case("png")
+            || ext.eq_ignore_ascii_case("jpg")
+            || ext.eq_ignore_ascii_case("jpeg")
+            || ext.eq_ignore_ascii_case("webp")
+    })
 }
 
 /// Returns true if a filename looks like a supported raster screenshot image,
@@ -164,6 +156,18 @@ mod tests {
             .write_to(&mut out, image::ImageFormat::Png)
             .expect("png");
         out.into_inner()
+    }
+
+    #[test]
+    fn matches_supported_extensions_case_insensitively() {
+        assert!(is_screenshot_candidate(Path::new("shot.PNG")));
+        assert!(is_screenshot_candidate(Path::new("shot.JpG")));
+        assert!(is_screenshot_candidate(Path::new("shot.JPEG")));
+        assert!(is_screenshot_candidate(Path::new("shot.WebP")));
+        assert!(!is_screenshot_candidate(Path::new("shot.tmp")));
+        assert!(!is_screenshot_candidate(Path::new("shot.download")));
+        assert!(!is_screenshot_candidate(Path::new("~temp.png")));
+        assert!(!is_screenshot_candidate(Path::new("no_extension")));
     }
 
     #[test]
