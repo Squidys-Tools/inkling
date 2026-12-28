@@ -58,7 +58,10 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
 
   if (provider === "loom") {
     const id = pathParts[pathParts.length - 1];
-    return pathParts.length === 2 && ["share", "embed"].includes(pathParts[0] ?? "") && id
+    return pathParts.length === 2 &&
+      ["share", "embed"].includes(pathParts[0] ?? "") &&
+      id &&
+      /^[a-zA-Z0-9_-]{6,64}$/u.test(id)
       ? `${FRAME_ORIGINS.loom}/embed/${encodeURIComponent(id)}`
       : null;
   }
@@ -75,15 +78,21 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
   }
 
   if (provider === "soundcloud") {
-    return url.hostname === "w.soundcloud.com" && url.pathname === "/player/"
-      ? `${FRAME_ORIGINS.soundcloud}/player/${url.search}`
-      : null;
+    if (url.hostname !== "w.soundcloud.com" || url.pathname !== "/player/") return null;
+    const trackUrl = normalizeHttpUrl(url.searchParams.get("url"));
+    if (!trackUrl) return null;
+    const trackHost = new URL(trackUrl).hostname.toLowerCase();
+    if (trackHost !== "api.soundcloud.com" && trackHost !== "soundcloud.com") return null;
+    return `${FRAME_ORIGINS.soundcloud}/player/${url.search}`;
   }
 
   if (provider === "twitch") {
-    return url.searchParams.has("channel") || url.searchParams.has("video")
-      ? `${FRAME_ORIGINS.twitch}${url.pathname}${url.search}`
-      : null;
+    if (url.pathname !== "/") return null;
+    const channel = url.searchParams.get("channel");
+    const video = url.searchParams.get("video");
+    const validChannel = channel !== null && /^[a-zA-Z0-9_-]{1,64}$/u.test(channel);
+    const validVideo = video !== null && /^[a-zA-Z0-9_-]{1,64}$/u.test(video);
+    return validChannel || validVideo ? `${FRAME_ORIGINS.twitch}/${url.search}` : null;
   }
 
   return null;
@@ -94,6 +103,11 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
  * provider host; direct audio and video pass only as a media file from a host
  * that is not a provider.
  */
+/** Returns true only for exact allowlisted iframe embed provider hostnames. */
+export function isTrustedEmbedHost(hostname: string): boolean {
+  return PROVIDER_HOSTS.has(hostname.trim().toLowerCase());
+}
+
 export function embedCandidate(
   rawUrl: string | null,
   kind: SafeEmbedKind,
@@ -103,9 +117,9 @@ export function embedCandidate(
   if (!sourceUrl) return null;
 
   const url = new URL(sourceUrl);
-  const provider = PROVIDER_HOSTS.get(url.hostname);
+  const provider = PROVIDER_HOSTS.get(url.hostname.toLowerCase());
   if (kind === "iframe") {
-    if (!provider) return null;
+    if (!provider || url.port !== "") return null;
     const embedUrl = providerEmbedUrl(url, provider);
     return embedUrl ? { kind, provider, sourceUrl, embedUrl } : null;
   }
