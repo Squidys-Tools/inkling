@@ -31,4 +31,23 @@ describe("extension pageChoices", () => {
     );
     expect(withSelection.map((choice) => choice.id)).toEqual(["quote", "page"]);
   });
+
+  test("falls back to hostname when active tab title is missing or blank", () => {
+    for (const title of [undefined, "", "   \t\n  "]) {
+      const choices = pageChoices(
+        { url: "https://docs.getinkling.dev/getting-started", title },
+        { selection: "Remember everything" },
+      );
+      expect(choices.map((c) => c.id)).toEqual(["quote", "page"]);
+      const [quoteChoice, pageChoice] = choices;
+      expect(quoteChoice?.field?.value).toBe("docs.getinkling.dev");
+      expect(pageChoice?.field?.value).toBe("docs.getinkling.dev");
+      const builtPage = pageChoice!.build(pageChoice!.field!.value);
+      expect(builtPage.card.title).toBe("docs.getinkling.dev");
+      expect(builtPage.payload.kind).toBe("page");
+      if (builtPage.payload.kind === "page") {
+        expect(builtPage.payload.title).toBe("docs.getinkling.dev");
+      }
+    }
+  });
 });

@@ -129,9 +129,10 @@ export function pageChoices(
   } catch {
     return [];
   }
-  const pageTitle = text(tab.title, 500);
+  const rawPageTitle = text(tab.title, 500);
   const contentType = text(facts?.contentType, 100).toLowerCase();
   const hostname = url.hostname;
+  const pageTitle = rawPageTitle || hostname;
 
   if (contentType.startsWith("image/")) {
     const name = url.pathname.split("/").filter(Boolean).pop() || "image";
@@ -159,7 +160,7 @@ export function pageChoices(
     ];
   }
 
-  const social = xPost(url, pageTitle);
+  const social = xPost(url, rawPageTitle);
   // The popup loads this itself, so a page must not point it at the user's own network.
   const image = safePublicImageUrl(facts?.image);
   const description = text(facts?.description, 300);
