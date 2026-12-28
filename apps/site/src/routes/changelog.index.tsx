@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "../tokens.stylex.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef } from "react";
-import changes from "virtual:recent-history";
+import releases from "virtual:recent-history";
 import { site } from "../landing/site.stylex.ts";
 import { column } from "../landing/type.ts";
 import { reveal, useReveal } from "../landing/scrollMotion.ts";
@@ -12,49 +12,34 @@ import { pose } from "../pages/LiveBlot.tsx";
 import { PageTop, pageStyles } from "../pages/PageTop.tsx";
 import { useTextReveal } from "../pages/motion.ts";
 
-export const Route = createFileRoute("/changelog")({
+export const Route = createFileRoute("/changelog/")({
   head: () =>
     seo({
       title: "What’s new · inkling",
-      description: "New features, fixes and performance changes in inkling.",
+      description: "Stable release notes for inkling.",
       path: "/changelog",
     }),
-  component: Changelog,
+  component: ChangelogIndex,
 });
 
-const days = new Map<string, typeof changes>();
-for (const change of changes) {
-  const rows = days.get(change.date);
-  if (rows) rows.push(change);
-  else days.set(change.date, [change]);
-}
-const month = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
-
-function Day({ date, rows }: { date: string; rows: typeof changes }) {
+function VersionRow({ release }: { release: (typeof releases)[number] }) {
   const [ref, shown] = useReveal<HTMLElement>();
-  const when = new Date(`${date}T12:00:00Z`);
+  const href = `/changelog/${encodeURIComponent(release.version)}`;
   return (
-    <section ref={ref} {...stylex.props(styles.day, reveal.hidden, shown && reveal.shown)}>
-      <h2 {...stylex.props(styles.date)}>
-        <b>{when.getUTCDate()}</b>
-        <span {...stylex.props(styles.month)}>{month.format(when)}</span>
+    <section ref={ref} {...stylex.props(styles.release, reveal.hidden, shown && reveal.shown)}>
+      <h2 {...stylex.props(styles.version)}>
+        <a href={href} {...stylex.props(styles.versionLink)}>
+          <span {...stylex.props(styles.prefix)}>v</span>
+          <b>{release.version}</b>
+        </a>
       </h2>
       <ol {...stylex.props(styles.rows)}>
-        {rows.map((row) => (
-          <li key={row.id} {...stylex.props(styles.row)}>
-            <span {...stylex.props(styles.kind, styles[row.kind])}>{row.kind}</span>
-            {row.pr ? (
-              <a
-                target="_blank"
-                rel="noreferrer"
-                href={`${repository}/pull/${row.pr}`}
-                {...stylex.props(styles.text, styles.link)}
-              >
-                {row.text}
-              </a>
-            ) : (
-              <p {...stylex.props(styles.text)}>{row.text}</p>
-            )}
+        {release.items.map((item, idx) => (
+          <li key={`${release.version}-${idx}`} {...stylex.props(styles.row)}>
+            <span {...stylex.props(styles.kind, styles[item.kind])}>{item.kind}</span>
+            <a href={href} {...stylex.props(styles.text, styles.link)}>
+              {item.text}
+            </a>
           </li>
         ))}
       </ol>
@@ -62,26 +47,21 @@ function Day({ date, rows }: { date: string; rows: typeof changes }) {
   );
 }
 
-function Changelog() {
+function ChangelogIndex() {
   const ref = useRef<HTMLElement>(null);
   useTextReveal(ref);
   return (
     <main id="main" tabIndex={-1} ref={ref} {...stylex.props(pageStyles.main)}>
-      <PageTop
-        title="What’s"
-        accent="new."
-        text="The latest changes to the app, straight from its history on GitHub."
-        mood={pose.busy}
-      />
+      <PageTop title="What’s" accent="new." mood={pose.busy} />
       <div {...stylex.props(styles.log)}>
         <div {...stylex.props(column.wrap)}>
-          {Array.from(days, ([date, rows]) => (
-            <Day key={date} date={date} rows={rows} />
+          {releases.map((release) => (
+            <VersionRow key={release.version} release={release} />
           ))}
-          {!changes.length && (
+          {!releases.length && (
             <p>
-              Recent changes are available in{" "}
-              <a href={`${repository}/commits/main`}>inkling’s GitHub history</a>.
+              Release notes are available on{" "}
+              <a href={`${repository}/releases`}>inkling’s GitHub releases</a>.
             </p>
           )}
         </div>
@@ -93,33 +73,37 @@ function Changelog() {
 const narrow = "@media (max-width: 700px)";
 const styles = stylex.create({
   log: { padding: "28px 0 130px", backgroundColor: paintColor.paper },
-  day: {
+  release: {
     display: "grid",
-    gridTemplateColumns: { default: "minmax(150px, 230px) minmax(0,1fr)", [narrow]: "1fr" },
+    gridTemplateColumns: { default: "minmax(180px, 260px) minmax(0,1fr)", [narrow]: "1fr" },
     gap: { default: "36px", [narrow]: "14px" },
-    paddingBlock: { default: "40px", [narrow]: "30px" },
+    paddingBlock: { default: "44px", [narrow]: "30px" },
     borderTop: `1px solid ${paintColor.ink12}`,
   },
-  date: {
+  version: {
     position: { default: "sticky", [narrow]: "static" },
     top: "104px",
     alignSelf: "start",
-    display: "flex",
-    alignItems: "baseline",
-    gap: "12px",
     margin: 0,
-    fontSize: "clamp(64px,8vw,124px)",
-    lineHeight: 0.85,
-    letterSpacing: "-0.06em",
+    fontSize: "clamp(52px,6.2vw,88px)",
+    lineHeight: 0.9,
+    letterSpacing: "-0.055em",
     fontWeight: 850,
   },
-  month: {
+  versionLink: {
+    display: "inline-flex",
+    alignItems: "baseline",
+    color: { default: paintColor.ink, ":hover": paintColor.cobalt },
+    textDecoration: "none",
+    transition: "color .25s",
+  },
+  prefix: {
     color: paintColor.copper,
     fontFamily: site.serif,
     fontStyle: "italic",
     fontWeight: 500,
-    fontSize: "clamp(22px,2.4vw,34px)",
-    letterSpacing: "-0.02em",
+    fontSize: "0.52em",
+    marginRight: "2px",
   },
   rows: { display: "grid", margin: 0, padding: 0, listStyle: "none" },
   row: {
