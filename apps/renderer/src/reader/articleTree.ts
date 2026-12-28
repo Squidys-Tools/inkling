@@ -105,6 +105,16 @@ const isArticleTag = (name: string): name is ArticleTag => KEPT.has(name);
 
 // Whitespace between rows or items is not content, and React refuses it inside a table.
 const NO_TEXT = new Set(["table", "thead", "tbody", "tfoot", "tr", "ul", "ol", "dl"]);
+const VOID_TAGS = new Set<ArticleTag>(["img", "hr", "br", "wbr", "iframe"]);
+const FRAME_ORIGIN_PREFIXES = Object.values(FRAME_ORIGINS).map((origin) => `${origin}/`);
+
+const SANITIZE_CONFIG = {
+  ADD_TAGS: ["iframe"],
+  FORBID_TAGS: ["form", "style", "template"],
+  ADD_FORBID_CONTENTS: ["form"],
+  FORBID_ATTR: ["style", "srcset", "popover", "popovertarget", "popovertargetaction"],
+  RETURN_DOM_FRAGMENT: true as const,
+};
 
 /** Every attribute that can reach the page, by its React name. */
 type ArticleProps = {
@@ -143,33 +153,38 @@ const integer = (value: string | null) => {
   return Number.isFinite(parsed) && parsed >= 0 && parsed < 100_000 ? parsed : undefined;
 };
 
-const isFrameUrl = (url: string) =>
-  Object.values(FRAME_ORIGINS).some((origin) => url.startsWith(`${origin}/`));
+const getAttr = (element: Element, name: string) => element.getAttribute(name) || undefined;
+const getIntAttr = (element: Element, name: string) => integer(element.getAttribute(name));
+
+const isFrameUrl = (url: string) => {
+  for (let i = 0; i < FRAME_ORIGIN_PREFIXES.length; i++) {
+    if (url.startsWith(FRAME_ORIGIN_PREFIXES[i]!)) return true;
+  }
+  return false;
+};
 
 // Only these attributes reach React, each checked for its tag. URLs have already
 // been through the embed policy, which keeps http(s) links and allowlisted players.
 function propsFor(element: Element, tag: ArticleTag, parent: string): ArticleProps | null {
   const props: ArticleProps = {};
-  const attribute = (name: string) => element.getAttribute(name) || undefined;
-  const number = (name: string) => integer(element.getAttribute(name));
-  const direction = attribute("dir");
+  const direction = getAttr(element, "dir");
   if (direction === "ltr" || direction === "rtl" || direction === "auto") props.dir = direction;
-  props.title = attribute("title");
+  props.title = getAttr(element, "title");
   switch (tag) {
     case "a":
-      props.href = attribute("href");
+      props.href = getAttr(element, "href");
       break;
     case "img":
-      props.src = attribute("src");
-      props.alt = attribute("alt");
-      props.width = number("width");
-      props.height = number("height");
+      props.src = getAttr(element, "src");
+      props.alt = getAttr(element, "alt");
+      props.width = getIntAttr(element, "width");
+      props.height = getIntAttr(element, "height");
       if (!props.src) return null;
       props.loading = "lazy";
       props.decoding = "async";
       break;
     case "iframe": {
-      const src = attribute("src");
+      const src = getAttr(element, "src");
       if (!src || !isFrameUrl(src)) return null;
       props.src = src;
       props.loading = "lazy";
@@ -180,37 +195,37 @@ function propsFor(element: Element, tag: ArticleTag, parent: string): ArticlePro
       break;
     }
     case "video":
-      props.poster = attribute("poster");
-      props.src = attribute("src");
+      props.poster = getAttr(element, "poster");
+      props.src = getAttr(element, "src");
       props.controls = true;
       // Remote media loads nothing until the user plays it.
       props.preload = "none";
       break;
     case "audio":
-      props.src = attribute("src");
+      props.src = getAttr(element, "src");
       props.controls = true;
       props.preload = "none";
       break;
     case "source":
       if (parent !== "video" && parent !== "audio") return null;
-      props.src = attribute("src");
-      props.type = attribute("type");
+      props.src = getAttr(element, "src");
+      props.type = getAttr(element, "type");
       if (!props.src) return null;
       break;
     case "ol":
-      props.start = number("start");
+      props.start = getIntAttr(element, "start");
       if (element.hasAttribute("reversed")) props.reversed = true;
       break;
     case "li":
-      props.value = number("value");
+      props.value = getIntAttr(element, "value");
       break;
     case "td":
     case "th":
-      props.colSpan = number("colspan");
-      props.rowSpan = number("rowspan");
+      props.colSpan = getIntAttr(element, "colspan");
+      props.rowSpan = getIntAttr(element, "rowspan");
       break;
     case "time":
-      props.dateTime = attribute("datetime");
+      props.dateTime = getAttr(element, "datetime");
       break;
   }
   return props;
@@ -218,12 +233,12 @@ function propsFor(element: Element, tag: ArticleTag, parent: string): ArticlePro
 
 const isElement = (node: Node): node is Element => node.nodeType === 1;
 
-function convertChildren(parent: ParentNode, parentTag: string): ArticleNode[] {
-  const nodes: ArticleNode[] = [];
+function appendChildren(parent: ParentNode, parentTag: string, out: ArticleNode[]): void {
+  const skipWhitespace = NO_TEXT.has(parentTag);
   for (const child of parent.childNodes) {
     if (child.nodeType === 3) {
       const value = child.textContent ?? "";
-      if (value && !(NO_TEXT.has(parentTag) && !value.trim())) nodes.push(value);
+      if (value && !(skipWhitespace && !value.trim())) out.push(value);
       continue;
     }
     if (!isElement(child)) continue;
@@ -231,27 +246,68 @@ function convertChildren(parent: ParentNode, parentTag: string): ArticleNode[] {
     if (DROPPED.has(name)) continue;
     if (!isArticleTag(name)) {
       // An unknown wrapper (a <picture>, a custom element) gives way to its content.
-      nodes.push(...convertChildren(child, parentTag));
+      appendChildren(child, parentTag, out);
       continue;
     }
     const props = propsFor(child, name, parentTag);
     if (!props) continue;
-    const children =
-      name === "img" || name === "hr" || name === "br" || name === "wbr" || name === "iframe"
-        ? []
-        : convertChildren(child, name);
-    const playable =
-      props.src || children.some((node) => typeof node !== "string" && node.tag === "source");
-    if ((name === "video" || name === "audio") && !playable) continue;
-    nodes.push({
+    const children: ArticleNode[] = [];
+    if (!VOID_TAGS.has(name)) appendChildren(child, name, children);
+    if (name === "video" || name === "audio") {
+      let playable = Boolean(props.src);
+      if (!playable) {
+        for (let i = 0; i < children.length; i++) {
+          const node = children[i]!;
+          if (typeof node !== "string" && node.tag === "source") {
+            playable = true;
+            break;
+          }
+        }
+      }
+      if (!playable) continue;
+    }
+    out.push({
       tag: name,
       props,
       children,
       lede: name === "p" && child.classList.contains("article-lede"),
     });
   }
-  return nodes;
 }
+
+type SanitizeContext = {
+  pageUrl: string;
+  localImage: (url: string) => string | undefined;
+};
+
+type CachedPurifier = {
+  purify: ReturnType<typeof createDOMPurify>;
+  context: SanitizeContext | null;
+};
+
+const purifierCache = new WeakMap<object, CachedPurifier>();
+
+function getPurifier(window: WindowLike): CachedPurifier {
+  const key = window as object;
+  const cached = purifierCache.get(key);
+  if (cached) return cached;
+
+  const purify = createDOMPurify(window);
+  if (!purify.isSupported) throw new Error("articleTree needs a spec-compliant DOM");
+  const entry: CachedPurifier = { purify, context: null };
+  purify.addHook("afterSanitizeAttributes", (node) => {
+    const ctx = entry.context;
+    if (!ctx) return;
+    applyEmbedPolicy(node, ctx.pageUrl);
+    const src = node.localName === "img" ? node.getAttribute("src") : null;
+    const local = src ? ctx.localImage(src) : undefined;
+    if (local) node.setAttribute("src", local);
+  });
+  purifierCache.set(key, entry);
+  return entry;
+}
+
+const defaultLocalImage = () => undefined;
 
 /**
  * The trust boundary for stored article HTML, which also comes from imports and older
@@ -263,22 +319,19 @@ export function articleTree(
   window: WindowLike,
   html: string,
   pageUrl: string,
-  localImage: (url: string) => string | undefined = () => undefined,
+  localImage: (url: string) => string | undefined = defaultLocalImage,
 ): ArticleNode[] {
-  const purify = createDOMPurify(window);
-  if (!purify.isSupported) throw new Error("articleTree needs a spec-compliant DOM");
-  purify.addHook("afterSanitizeAttributes", (node) => {
-    applyEmbedPolicy(node, pageUrl);
-    const src = node.localName === "img" ? node.getAttribute("src") : null;
-    const local = src ? localImage(src) : undefined;
-    if (local) node.setAttribute("src", local);
-  });
-  const fragment = purify.sanitize(html, {
-    ADD_TAGS: ["iframe"],
-    FORBID_TAGS: ["form", "style", "template"],
-    ADD_FORBID_CONTENTS: ["form"],
-    FORBID_ATTR: ["style", "srcset", "popover", "popovertarget", "popovertargetaction"],
-    RETURN_DOM_FRAGMENT: true,
-  });
-  return fragment ? convertChildren(fragment, "article") : [];
+  const entry = getPurifier(window);
+  const previous = entry.context;
+  entry.context = { pageUrl, localImage };
+  let fragment: DocumentFragment | null;
+  try {
+    fragment = entry.purify.sanitize(html, SANITIZE_CONFIG);
+  } finally {
+    entry.context = previous;
+  }
+  if (!fragment) return [];
+  const out: ArticleNode[] = [];
+  appendChildren(fragment, "article", out);
+  return out;
 }
