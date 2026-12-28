@@ -1,7 +1,6 @@
 use clap::Parser;
-use inkling_setup::{SetupCli, SetupCommand, read_payload, write_payload};
-use std::fs::{self, File};
-use std::io::Write;
+use inkling_setup::{SetupCli, SetupCommand, pack_bundle, read_payload};
+use std::fs::File;
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
@@ -32,23 +31,12 @@ fn main() -> ExitCode {
             nsis,
             installed_bytes,
             output,
-        } => {
-            let result = (|| -> Result<(), Box<dyn std::error::Error>> {
-                let stub_bytes = fs::read(&stub)?;
-                let html_bytes = fs::read(&html)?;
-                let nsis_bytes = fs::read(&nsis)?;
-                let mut out = File::create(&output)?;
-                out.write_all(&stub_bytes)?;
-                write_payload(&mut out, &html_bytes, &nsis_bytes, installed_bytes)?;
-                Ok(())
-            })();
-            match result {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(err) => {
-                    tracing::error!(error = %err, "pack failed");
-                    ExitCode::FAILURE
-                }
+        } => match pack_bundle(&stub, &html, &nsis, installed_bytes, &output) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(err) => {
+                tracing::error!(error = %err, "pack failed");
+                ExitCode::FAILURE
             }
-        }
+        },
     }
 }

@@ -2,8 +2,9 @@
 //! `[stub_exe][html][nsis][u64 html_len][u64 nsis_len][u64 installed_bytes][b"INKSETUP"]`.
 
 use clap::{Parser, Subcommand};
-use std::io::{self, Read, Seek, SeekFrom, Write};
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::{self, BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 pub const MAGIC: &[u8; 8] = b"INKSETUP";
@@ -92,6 +93,39 @@ pub fn write_payload<W: Write>(
     Ok(())
 }
 
+/// Streams `stub`, `html`, `nsis`, and the `INKSETUP` trailer into `output` using a
+/// buffered writer so large stub and installer binaries are never buffered whole in RAM.
+///
+/// # Errors
+/// Returns [`SetupError`] on I/O failure or if `html` exceeds [`MAX_HTML_LEN`].
+pub fn pack_bundle(
+    stub: &Path,
+    html: &Path,
+    nsis: &Path,
+    installed_bytes: u64,
+    output: &Path,
+) -> Result<(), SetupError> {
+    let html_file = File::open(html)?;
+    if html_file.metadata()?.len() > MAX_HTML_LEN {
+        return Err(SetupError::HtmlTooLarge);
+    }
+    let mut stub_file = File::open(stub)?;
+    let mut nsis_file = File::open(nsis)?;
+    let mut out = BufWriter::new(File::create(output)?);
+
+    let _ = io::copy(&mut stub_file, &mut out)?;
+    let mut bounded_html = html_file.take(MAX_HTML_LEN + 1);
+    let html_len = io::copy(&mut bounded_html, &mut out)?;
+    if html_len > MAX_HTML_LEN {
+        return Err(SetupError::HtmlTooLarge);
+    }
+    let nsis_len = io::copy(&mut nsis_file, &mut out)?;
+    let trailer = encode_trailer(html_len, nsis_len, installed_bytes);
+    out.write_all(&trailer)?;
+    out.flush()?;
+    Ok(())
+}
+
 /// Parses and validates an `INKSETUP` payload trailer from a seekable reader.
 ///
 /// # Errors
@@ -146,7 +180,9 @@ pub fn read_payload<R: Read + Seek>(reader: &mut R) -> Result<SetupPayload, Setu
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use std::io::Cursor;
+    use tempfile::tempdir;
 
     #[test]
     fn round_trips_setup_payload_trailer() {
@@ -181,6 +217,36 @@ mod tests {
         let parsed = read_payload(&mut Cursor::new(buf)).expect("read");
         assert_eq!(parsed.html, "<html>\u{FFFD}</html>");
         assert_eq!(parsed.nsis_len, 4);
+    }
+
+    #[test]
+    fn streams_bundle_files_with_buf_writer_and_matches_in_memory_encoding() {
+        let dir = tempdir().expect("tempdir");
+        let stub = dir.path().join("stub.exe");
+        let html = dir.path().join("wizard.html");
+        let nsis = dir.path().join("payload.nsis");
+        let output = dir.path().join("inkling-setup.exe");
+
+        fs::write(&stub, b"MZ_STUB_BINARY").expect("stub");
+        fs::write(&html, b"<html>Install Inkling</html>").expect("html");
+        fs::write(&nsis, b"NSIS_BYTES").expect("nsis");
+
+        pack_bundle(&stub, &html, &nsis, 42_000, &output).expect("pack");
+
+        let mut file = File::open(&output).expect("open");
+        let parsed = read_payload(&mut file).expect("read");
+        assert_eq!(parsed.html, "<html>Install Inkling</html>");
+        assert_eq!(parsed.nsis_len, 10);
+        assert_eq!(parsed.installed_bytes, 42_000);
+        assert_eq!(parsed.nsis_offset, 14 + 28);
+
+        let big_html = dir.path().join("oversized.html");
+        let oversized_len = usize::try_from(MAX_HTML_LEN).expect("fits") + 1;
+        fs::write(&big_html, vec![b'a'; oversized_len]).expect("big html");
+        assert!(matches!(
+            pack_bundle(&stub, &big_html, &nsis, 42_000, &dir.path().join("bad.exe")),
+            Err(SetupError::HtmlTooLarge)
+        ));
     }
 
     #[test]
