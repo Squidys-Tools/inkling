@@ -1,3 +1,4 @@
+import { initGooWasm, paintGooAlphaWasm } from "inkling-wasm/goo";
 import { eachBlob, gooHeight, smooth } from "./gooField.ts";
 
 type PooledBlob = { x: number; y: number; r2: number; dy2: number };
@@ -7,6 +8,9 @@ type PooledBlob = { x: number; y: number; r2: number; dy2: number };
 const back = 48;
 const ahead = 32;
 
+// Pre-warm the Rust/WASM metaball kernel on browsers so the first progress bar frame uses WASM.
+if (typeof window !== "undefined") void initGooWasm();
+
 // Shared scratch space: paintGooAlpha is synchronous and never re-entrant, so one pool serves every canvas.
 const pool: PooledBlob[] = [];
 
@@ -14,7 +18,7 @@ function fillBlobs(seconds: number, front: number, width: number) {
   let count = 0;
   eachBlob(seconds, front, width, (x, y, r) => {
     if (count === pool.length) pool.push({ x: 0, y: 0, r2: 0, dy2: 0 });
-    const blob = pool[count];
+    const blob = pool[count]!;
     blob.x = x;
     blob.y = y;
     blob.r2 = r * r;
@@ -30,13 +34,15 @@ export function paintGooAlpha(
   seconds: number,
   front: number,
 ): void {
+  if (paintGooAlphaWasm(data, width, seconds, front)) return;
+
   const count = fillBlobs(seconds, front, width);
   const low = Math.min(width, Math.max(0, Math.floor(front - back)));
   const high = Math.min(width, Math.max(low, Math.ceil(front + ahead)));
   for (let row = 0; row < gooHeight; row++) {
     const y = row + 0.5;
     for (let index = 0; index < count; index++) {
-      const blob = pool[index];
+      const blob = pool[index]!;
       const dy = y - blob.y;
       blob.dy2 = dy * dy;
     }
@@ -46,7 +52,7 @@ export function paintGooAlpha(
       const x = column + 0.5;
       let field = 0;
       for (let index = 0; index < count; index++) {
-        const blob = pool[index];
+        const blob = pool[index]!;
         const dx = x - blob.x;
         field += blob.r2 / (dx * dx + blob.dy2 + 1e-4);
       }
