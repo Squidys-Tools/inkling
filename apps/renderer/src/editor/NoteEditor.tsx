@@ -1,6 +1,5 @@
 import { ChevronLeftIcon, Icon, InfoIcon } from "inkling-ui/icons";
 import * as stylex from "@stylexjs/stylex";
-import { isWebUrl } from "inkling-library-core/web/url";
 import { Button, IconButton } from "inkling-ui";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { useLayoutEffect, useRef, useState } from "react";
@@ -12,6 +11,7 @@ import { confirm } from "../shell/confirm.ts";
 import {
   applyBlock,
   LinkPopover,
+  sanitizeLinkHref,
   normalizeNoteBody,
   noteChanges,
   SelectionBubble,
@@ -183,9 +183,9 @@ export function NoteEditor({
   });
 
   const applyLink = () => {
-    const href = (linkDraft ?? "").trim();
+    const href = sanitizeLinkHref(linkDraft ?? "");
     // The link opens in the user's browser, so `javascript:` and data URLs never reach the Markdown.
-    if (!isWebUrl(href)) return;
+    if (!href) return;
     editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
     setLinkDraft(null);
   };

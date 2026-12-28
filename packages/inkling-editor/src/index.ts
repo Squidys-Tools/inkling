@@ -1,4 +1,5 @@
 export { LinkPopover } from "./LinkPopover.tsx";
+export { sanitizeLinkHref } from "./linkHref.ts";
 export {
   applyBlock,
   SelectionBubble,
