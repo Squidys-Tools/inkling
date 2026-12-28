@@ -6,7 +6,6 @@
     clippy::cast_sign_loss
 )]
 
-use std::alloc::{Layout, alloc, dealloc};
 use std::slice;
 
 const GOO_HEIGHT: u32 = 44;
@@ -120,26 +119,7 @@ pub fn paint_goo_alpha_into(width: u32, seconds: f32, front: f32, rgba: &mut [u8
     needed
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn wasm_alloc(bytes: usize) -> *mut u8 {
-    if bytes == 0 {
-        return std::ptr::null_mut();
-    }
-    let Ok(layout) = Layout::from_size_align(bytes, 8) else {
-        return std::ptr::null_mut();
-    };
-    unsafe { alloc(layout) }
-}
-
-#[unsafe(no_mangle)]
-pub extern "C" fn wasm_dealloc(ptr: *mut u8, bytes: usize) {
-    if ptr.is_null() || bytes == 0 {
-        return;
-    }
-    if let Ok(layout) = Layout::from_size_align(bytes, 8) {
-        unsafe { dealloc(ptr, layout) };
-    }
-}
+inkling_wasm_abi::export_wasm_allocator!();
 
 #[unsafe(no_mangle)]
 pub extern "C" fn goo_paint_alpha(
