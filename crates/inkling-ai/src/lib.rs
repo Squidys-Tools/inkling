@@ -193,44 +193,51 @@ pub fn rrf_fuse(rankings: &[(f32, &[String])], limit: usize) -> Vec<(String, f32
     merged
 }
 
-/// Bounded Damerau-Levenshtein edit distance for typo-tolerant search suggestions.
+/// Optimal-string-alignment Damerau-Levenshtein edit distance over Unicode scalar values.
+///
+/// Handles empty inputs without allocation and operates on `char` boundaries so
+/// multi-byte UTF-8 text (CJK, accented characters, emoji) is measured in characters.
 #[must_use]
 pub fn damerau_levenshtein(a: &str, b: &str) -> usize {
+    if a == b {
+        return 0;
+    }
+    if a.is_empty() {
+        return b.chars().count();
+    }
+    if b.is_empty() {
+        return a.chars().count();
+    }
     let a_chars: Vec<char> = a.chars().collect();
     let b_chars: Vec<char> = b.chars().collect();
     let m = a_chars.len();
     let n = b_chars.len();
-    if m == 0 {
-        return n;
-    }
-    if n == 0 {
-        return m;
-    }
-    let mut dp = vec![vec![0_usize; n + 1]; m + 1];
-    for (i, row) in dp.iter_mut().enumerate() {
-        row[0] = i;
-    }
-    for (j, cell) in dp[0].iter_mut().enumerate() {
-        *cell = j;
-    }
+
+    let mut prev_prev = vec![0_usize; n + 1];
+    let mut prev: Vec<usize> = (0..=n).collect();
+    let mut curr = vec![0_usize; n + 1];
+
     for i in 1..=m {
+        curr[0] = i;
         for j in 1..=n {
             let cost = usize::from(a_chars[i - 1] != b_chars[j - 1]);
-            let del = dp[i - 1][j] + 1;
-            let ins = dp[i][j - 1] + 1;
-            let sub = dp[i - 1][j - 1] + cost;
+            let del = prev[j] + 1;
+            let ins = curr[j - 1] + 1;
+            let sub = prev[j - 1] + cost;
             let mut best = del.min(ins).min(sub);
             if i > 1
                 && j > 1
                 && a_chars[i - 1] == b_chars[j - 2]
                 && a_chars[i - 2] == b_chars[j - 1]
             {
-                best = best.min(dp[i - 2][j - 2] + 1);
+                best = best.min(prev_prev[j - 2] + 1);
             }
-            dp[i][j] = best;
+            curr[j] = best;
         }
+        std::mem::swap(&mut prev_prev, &mut prev);
+        std::mem::swap(&mut prev, &mut curr);
     }
-    dp[m][n]
+    prev[n]
 }
 
 #[cfg(test)]
@@ -298,5 +305,16 @@ mod tests {
         assert_eq!(cosine_similarity(&[], &[]).expect("empty"), 0.0);
         let large_sim = cosine_similarity(&[1.0e25_f32, 0.0], &[1.0e25_f32, 0.0]).expect("large");
         assert!((large_sim - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn damerau_levenshtein_handles_empty_and_multibyte_unicode_strings() {
+        assert_eq!(damerau_levenshtein("", ""), 0);
+        assert_eq!(damerau_levenshtein("", "日本語"), 3);
+        assert_eq!(damerau_levenshtein("🦀🔥✨", ""), 3);
+        assert_eq!(damerau_levenshtein("café", "cafe"), 1);
+        assert_eq!(damerau_levenshtein("日本語", "日本"), 1);
+        assert_eq!(damerau_levenshtein("🦀🔥", "🔥🦀"), 1);
+        assert_eq!(damerau_levenshtein("naïve", "naïve"), 0);
     }
 }
