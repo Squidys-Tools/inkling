@@ -19,6 +19,33 @@ const SETTING_AGENT_READ: &str = "agent_access_read";
 const SETTING_AGENT_SAVE: &str = "agent_access_save";
 const DEFAULT_TOOL_LIMIT: u32 = 20;
 const MAX_TOOL_LIMIT: u32 = 100;
+/// Maximum byte length for an MCP search query string.
+pub const MAX_MCP_QUERY_BYTES: usize = 512;
+/// Maximum byte length for an MCP item/entity ID or pagination cursor.
+pub const MAX_MCP_ID_BYTES: usize = 256;
+/// Maximum byte length for an MCP title, attribution, or file name.
+pub const MAX_MCP_TITLE_BYTES: usize = 512;
+/// Maximum byte length for an MCP URL argument.
+pub const MAX_MCP_URL_BYTES: usize = 4_096;
+/// Maximum byte length for an MCP note or quote text payload (256 KiB).
+pub const MAX_MCP_TEXT_BYTES: usize = 256 * 1024;
+/// Maximum base64 input byte length accepted by `save_file` (16 MiB).
+pub const MAX_MCP_BASE64_BYTES: usize = 16 * 1024 * 1024;
+
+/// Rejects an MCP tool string argument exceeding `max_bytes`.
+pub fn validate_tool_input_bytes(
+    field: &str,
+    value: &str,
+    max_bytes: usize,
+) -> Result<(), McpError> {
+    if value.len() > max_bytes {
+        return Err(McpError::invalid_params(
+            format!("{field} exceeds maximum length of {max_bytes} bytes"),
+            None,
+        ));
+    }
+    Ok(())
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -213,6 +240,10 @@ impl InklingMcpServer {
         Parameters(params): Parameters<SearchParams>,
     ) -> Result<String, McpError> {
         self.require_read().await?;
+        validate_tool_input_bytes("query", &params.query, MAX_MCP_QUERY_BYTES)?;
+        if let Some(ref kind) = params.kind {
+            validate_tool_input_bytes("kind", kind, MAX_MCP_ID_BYTES)?;
+        }
         let query = params.query.trim();
         if query.is_empty() {
             return Ok("{\"items\":[]}".to_owned());
@@ -230,6 +261,9 @@ impl InklingMcpServer {
     #[tool(description = "List recent items in the Inkling library (newest first)")]
     async fn list(&self, Parameters(params): Parameters<ListParams>) -> Result<String, McpError> {
         self.require_read().await?;
+        if let Some(ref cursor) = params.cursor {
+            validate_tool_input_bytes("cursor", cursor, MAX_MCP_ID_BYTES)?;
+        }
         let limit = clamp_tool_limit(params.limit);
         let page = self
             .db
@@ -249,6 +283,7 @@ impl InklingMcpServer {
         Parameters(params): Parameters<GetItemParams>,
     ) -> Result<String, McpError> {
         self.require_read().await?;
+        validate_tool_input_bytes("id", &params.id, MAX_MCP_ID_BYTES)?;
         let Some(item) = self
             .db
             .get_item(&params.id)
@@ -289,6 +324,7 @@ impl InklingMcpServer {
         Parameters(params): Parameters<IdOnlyParams>,
     ) -> Result<String, McpError> {
         self.require_read().await?;
+        validate_tool_input_bytes("id", &params.id, MAX_MCP_ID_BYTES)?;
         let Some(item) = self
             .db
             .get_item(&params.id)
@@ -326,6 +362,7 @@ impl InklingMcpServer {
         Parameters(params): Parameters<IdOnlyParams>,
     ) -> Result<String, McpError> {
         self.require_read().await?;
+        validate_tool_input_bytes("id", &params.id, MAX_MCP_ID_BYTES)?;
         let Some(item) = self
             .db
             .get_item(&params.id)
@@ -383,6 +420,10 @@ impl InklingMcpServer {
         Parameters(params): Parameters<SaveLinkParams>,
     ) -> Result<String, McpError> {
         self.require_save().await?;
+        validate_tool_input_bytes("url", &params.url, MAX_MCP_URL_BYTES)?;
+        if let Some(ref title) = params.title {
+            validate_tool_input_bytes("title", title, MAX_MCP_TITLE_BYTES)?;
+        }
         let validated = parse_safe_http_url(&params.url)
             .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
         let captured = self
@@ -410,6 +451,10 @@ impl InklingMcpServer {
         Parameters(params): Parameters<SaveNoteParams>,
     ) -> Result<String, McpError> {
         self.require_save().await?;
+        if let Some(ref title) = params.title {
+            validate_tool_input_bytes("title", title, MAX_MCP_TITLE_BYTES)?;
+        }
+        validate_tool_input_bytes("text", &params.text, MAX_MCP_TEXT_BYTES)?;
         let captured = self
             .db
             .create_note(CreateNoteInput {
@@ -432,6 +477,13 @@ impl InklingMcpServer {
         Parameters(params): Parameters<SaveQuoteParams>,
     ) -> Result<String, McpError> {
         self.require_save().await?;
+        validate_tool_input_bytes("text", &params.text, MAX_MCP_TEXT_BYTES)?;
+        if let Some(ref attr) = params.attribution {
+            validate_tool_input_bytes("attribution", attr, MAX_MCP_TITLE_BYTES)?;
+        }
+        if let Some(ref raw) = params.url {
+            validate_tool_input_bytes("url", raw, MAX_MCP_URL_BYTES)?;
+        }
         let source_url = match params.url {
             Some(ref raw) => Some(
                 parse_safe_http_url(raw)
@@ -463,6 +515,8 @@ impl InklingMcpServer {
         Parameters(params): Parameters<SaveFileParams>,
     ) -> Result<String, McpError> {
         self.require_save().await?;
+        validate_tool_input_bytes("file_name", &params.file_name, MAX_MCP_TITLE_BYTES)?;
+        validate_tool_input_bytes("base64_bytes", &params.base64_bytes, MAX_MCP_BASE64_BYTES)?;
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(params.base64_bytes.as_bytes())
             .map_err(|e| McpError::invalid_params(format!("invalid base64: {e}"), None))?;
@@ -719,6 +773,39 @@ mod tests {
                 }))
                 .await
                 .is_ok()
+        );
+    }
+
+    #[test]
+    fn enforces_per_tool_input_byte_caps() {
+        assert!(validate_tool_input_bytes("query", "rust", MAX_MCP_QUERY_BYTES).is_ok());
+        assert!(
+            validate_tool_input_bytes(
+                "query",
+                &"q".repeat(MAX_MCP_QUERY_BYTES),
+                MAX_MCP_QUERY_BYTES
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_tool_input_bytes(
+                "query",
+                &"q".repeat(MAX_MCP_QUERY_BYTES + 1),
+                MAX_MCP_QUERY_BYTES
+            )
+            .is_err()
+        );
+        assert!(
+            validate_tool_input_bytes(
+                "text",
+                &"x".repeat(MAX_MCP_TEXT_BYTES + 1),
+                MAX_MCP_TEXT_BYTES
+            )
+            .is_err()
+        );
+        assert!(
+            validate_tool_input_bytes("id", &"i".repeat(MAX_MCP_ID_BYTES + 1), MAX_MCP_ID_BYTES)
+                .is_err()
         );
     }
 }
