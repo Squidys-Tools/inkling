@@ -92,9 +92,64 @@ fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
         || is_reserved)
 }
 
-fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
+/// Extracts an embedded IPv4 address from IPv4-mapped (`::ffff:0:0/96`),
+/// IPv4-translated (`::ffff:0:0:0/96`), NAT64 (`64:ff9b::/96`), 6to4 (`2002::/16`),
+/// or deprecated IPv4-compatible (`::/96`) IPv6 encodings.
+#[must_use]
+pub fn extract_embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
     if let Some(mapped) = ip.to_ipv4_mapped() {
-        return is_safe_ipv4(mapped);
+        return Some(mapped);
+    }
+    let segs = ip.segments();
+    // IPv4-translated (RFC 2765): ::ffff:0:a.b.c.d
+    if segs[0] == 0
+        && segs[1] == 0
+        && segs[2] == 0
+        && segs[3] == 0
+        && segs[4] == 0xffff
+        && segs[5] == 0
+    {
+        return Some(ipv4_from_segments(segs[6], segs[7]));
+    }
+    // NAT64 well-known prefix (RFC 6052): 64:ff9b::/96
+    if segs[0] == 0x0064
+        && segs[1] == 0xff9b
+        && segs[2] == 0
+        && segs[3] == 0
+        && segs[4] == 0
+        && segs[5] == 0
+    {
+        return Some(ipv4_from_segments(segs[6], segs[7]));
+    }
+    // 6to4 (RFC 3056): 2002:aabb:ccdd::/16
+    if segs[0] == 0x2002 {
+        return Some(ipv4_from_segments(segs[1], segs[2]));
+    }
+    // Deprecated IPv4-compatible (::/96 excluding :: and ::1)
+    if segs[0] == 0
+        && segs[1] == 0
+        && segs[2] == 0
+        && segs[3] == 0
+        && segs[4] == 0
+        && segs[5] == 0
+        && !ip.is_unspecified()
+        && !ip.is_loopback()
+    {
+        return Some(ipv4_from_segments(segs[6], segs[7]));
+    }
+    None
+}
+
+#[must_use]
+fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
+    let [a, b] = hi.to_be_bytes();
+    let [c, d] = lo.to_be_bytes();
+    Ipv4Addr::new(a, b, c, d)
+}
+
+fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
+    if let Some(embedded) = extract_embedded_ipv4(ip) {
+        return is_safe_ipv4(embedded);
     }
     let seg0 = ip.segments()[0];
     let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
@@ -197,5 +252,34 @@ mod tests {
         let owned = normalize_host("Example.COM.");
         assert!(matches!(owned, Cow::Owned(_)));
         assert_eq!(owned.as_ref(), "example.com");
+    }
+
+    #[test]
+    fn blocks_ipv4_mapped_and_embedded_ipv6_ssrf_targets() {
+        for blocked in [
+            "http://[::ffff:127.0.0.1]/admin",
+            "http://[::ffff:7f00:1]/admin",
+            "http://[::ffff:169.254.169.254]/latest/meta-data/",
+            "http://[::ffff:a9fe:a9fe]/latest/meta-data/",
+            "http://[::ffff:10.0.0.1]/",
+            "http://[::ffff:192.168.1.1]/",
+            "http://[::ffff:100.64.0.1]/",
+            "http://[::ffff:0:127.0.0.1]/",
+            "http://[64:ff9b::127.0.0.1]/",
+            "http://[64:ff9b::169.254.169.254]/",
+            "http://[2002:7f00:0001::1]/",
+            "http://[2002:a9fe:a9fe::1]/",
+            "http://[::127.0.0.1]/",
+            "http://[::169.254.169.254]/",
+        ] {
+            assert!(
+                matches!(parse_safe_http_url(blocked), Err(UrlError::BlockedHost(_))),
+                "expected BlockedHost for {blocked}"
+            );
+        }
+
+        // Public IPv4-mapped IPv6 address remains permitted.
+        let public_mapped: IpAddr = "::ffff:93.184.216.34".parse().expect("ip");
+        assert!(is_safe_fetch_ip(public_mapped));
     }
 }
