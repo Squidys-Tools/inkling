@@ -22,10 +22,14 @@ fn trim_url_token(token: &str) -> &str {
 fn insert_unique_url(
     raw_url: &str,
     title: Option<&str>,
+    max_entries: usize,
     seen: &mut HashSet<String>,
     out: &mut Vec<ParsedBookmark>,
 ) {
-    if raw_url.is_empty() || seen.contains(raw_url) {
+    if out.len() >= max_entries
+        || !crate::is_safe_http_scheme_candidate(raw_url)
+        || seen.contains(raw_url)
+    {
         return;
     }
     let Ok(url) = parse_safe_http_url(raw_url) else {
@@ -46,14 +50,22 @@ fn insert_unique_url(
     });
 }
 
-fn push_bare_urls(segment: &str, seen: &mut HashSet<String>, out: &mut Vec<ParsedBookmark>) {
-    if !segment.contains("://") {
+fn push_bare_urls(
+    segment: &str,
+    max_entries: usize,
+    seen: &mut HashSet<String>,
+    out: &mut Vec<ParsedBookmark>,
+) {
+    if out.len() >= max_entries || !segment.contains("://") {
         return;
     }
     for token in segment.split_whitespace() {
+        if out.len() >= max_entries {
+            break;
+        }
         let cleaned = trim_url_token(token);
-        if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
-            insert_unique_url(cleaned, None, seen, out);
+        if crate::is_safe_http_scheme_candidate(cleaned) {
+            insert_unique_url(cleaned, None, max_entries, seen, out);
         }
     }
 }
@@ -62,23 +74,39 @@ fn push_bare_urls(segment: &str, seen: &mut HashSet<String>, out: &mut Vec<Parse
 /// using zero-copy line trimming and single-URL-per-line detection.
 #[must_use]
 pub fn parse_plain_text_urls(input: &str) -> Vec<ParsedBookmark> {
-    let estimated = estimate_url_count(input);
+    parse_plain_text_urls_with_limit(input, crate::MAX_IMPORT_BYTES, crate::MAX_IMPORT_ENTRIES)
+}
+
+/// Parses plain-text URL lists while enforcing explicit byte-size and entry-count caps.
+#[must_use]
+pub fn parse_plain_text_urls_with_limit(
+    input: &str,
+    max_bytes: usize,
+    max_entries: usize,
+) -> Vec<ParsedBookmark> {
+    if input.len() > max_bytes || max_entries == 0 {
+        return Vec::new();
+    }
+    let estimated = estimate_url_count(input).min(max_entries);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
 
     for line in input.lines() {
+        if out.len() >= max_entries {
+            break;
+        }
         let trimmed = line.trim();
         if trimmed.is_empty() || !trimmed.contains("://") {
             continue;
         }
         if !trimmed.contains(char::is_whitespace) {
             let cleaned = trim_url_token(trimmed);
-            if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
-                insert_unique_url(cleaned, None, &mut seen, &mut out);
+            if crate::is_safe_http_scheme_candidate(cleaned) {
+                insert_unique_url(cleaned, None, max_entries, &mut seen, &mut out);
                 continue;
             }
         }
-        push_bare_urls(trimmed, &mut seen, &mut out);
+        push_bare_urls(trimmed, max_entries, &mut seen, &mut out);
     }
     out
 }
@@ -87,21 +115,40 @@ pub fn parse_plain_text_urls(input: &str) -> Vec<ParsedBookmark> {
 /// linear scan per line, skipping empty links and deduplicating by normalized URL.
 #[must_use]
 pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
+    parse_markdown_or_text_with_limit(input, crate::MAX_IMPORT_BYTES, crate::MAX_IMPORT_ENTRIES)
+}
+
+/// Parses Markdown or plain-text links with explicit byte-size and entry-count caps.
+#[must_use]
+pub fn parse_markdown_or_text_with_limit(
+    input: &str,
+    max_bytes: usize,
+    max_entries: usize,
+) -> Vec<ParsedBookmark> {
+    if input.len() > max_bytes || max_entries == 0 {
+        return Vec::new();
+    }
     if !input.contains("](") {
-        return parse_plain_text_urls(input);
+        return parse_plain_text_urls_with_limit(input, max_bytes, max_entries);
     }
 
-    let estimated = estimate_url_count(input);
+    let estimated = estimate_url_count(input).min(max_entries);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
 
     for line in input.lines() {
+        if out.len() >= max_entries {
+            break;
+        }
         if !line.contains(':') {
             continue;
         }
         let mut cursor = line;
         while let Some(open) = cursor.find('[') {
-            push_bare_urls(&cursor[..open], &mut seen, &mut out);
+            if out.len() >= max_entries {
+                break;
+            }
+            push_bare_urls(&cursor[..open], max_entries, &mut seen, &mut out);
 
             let after_open = &cursor[open + 1..];
             let Some(close) = after_open.find("](") else {
@@ -115,13 +162,13 @@ pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
                 break;
             };
             let raw_url = after_mid[..end].trim();
-            insert_unique_url(raw_url, Some(title), &mut seen, &mut out);
+            insert_unique_url(raw_url, Some(title), max_entries, &mut seen, &mut out);
             if title.contains("://") {
-                push_bare_urls(title, &mut seen, &mut out);
+                push_bare_urls(title, max_entries, &mut seen, &mut out);
             }
             cursor = &after_mid[end + 1..];
         }
-        push_bare_urls(cursor, &mut seen, &mut out);
+        push_bare_urls(cursor, max_entries, &mut seen, &mut out);
     }
     out
 }

@@ -4,8 +4,25 @@ use inkling_core::parse_safe_http_url;
 /// Parses CSV exports from Pocket, Raindrop, Instapaper, Readwise, or generic CSV tables.
 #[must_use]
 pub fn parse_csv(input: &str) -> (BookmarkSource, Vec<ParsedBookmark>) {
+    parse_csv_with_limit(input, crate::MAX_IMPORT_BYTES, crate::MAX_IMPORT_ENTRIES)
+}
+
+/// Parses CSV bookmark exports while enforcing explicit byte-size and entry-count caps.
+#[must_use]
+pub fn parse_csv_with_limit(
+    input: &str,
+    max_bytes: usize,
+    max_entries: usize,
+) -> (BookmarkSource, Vec<ParsedBookmark>) {
+    if input.len() > max_bytes || max_entries == 0 {
+        return (BookmarkSource::Csv, Vec::new());
+    }
     let cleaned = input.strip_prefix('\u{feff}').unwrap_or(input);
-    let rows = split_csv_rows(cleaned);
+    let row_cap = max_entries
+        .saturating_mul(8)
+        .max(1_024)
+        .min(crate::MAX_IMPORT_ENTRIES.saturating_mul(4));
+    let rows = split_csv_rows(cleaned, row_cap);
     let Some(header) = rows.first() else {
         return (BookmarkSource::Csv, Vec::new());
     };
@@ -39,23 +56,19 @@ pub fn parse_csv(input: &str) -> (BookmarkSource, Vec<ParsedBookmark>) {
         )
     });
 
-    let source = if cols.iter().any(|c| c == "time_added") {
-        BookmarkSource::Pocket
-    } else if cols.iter().any(|c| c == "folder") && cols.iter().any(|c| c == "cover") {
-        BookmarkSource::Raindrop
-    } else if cols.iter().any(|c| c == "selection") {
-        BookmarkSource::Instapaper
-    } else if cols.iter().any(|c| c == "document_note") {
-        BookmarkSource::Readwise
-    } else {
-        BookmarkSource::Csv
-    };
+    let source = detect_csv_source(&cols);
 
     let mut out = Vec::new();
     for row in rows.iter().skip(1) {
+        if out.len() >= max_entries {
+            break;
+        }
         let Some(raw_url) = row.get(url_idx).map(String::as_str) else {
             continue;
         };
+        if !crate::is_safe_http_scheme_candidate(raw_url) {
+            continue;
+        }
         let Ok(url) = parse_safe_http_url(raw_url) else {
             continue;
         };
@@ -100,13 +113,28 @@ pub fn parse_csv(input: &str) -> (BookmarkSource, Vec<ParsedBookmark>) {
     (source, out)
 }
 
+#[must_use]
+fn detect_csv_source(cols: &[String]) -> BookmarkSource {
+    if cols.iter().any(|c| c == "time_added") {
+        BookmarkSource::Pocket
+    } else if cols.iter().any(|c| c == "folder") && cols.iter().any(|c| c == "cover") {
+        BookmarkSource::Raindrop
+    } else if cols.iter().any(|c| c == "selection") {
+        BookmarkSource::Instapaper
+    } else if cols.iter().any(|c| c == "document_note") {
+        BookmarkSource::Readwise
+    } else {
+        BookmarkSource::Csv
+    }
+}
+
 fn non_empty(s: &str) -> Option<String> {
     let trimmed = s.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
 /// RFC-4180 aware CSV parser supporting quoted commas, doubled quotes, and CRLF.
-fn split_csv_rows(input: &str) -> Vec<Vec<String>> {
+fn split_csv_rows(input: &str, max_rows: usize) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     let mut row = Vec::new();
     let mut field = String::new();
@@ -114,6 +142,9 @@ fn split_csv_rows(input: &str) -> Vec<Vec<String>> {
     let mut chars = input.chars().peekable();
 
     while let Some(ch) = chars.next() {
+        if rows.len() >= max_rows {
+            return rows;
+        }
         match ch {
             '"' if in_quotes => {
                 if chars.peek() == Some(&'"') {
@@ -141,7 +172,7 @@ fn split_csv_rows(input: &str) -> Vec<Vec<String>> {
             other => field.push(other),
         }
     }
-    if !field.is_empty() || !row.is_empty() {
+    if rows.len() < max_rows && (!field.is_empty() || !row.is_empty()) {
         row.push(field);
         if row.iter().any(|c| !c.trim().is_empty()) {
             rows.push(row);

@@ -20,18 +20,34 @@ fn estimate_netscape_anchor_count(html: &str) -> usize {
 /// Parses Netscape Bookmark File Format HTML (Chrome, Firefox, Safari, Arc, Brave, Pocket HTML).
 #[must_use]
 pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
+    parse_netscape_html_with_limit(html, crate::MAX_IMPORT_BYTES, crate::MAX_IMPORT_ENTRIES)
+}
+
+/// Parses Netscape Bookmark File Format HTML with explicit byte-size and entry-count caps.
+#[must_use]
+pub fn parse_netscape_html_with_limit(
+    html: &str,
+    max_bytes: usize,
+    max_entries: usize,
+) -> Vec<ParsedBookmark> {
+    if html.len() > max_bytes || max_entries == 0 {
+        return Vec::new();
+    }
     let doc = Html::parse_document(html);
     let Ok(sel) = Selector::parse("a[href]") else {
         return Vec::new();
     };
-    let estimated = estimate_netscape_anchor_count(html);
+    let estimated = estimate_netscape_anchor_count(html).min(max_entries);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
     for el in doc.select(&sel) {
+        if out.len() >= max_entries {
+            break;
+        }
         let Some(href) = el.value().attr("href").map(str::trim) else {
             continue;
         };
-        if href.is_empty() || seen.contains(href) {
+        if !crate::is_safe_http_scheme_candidate(href) || seen.contains(href) {
             continue;
         }
         let Ok(url) = parse_safe_http_url(href) else {
