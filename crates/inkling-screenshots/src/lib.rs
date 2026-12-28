@@ -71,8 +71,8 @@ pub fn scan_new_screenshots<S: std::hash::BuildHasher>(
     if !config.enabled || config.directories.is_empty() {
         return Ok(Vec::new());
     }
-    let mut found = Vec::new();
-    let mut scanned_dirs = HashSet::new();
+    let mut found = Vec::with_capacity(config.directories.len().saturating_mul(4));
+    let mut scanned_dirs = HashSet::with_capacity(config.directories.len());
     for dir in &config.directories {
         if dir.as_os_str().is_empty() || !dir.is_dir() {
             continue;
@@ -90,6 +90,7 @@ pub fn scan_new_screenshots<S: std::hash::BuildHasher>(
             }
         }
     }
+    found.sort_unstable_by(|a, b| a.path.cmp(&b.path));
     Ok(found)
 }
 
@@ -118,13 +119,14 @@ fn inspect_dir_entry<S: std::hash::BuildHasher>(
     let bytes = fs::read(&path).ok()?;
     let decoded = image::load_from_memory(&bytes).ok()?;
     let fp = ImageHash::compute(&decoded);
-    seen_paths.insert(path.clone());
     let is_dup = seen_hashes
         .iter()
         .any(|&h| h.hamming_distance(fp) <= DUPLICATE_HAMMING_THRESHOLD);
     if is_dup {
+        seen_paths.insert(path);
         return None;
     }
+    seen_paths.insert(path.clone());
     seen_hashes.push(fp);
     let file_name = file_name_os.to_str().unwrap_or("screenshot.png").to_owned();
     Some(DiscoveredScreenshot {
@@ -150,6 +152,23 @@ mod tests {
                 color[1],
                 color[2].saturating_sub(delta),
             ])
+        });
+        let mut out = Cursor::new(Vec::new());
+        DynamicImage::ImageRgb8(img)
+            .write_to(&mut out, image::ImageFormat::Png)
+            .expect("png");
+        out.into_inner()
+    }
+
+    fn make_patterned_png(seed: u32) -> Vec<u8> {
+        let img = ImageBuffer::from_fn(32, 32, |x, y| {
+            let luma = match seed {
+                0 => 255_u8.saturating_sub(u8::try_from(x * 7).unwrap_or(0)),
+                1 => u8::try_from(x * 7).unwrap_or(0),
+                _ if y < 16 => 255_u8.saturating_sub(u8::try_from(x * 7).unwrap_or(0)),
+                _ => u8::try_from(x * 7).unwrap_or(0),
+            };
+            Rgb([luma, luma, luma])
         });
         let mut out = Cursor::new(Vec::new());
         DynamicImage::ImageRgb8(img)
@@ -189,6 +208,24 @@ mod tests {
 
         let batch2 = scan_new_screenshots(&cfg, &mut seen_paths, &mut seen_hashes).expect("scan 2");
         assert_eq!(batch2.len(), 0);
+    }
+
+    #[test]
+    fn returns_distinct_screenshots_in_deterministic_sorted_order() {
+        let dir = tempdir().expect("tempdir");
+        fs::write(dir.path().join("c-shot.png"), make_patterned_png(0)).expect("write c");
+        fs::write(dir.path().join("a-shot.png"), make_patterned_png(1)).expect("write a");
+        fs::write(dir.path().join("b-shot.png"), make_patterned_png(2)).expect("write b");
+
+        let cfg = ScreenshotConfig {
+            enabled: true,
+            directories: vec![dir.path().to_path_buf()],
+        };
+        let mut seen_paths = HashSet::new();
+        let mut seen_hashes = Vec::new();
+        let batch = scan_new_screenshots(&cfg, &mut seen_paths, &mut seen_hashes).expect("scan");
+        let names: Vec<&str> = batch.iter().map(|s| s.file_name.as_str()).collect();
+        assert_eq!(names, vec!["a-shot.png", "b-shot.png", "c-shot.png"]);
     }
 
     #[test]
