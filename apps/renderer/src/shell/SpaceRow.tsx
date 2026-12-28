@@ -340,7 +340,7 @@ const styles = stylex.create({
   name: {
     display: "flex",
     alignItems: "center",
-    gap: "10px",
+    columnGap: "10px",
     flexGrow: 1,
     minWidth: 0,
     height: "100%",
@@ -368,6 +368,7 @@ const styles = stylex.create({
     fontSize: text.sm,
     lineHeight: "16px",
     fontWeight: 400,
+    fontVariantNumeric: "tabular-nums",
     color: color.muted,
     opacity: {
       default: 1,
@@ -385,11 +386,16 @@ const styles = stylex.create({
     placeItems: "center",
     width: "22px",
     height: "22px",
+    appearance: "none",
     padding: 0,
     borderWidth: 0,
     borderRadius: "6px",
-    backgroundColor: { default: "transparent", ":hover": color.overlayActive },
-    color: { default: color.muted, ":hover": color.ink },
+    backgroundColor: {
+      default: "transparent",
+      ":hover": color.overlayActive,
+      ":active": color.hover,
+    },
+    color: { default: color.muted, ":hover": color.inkStrong },
     cursor: "pointer",
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     opacity: {
@@ -397,7 +403,7 @@ const styles = stylex.create({
       [stylex.when.ancestor(":hover", spaceRowMarker)]: 1,
       [stylex.when.ancestor(":has(:focus-visible)", spaceRowMarker)]: 1,
     },
-    transitionProperty: "opacity",
+    transitionProperty: "opacity, color, background-color",
     transitionDuration: motion.micro,
   },
   // Centered on the name's line, which sits at the top of a Strip row.
@@ -412,6 +418,7 @@ const styles = stylex.create({
     minWidth: 0,
     marginLeft: "40px",
     marginRight: "10px",
+    appearance: "none",
     padding: 0,
     borderWidth: 0,
     backgroundColor: "transparent",

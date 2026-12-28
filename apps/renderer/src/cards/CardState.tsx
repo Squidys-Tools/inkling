@@ -257,7 +257,8 @@ function Failed({
           onKeyDown={(event) => event.stopPropagation()}
           {...stylex.props(styles.retry)}
         >
-          <Icon icon={RefreshIcon} size={14} /> Try again
+          <Icon icon={RefreshIcon} size={14} />
+          Try again
         </button>
       </span>
     </>
@@ -376,19 +377,25 @@ const styles = stylex.create({
   retry: {
     display: "inline-flex",
     alignItems: "center",
-    gap: 6,
+    columnGap: 6,
+    appearance: "none",
     paddingBlock: 8,
     paddingInline: 14,
     borderRadius: radius.round,
     borderWidth: 1,
     borderStyle: "solid",
-    borderColor: color.border,
-    backgroundColor: { default: cardColor.tileButton, ":hover": color.surface },
-    color: color.ink,
+    borderColor: { default: color.border, ":hover": color.borderStrong },
+    backgroundColor: { default: cardColor.tileButton, ":hover": color.raised },
+    color: { default: color.inkSoft, ":hover": color.inkStrong },
     fontFamily: font.body,
     fontSize: text.sm,
+    fontWeight: 500,
     cursor: "pointer",
     pointerEvents: "auto",
+    transform: { default: "none", ":active": "scale(0.96)" },
+    transitionProperty: "color, border-color, background-color, transform",
+    transitionDuration: motion.micro,
+    transitionTimingFunction: motion.enter,
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
     outlineOffset: 2,
   },

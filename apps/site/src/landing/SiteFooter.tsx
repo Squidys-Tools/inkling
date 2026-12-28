@@ -390,7 +390,8 @@ const s = stylex.create({
   },
   wide: { gridColumn: { default: "auto", [media.phone]: "1 / -1" } },
   title: {
-    margin: 0,
+    marginBlock: 0,
+    marginInline: 0,
     fontFamily: site.mono,
     fontSize: "12px",
     fontWeight: 400,
@@ -404,7 +405,8 @@ const s = stylex.create({
     justifyItems: "start",
     marginBlock: "-5px",
     marginInline: 0,
-    padding: 0,
+    paddingBlock: 0,
+    paddingInline: 0,
     listStyleType: "none",
   },
   link: {
@@ -470,10 +472,13 @@ const s = stylex.create({
     fontSize: "13px",
     fontWeight: 500,
     color: { default: paintColor.cream62, ":hover": paintColor.cream },
-    textDecorationLine: { default: "none", ":hover": "underline" },
+    // The underline is always laid out and only fades in, so hover never shifts the text.
+    textDecorationLine: "underline",
+    textDecorationColor: { default: "transparent", ":hover": "currentColor" },
     textUnderlineOffset: "4px",
     textDecorationThickness: "1px",
-    transitionProperty: "color",
+    borderRadius: "3px",
+    transitionProperty: "color, text-decoration-color",
     transitionDuration: ".2s",
   },
   closing: {

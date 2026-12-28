@@ -8,7 +8,8 @@ import { site } from "../landing/site.stylex.ts";
 import { seo } from "../layout/seo.ts";
 import { cover, picture } from "../media.ts";
 import { imageCredits } from "../pages/imageCredits.ts";
-import { LegalDocument, legalDocument } from "../pages/LegalDocument.tsx";
+import { LegalDocument } from "../pages/LegalDocument.tsx";
+import { legalDocument } from "../pages/legalDocuments.ts";
 
 const entry = legalDocument("open-source");
 
