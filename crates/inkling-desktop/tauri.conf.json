@@ -20,7 +20,6 @@
     "targets": [
       "dmg",
       "app",
-      "deb",
       "appimage",
       "nsis",
       "msi"
