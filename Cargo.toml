@@ -41,6 +41,7 @@ members = [
   "crates/inkling-pixels-wasm",
   "crates/inkling-search-wasm",
   "crates/inkling-rune-kit",
+  "crates/inkling-app-state",
 ]
 
 [workspace.package]
