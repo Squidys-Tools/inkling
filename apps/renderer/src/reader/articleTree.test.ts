@@ -32,7 +32,7 @@ describe("articleTree", () => {
           "<ul>\n<li>One</li>\n</ul><blockquote><p>Quoted</p></blockquote>",
       ),
     ).toBe(
-      '<h2>Heading</h2><p>Read <a href="https://example.com/next">on</a> <em>now</em>.</p>' +
+      '<h2>Heading</h2><p>Read <a href="https://example.com/next" rel="noopener noreferrer">on</a> <em>now</em>.</p>' +
         '<figure><img alt="A photo" decoding="async" loading="lazy" src="https://example.com/articles/photo.jpg"></img><figcaption>Caption</figcaption></figure>' +
         "<ul><li>One</li></ul><blockquote><p>Quoted</p></blockquote>",
     );
@@ -101,7 +101,7 @@ describe("articleTree", () => {
     [
       "base",
       '<base href="https://evil.example/"><a href="/x">x</a>',
-      '<a href="https://example.com/x">x</a>',
+      '<a href="https://example.com/x" rel="noopener noreferrer">x</a>',
     ],
     [
       "iframes off the allowlist",
@@ -116,7 +116,7 @@ describe("articleTree", () => {
     [
       "targets and ids",
       '<a href="/a" target="_top" id="x" name="y">a</a>',
-      '<a href="https://example.com/a">a</a>',
+      '<a href="https://example.com/a" rel="noopener noreferrer">a</a>',
     ],
     [
       "popovers and buttons",
@@ -171,13 +171,22 @@ describe("articleTree", () => {
     expect(markup(nodes)).toBe(
       '<img decoding="async" loading="lazy" src="app://local/library-assets/items/i/img-1.jpg"></img>' +
         '<img decoding="async" loading="lazy" src="https://example.com/articles/b.jpg"></img>' +
-        '<a href="https://example.com/articles/a.jpg">a</a>',
+        '<a href="https://example.com/articles/a.jpg" rel="noopener noreferrer">a</a>',
     );
     // The lookup only ever sees an address the embed policy already resolved and allowed.
     expect(asked).toEqual([
       "https://example.com/articles/a.jpg",
       "https://example.com/articles/b.jpg",
     ]);
+  });
+
+  test("strips data-* attributes, formaction/srcdoc, and attaches rel=noopener noreferrer on links", () => {
+    const html =
+      '<p data-track="secret" data-x="1"><a href="https://example.com/docs" ping="https://evil.example" rel="opener">Docs</a></p>' +
+      '<iframe src="https://www.youtube-nocookie.com.evil.example/embed/abc12345678"></iframe>';
+    expect(render(html)).toBe(
+      '<p><a href="https://example.com/docs" rel="noopener noreferrer">Docs</a></p>',
+    );
   });
 
   test("refuses a DOM DOMPurify cannot trust", () => {
