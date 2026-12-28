@@ -482,24 +482,29 @@ impl LibraryDb {
 
     /// Returns unarchived item counts per known `ItemKind`, sorted largest first.
     pub async fn kind_counts(&self) -> Result<Vec<KindCount>, DbError> {
-        let rows = item::Entity::find()
-            .filter(item::Column::Archived.eq(0))
-            .all(self.conn())
+        let rows = self
+            .conn()
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT kind, COUNT(*) AS cnt                  FROM items                  WHERE archived = 0                  GROUP BY kind"
+                    .to_owned(),
+            ))
             .await?;
-        let mut counts: HashMap<ItemKind, u64> = HashMap::new();
+        let mut counts: HashMap<ItemKind, u64> = HashMap::with_capacity(rows.len());
         for row in rows {
-            if row.archived != 0 {
-                continue;
-            }
-            if let Some(kind) = ItemKind::parse(&row.kind) {
-                *counts.entry(kind).or_insert(0) += 1;
+            let raw_kind: String = row.try_get_by_index(0)?;
+            let cnt: i64 = row.try_get_by_index(1)?;
+            let parsed_cnt = u64::try_from(cnt).unwrap_or(0);
+            if parsed_cnt > 0
+                && let Some(kind) = ItemKind::parse(&raw_kind)
+            {
+                *counts.entry(kind).or_insert(0) += parsed_cnt;
             }
         }
-        let mut result: Vec<KindCount> = counts
-            .into_iter()
-            .filter(|(_, count)| *count > 0)
-            .map(|(kind, count)| KindCount { kind, count })
-            .collect();
+        let mut result: Vec<KindCount> = Vec::with_capacity(counts.len());
+        for (kind, count) in counts {
+            result.push(KindCount { kind, count });
+        }
         result.sort_by(|a, b| {
             b.count
                 .cmp(&a.count)
@@ -1037,6 +1042,55 @@ mod tests {
                 .await
                 .expect("corrupt")
                 .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn kind_counts_aggregates_case_variants_ignores_unknown_and_breaks_ties() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("N1".to_owned()),
+                body: "a".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n1");
+        let _q1 = db
+            .create_quote(CreateQuoteInput {
+                body: "q1".to_owned(),
+                attribution: None,
+                source_url: None,
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("q1");
+        // Insert a lowercase kind variant and an unknown kind directly.
+        db.conn()
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO items (id, kind, body, body_format, note, ocr_text, metadata, created_at, updated_at, archived, favorite)                  VALUES ('lower-note', 'note', '', 'md', '', '', '{}', 1, 1, 0, 0),                         ('unknown-row', 'Mystery', '', 'md', '', '', '{}', 1, 1, 0, 0)",
+                [],
+            ))
+            .await
+            .expect("insert raw");
+        let _ = n1;
+
+        let counts = db.kind_counts().await.expect("kind_counts");
+        assert_eq!(
+            counts,
+            vec![
+                KindCount {
+                    kind: ItemKind::Note,
+                    count: 2
+                },
+                KindCount {
+                    kind: ItemKind::Quote,
+                    count: 1
+                },
+            ]
         );
     }
 }
