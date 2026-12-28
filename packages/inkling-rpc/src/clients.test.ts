@@ -138,7 +138,7 @@ describe("inkling-rpc auth interceptor fast paths", () => {
           status: 200,
           headers: { "content-type": "application/json" },
         });
-      }) as typeof globalThis.fetch,
+      }) as unknown as typeof globalThis.fetch,
     });
     const clients = createInklingClients(transport);
     await clients.desktop.checkForUpdates({});
@@ -159,7 +159,7 @@ describe("inkling-rpc auth interceptor fast paths", () => {
           status: 200,
           headers: { "content-type": "application/json" },
         });
-      }) as typeof globalThis.fetch,
+      }) as unknown as typeof globalThis.fetch,
     });
     await clients.desktop.checkForUpdates({});
     await clients.desktop.checkForUpdates({});
@@ -168,5 +168,42 @@ describe("inkling-rpc auth interceptor fast paths", () => {
     currentToken = "   ";
     await clients.desktop.checkForUpdates({});
     expect(seen).toEqual(["Bearer tok-1", "Bearer tok-1", "Bearer tok-2", null]);
+  });
+});
+
+describe("inkling-rpc baseUrl caching and transport reuse", () => {
+  test("normalizes repeated baseUrl values consistently across trailing slashes and whitespace", () => {
+    expect(normalizeBaseUrl("  http://127.0.0.1:41930///  ")).toBe("http://127.0.0.1:41930");
+    expect(normalizeBaseUrl("  http://127.0.0.1:41930///  ")).toBe("http://127.0.0.1:41930");
+    expect(normalizeBaseUrl("http://127.0.0.1:41930")).toBe("http://127.0.0.1:41930");
+    expect(normalizeBaseUrl("///")).toBe("");
+  });
+
+  test("creates clients with static options cleanly while isolating custom fetch instances", async () => {
+    const a = createInklingClients({ baseUrl: "http://127.0.0.1:41930/", token: "shared" });
+    const b = createExtensionCaptureClient({ baseUrl: "http://127.0.0.1:41930", token: " shared " });
+    expect(typeof a.capture.capturePage).toBe("function");
+    expect(typeof b.capturePage).toBe("function");
+
+    const hits: string[] = [];
+    const customA = createInklingClients({
+      baseUrl: "http://127.0.0.1:41930",
+      useBinaryFormat: false,
+      fetch: (async () => {
+        hits.push("A");
+        return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+      }) as unknown as typeof globalThis.fetch,
+    });
+    const customB = createInklingClients({
+      baseUrl: "http://127.0.0.1:41930",
+      useBinaryFormat: false,
+      fetch: (async () => {
+        hits.push("B");
+        return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+      }) as unknown as typeof globalThis.fetch,
+    });
+    await customA.desktop.checkForUpdates({});
+    await customB.desktop.checkForUpdates({});
+    expect(hits).toEqual(["A", "B"]);
   });
 });
