@@ -1,7 +1,7 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.AgentService` (100% parity).
 
-use crate::services::convert::{authorize_state, db_err, pb_item_kind};
+use crate::services::convert::{authorize_state, db_err, pb_item_kind, search_err};
 use crate::state::AppState;
 use connectrpc::{
     ConnectError, ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult,
@@ -9,6 +9,7 @@ use connectrpc::{
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
 use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind, SpaceKind};
+use inkling_search::{SearchOptions, search_library};
 
 #[derive(Debug, Clone)]
 pub struct AgentServiceImpl {
@@ -107,12 +108,18 @@ impl pb::AgentService for AgentServiceImpl {
         self.require_read(&ctx)?;
         let req = request.to_owned_message();
         let limit = req.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
-        let cards = self
-            .state
-            .db
-            .search_text(&req.query, limit, false)
-            .await
-            .map_err(db_err)?;
+        let cards = search_library(
+            &self.state.db,
+            Some(&self.state.embedder),
+            &req.query,
+            &SearchOptions {
+                limit,
+                semantic: true,
+                instant: false,
+            },
+        )
+        .await
+        .map_err(search_err)?;
         let items = convert_cards_to_agent_summaries(cards);
         Response::ok(pb::AgentSearchResponse {
             items,

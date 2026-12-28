@@ -3,10 +3,12 @@ use crate::params::{
     SaveQuoteParams, SearchParams,
 };
 use base64::Engine as _;
+use inkling_ai::Embedder;
 use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
 use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, LibraryCard, SpaceKind};
+use inkling_search::{SearchOptions, search_library};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
@@ -241,6 +243,7 @@ pub fn clamp_tool_limit(limit: Option<u32>) -> u32 {
 pub struct InklingMcpServer {
     db: Arc<LibraryDb>,
     paths: Arc<LibraryPaths>,
+    embedder: Arc<dyn Embedder>,
     #[allow(dead_code)]
     tool_router: ToolRouter<Self>,
 }
@@ -253,10 +256,11 @@ impl std::fmt::Debug for InklingMcpServer {
 
 impl InklingMcpServer {
     #[must_use]
-    pub fn new(db: Arc<LibraryDb>, paths: Arc<LibraryPaths>) -> Self {
+    pub fn new(db: Arc<LibraryDb>, paths: Arc<LibraryPaths>, embedder: Arc<dyn Embedder>) -> Self {
         Self {
             db,
             paths,
+            embedder,
             tool_router: Self::tool_router(),
         }
     }
@@ -311,9 +315,12 @@ impl InklingMcpServer {
             return Ok("{\"items\":[]}".to_owned());
         }
         let limit = clamp_tool_limit(params.limit);
-        let cards = self
-            .db
-            .search_text(query, limit, false)
+        let options = SearchOptions {
+            limit,
+            semantic: true,
+            instant: false,
+        };
+        let cards = search_library(&self.db, Some(&self.embedder), query, &options)
             .await
             .map_err(|e| sanitized_internal_error(&e))?;
         let items = build_card_summaries(&cards, params.kind.as_deref());
@@ -642,6 +649,12 @@ impl ServerHandler for InklingMcpServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn no_model() -> Arc<dyn Embedder> {
+        Arc::new(inkling_ai::NomicEmbedder::new(std::path::Path::new(
+            "missing",
+        )))
+    }
     use tempfile::tempdir;
 
     #[test]
@@ -725,7 +738,7 @@ mod tests {
             .await
             .expect("note");
 
-        let server = InklingMcpServer::new(Arc::clone(&db), paths);
+        let server = InklingMcpServer::new(Arc::clone(&db), paths, no_model());
 
         let blank = server
             .search(Parameters(SearchParams {
@@ -762,7 +775,7 @@ mod tests {
         let paths = Arc::new(LibraryPaths::new(dir.path().to_path_buf()));
         paths.ensure_dirs().expect("dirs");
         let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
-        let server = InklingMcpServer::new(Arc::clone(&db), paths);
+        let server = InklingMcpServer::new(Arc::clone(&db), paths, no_model());
 
         // Both gates are off by default.
         let read_err = server.list_spaces().await.expect_err("read denied");

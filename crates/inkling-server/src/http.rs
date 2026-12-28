@@ -76,6 +76,7 @@ pub fn build_router(state: AppState) -> Router {
     let mcp = inkling_mcp::mcp_router(
         Arc::new(state.db.clone()),
         Arc::new(state.paths.clone()),
+        Arc::clone(&state.embedder),
         state.shutdown.clone(),
     )
     .layer(RequestBodyLimitLayer::new(MAX_MCP_BODY_BYTES));

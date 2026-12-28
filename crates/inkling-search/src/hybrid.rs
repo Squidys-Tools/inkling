@@ -1,8 +1,9 @@
-use crate::query::{INSTANT_SEARCH_LIMIT, parse_query};
+use crate::query::{INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, parse_query, truncate_query_bytes};
 use inkling_ai::{Embedder, rrf_fuse};
 use inkling_db::{DbError, LibraryDb};
 use inkling_protocol::{LibraryCard, SimilarityBy};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use thiserror::Error;
 
 #[derive(Debug, Error)]
@@ -39,7 +40,7 @@ impl Default for SearchOptions {
 /// Returns [`SearchError`] on database or embedder failure.
 pub async fn search_library(
     db: &LibraryDb,
-    embedder: Option<&dyn Embedder>,
+    embedder: Option<&Arc<dyn Embedder>>,
     raw_query: &str,
     opts: &SearchOptions,
 ) -> Result<Vec<LibraryCard>, SearchError> {
@@ -79,11 +80,15 @@ pub async fn search_library(
     if !opts.semantic {
         return Ok(lexical);
     }
-    let Some(model) = embedder else {
+    let Some(model) = embedder.filter(|model| model.is_ready()) else {
         return Ok(lexical);
     };
 
-    let Ok(query_vec) = model.embed(&parsed.normalized) else {
+    // The model reads the words as typed; the FTS sanitizer drops some of them.
+    let query = truncate_query_bytes(raw_query.trim(), MAX_FTS_QUERY_BYTES).to_owned();
+    let worker = Arc::clone(model);
+    let Ok(Ok(query_vec)) = tokio::task::spawn_blocking(move || worker.embed_query(&query)).await
+    else {
         // Quiet intelligence invariant: silently fall back to lexical search if AI fails.
         return Ok(lexical);
     };
@@ -91,7 +96,13 @@ pub async fn search_library(
     // Score against stored embeddings if any exist, retaining hydrated cards directly
     // to avoid a second database round-trip after RRF fusion.
     let semantic_cards = db
-        .search_by_vector(&query_vec, SimilarityBy::Text, cap)
+        .search_by_vector(
+            &query_vec,
+            SimilarityBy::Text,
+            model.model_id(),
+            model.similarity_floor(),
+            cap,
+        )
         .await?;
     if semantic_cards.is_empty() {
         return Ok(lexical);
@@ -163,9 +174,9 @@ mod tests {
             .await
             .expect("n2");
 
-        let embedder = HashingEmbedder::default();
+        let embedder: Arc<dyn Embedder> = Arc::new(HashingEmbedder::default());
         let vec = embedder.embed("porcelain").expect("embed");
-        db.upsert_embedding(&n1.detail.id, SimilarityBy::Text, "hash", &vec)
+        db.upsert_embedding(&n1.detail.id, SimilarityBy::Text, embedder.model_id(), &vec)
             .await
             .expect("upsert");
 
@@ -233,11 +244,16 @@ mod tests {
             .await
             .expect("sem");
 
-        let embedder = HashingEmbedder::default();
+        let embedder: Arc<dyn Embedder> = Arc::new(HashingEmbedder::default());
         let query_vec = embedder.embed("stoneware").expect("embed");
-        db.upsert_embedding(&sem_only.detail.id, SimilarityBy::Text, "hash", &query_vec)
-            .await
-            .expect("upsert");
+        db.upsert_embedding(
+            &sem_only.detail.id,
+            SimilarityBy::Text,
+            embedder.model_id(),
+            &query_vec,
+        )
+        .await
+        .expect("upsert");
 
         let hits = search_library(
             &db,
@@ -269,7 +285,7 @@ mod tests {
         .await
         .expect("note");
 
-        let embedder = HashingEmbedder::default();
+        let embedder: Arc<dyn Embedder> = Arc::new(HashingEmbedder::default());
         for query in [
             "", "   ", "	
  ", "?!.,", "  ???  ",

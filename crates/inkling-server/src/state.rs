@@ -1,3 +1,4 @@
+use inkling_ai::{Embedder, NomicEmbedder};
 use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token};
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::DeletedSpaceSnapshot;
@@ -33,10 +34,12 @@ impl Drop for WatchSubscriberLease {
 }
 
 /// Shared application state for the native `ConnectRPC` + `/mcp` Axum server.
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct AppState {
     pub db: LibraryDb,
     pub paths: LibraryPaths,
+    /// The search model, shared by searches and the background indexer.
+    pub embedder: Arc<dyn Embedder>,
     pub changes: broadcast::Sender<LibraryChange>,
     watch_subscribers: Arc<AtomicUsize>,
     pub deleted_spaces: Arc<Mutex<HashMap<String, DeletedSpaceSnapshot>>>,
@@ -53,6 +56,14 @@ pub struct AppState {
     pub shutdown: CancellationToken,
 }
 
+impl std::fmt::Debug for AppState {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AppState")
+            .field("paths", &self.paths)
+            .finish_non_exhaustive()
+    }
+}
+
 impl AppState {
     pub fn new(db: LibraryDb, paths: LibraryPaths) -> Self {
         let (changes, _) = broadcast::channel(CHANGE_BROADCAST_CAPACITY);
@@ -62,9 +73,11 @@ impl AppState {
             env!("CARGO_PKG_VERSION"),
             staging_dir,
         ));
+        let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));
         Self {
             db,
             paths,
+            embedder,
             changes,
             watch_subscribers: Arc::new(AtomicUsize::new(0)),
             deleted_spaces: Arc::new(Mutex::new(HashMap::new())),

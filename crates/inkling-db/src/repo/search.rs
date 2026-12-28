@@ -300,6 +300,38 @@ impl LibraryDb {
         Ok(())
     }
 
+    /// Active items with no text vector from `model`, or whose content changed since it
+    /// was made, newest first, each with the `updated_at` its next vector answers.
+    ///
+    /// Asking the table what is missing covers every way an item is written, so no
+    /// capture, edit or import path has to remember to queue an embedding.
+    pub async fn items_awaiting_embedding(
+        &self,
+        model: &str,
+        limit: u32,
+    ) -> Result<Vec<(String, i64)>, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT i.id, i.updated_at
+             FROM items i
+             LEFT JOIN item_embeddings e
+               ON e.item_id = i.id AND e.kind = 'text' AND e.model = ?1
+             WHERE i.archived = 0 AND (e.item_id IS NULL OR e.created_at <> i.updated_at)
+             ORDER BY i.updated_at DESC
+             LIMIT ?2",
+            [model.into(), i64::from(limit).into()],
+        );
+        let rows = self.conn().query_all_raw(stmt).await?;
+        rows.iter()
+            .map(|row| {
+                Ok((
+                    row.try_get_by_index::<String>(0)?,
+                    row.try_get_by_index::<i64>(1)?,
+                ))
+            })
+            .collect()
+    }
+
     /// Upserts a normalized text or image embedding vector for an item.
     pub async fn upsert_embedding(
         &self,
@@ -307,6 +339,20 @@ impl LibraryDb {
         by: SimilarityBy,
         model: &str,
         vector: &[f32],
+    ) -> Result<(), DbError> {
+        self.upsert_embedding_at(item_id, by, model, vector, now_millis())
+            .await
+    }
+
+    /// Like [`Self::upsert_embedding`], recording the item's `updated_at` that the vector
+    /// was made from, so [`Self::items_awaiting_embedding`] sees any later change.
+    pub async fn upsert_embedding_at(
+        &self,
+        item_id: &str,
+        by: SimilarityBy,
+        model: &str,
+        vector: &[f32],
+        source_updated_at: i64,
     ) -> Result<(), DbError> {
         let kind = match by {
             SimilarityBy::Text => "text",
@@ -320,7 +366,7 @@ impl LibraryDb {
             model: Set(model.to_owned()),
             dimension: Set(dim),
             vector: Set(encode_vector(vector)),
-            created_at: Set(now_millis()),
+            created_at: Set(source_updated_at),
         })
         .on_conflict(
             OnConflict::columns([embedding::Column::ItemId, embedding::Column::Kind])
@@ -407,7 +453,8 @@ impl LibraryDb {
         Ok(out)
     }
 
-    /// Ranks active items by cosine similarity against a query embedding vector.
+    /// Ranks active items by cosine similarity against a query embedding vector from
+    /// `model`, leaving out anything below `floor`.
     ///
     /// Skips stored rows whose embedding blob is truncated/misaligned, has a mismatched
     /// dimensionality, or contains non-finite floats.
@@ -415,6 +462,8 @@ impl LibraryDb {
         &self,
         query_vec: &[f32],
         by: SimilarityBy,
+        model: &str,
+        floor: f32,
         limit: u32,
     ) -> Result<Vec<LibraryCard>, DbError> {
         let Some(query_norm) = checked_l2_norm(query_vec) else {
@@ -426,6 +475,7 @@ impl LibraryDb {
         };
         let candidates = embedding::Entity::find()
             .filter(embedding::Column::Kind.eq(kind))
+            .filter(embedding::Column::Model.eq(model))
             .all(self.conn())
             .await?;
         let mut scored: Vec<(String, f32)> = Vec::with_capacity(candidates.len());
@@ -433,6 +483,7 @@ impl LibraryDb {
             if let Some(score) =
                 cosine_similarity_with_blob(query_vec, query_norm, &row.vector, row.dimension)
                 && score > 0.0
+                && score >= floor
             {
                 scored.push((row.item_id, score));
             }
@@ -664,7 +715,7 @@ mod tests {
             .expect("insert corrupt blob");
 
         let hits = db
-            .search_by_vector(&[1.0, 0.0], SimilarityBy::Text, 10)
+            .search_by_vector(&[1.0, 0.0], SimilarityBy::Text, "m", 0.0, 10)
             .await
             .expect("vector search");
         assert_eq!(hits.len(), 1);
@@ -672,14 +723,14 @@ mod tests {
 
         // Empty or non-finite query vectors return empty safely.
         assert_eq!(
-            db.search_by_vector(&[], SimilarityBy::Text, 10)
+            db.search_by_vector(&[], SimilarityBy::Text, "m", 0.0, 10)
                 .await
                 .expect("empty query")
                 .len(),
             0
         );
         assert_eq!(
-            db.search_by_vector(&[f32::NAN, 0.0], SimilarityBy::Text, 10)
+            db.search_by_vector(&[f32::NAN, 0.0], SimilarityBy::Text, "m", 0.0, 10)
                 .await
                 .expect("nan query")
                 .len(),
@@ -710,7 +761,7 @@ mod tests {
         }
 
         let top3 = db
-            .search_by_vector(&[1.0, 0.0], SimilarityBy::Text, 3)
+            .search_by_vector(&[1.0, 0.0], SimilarityBy::Text, "m", 0.0, 3)
             .await
             .expect("top3");
         let got: Vec<&str> = top3.iter().map(|c| c.id.as_str()).collect();

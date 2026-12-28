@@ -5,6 +5,7 @@ use axum::extract::State;
 use axum::http::{HeaderValue, Request, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use inkling_ai::Embedder;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_protocol::constant_time_eq;
@@ -69,9 +70,10 @@ async fn mcp_bearer_auth_middleware(
 pub fn mcp_router(
     db: Arc<LibraryDb>,
     paths: Arc<LibraryPaths>,
+    embedder: Arc<dyn Embedder>,
     cancellation_token: CancellationToken,
 ) -> Router {
-    mcp_router_with_bearer_token(db, paths, cancellation_token, None)
+    mcp_router_with_bearer_token(db, paths, embedder, cancellation_token, None)
 }
 
 /// Builds an Axum router serving MCP Streamable HTTP on `/mcp`, enforcing constant-time
@@ -79,6 +81,7 @@ pub fn mcp_router(
 pub fn mcp_router_with_bearer_token(
     db: Arc<LibraryDb>,
     paths: Arc<LibraryPaths>,
+    embedder: Arc<dyn Embedder>,
     cancellation_token: CancellationToken,
     bearer_token: Option<Arc<String>>,
 ) -> Router {
@@ -86,7 +89,13 @@ pub fn mcp_router_with_bearer_token(
     config.cancellation_token = cancellation_token;
     let service: StreamableHttpService<InklingMcpServer, LocalSessionManager> =
         StreamableHttpService::new(
-            move || Ok(InklingMcpServer::new(Arc::clone(&db), Arc::clone(&paths))),
+            move || {
+                Ok(InklingMcpServer::new(
+                    Arc::clone(&db),
+                    Arc::clone(&paths),
+                    Arc::clone(&embedder),
+                ))
+            },
             Arc::new(LocalSessionManager::default()),
             config,
         );

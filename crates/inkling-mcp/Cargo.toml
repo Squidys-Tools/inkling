@@ -11,9 +11,11 @@ workspace = true
 [dependencies]
 axum.workspace = true
 base64.workspace = true
+inkling-ai = { path = "../inkling-ai" }
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
 inkling-protocol = { path = "../inkling-protocol" }
+inkling-search = { path = "../inkling-search" }
 rmcp = { version = "3.17", features = ["server", "macros", "transport-streamable-http-server", "transport-io"] }
 serde.workspace = true
 serde_json.workspace = true

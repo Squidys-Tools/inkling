@@ -13,9 +13,10 @@ pub use query::{
 #[cfg(test)]
 mod tests {
     use super::*;
-    use inkling_ai::HashingEmbedder;
+    use inkling_ai::{Embedder, HashingEmbedder};
     use inkling_db::LibraryDb;
     use inkling_protocol::rpc::CreateNoteInput;
+    use std::sync::Arc;
 
     #[test]
     fn instant_limit_matches_ui_contract() {
@@ -39,7 +40,7 @@ mod tests {
 
         let hits = search_library(
             &db,
-            Some(&HashingEmbedder::default()),
+            Some(&(Arc::new(HashingEmbedder::default()) as Arc<dyn Embedder>)),
             "porcelain",
             &SearchOptions {
                 limit: 100,
