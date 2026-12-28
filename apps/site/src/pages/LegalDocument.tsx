@@ -68,7 +68,7 @@ export const legalDocuments: {
     title: "Acceptable",
     accent: "use.",
     summary:
-      "What is not allowed on Inkling Cloud or shared Space links, and how abuse reports are handled.",
+      "What is not allowed on Inkling Cloud or shared Pile and Trail links, and how abuse reports are handled.",
     source: acceptableUse,
   },
   {

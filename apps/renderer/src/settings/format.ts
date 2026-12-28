@@ -4,8 +4,8 @@ import { dayAndMonth, formatByteSize, formatNumber } from "../format.ts";
 const LIBRARY_FOLDER_RE = /[\\/]+[^\\/]*$/u;
 
 // "1 item", "3 items". Every noun counted in Settings takes a plain -s.
-function countOf(count: number, noun: string) {
-  return `${count} ${count === 1 ? noun : `${noun}s`}`;
+function countOf(count: number, noun: string, plural = `${noun}s`) {
+  return `${count} ${count === 1 ? noun : plural}`;
 }
 
 export function formatExportSummary(report: ExportReport) {
@@ -27,13 +27,15 @@ export function formatLastLinkImport(last: LastLinkImport) {
 export function formatImportSummary(report: ImportReport) {
   const summary = [
     `${countOf(report.importedItems, "item")} restored`,
-    `${countOf(report.importedSpaces, "Space")} added`,
+    `${countOf(report.importedSpaces, "Pile or Trail", "Piles and Trails")} added`,
   ];
   if (report.skippedDuplicateItems > 0) {
     summary.push(`${countOf(report.skippedDuplicateItems, "existing item")} left unchanged`);
   }
   if (report.skippedDuplicateSpaces > 0) {
-    summary.push(`${countOf(report.skippedDuplicateSpaces, "existing Space")} left unchanged`);
+    summary.push(
+      `${countOf(report.skippedDuplicateSpaces, "existing Pile or Trail", "existing Piles and Trails")} left unchanged`,
+    );
   }
   if (report.assetFiles > 0) {
     summary.push(`${countOf(report.assetFiles, "file")} copied`);

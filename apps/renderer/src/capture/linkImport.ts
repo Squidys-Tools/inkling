@@ -41,7 +41,7 @@ function importSummary(
     detail: [
       "Each new link becomes a card now, and its page is read in the background.",
       carries
-        ? "Tags, folders and notes come along, searchable and shown under Details. No Spaces are created."
+        ? "Tags, folders and notes come along, searchable and shown under Details. No Piles or Trails are created."
         : "",
       report.existing > 0 ? "The cards you already have stay as they are." : "",
       skipped > 0

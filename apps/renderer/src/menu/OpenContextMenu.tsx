@@ -216,7 +216,7 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
                     }
                   >
                     <Icon icon={BookmarkIcon} size={15} />
-                    <span {...stylex.props(styles.label)}>Add to Space</span>
+                    <span {...stylex.props(styles.label)}>Add to Pile</span>
                     <Icon icon={ChevronRightIcon} size={13} />
                   </Menu.SubmenuTrigger>
                   <Menu.Portal>
@@ -227,7 +227,7 @@ export function OpenContextMenu({ menu }: { menu: Open }) {
                       {...stylex.props(styles.positioner)}
                     >
                       <Menu.Popup
-                        aria-label="Space actions"
+                        aria-label="Pile and Trail actions"
                         data-inkling-context-popup=""
                         onContextMenu={(event) => event.preventDefault()}
                         {...stylex.props(styles.popup)}

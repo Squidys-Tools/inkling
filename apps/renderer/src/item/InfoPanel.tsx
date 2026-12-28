@@ -135,7 +135,7 @@ export function InfoPanel({
         <ProcessingRows processing={processing} onPaper={false} onRetry={retryProcessing} />
       )}
       {filedIn.length > 0 && (
-        <section aria-label="Spaces">
+        <section aria-label="Piles and Trails">
           <FiledIn spaces={filedIn} />
         </section>
       )}

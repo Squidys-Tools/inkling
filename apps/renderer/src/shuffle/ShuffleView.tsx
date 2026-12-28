@@ -149,7 +149,7 @@ function Current({
       })),
       // Clear of the button, so the menu does not sit on it.
       { x: rect.left, y: rect.top - 8 },
-      "Add to a Space",
+      "Add to a Pile",
     );
     if (chosen) await setInSpace(chosen, card.id, !memberOf.includes(chosen));
     region.current?.focus({ preventScroll: true });
@@ -226,7 +226,7 @@ function Current({
             <Action
               ref={spaceButton}
               control="shuffle-space"
-              label="Add to Space"
+              label="Add to Pile"
               keys="S"
               onClick={() => void chooseSpace()}
             />
@@ -333,7 +333,7 @@ function Closing({
     error ??
     (empty
       ? inSpace
-        ? "Nothing in this Space to shuffle yet."
+        ? "Nothing here to shuffle yet."
         : "Nothing to shuffle yet."
       : `That’s ${seen}.`);
   return (

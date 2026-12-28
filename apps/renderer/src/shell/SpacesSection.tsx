@@ -23,6 +23,8 @@ import { useSelector } from "@tanstack/react-store";
 import { useShuffling } from "../shuffle/session.ts";
 import { SpaceRow } from "./SpaceRow.tsx";
 import { useReorderGlide } from "./useReorderGlide.ts";
+import { kindName } from "../library/spaceNames.ts";
+import type { Space, SpaceKind } from "inkling-library-core";
 import {
   closeSpaceDraft,
   createDraftedSpace,
@@ -119,30 +121,59 @@ export function SpacesSection({
       rememberSpaceThumbs(shownSpace, shownThumbs ? shownThumbs.split("\n") : []);
   }, [shownSpace, shownReady, shownThumbs]);
 
+  // Piles are filed by hand and Trails fill themselves, so each kind keeps its own group.
+  const piles = spaces.filter((space) => space.kind === "regular");
+  const trails = spaces.filter((space) => space.kind === "smart");
+  const rows = (group: readonly Space[]) =>
+    group.map((space, index) => {
+      const selected = shownSpace === space.id;
+      // A Trail has no stored membership: its count is read when it opens and kept after.
+      const count = space.itemCount ?? (selected ? shownTotal : undefined) ?? remembered[space.id];
+      return (
+        <SpaceRow
+          key={space.id}
+          space={space}
+          selected={selected && !shuffling}
+          count={count}
+          compact={compact}
+          rail={rail}
+          strip={strip}
+          index={index}
+          lastIndex={group.length - 1}
+          dropTarget={dropTarget === space.id}
+        />
+      );
+    });
+  const heading = (kind: SpaceKind) => {
+    const name = kindName(kind);
+    const open = draft.open && draft.kind === kind;
+    return (
+      <>
+        <span data-sidebar-label data-glide={kind === "smart" ? "trails-label" : "spaces-label"}>
+          {`${name}s`}
+        </span>
+        <button
+          data-control={kind === "smart" ? "add-trail" : "add-space"}
+          type="button"
+          aria-label={`Add a ${name}`}
+          title={`Add a ${name}`}
+          aria-expanded={open}
+          data-sidebar-label
+          data-glide={kind === "smart" ? "trail-add" : "space-add"}
+          onClick={() => (open ? closeSpaceDraft() : openSpaceDraft("", kind))}
+          {...stylex.props(styles.add)}
+        >
+          <Icon icon={PlusIcon} size={14} />
+        </button>
+      </>
+    );
+  };
+
   return (
     <div {...stylex.props(styles.section)}>
-      {/* The rail has no Spaces heading or +; closing fades them out with the labels. */}
+      {/* The rail has no headings or +; closing fades them out with the labels. */}
       <div {...stylex.props(styles.header, rail && styles.railHeader)}>
-        {!compact && (
-          <>
-            <span data-sidebar-label data-glide="spaces-label">
-              Spaces
-            </span>
-            <button
-              data-control="add-space"
-              type="button"
-              aria-label="Add a Space"
-              title="Add a Space"
-              aria-expanded={draft.open}
-              data-sidebar-label
-              data-glide="space-add"
-              onClick={() => (draft.open ? closeSpaceDraft() : openSpaceDraft(""))}
-              {...stylex.props(styles.add)}
-            >
-              <Icon icon={PlusIcon} size={14} />
-            </button>
-          </>
-        )}
+        {!compact && heading("regular")}
       </div>
       <div
         ref={list}
@@ -172,26 +203,16 @@ export function SpacesSection({
         }}
         {...stylex.props(styles.list, rail && styles.railList)}
       >
-        {spaces.map((space, index) => {
-          const selected = shownSpace === space.id;
-          // A Smart Space has no stored membership: its count is read when it opens and kept after.
-          const count =
-            space.itemCount ?? (selected ? shownTotal : undefined) ?? remembered[space.id];
-          return (
-            <SpaceRow
-              key={space.id}
-              space={space}
-              selected={selected && !shuffling}
-              count={count}
-              compact={compact}
-              rail={rail}
-              strip={strip}
-              index={index}
-              lastIndex={spaces.length - 1}
-              dropTarget={dropTarget === space.id}
-            />
-          );
-        })}
+        {rows(piles)}
+        {compact ? (
+          piles.length > 0 &&
+          trails.length > 0 && <div aria-hidden {...stylex.props(styles.railDivider)} />
+        ) : (
+          <div {...stylex.props(styles.header, styles.groupHeader, rail && styles.railHeader)}>
+            {heading("smart")}
+          </div>
+        )}
+        {rows(trails)}
       </div>
       {draft.open && !compact && <SpaceDraftForm />}
       {error && (
@@ -202,7 +223,7 @@ export function SpacesSection({
           <button
             data-control="dismiss-space-error"
             type="button"
-            aria-label="Dismiss Space error"
+            aria-label="Dismiss this error"
             onClick={dismissSpaceError}
             {...stylex.props(styles.dismiss)}
           >
@@ -241,14 +262,16 @@ function SpaceDraftForm() {
         value={draft.name}
         onChange={(event) => updateSpaceDraft({ name: event.target.value })}
         onKeyDown={closeOnEscape}
-        placeholder={smart && query ? `Save “${query}” as…` : "Name this Space"}
-        aria-label="Space name"
+        placeholder={
+          smart && query ? `Save “${query}” as…` : `Name this ${smart ? "Trail" : "Pile"}`
+        }
+        aria-label={`${smart ? "Trail" : "Pile"} name`}
         maxLength={80}
         {...stylex.props(styles.input)}
       />
       {/* Native radios: arrow keys, one tab stop and group semantics come from the platform. */}
       <fieldset data-control="space-kind" {...stylex.props(styles.kinds)}>
-        <legend {...stylex.props(srOnly)}>How this Space fills</legend>
+        <legend {...stylex.props(srOnly)}>Pile or Trail</legend>
         {(["regular", "smart"] as const).map((kind) => (
           <label
             key={kind}
@@ -263,7 +286,7 @@ function SpaceDraftForm() {
               onChange={() => updateSpaceDraft({ kind })}
               {...stylex.props(srOnly, stylex.defaultMarker())}
             />
-            {kind === "smart" ? "Smart" : "Regular"}
+            {kindName(kind)}
           </label>
         ))}
       </fieldset>
@@ -277,7 +300,7 @@ function SpaceDraftForm() {
             onChange={(event) => updateSpaceDraft({ query: event.target.value })}
             onKeyDown={closeOnEscape}
             placeholder="Search to save"
-            aria-label="Search this Space saves"
+            aria-label="Search this Trail follows"
             spellCheck={false}
             maxLength={512}
             {...stylex.props(styles.searchInput)}
@@ -288,7 +311,7 @@ function SpaceDraftForm() {
         {!smart
           ? query
             ? `Starts empty; “${query}” won’t be saved.`
-            : "Holds only what you add. Right-click a card and choose Add to Space."
+            : "Holds only what you add. Right-click a card and choose Add to Pile."
           : query
             ? "Fills itself with everything that matches this search, now and later."
             : "With no search, it shows everything you have saved."}
@@ -298,7 +321,7 @@ function SpaceDraftForm() {
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={!draft.name.trim()}>
-          Create Space
+          {`Create ${kindName(draft.kind)}`}
         </Button>
       </div>
     </form>
@@ -328,6 +351,14 @@ const styles = stylex.create({
     color: color.muted,
   },
   railHeader: { height: 0 },
+  // Sits in the scrolling list, so the Trails start below the last Pile.
+  groupHeader: { marginTop: "10px" },
+  railDivider: {
+    height: "1px",
+    marginBlock: "4px",
+    marginInline: "12px",
+    backgroundColor: color.border,
+  },
   add: {
     display: "grid",
     placeItems: "center",

@@ -8,7 +8,7 @@ export function DesignPage() {
   return (
     <Page title="Design tokens">
       <Swatches name="Color roles" values={color} />
-      <Swatches name="Space colors" values={spaceColor} />
+      <Swatches name="Pile and Trail colors" values={spaceColor} />
       <div {...stylex.props(styles.row)}>
         <Button variant="primary">Save note</Button>
         <Button>Cancel</Button>

@@ -32,14 +32,14 @@ const nothingImported = {
 };
 
 test.each([
-  [{}, "0 items restored · 0 Spaces added"],
+  [{}, "0 items restored · 0 Piles and Trails added"],
   [
     { importedItems: 1, importedSpaces: 1, skippedDuplicateItems: 2, assetFiles: 1 },
-    "1 item restored · 1 Space added · 2 existing items left unchanged · 1 file copied",
+    "1 item restored · 1 Pile or Trail added · 2 existing items left unchanged · 1 file copied",
   ],
   [
     { skippedDuplicateSpaces: 1, unverifiedAssetFiles: 3 },
-    "0 items restored · 0 Spaces added · 1 existing Space left unchanged · 3 files from an older export could not be verified",
+    "0 items restored · 0 Piles and Trails added · 1 existing Pile or Trail left unchanged · 3 files from an older export could not be verified",
   ],
 ])("the import summary for %o", (counts, text) => {
   expect(formatImportSummary({ ...nothingImported, ...counts })).toBe(text);

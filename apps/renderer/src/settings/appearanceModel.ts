@@ -1,5 +1,5 @@
 export const appearanceOptions = {
-  // System follows the operating system's light or dark setting as it changes.
+  // Dark is the default. System follows the operating system's light or dark setting as it changes.
   theme: [
     { value: "system", label: "System" },
     { value: "light", label: "Light" },
@@ -52,8 +52,7 @@ export function parseAppearance(raw: string | null): Appearance {
       stored = parsed as Record<string, unknown>;
   } catch {}
   return {
-    theme:
-      appearanceOptions.theme.find((option) => option.value === stored.theme)?.value ?? "system",
+    theme: appearanceOptions.theme.find((option) => option.value === stored.theme)?.value ?? "dark",
     contrast:
       appearanceOptions.contrast.find((option) => option.value === stored.contrast)?.value ??
       "system",
