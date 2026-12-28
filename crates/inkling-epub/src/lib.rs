@@ -297,16 +297,16 @@ fn parse_rootfile_path(container_xml: &str) -> Option<String> {
 struct ManifestItem {
     href: String,
     media_type: String,
-    is_cover_property: bool,
 }
 
 #[derive(Debug, Default)]
 struct ParsedOpf {
     metadata: EpubMetadata,
     manifest: HashMap<String, ManifestItem>,
-    manifest_order: Vec<String>,
     spine: Vec<String>,
     cover_meta_id: Option<String>,
+    cover_property_id: Option<String>,
+    first_image_id: Option<String>,
 }
 
 impl ParsedOpf {
@@ -316,18 +316,14 @@ impl ParsedOpf {
         {
             return Some(item);
         }
-        if let Some(item) = self
-            .manifest_order
-            .iter()
-            .filter_map(|id| self.manifest.get(id))
-            .find(|item| item.is_cover_property && item.media_type.starts_with("image/"))
+        if let Some(id) = &self.cover_property_id
+            && let Some(item) = self.manifest.get(id)
         {
             return Some(item);
         }
-        self.manifest_order
-            .iter()
-            .filter_map(|id| self.manifest.get(id))
-            .find(|item| item.media_type.starts_with("image/"))
+        self.first_image_id
+            .as_deref()
+            .and_then(|id| self.manifest.get(id))
     }
 }
 
@@ -407,9 +403,10 @@ fn parse_opf(opf_xml: &str) -> ParsedOpf {
     let mut parsed = ParsedOpf {
         metadata: EpubMetadata::default(),
         manifest: HashMap::with_capacity(item_count),
-        manifest_order: Vec::with_capacity(item_count),
         spine: Vec::with_capacity(spine_count),
         cover_meta_id: None,
+        cover_property_id: None,
+        first_image_id: None,
     };
     let mut reader = Reader::from_str(opf_xml);
     let mut current_tag: Option<MetadataTag> = None;
@@ -515,15 +512,16 @@ fn handle_opf_element(
                 }
             }
             if let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) {
-                parsed.manifest_order.push(id.clone());
-                parsed.manifest.insert(
-                    id,
-                    ManifestItem {
-                        href,
-                        media_type,
-                        is_cover_property,
-                    },
-                );
+                if parsed.cover_property_id.is_none() && media_type.starts_with("image/") {
+                    if is_cover_property {
+                        parsed.cover_property_id = Some(id.clone());
+                    } else if parsed.first_image_id.is_none() {
+                        parsed.first_image_id = Some(id.clone());
+                    }
+                }
+                parsed
+                    .manifest
+                    .insert(id, ManifestItem { href, media_type });
             }
         }
         "itemref" => {
@@ -833,5 +831,35 @@ mod tests {
         assert_eq!(parsed.spine.len(), 2);
         assert!(parsed.manifest.capacity() >= 3);
         assert!(parsed.spine.capacity() >= 2);
+    }
+
+    #[test]
+    fn short_circuits_cover_lookup_with_meta_then_property_then_first_image_priority() {
+        let opf_meta = r#"<package version="2.0">
+            <metadata><meta name="cover" content="explicit-meta"/></metadata>
+            <manifest>
+                <item id="first-img" href="first.jpg" media-type="image/jpeg"/>
+                <item id="prop-cov" href="prop.png" media-type="image/png" properties="cover-image"/>
+                <item id="explicit-meta" href="meta.webp" media-type="image/webp"/>
+            </manifest>
+        </package>"#;
+        let parsed_meta = parse_opf(opf_meta);
+        assert_eq!(
+            parsed_meta.cover_item().map(|item| item.href.as_str()),
+            Some("meta.webp")
+        );
+
+        let opf_prop = r#"<package version="3.0">
+            <manifest>
+                <item id="first-img" href="first.jpg" media-type="image/jpeg"/>
+                <item id="prop-cov" href="prop.png" media-type="image/png" properties="cover-image"/>
+                <item id="later-cov" href="later.png" media-type="image/png" properties="cover-image"/>
+            </manifest>
+        </package>"#;
+        let parsed_prop = parse_opf(opf_prop);
+        assert_eq!(
+            parsed_prop.cover_item().map(|item| item.href.as_str()),
+            Some("prop.png")
+        );
     }
 }
