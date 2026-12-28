@@ -1,5 +1,6 @@
 use scraper::{Html, Selector};
-use serde_json::Value;
+use serde_json::{Map, Value};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SchemaOrgMeta {
@@ -11,55 +12,120 @@ pub struct SchemaOrgMeta {
     pub isbn: Option<String>,
 }
 
-/// Extracts structured fields from `<script type="application/ld+json">` blocks.
+/// Extracts structured fields from `<script type="application/ld+json">` blocks,
+/// unwrapping nested `@graph` arrays, prioritizing article/content nodes over site-level
+/// `Organization`/`WebSite` nodes, and resolving `@id` references.
 #[must_use]
 pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
     let mut out = SchemaOrgMeta::default();
     let Ok(sel) = Selector::parse("script[type='application/ld+json']") else {
         return out;
     };
+    let mut parsed_roots = Vec::new();
     for script in doc.select(&sel) {
         let raw: String = script.text().collect();
-        let Ok(value) = serde_json::from_str::<Value>(raw.trim()) else {
-            continue;
-        };
-        collect_value(&value, &mut out);
+        if let Ok(value) = serde_json::from_str::<Value>(raw.trim()) {
+            parsed_roots.push(value);
+        }
+    }
+
+    let mut nodes: Vec<&Map<String, Value>> = Vec::new();
+    for root in &parsed_roots {
+        flatten_nodes(root, &mut nodes);
+    }
+
+    let mut by_id: HashMap<&str, &Map<String, Value>> = HashMap::new();
+    for &node in &nodes {
+        if let Some(id) = node.get("@id").and_then(Value::as_str).map(str::trim)
+            && !id.is_empty()
+        {
+            by_id.entry(id).or_insert(node);
+        }
+    }
+
+    nodes.sort_by_key(|node| node_priority(node));
+
+    for node in nodes {
+        collect_node(node, &by_id, &mut out);
     }
     out
 }
 
-fn collect_value(val: &Value, out: &mut SchemaOrgMeta) {
+fn flatten_nodes<'a>(val: &'a Value, out: &mut Vec<&'a Map<String, Value>>) {
     match val {
         Value::Array(items) => {
             for item in items {
-                collect_value(item, out);
+                flatten_nodes(item, out);
             }
         }
         Value::Object(map) => {
             if let Some(graph) = map.get("@graph") {
-                collect_value(graph, out);
+                flatten_nodes(graph, out);
             }
-            if out.headline.is_none() {
-                out.headline =
-                    str_field(map.get("headline")).or_else(|| str_field(map.get("name")));
-            }
-            if out.description.is_none() {
-                out.description = str_field(map.get("description"));
-            }
-            if out.date_published.is_none() {
-                out.date_published = str_field(map.get("datePublished"));
-            }
-            if out.isbn.is_none() {
-                out.isbn = str_field(map.get("isbn"));
-            }
-            if out.author.is_none() {
-                out.author = extract_author(map.get("author"));
-            }
-            if out.image.is_none() {
-                out.image = extract_image(map.get("image"));
-            }
+            out.push(map);
         }
         _ => {}
+    }
+}
+
+fn node_priority(map: &Map<String, Value>) -> u8 {
+    let mut best = 2_u8;
+    if let Some(ty) = map.get("@type") {
+        let check = |raw: &str| -> u8 {
+            let short = raw.rsplit('/').next().unwrap_or(raw);
+            match short {
+                "Article" | "NewsArticle" | "BlogPosting" | "TechArticle" | "ScholarlyArticle"
+                | "Report" | "Posting" | "SocialMediaPosting" | "Book" | "Review" => 0,
+                "WebPage" | "ItemPage" | "ProfilePage" => 1,
+                "Organization" | "WebSite" | "BreadcrumbList" | "Person" | "ImageObject"
+                | "SearchAction" => 3,
+                _ => 2,
+            }
+        };
+        match ty {
+            Value::String(s) => best = best.min(check(s)),
+            Value::Array(arr) => {
+                for entry in arr {
+                    if let Some(s) = entry.as_str() {
+                        best = best.min(check(s));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    best
+}
+
+fn collect_node(
+    map: &Map<String, Value>,
+    by_id: &HashMap<&str, &Map<String, Value>>,
+    out: &mut SchemaOrgMeta,
+) {
+    let priority = node_priority(map);
+    if out.headline.is_none() {
+        out.headline = str_field(map.get("headline")).or_else(|| {
+            if priority <= 2 {
+                str_field(map.get("name"))
+            } else {
+                None
+            }
+        });
+    }
+    if out.description.is_none() && priority <= 2 {
+        out.description = str_field(map.get("description"));
+    }
+    if out.date_published.is_none() {
+        out.date_published = str_field(map.get("datePublished"));
+    }
+    if out.isbn.is_none() {
+        out.isbn = str_field(map.get("isbn"));
+    }
+    if out.author.is_none() {
+        out.author = extract_author(map.get("author"), by_id, 0);
+    }
+    if out.image.is_none() && priority <= 2 {
+        out.image = extract_image(map.get("image"), by_id, 0);
     }
 }
 
@@ -68,20 +134,128 @@ fn str_field(val: Option<&Value>) -> Option<String> {
     (!s.is_empty()).then(|| s.to_owned())
 }
 
-fn extract_author(val: Option<&Value>) -> Option<String> {
+fn extract_author(
+    val: Option<&Value>,
+    by_id: &HashMap<&str, &Map<String, Value>>,
+    depth: u8,
+) -> Option<String> {
+    if depth > 3 {
+        return None;
+    }
     match val? {
         Value::String(s) => (!s.trim().is_empty()).then(|| s.trim().to_owned()),
-        Value::Object(map) => str_field(map.get("name")),
-        Value::Array(arr) => arr.iter().find_map(|item| extract_author(Some(item))),
+        Value::Object(map) => {
+            if let Some(name) = str_field(map.get("name")) {
+                return Some(name);
+            }
+            if let Some(id) = str_field(map.get("@id"))
+                && let Some(target) = by_id.get(id.as_str())
+            {
+                return str_field(target.get("name"));
+            }
+            None
+        }
+        Value::Array(arr) => arr
+            .iter()
+            .find_map(|item| extract_author(Some(item), by_id, depth + 1)),
         _ => None,
     }
 }
 
-fn extract_image(val: Option<&Value>) -> Option<String> {
+fn extract_image(
+    val: Option<&Value>,
+    by_id: &HashMap<&str, &Map<String, Value>>,
+    depth: u8,
+) -> Option<String> {
+    if depth > 3 {
+        return None;
+    }
     match val? {
         Value::String(s) => (!s.trim().is_empty()).then(|| s.trim().to_owned()),
-        Value::Object(map) => str_field(map.get("url")),
-        Value::Array(arr) => arr.iter().find_map(|item| extract_image(Some(item))),
+        Value::Object(map) => {
+            if let Some(url) =
+                str_field(map.get("url")).or_else(|| str_field(map.get("contentUrl")))
+            {
+                return Some(url);
+            }
+            if let Some(id) = str_field(map.get("@id"))
+                && let Some(target) = by_id.get(id.as_str())
+            {
+                return str_field(target.get("url"))
+                    .or_else(|| str_field(target.get("contentUrl")));
+            }
+            None
+        }
+        Value::Array(arr) => arr
+            .iter()
+            .find_map(|item| extract_image(Some(item), by_id, depth + 1)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unwraps_json_ld_graph_arrays_prioritizing_article_and_resolving_id_refs() {
+        let html = r#"
+        <html><head>
+        <script type="application/ld+json">
+        {
+          "@context": "https://schema.org",
+          "@graph": [
+            {
+              "@type": "Organization",
+              "@id": "https://acme.test/#org",
+              "name": "Acme Publishing",
+              "description": "Generic publisher blurb"
+            },
+            {
+              "@type": "WebSite",
+              "@id": "https://acme.test/#website",
+              "name": "Acme Tech Blog",
+              "description": "Site tagline"
+            },
+            {
+              "@type": "Person",
+              "@id": "https://acme.test/#author-ada",
+              "name": "Ada Lovelace"
+            },
+            {
+              "@type": "ImageObject",
+              "@id": "https://acme.test/#primaryimage",
+              "contentUrl": "https://acme.test/images/hero.jpg"
+            },
+            {
+              "@type": ["Article", "TechArticle"],
+              "headline": "Deep Dive Into Rust Parsers",
+              "description": "How to build fast zero-copy parsers.",
+              "datePublished": "2026-03-14",
+              "author": { "@id": "https://acme.test/#author-ada" },
+              "image": { "@id": "https://acme.test/#primaryimage" }
+            }
+          ]
+        }
+        </script>
+        </head><body></body></html>
+        "#;
+
+        let doc = Html::parse_document(html);
+        let meta = extract_schema_org(&doc);
+        assert_eq!(
+            meta.headline.as_deref(),
+            Some("Deep Dive Into Rust Parsers")
+        );
+        assert_eq!(
+            meta.description.as_deref(),
+            Some("How to build fast zero-copy parsers.")
+        );
+        assert_eq!(meta.author.as_deref(), Some("Ada Lovelace"));
+        assert_eq!(meta.date_published.as_deref(), Some("2026-03-14"));
+        assert_eq!(
+            meta.image.as_deref(),
+            Some("https://acme.test/images/hero.jpg")
+        );
     }
 }
