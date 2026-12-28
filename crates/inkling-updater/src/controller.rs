@@ -2,18 +2,20 @@ use crate::github::{
     GithubRelease, ReleaseManifest, parse_release_version, select_best_update,
     select_from_manifest, validate_asset_name,
 };
+use crate::install::{InstallTarget, Installer};
 use crate::model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
 use crate::platform::TargetPlatform;
 use reqwest::{Client, StatusCode, Url, header, redirect};
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs::File;
-use tokio::io::{AsyncWriteExt, BufWriter};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, RwLock, watch};
 
 /// Primary download CDN base hosting `{latest,nightly}/manifest.json` and release assets.
@@ -22,8 +24,27 @@ pub const DEFAULT_DL_BASE: &str = "https://dl.getinkling.dev";
 pub const DEFAULT_GITHUB_REPO: &str = "getinkling/inkling";
 /// Default periodic check cadence (4 hours).
 pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
+/// A whole feed request. A download has no overall limit, only one on silence.
+const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 const DOWNLOAD_WRITE_BUFFER_BYTES: usize = 64 * 1024;
 const PROGRESS_REPORT_STEP_BYTES: u64 = 256 * 1024;
+
+/// What a host must do once an install has started.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Quit {
+    /// The new version is in place: start it again.
+    Restart,
+    /// An installer is waiting for inkling to exit, and reopens it itself.
+    Exit,
+}
+
+/// The choices in `updates.json` that outlive a launch.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Preferences {
+    channel: UpdateChannel,
+    automatic_updates: bool,
+}
 
 #[derive(Debug, Default)]
 struct ManifestCache {
@@ -46,6 +67,12 @@ pub struct UpdateController {
     tx: watch::Sender<UpdateState>,
     cancel_download: Arc<Mutex<Option<watch::Sender<bool>>>>,
     manifest_cache: Arc<Mutex<ManifestCache>>,
+    install_target: Option<InstallTarget>,
+    preferences: Option<PathBuf>,
+    /// Held by whichever of check, download or install is running.
+    operation: Mutex<()>,
+    quit: watch::Sender<Option<Quit>>,
+    installer: std::sync::Mutex<Option<Installer>>,
 }
 
 impl UpdateController {
@@ -120,7 +147,7 @@ impl UpdateController {
         let initial = UpdateState {
             current_version,
             channel: UpdateChannel::Stable,
-            automatic_checks: true,
+            automatic_updates: false,
             phase: UpdatePhase::Idle,
         };
         let (tx, _) = watch::channel(initial.clone());
@@ -134,7 +161,8 @@ impl UpdateController {
             attempt.follow()
         });
         let client = Client::builder()
-            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(FEED_TIMEOUT)
             .redirect(policy)
             .user_agent(format!("Inkling-Updater/{}", env!("CARGO_PKG_VERSION")))
             .build()
@@ -151,7 +179,45 @@ impl UpdateController {
             tx,
             cancel_download: Arc::new(Mutex::new(None)),
             manifest_cache: Arc::new(Mutex::new(ManifestCache::default())),
+            install_target: None,
+            preferences: None,
+            operation: Mutex::new(()),
+            quit: watch::channel(None).0,
+            installer: std::sync::Mutex::new(None),
         }
+    }
+
+    /// Keeps the channel and the automatic updates choice in the JSON file at `path`.
+    #[must_use]
+    pub fn with_preferences(mut self, path: PathBuf) -> Self {
+        let saved: Preferences = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        if let Some(state) = Arc::get_mut(&mut self.state) {
+            let state = state.get_mut();
+            state.channel = saved.channel;
+            state.automatic_updates = saved.automatic_updates;
+        }
+        self.tx.send_modify(|state| {
+            state.channel = saved.channel;
+            state.automatic_updates = saved.automatic_updates;
+        });
+        self.preferences = Some(path);
+        self
+    }
+
+    /// Names the installed copy to replace. Without one, inkling still reports new
+    /// versions but neither downloads nor installs them.
+    pub fn set_install_target(&mut self, target: Option<InstallTarget>) {
+        self.platform.package = target.as_ref().map(InstallTarget::package);
+        self.install_target = target;
+    }
+
+    /// Changes to `Some` when an install needs the host to quit.
+    #[must_use]
+    pub fn quit_requests(&self) -> watch::Receiver<Option<Quit>> {
+        self.quit.subscribe()
     }
 
     #[must_use]
@@ -163,20 +229,54 @@ impl UpdateController {
         self.state.read().await.clone()
     }
 
+    /// Switches channel, dropping anything found or downloaded on the old one.
     pub async fn set_channel(&self, channel: UpdateChannel) -> UpdateState {
-        let mut guard = self.state.write().await;
-        guard.channel = channel;
-        let next = guard.clone();
+        if self.state().await.channel == channel {
+            return self.state().await;
+        }
+        self.cancel_download().await;
+        let _running = self.operation.lock().await;
+        let next = {
+            let mut guard = self.state.write().await;
+            guard.channel = channel;
+            guard.phase = UpdatePhase::Idle;
+            guard.clone()
+        };
         let _ = self.tx.send(next.clone());
+        self.save_preferences(&next).await;
         next
     }
 
-    pub async fn set_automatic_checks(&self, enabled: bool) -> UpdateState {
-        let mut guard = self.state.write().await;
-        guard.automatic_checks = enabled;
-        let next = guard.clone();
+    pub async fn set_automatic_updates(&self, enabled: bool) -> UpdateState {
+        let next = {
+            let mut guard = self.state.write().await;
+            guard.automatic_updates = enabled;
+            guard.clone()
+        };
         let _ = self.tx.send(next.clone());
+        self.save_preferences(&next).await;
         next
+    }
+
+    async fn save_preferences(&self, state: &UpdateState) {
+        let Some(path) = &self.preferences else {
+            return;
+        };
+        let preferences = Preferences {
+            channel: state.channel,
+            automatic_updates: state.automatic_updates,
+        };
+        let temporary = path.with_extension("json.tmp");
+        let written = match serde_json::to_vec(&preferences) {
+            Ok(bytes) => match tokio::fs::write(&temporary, bytes).await {
+                Ok(()) => tokio::fs::rename(&temporary, path).await,
+                Err(err) => Err(err),
+            },
+            Err(err) => Err(err.into()),
+        };
+        if let Err(err) = written {
+            tracing::warn!(error = %err, "update settings could not be saved");
+        }
     }
 
     async fn set_phase(&self, phase: UpdatePhase) -> UpdateState {
@@ -188,7 +288,17 @@ impl UpdateController {
     }
 
     /// Checks `dl.getinkling.dev` `manifest.json` first, falling back to GitHub Releases on failure.
+    ///
+    /// A verified download of the release still on offer stays ready, also when the
+    /// check fails. A check while another update step runs changes nothing.
     pub async fn check_now(&self) -> UpdateState {
+        let Ok(_running) = self.operation.try_lock() else {
+            return self.state().await;
+        };
+        let previous = self.state().await.phase;
+        if matches!(previous, UpdatePhase::Installing { .. }) {
+            return self.state().await;
+        }
         self.set_phase(UpdatePhase::Checking).await;
         let snapshot = self.state().await;
 
@@ -204,17 +314,31 @@ impl UpdateController {
             self.check_github_releases(&snapshot).await
         };
 
-        match result {
-            Ok(Some(release)) => self.set_phase(UpdatePhase::Available { release }).await,
-            Ok(None) => self.set_phase(UpdatePhase::UpToDate).await,
+        let next = match result {
+            Ok(Some(release)) => match previous {
+                UpdatePhase::Ready {
+                    release: ref staged,
+                    ..
+                } if staged.version == release.version
+                    && staged.expected_sha256 == release.expected_sha256 =>
+                {
+                    previous
+                }
+                _ => UpdatePhase::Available { release },
+            },
+            Ok(None) => UpdatePhase::UpToDate,
             Err(err) => {
                 tracing::warn!(error = %err, "release check failed");
-                self.set_phase(UpdatePhase::Error {
-                    message: err.to_string(),
-                })
-                .await
+                match previous {
+                    UpdatePhase::Ready { .. } => previous,
+                    _ => UpdatePhase::Error {
+                        message: err.to_string(),
+                        release: None,
+                    },
+                }
             }
-        }
+        };
+        self.set_phase(next).await
     }
 
     async fn check_manifest_feed(
@@ -263,7 +387,7 @@ impl UpdateController {
             None
         };
 
-        let mut request = self.client.get(validated_url);
+        let mut request = self.client.get(validated_url).timeout(FEED_TIMEOUT);
         if let Some(etag) = cached_etag.as_deref() {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
@@ -313,6 +437,7 @@ impl UpdateController {
         let resp = self
             .client
             .get(validated_url)
+            .timeout(FEED_TIMEOUT)
             .header("Accept", "application/vnd.github+json")
             .send()
             .await?;
@@ -328,50 +453,195 @@ impl UpdateController {
         )
     }
 
-    /// Downloads the currently `Available` release into `staging_dir` and verifies SHA-256.
+    /// Downloads the release on offer into `staging_dir` and verifies its SHA-256.
     pub async fn download_available(&self) -> Result<PathBuf, UpdateError> {
+        let _running = self.operation.lock().await;
         let current = self.state().await;
         let release = match current.phase {
-            UpdatePhase::Available { release } => release,
+            UpdatePhase::Available { release }
+            | UpdatePhase::Error {
+                release: Some(release),
+                ..
+            } => release,
             UpdatePhase::Ready { staged_path, .. } => return Ok(staged_path),
             _ => return Err(UpdateError::NoMatchingAsset(current.current_version)),
         };
 
-        if release.asset_size > MAX_ASSET_BYTES {
-            return Err(UpdateError::AssetTooLarge);
-        }
-
         let (cancel_tx, cancel_rx) = watch::channel(false);
         *self.cancel_download.lock().await = Some(cancel_tx);
-
-        tokio::fs::create_dir_all(&self.staging_dir).await?;
-        validate_asset_name(&release.asset_name)?;
-        let dest = self.staging_dir.join(safe_filename(&release.asset_name));
-        let download_result = self.stream_and_verify(&release, &dest, cancel_rx).await;
+        let download_result = self.stage(&release, cancel_rx).await;
         *self.cancel_download.lock().await = None;
 
         match download_result {
-            Ok(()) => {
+            Ok(dest) => {
                 self.set_phase(UpdatePhase::Ready {
                     release,
                     staged_path: dest.clone(),
+                    install_error: None,
                 })
                 .await;
                 Ok(dest)
             }
             Err(err) => {
-                let _ = tokio::fs::remove_file(&dest).await;
                 if matches!(err, UpdateError::Cancelled) {
                     self.set_phase(UpdatePhase::Available { release }).await;
                 } else {
+                    tracing::warn!(error = %err, "update download failed");
                     self.set_phase(UpdatePhase::Error {
                         message: err.to_string(),
+                        release: Some(release),
                     })
                     .await;
                 }
                 Err(err)
             }
         }
+    }
+
+    async fn stage(
+        &self,
+        release: &ReleaseInfo,
+        cancel_rx: watch::Receiver<bool>,
+    ) -> Result<PathBuf, UpdateError> {
+        if self.install_target.is_none() {
+            return Err(UpdateError::CannotSelfUpdate);
+        }
+        if release.expected_sha256.is_none() {
+            return Err(UpdateError::Unverified);
+        }
+        if release.asset_size > MAX_ASSET_BYTES {
+            return Err(UpdateError::AssetTooLarge);
+        }
+        validate_asset_name(&release.asset_name)?;
+        tokio::fs::create_dir_all(&self.staging_dir).await?;
+        // Earlier installers are dead weight; one still open on Windows stays put.
+        let mut old = tokio::fs::read_dir(&self.staging_dir).await?;
+        while let Some(entry) = old.next_entry().await? {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+        let dest = self.staging_dir.join(safe_filename(&release.asset_name));
+        if let Err(err) = self.stream_and_verify(release, &dest, cancel_rx).await {
+            let _ = tokio::fs::remove_file(&dest).await;
+            return Err(err);
+        }
+        Ok(dest)
+    }
+
+    /// Starts a download in the background when automatic updates ask for one.
+    pub async fn start_automatic_download(self: &Arc<Self>) {
+        let state = self.state().await;
+        if state.automatic_updates
+            && self.install_target.is_some()
+            && matches!(state.phase, UpdatePhase::Available { .. })
+        {
+            let controller = Arc::clone(self);
+            tokio::spawn(async move {
+                let _ = controller.download_available().await;
+            });
+        }
+    }
+
+    /// Installs `version` if it is the verified download, then asks the host to quit.
+    /// A failure leaves the download ready and records why.
+    pub async fn install(&self, version: &str) -> UpdateState {
+        let _running = self.operation.lock().await;
+        let UpdatePhase::Ready {
+            release,
+            staged_path,
+            ..
+        } = self.state().await.phase
+        else {
+            return self.state().await;
+        };
+        if release.version != version {
+            return self.state().await;
+        }
+        self.set_phase(UpdatePhase::Installing {
+            release: release.clone(),
+        })
+        .await;
+        match self.apply_staged(&release, &staged_path, true).await {
+            Ok(installer) => {
+                let quit = if installer.is_some() {
+                    Quit::Exit
+                } else {
+                    Quit::Restart
+                };
+                self.hold_installer(installer);
+                let state = self.state().await;
+                self.quit.send_replace(Some(quit));
+                state
+            }
+            Err(err) => {
+                tracing::warn!(error = %err, "update install failed");
+                self.set_phase(UpdatePhase::Ready {
+                    release,
+                    staged_path,
+                    install_error: Some(err.to_string()),
+                })
+                .await
+            }
+        }
+    }
+
+    /// The host's last call before its process ends: starts an installer that was
+    /// waiting for the exit, or with automatic updates on, installs a ready download.
+    pub async fn finish_on_exit(&self) {
+        let mut installer = self.installer.lock().map_or(None, |mut held| held.take());
+        if installer.is_none()
+            && let Ok(_running) = self.operation.try_lock()
+        {
+            let state = self.state().await;
+            if state.automatic_updates
+                && let UpdatePhase::Ready {
+                    release,
+                    staged_path,
+                    ..
+                } = state.phase
+            {
+                match self.apply_staged(&release, &staged_path, false).await {
+                    Ok(next) => installer = next,
+                    Err(err) => tracing::warn!(error = %err, "update install on quit failed"),
+                }
+            }
+        }
+        if let Some(installer) = installer
+            && let Err(err) = installer.spawn()
+        {
+            tracing::error!(error = %err, "update installer could not start");
+        }
+    }
+
+    fn hold_installer(&self, installer: Option<Installer>) {
+        if let Ok(mut held) = self.installer.lock() {
+            *held = installer;
+        }
+    }
+
+    /// Checks the download again, since it has sat on disk, then installs it.
+    async fn apply_staged(
+        &self,
+        release: &ReleaseInfo,
+        staged: &Path,
+        relaunch: bool,
+    ) -> Result<Option<Installer>, UpdateError> {
+        let target = self
+            .install_target
+            .clone()
+            .ok_or(UpdateError::CannotSelfUpdate)?;
+        let expected = release
+            .expected_sha256
+            .as_deref()
+            .ok_or(UpdateError::Unverified)
+            .and_then(validate_sha256_hex)?;
+        let actual = sha256_of(staged).await?;
+        if actual != expected {
+            return Err(UpdateError::ChecksumMismatch { expected, actual });
+        }
+        let staged = staged.to_path_buf();
+        tokio::task::spawn_blocking(move || target.apply(&staged, relaunch))
+            .await
+            .map_err(|err| UpdateError::Install(err.to_string()))?
     }
 
     pub async fn cancel_download(&self) {
@@ -453,14 +723,10 @@ impl UpdateController {
             loop {
                 tokio::select! {
                     _ = ticker.tick() => {
-                        let st = controller.state().await;
-                        if st.automatic_checks
-                            && !matches!(
-                                st.phase,
-                                UpdatePhase::Downloading { .. } | UpdatePhase::Ready { .. }
-                            )
-                        {
+                        let phase = controller.state().await.phase;
+                        if !matches!(phase, UpdatePhase::Ready { .. }) {
                             let _ = controller.check_now().await;
+                            controller.start_automatic_download().await;
                         }
                     }
                     _ = shutdown.changed() => {
@@ -490,6 +756,19 @@ pub fn validate_update_url(raw: &str, allow_loopback_http: bool) -> Result<Url, 
         "https" => Ok(parsed),
         "http" if allow_loopback_http && is_loopback_host(host) => Ok(parsed),
         _ => Err(UpdateError::InsecureUrl(trimmed.to_owned())),
+    }
+}
+
+async fn sha256_of(path: &Path) -> Result<String, UpdateError> {
+    let mut file = File::open(path).await?;
+    let mut hasher = Sha256::new();
+    let mut buffer = vec![0_u8; DOWNLOAD_WRITE_BUFFER_BYTES];
+    loop {
+        let read = file.read(&mut buffer).await?;
+        if read == 0 {
+            return Ok(hex_lower(&hasher.finalize()));
+        }
+        hasher.update(&buffer[..read]);
     }
 }
 

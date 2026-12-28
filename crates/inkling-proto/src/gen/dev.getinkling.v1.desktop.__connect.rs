@@ -30,6 +30,14 @@ pub type OwnedCancelUpdateDownloadRequestView = ::buffa::view::OwnedView<
 pub type OwnedCancelUpdateDownloadResponseView = ::buffa::view::OwnedView<
     __buffa::view::CancelUpdateDownloadResponseView<'static>,
 >;
+///Shorthand for `OwnedView<InstallUpdateRequestView<'static>>`.
+pub type OwnedInstallUpdateRequestView = ::buffa::view::OwnedView<
+    __buffa::view::InstallUpdateRequestView<'static>,
+>;
+///Shorthand for `OwnedView<InstallUpdateResponseView<'static>>`.
+pub type OwnedInstallUpdateResponseView = ::buffa::view::OwnedView<
+    __buffa::view::InstallUpdateResponseView<'static>,
+>;
 ///Shorthand for `OwnedView<SetUpdateChannelRequestView<'static>>`.
 pub type OwnedSetUpdateChannelRequestView = ::buffa::view::OwnedView<
     __buffa::view::SetUpdateChannelRequestView<'static>,
@@ -225,6 +233,38 @@ for __buffa::view::CancelUpdateDownloadResponseView<'_> {
 }
 impl ::connectrpc::Encodable<CancelUpdateDownloadResponse>
 for ::buffa::view::OwnedView<__buffa::view::CancelUpdateDownloadResponseView<'static>> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self.reborrow(), codec)
+    }
+    /// An `OwnedView` still holds the buffer it was decoded from, so
+    /// its large fields can be handed to the response body by
+    /// reference count instead of copied. The bare view impl above
+    /// cannot do this: it has borrows but no buffer to name.
+    fn encode_segments(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::connectrpc::EncodedBody, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body_segments(
+            self.reborrow(),
+            self.bytes(),
+            codec,
+        )
+    }
+}
+impl ::connectrpc::Encodable<InstallUpdateResponse>
+for __buffa::view::InstallUpdateResponseView<'_> {
+    fn encode(
+        &self,
+        codec: ::connectrpc::CodecFormat,
+    ) -> ::std::result::Result<::buffa::bytes::Bytes, ::connectrpc::ConnectError> {
+        ::connectrpc::__codegen::encode_view_body(self, codec)
+    }
+}
+impl ::connectrpc::Encodable<InstallUpdateResponse>
+for ::buffa::view::OwnedView<__buffa::view::InstallUpdateResponseView<'static>> {
     fn encode(
         &self,
         codec: ::connectrpc::CodecFormat,
@@ -624,6 +664,12 @@ pub const DESKTOP_SERVICE_CANCEL_UPDATE_DOWNLOAD_SPEC: ::connectrpc::Spec = ::co
         ::connectrpc::StreamType::Unary,
     )
     .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
+/// Static [`Spec`](::connectrpc::Spec) for the `InstallUpdate` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
+pub const DESKTOP_SERVICE_INSTALL_UPDATE_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
+        "/dev.getinkling.v1.DesktopService/InstallUpdate",
+        ::connectrpc::StreamType::Unary,
+    )
+    .with_idempotency_level(::connectrpc::IdempotencyLevel::Unknown);
 /// Static [`Spec`](::connectrpc::Spec) for the `SetUpdateChannel` RPC, as seen by the server; the generated client passes it with [`origin`](::connectrpc::Spec::origin) `Client` (compare across sides with [`Spec::same_method`](::connectrpc::Spec::same_method)).
 pub const DESKTOP_SERVICE_SET_UPDATE_CHANNEL_SPEC: ::connectrpc::Spec = ::connectrpc::Spec::server(
         "/dev.getinkling.v1.DesktopService/SetUpdateChannel",
@@ -818,6 +864,26 @@ pub trait DesktopService: ::std::marker::Send + ::std::marker::Sync + 'static {
         Output = ::connectrpc::ServiceResult<
             impl ::connectrpc::Encodable<
                 CancelUpdateDownloadResponse,
+            > + ::std::marker::Send + use<'a, Self>,
+        >,
+    > + ::std::marker::Send;
+    /// Handle the InstallUpdate RPC.
+    ///
+    /// `'a` lets the response body borrow from `&self` (e.g. server-resident state).
+    ///
+    /// `request` is borrowed from the request body and is valid for the
+    /// duration of the call; message fields are read directly on it
+    /// (zero-copy). The response cannot borrow from `request` — use
+    /// `.to_owned_message()` (or copy the specific fields) for anything
+    /// returned, stored, or moved into `tokio::spawn`.
+    fn install_update<'a>(
+        &'a self,
+        ctx: ::connectrpc::RequestContext,
+        request: ::connectrpc::ServiceRequest<'_, InstallUpdateRequest>,
+    ) -> impl ::std::future::Future<
+        Output = ::connectrpc::ServiceResult<
+            impl ::connectrpc::Encodable<
+                InstallUpdateResponse,
             > + ::std::marker::Send + use<'a, Self>,
         >,
     > + ::std::marker::Send;
@@ -1175,6 +1241,31 @@ impl<S: DesktopService> DesktopServiceExt for S {
             .with_spec(DESKTOP_SERVICE_CANCEL_UPDATE_DOWNLOAD_SPEC)
             .route_view(
                 DESKTOP_SERVICE_SERVICE_NAME,
+                "InstallUpdate",
+                {
+                    let svc = ::std::sync::Arc::clone(&self);
+                    ::connectrpc::view_handler_fn(move |
+                        ctx,
+                        req: ::buffa::view::OwnedView<
+                            __buffa::view::InstallUpdateRequestView<'static>,
+                        >,
+                        format|
+                    {
+                        let svc = ::std::sync::Arc::clone(&svc);
+                        async move {
+                            let sreq = ::connectrpc::ServiceRequest::<
+                                InstallUpdateRequest,
+                            >::from_parts(req.reborrow(), req.bytes());
+                            svc.install_update(ctx, sreq)
+                                .await?
+                                .encode::<InstallUpdateResponse>(format)
+                        }
+                    })
+                },
+            )
+            .with_spec(DESKTOP_SERVICE_INSTALL_UPDATE_SPEC)
+            .route_view(
+                DESKTOP_SERVICE_SERVICE_NAME,
                 "SetUpdateChannel",
                 {
                     let svc = ::std::sync::Arc::clone(&self);
@@ -1527,6 +1618,12 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                         .with_spec(DESKTOP_SERVICE_CANCEL_UPDATE_DOWNLOAD_SPEC),
                 )
             }
+            "InstallUpdate" => {
+                ::std::option::Option::Some(
+                    ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
+                        .with_spec(DESKTOP_SERVICE_INSTALL_UPDATE_SPEC),
+                )
+            }
             "SetUpdateChannel" => {
                 ::std::option::Option::Some(
                     ::connectrpc::dispatcher::codegen::MethodDescriptor::unary(false)
@@ -1679,6 +1776,24 @@ impl<T: DesktopService> ::connectrpc::Dispatcher for DesktopServiceServer<T> {
                     svc.cancel_update_download(ctx, req)
                         .await?
                         .encode::<CancelUpdateDownloadResponse>(format)
+                })
+            }
+            "InstallUpdate" => {
+                let svc = ::std::sync::Arc::clone(&self.inner);
+                ::std::boxed::Box::pin(async move {
+                    let body = ::connectrpc::dispatcher::codegen::request_proto_bytes::<
+                        InstallUpdateRequest,
+                    >(request.encoded()?, format)?;
+                    let req: __buffa::view::InstallUpdateRequestView<'_> = ::connectrpc::dispatcher::codegen::decode_borrowed_request_view(
+                        &body,
+                        ctx.decode_options(),
+                    )?;
+                    let req = ::connectrpc::ServiceRequest::<
+                        InstallUpdateRequest,
+                    >::from_parts(&req, &body);
+                    svc.install_update(ctx, req)
+                        .await?
+                        .encode::<InstallUpdateResponse>(format)
                 })
             }
             "SetUpdateChannel" => {
@@ -2170,6 +2285,43 @@ where
                 &self.transport,
                 &self.config,
                 DESKTOP_SERVICE_CANCEL_UPDATE_DOWNLOAD_SPEC
+                    .with_origin(::connectrpc::SpecOrigin::Client),
+                request,
+                options,
+            )
+            .await
+    }
+    /// Call the InstallUpdate RPC. Sends a request to /dev.getinkling.v1.DesktopService/InstallUpdate.
+    pub async fn install_update(
+        &self,
+        request: InstallUpdateRequest,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::InstallUpdateResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        self.install_update_with_options(
+                request,
+                ::connectrpc::client::CallOptions::default(),
+            )
+            .await
+    }
+    /// Call the InstallUpdate RPC with explicit per-call options. Options override [`ClientConfig`](::connectrpc::client::ClientConfig) defaults.
+    pub async fn install_update_with_options(
+        &self,
+        request: InstallUpdateRequest,
+        options: ::connectrpc::client::CallOptions,
+    ) -> ::std::result::Result<
+        ::connectrpc::client::UnaryResponse<
+            ::buffa::view::OwnedView<__buffa::view::InstallUpdateResponseView<'static>>,
+        >,
+        ::connectrpc::ConnectError,
+    > {
+        ::connectrpc::client::call_unary(
+                &self.transport,
+                &self.config,
+                DESKTOP_SERVICE_INSTALL_UPDATE_SPEC
                     .with_origin(::connectrpc::SpecOrigin::Client),
                 request,
                 options,

@@ -13,6 +13,8 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
+const SHUTDOWN_LIMIT: std::time::Duration = std::time::Duration::from_secs(5);
+
 #[derive(Debug, Error)]
 pub enum DesktopError {
     #[error("i/o error: {0}")]
@@ -88,6 +90,9 @@ impl RunningDesktopHost {
 
         let mut state = AppState::new(db.clone(), paths.clone());
         state.mcp_http_url.clone_from(&mcp_http_url);
+        if let Some(updater) = Arc::get_mut(&mut state.updater) {
+            updater.set_install_target(config.install_target);
+        }
         if let Some(embedder) = embedder {
             state.embedder = embedder;
         }
@@ -148,9 +153,23 @@ impl RunningDesktopHost {
         })
     }
 
+    /// The host's way out: stops the backend, then lets the updater install what it
+    /// was waiting to. A request still open after a few seconds is abandoned.
+    pub async fn quit(self) {
+        let updater = Arc::clone(&self.state.updater);
+        if tokio::time::timeout(SHUTDOWN_LIMIT, self.shutdown())
+            .await
+            .is_err()
+        {
+            tracing::warn!("backend did not stop in time");
+        }
+        updater.finish_on_exit().await;
+    }
+
     /// Gracefully stops the embedded HTTP/`ConnectRPC`/`/mcp` server, job workers, and updater.
     pub async fn shutdown(self) {
         self.state.shutdown.cancel();
+        self.state.updater.cancel_download().await;
         let _ = self.shutdown_tx.send(true);
         let _ = self.server_handle.await;
         let _ = self.worker_handle.await;

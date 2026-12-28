@@ -201,6 +201,8 @@ pub mod __buffa {
         reg.register_json_any(super::__DOWNLOAD_UPDATE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__CANCEL_UPDATE_DOWNLOAD_REQUEST_JSON_ANY);
         reg.register_json_any(super::__CANCEL_UPDATE_DOWNLOAD_RESPONSE_JSON_ANY);
+        reg.register_json_any(super::__INSTALL_UPDATE_REQUEST_JSON_ANY);
+        reg.register_json_any(super::__INSTALL_UPDATE_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SET_UPDATE_CHANNEL_REQUEST_JSON_ANY);
         reg.register_json_any(super::__SET_UPDATE_CHANNEL_RESPONSE_JSON_ANY);
         reg.register_json_any(super::__SET_AUTOMATIC_UPDATES_REQUEST_JSON_ANY);
@@ -869,6 +871,14 @@ pub use self::__buffa::view::CancelUpdateDownloadRequestOwnedView;
 pub use self::__buffa::view::CancelUpdateDownloadResponseView;
 #[doc(inline)]
 pub use self::__buffa::view::CancelUpdateDownloadResponseOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallUpdateRequestView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallUpdateRequestOwnedView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallUpdateResponseView;
+#[doc(inline)]
+pub use self::__buffa::view::InstallUpdateResponseOwnedView;
 #[doc(inline)]
 pub use self::__buffa::view::SetUpdateChannelRequestView;
 #[doc(inline)]

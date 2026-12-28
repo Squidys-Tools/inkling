@@ -25,6 +25,7 @@ const UPDATE_STATUS_MAP: Partial<Record<PbUpdateStatus, UiUpdateState["status"]>
   [PbUpdateStatus.DOWNLOADING]: "downloading",
   [PbUpdateStatus.READY]: "downloaded",
   [PbUpdateStatus.ERROR]: "error",
+  [PbUpdateStatus.INSTALLING]: "installing",
 };
 
 const subBridgeCache = new Map<string, ConnectDesktopSubBridges>();
@@ -38,7 +39,7 @@ export function clearConnectDesktopSubBridgeCache(): void {
 export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdateState {
   const channel: UiUpdateChannel =
     snapshot?.channel === PbUpdateChannel.NIGHTLY ? "nightly" : "latest";
-  const automaticUpdates = snapshot?.automaticChecks ?? true;
+  const automaticUpdates = snapshot?.automaticUpdates ?? false;
   const currentVersion = snapshot?.currentVersion ?? "0.1.0";
   const release = snapshot?.release;
 
@@ -60,7 +61,18 @@ export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdat
   const total = Number(snapshot.totalBytes);
   const done = Number(snapshot.downloadedBytes);
   const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
-  const status = UPDATE_STATUS_MAP[snapshot.status] ?? "idle";
+  const mapped = UPDATE_STATUS_MAP[snapshot.status] ?? "idle";
+  // READY with a message is an install that failed; the download is still there.
+  const installFailed = mapped === "downloaded" && Boolean(snapshot.errorMessage);
+  const status = installFailed ? "error" : mapped;
+  // ERROR with a release is a download that failed, and can be retried.
+  const errorContext = installFailed
+    ? "install"
+    : status !== "error"
+      ? null
+      : release
+        ? "download"
+        : "check";
 
   return {
     status,
@@ -68,10 +80,10 @@ export function mapUpdateSnapshot(snapshot: UpdateSnapshot | undefined): UiUpdat
     channel,
     automaticUpdates,
     availableVersion: release?.version ?? null,
-    downloadedVersion: status === "downloaded" ? (release?.version ?? null) : null,
+    downloadedVersion: mapped === "downloaded" ? (release?.version ?? null) : null,
     progress: status === "downloading" ? percent : null,
     message: snapshot.errorMessage ?? null,
-    errorContext: status === "error" ? "check" : null,
+    errorContext,
     installFailureTarget: null,
   };
 }
@@ -117,7 +129,8 @@ export function createConnectDesktopSubBridges(
       state: async () => mapUpdateSnapshot((await desktop.getUpdateState({})).state),
       check: async () => mapUpdateSnapshot((await desktop.checkForUpdates({})).state),
       download: async () => mapUpdateSnapshot((await desktop.downloadUpdate({})).state),
-      install: async () => mapUpdateSnapshot((await desktop.getUpdateState({})).state),
+      install: async (version) =>
+        mapUpdateSnapshot((await desktop.installUpdate({ version })).state),
       cancel: async () => mapUpdateSnapshot((await desktop.cancelUpdateDownload({})).state),
       setChannel: async (channel) =>
         mapUpdateSnapshot(

@@ -17,6 +17,7 @@ enum UpdateStatus {
   UPDATE_STATUS_DOWNLOADING = 5;
   UPDATE_STATUS_READY = 6;
   UPDATE_STATUS_ERROR = 7;
+  UPDATE_STATUS_INSTALLING = 8;
 }
 
 message ReleaseSummary {
@@ -31,12 +32,14 @@ message ReleaseSummary {
 message UpdateSnapshot {
   string current_version = 1;
   UpdateChannel channel = 2;
-  bool automatic_checks = 3;
+  // Download new versions unasked and install them as inkling quits.
+  bool automatic_updates = 3;
   UpdateStatus status = 4;
   optional ReleaseSummary release = 5;
   uint64 downloaded_bytes = 6;
   uint64 total_bytes = 7;
   optional string staged_path = 8;
+  // With ERROR, why the check or download failed. With READY, why installing failed.
   optional string error_message = 9;
 }
 
@@ -61,6 +64,15 @@ message DownloadUpdateResponse {
 message CancelUpdateDownloadRequest {}
 
 message CancelUpdateDownloadResponse {
+  UpdateSnapshot state = 1;
+}
+
+// Installs the verified download of `version`, then quits or restarts inkling.
+message InstallUpdateRequest {
+  string version = 1;
+}
+
+message InstallUpdateResponse {
   UpdateSnapshot state = 1;
 }
 
@@ -160,6 +172,7 @@ service DesktopService {
   rpc CheckForUpdates(CheckForUpdatesRequest) returns (CheckForUpdatesResponse);
   rpc DownloadUpdate(DownloadUpdateRequest) returns (DownloadUpdateResponse);
   rpc CancelUpdateDownload(CancelUpdateDownloadRequest) returns (CancelUpdateDownloadResponse);
+  rpc InstallUpdate(InstallUpdateRequest) returns (InstallUpdateResponse);
   rpc SetUpdateChannel(SetUpdateChannelRequest) returns (SetUpdateChannelResponse);
   rpc SetAutomaticUpdates(SetAutomaticUpdatesRequest) returns (SetAutomaticUpdatesResponse);
   rpc WatchUpdateState(WatchUpdateStateRequest) returns (stream WatchUpdateStateResponse);

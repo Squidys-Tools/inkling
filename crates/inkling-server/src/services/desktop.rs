@@ -94,17 +94,26 @@ fn pb_update_snapshot(st: UpdateState) -> pb::UpdateSnapshot {
             UpdatePhase::Ready {
                 release,
                 staged_path,
+                install_error,
             } => (
                 pb::UpdateStatus::UPDATE_STATUS_READY,
                 Some(pb_release(release)),
                 0,
                 0,
                 Some(staged_path.to_string_lossy().into_owned()),
+                install_error,
+            ),
+            UpdatePhase::Installing { release } => (
+                pb::UpdateStatus::UPDATE_STATUS_INSTALLING,
+                Some(pb_release(release)),
+                0,
+                0,
+                None,
                 None,
             ),
-            UpdatePhase::Error { message } => (
+            UpdatePhase::Error { message, release } => (
                 pb::UpdateStatus::UPDATE_STATUS_ERROR,
-                None,
+                release.map(pb_release),
                 0,
                 0,
                 None,
@@ -114,7 +123,7 @@ fn pb_update_snapshot(st: UpdateState) -> pb::UpdateSnapshot {
     pb::UpdateSnapshot {
         current_version: st.current_version,
         channel: channel.into(),
-        automatic_checks: st.automatic_checks,
+        automatic_updates: st.automatic_updates,
         status: status.into(),
         release: release.map_or_else(MessageField::none, MessageField::some),
         downloaded_bytes,
@@ -179,6 +188,7 @@ impl pb::DesktopService for DesktopServiceImpl {
     ) -> ServiceResult<pb::CheckForUpdatesResponse> {
         self.require_desktop_ctx(&ctx, "CheckForUpdates")?;
         let snapshot = pb_update_snapshot(self.state.updater.check_now().await);
+        self.state.updater.start_automatic_download().await;
         Response::ok(pb::CheckForUpdatesResponse {
             state: MessageField::some(snapshot),
             ..Default::default()
@@ -213,6 +223,20 @@ impl pb::DesktopService for DesktopServiceImpl {
         })
     }
 
+    async fn install_update(
+        &self,
+        ctx: RequestContext,
+        request: ServiceRequest<'_, pb::InstallUpdateRequest>,
+    ) -> ServiceResult<pb::InstallUpdateResponse> {
+        self.require_desktop_ctx(&ctx, "InstallUpdate")?;
+        let req = request.to_owned_message();
+        let snapshot = pb_update_snapshot(self.state.updater.install(&req.version).await);
+        Response::ok(pb::InstallUpdateResponse {
+            state: MessageField::some(snapshot),
+            ..Default::default()
+        })
+    }
+
     async fn set_update_channel(
         &self,
         ctx: RequestContext,
@@ -239,7 +263,8 @@ impl pb::DesktopService for DesktopServiceImpl {
         self.require_desktop_ctx(&ctx, "SetAutomaticUpdates")?;
         let req = request.to_owned_message();
         let snapshot =
-            pb_update_snapshot(self.state.updater.set_automatic_checks(req.enabled).await);
+            pb_update_snapshot(self.state.updater.set_automatic_updates(req.enabled).await);
+        self.state.updater.start_automatic_download().await;
         Response::ok(pb::SetAutomaticUpdatesResponse {
             state: MessageField::some(snapshot),
             ..Default::default()
@@ -253,7 +278,9 @@ impl pb::DesktopService for DesktopServiceImpl {
     ) -> ServiceResult<ServiceStream<pb::WatchUpdateStateResponse>> {
         self.require_desktop_ctx(&ctx, "WatchUpdateState")?;
         let rx = self.state.updater.subscribe();
-        let stream = WatchStream::new(rx).map(|st| {
+        // Ends with the server: an open stream would otherwise hold up quitting.
+        let shutdown = self.state.shutdown.clone().cancelled_owned();
+        let stream = WatchStream::new(rx).take_until(shutdown).map(|st| {
             Ok(pb::WatchUpdateStateResponse {
                 state: MessageField::some(pb_update_snapshot(st)),
                 ..Default::default()

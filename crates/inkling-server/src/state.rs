@@ -72,10 +72,10 @@ impl AppState {
         let (changes, _) = broadcast::channel(CHANGE_BROADCAST_CAPACITY);
         let token = random_alphanumeric_token(32).unwrap_or_else(|_| "dev-token".to_owned());
         let staging_dir = paths.root().join(".updates");
-        let updater = Arc::new(UpdateController::new(
-            env!("CARGO_PKG_VERSION"),
-            staging_dir,
-        ));
+        let updater = Arc::new(
+            UpdateController::new(env!("CARGO_PKG_VERSION"), staging_dir)
+                .with_preferences(paths.root().join("updates.json")),
+        );
         let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));
         let ocr = Arc::new(PaddleEngine::new(&paths.models_dir()));
         Self {

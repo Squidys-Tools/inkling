@@ -3,21 +3,23 @@
 
 pub mod controller;
 pub mod github;
+pub mod install;
 pub mod model;
 pub mod platform;
 
 pub use controller::{
-    DEFAULT_CHECK_INTERVAL, DEFAULT_DL_BASE, DEFAULT_GITHUB_REPO, UpdateController,
+    DEFAULT_CHECK_INTERVAL, DEFAULT_DL_BASE, DEFAULT_GITHUB_REPO, Quit, UpdateController,
     validate_update_url,
 };
 pub use github::{
     GithubAsset, GithubRelease, ManifestAsset, ReleaseManifest, parse_release_version,
     select_best_update, select_from_manifest, validate_asset_name, validate_manifest_sha256,
 };
+pub use install::{InstallTarget, Installer};
 pub use model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
-pub use platform::TargetPlatform;
+pub use platform::{Package, TargetPlatform};
 
 #[cfg(test)]
 mod tests {
@@ -72,6 +74,7 @@ mod tests {
         let mac_arm = TargetPlatform {
             os: "macos",
             arch: "aarch64",
+            package: None,
         };
         let stable =
             select_best_update("1.1.0", UpdateChannel::Stable, mac_arm, &sample_releases())
@@ -117,6 +120,7 @@ mod tests {
         let mac_arm = TargetPlatform {
             os: "macos",
             arch: "aarch64",
+            package: None,
         };
         let info = select_from_manifest(
             "0.1.0",
@@ -233,6 +237,7 @@ mod tests {
             TargetPlatform {
                 os: "linux",
                 arch: "x86_64",
+                package: None,
             },
         );
 
@@ -260,65 +265,168 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn checks_github_api_and_verifies_sha256_download() {
-        let payload = b"fake-installer-binary-bytes";
-        let expected_sha = hex_lower(&Sha256::digest(payload));
-
+    /// Serves one release whose `AppImage` is `payload`, for as long as the test runs.
+    async fn serve_release(version: &str, payload: &'static [u8]) -> std::net::SocketAddr {
+        let sha = hex_lower(&Sha256::digest(payload));
         let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
         let addr = listener.local_addr().expect("addr");
         let releases_json = format!(
-            r#"[{{"tag_name":"v2.0.0","draft":false,"prerelease":false,"body":"New release","published_at":"2026-01-01T00:00:00Z","assets":[{{"name":"Inkling-2.0.0-x64.AppImage","browser_download_url":"http://{addr}/download","size":{},"digest":"sha256:{expected_sha}"}}]}}]"#,
+            r#"[{{"tag_name":"v{version}","draft":false,"prerelease":false,"body":"New release","published_at":"2026-01-01T00:00:00Z","assets":[{{"name":"Inkling-{version}-x64.AppImage","browser_download_url":"http://{addr}/download","size":{},"digest":"sha256:{sha}"}}]}}]"#,
             payload.len()
         );
-
         tokio::spawn(async move {
-            for _ in 0..2 {
-                if let Ok((mut sock, _)) = listener.accept().await {
-                    let mut buf = [0_u8; 1024];
-                    let n = sock.read(&mut buf).await.unwrap_or(0);
-                    let req = String::from_utf8_lossy(&buf[..n]);
-                    if req.starts_with("GET /download") {
-                        let header = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                            payload.len()
-                        );
-                        let _ = sock.write_all(header.as_bytes()).await;
-                        let _ = sock.write_all(payload).await;
-                    } else {
-                        let resp = format!(
-                            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
-                            releases_json.len(),
-                            releases_json
-                        );
-                        let _ = sock.write_all(resp.as_bytes()).await;
-                    }
-                }
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0_u8; 1024];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let body = if String::from_utf8_lossy(&buf[..n]).starts_with("GET /download") {
+                    payload
+                } else {
+                    releases_json.as_bytes()
+                };
+                let header = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(header.as_bytes()).await;
+                let _ = sock.write_all(body).await;
             }
         });
+        addr
+    }
 
-        let dir = tempdir().expect("tempdir");
-        let controller = UpdateController::with_endpoint(
+    /// An updater for an `AppImage` in `dir` that holds the bytes `old`.
+    fn appimage_updater(addr: std::net::SocketAddr, dir: &std::path::Path) -> UpdateController {
+        let image = dir.join("Inkling.AppImage");
+        std::fs::write(&image, b"old").expect("image");
+        let mut controller = UpdateController::with_endpoint(
             format!("http://{addr}"),
-            "Squidys-Tools/inkling",
+            "getinkling/inkling",
             "1.0.0".to_owned(),
-            dir.path().to_path_buf(),
+            dir.join(".updates"),
             TargetPlatform {
                 os: "linux",
                 arch: "x86_64",
+                package: None,
             },
         );
+        controller.set_install_target(Some(InstallTarget::AppImage(image)));
+        controller
+    }
+
+    #[tokio::test]
+    async fn downloads_verifies_and_installs_the_release_on_offer() {
+        let dir = tempdir().expect("tempdir");
+        let addr = serve_release("2.0.0", b"new").await;
+        let controller = appimage_updater(addr, dir.path());
+        let mut quit = controller.quit_requests();
 
         let checked = controller.check_now().await;
         assert!(matches!(checked.phase, UpdatePhase::Available { .. }));
-
         let staged = controller.download_available().await.expect("download");
-        assert!(staged.exists());
-        assert_eq!(std::fs::read(&staged).expect("read"), payload);
+        assert_eq!(std::fs::read(&staged).expect("read"), b"new");
+
+        // Checking again keeps the download rather than offering it afresh.
+        let again = controller.check_now().await;
+        assert!(matches!(again.phase, UpdatePhase::Ready { .. }));
+
+        // Only the version the person was shown is installed.
+        controller.install("1.9.0").await;
+        assert_eq!(*quit.borrow_and_update(), None);
+
+        let installed = controller.install("2.0.0").await;
+        assert!(matches!(installed.phase, UpdatePhase::Installing { .. }));
+        assert_eq!(*quit.borrow_and_update(), Some(Quit::Restart));
+        assert_eq!(
+            std::fs::read(dir.path().join("Inkling.AppImage")).expect("image"),
+            b"new"
+        );
+    }
+
+    #[tokio::test]
+    async fn refuses_a_download_that_changed_on_disk_and_stays_ready() {
+        let dir = tempdir().expect("tempdir");
+        let addr = serve_release("2.0.0", b"new").await;
+        let controller = appimage_updater(addr, dir.path());
+        controller.check_now().await;
+        let staged = controller.download_available().await.expect("download");
+        std::fs::write(&staged, b"tampered").expect("tamper");
+
+        let state = controller.install("2.0.0").await;
+
+        match state.phase {
+            UpdatePhase::Ready { install_error, .. } => {
+                assert!(install_error.expect("reason").contains("checksum"));
+            }
+            other => panic!("expected Ready, got {other:?}"),
+        }
+        assert_eq!(*controller.quit_requests().borrow(), None);
+        assert_eq!(
+            std::fs::read(dir.path().join("Inkling.AppImage")).expect("image"),
+            b"old"
+        );
+    }
+
+    #[tokio::test]
+    async fn automatic_updates_download_then_install_on_quit() {
+        let dir = tempdir().expect("tempdir");
+        let addr = serve_release("2.0.0", b"new").await;
+        let controller = std::sync::Arc::new(appimage_updater(addr, dir.path()));
+        let mut states = controller.subscribe();
+        controller.check_now().await;
+
+        // Off by default: nothing downloads, and quitting installs nothing.
+        controller.start_automatic_download().await;
+        controller.finish_on_exit().await;
         assert!(matches!(
             controller.state().await.phase,
-            UpdatePhase::Ready { .. }
+            UpdatePhase::Available { .. }
         ));
+
+        controller.set_automatic_updates(true).await;
+        controller.start_automatic_download().await;
+        states
+            .wait_for(|state| matches!(state.phase, UpdatePhase::Ready { .. }))
+            .await
+            .expect("downloaded");
+        controller.finish_on_exit().await;
+
+        assert_eq!(
+            std::fs::read(dir.path().join("Inkling.AppImage")).expect("image"),
+            b"new"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_build_that_cannot_replace_itself_downloads_nothing() {
+        let dir = tempdir().expect("tempdir");
+        let addr = serve_release("2.0.0", b"new").await;
+        let mut controller = appimage_updater(addr, dir.path());
+        controller.set_install_target(None);
+        controller.check_now().await;
+
+        assert!(matches!(
+            controller.download_available().await,
+            Err(UpdateError::CannotSelfUpdate)
+        ));
+        assert!(!dir.path().join(".updates/Inkling-2.0.0-x64.AppImage").exists());
+    }
+
+    #[tokio::test]
+    async fn channel_and_automatic_choice_survive_a_restart() {
+        let dir = tempdir().expect("tempdir");
+        let path = dir.path().join("updates.json");
+        let controller = UpdateController::new("1.0.0", dir.path().to_path_buf())
+            .with_preferences(path.clone());
+        controller.set_channel(UpdateChannel::Nightly).await;
+        controller.set_automatic_updates(true).await;
+
+        let reopened = UpdateController::new("1.0.0", dir.path().to_path_buf())
+            .with_preferences(path)
+            .state()
+            .await;
+
+        assert_eq!(reopened.channel, UpdateChannel::Nightly);
+        assert!(reopened.automatic_updates);
     }
 
     #[tokio::test]
@@ -362,6 +470,7 @@ mod tests {
             TargetPlatform {
                 os: "linux",
                 arch: "x86_64",
+                package: None,
             },
         );
 
@@ -383,6 +492,7 @@ mod tests {
         let mac_arm = TargetPlatform {
             os: "macos",
             arch: "aarch64",
+            package: None,
         };
         let valid_sha = "b".repeat(64);
 

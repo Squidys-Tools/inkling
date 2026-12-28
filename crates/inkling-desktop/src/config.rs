@@ -1,3 +1,4 @@
+use inkling_updater::InstallTarget;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -12,6 +13,8 @@ pub struct DesktopConfig {
     pub heavy_workers: usize,
     pub update_check_interval: Duration,
     pub check_updates_on_start: bool,
+    /// The installed copy updates replace; `None` for a build that can't update itself.
+    pub install_target: Option<InstallTarget>,
 }
 
 impl DesktopConfig {
@@ -24,6 +27,7 @@ impl DesktopConfig {
             heavy_workers: 1,
             update_check_interval: inkling_updater::DEFAULT_CHECK_INTERVAL,
             check_updates_on_start: true,
+            install_target: None,
         }
     }
 }

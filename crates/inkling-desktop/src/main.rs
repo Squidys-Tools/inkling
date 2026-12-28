@@ -6,6 +6,8 @@
 use clap::Parser;
 use inkling_core::logging::init_tracing;
 use inkling_desktop::{DesktopConfig, RunningDesktopHost};
+#[cfg(feature = "tauri-gui")]
+use inkling_updater::{InstallTarget, Package, Quit};
 use std::path::PathBuf;
 
 #[derive(Debug, Parser)]
@@ -42,9 +44,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let host = rt.block_on(RunningDesktopHost::start(DesktopConfig::for_library(
-        lib_dir,
-    )))?;
+    let context = tauri::generate_context!();
+    let mut config = DesktopConfig::for_library(lib_dir);
+    config.install_target = install_target();
+    let host = rt.block_on(RunningDesktopHost::start(config))?;
+    let mut quit_requests = host.state.updater.quit_requests();
+    let runtime = rt.handle().clone();
     tracing::info!(
         rpc = %host.info.rpc_base_url,
         mcp = %host.info.mcp_http_url,
@@ -68,8 +73,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     });
     let init_script = format!("window.__INKLING_BOOTSTRAP__ = {bootstrap_json};");
 
-    let run_result = tauri::Builder::default()
+    let app = tauri::Builder::default()
         .setup(move |app| {
+            let handle = app.handle().clone();
+            runtime.spawn(async move {
+                if let Ok(quit) = quit_requests.wait_for(Option::is_some).await {
+                    match *quit {
+                        Some(Quit::Restart) => handle.request_restart(),
+                        _ => handle.exit(0),
+                    }
+                }
+            });
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                     .title("Inkling")
@@ -86,11 +100,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             builder.build()?;
             Ok(())
         })
-        .run(tauri::generate_context!());
+        .build(context)?;
 
-    rt.block_on(host.shutdown());
-    run_result?;
+    // `run` never returns, so everything that must happen on the way out happens here.
+    let mut host = Some(host);
+    app.run(move |_, event| {
+        if let tauri::RunEvent::Exit = event
+            && let Some(host) = host.take()
+        {
+            rt.block_on(host.quit());
+        }
+    });
     Ok(())
+}
+
+/// Which installed copy of inkling this process is, going by how it was bundled.
+#[cfg(feature = "tauri-gui")]
+fn install_target() -> Option<InstallTarget> {
+    use tauri::utils::{config::BundleType, platform::bundle_type};
+
+    let package = match bundle_type()? {
+        BundleType::AppImage => Package::AppImage,
+        BundleType::App | BundleType::Dmg => Package::MacApp,
+        BundleType::Nsis => Package::Nsis,
+        BundleType::Msi => Package::Msi,
+        _ => return None,
+    };
+    let env_path = |name| std::env::var_os(name).map(PathBuf::from);
+    InstallTarget::detect(
+        Some(package),
+        &std::env::current_exe().ok()?,
+        env_path("APPIMAGE").as_deref(),
+        env_path("APPDIR").as_deref(),
+    )
 }
 
 #[cfg(not(feature = "tauri-gui"))]

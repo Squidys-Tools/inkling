@@ -164,6 +164,7 @@ pub enum UpdateStatus {
     UPDATE_STATUS_DOWNLOADING = 5i32,
     UPDATE_STATUS_READY = 6i32,
     UPDATE_STATUS_ERROR = 7i32,
+    UPDATE_STATUS_INSTALLING = 8i32,
 }
 impl UpdateStatus {
     ///Idiomatic alias for [`Self::UPDATE_STATUS_UNSPECIFIED`]; `Debug` prints the variant name.
@@ -190,6 +191,9 @@ impl UpdateStatus {
     ///Idiomatic alias for [`Self::UPDATE_STATUS_ERROR`]; `Debug` prints the variant name.
     #[allow(non_upper_case_globals)]
     pub const Error: Self = Self::UPDATE_STATUS_ERROR;
+    ///Idiomatic alias for [`Self::UPDATE_STATUS_INSTALLING`]; `Debug` prints the variant name.
+    #[allow(non_upper_case_globals)]
+    pub const Installing: Self = Self::UPDATE_STATUS_INSTALLING;
 }
 impl ::core::default::Default for UpdateStatus {
     fn default() -> Self {
@@ -293,6 +297,7 @@ impl ::buffa::Enumeration for UpdateStatus {
             5i32 => ::core::option::Option::Some(Self::UPDATE_STATUS_DOWNLOADING),
             6i32 => ::core::option::Option::Some(Self::UPDATE_STATUS_READY),
             7i32 => ::core::option::Option::Some(Self::UPDATE_STATUS_ERROR),
+            8i32 => ::core::option::Option::Some(Self::UPDATE_STATUS_INSTALLING),
             _ => ::core::option::Option::None,
         }
     }
@@ -309,6 +314,7 @@ impl ::buffa::Enumeration for UpdateStatus {
             Self::UPDATE_STATUS_DOWNLOADING => "UPDATE_STATUS_DOWNLOADING",
             Self::UPDATE_STATUS_READY => "UPDATE_STATUS_READY",
             Self::UPDATE_STATUS_ERROR => "UPDATE_STATUS_ERROR",
+            Self::UPDATE_STATUS_INSTALLING => "UPDATE_STATUS_INSTALLING",
         }
     }
     fn from_proto_name(name: &str) -> ::core::option::Option<Self> {
@@ -337,6 +343,9 @@ impl ::buffa::Enumeration for UpdateStatus {
             "UPDATE_STATUS_ERROR" => {
                 ::core::option::Option::Some(Self::UPDATE_STATUS_ERROR)
             }
+            "UPDATE_STATUS_INSTALLING" => {
+                ::core::option::Option::Some(Self::UPDATE_STATUS_INSTALLING)
+            }
             _ => ::core::option::Option::None,
         }
     }
@@ -350,6 +359,7 @@ impl ::buffa::Enumeration for UpdateStatus {
             Self::UPDATE_STATUS_DOWNLOADING,
             Self::UPDATE_STATUS_READY,
             Self::UPDATE_STATUS_ERROR,
+            Self::UPDATE_STATUS_INSTALLING,
         ]
     }
 }
@@ -628,14 +638,16 @@ pub struct UpdateSnapshot {
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_default_enum_value"
     )]
     pub channel: ::buffa::EnumValue<UpdateChannel>,
-    /// Field 3: `automatic_checks`
+    /// Download new versions unasked and install them as inkling quits.
+    ///
+    /// Field 3: `automatic_updates`
     #[serde(
-        rename = "automaticChecks",
-        alias = "automatic_checks",
+        rename = "automaticUpdates",
+        alias = "automatic_updates",
         with = "::buffa::json_helpers::proto_bool",
         skip_serializing_if = "::buffa::json_helpers::skip_if::is_false"
     )]
-    pub automatic_checks: bool,
+    pub automatic_updates: bool,
     /// Field 4: `status`
     #[serde(
         rename = "status",
@@ -672,6 +684,8 @@ pub struct UpdateSnapshot {
         skip_serializing_if = "::core::option::Option::is_none"
     )]
     pub staged_path: ::core::option::Option<::buffa::alloc::string::String>,
+    /// With ERROR, why the check or download failed. With READY, why installing failed.
+    ///
     /// Field 9: `error_message`
     #[serde(
         rename = "errorMessage",
@@ -688,7 +702,7 @@ impl ::core::fmt::Debug for UpdateSnapshot {
         f.debug_struct("UpdateSnapshot")
             .field("current_version", &self.current_version)
             .field("channel", &self.channel)
-            .field("automatic_checks", &self.automatic_checks)
+            .field("automatic_updates", &self.automatic_updates)
             .field("status", &self.status)
             .field("release", &self.release)
             .field("downloaded_bytes", &self.downloaded_bytes)
@@ -758,7 +772,7 @@ impl ::buffa::Message for UpdateSnapshot {
                 size += 1u64 + ::buffa::types::int32_encoded_len(val) as u64;
             }
         }
-        if self.automatic_checks {
+        if self.automatic_updates {
             size += 1u64 + ::buffa::types::BOOL_ENCODED_LEN as u64;
         }
         {
@@ -808,8 +822,8 @@ impl ::buffa::Message for UpdateSnapshot {
                 ::buffa::types::put_int32_field(2u32, val, buf);
             }
         }
-        if self.automatic_checks {
-            ::buffa::types::put_bool_field(3u32, self.automatic_checks, buf);
+        if self.automatic_updates {
+            ::buffa::types::put_bool_field(3u32, self.automatic_updates, buf);
         }
         {
             let val = self.status.to_i32();
@@ -871,7 +885,7 @@ impl ::buffa::Message for UpdateSnapshot {
                     tag,
                     ::buffa::encoding::WireType::Varint,
                 )?;
-                self.automatic_checks = ::buffa::types::decode_bool(buf)?;
+                self.automatic_updates = ::buffa::types::decode_bool(buf)?;
             }
             4u32 => {
                 ::buffa::encoding::check_wire_type(
@@ -941,7 +955,7 @@ impl ::buffa::Message for UpdateSnapshot {
     fn clear(&mut self) {
         self.current_version.clear();
         self.channel = ::buffa::EnumValue::from(0);
-        self.automatic_checks = false;
+        self.automatic_updates = false;
         self.status = ::buffa::EnumValue::from(0);
         self.release = ::buffa::MessageField::none();
         self.downloaded_bytes = 0u64;
@@ -1940,6 +1954,268 @@ pub const __CANCEL_UPDATE_DOWNLOAD_RESPONSE_JSON_ANY: ::buffa::type_registry::Js
     type_url: "type.googleapis.com/dev.getinkling.v1.CancelUpdateDownloadResponse",
     to_json: ::buffa::type_registry::any_to_json::<CancelUpdateDownloadResponse>,
     from_json: ::buffa::type_registry::any_from_json::<CancelUpdateDownloadResponse>,
+    is_wkt: false,
+};
+/// Installs the verified download of `version`, then quits or restarts inkling.
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct InstallUpdateRequest {
+    /// Field 1: `version`
+    #[serde(
+        rename = "version",
+        with = "::buffa::json_helpers::proto_string",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_empty_str"
+    )]
+    pub version: ::buffa::alloc::string::String,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for InstallUpdateRequest {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("InstallUpdateRequest").field("version", &self.version).finish()
+    }
+}
+impl InstallUpdateRequest {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.InstallUpdateRequest";
+}
+::buffa::impl_default_instance!(InstallUpdateRequest);
+impl ::buffa::MessageName for InstallUpdateRequest {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "InstallUpdateRequest";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.InstallUpdateRequest";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.InstallUpdateRequest";
+}
+impl ::buffa::Message for InstallUpdateRequest {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, _cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if !self.version.is_empty() {
+            size += 1u64 + ::buffa::types::string_encoded_len(&self.version) as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        _cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if !self.version.is_empty() {
+            ::buffa::types::put_string_field(1u32, &self.version, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::types::merge_string(&mut self.version, buf)?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.version.clear();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for InstallUpdateRequest {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.InstallUpdateRequest";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for InstallUpdateRequest {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __INSTALL_UPDATE_REQUEST_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.InstallUpdateRequest",
+    to_json: ::buffa::type_registry::any_to_json::<InstallUpdateRequest>,
+    from_json: ::buffa::type_registry::any_from_json::<InstallUpdateRequest>,
+    is_wkt: false,
+};
+#[derive(Clone, PartialEq, Default)]
+#[derive(::serde::Serialize, ::serde::Deserialize)]
+#[serde(default)]
+pub struct InstallUpdateResponse {
+    /// Field 1: `state`
+    #[serde(
+        rename = "state",
+        skip_serializing_if = "::buffa::json_helpers::skip_if::is_unset_message_field"
+    )]
+    pub state: ::buffa::MessageField<UpdateSnapshot, ::buffa::Inline<UpdateSnapshot>>,
+    #[serde(skip)]
+    #[doc(hidden)]
+    pub __buffa_unknown_fields: ::buffa::UnknownFields,
+}
+impl ::core::fmt::Debug for InstallUpdateResponse {
+    fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+        f.debug_struct("InstallUpdateResponse").field("state", &self.state).finish()
+    }
+}
+impl InstallUpdateResponse {
+    /// Protobuf type URL for this message, for use with `Any::pack` and
+    /// `Any::unpack_if`.
+    ///
+    /// Format: `type.googleapis.com/<fully.qualified.TypeName>`
+    pub const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.InstallUpdateResponse";
+}
+::buffa::impl_default_instance!(InstallUpdateResponse);
+impl ::buffa::MessageName for InstallUpdateResponse {
+    const PACKAGE: &'static str = "dev.getinkling.v1";
+    const NAME: &'static str = "InstallUpdateResponse";
+    const FULL_NAME: &'static str = "dev.getinkling.v1.InstallUpdateResponse";
+    const TYPE_URL: &'static str = "type.googleapis.com/dev.getinkling.v1.InstallUpdateResponse";
+}
+impl ::buffa::Message for InstallUpdateResponse {
+    /// Returns the total encoded size in bytes.
+    ///
+    /// Accumulates in `u64` (which cannot overflow for in-memory
+    /// data) and saturates to `u32` at return, so a message whose
+    /// encoded size exceeds the 2 GiB protobuf limit yields a value
+    /// above [`::buffa::MAX_MESSAGE_BYTES`] that the encode entry
+    /// points reject, never a silently wrapped size.
+    #[allow(clippy::let_and_return)]
+    fn compute_size(&self, __cache: &mut ::buffa::SizeCache) -> u32 {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        let mut size = 0u64;
+        if self.state.is_set() {
+            let __slot = __cache.reserve();
+            let inner_size = self.state.compute_size(__cache);
+            __cache.set(__slot, inner_size);
+            size
+                += 1u64 + ::buffa::encoding::varint_len(inner_size as u64) as u64
+                    + inner_size as u64;
+        }
+        size += self.__buffa_unknown_fields.encoded_len() as u64;
+        ::buffa::saturate_size(size)
+    }
+    fn write_to(
+        &self,
+        __cache: &mut ::buffa::SizeCache,
+        buf: &mut impl ::buffa::EncodeSink,
+    ) {
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        if self.state.is_set() {
+            ::buffa::types::put_len_delimited_header(
+                1u32,
+                u64::from(__cache.consume_next()),
+                buf,
+            );
+            self.state.write_to(__cache, buf);
+        }
+        self.__buffa_unknown_fields.write_to(buf);
+    }
+    fn merge_field(
+        &mut self,
+        tag: ::buffa::encoding::Tag,
+        buf: &mut impl ::buffa::bytes::Buf,
+        ctx: ::buffa::DecodeContext<'_>,
+    ) -> ::core::result::Result<(), ::buffa::DecodeError> {
+        #[allow(unused_imports)]
+        use ::buffa::bytes::Buf as _;
+        #[allow(unused_imports)]
+        use ::buffa::Enumeration as _;
+        match tag.field_number() {
+            1u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::LengthDelimited,
+                )?;
+                ::buffa::Message::merge_length_delimited(
+                    self.state.get_or_insert_default(),
+                    buf,
+                    ctx,
+                )?;
+            }
+            _ => {
+                self.__buffa_unknown_fields
+                    .push(::buffa::encoding::decode_unknown_field(tag, buf, ctx)?);
+            }
+        }
+        ::core::result::Result::Ok(())
+    }
+    fn clear(&mut self) {
+        self.state = ::buffa::MessageField::none();
+        self.__buffa_unknown_fields.clear();
+    }
+}
+impl ::buffa::ExtensionSet for InstallUpdateResponse {
+    const PROTO_FQN: &'static str = "dev.getinkling.v1.InstallUpdateResponse";
+    fn unknown_fields(&self) -> &::buffa::UnknownFields {
+        &self.__buffa_unknown_fields
+    }
+    fn unknown_fields_mut(&mut self) -> &mut ::buffa::UnknownFields {
+        &mut self.__buffa_unknown_fields
+    }
+}
+impl ::buffa::json_helpers::ProtoElemJson for InstallUpdateResponse {
+    fn serialize_proto_json<S: ::serde::Serializer>(
+        v: &Self,
+        s: S,
+    ) -> ::core::result::Result<S::Ok, S::Error> {
+        ::serde::Serialize::serialize(v, s)
+    }
+    fn deserialize_proto_json<'de, D: ::serde::Deserializer<'de>>(
+        d: D,
+    ) -> ::core::result::Result<Self, D::Error> {
+        <Self as ::serde::Deserialize>::deserialize(d)
+    }
+}
+#[doc(hidden)]
+pub const __INSTALL_UPDATE_RESPONSE_JSON_ANY: ::buffa::type_registry::JsonAnyEntry = ::buffa::type_registry::JsonAnyEntry {
+    type_url: "type.googleapis.com/dev.getinkling.v1.InstallUpdateResponse",
+    to_json: ::buffa::type_registry::any_to_json::<InstallUpdateResponse>,
+    from_json: ::buffa::type_registry::any_from_json::<InstallUpdateResponse>,
     is_wkt: false,
 };
 #[derive(Clone, PartialEq, Default)]

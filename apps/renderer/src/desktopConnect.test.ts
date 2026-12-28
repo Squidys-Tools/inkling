@@ -32,7 +32,7 @@ describe("desktopConnect", () => {
       mapUpdateSnapshot({
         status: PbUpdateStatus.DOWNLOADING,
         channel: PbUpdateChannel.NIGHTLY,
-        automaticChecks: false,
+        automaticUpdates: false,
         currentVersion: "0.1.1",
         downloadedBytes: 50n,
         totalBytes: 200n,

@@ -28,7 +28,7 @@ describe("inkling-library-core", () => {
     const avail = create(UpdateSnapshotSchema, {
       currentVersion: "1.0.0",
       channel: UpdateChannel.STABLE,
-      automaticChecks: true,
+      automaticUpdates: true,
       status: UpdateStatus.AVAILABLE,
       release: create(ReleaseSummarySchema, {
         version: "1.2.0",
