@@ -44,7 +44,7 @@ const over = (top: string, ground: string) => {
 };
 const channel = (value: number) => {
   const c = value / 255;
-  return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 };
 const luminance = ([r, g, b]: number[]) =>
   0.2126 * channel(r!) + 0.7152 * channel(g!) + 0.0722 * channel(b!);
@@ -144,4 +144,24 @@ test("light high contrast starts from light, never from the dark defaults", () =
 test("the dark palette is the variables' defaults: dark themes override nothing", () => {
   expect(schemeThemes.dark).toEqual([]);
   expect(paletteOf(tokens.color, "dark", false)).toEqual(tokens.color as unknown as Palette);
+});
+
+test("contrast ratio helper satisfies WCAG boundary identities and translucent compositing", () => {
+  expect(contrast("#ffffff", "#000000")).toBeCloseTo(21, 5);
+  expect(contrast("#000000", "#ffffff")).toBeCloseTo(21, 5);
+  expect(contrast("#777777", "#777777")).toBeCloseTo(1, 5);
+  expect(contrast("rgba(255, 255, 255, 0)", "#23201c")).toBeCloseTo(1, 5);
+  expect(contrast("rgba(255, 255, 255, 1)", "#000000")).toBeCloseTo(21, 5);
+  expect(() => contrast("not-a-color", "#000000")).toThrow();
+});
+
+test("high contrast edge cases keep faint text, selected borders, glass edges, and caption close readable", () => {
+  for (const scheme of ["dark", "light"] as const) {
+    const { app, card } = themeOf(scheme, true);
+    expect(failures({ fg: app, bg: app }, ["faint"], grounds, 4.5)).toEqual([]);
+    expect(failures({ fg: app, bg: app }, ["selectedEdge"], grounds, 3)).toEqual([]);
+    expect(contrast(app.onCaptionClose!, app.captionClose!)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(app.glassEdge!, app.glass!)).toBeGreaterThanOrEqual(1.5);
+    expect(contrast(card.postRule!, card.postPaper!)).toBeGreaterThanOrEqual(1.5);
+  }
 });
