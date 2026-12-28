@@ -276,8 +276,42 @@ fn write_manifest_file(destination: &Path, manifest: &ExportManifest) -> Result<
     Ok(writer.bytes_written)
 }
 
+fn ensure_no_symlink_components_under(root: &Path, relative: &str) -> Result<PathBuf, SyncError> {
+    let safe_rel = validate_archive_entry_path(relative)?;
+    let canonical_root = fs::canonicalize(root)?;
+    let mut cursor = root.to_path_buf();
+    for part in Path::new(&safe_rel).components() {
+        cursor.push(part);
+        match fs::symlink_metadata(&cursor) {
+            Ok(meta) => {
+                if meta.file_type().is_symlink() {
+                    return Err(SyncError::UnsafePath(format!(
+                        "symlink not allowed: {relative}"
+                    )));
+                }
+                let canonical_cursor = fs::canonicalize(&cursor)?;
+                if !canonical_cursor.starts_with(&canonical_root) {
+                    return Err(SyncError::UnsafePath(format!(
+                        "path escapes root: {relative}"
+                    )));
+                }
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+            Err(err) => return Err(SyncError::Io(err)),
+        }
+    }
+    Ok(cursor)
+}
+
+/// Validates a relative asset path under `library_root` for restore or export,
+/// rejecting path traversal and any symlink component escaping `library_root`.
+pub fn validate_restore_asset_path(library_root: &Path, rel: &str) -> Result<PathBuf, SyncError> {
+    ensure_no_symlink_components_under(library_root, rel)
+}
+
 fn read_manifest_file(export_directory: &Path) -> Result<ExportManifest, SyncError> {
-    let manifest_file = fs::File::open(export_directory.join("manifest.json"))?;
+    let manifest_path = ensure_no_symlink_components_under(export_directory, "manifest.json")?;
+    let manifest_file = fs::File::open(manifest_path)?;
     let mut bytes = Vec::new();
     io::BufReader::new(manifest_file)
         .take(MAX_IMPORT_MANIFEST_BYTES + 1)
@@ -379,15 +413,17 @@ fn copy_export_asset(
     rel: &str,
     created_dirs: &mut HashSet<PathBuf>,
 ) -> Result<Option<u64>, SyncError> {
-    let Ok(src) = paths.resolve_existing_asset(rel) else {
+    let safe_rel = validate_archive_entry_path(rel)?;
+    let checked_src = ensure_no_symlink_components_under(paths.root(), &safe_rel)?;
+    let Ok(src) = paths.resolve_existing_asset(&safe_rel) else {
         tracing::warn!(asset = %rel, "skipping missing asset during export");
         return Ok(None);
     };
-    if !src.is_file() {
+    if !checked_src.is_file() || !src.is_file() {
         tracing::warn!(asset = %rel, "skipping missing asset during export");
         return Ok(None);
     }
-    let dst = destination.join(rel);
+    let dst = ensure_no_symlink_components_under(destination, &safe_rel)?;
     if let Some(parent) = dst.parent()
         && !created_dirs.contains(parent)
     {
@@ -930,5 +966,91 @@ mod tests {
             import_library(&db, export_dir.path()).await,
             Err(SyncError::UnsafePath(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn rejects_traversal_and_escaping_symlinks_during_export_and_restore() {
+        let src_dir = tempdir().expect("src");
+        let export_dir = tempdir().expect("export");
+        let outside_dir = tempdir().expect("outside");
+        let paths = LibraryPaths::new(src_dir.path());
+        paths.ensure_dirs().expect("dirs");
+
+        let secret = outside_dir.path().join("secret.txt");
+        fs::write(&secret, b"top-secret").expect("secret");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Traversal".to_owned()),
+                body: "x".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+        let _ = db
+            .update_item(UpdateItemInput {
+                id: note.detail.id.clone(),
+                title: None,
+                description: None,
+                body: None,
+                body_format: None,
+                note: None,
+                source_url: None,
+                source_label: None,
+                local_asset_path: Some("../outside/secret.txt".to_owned()),
+                thumbnail_path: None,
+                metadata: None,
+                metadata_patch: None,
+            })
+            .await
+            .expect("update traversal");
+
+        assert!(matches!(
+            export_library(&db, &paths, export_dir.path()).await,
+            Err(SyncError::UnsafePath(_))
+        ));
+
+        #[cfg(unix)]
+        {
+            let link_path = src_dir.path().join("assets").join("leak.txt");
+            std::os::unix::fs::symlink(&secret, &link_path).expect("symlink");
+            let _ = db
+                .update_item(UpdateItemInput {
+                    id: note.detail.id,
+                    title: None,
+                    description: None,
+                    body: None,
+                    body_format: None,
+                    note: None,
+                    source_url: None,
+                    source_label: None,
+                    local_asset_path: Some("assets/leak.txt".to_owned()),
+                    thumbnail_path: None,
+                    metadata: None,
+                    metadata_patch: None,
+                })
+                .await
+                .expect("update symlink");
+
+            assert!(matches!(
+                export_library(&db, &paths, export_dir.path()).await,
+                Err(SyncError::UnsafePath(_))
+            ));
+            assert!(matches!(
+                validate_restore_asset_path(src_dir.path(), "assets/leak.txt"),
+                Err(SyncError::UnsafePath(_))
+            ));
+
+            let linked_export = tempdir().expect("linked export");
+            std::os::unix::fs::symlink(&secret, linked_export.path().join("manifest.json"))
+                .expect("manifest symlink");
+            let restore_db = LibraryDb::open_in_memory().await.expect("restore db");
+            assert!(matches!(
+                import_library(&restore_db, linked_export.path()).await,
+                Err(SyncError::UnsafePath(_))
+            ));
+        }
     }
 }
