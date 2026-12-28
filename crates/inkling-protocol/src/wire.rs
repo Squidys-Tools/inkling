@@ -4,7 +4,6 @@
 use hmac::{Hmac, KeyInit, Mac};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::Sha256;
-use std::fmt::Write as _;
 use std::io;
 use std::time::Duration;
 use subtle::ConstantTimeEq;
@@ -96,7 +95,9 @@ pub async fn write_frame<T: Serialize + Sync>(
     output: &mut (impl AsyncWrite + Unpin),
     message: &T,
 ) -> Result<(), WireError> {
-    let mut frame = vec![0u8; 4];
+    const INITIAL_FRAME_CAPACITY: usize = 256;
+    let mut frame = Vec::with_capacity(INITIAL_FRAME_CAPACITY);
+    frame.extend_from_slice(&[0u8; 4]);
     serde_json::to_writer(&mut frame, message)?;
     let body_len = frame.len() - 4;
     let size = u32::try_from(body_len).map_err(|_| WireError::FrameTooLarge {
@@ -120,16 +121,19 @@ pub fn constant_time_eq(a: &str, b: &str) -> bool {
     !a.is_empty() && bool::from(a.as_bytes().ct_eq(b.as_bytes()))
 }
 
-fn random_hex(bytes: usize) -> Result<String, WireError> {
-    let mut buf = vec![0u8; bytes];
+const HEX_LOWER: &[u8; 16] = b"0123456789abcdef";
+
+fn random_challenge_hex() -> Result<String, WireError> {
+    let mut buf = [0u8; 32];
     getrandom::fill(&mut buf).map_err(|_| WireError::Entropy)?;
     Ok(encode_hex(&buf))
 }
 
 fn encode_hex(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len() * 2);
-    for byte in bytes {
-        let _ = write!(out, "{byte:02x}");
+    for &byte in bytes {
+        out.push(char::from(HEX_LOWER[usize::from(byte >> 4)]));
+        out.push(char::from(HEX_LOWER[usize::from(byte & 0x0f)]));
     }
     out
 }
@@ -152,7 +156,7 @@ where
     S: AsyncRead + AsyncWrite + Unpin,
 {
     tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
-        let challenge = random_hex(32)?;
+        let challenge = random_challenge_hex()?;
         write_frame(
             stream,
             &ServerHello {
@@ -195,7 +199,7 @@ where
 {
     tokio::time::timeout(HANDSHAKE_TIMEOUT, async {
         let hello: ServerHello = read_frame(stream, MAX_HANDSHAKE_BYTES).await?;
-        let client_challenge = random_hex(32)?;
+        let client_challenge = random_challenge_hex()?;
         let proof = hmac_proof(token, "client", &hello.challenge);
         write_frame(
             stream,
@@ -278,5 +282,11 @@ mod tests {
             .await
             .expect_err("must reject oversized frame");
         assert!(matches!(err, WireError::FrameTooLarge { .. }));
+    }
+
+    #[test]
+    fn encode_hex_lut_matches_lowercase_hex_format() {
+        assert_eq!(encode_hex(&[]), "");
+        assert_eq!(encode_hex(&[0x00, 0x09, 0x0a, 0x5f, 0xff]), "00090a5fff");
     }
 }
