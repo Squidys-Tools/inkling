@@ -1,10 +1,14 @@
 use crate::model::ParsedBookmark;
 use inkling_core::parse_safe_http_url;
+use std::collections::HashSet;
 
-/// Extracts `[title](https://...)` markdown links and bare HTTP(S) URLs.
+/// Extracts `[title](https://...)` markdown links and bare HTTP(S) URLs,
+/// skipping empty links and deduplicating by normalized URL.
 #[must_use]
 pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
     let mut out = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
+
     for line in input.lines() {
         let mut cursor = line;
         while let Some(open) = cursor.find('[') {
@@ -18,15 +22,20 @@ pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
                 break;
             };
             let raw_url = after_mid[..end].trim();
-            if let Ok(url) = parse_safe_http_url(raw_url) {
-                out.push(ParsedBookmark {
-                    url: url.into(),
-                    title: (!title.is_empty()).then(|| title.to_owned()),
-                    saved_at_ms: None,
-                    tags: Vec::new(),
-                    folder: Vec::new(),
-                    note: None,
-                });
+            if !raw_url.is_empty()
+                && let Ok(url) = parse_safe_http_url(raw_url)
+            {
+                let normalized: String = url.into();
+                if seen.insert(normalized.clone()) {
+                    out.push(ParsedBookmark {
+                        url: normalized,
+                        title: (!title.is_empty()).then(|| title.to_owned()),
+                        saved_at_ms: None,
+                        tags: Vec::new(),
+                        folder: Vec::new(),
+                        note: None,
+                    });
+                }
             }
             cursor = &after_mid[end + 1..];
         }
@@ -34,20 +43,48 @@ pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
         for token in line.split_whitespace() {
             let cleaned =
                 token.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | ',' | ';'));
+            if cleaned.is_empty() {
+                continue;
+            }
             if (cleaned.starts_with("https://") || cleaned.starts_with("http://"))
-                && !out.iter().any(|b| b.url == cleaned)
                 && let Ok(url) = parse_safe_http_url(cleaned)
             {
-                out.push(ParsedBookmark {
-                    url: url.into(),
-                    title: None,
-                    saved_at_ms: None,
-                    tags: Vec::new(),
-                    folder: Vec::new(),
-                    note: None,
-                });
+                let normalized: String = url.into();
+                if seen.insert(normalized.clone()) {
+                    out.push(ParsedBookmark {
+                        url: normalized,
+                        title: None,
+                        saved_at_ms: None,
+                        tags: Vec::new(),
+                        folder: Vec::new(),
+                        note: None,
+                    });
+                }
             }
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skips_empty_and_duplicate_links_across_markdown_and_bare_urls() {
+        let input = "\
+- [Empty]()
+- [Blank](   )
+- [First](https://example.com)
+- [Duplicate Markdown](https://EXAMPLE.COM/)
+- https://example.com
+- https://example.org/docs
+- https://example.org/docs
+";
+        let links = parse_markdown_or_text(input);
+        assert_eq!(links.len(), 2);
+        assert_eq!(links[0].url, "https://example.com/");
+        assert_eq!(links[0].title.as_deref(), Some("First"));
+        assert_eq!(links[1].url, "https://example.org/docs");
+    }
 }

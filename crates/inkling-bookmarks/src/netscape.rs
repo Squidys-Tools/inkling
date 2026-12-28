@@ -1,6 +1,7 @@
 use crate::model::ParsedBookmark;
 use inkling_core::parse_safe_http_url;
 use scraper::{Html, Selector};
+use std::collections::HashSet;
 
 /// Parses Netscape Bookmark File Format HTML (Chrome, Firefox, Safari, Arc, Brave, Pocket HTML).
 #[must_use]
@@ -10,13 +11,21 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
         return Vec::new();
     };
     let mut out = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for el in doc.select(&sel) {
-        let Some(href) = el.value().attr("href") else {
+        let Some(href) = el.value().attr("href").map(str::trim) else {
             continue;
         };
+        if href.is_empty() {
+            continue;
+        }
         let Ok(url) = parse_safe_http_url(href) else {
             continue;
         };
+        let normalized: String = url.into();
+        if !seen.insert(normalized.clone()) {
+            continue;
+        }
         let title_raw: String = el.text().collect();
         let title = clean_opt(&decode_html_entities(&title_raw));
         let saved_at_ms = el
@@ -38,7 +47,7 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
         });
 
         out.push(ParsedBookmark {
-            url: url.into(),
+            url: normalized,
             title,
             saved_at_ms,
             tags,
@@ -94,5 +103,22 @@ mod tests {
             parsed[1].title.as_deref(),
             Some("Double & \"Encoded\" 'Title'")
         );
+    }
+
+    #[test]
+    fn skips_empty_href_and_duplicate_netscape_bookmarks() {
+        let html = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+        <DL><p>
+          <DT><A HREF="">Empty</A>
+          <DT><A HREF="   ">Whitespace</A>
+          <DT><A HREF="https://example.com">Primary</A>
+          <DT><A HREF="https://EXAMPLE.COM/">Duplicate Variant</A>
+          <DT><A HREF="https://example.org/guide">Guide</A>
+        </DL>"#;
+        let parsed = parse_netscape_html(html);
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].url, "https://example.com/");
+        assert_eq!(parsed[0].title.as_deref(), Some("Primary"));
+        assert_eq!(parsed[1].url, "https://example.org/guide");
     }
 }
