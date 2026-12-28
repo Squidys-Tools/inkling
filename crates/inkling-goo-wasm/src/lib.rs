@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+const NEUTRAL_FALLBACK_RGB: [f32; 3] = [0.5, 0.5, 0.5];
+
 /// One metaball blob in normalized `[0, 1]` surface coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct GooBlob {
@@ -12,10 +14,21 @@ pub struct GooBlob {
 }
 
 /// Evaluates the scalar metaball field `sum(r^2 / (dx^2 + dy^2 + eps))` at `(px, py)`.
+/// Blobs with zero, negative, or non-finite radius/coordinates are skipped cleanly.
 #[must_use]
 pub fn sample_goo_field(blobs: &[GooBlob], px: f32, py: f32) -> f32 {
+    if !px.is_finite() || !py.is_finite() {
+        return 0.0;
+    }
     let mut sum = 0.0_f32;
     for blob in blobs {
+        if !blob.radius.is_finite()
+            || blob.radius <= 0.0
+            || !blob.x.is_finite()
+            || !blob.y.is_finite()
+        {
+            continue;
+        }
         let dx = px - blob.x;
         let dy = py - blob.y;
         let dist_sq = dx * dx + dy * dy + 1e-4;
@@ -35,7 +48,7 @@ pub fn rasterize_goo_mask(
     out_rgba: &mut [u8],
 ) {
     let expected = width.saturating_mul(height).saturating_mul(4);
-    if width == 0 || height == 0 || out_rgba.len() < expected {
+    if width == 0 || height == 0 || !threshold.is_finite() || out_rgba.len() < expected {
         return;
     }
     #[allow(clippy::cast_precision_loss)]
@@ -62,17 +75,28 @@ pub fn rasterize_goo_mask(
     }
 }
 
-/// Converts a `#rrggbb` hex swatch into normalized linear-ish `[r, g, b]` GPU shader uniforms.
+/// Converts a `#rrggbb` hex swatch into normalized `[r, g, b]` GPU shader uniforms,
+/// returning a neutral `[0.5, 0.5, 0.5]` fallback on malformed or non-ASCII inputs.
 #[must_use]
 pub fn hex_to_uniform_rgb(hex: &str) -> [f32; 3] {
     let clean = hex.trim().trim_start_matches('#');
-    if clean.len() != 6 {
-        return [0.5, 0.5, 0.5];
+    if clean.len() != 6 || !clean.is_ascii() {
+        return NEUTRAL_FALLBACK_RGB;
     }
-    let parse = |range: std::ops::Range<usize>| -> f32 {
-        u8::from_str_radix(&clean[range], 16).map_or(0.5, |v| f32::from(v) / 255.0)
+    let Ok(r) = u8::from_str_radix(&clean[0..2], 16) else {
+        return NEUTRAL_FALLBACK_RGB;
     };
-    [parse(0..2), parse(2..4), parse(4..6)]
+    let Ok(g) = u8::from_str_radix(&clean[2..4], 16) else {
+        return NEUTRAL_FALLBACK_RGB;
+    };
+    let Ok(b) = u8::from_str_radix(&clean[4..6], 16) else {
+        return NEUTRAL_FALLBACK_RGB;
+    };
+    [
+        f32::from(r) / 255.0,
+        f32::from(g) / 255.0,
+        f32::from(b) / 255.0,
+    ]
 }
 
 fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
@@ -111,5 +135,37 @@ mod tests {
         assert!((rgb[0] - 1.0).abs() < 1e-4);
         assert!((rgb[1] - (128.0 / 255.0)).abs() < 1e-4);
         assert!(rgb[2].abs() < 1e-4);
+    }
+
+    #[test]
+    fn handles_invalid_hex_strings_and_zero_radius_metaballs_without_nan() {
+        for bad in ["", "#fff", "#zzzzzz", "#ffZZZZ", "a😀b", "ééé"] {
+            assert_eq!(hex_to_uniform_rgb(bad), NEUTRAL_FALLBACK_RGB);
+        }
+
+        let degenerate = [
+            GooBlob {
+                x: 0.5,
+                y: 0.5,
+                radius: 0.0,
+            },
+            GooBlob {
+                x: 0.5,
+                y: 0.5,
+                radius: -0.2,
+            },
+            GooBlob {
+                x: f32::NAN,
+                y: 0.5,
+                radius: 0.3,
+            },
+        ];
+        let val = sample_goo_field(&degenerate, 0.5, 0.5);
+        assert!(val.is_finite());
+        assert!((val - 0.0).abs() < f32::EPSILON);
+
+        let mut rgba = vec![0_u8; 8 * 8 * 4];
+        rasterize_goo_mask(&degenerate, 8, 8, 1.0, [100, 120, 140], &mut rgba);
+        assert!(rgba.as_chunks::<4>().0.iter().all(|px| px[3] == 0));
     }
 }
