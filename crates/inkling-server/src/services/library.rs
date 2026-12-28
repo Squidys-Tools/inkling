@@ -540,6 +540,12 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::CreateSpaceResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
+        if req.name.trim().is_empty() {
+            return Err(ConnectError::new(
+                ErrorCode::InvalidArgument,
+                "space name cannot be blank",
+            ));
+        }
         let space = self
             .state
             .db
@@ -565,6 +571,12 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::UpdateSpaceResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
+        if req.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+            return Err(ConnectError::new(
+                ErrorCode::InvalidArgument,
+                "space name cannot be blank",
+            ));
+        }
         let space = self
             .state
             .db
@@ -1217,5 +1229,73 @@ mod tests {
             second.change,
             Some(pb::watch_changes_response::Change::ItemsChanged(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn create_and_update_space_reject_blank_names_with_invalid_argument() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode, header};
+        use inkling_core::LibraryPaths;
+        use inkling_db::LibraryDb;
+        use serde_json::json;
+        use tempfile::tempdir;
+        use tower::ServiceExt;
+
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = crate::build_router(state);
+
+        // Blank CreateSpace name returns 400 / invalid_argument.
+        let create_blank = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/CreateSpace")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({ "name": "   \t\n  " })).expect("json"),
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(create_blank.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(create_blank.into_body(), 1024 * 64)
+            .await
+            .expect("body");
+        let parsed: Value = serde_json::from_slice(&body).expect("json");
+        assert_eq!(parsed["code"], "invalid_argument");
+
+        // Blank UpdateSpace name returns 400 / invalid_argument even for absent space IDs.
+        let update_blank = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/UpdateSpace")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({
+                            "id": "missing-space",
+                            "name": "   "
+                        }))
+                        .expect("json"),
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(update_blank.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(update_blank.into_body(), 1024 * 64)
+            .await
+            .expect("body");
+        let parsed: Value = serde_json::from_slice(&body).expect("json");
+        assert_eq!(parsed["code"], "invalid_argument");
     }
 }
