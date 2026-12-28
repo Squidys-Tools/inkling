@@ -133,7 +133,53 @@ pub fn l2_normalize(vec: &[f32]) -> Vec<f32> {
     out
 }
 
-/// Computes cosine similarity between two equal-length vectors.
+/// Computes the inner (dot) product of two equal-length vectors using 4-way unrolled
+/// `f64` accumulators to expose instruction-level parallelism and SIMD auto-vectorization.
+///
+/// Returns `Ok(0.0)` for empty or non-finite (`NaN`/`Inf`) inputs.
+///
+/// # Errors
+/// Returns [`AiError::DimensionMismatch`] when lengths differ.
+pub fn dot_product(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
+    if a.len() != b.len() {
+        return Err(AiError::DimensionMismatch {
+            expected: a.len(),
+            actual: b.len(),
+        });
+    }
+    if a.is_empty() {
+        return Ok(0.0);
+    }
+    let (a_chunks, a_rem) = a.as_chunks::<4>();
+    let (b_chunks, b_rem) = b.as_chunks::<4>();
+    let mut acc = [0.0_f64; 4];
+    let mut finite_check = [0.0_f64; 4];
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+        for lane in 0..4 {
+            let xf = f64::from(ac[lane]);
+            let yf = f64::from(bc[lane]);
+            acc[lane] += xf * yf;
+            finite_check[lane] += xf * xf + yf * yf;
+        }
+    }
+    let mut sum = (acc[0] + acc[1]) + (acc[2] + acc[3]);
+    let mut check = (finite_check[0] + finite_check[1]) + (finite_check[2] + finite_check[3]);
+    for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
+        let xf = f64::from(x);
+        let yf = f64::from(y);
+        sum += xf * yf;
+        check += xf * xf + yf * yf;
+    }
+    if !sum.is_finite() || !check.is_finite() {
+        return Ok(0.0);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let result = sum as f32;
+    Ok(if result.is_finite() { result } else { 0.0 })
+}
+
+/// Computes cosine similarity between two equal-length vectors using 4-way unrolled
+/// `f64` accumulators for SIMD auto-vectorization.
 ///
 /// Returns `Ok(0.0)` for empty, zero, or non-finite (`NaN`/`Inf`) inputs.
 ///
@@ -146,13 +192,29 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
             actual: b.len(),
         });
     }
-    if a.is_empty() || a.iter().any(|v| !v.is_finite()) || b.iter().any(|v| !v.is_finite()) {
+    if a.is_empty() {
         return Ok(0.0);
     }
-    let mut dot = 0.0_f64;
-    let mut na = 0.0_f64;
-    let mut nb = 0.0_f64;
-    for (&x, &y) in a.iter().zip(b.iter()) {
+    let (a_chunks, a_rem) = a.as_chunks::<4>();
+    let (b_chunks, b_rem) = b.as_chunks::<4>();
+    let mut dot_lanes = [0.0_f64; 4];
+    let mut left_norm_lanes = [0.0_f64; 4];
+    let mut right_norm_lanes = [0.0_f64; 4];
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+        for lane in 0..4 {
+            let xf = f64::from(ac[lane]);
+            let yf = f64::from(bc[lane]);
+            dot_lanes[lane] += xf * yf;
+            left_norm_lanes[lane] += xf * xf;
+            right_norm_lanes[lane] += yf * yf;
+        }
+    }
+    let mut dot = (dot_lanes[0] + dot_lanes[1]) + (dot_lanes[2] + dot_lanes[3]);
+    let mut na =
+        (left_norm_lanes[0] + left_norm_lanes[1]) + (left_norm_lanes[2] + left_norm_lanes[3]);
+    let mut nb =
+        (right_norm_lanes[0] + right_norm_lanes[1]) + (right_norm_lanes[2] + right_norm_lanes[3]);
+    for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
         let xf = f64::from(x);
         let yf = f64::from(y);
         dot += xf * yf;
@@ -160,7 +222,7 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
         nb += yf * yf;
     }
     let denom = na.sqrt() * nb.sqrt();
-    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+    if !dot.is_finite() || !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
         return Ok(0.0);
     }
     #[allow(clippy::cast_possible_truncation)]
@@ -362,5 +424,30 @@ mod tests {
         assert!((fused_dup[0].1 - fused_dup[1].1).abs() < 1e-6);
 
         assert_eq!(rrf_fuse(&[(1.0, &r1)], 0).len(), 0);
+    }
+
+    #[test]
+    fn unrolled_cosine_similarity_and_dot_product_handle_chunks_remainders_and_guards() {
+        let a = [1.0_f32, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0];
+        let b = [7.0_f32, 6.0, 5.0, 4.0, 3.0, 2.0, 1.0];
+        // dot = 7 + 12 + 15 + 16 + 15 + 12 + 7 = 84
+        assert!((dot_product(&a, &b).expect("dot") - 84.0).abs() < 1e-5);
+        // norm_sq = 1 + 4 + 9 + 16 + 25 + 36 + 49 = 140 => sim = 84/140 = 0.6
+        assert!((cosine_similarity(&a, &b).expect("cos") - 0.6).abs() < 1e-5);
+
+        // Non-finite values in remainder lane are still rejected.
+        let mut with_nan = a;
+        with_nan[6] = f32::NAN;
+        assert_eq!(dot_product(&with_nan, &b).expect("nan dot"), 0.0);
+        assert_eq!(cosine_similarity(&with_nan, &b).expect("nan cos"), 0.0);
+
+        // Dimension mismatch returns typed error.
+        assert!(matches!(
+            dot_product(&a[..3], &b[..4]),
+            Err(AiError::DimensionMismatch {
+                expected: 3,
+                actual: 4
+            })
+        ));
     }
 }
