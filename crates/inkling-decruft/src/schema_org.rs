@@ -67,10 +67,14 @@ pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
         }
     }
 
-    nodes.sort_by_key(|node| node_priority(node));
+    let mut prioritized: Vec<(u8, &Map<String, Value>)> = nodes
+        .into_iter()
+        .map(|node| (node_priority(node), node))
+        .collect();
+    prioritized.sort_by_key(|&(priority, _)| priority);
 
-    for node in nodes {
-        collect_node(node, &by_id, &mut out);
+    for (priority, node) in prioritized {
+        collect_node(node, priority, &by_id, &mut out);
         if out.headline.is_some()
             && out.description.is_some()
             && out.author.is_some()
@@ -132,10 +136,10 @@ fn node_priority(map: &Map<String, Value>) -> u8 {
 
 fn collect_node(
     map: &Map<String, Value>,
+    priority: u8,
     by_id: &HashMap<&str, &Map<String, Value>>,
     out: &mut SchemaOrgMeta,
 ) {
-    let priority = node_priority(map);
     if out.headline.is_none() {
         out.headline = str_field(map.get("headline")).or_else(|| {
             if priority <= 2 {
@@ -162,9 +166,14 @@ fn collect_node(
     }
 }
 
-fn str_field(val: Option<&Value>) -> Option<String> {
+#[must_use]
+fn str_slice(val: Option<&Value>) -> Option<&str> {
     let s = val?.as_str()?.trim();
-    (!s.is_empty()).then(|| s.to_owned())
+    (!s.is_empty()).then_some(s)
+}
+
+fn str_field(val: Option<&Value>) -> Option<String> {
+    str_slice(val).map(str::to_owned)
 }
 
 fn extract_author(
@@ -181,8 +190,8 @@ fn extract_author(
             if let Some(name) = str_field(map.get("name")) {
                 return Some(name);
             }
-            if let Some(id) = str_field(map.get("@id"))
-                && let Some(target) = by_id.get(id.as_str())
+            if let Some(id) = str_slice(map.get("@id"))
+                && let Some(target) = by_id.get(id)
             {
                 return str_field(target.get("name"));
             }
@@ -211,8 +220,8 @@ fn extract_image(
             {
                 return Some(url);
             }
-            if let Some(id) = str_field(map.get("@id"))
-                && let Some(target) = by_id.get(id.as_str())
+            if let Some(id) = str_slice(map.get("@id"))
+                && let Some(target) = by_id.get(id)
             {
                 return str_field(target.get("url"))
                     .or_else(|| str_field(target.get("contentUrl")));

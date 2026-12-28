@@ -61,7 +61,26 @@ pub fn pick_best_article_html(doc: &Html) -> Option<(String, String)> {
     }
 }
 
-fn score_element(el: ElementRef<'_>, block_buf: &mut String) -> (i64, String) {
+#[must_use]
+fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
+    let needle_bytes = needle.as_bytes();
+    if needle_bytes.is_empty() {
+        return true;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle_bytes.len())
+        .any(|window| window.eq_ignore_ascii_case(needle_bytes))
+}
+
+#[must_use]
+fn attr_pair_contains_ci(id: Option<&str>, class: Option<&str>, hint: &str) -> bool {
+    id.is_some_and(|v| contains_ascii_ci(v, hint))
+        || class.is_some_and(|v| contains_ascii_ci(v, hint))
+}
+
+#[must_use]
+fn score_element_hints(el: ElementRef<'_>) -> i64 {
     let mut weight: i64 = match el.value().name() {
         "article" => 40,
         "main" => 30,
@@ -69,33 +88,47 @@ fn score_element(el: ElementRef<'_>, block_buf: &mut String) -> (i64, String) {
         _ => 0,
     };
 
-    let class_and_id = format!(
-        "{} {}",
-        el.value().attr("id").unwrap_or_default(),
-        el.value().attr("class").unwrap_or_default()
-    )
-    .to_ascii_lowercase();
+    let id = el.value().attr("id").filter(|s| !s.is_empty());
+    let class = el.value().attr("class").filter(|s| !s.is_empty());
+    if id.is_none() && class.is_none() {
+        return weight;
+    }
 
     for hint in NEGATIVE_HINTS {
-        if class_and_id.contains(hint) {
+        if attr_pair_contains_ci(id, class, hint) {
             weight -= 35;
         }
     }
     for hint in POSITIVE_HINTS {
-        if class_and_id.contains(hint) {
+        if attr_pair_contains_ci(id, class, hint) {
             weight += 20;
         }
     }
+    weight
+}
 
+fn score_element(el: ElementRef<'_>, block_buf: &mut String) -> (i64, String) {
+    let weight = score_element_hints(el);
     let mut plain = String::new();
     let mut text_score: i64 = 0;
 
     for block in el.select(&BLOCK_SELECTOR) {
-        block_buf.clear();
-        for segment in block.text() {
-            block_buf.push_str(segment);
-        }
-        let trimmed = block_buf.trim();
+        let mut text_iter = block.text();
+        let Some(first) = text_iter.next() else {
+            continue;
+        };
+        let trimmed = if let Some(second) = text_iter.next() {
+            block_buf.clear();
+            block_buf.push_str(first);
+            block_buf.push_str(second);
+            for segment in text_iter {
+                block_buf.push_str(segment);
+            }
+            block_buf.trim()
+        } else {
+            first.trim()
+        };
+
         if trimmed.len() < 20 {
             continue;
         }
@@ -139,5 +172,21 @@ mod tests {
         assert!(inner_html.contains("Second detailed paragraph"));
         assert!(plain.contains("\n\nSecond detailed paragraph"));
         assert!(!plain.contains("Subscribe to our newsletter"));
+    }
+
+    #[test]
+    fn matches_mixed_case_boilerplate_and_positive_hints_without_allocating() {
+        let html = r#"<html><body>
+            <div id="Site-Sidebar" class="PROMO-BANNER">
+                <p>Promotional banner text that looks long enough to tempt a naive extractor without penalties.</p>
+            </div>
+            <div id="Main-Entry" class="Article-Prose">
+                <p>Primary technical prose paragraph with clean explanation of zero-allocation filtering.</p>
+            </div>
+        </body></html>"#;
+        let doc = Html::parse_document(html);
+        let (inner_html, plain) = pick_best_article_html(&doc).expect("prose div");
+        assert!(inner_html.contains("Primary technical prose"));
+        assert!(!plain.contains("Promotional banner"));
     }
 }
