@@ -34,11 +34,7 @@ pub struct ZipArchiveSummary {
     pub total_uncompressed_bytes: u64,
 }
 
-#[must_use]
-fn has_windows_drive_prefix(path: &str) -> bool {
-    let bytes = path.as_bytes();
-    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
-}
+use inkling_core::text::has_windows_drive_prefix;
 
 /// Validates an archive or manifest relative path against zip-slip traversal (`..`),
 /// absolute paths, Windows drive prefixes, backslashes, and NUL bytes.

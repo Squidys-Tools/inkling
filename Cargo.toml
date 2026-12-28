@@ -37,6 +37,7 @@ members = [
   "crates/inkling-desktop",
   "crates/inkling-goo-wasm",
   "crates/inkling-bom",
+  "crates/inkling-wasm-abi",
   "crates/inkling-pixels-wasm",
   "crates/inkling-search-wasm",
 ]
