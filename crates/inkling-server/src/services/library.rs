@@ -26,6 +26,27 @@ use tokio::sync::broadcast;
 use tokio_stream::wrappers::BroadcastStream;
 use tokio_stream::wrappers::errors::BroadcastStreamRecvError;
 
+/// Maximum number of item or entity IDs permitted in a single `ConnectRPC` batch call.
+pub const MAX_BATCH_IDS: usize = 500;
+/// Maximum byte length permitted for an individual entity ID in batch calls.
+const MAX_ID_BYTES: usize = 256;
+
+fn validate_batch_ids(ids: &[String], field: &str) -> Result<(), ConnectError> {
+    if ids.len() > MAX_BATCH_IDS {
+        return Err(ConnectError::new(
+            ErrorCode::InvalidArgument,
+            format!("{field} exceeds maximum batch size of {MAX_BATCH_IDS}"),
+        ));
+    }
+    if ids.iter().any(|id| id.len() > MAX_ID_BYTES) {
+        return Err(ConnectError::new(
+            ErrorCode::InvalidArgument,
+            format!("{field} contains an ID exceeding {MAX_ID_BYTES} bytes"),
+        ));
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone)]
 pub struct LibraryServiceImpl {
     state: AppState,
@@ -143,6 +164,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::GetCardsByIdResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
+        validate_batch_ids(&req.ids, "ids")?;
         let raw_cards = self.state.db.cards_by_id(&req.ids).await.map_err(db_err)?;
         let cards = convert_cards_to_pb(raw_cards);
         Response::ok(pb::GetCardsByIdResponse {
@@ -479,6 +501,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::SetArchivedManyResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
+        validate_batch_ids(&req.ids, "ids")?;
         let moved = self
             .state
             .db
@@ -672,6 +695,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::AddItemsToSpaceResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
+        validate_batch_ids(&req.item_ids, "item_ids")?;
         let changed = self
             .state
             .db
@@ -694,6 +718,7 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::RemoveItemsFromSpaceResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
         let req = request.to_owned_message();
+        validate_batch_ids(&req.item_ids, "item_ids")?;
         let changed = self
             .state
             .db
@@ -1415,5 +1440,65 @@ mod tests {
         assert_eq!(sanitize_file_name(""), "file.bin");
         let long = "a".repeat(200);
         assert_eq!(sanitize_file_name(&long).len(), 120);
+    }
+
+    #[tokio::test]
+    async fn caps_batch_id_arrays_across_library_and_space_handlers() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode, header};
+        use inkling_core::LibraryPaths;
+        use inkling_db::LibraryDb;
+        use serde_json::json;
+        use tempfile::tempdir;
+        use tower::ServiceExt;
+
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = crate::build_router(state);
+
+        let oversized: Vec<String> = (0..=MAX_BATCH_IDS).map(|i| format!("id-{i}")).collect();
+        let cases = [
+            (
+                "/dev.getinkling.v1.LibraryService/GetCardsById",
+                json!({ "ids": oversized }),
+            ),
+            (
+                "/dev.getinkling.v1.LibraryService/SetArchivedMany",
+                json!({ "ids": oversized, "archived": true }),
+            ),
+            (
+                "/dev.getinkling.v1.LibraryService/AddItemsToSpace",
+                json!({ "spaceId": "space-1", "itemIds": oversized }),
+            ),
+            (
+                "/dev.getinkling.v1.LibraryService/RemoveItemsFromSpace",
+                json!({ "spaceId": "space-1", "itemIds": oversized }),
+            ),
+        ];
+
+        for (uri, payload) in cases {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(uri)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::from(serde_json::to_vec(&payload).expect("json")))
+                        .expect("req"),
+                )
+                .await
+                .expect("oneshot");
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "uri={uri}");
+        }
+
+        // Exact boundary count passes validation cleanly.
+        let at_limit: Vec<String> = (0..MAX_BATCH_IDS).map(|i| format!("id-{i}")).collect();
+        assert!(validate_batch_ids(&at_limit, "ids").is_ok());
     }
 }
