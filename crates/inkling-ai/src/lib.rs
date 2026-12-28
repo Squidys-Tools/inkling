@@ -1,7 +1,7 @@
 //! Semantic embedding, vector similarity, typo-tolerant lexical scoring, and
 //! Reciprocal Rank Fusion (RRF) for hybrid search.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use thiserror::Error;
 
 /// Default embedding dimension matching BGE-small / MiniLM-class local models.
@@ -249,39 +249,62 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
 /// non-positive weights are ignored, and tied scores break deterministically by ID.
 #[must_use]
 pub fn rrf_fuse(rankings: &[(f32, &[String])], limit: usize) -> Vec<(String, f32)> {
-    if limit == 0 {
+    if limit == 0 || rankings.is_empty() {
         return Vec::new();
     }
-    let mut scores: BTreeMap<&str, f64> = BTreeMap::new();
+    let max_list_len = rankings
+        .iter()
+        .filter(|(w, _)| w.is_finite() && *w > 0.0)
+        .map(|(_, list)| list.len())
+        .max()
+        .unwrap_or(0);
+    if max_list_len == 0 {
+        return Vec::new();
+    }
+    let estimated_unique = rankings
+        .iter()
+        .filter(|(w, _)| w.is_finite() && *w > 0.0)
+        .map(|(_, list)| list.len())
+        .sum::<usize>()
+        .min(max_list_len.saturating_mul(2));
+
+    let mut scores: HashMap<&str, f64> = HashMap::with_capacity(estimated_unique);
+    let mut seen: HashSet<&str> = HashSet::with_capacity(max_list_len);
+    let k_base = f64::from(RRF_K) + 1.0;
+
     for &(weight, list) in rankings {
-        if !weight.is_finite() || weight <= 0.0 {
+        if !weight.is_finite() || weight <= 0.0 || list.is_empty() {
             continue;
         }
-        let mut seen = HashSet::with_capacity(list.len());
+        seen.clear();
+        let weight_f64 = f64::from(weight);
         let mut unique_rank = 0_usize;
         for id in list {
-            if !seen.insert(id.as_str()) {
+            let key = id.as_str();
+            if !seen.insert(key) {
                 continue;
             }
             #[allow(clippy::cast_precision_loss)]
-            let contribution = f64::from(weight) / (f64::from(RRF_K) + (unique_rank as f64) + 1.0);
-            *scores.entry(id.as_str()).or_insert(0.0) += contribution;
+            let contribution = weight_f64 / (k_base + (unique_rank as f64));
+            *scores.entry(key).or_insert(0.0) += contribution;
             unique_rank += 1;
         }
     }
-    let mut merged: Vec<(String, f64)> = scores
-        .into_iter()
-        .map(|(id, score)| (id.to_owned(), score))
-        .collect();
-    merged.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
-    merged.truncate(limit);
-    merged
-        .into_iter()
-        .map(|(id, score)| {
-            #[allow(clippy::cast_possible_truncation)]
-            (id, score as f32)
-        })
-        .collect()
+
+    let mut merged: Vec<(&str, f64)> = scores.into_iter().collect();
+    let cmp = |a: &(&str, f64), b: &(&str, f64)| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(b.0));
+    if merged.len() > limit {
+        merged.select_nth_unstable_by(limit, cmp);
+        merged.truncate(limit);
+    }
+    merged.sort_unstable_by(cmp);
+
+    let mut out = Vec::with_capacity(merged.len());
+    for (id, score) in merged {
+        #[allow(clippy::cast_possible_truncation)]
+        out.push((id.to_owned(), score as f32));
+    }
+    out
 }
 
 /// Optimal-string-alignment Damerau-Levenshtein edit distance over Unicode scalar values.
@@ -476,5 +499,18 @@ mod tests {
         let mut bad_tail = [1.0_f32, 2.0, 3.0, 4.0, f32::INFINITY];
         l2_normalize_in_place(&mut bad_tail);
         assert_eq!(bad_tail, [0.0; 5]);
+    }
+
+    #[test]
+    fn rrf_fuse_partial_selection_returns_exact_top_k_with_deterministic_ties() {
+        let r1: Vec<String> = (0..25).map(|i| format!("id_{i:02}")).collect();
+        let r2: Vec<String> = (0..25).rev().map(|i| format!("id_{i:02}")).collect();
+        // Top items at ends (id_00 and id_24) have identical summed RRF scores; id_00 < id_24.
+        let top4 = rrf_fuse(&[(1.0, &r1), (1.0, &r2)], 4);
+        assert_eq!(top4.len(), 4);
+        assert_eq!(top4[0].0, "id_00");
+        assert_eq!(top4[1].0, "id_24");
+        assert_eq!(top4[2].0, "id_01");
+        assert_eq!(top4[3].0, "id_23");
     }
 }
