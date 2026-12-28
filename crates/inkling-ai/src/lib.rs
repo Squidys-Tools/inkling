@@ -108,19 +108,31 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
 /// Zero vectors remain zero. Any vector containing `NaN` or infinite values is
 /// zeroed out rather than propagating non-finite floats.
 pub fn l2_normalize_in_place(vec: &mut [f32]) {
-    if vec.iter().any(|v| !v.is_finite()) {
-        vec.fill(0.0);
+    if vec.is_empty() {
         return;
     }
-    let norm_sq: f64 = vec.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    let (chunks, rem) = vec.as_chunks::<4>();
+    let mut lanes = [0.0_f64; 4];
+    for chunk in chunks {
+        for lane in 0..4 {
+            let vf = f64::from(chunk[lane]);
+            lanes[lane] += vf * vf;
+        }
+    }
+    let mut norm_sq = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+    for &v in rem {
+        let vf = f64::from(v);
+        norm_sq += vf * vf;
+    }
     let norm = norm_sq.sqrt();
     if !norm.is_finite() || norm <= f64::from(f32::EPSILON) {
         vec.fill(0.0);
         return;
     }
+    let inv_norm = 1.0_f64 / norm;
     for v in vec {
         #[allow(clippy::cast_possible_truncation)]
-        let scaled = (f64::from(*v) / norm) as f32;
+        let scaled = (f64::from(*v) * inv_norm) as f32;
         *v = if scaled.is_finite() { scaled } else { 0.0 };
     }
 }
@@ -449,5 +461,20 @@ mod tests {
                 actual: 4
             })
         ));
+    }
+
+    #[test]
+    fn l2_normalize_in_place_handles_chunks_remainders_and_non_finite_tail() {
+        let mut empty: [f32; 0] = [];
+        l2_normalize_in_place(&mut empty);
+
+        let mut data = [3.0_f32, 0.0, 0.0, 0.0, 4.0];
+        l2_normalize_in_place(&mut data);
+        assert!((data[0] - 0.6).abs() < 1e-6);
+        assert!((data[4] - 0.8).abs() < 1e-6);
+
+        let mut bad_tail = [1.0_f32, 2.0, 3.0, 4.0, f32::INFINITY];
+        l2_normalize_in_place(&mut bad_tail);
+        assert_eq!(bad_tail, [0.0; 5]);
     }
 }
