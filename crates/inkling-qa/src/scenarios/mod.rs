@@ -1,6 +1,7 @@
 //! Human-like end-to-end pure-Rust QA journeys exercising every Inkling screen,
 //! edge case, validation state, keyboard chord, visual peer layout, and SQLite write-through.
 
+mod end_to_end;
 mod library;
 mod workspace;
 
@@ -72,6 +73,20 @@ pub async fn run_full_suite() -> Result<SuiteReport, String> {
         ))
         .await?,
         Box::pin(workspace::scenario_responsive_viewports_and_themes_matrix(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(end_to_end::scenario_untitled_note_live_typing_save_and_reload(&rt_handle))
+            .await?,
+        Box::pin(end_to_end::scenario_space_rename_recolor_delete_and_reload(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(end_to_end::scenario_bookmarks_html_import_and_margin_note(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(end_to_end::scenario_real_bom_and_keyboard_quick_preview(
             &rt_handle,
         ))
         .await?,
