@@ -28,3 +28,21 @@ describe("web/typos", () => {
     expect(nearestTerms("JAVASCRITP", index)).toEqual(["javascript"]);
   });
 });
+
+describe("web/typos flat DP matching edge cases", () => {
+  test("handles adjacent transpositions, long terms beyond initial scratch capacity, and limit ranking", () => {
+    const longBase = "a".repeat(80) + "bcdef";
+    const longTransposed = "a".repeat(80) + "cbdef";
+    const longTwoEdits = "a".repeat(80) + "bcxyz";
+    const index = [
+      { term: longTwoEdits, docs: 50 },
+      { term: longTransposed, docs: 10 },
+      { term: "programing", docs: 2 },
+      { term: "programming", docs: 20 },
+      { term: "programmings", docs: 8 },
+      { term: "programmable", docs: 5 },
+    ];
+    expect(nearestTerms(longBase, index)).toEqual([longTransposed]);
+    expect(nearestTerms("progamming", index, 2)).toEqual(["programming"]);
+  });
+});
