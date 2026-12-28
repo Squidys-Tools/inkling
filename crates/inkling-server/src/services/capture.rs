@@ -1,7 +1,7 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.CaptureService`.
 
-use crate::services::convert::{authorize, db_err};
+use crate::services::convert::{authorize_state, db_err};
 use crate::state::AppState;
 use buffa::MessageField;
 use connectrpc::{
@@ -22,7 +22,7 @@ impl CaptureServiceImpl {
     }
 
     fn check_auth_and_rate(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
-        let _ = authorize(&self.state.current_pairing_token(), ctx)?;
+        let _ = authorize_state(&self.state, ctx)?;
         let allowed = self
             .state
             .capture_limiter

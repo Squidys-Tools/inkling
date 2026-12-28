@@ -2,7 +2,7 @@ use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::DeletedSpaceSnapshot;
 use inkling_diagnostics::DiagnosticsBuffer;
-use inkling_protocol::{AgentAccess, LibraryChange, WebAccess};
+use inkling_protocol::{AgentAccess, LibraryChange, WebAccess, constant_time_eq};
 use inkling_remote::RemoteAccessController;
 use inkling_screenshots::ScreenshotConfig;
 use inkling_updater::UpdateController;
@@ -110,6 +110,15 @@ impl AppState {
         self.pairing_token
             .lock()
             .map_or_default(|guard| guard.clone())
+    }
+
+    /// Compares a candidate bearer token against the active pairing token in constant time
+    /// without cloning the stored secret `String`.
+    #[must_use]
+    pub fn verify_pairing_token(&self, candidate: &str) -> bool {
+        self.pairing_token
+            .lock()
+            .is_ok_and(|guard| constant_time_eq(candidate, &guard))
     }
 
     pub fn rotate_pairing_token(&self) -> String {
@@ -277,5 +286,23 @@ mod tests {
             LibraryChange::ItemsChanged { ids } => assert_eq!(ids, &["1", "2"]),
             other => panic!("expected ItemsChanged, got {other:?}"),
         }
+    }
+
+    #[tokio::test]
+    async fn verifies_pairing_token_in_place_across_rotations() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+
+        let initial = state.current_pairing_token();
+        assert!(state.verify_pairing_token(&initial));
+        assert!(!state.verify_pairing_token(""));
+        assert!(!state.verify_pairing_token("wrong-token"));
+
+        let rotated = state.rotate_pairing_token();
+        assert!(!state.verify_pairing_token(&initial));
+        assert!(state.verify_pairing_token(&rotated));
     }
 }

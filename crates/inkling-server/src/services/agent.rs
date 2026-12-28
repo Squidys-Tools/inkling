@@ -1,7 +1,7 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.AgentService` (100% parity).
 
-use crate::services::convert::{authorize, db_err, pb_item_kind};
+use crate::services::convert::{authorize_state, db_err, pb_item_kind};
 use crate::state::AppState;
 use connectrpc::{
     ConnectError, ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult,
@@ -21,7 +21,7 @@ impl AgentServiceImpl {
     }
 
     fn require_read(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
-        let _ = authorize(&self.state.current_pairing_token(), ctx)?;
+        let _ = authorize_state(&self.state, ctx)?;
         let access = self.state.current_agent_access();
         if !access.read {
             return Err(ConnectError::new(
@@ -33,7 +33,7 @@ impl AgentServiceImpl {
     }
 
     fn require_save(&self, ctx: &RequestContext) -> Result<(), ConnectError> {
-        let _ = authorize(&self.state.current_pairing_token(), ctx)?;
+        let _ = authorize_state(&self.state, ctx)?;
         let access = self.state.current_agent_access();
         if !access.save {
             return Err(ConnectError::new(

@@ -25,6 +25,12 @@ use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024 * 1024;
+const HEALTH_SERVICES: [&str; 4] = [
+    "dev.getinkling.v1.LibraryService",
+    "dev.getinkling.v1.CaptureService",
+    "dev.getinkling.v1.AgentService",
+    "dev.getinkling.v1.DesktopService",
+];
 const IMMUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
 const MUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=3600, must-revalidate";
 
@@ -46,15 +52,8 @@ pub fn build_router(state: AppState) -> Router {
     connect = Arc::new(CaptureServiceImpl::new(state.clone())).register(connect);
     connect = Arc::new(AgentServiceImpl::new(state.clone())).register(connect);
     connect = Arc::new(DesktopServiceImpl::new(state.clone())).register(connect);
-    let (mut connect, _health_checker) = connectrpc_health::install_static(
-        connect,
-        [
-            "dev.getinkling.v1.LibraryService",
-            "dev.getinkling.v1.CaptureService",
-            "dev.getinkling.v1.AgentService",
-            "dev.getinkling.v1.DesktopService",
-        ],
-    );
+    let (mut connect, _health_checker) =
+        connectrpc_health::install_static(connect, HEALTH_SERVICES);
     if let Ok(reflector) = Reflector::from_descriptor_set_bytes(FILE_DESCRIPTOR_SET) {
         connect = connectrpc_reflection::install(connect, reflector);
     }
