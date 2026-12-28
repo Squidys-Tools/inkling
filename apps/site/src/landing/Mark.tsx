@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex";
 import { Icon, PlusIcon, XIcon } from "inkling-ui/icons";
 
 // A text "+" or "×" sits off centre in a round button by an amount that changes with
@@ -9,7 +10,11 @@ export function Mark({ kind, size }: { kind: "plus" | "close"; size: number }) {
       size={size}
       strokeWidth={2.4}
       aria-hidden="true"
-      style={{ display: "block" }}
+      {...stylex.props(styles.icon)}
     />
   );
 }
+
+const styles = stylex.create({
+  icon: { display: "block" },
+});

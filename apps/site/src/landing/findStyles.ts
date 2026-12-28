@@ -62,7 +62,9 @@ export const s = stylex.create({
   chip: {
     height: 36,
     paddingInline: 15,
-    border: `1px solid ${c.ink12}`,
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: c.ink12,
     borderRadius: 99,
     fontSize: 13,
     fontWeight: 500,
@@ -115,7 +117,7 @@ export const s = stylex.create({
   italic: { fontFamily: site.serif, fontStyle: "italic", fontWeight: 500, lineHeight: 1.35 },
   pdf: { backgroundColor: card.pdf },
   shot: { backgroundColor: card.screenshot, color: c.cream },
-  check: { color: card.check },
+  check: { color: card.check, verticalAlign: "-2px", marginRight: "4px" },
   faint: { color: c.cream72 },
   title: {
     position: "absolute",

@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { downloadColor as d, paintColor as c } from "../tokens.stylex.ts";
-import { CheckIcon, CopyIcon, DownloadIcon, Icon } from "inkling-ui/icons";
+import { ArrowUpRightIcon, CheckIcon, CopyIcon, DownloadIcon, Icon } from "inkling-ui/icons";
+import { base } from "../landing/shared.ts";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import releaseChannels from "virtual:latest-release";
@@ -276,7 +277,7 @@ function Download() {
               type="button"
               onClick={toggleChannel}
               aria-label="Switch release channel"
-              {...stylex.props(s.channelSwitch)}
+              {...stylex.props(base.button, s.channelSwitch)}
             >
               {channel === "beta" ? "Switch to stable" : "Try beta builds"}
             </button>
@@ -284,7 +285,8 @@ function Download() {
               What’s new
             </a>
             <a href={releases} target="_blank" rel="noreferrer" {...stylex.props(s.link)}>
-              All releases ↗
+              <span>All releases</span>
+              <Icon icon={ArrowUpRightIcon} size={13} strokeWidth={2.4} aria-hidden="true" />
             </a>
           </div>
         </div>
@@ -377,7 +379,9 @@ const s = stylex.create({
     padding: "5px",
     position: "relative",
     backgroundColor: d.chooser,
-    border: `1px solid ${c.cream30}`,
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: c.cream30,
     backdropFilter: "blur(14px)",
   },
   slider: {
@@ -463,7 +467,9 @@ const s = stylex.create({
     padding: "7px 8px 7px 14px",
     borderRadius: "12px",
     backgroundColor: d.chooser,
-    border: `1px solid ${c.cream30}`,
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: c.cream30,
     backdropFilter: "blur(14px)",
     animationDelay: ".14s",
   },
@@ -476,21 +482,25 @@ const s = stylex.create({
     whiteSpace: "nowrap",
   },
   brewCopy: {
+    appearance: "none",
     flexShrink: 0,
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
-    padding: "5px 10px",
+    padding: "6px 11px",
     borderRadius: "8px",
-    border: `1px solid ${c.cream30}`,
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: c.cream30,
     backgroundColor: { default: "transparent", ":hover": c.cream },
     color: { default: c.cream, ":hover": c.ink },
     fontFamily: site.sans,
     fontWeight: 600,
     fontSize: "12px",
+    lineHeight: 1,
     cursor: "pointer",
     transition: { default: "background-color .18s, color .18s", [media.reduced]: "none" },
-    outline: { default: null, ":focus-visible": `2px solid ${c.peach}` },
+    outline: { default: "none", ":focus-visible": `2px solid ${c.peach}` },
     outlineOffset: "2px",
   },
   change: {
@@ -509,26 +519,33 @@ const s = stylex.create({
     animationDelay: ".18s",
   },
   channelSwitch: {
+    appearance: "none",
     padding: 0,
-    border: "none",
+    borderWidth: 0,
+    borderStyle: "none",
     backgroundColor: "transparent",
-    fontFamily: "inherit",
+    fontFamily: site.sans,
     color: { default: c.peach, ":hover": c.cream },
     fontSize: "14px",
     fontWeight: 550,
+    lineHeight: 1.4,
     cursor: "pointer",
     textDecoration: "underline",
     textUnderlineOffset: "5px",
     textDecorationColor: { default: c.cream30, ":hover": "currentColor" },
     textShadow: `0 2px 10px ${d.metaShadow}`,
-    outline: { default: null, ":focus-visible": `2px solid ${c.peach}` },
+    outline: { default: "none", ":focus-visible": `2px solid ${c.peach}` },
     outlineOffset: "4px",
     borderRadius: "4px",
   },
   link: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
     color: { default: c.cream70, ":hover": c.cream },
     fontSize: "14px",
     fontWeight: 500,
+    lineHeight: 1.4,
     textUnderlineOffset: "5px",
     textDecorationColor: { default: c.cream30, ":hover": "currentColor" },
     textShadow: `0 2px 10px ${d.metaShadow}`,

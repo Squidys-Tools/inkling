@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "../tokens.stylex.ts";
-import { ChevronDownIcon, Icon } from "inkling-ui/icons";
+import { ArrowUpRightIcon, ChevronDownIcon, Icon } from "inkling-ui/icons";
 import { useEffect, useRef, useState } from "react";
 import { LiveBlot, pose } from "../pages/LiveBlot.tsx";
 import { base } from "../landing/shared.ts";
@@ -12,7 +12,7 @@ import { original, picture } from "../media.ts";
 
 const groups = ["Product", "Explore", "Resources"] as const;
 type Group = (typeof groups)[number];
-type Entry = { name: string; href: string; detail?: string; image?: string };
+type Entry = { name: string; href: string; detail?: string; image?: string; external?: boolean };
 const links: Record<Group, Entry[]> = {
   Product: [
     {
@@ -58,8 +58,8 @@ const links: Record<Group, Entry[]> = {
     { name: "What’s new", href: "/changelog" },
     { name: "Privacy", href: "/privacy" },
     { name: "Meet the blot", href: "/about" },
-    { name: "GitHub ↗", href: repository },
-    { name: "Report a bug ↗", href: `${repository}/issues/new/choose` },
+    { name: "GitHub", href: repository, external: true },
+    { name: "Report a bug", href: `${repository}/issues/new/choose`, external: true },
   ],
 };
 
@@ -98,7 +98,12 @@ function Menu({ group, close }: { group: Group; close: () => void }) {
             {...stylex.props(base.link, base.focus, s.entry)}
           >
             {explore && <img src={original(entry.image!)} alt="" {...stylex.props(s.photo)} />}
-            <span {...stylex.props(s.name)}>{entry.name}</span>
+            <span {...stylex.props(s.name)}>
+              <span>{entry.name}</span>
+              {entry.external && (
+                <Icon icon={ArrowUpRightIcon} size={13} strokeWidth={2.4} aria-hidden="true" />
+              )}
+            </span>
             {entry.detail && <span {...stylex.props(s.detail)}>{entry.detail}</span>}
           </a>
         ))}
@@ -305,8 +310,8 @@ const s = stylex.create({
     boxSizing: "border-box",
     width: "100%",
     maxWidth: "1024px",
-    minHeight: { default: "36px", [media.tablet]: "48px" },
-    padding: "6px 12px 6px 16px",
+    minHeight: { default: "44px", [media.tablet]: "48px" },
+    padding: { default: "6px 6px 6px 18px", [media.tablet]: "6px 10px 6px 16px" },
     transitionProperty: "max-width",
     transitionDuration: { default: ".8s", [media.reduced]: "0s" },
     transitionTimingFunction: site.ease,
@@ -341,14 +346,22 @@ const s = stylex.create({
     gridColumn: { default: "3", [media.tablet]: "2" },
     gridRow: "1",
     justifySelf: "end",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: "32px",
+    lineHeight: 1,
+    whiteSpace: "nowrap",
     backgroundColor: c.cream,
     color: c.ink,
-    fontSize: { default: "14px", [media.tablet]: "13px" },
-    fontWeight: 700,
-    padding: { default: "4px 12px", [media.tablet]: "4px 10px" },
-    marginRight: { default: 0, [media.tablet]: "10px" },
-    borderRadius: "99px",
-    opacity: { default: 1, ":hover": 0.84 },
+    fontSize: { default: "13.5px", [media.tablet]: "13px" },
+    fontWeight: 650,
+    paddingInline: { default: "16px", [media.tablet]: "13px" },
+    marginRight: { default: 0, [media.tablet]: "8px" },
+    borderRadius: "999px",
+    opacity: { default: 1, ":hover": 0.88 },
+    transitionProperty: "opacity",
+    transitionDuration: ".2s",
   },
   toggle: {
     gridColumn: "3",
@@ -430,7 +443,7 @@ const s = stylex.create({
     padding: "12px",
     borderRadius: "14px",
   },
-  name: { fontSize: "15px", fontWeight: 600 },
+  name: { display: "inline-flex", alignItems: "center", gap: "5px", fontSize: "15px", fontWeight: 600 },
   detail: { color: c.cream72, fontSize: "12px", lineHeight: 1.4 },
   // The app screenshots are 16:10; the panel keeps that shape so they show whole.
   preview: {

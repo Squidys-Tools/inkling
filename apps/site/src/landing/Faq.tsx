@@ -1,34 +1,31 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "../tokens.stylex.ts";
-import { Icon, PlusIcon } from "inkling-ui/icons";
+import { ArrowUpRightIcon, Icon, PlusIcon } from "inkling-ui/icons";
 import { useState, useId } from "react";
+import { repository } from "../layout/links.ts";
 import { site } from "./site.stylex.ts";
 import { type } from "./type.ts";
 
 const QUESTIONS = [
   [
     "Is it free?",
-    "Yes. inkling is open source under the MIT license, and the whole app is on GitHub.",
+    "Yes. inkling is free and open source under the MIT license, with the full source on GitHub.",
   ],
   [
-    "Which computers does it run on?",
-    "Windows, Debian and Ubuntu (.deb or AppImage), and Apple silicon Macs. The Mac build does not update itself yet.",
+    "Which platforms are supported?",
+    "Windows (x64), macOS (Apple silicon, via DMG or Homebrew), and Linux (x86_64 AppImage). Built-in updates pull directly from our release channel.",
   ],
   [
     "Where does my library live?",
-    "On your own disk: a SQLite file and a folder with your files. You can export both together.",
+    "Locally on your own disk: a single SQLite database and an assets folder for your saved files. You can back up or export everything anytime.",
   ],
   [
-    "Do I need the internet?",
-    "Only to fetch links you save, play videos and X posts you open, and check for updates. Search works offline.",
+    "Does it work offline?",
+    "Yes. Local search, embeddings, OCR, reader mode, and Smart Spaces all run on your machine. Network access is only used when you save a link, play remote embeds, or check for updates.",
   ],
   [
     "Can I save straight from my browser?",
-    "There is a companion extension for Chrome. It is not in the Chrome Web Store yet, so you load it from the repository.",
-  ],
-  [
-    "How finished is it?",
-    "It is early. Saving, search, the reader, video cards and Smart Spaces work. Expect rough edges, and please report the ones that bug you.",
+    "Yes. A companion browser extension ships in the repository and sends pages directly to your local inkling instance.",
   ],
 ] as const;
 
@@ -55,20 +52,28 @@ function Question({ question, answer }: { question: string; answer: string }) {
     </article>
   );
 }
+
 export function Faq() {
   return (
     <section aria-labelledby="faq-title" id="questions" {...stylex.props(styles.section)}>
-      <header {...stylex.props(styles.header)}>
-        <h2 id="faq-title" {...stylex.props(type.display, styles.title)}>
-          Fair <em {...stylex.props(type.accent)}>questions.</em>
-        </h2>
-        <p {...stylex.props(styles.intro)}>
-          The short answers. For anything else, open an issue on GitHub.
-        </p>
-      </header>
-      <hr {...stylex.props(styles.divider)} />
       <div {...stylex.props(styles.content)}>
-        <p {...stylex.props(styles.label)}>Questions</p>
+        <header {...stylex.props(styles.header)}>
+          <h2 id="faq-title" {...stylex.props(type.display, styles.title)}>
+            Frequently <em {...stylex.props(type.accent)}>asked.</em>
+          </h2>
+          <p {...stylex.props(styles.intro)}>
+            Have another question?{" "}
+            <a
+              href={`${repository}/issues`}
+              target="_blank"
+              rel="noreferrer"
+              {...stylex.props(styles.issueLink)}
+            >
+              <span>Open an issue on GitHub</span>
+              <Icon icon={ArrowUpRightIcon} size={14} strokeWidth={2.4} aria-hidden="true" />
+            </a>
+          </p>
+        </header>
         <div {...stylex.props(styles.list)}>
           {QUESTIONS.map(([question, answer]) => (
             <Question key={question} question={question} answer={answer} />
@@ -80,56 +85,52 @@ export function Faq() {
 }
 
 const wide = "@media (max-width: 1024px)";
-const narrow = "@media (max-width: 767px)";
-const columns = "minmax(0, 2fr) minmax(0, 3fr)";
+const narrow = "@media (max-width: 820px)";
 
 const styles = stylex.create({
   section: {
     boxSizing: "border-box",
     maxWidth: "1312px",
     marginInline: "auto",
-    paddingTop: "clamp(32px,5svh,56px)",
+    paddingTop: "clamp(56px, 8svh, 96px)",
     paddingInline: { default: 56, [wide]: 32, [narrow]: 20 },
-    paddingBottom: { default: 96, [wide]: 56 },
+    paddingBottom: { default: 96, [wide]: 64 },
     color: paintColor.ink,
-  },
-  header: {
-    display: "grid",
-    gridTemplateColumns: { default: columns, [narrow]: "minmax(0, 1fr)" },
-    gridTemplateAreas: { default: '"text title"', [narrow]: '"title" "text"' },
-    columnGap: { default: "56px", [wide]: "32px" },
-    rowGap: { default: null, [narrow]: "12px" },
-    alignItems: "start",
-    marginBottom: { default: "64px", [wide]: "48px", [narrow]: "40px" },
-  },
-  title: {
-    gridArea: "title",
-    maxWidth: "15em",
-    fontSize: "clamp(40px, 5vw, 72px)",
-  },
-  intro: {
-    gridArea: "text",
-    maxWidth: "34ch",
-    margin: 0,
-    color: paintColor.ink64,
-    fontSize: { default: "20px", [wide]: "19px" },
-    lineHeight: 1.35,
-    textWrap: "balance",
-  },
-  divider: {
-    margin: 0,
-    marginBottom: { default: "64px", [wide]: "48px", [narrow]: "40px" },
-    borderWidth: 0,
-    borderTop: `1px solid ${paintColor.ink12}`,
   },
   content: {
     display: "grid",
-    gridTemplateColumns: { default: columns, [narrow]: "minmax(0, 1fr)" },
-    columnGap: { default: "56px", [wide]: "32px" },
-    rowGap: { default: null, [narrow]: "16px" },
+    gridTemplateColumns: { default: "minmax(0, 1fr) minmax(0, 1.55fr)", [narrow]: "minmax(0, 1fr)" },
+    columnGap: { default: "64px", [wide]: "40px" },
+    rowGap: { default: "32px", [narrow]: "28px" },
     alignItems: "start",
   },
-  label: { margin: 0, color: paintColor.ink64, fontSize: "15px", lineHeight: 1.35 },
+  header: {
+    position: { default: "sticky", [narrow]: "static" },
+    top: "108px",
+    display: "grid",
+    gap: "16px",
+  },
+  title: {
+    margin: 0,
+    fontSize: "clamp(36px, 4.2vw, 58px)",
+    lineHeight: 1.04,
+  },
+  intro: {
+    maxWidth: "32ch",
+    margin: 0,
+    color: paintColor.ink64,
+    fontSize: { default: "16px", [wide]: "15px" },
+    lineHeight: 1.5,
+  },
+  issueLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
+    color: { default: paintColor.ink, ":hover": paintColor.cobalt },
+    fontWeight: 550,
+    textUnderlineOffset: "4px",
+    textDecorationColor: { default: paintColor.ink25, ":hover": "currentColor" },
+  },
   list: { display: "grid", gap: "8px" },
   card: {
     borderRadius: 16,
@@ -138,6 +139,7 @@ const styles = stylex.create({
     boxShadow: `0 0 0 1px ${paintColor.ink12}`,
   },
   trigger: {
+    appearance: "none",
     display: "grid",
     gridTemplateColumns: "1fr 16px",
     alignItems: "center",
@@ -148,6 +150,7 @@ const styles = stylex.create({
     width: "100%",
     backgroundColor: "transparent",
     borderWidth: 0,
+    borderStyle: "none",
     fontFamily: site.sans,
     fontSize: 18,
     fontWeight: 600,
@@ -177,7 +180,7 @@ const styles = stylex.create({
   open: { height: "auto", opacity: 1, filter: "none" },
   copy: {
     margin: 0,
-    padding: "0 24px 16px",
+    padding: "0 24px 18px",
     maxWidth: "58ch",
     fontSize: 16,
     lineHeight: 1.5,

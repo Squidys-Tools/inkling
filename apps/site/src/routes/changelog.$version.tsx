@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor } from "../tokens.stylex.ts";
+import { ArrowRightIcon, ArrowUpRightIcon, Icon } from "inkling-ui/icons";
 import { createFileRoute } from "@tanstack/react-router";
 import { useRef } from "react";
 import releases from "virtual:recent-history";
@@ -34,7 +35,14 @@ function ChangelogVersion() {
         <div {...stylex.props(column.wrap)}>
           <div {...stylex.props(styles.nav)}>
             <a href="/changelog" {...stylex.props(styles.navLink)}>
-              ← All versions
+              <Icon
+                icon={ArrowRightIcon}
+                size={14}
+                strokeWidth={2.4}
+                aria-hidden="true"
+                {...stylex.props(styles.backArrow)}
+              />
+              <span>All versions</span>
             </a>
             <a href="/download" {...stylex.props(styles.navLink)}>
               Download
@@ -45,7 +53,8 @@ function ChangelogVersion() {
               rel="noreferrer"
               {...stylex.props(styles.navLink)}
             >
-              GitHub release ↗
+              <span>GitHub release</span>
+              <Icon icon={ArrowUpRightIcon} size={13} strokeWidth={2.4} aria-hidden="true" />
             </a>
           </div>
           {release ? (
@@ -80,15 +89,21 @@ const styles = stylex.create({
     flexWrap: "wrap",
     gap: "24px",
     paddingBottom: "28px",
-    borderBottom: `1px solid ${paintColor.ink12}`,
+    borderBottomWidth: "1px",
+    borderBottomStyle: "solid",
+    borderBottomColor: paintColor.ink12,
   },
   navLink: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "5px",
     color: { default: paintColor.ink, ":hover": paintColor.cobalt },
     fontSize: "14px",
     fontWeight: 550,
     textUnderlineOffset: "4px",
     textDecorationColor: { default: paintColor.ink25, ":hover": "currentColor" },
   },
+  backArrow: { transform: "rotate(180deg)" },
   rows: { display: "grid", margin: 0, padding: 0, listStyle: "none" },
   row: {
     display: "grid",
@@ -96,7 +111,9 @@ const styles = stylex.create({
     gap: { default: "22px", [narrow]: "8px" },
     alignItems: "baseline",
     paddingBlock: "22px",
-    borderBottom: { default: `1px solid ${paintColor.ink12}`, ":last-child": "none" },
+    borderBottomWidth: { default: "1px", ":last-child": 0 },
+    borderBottomStyle: "solid",
+    borderBottomColor: paintColor.ink12,
   },
   kind: {
     padding: { default: "5px 0", [narrow]: "5px 12px" },

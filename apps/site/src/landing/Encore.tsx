@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { galleryColor, paintColor } from "../tokens.stylex.ts";
+import { ArrowUpRightIcon, Icon } from "inkling-ui/icons";
 import { useLayoutEffect, useRef } from "react";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import { gsap } from "gsap";
@@ -91,9 +92,9 @@ export function Encore({ print, replay }: { print: Print; replay: () => void }) 
           {...stylex.props(stylex.defaultMarker(), s.button)}
         >
           <span {...stylex.props(s.query)}>“{print.query}”</span>
-          <b aria-hidden="true" {...stylex.props(s.arrow)}>
-            ↗
-          </b>
+          <span aria-hidden="true" {...stylex.props(s.arrow)}>
+            <Icon icon={ArrowUpRightIcon} size={15} strokeWidth={2.6} />
+          </span>
         </button>
       </div>
     </section>
@@ -195,7 +196,9 @@ const s = stylex.create({
     gap: { default: 12, [phone]: 6 },
     maxWidth: { default: "100%", [phone]: "58%" },
     padding: { default: "0 6px 0 15px", [phone]: "0 6px 0 10px" },
-    border: `1px solid ${paintColor.cream}`,
+    borderWidth: "1px",
+    borderStyle: "solid",
+    borderColor: paintColor.cream,
     borderRadius: 80,
     backgroundColor: { default: paintColor.cream, ":hover": paintColor.peach },
     color: paintColor.ink,

@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Icon, SearchIcon } from "inkling-ui/icons";
+import { CheckIcon, Icon, SearchIcon } from "inkling-ui/icons";
 import { paintColor as c, siteCardColor as card } from "../tokens.stylex.ts";
 import { useReducedMotion } from "../../../renderer/src/mascot/motion.ts";
 import type { MascotPose } from "../../../renderer/src/mascot/player.ts";
@@ -422,7 +422,9 @@ export function Find({
               ) : (
                 <>
                   <b {...stylex.props(s.bold, item.kind === "quote" && s.italic)}>
-                    {item.kind === "shot" && <span {...stylex.props(s.check)}>✓ </span>}
+                    {item.kind === "shot" && (
+                      <Icon icon={CheckIcon} size={12} strokeWidth={2.8} aria-hidden="true" {...stylex.props(s.check)} />
+                    )}
                     {item.title}
                   </b>
                   <span
