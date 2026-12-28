@@ -8,30 +8,30 @@
 
 use std::slice;
 
-const GOO_HEIGHT: u32 = 44;
-const SPACING: f32 = 12.0;
-const BODY_RADIUS: f32 = 11.5;
-const BACK_BAND: f32 = 48.0;
-const AHEAD_BAND: f32 = 32.0;
-const FIELD_EPS: f32 = 1e-4;
+pub const GOO_HEIGHT: u32 = 34;
+const SPACING: f64 = 6.0;
+const BODY_RADIUS: f64 = 12.0;
+const BACK_BAND: f64 = 48.0;
+const AHEAD_BAND: f64 = 32.0;
+const FIELD_EPS: f64 = 1e-4;
 
 #[inline]
-fn smooth(edge0: f32, edge1: f32, value: f32) -> f32 {
+fn smooth(edge0: f64, edge1: f64, value: f64) -> f64 {
     let t = ((value - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
 
 #[derive(Clone, Copy)]
 struct RowBlob {
-    x: f32,
-    y: f32,
-    r2: f32,
-    dy2: f32,
+    x: f64,
+    y: f64,
+    r2: f64,
+    dy2: f64,
 }
 
 /// Computes the exact liquid-progress goo alpha channel (`stride 4, offset 3`) for a
-/// `width x gooHeight` RGBA buffer, matching `apps/renderer/src/shell/gooCpu.ts`.
-pub fn paint_goo_alpha_into(width: u32, seconds: f32, front: f32, rgba: &mut [u8]) -> usize {
+/// `width x GOO_HEIGHT` RGBA buffer.
+pub fn paint_goo_alpha_into(width: u32, seconds: f64, front: f64, rgba: &mut [u8]) -> usize {
     let w = width as usize;
     let h = GOO_HEIGHT as usize;
     let needed = w.saturating_mul(h).saturating_mul(4);
@@ -39,13 +39,14 @@ pub fn paint_goo_alpha_into(width: u32, seconds: f32, front: f32, rgba: &mut [u8
         return 0;
     }
 
-    let mut blobs: Vec<RowBlob> = Vec::with_capacity(w / 12 + 8);
-    let body_end = (width as f32).min(front - 10.0);
+    let mut blobs: Vec<RowBlob> = Vec::with_capacity(w / 6 + 8);
+    let body_end = f64::from(width).min(front - 10.0);
     let mut bx = SPACING * 0.5;
+    let half_h = f64::from(GOO_HEIGHT) * 0.5;
     while bx < body_end {
         blobs.push(RowBlob {
             x: bx,
-            y: (GOO_HEIGHT as f32) * 0.5 + 2.5 * (seconds * 1.4 + bx * 0.3).sin(),
+            y: half_h + 2.5 * (seconds * 1.4 + bx * 0.3).sin(),
             r2: BODY_RADIUS * BODY_RADIUS,
             dy2: 0.0,
         });
@@ -54,7 +55,6 @@ pub fn paint_goo_alpha_into(width: u32, seconds: f32, front: f32, rgba: &mut [u8
 
     let grow = smooth(0.0, 6.0, front);
     if grow > 0.0 {
-        let half_h = (GOO_HEIGHT as f32) * 0.5;
         let lobes = [
             (
                 front - 4.0 + 3.0 * (seconds * 1.9 + 0.5).sin(),
@@ -87,14 +87,14 @@ pub fn paint_goo_alpha_into(width: u32, seconds: f32, front: f32, rgba: &mut [u8
         }
     }
 
-    let low = (front - BACK_BAND).floor().max(0.0).min(width as f32) as usize;
+    let low = (front - BACK_BAND).floor().max(0.0).min(f64::from(width)) as usize;
     let high = (front + AHEAD_BAND)
         .ceil()
-        .max(low as f32)
-        .min(width as f32) as usize;
+        .max(low as f64)
+        .min(f64::from(width)) as usize;
 
     for row in 0..h {
-        let y = row as f32 + 0.5;
+        let y = row as f64 + 0.5;
         for blob in &mut blobs {
             let dy = y - blob.y;
             blob.dy2 = dy * dy + FIELD_EPS;
@@ -104,13 +104,14 @@ pub fn paint_goo_alpha_into(width: u32, seconds: f32, front: f32, rgba: &mut [u8
             rgba[offset + col * 4] = 255;
         }
         for col in low..high {
-            let x = col as f32 + 0.5;
-            let mut field = 0.0_f32;
+            let x = col as f64 + 0.5;
+            let mut field = 0.0_f64;
             for blob in &blobs {
                 let dx = x - blob.x;
                 field += blob.r2 / (dx * dx + blob.dy2);
             }
-            rgba[offset + col * 4] = (smooth(0.9, 1.3, field) * 255.0).round() as u8;
+            // Match Uint8ClampedArray round-half-to-even conversion.
+            rgba[offset + col * 4] = (smooth(0.9, 1.3, field) * 255.0).round_ties_even() as u8;
         }
         for col in high..w {
             rgba[offset + col * 4] = 0;
@@ -124,8 +125,8 @@ inkling_wasm_abi::export_wasm_allocator!();
 #[unsafe(no_mangle)]
 pub extern "C" fn goo_paint_alpha(
     width: u32,
-    seconds: f32,
-    front: f32,
+    seconds: f64,
+    front: f64,
     rgba_ptr: *mut u8,
     rgba_len: usize,
 ) -> usize {
