@@ -103,18 +103,39 @@ fn fnv1a_64(bytes: &[u8]) -> u64 {
     hash
 }
 
-/// Normalizes a vector in-place to unit L2 norm. Zero vectors remain zero.
+/// Normalizes a vector in-place to unit L2 norm.
+///
+/// Zero vectors remain zero. Any vector containing `NaN` or infinite values is
+/// zeroed out rather than propagating non-finite floats.
 pub fn l2_normalize_in_place(vec: &mut [f32]) {
-    let norm_sq: f32 = vec.iter().map(|v| v * v).sum();
-    if norm_sq > f32::EPSILON {
-        let inv = norm_sq.sqrt().recip();
-        for v in vec {
-            *v *= inv;
-        }
+    if vec.iter().any(|v| !v.is_finite()) {
+        vec.fill(0.0);
+        return;
+    }
+    let norm_sq: f64 = vec.iter().map(|&v| f64::from(v) * f64::from(v)).sum();
+    let norm = norm_sq.sqrt();
+    if !norm.is_finite() || norm <= f64::from(f32::EPSILON) {
+        vec.fill(0.0);
+        return;
+    }
+    for v in vec {
+        #[allow(clippy::cast_possible_truncation)]
+        let scaled = (f64::from(*v) / norm) as f32;
+        *v = if scaled.is_finite() { scaled } else { 0.0 };
     }
 }
 
+/// Returns an L2-normalized copy of `vec`, safely zeroing non-finite inputs.
+#[must_use]
+pub fn l2_normalize(vec: &[f32]) -> Vec<f32> {
+    let mut out = vec.to_vec();
+    l2_normalize_in_place(&mut out);
+    out
+}
+
 /// Computes cosine similarity between two equal-length vectors.
+///
+/// Returns `Ok(0.0)` for empty, zero, or non-finite (`NaN`/`Inf`) inputs.
 ///
 /// # Errors
 /// Returns [`AiError::DimensionMismatch`] when lengths differ.
@@ -125,19 +146,26 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
             actual: b.len(),
         });
     }
-    let mut dot = 0.0_f32;
-    let mut na = 0.0_f32;
-    let mut nb = 0.0_f32;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        dot += x * y;
-        na += x * x;
-        nb += y * y;
-    }
-    let denom = na.sqrt() * nb.sqrt();
-    if denom <= f32::EPSILON {
+    if a.is_empty() || a.iter().any(|v| !v.is_finite()) || b.iter().any(|v| !v.is_finite()) {
         return Ok(0.0);
     }
-    Ok(dot / denom)
+    let mut dot = 0.0_f64;
+    let mut na = 0.0_f64;
+    let mut nb = 0.0_f64;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        let xf = f64::from(x);
+        let yf = f64::from(y);
+        dot += xf * yf;
+        na += xf * xf;
+        nb += yf * yf;
+    }
+    let denom = na.sqrt() * nb.sqrt();
+    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+        return Ok(0.0);
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let sim = (dot / denom).clamp(-1.0, 1.0) as f32;
+    Ok(if sim.is_finite() { sim } else { 0.0 })
 }
 
 /// Reciprocal Rank Fusion over multiple ranked ID lists (e.g. FTS5 + semantic).
@@ -245,5 +273,30 @@ mod tests {
         assert_eq!(damerau_levenshtein("inkling", "iknling"), 1);
         assert_eq!(damerau_levenshtein("rust", "rust"), 0);
         assert_eq!(damerau_levenshtein("book", "books"), 1);
+    }
+
+    #[test]
+    fn l2_normalize_and_cosine_similarity_guard_nan_inf_and_overflow() {
+        assert_eq!(l2_normalize(&[f32::NAN, 1.0]), vec![0.0, 0.0]);
+        assert_eq!(l2_normalize(&[f32::INFINITY, 1.0]), vec![0.0, 0.0]);
+        assert_eq!(l2_normalize(&[f32::NEG_INFINITY, 0.0]), vec![0.0, 0.0]);
+
+        // Large finite values must not overflow norm_sq into NaN.
+        let large = l2_normalize(&[3.0e25_f32, 4.0e25_f32]);
+        assert!(large.iter().all(|v| v.is_finite()));
+        assert!((large[0] - 0.6).abs() < 1e-5);
+        assert!((large[1] - 0.8).abs() < 1e-5);
+
+        assert_eq!(
+            cosine_similarity(&[f32::NAN, 1.0], &[1.0, 0.0]).expect("nan"),
+            0.0
+        );
+        assert_eq!(
+            cosine_similarity(&[1.0, 0.0], &[f32::INFINITY, 0.0]).expect("inf"),
+            0.0
+        );
+        assert_eq!(cosine_similarity(&[], &[]).expect("empty"), 0.0);
+        let large_sim = cosine_similarity(&[1.0e25_f32, 0.0], &[1.0e25_f32, 0.0]).expect("large");
+        assert!((large_sim - 1.0).abs() < 1e-5);
     }
 }
