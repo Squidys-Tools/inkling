@@ -114,13 +114,21 @@ impl AppState {
             .map_or_default(|guard| guard.clone())
     }
 
+    /// Returns `true` when a non-empty pairing token is currently configured.
+    #[must_use]
+    pub fn has_pairing_token(&self) -> bool {
+        self.pairing_token
+            .lock()
+            .is_ok_and(|guard| !guard.is_empty())
+    }
+
     /// Compares a candidate bearer token against the active pairing token in constant time
     /// without cloning the stored secret `String`.
     #[must_use]
     pub fn verify_pairing_token(&self, candidate: &str) -> bool {
         self.pairing_token
             .lock()
-            .is_ok_and(|guard| constant_time_eq(candidate, &guard))
+            .is_ok_and(|guard| !guard.is_empty() && constant_time_eq(candidate, &guard))
     }
 
     pub fn rotate_pairing_token(&self) -> String {
