@@ -9,7 +9,7 @@ use connectrpc::{
 };
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{LibraryChange, cut_attribution, cut_quote, cut_title};
+use inkling_protocol::{cut_attribution, cut_quote, cut_title};
 
 #[derive(Debug, Clone)]
 pub struct CaptureServiceImpl {
@@ -56,9 +56,7 @@ impl pb::CaptureService for CaptureServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![captured.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&captured.detail.id);
         Response::ok(pb::CapturePageResponse {
             result: MessageField::some(pb::CaptureResult {
                 id: captured.detail.id,
@@ -88,9 +86,7 @@ impl pb::CaptureService for CaptureServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![created.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&created.detail.id);
         Response::ok(pb::CaptureQuoteResponse {
             result: MessageField::some(pb::CaptureResult {
                 id: created.detail.id,
@@ -118,9 +114,7 @@ impl pb::CaptureService for CaptureServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![captured.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&captured.detail.id);
         Response::ok(pb::CaptureImageResponse {
             result: MessageField::some(pb::CaptureResult {
                 id: captured.detail.id,
@@ -149,9 +143,7 @@ impl pb::CaptureService for CaptureServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        self.state.emit(LibraryChange::ItemsChanged {
-            ids: vec![created.detail.id.clone()],
-        });
+        self.state.emit_item_changed(&created.detail.id);
         Response::ok(pb::CaptureNoteResponse {
             result: MessageField::some(pb::CaptureResult {
                 id: created.detail.id,
