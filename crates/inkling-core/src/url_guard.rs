@@ -41,6 +41,35 @@ fn authority_contains_userinfo(raw: &str) -> bool {
     authority.contains('@')
 }
 
+/// Returns true if a normalized lowercase hostname targets loopback, local-network
+/// reserved suffixes (`.localhost`, `.local`, `.internal`, `.localdomain`, `.home.arpa`),
+/// or known cloud instance metadata endpoints.
+#[must_use]
+pub fn is_blocked_hostname(normalized_host: &str) -> bool {
+    const BLOCKED_EXACT: &[&str] = &[
+        "localhost",
+        "localhost.localdomain",
+        "metadata",
+        "metadata.goog",
+        "metadata.google.internal",
+        "metadata.azure.internal",
+        "instance-data",
+        "instance-data.ec2.internal",
+    ];
+    const BLOCKED_SUFFIXES: &[&str] = &[
+        ".localhost",
+        ".local",
+        ".internal",
+        ".localdomain",
+        ".home.arpa",
+    ];
+
+    BLOCKED_EXACT.contains(&normalized_host)
+        || BLOCKED_SUFFIXES
+            .iter()
+            .any(|suffix| normalized_host.ends_with(suffix))
+}
+
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     let trimmed = raw.trim();
     let mut parsed = Url::parse(trimmed).map_err(|err| UrlError::Invalid(err.to_string()))?;
@@ -61,10 +90,7 @@ pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     if normalized.is_empty() {
         return Err(UrlError::Invalid("empty host".to_owned()));
     }
-    if normalized == "localhost"
-        || normalized.ends_with(".localhost")
-        || normalized.rsplit('.').next() == Some("local")
-    {
+    if is_blocked_hostname(&normalized) {
         return Err(UrlError::BlockedHost(raw_host.to_owned()));
     }
     if let Ok(ip) = normalized
@@ -381,5 +407,40 @@ mod tests {
         let valid_path = parse_safe_http_url("https://example.com/@author/post?contact=a@b.com")
             .expect("path/query @ must remain valid");
         assert_eq!(valid_path.host_str(), Some("example.com"));
+    }
+
+    #[test]
+    fn rejects_cloud_metadata_and_internal_local_suffix_hostnames() {
+        for blocked in [
+            "http://metadata.google.internal/computeMetadata/v1/",
+            "http://METADATA.GOOGLE.INTERNAL./computeMetadata/v1/",
+            "http://metadata.goog/computeMetadata/v1/",
+            "http://metadata/latest/meta-data/",
+            "http://instance-data/latest/meta-data/",
+            "http://instance-data.ec2.internal/",
+            "http://service.internal/secret",
+            "http://db.prod.internal./status",
+            "http://printer.local/admin",
+            "http://sub.localhost/api",
+            "http://box.localdomain/",
+            "http://router.home.arpa/",
+        ] {
+            assert!(
+                matches!(parse_safe_http_url(blocked), Err(UrlError::BlockedHost(_))),
+                "expected BlockedHost for {blocked}"
+            );
+        }
+
+        // Public domains containing these substrings as non-suffix labels remain allowed.
+        for allowed in [
+            "https://internal.example.com/docs",
+            "https://local.example.org/page",
+            "https://metadata.example.net/schema",
+        ] {
+            assert!(
+                parse_safe_http_url(allowed).is_ok(),
+                "expected allowed URL {allowed}"
+            );
+        }
     }
 }
