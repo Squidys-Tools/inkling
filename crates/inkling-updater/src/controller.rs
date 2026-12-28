@@ -16,7 +16,7 @@ use tokio::sync::{Mutex, RwLock, watch};
 /// Primary download CDN base hosting `{latest,nightly}/manifest.json` and release assets.
 pub const DEFAULT_DL_BASE: &str = "https://dl.getinkling.dev";
 /// Default GitHub repository polled as fallback for releases.
-pub const DEFAULT_GITHUB_REPO: &str = "Squidys-Tools/inkling";
+pub const DEFAULT_GITHUB_REPO: &str = "getinkling/inkling";
 /// Default periodic check cadence (4 hours).
 pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
 
@@ -35,7 +35,7 @@ pub struct UpdateController {
 }
 
 impl UpdateController {
-    /// Creates a new updater controller targeting `dl.getinkling.dev` with fallback to `Squidys-Tools/inkling`.
+    /// Creates a new updater controller targeting `dl.getinkling.dev` with fallback to `getinkling/inkling`.
     #[must_use]
     pub fn new(current_version: impl Into<String>, staging_dir: PathBuf) -> Self {
         Self::with_endpoints(
@@ -448,5 +448,12 @@ mod tests {
                 "expected rejection for `{malformed}`"
             );
         }
+    }
+
+    #[test]
+    fn default_github_repo_targets_getinkling_org() {
+        assert_eq!(DEFAULT_GITHUB_REPO, "getinkling/inkling");
+        let controller = UpdateController::new("0.1.0", PathBuf::from("/tmp/inkling-test"));
+        assert_eq!(controller.repo, "getinkling/inkling");
     }
 }
