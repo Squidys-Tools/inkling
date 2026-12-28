@@ -4,6 +4,10 @@
 use serde::{Deserialize, Serialize};
 
 const NEUTRAL_FALLBACK_RGB: [f32; 3] = [0.5, 0.5, 0.5];
+const FIELD_EPS: f32 = 1e-4;
+const SMOOTHSTEP_HALF_BAND: f32 = 0.12;
+const INV_SMOOTHSTEP_BAND: f32 = 1.0 / (2.0 * SMOOTHSTEP_HALF_BAND);
+const MAX_STACK_BLOBS: usize = 16;
 
 /// One metaball blob in normalized `[0, 1]` surface coordinates.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -11,6 +15,45 @@ pub struct GooBlob {
     pub x: f32,
     pub y: f32,
     pub radius: f32,
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct PreparedBlob {
+    x: f32,
+    y: f32,
+    r_sq: f32,
+}
+
+#[inline]
+#[must_use]
+fn prepare_blob(blob: GooBlob) -> Option<PreparedBlob> {
+    if !blob.radius.is_finite() || blob.radius <= 0.0 || !blob.x.is_finite() || !blob.y.is_finite()
+    {
+        return None;
+    }
+    Some(PreparedBlob {
+        x: blob.x,
+        y: blob.y,
+        r_sq: blob.radius * blob.radius,
+    })
+}
+
+fn fill_prepared_blobs(blobs: &[GooBlob], out: &mut Vec<PreparedBlob>) {
+    out.clear();
+    out.extend(blobs.iter().copied().filter_map(prepare_blob));
+}
+
+#[inline]
+#[must_use]
+fn sample_prepared_field(prepared: &[PreparedBlob], px: f32, py: f32) -> f32 {
+    let mut sum = 0.0_f32;
+    for blob in prepared {
+        let dx = px - blob.x;
+        let dy = py - blob.y;
+        let dist_sq = dx.mul_add(dx, dy.mul_add(dy, FIELD_EPS));
+        sum += blob.r_sq / dist_sq;
+    }
+    sum
 }
 
 /// Evaluates the scalar metaball field `sum(r^2 / (dx^2 + dy^2 + eps))` at `(px, py)`.
@@ -21,24 +64,35 @@ pub fn sample_goo_field(blobs: &[GooBlob], px: f32, py: f32) -> f32 {
         return 0.0;
     }
     let mut sum = 0.0_f32;
-    for blob in blobs {
-        if !blob.radius.is_finite()
-            || blob.radius <= 0.0
-            || !blob.x.is_finite()
-            || !blob.y.is_finite()
-        {
-            continue;
+    for &blob in blobs {
+        if let Some(p) = prepare_blob(blob) {
+            let dx = px - p.x;
+            let dy = py - p.y;
+            let dist_sq = dx.mul_add(dx, dy.mul_add(dy, FIELD_EPS));
+            sum += p.r_sq / dist_sq;
         }
-        let dx = px - blob.x;
-        let dy = py - blob.y;
-        let dist_sq = dx * dx + dy * dy + 1e-4;
-        sum += (blob.radius * blob.radius) / dist_sq;
     }
     sum
 }
 
+#[inline]
+#[must_use]
+fn smoothstep_band(field: f32, edge0: f32) -> f32 {
+    let t = ((field - edge0) * INV_SMOOTHSTEP_BAND).clamp(0.0, 1.0);
+    t * t * (-2.0_f32).mul_add(t, 3.0)
+}
+
+#[inline]
+#[must_use]
+fn field_to_alpha(field: f32, edge0: f32) -> u8 {
+    let alpha_f = smoothstep_band(field, edge0);
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let alpha = (alpha_f * 255.0).round().clamp(0.0, 255.0) as u8;
+    alpha
+}
+
 /// Renders a smooth alpha mask of the metaball field into a reusable `rgba` buffer
-/// (`width * height * 4` bytes) with zero per-frame heap allocations.
+/// (`width * height * 4` bytes) with zero per-frame heap allocations for up to 16 blobs.
 pub fn rasterize_goo_mask(
     blobs: &[GooBlob],
     width: usize,
@@ -51,26 +105,50 @@ pub fn rasterize_goo_mask(
     if width == 0 || height == 0 || !threshold.is_finite() || out_rgba.len() < expected {
         return;
     }
+
+    let mut stack_blobs = [PreparedBlob::default(); MAX_STACK_BLOBS];
+    let mut heap_blobs = Vec::new();
+    let prepared: &[PreparedBlob] = if blobs.len() <= MAX_STACK_BLOBS {
+        let mut count = 0_usize;
+        for &blob in blobs {
+            if let Some(p) = prepare_blob(blob) {
+                stack_blobs[count] = p;
+                count += 1;
+            }
+        }
+        &stack_blobs[..count]
+    } else {
+        fill_prepared_blobs(blobs, &mut heap_blobs);
+        &heap_blobs
+    };
+
+    let edge0 = threshold - SMOOTHSTEP_HALF_BAND;
+    let (pixels, _) = out_rgba[..expected].as_chunks_mut::<4>();
+    if prepared.is_empty() {
+        let zero_alpha = field_to_alpha(0.0, edge0);
+        let fill = [tint_rgb[0], tint_rgb[1], tint_rgb[2], zero_alpha];
+        pixels.fill(fill);
+        return;
+    }
+
     #[allow(clippy::cast_precision_loss)]
     let inv_w = 1.0 / (width as f32);
     #[allow(clippy::cast_precision_loss)]
     let inv_h = 1.0 / (height as f32);
 
-    for y in 0..height {
+    for (y, row) in pixels.chunks_exact_mut(width).enumerate() {
         #[allow(clippy::cast_precision_loss)]
         let py = (y as f32 + 0.5) * inv_h;
-        for x in 0..width {
+        for (x, pixel) in row.iter_mut().enumerate() {
             #[allow(clippy::cast_precision_loss)]
             let px = (x as f32 + 0.5) * inv_w;
-            let field = sample_goo_field(blobs, px, py);
-            let alpha_f = smoothstep(threshold - 0.12, threshold + 0.12, field);
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let alpha = (alpha_f * 255.0).round().clamp(0.0, 255.0) as u8;
-            let idx = (y * width + x) * 4;
-            out_rgba[idx] = tint_rgb[0];
-            out_rgba[idx + 1] = tint_rgb[1];
-            out_rgba[idx + 2] = tint_rgb[2];
-            out_rgba[idx + 3] = alpha;
+            let field = sample_prepared_field(prepared, px, py);
+            *pixel = [
+                tint_rgb[0],
+                tint_rgb[1],
+                tint_rgb[2],
+                field_to_alpha(field, edge0),
+            ];
         }
     }
 }
@@ -99,17 +177,74 @@ pub fn hex_to_uniform_rgb(hex: &str) -> [f32; 3] {
     ]
 }
 
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    if (edge1 - edge0).abs() <= f32::EPSILON {
-        return if x >= edge1 { 1.0 } else { 0.0 };
-    }
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn reference_rasterize(
+        blobs: &[GooBlob],
+        width: usize,
+        height: usize,
+        threshold: f32,
+        tint_rgb: [u8; 3],
+    ) -> Vec<u8> {
+        let mut out = vec![0_u8; width * height * 4];
+        #[allow(clippy::cast_precision_loss)]
+        let inv_w = 1.0 / (width as f32);
+        #[allow(clippy::cast_precision_loss)]
+        let inv_h = 1.0 / (height as f32);
+        let edge0 = threshold - 0.12;
+        let edge1 = threshold + 0.12;
+        for y in 0..height {
+            #[allow(clippy::cast_precision_loss)]
+            let py = (y as f32 + 0.5) * inv_h;
+            for x in 0..width {
+                #[allow(clippy::cast_precision_loss)]
+                let px = (x as f32 + 0.5) * inv_w;
+                let field = sample_goo_field(blobs, px, py);
+                let t = ((field - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
+                let alpha_f = t * t * (3.0 - 2.0 * t);
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let alpha = (alpha_f * 255.0).round().clamp(0.0, 255.0) as u8;
+                let idx = (y * width + x) * 4;
+                out[idx] = tint_rgb[0];
+                out[idx + 1] = tint_rgb[1];
+                out[idx + 2] = tint_rgb[2];
+                out[idx + 3] = alpha;
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn hoisted_rasterize_matches_reference_pixel_for_pixel() {
+        let blobs = [
+            GooBlob {
+                x: 0.3,
+                y: 0.4,
+                radius: 0.2,
+            },
+            GooBlob {
+                x: 0.7,
+                y: 0.65,
+                radius: 0.18,
+            },
+            GooBlob {
+                x: f32::NAN,
+                y: 0.5,
+                radius: 0.2,
+            },
+            GooBlob {
+                x: 0.2,
+                y: 0.2,
+                radius: -0.1,
+            },
+        ];
+        let mut actual = vec![0_u8; 24 * 24 * 4];
+        rasterize_goo_mask(&blobs, 24, 24, 1.0, [210, 110, 60], &mut actual);
+        let expected = reference_rasterize(&blobs, 24, 24, 1.0, [210, 110, 60]);
+        assert_eq!(actual, expected);
+    }
 
     #[test]
     fn metaball_field_peaks_at_blob_center_and_rasterizes_cleanly() {
