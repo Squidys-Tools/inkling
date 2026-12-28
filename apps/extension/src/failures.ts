@@ -20,23 +20,25 @@ export interface FailureStorage {
 export const FAILURES_KEY = "inkling.extensionFailures";
 export const MAX_STORED_FAILURES = 24;
 
-const VALID_REASONS = new Set<FailureReason>([
-  "refused",
-  "rejected",
-  "lost",
-  "not-connected",
-  "link-failed",
-]);
+const PB_FAILURE_REASONS: Record<FailureReason, ExtensionFailureReason> = {
+  refused: ExtensionFailureReason.REFUSED,
+  rejected: ExtensionFailureReason.REJECTED,
+  lost: ExtensionFailureReason.LOST,
+  "not-connected": ExtensionFailureReason.NOT_CONNECTED,
+  "link-failed": ExtensionFailureReason.LINK_FAILED,
+};
 
 function isFailureReason(value: unknown): value is FailureReason {
-  return typeof value === "string" && VALID_REASONS.has(value as FailureReason);
+  return typeof value === "string" && Object.hasOwn(PB_FAILURE_REASONS, value);
 }
 
 /** Validates and caps stored failure ledger entries, discarding corrupt records safely. */
 export function sanitizeStoredFailures(raw: unknown): StoredFailure[] {
-  if (!Array.isArray(raw)) return [];
+  if (!Array.isArray(raw) || raw.length === 0) return [];
   const valid: StoredFailure[] = [];
-  for (const item of raw) {
+  // Scan newest-first and stop once the ledger cap is filled to avoid cloning or slicing excess rows.
+  for (let i = raw.length - 1; i >= 0 && valid.length < MAX_STORED_FAILURES; i--) {
+    const item: unknown = raw[i];
     if (!item || typeof item !== "object") continue;
     const candidate = item as Record<string, unknown>;
     if (!isFailureReason(candidate.reason)) continue;
@@ -49,28 +51,14 @@ export function sanitizeStoredFailures(raw: unknown): StoredFailure[] {
       candidate.status >= 0
         ? candidate.status
         : undefined;
-    valid.push({
-      reason: candidate.reason,
-      ...(status !== undefined ? { status } : {}),
-      at: candidate.at,
-    });
+    valid.push(
+      status !== undefined
+        ? { reason: candidate.reason, status, at: candidate.at }
+        : { reason: candidate.reason, at: candidate.at },
+    );
   }
-  return valid.slice(-MAX_STORED_FAILURES);
-}
-
-function toPbReason(reason: FailureReason): ExtensionFailureReason {
-  switch (reason) {
-    case "refused":
-      return ExtensionFailureReason.REFUSED;
-    case "rejected":
-      return ExtensionFailureReason.REJECTED;
-    case "lost":
-      return ExtensionFailureReason.LOST;
-    case "not-connected":
-      return ExtensionFailureReason.NOT_CONNECTED;
-    case "link-failed":
-      return ExtensionFailureReason.LINK_FAILED;
-  }
+  valid.reverse();
+  return valid;
 }
 
 async function readLedger(storage: FailureStorage): Promise<StoredFailure[]> {
@@ -97,11 +85,15 @@ export async function noteFailure(
   const list = await readLedger(store);
   const safeStatus =
     typeof status === "number" && Number.isInteger(status) && status >= 0 ? status : undefined;
-  const next = [
-    ...list,
-    { reason, ...(safeStatus !== undefined ? { status: safeStatus } : {}), at: Date.now() },
-  ].slice(-MAX_STORED_FAILURES);
-  await store.set({ [FAILURES_KEY]: next });
+  const entry: StoredFailure =
+    safeStatus !== undefined
+      ? { reason, status: safeStatus, at: Date.now() }
+      : { reason, at: Date.now() };
+  if (list.length >= MAX_STORED_FAILURES) {
+    list.splice(0, list.length - MAX_STORED_FAILURES + 1);
+  }
+  list.push(entry);
+  await store.set({ [FAILURES_KEY]: list });
 }
 
 export async function sendFailures(
@@ -119,7 +111,7 @@ export async function sendFailures(
     receiver.token,
     list.map((f) => ({
       url: "",
-      reason: toPbReason(f.reason),
+      reason: PB_FAILURE_REASONS[f.reason],
       status: f.status,
       at: f.at,
     })),
