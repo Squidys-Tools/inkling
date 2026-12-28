@@ -43,6 +43,7 @@ members = [
   "crates/inkling-rune-kit",
   "crates/inkling-app-state",
   "crates/inkling-views-library",
+  "crates/inkling-views-shell",
 ]
 
 [workspace.package]
