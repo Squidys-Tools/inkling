@@ -66,7 +66,13 @@ pub fn analyze_colors(
     (swatches, coverages)
 }
 
-fn classify_rgb(red: u8, green: u8, blue: u8) -> &'static str {
+/// Classifies an RGB pixel into one of the 12 canonical color families.
+///
+/// Near-neutral pixels (low RGB chroma `delta < 0.08`) are routed directly into
+/// `black`, `gray`, or `white` by lightness so HSL saturation amplification near
+/// the dark and light extremes never misclassifies off-whites or charcoals as hues.
+#[must_use]
+pub fn classify_rgb(red: u8, green: u8, blue: u8) -> &'static str {
     let rf = f32::from(red) / 255.0;
     let gf = f32::from(green) / 255.0;
     let bf = f32::from(blue) / 255.0;
@@ -78,14 +84,19 @@ fn classify_rgb(red: u8, green: u8, blue: u8) -> &'static str {
     if lightness < 0.14 {
         return "black";
     }
+    if delta < 0.08 {
+        return if lightness < 0.18 {
+            "black"
+        } else if lightness > 0.86 {
+            "white"
+        } else {
+            "gray"
+        };
+    }
     if lightness > 0.90 && delta < 0.12 {
         return "white";
     }
-    let saturation = if delta == 0.0 {
-        0.0
-    } else {
-        delta / (1.0 - (2.0 * lightness - 1.0).abs())
-    };
+    let saturation = delta / (1.0 - (2.0 * lightness - 1.0).abs());
     if saturation < 0.15 {
         return "gray";
     }
