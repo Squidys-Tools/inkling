@@ -1,44 +1,58 @@
 import { expect, test } from "bun:test";
-import { filterLicenses, licenseCounts, type ThirdPartyLicense } from "./licenseList.ts";
+import {
+  ecosystemCounts,
+  filterLicenses,
+  licenseCounts,
+  type BomComponent,
+  type BomEcosystem,
+} from "./licenseList.ts";
 
 const entry = (
   name: string,
   license: string,
   version: string | null = "1.0.0",
-): ThirdPartyLicense => ({
+  ecosystem: BomEcosystem = "javascript",
+): BomComponent => ({
+  id: `${ecosystem}:${name}@${version ?? ""}`,
   name,
   version,
+  ecosystem,
   license,
   sourceUrl: null,
   noticeText: "",
 });
 
-const entries = [
-  entry("react", "MIT"),
-  entry("effect", "MIT", "4.0.6"),
-  entry("sharp", "Apache-2.0"),
-  entry("bloub", "MIT", null),
-  entry("dompurify", "MPL-2.0 OR Apache-2.0"),
+const entries: BomComponent[] = [
+  entry("tokio", "MIT", "1.55.1", "rust"),
+  entry("serde", "MIT OR Apache-2.0", "1.0.230", "rust"),
+  entry("react", "MIT", "19.3.1", "javascript"),
+  entry("dompurify", "MPL-2.0 OR Apache-2.0", "3.5.2", "javascript"),
+  entry("bloub", "MIT", null, "asset"),
 ];
 
-test("counts licenses most common first, ties by name", () => {
+test("counts ecosystems and SPDX licenses accurately", () => {
+  expect(ecosystemCounts(entries)).toEqual({ rust: 2, javascript: 2, asset: 1 });
   expect(licenseCounts(entries)).toEqual([
     ["MIT", 3],
-    ["Apache-2.0", 1],
+    ["MIT OR Apache-2.0", 1],
     ["MPL-2.0 OR Apache-2.0", 1],
+  ]);
+  expect(licenseCounts(entries, "rust")).toEqual([
+    ["MIT", 1],
+    ["MIT OR Apache-2.0", 1],
   ]);
 });
 
 test.each([
-  ["", [], ["react", "effect", "sharp", "bloub", "dompurify"]],
-  ["  REACT ", [], ["react"]],
-  ["4.0", [], ["effect"]],
-  // A license filter matches the whole expression, not a part of it.
-  ["", ["Apache-2.0"], ["sharp"]],
-  ["apache", ["MIT"], []],
-  ["", ["MIT", "Apache-2.0"], ["react", "effect", "sharp", "bloub"]],
-])("query %p under %p", (query, licenses, names) => {
-  expect(filterLicenses(entries, query, new Set(licenses)).map((found) => found.name)).toEqual(
-    names,
-  );
+  ["", [], "all" as const, ["tokio", "serde", "react", "dompurify", "bloub"]],
+  ["  REACT ", [], "all" as const, ["react"]],
+  ["1.55", [], "rust" as const, ["tokio"]],
+  ["", ["MIT"], "rust" as const, ["tokio"]],
+  ["", ["MIT"], "asset" as const, ["bloub"]],
+  ["", ["MIT", "MIT OR Apache-2.0"], "rust" as const, ["tokio", "serde"]],
+  ["dompurify", [], "rust" as const, []],
+])("query %p licenses %p ecosystem %p", (query, licenses, ecosystem, names) => {
+  expect(
+    filterLicenses(entries, query, new Set(licenses), ecosystem).map((found) => found.name),
+  ).toEqual(names);
 });

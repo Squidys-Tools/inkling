@@ -8,35 +8,82 @@ import {
 import * as stylex from "@stylexjs/stylex";
 import { color, font, motion, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useQuery } from "@tanstack/react-query";
-import { useDeferredValue, useState } from "react";
+import { useDeferredValue, useMemo, useState } from "react";
 import { desktop } from "../desktop.ts";
+import { sanitizeExternalHref } from "../library/assets.ts";
 import { ScrollArea } from "../reader/ScrollArea.tsx";
 import { LicenseFilter } from "./LicenseFilter.tsx";
-import { filterLicenses, licenseCounts, type ThirdPartyLicense } from "./licenseList.ts";
+import {
+  ecosystemCounts,
+  filterLicenses,
+  licenseCounts,
+  type BomComponent,
+  type BomDocument,
+  type BomEcosystem,
+  type BomEcosystemFilter,
+} from "./licenseList.ts";
 import { Panel, PanelBody, settingsText } from "./parts.tsx";
 
+const ECOSYSTEM_TABS: ReadonlyArray<{ id: BomEcosystemFilter; label: string }> = [
+  { id: "all", label: "All" },
+  { id: "rust", label: "Rust" },
+  { id: "javascript", label: "Web" },
+  { id: "asset", label: "Assets" },
+];
+
+const ECOSYSTEM_LABELS: Record<BomEcosystem, string> = {
+  rust: "Rust",
+  javascript: "Web",
+  asset: "Asset",
+};
+
 export function LicensesPanel({ onBack, onClose }: { onBack: () => void; onClose: () => void }) {
-  // Fetched on open rather than imported, so the notices stay out of the bundle.
-  const { data: entries, status } = useQuery({
-    queryKey: ["licenses"],
+  // Fetched from the offline build-time bom.json asset so notices stay out of the main JS bundle.
+  const { data: bom, status } = useQuery({
+    queryKey: ["bom"],
     queryFn: async () => {
-      const response = await fetch(new URL("third-party-licenses.json", document.baseURI));
+      const response = await fetch(new URL("bom.json", document.baseURI));
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return (await response.json()) as ThirdPartyLicense[];
+      return (await response.json()) as BomDocument;
     },
     staleTime: Infinity,
   });
+
   const [query, setQuery] = useState("");
+  const [ecosystem, setEcosystem] = useState<BomEcosystemFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const deferredQuery = useDeferredValue(query);
-  const shown = entries && filterLicenses(entries, deferredQuery, picked);
+
+  const entries = bom?.components;
+  const countsByEco = useMemo(
+    () => (entries ? (bom?.ecosystems ?? ecosystemCounts(entries)) : null),
+    [bom, entries],
+  );
+  const spdxCounts = useMemo(
+    () => (entries ? licenseCounts(entries, ecosystem) : []),
+    [entries, ecosystem],
+  );
+  const shown = useMemo(
+    () => (entries ? filterLicenses(entries, deferredQuery, picked, ecosystem) : undefined),
+    [entries, deferredQuery, picked, ecosystem],
+  );
   const total = entries?.length;
+
+  const handleEcosystemChange = (next: BomEcosystemFilter) => {
+    setEcosystem(next);
+    setPicked(new Set());
+    setOpenId(null);
+  };
 
   return (
     <Panel
       title="Open source licenses"
-      note="inkling is built on the work of these projects. Their licenses travel with it."
+      note={
+        bom
+          ? `inkling ${bom.appVersion} ships with ${bom.ecosystems.rust} Rust crates, ${bom.ecosystems.javascript} web packages, and ${bom.ecosystems.asset} asset attributions.`
+          : "inkling is built on open source Rust crates, web packages, and assets. Their notices travel offline with the app."
+      }
       before={
         <button
           type="button"
@@ -50,56 +97,82 @@ export function LicensesPanel({ onBack, onClose }: { onBack: () => void; onClose
       }
       onClose={onClose}
     >
-      <div {...stylex.props(styles.toolbar)}>
-        <span {...stylex.props(settingsText.mono, styles.tally)}>
-          {status === "pending" && "Loading…"}
-          {shown &&
-            (shown.length === total ? `${total} notices` : `${shown.length} of ${total} notices`)}
-        </span>
-        <LicenseFilter
-          counts={entries ? licenseCounts(entries) : []}
-          selected={picked}
-          onChange={setPicked}
-          disabled={!entries}
-        />
-        <label {...stylex.props(styles.search)}>
-          <Icon icon={SearchIcon} size={14} />
-          <input
-            type="search"
-            data-control="license-search"
-            placeholder="Name, version, or license"
-            aria-label="Search licenses"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
+      <div {...stylex.props(styles.controlsStack)}>
+        <div role="tablist" aria-label="Filter by ecosystem" {...stylex.props(styles.tabs)}>
+          {ECOSYSTEM_TABS.map((tab) => {
+            const count =
+              tab.id === "all" ? total : countsByEco ? countsByEco[tab.id] : undefined;
+            const active = ecosystem === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                disabled={!entries}
+                onClick={() => handleEcosystemChange(tab.id)}
+                {...stylex.props(styles.tab, active && styles.tabActive)}
+              >
+                <span>{tab.label}</span>
+                {count !== undefined && (
+                  <span {...stylex.props(styles.tabCount, active && styles.tabCountActive)}>
+                    {count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <div {...stylex.props(styles.toolbar)}>
+          <span {...stylex.props(settingsText.mono, styles.tally)}>
+            {status === "pending" && "Loading…"}
+            {shown &&
+              (shown.length === total
+                ? `${total} components`
+                : `${shown.length} of ${total} components`)}
+          </span>
+          <LicenseFilter
+            counts={spdxCounts}
+            selected={picked}
+            onChange={setPicked}
             disabled={!entries}
-            {...stylex.props(styles.searchInput)}
           />
-        </label>
+          <label {...stylex.props(styles.search)}>
+            <Icon icon={SearchIcon} size={14} />
+            <input
+              type="search"
+              data-control="license-search"
+              placeholder="Name, version, or SPDX"
+              aria-label="Search licenses"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              disabled={!entries}
+              {...stylex.props(styles.searchInput)}
+            />
+          </label>
+        </div>
       </div>
       <PanelBody>
         {status === "error" && (
           <p {...stylex.props(settingsText.body, styles.empty)}>
-            The license list didn’t load. Open this page again to retry.
+            The bill of materials didn’t load. Open this page again to retry.
           </p>
         )}
         {shown?.length === 0 && (
           <p {...stylex.props(settingsText.body, styles.empty)}>
-            {query.trim() ? `Nothing matches “${query}”.` : "No notices under that license."}
+            {query.trim() ? `Nothing matches “${query}”.` : "No components match the active filters."}
           </p>
         )}
         {shown && shown.length > 0 && (
           <ul {...stylex.props(styles.list)}>
-            {shown.map((entry) => {
-              const id = `${entry.name}@${entry.version ?? ""}`;
-              return (
-                <Notice
-                  key={id}
-                  entry={entry}
-                  open={openId === id}
-                  onToggle={() => setOpenId(openId === id ? null : id)}
-                />
-              );
-            })}
+            {shown.map((entry) => (
+              <Notice
+                key={entry.id}
+                entry={entry}
+                open={openId === entry.id}
+                onToggle={() => setOpenId(openId === entry.id ? null : entry.id)}
+              />
+            ))}
           </ul>
         )}
       </PanelBody>
@@ -112,11 +185,11 @@ function Notice({
   open,
   onToggle,
 }: {
-  entry: ThirdPartyLicense;
+  entry: BomComponent;
   open: boolean;
   onToggle: () => void;
 }) {
-  const { sourceUrl } = entry;
+  const safeSourceUrl = sanitizeExternalHref(entry.sourceUrl);
   return (
     <li {...stylex.props(styles.notice)}>
       <div {...stylex.props(styles.noticeRow)}>
@@ -131,23 +204,33 @@ function Notice({
             <Icon icon={ChevronRightIcon} size={13} />
           </span>
           <span {...stylex.props(styles.name)}>{entry.name}</span>
+          <span
+            {...stylex.props(
+              styles.ecoBadge,
+              entry.ecosystem === "rust" && styles.ecoRust,
+              entry.ecosystem === "javascript" && styles.ecoWeb,
+              entry.ecosystem === "asset" && styles.ecoAsset,
+            )}
+          >
+            {ECOSYSTEM_LABELS[entry.ecosystem]}
+          </span>
           {entry.version && (
-            <span {...stylex.props(settingsText.mono, styles.version)}>{entry.version}</span>
+            <span {...stylex.props(settingsText.mono, styles.version)}>v{entry.version}</span>
           )}
-          <span {...stylex.props(styles.license)}>{entry.license}</span>
+          <span {...stylex.props(styles.licensePill)}>{entry.license}</span>
         </button>
-        {sourceUrl && (
+        {safeSourceUrl && (
           // oxlint-disable-next-line inkling/named-control -- a license source link is reference text, not a library or window action.
           <a
-            href={sourceUrl}
+            href={safeSourceUrl}
             target="_blank"
-            rel="noreferrer"
+            rel="noopener noreferrer"
             aria-label={`${entry.name} source, opens in ${desktop ? "your browser" : "a new tab"}`}
-            title={sourceUrl}
+            title={safeSourceUrl}
             onClick={(event) => {
               if (!desktop) return;
               event.preventDefault();
-              void desktop.openExternal(sourceUrl);
+              void desktop.openExternal(safeSourceUrl);
             }}
             {...stylex.props(styles.source)}
           >
@@ -166,7 +249,9 @@ function Notice({
             </div>
           ) : (
             <p {...stylex.props(settingsText.body)}>
-              This package ships without a license file. Its source has the details.
+              {entry.ecosystem === "rust"
+                ? "Licensed under the declared SPDX identifier. See the crate repository for full license text."
+                : "This package ships without an embedded license file. Its source repository has the full text."}
             </p>
           )}
         </div>
@@ -199,13 +284,61 @@ const styles = stylex.create({
     transitionDuration: motion.micro,
     outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
   },
-  toolbar: { display: "flex", alignItems: "center", gap: "10px", marginBottom: "-16px" },
+  controlsStack: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "12px",
+    marginBottom: "-12px",
+  },
+  tabs: {
+    display: "flex",
+    alignItems: "center",
+    gap: "6px",
+    flexWrap: "wrap",
+  },
+  tab: {
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "6px",
+    height: "30px",
+    paddingInline: "11px",
+    borderRadius: radius.round,
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: { default: color.border, ":hover": color.borderStrong },
+    backgroundColor: { default: "transparent", ":hover": color.overlayActive },
+    color: { default: color.muted, ":hover": color.ink },
+    fontFamily: font.body,
+    fontSize: text.sm,
+    fontWeight: 500,
+    lineHeight: "16px",
+    cursor: { default: "pointer", ":disabled": "default" },
+    transitionProperty: "background-color, border-color, color",
+    transitionDuration: motion.micro,
+    outline: { default: "none", ":focus-visible": `2px solid ${color.accent}` },
+  },
+  tabActive: {
+    borderColor: color.ink,
+    backgroundColor: color.ink,
+    color: color.frame,
+  },
+  tabCount: {
+    fontFamily: font.mono,
+    fontSize: text.xs,
+    lineHeight: "14px",
+    color: color.faint,
+  },
+  tabCountActive: {
+    color: color.frame,
+    opacity: 0.78,
+  },
+  toolbar: { display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" },
   tally: { marginRight: "auto" },
   search: {
     display: "flex",
     alignItems: "center",
     gap: space.s2,
-    width: "min(260px, 50%)",
+    width: "min(250px, 50%)",
     height: "34px",
     paddingInline: space.s3,
     borderRadius: radius.round,
@@ -235,8 +368,6 @@ const styles = stylex.create({
     borderBottomWidth: 1,
     borderBottomStyle: "solid",
     borderBottomColor: color.border,
-    // Only the rows on screen lay out. This also clips paint to the row, so
-    // focus rings inside it are inset.
     contentVisibility: "auto",
     containIntrinsicSize: "auto 45px",
   },
@@ -244,11 +375,11 @@ const styles = stylex.create({
   noticeButton: {
     display: "flex",
     flex: "1 1 auto",
-    alignItems: "baseline",
-    gap: "10px",
+    alignItems: "center",
+    gap: "8px",
     minWidth: 0,
     paddingInline: "2px",
-    paddingBlock: "13px",
+    paddingBlock: "12px",
     borderWidth: 0,
     backgroundColor: "transparent",
     color: color.ink,
@@ -260,7 +391,6 @@ const styles = stylex.create({
   chevron: {
     display: "inline-flex",
     flex: "none",
-    alignSelf: "center",
     color: color.muted,
     transitionProperty: "transform",
     transitionDuration: motion.micro,
@@ -276,14 +406,56 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  version: { flex: "none" },
-  license: {
+  ecoBadge: {
+    flex: "none",
+    paddingInline: "6px",
+    paddingBlock: "1px",
+    borderRadius: "6px",
+    borderWidth: 1,
+    borderStyle: "solid",
+    borderColor: color.border,
+    fontFamily: font.mono,
+    fontSize: "10px",
+    lineHeight: "14px",
+    letterSpacing: "0.02em",
+    textTransform: "uppercase",
+    color: color.muted,
+  },
+  ecoRust: {
+    borderColor: color.borderStrong,
+    backgroundColor: color.surface,
+    color: color.accentStrong,
+  },
+  ecoWeb: {
+    backgroundColor: color.surface,
+    color: color.inkSoft,
+  },
+  ecoAsset: {
+    backgroundColor: color.overlayActive,
+    color: color.muted,
+  },
+  version: {
+    flex: "none",
+    paddingInline: "6px",
+    paddingBlock: "1px",
+    borderRadius: "6px",
+    backgroundColor: color.surface,
+    fontSize: text.xs,
+    lineHeight: "15px",
+    color: color.muted,
+  },
+  licensePill: {
     minWidth: 0,
+    maxWidth: "180px",
     marginLeft: "auto",
     overflow: "hidden",
+    paddingInline: "8px",
+    paddingBlock: "2px",
+    borderRadius: radius.round,
+    backgroundColor: color.overlayActive,
     fontFamily: font.mono,
     fontSize: text.xs,
-    lineHeight: "16px",
+    lineHeight: "15px",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     color: color.inkSoft,
