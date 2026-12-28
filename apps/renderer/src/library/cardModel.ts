@@ -101,13 +101,19 @@ export type CardView = {
   media: MediaKind;
 };
 
+const LEADING_AT_RE = /^@/u;
+const WHITESPACE_RE = /\s+/gu;
+const HEX_COLOR_RE = /^#[0-9a-f]{6}$/iu;
+const FILE_EXT_RE = /\.[^.]+$/u;
+const SEPARATOR_RE = /[-_]+/gu;
+const FILE_EXT_LABEL_RE = /\.([a-z0-9]{1,5})$/iu;
+
 const positive = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value > 0 ? value : undefined;
 const text = (value: unknown) => (typeof value === "string" ? value : undefined);
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 const record = (value: unknown) => (isRecord(value) ? value : undefined);
-const records = (value: unknown) => (Array.isArray(value) ? value.filter(isRecord) : []);
 export const MIN_MEDIA_ASPECT_RATIO = 0.25;
 export const MAX_MEDIA_ASPECT_RATIO = 4;
 
@@ -119,29 +125,39 @@ const safeRatio = (value: unknown, min = MIN_MEDIA_ASPECT_RATIO, max = MAX_MEDIA
 const offset = (value: unknown) =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : undefined;
 
+function splitsSurrogatePair(body: string, index: number): boolean {
+  if (index <= 0) return false;
+  const code = body.charCodeAt(index - 1);
+  return code >= 0xd800 && code <= 0xdbff;
+}
+
 /**
  * A post's text cut into plain and linked runs. Spans are UTF-16 offsets; one that overlaps an
  * earlier span, runs past the text or would split an emoji's surrogate pair stays plain.
  */
 export function postParts(body: string, entities: unknown): PostPart[] {
-  const splitsPair = (index: number) => {
-    const code = body.charCodeAt(index - 1);
-    return index > 0 && code >= 0xd800 && code <= 0xdbff;
-  };
-  const spans = records(entities)
-    .flatMap((entity) => {
-      const start = offset(entity.start);
-      const end = offset(entity.end);
-      return start !== undefined &&
-        end !== undefined &&
-        start < end &&
-        end <= body.length &&
-        !splitsPair(start) &&
-        !splitsPair(end)
-        ? [{ start, end }]
-        : [];
-    })
-    .sort((a, b) => a.start - b.start);
+  if (!Array.isArray(entities) || entities.length === 0) {
+    return body ? [{ text: body, link: false }] : [];
+  }
+  const spans: { start: number; end: number }[] = [];
+  for (const entity of entities) {
+    if (!isRecord(entity)) continue;
+    const start = offset(entity.start);
+    const end = offset(entity.end);
+    if (
+      start !== undefined &&
+      end !== undefined &&
+      start < end &&
+      end <= body.length &&
+      !splitsSurrogatePair(body, start) &&
+      !splitsSurrogatePair(body, end)
+    ) {
+      spans.push({ start, end });
+    }
+  }
+  if (spans.length === 0) return body ? [{ text: body, link: false }] : [];
+  if (spans.length > 1) spans.sort((a, b) => a.start - b.start);
+
   const parts: PostPart[] = [];
   let at = 0;
   for (const { start, end } of spans) {
@@ -155,70 +171,81 @@ export function postParts(body: string, entities: unknown): PostPart[] {
 }
 
 // X's own rule: a date in the current year leaves the year out.
-function postDate(value: unknown, now: number) {
+function postDate(value: unknown, nowYear: number) {
   const published = text(value);
-  if (!published || Number.isNaN(Date.parse(published))) return undefined;
-  return new Date(published).getFullYear() === new Date(now).getFullYear()
-    ? dayAndMonth(published)
-    : dayMonthYear(published);
+  if (!published) return undefined;
+  const timestamp = Date.parse(published);
+  if (Number.isNaN(timestamp)) return undefined;
+  return new Date(timestamp).getFullYear() === nowYear
+    ? dayAndMonth(timestamp)
+    : dayMonthYear(timestamp);
 }
 
-const verifiedKinds: readonly unknown[] = ["blue", "business", "government"] satisfies Verified[];
-const isVerified = (value: unknown): value is Verified => verifiedKinds.includes(value);
+const verifiedKinds = new Set<unknown>(["blue", "business", "government"] satisfies Verified[]);
+const isVerified = (value: unknown): value is Verified => verifiedKinds.has(value);
 
-function postAuthor(post: Record<string, unknown>, now: number): PostAuthor {
-  const handle = text(post.authorHandle)?.replace(/^@/u, "");
+function postAuthor(post: Record<string, unknown>, nowYear: number): PostAuthor {
+  const handle = text(post.authorHandle)?.replace(LEADING_AT_RE, "");
   return {
     displayName: text(post.authorName)?.trim() || "X user",
     handle: handle ? `@${handle}` : "@x",
-    published: postDate(post.publishedDate, now),
+    published: postDate(post.publishedDate, nowYear),
     avatarUrl: assetUrl(text(post.avatarPath)),
     squareAvatar: post.squareAvatar === true,
     verified: isVerified(post.verified) ? post.verified : undefined,
   };
 }
 
-function postMedia(value: unknown) {
-  return records(value).flatMap((media): PostMedia[] => {
-    const url = assetUrl(text(media.path));
-    const width = positive(media.width);
-    const height = positive(media.height);
-    if (!url) return [];
-    return [
-      {
-        kind: media.kind === "video" || media.kind === "gif" ? media.kind : "photo",
-        url,
-        ratio: width && height ? (safeRatio(width / height) ?? 1) : 1,
-        durationSeconds: positive(media.durationSeconds),
-      },
-    ];
-  });
+function postMedia(value: unknown, limit?: number): PostMedia[] {
+  if (!Array.isArray(value) || value.length === 0) return [];
+  const out: PostMedia[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const url = assetUrl(text(entry.path));
+    if (!url) continue;
+    const width = positive(entry.width);
+    const height = positive(entry.height);
+    out.push({
+      kind: entry.kind === "video" || entry.kind === "gif" ? entry.kind : "photo",
+      url,
+      ratio: width && height ? (safeRatio(width / height) ?? 1) : 1,
+      durationSeconds: positive(entry.durationSeconds),
+    });
+    if (limit !== undefined && out.length >= limit) break;
+  }
+  return out;
 }
 
 function pollArt(value: unknown): PostArt["poll"] {
   const poll = record(value);
-  const choices = records(poll?.choices).flatMap((choice) => {
-    const label = text(choice.label)?.trim();
-    const votes = typeof choice.votes === "number" && choice.votes >= 0 ? choice.votes : undefined;
-    return label ? [{ label, votes }] : [];
-  });
-  if (!poll || choices.length === 0) return undefined;
-  const counted = choices.some((choice) => choice.votes !== undefined);
-  const total = choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0);
-  const top = Math.max(...choices.map((choice) => choice.votes ?? 0));
+  if (!poll || !Array.isArray(poll.choices) || poll.choices.length === 0) return undefined;
+  const choices: { label: string; votes?: number }[] = [];
+  let counted = false;
+  let total = 0;
+  let top = 0;
+  for (const entry of poll.choices) {
+    if (!isRecord(entry)) continue;
+    const label = text(entry.label)?.trim();
+    if (!label) continue;
+    const votes = typeof entry.votes === "number" && entry.votes >= 0 ? entry.votes : undefined;
+    if (votes !== undefined) {
+      counted = true;
+      total += votes;
+      if (votes > top) top = votes;
+    }
+    choices.push({ label, votes });
+  }
+  if (choices.length === 0) return undefined;
   const final = poll.final === true;
+  const voteSummary = counted ? `${total.toLocaleString()} ${total === 1 ? "vote" : "votes"}` : "";
+  const summary = voteSummary && final ? `${voteSummary} · Final results` : voteSummary || (final ? "Final results" : "");
   return {
     choices: choices.map(({ label, votes }) => ({
       label,
       percent: total > 0 ? Math.round(((votes ?? 0) / total) * 100) : undefined,
       winner: final && total > 0 && votes === top,
     })),
-    summary: [
-      counted && `${total.toLocaleString()} ${total === 1 ? "vote" : "votes"}`,
-      final && "Final results",
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    summary,
   };
 }
 
@@ -242,8 +269,9 @@ function linkCardArt(value: unknown): PostArt["linkCard"] {
 function xPost(value: unknown, now: number) {
   const post = record(value);
   if (!post || post.provider !== "x" || !text(post.postUrl) || !text(post.postId)) return undefined;
-  const handle = text(post.authorHandle)?.replace(/^@/u, "");
-  const media = postMedia(post.media).slice(0, 4);
+  const nowYear = new Date(now).getFullYear();
+  const handle = text(post.authorHandle)?.replace(LEADING_AT_RE, "");
+  const media = postMedia(post.media, 4);
   // Not trimmed: entity offsets index the text as stored.
   const stored = text(post.text) ?? "";
   const body =
@@ -254,18 +282,18 @@ function xPost(value: unknown, now: number) {
   return {
     handle,
     art: {
-      ...postAuthor(post, now),
+      ...postAuthor(post, nowYear),
       body,
       parts: postParts(body, post.entities),
-      media: media.length === 1 ? [{ ...media[0], ratio: clamp(media[0].ratio, 0.8, 2) }] : media,
+      media: media.length === 1 ? [{ ...media[0]!, ratio: clamp(media[0]!.ratio, 0.8, 2) }] : media,
       quote: quote && {
-        ...postAuthor(quote, now),
+        ...postAuthor(quote, nowYear),
         parts: postParts(text(quote.text) ?? "", quote.entities),
-        image: postMedia(quote.media)[0]?.url,
+        image: postMedia(quote.media, 1)[0]?.url,
       },
       linkCard: linkCardArt(post.linkCard),
       poll: pollArt(post.poll),
-      replyTo: text(record(post.replyTo)?.handle)?.replace(/^@/u, "") || undefined,
+      replyTo: text(record(post.replyTo)?.handle)?.replace(LEADING_AT_RE, "") || undefined,
     } satisfies PostArt,
   };
 }
@@ -274,11 +302,17 @@ function xPost(value: unknown, now: number) {
 export const noDescription = "Saved to your library.";
 
 function excerptOf(title: string, words: string) {
-  const text = words.replace(/\s+/gu, " ").trim();
-  const lead = title.replace(/\s+/gu, " ").trim().toLowerCase();
-  const lower = text.toLowerCase();
+  if (!words) return undefined;
+  const normalizedWords = words.replace(WHITESPACE_RE, " ").trim();
+  if (!normalizedWords) return undefined;
+  if (!title) return normalizedWords;
+  const lead = title.replace(WHITESPACE_RE, " ").trim().toLowerCase();
+  if (!lead) return normalizedWords;
+  const lower = normalizedWords.toLowerCase();
   const rest =
-    lead && (lower === lead || lower.startsWith(`${lead} `)) ? text.slice(lead.length) : text;
+    lower === lead || lower.startsWith(`${lead} `)
+      ? normalizedWords.slice(lead.length)
+      : normalizedWords;
   return rest.trim() || undefined;
 }
 
@@ -289,8 +323,11 @@ const genericFolder =
   /^(?:my )?(?:downloads?|desktop|documents?|pictures?|photos|images|movies|videos|music|home|temp|tmp)$/iu;
 
 function originOf(link: string | undefined, label: string | null) {
+  const host = hostname(link);
+  if (host !== undefined) return host;
   const name = label?.trim() ?? "";
-  return hostname(link) ?? (mimeType.test(name) || genericFolder.test(name) ? "" : name);
+  if (!name) return "";
+  return mimeType.test(name) || genericFolder.test(name) ? "" : name;
 }
 
 /**
@@ -390,13 +427,21 @@ export function cardAsset(
     : assetUrl(card.localAssetPath);
 }
 
-function remoteImage(metadata: LibraryCard["metadata"]) {
-  const urls = Array.isArray(metadata.imageUrls) ? metadata.imageUrls : [];
-  return urls.map((url) => webUrl(text(url))).find((url) => url !== undefined);
+function remoteImage(metadata: LibraryCard["metadata"]): string | undefined {
+  const urls = metadata.imageUrls;
+  if (!Array.isArray(urls) || urls.length === 0) return undefined;
+  for (const entry of urls) {
+    const resolved = webUrl(text(entry));
+    if (resolved !== undefined) return resolved;
+  }
+  return undefined;
 }
 
 function remoteDimensions(metadata: LibraryCard["metadata"], url: string | undefined) {
-  for (const entry of records(metadata.imageDimensions)) {
+  const entries = metadata.imageDimensions;
+  if (!Array.isArray(entries) || entries.length === 0) return undefined;
+  for (const entry of entries) {
+    if (!isRecord(entry)) continue;
     const width = positive(entry.width);
     const height = positive(entry.height);
     if (width && height && (!url || entry.url === url)) return { width, height };
@@ -404,12 +449,13 @@ function remoteDimensions(metadata: LibraryCard["metadata"], url: string | undef
   return undefined;
 }
 
-export function toCardView(card: LibraryCard, now = Date.now()): CardView {
+function buildCardView(card: LibraryCard, now: number): { view: CardView; until: number } {
   const { metadata } = card;
-  const social = xPost(metadata.social, now);
+  const social = metadata.social !== undefined ? xPost(metadata.social, now) : undefined;
+  const isXPost = social !== undefined;
   const baseKind = displayKind(card.kind);
   const video = baseKind === "Article" ? videoLinkFromSourceUrl(card.sourceUrl) : null;
-  const kind = itemKind(card.kind, card.sourceUrl, Boolean(social));
+  const kind = itemKind(card.kind, card.sourceUrl, isXPost);
   // A book shows only its stored cover: a page's pictures are banners as often as covers.
   const remote = kind === "Book" ? undefined : remoteImage(metadata);
   const image =
@@ -418,42 +464,52 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     remote ??
     video?.posterUrl;
   const noPreview = kind === "Image" && !image && Boolean(card.localAssetPath);
-  const dimensions = remoteDimensions(metadata, remote);
-  const width = positive(metadata.mediaWidth) ?? dimensions?.width;
-  const height = positive(metadata.mediaHeight) ?? dimensions?.height;
-  const ratio =
-    safeRatio(metadata.mediaAspectRatio) ??
-    (width && height ? safeRatio(width / height) : undefined) ??
-    fallbackRatio(kind);
+
+  const explicitRatio = safeRatio(metadata.mediaAspectRatio);
+  let ratio = explicitRatio;
+  if (ratio === undefined) {
+    let width = positive(metadata.mediaWidth);
+    let height = positive(metadata.mediaHeight);
+    if (width === undefined || height === undefined) {
+      const dimensions = remoteDimensions(metadata, remote);
+      width ??= dimensions?.width;
+      height ??= dimensions?.height;
+    }
+    ratio = (width && height ? safeRatio(width / height) : undefined) ?? fallbackRatio(kind);
+  }
   const aspectRatio = kind === "Book" ? clamp(ratio, 0.55, 0.8) : ratio;
-  const title = card.title?.trim() || (kind === "Note" ? "Untitled note" : "Untitled");
+
+  const trimmedTitle = card.title?.trim() ?? "";
+  const title = trimmedTitle || (kind === "Note" ? "Untitled note" : "Untitled");
+  const trimmedDescription = card.description?.trim() ?? "";
+  const trimmedOcr = trimmedDescription ? "" : card.ocrText.trim();
   const description =
     social?.art.body.trim() ||
-    card.description?.trim() ||
-    card.ocrText.trim().slice(0, 180) ||
+    trimmedDescription ||
+    trimmedOcr.slice(0, 180) ||
     (kind === "Quote" ? "" : noDescription);
   const source = social
     ? `X${social.handle ? ` · @${social.handle}` : ""}`
     : card.sourceLabel || card.sourceUrl || "Quick note";
   const pageCount = positive(metadata.pdfPageCount);
+  const link = webUrl(card.sourceUrl);
+  const created = itemDateLabel(card.createdAt, now);
+  const trashed = card.archived ? archivedLabel(card.updatedAt, now) : undefined;
 
-  return {
+  const view: CardView = {
     id: card.id,
     kind,
     title,
     description,
-    excerpt: excerptOf(
-      card.title ?? "",
-      card.description?.trim() || card.ocrText.trim().slice(0, 400),
-    ),
+    excerpt: excerptOf(card.title ?? "", trimmedDescription || trimmedOcr.slice(0, 400)),
     source,
-    origin: originOf(webUrl(card.sourceUrl), card.sourceLabel),
-    webUrl: webUrl(card.sourceUrl),
-    date: itemDateLabel(card.createdAt, now).label,
+    origin: originOf(link, card.sourceLabel),
+    webUrl: link,
+    date: created.label,
     createdAt: card.createdAt,
     image,
     noPreview,
-    imageAlt: card.title?.trim() || "",
+    imageAlt: trimmedTitle,
     aspectRatio,
     pdfPageCount:
       baseKind === "PDF" && pageCount && Number.isInteger(pageCount) ? pageCount : undefined,
@@ -464,19 +520,26 @@ export function toCardView(card: LibraryCard, now = Date.now()): CardView {
     bookPages:
       kind === "Book" && isRecord(metadata.book) ? positive(metadata.book.pages) : undefined,
     glow:
-      kind === "Book" && /^#[0-9a-f]{6}$/iu.test(card.palette?.[0] ?? "")
+      kind === "Book" && HEX_COLOR_RE.test(card.palette?.[0] ?? "")
         ? card.palette?.[0]
         : undefined,
     post: social?.art,
-    isXPost: Boolean(social),
+    isXPost,
     isVideoLink: Boolean(video),
     hasArticleContent: card.hasArticleContent,
     hasLocalFile: Boolean(card.localAssetPath),
     archived: card.archived,
-    archivedLabel: card.archived ? archivedLabel(card.updatedAt, now).label : undefined,
-    treatment: noPreview ? "media" : treatmentOf(kind, image, Boolean(social)),
-    media: mediaOf(kind, image, Boolean(social)),
+    archivedLabel: trashed?.label,
+    treatment: noPreview ? "media" : treatmentOf(kind, image, isXPost),
+    media: mediaOf(kind, image, isXPost),
   };
+
+  const until = trashed ? Math.min(created.until, trashed.until) : created.until;
+  return { view, until };
+}
+
+export function toCardView(card: LibraryCard, now = Date.now()): CardView {
+  return buildCardView(card, now).view;
 }
 
 // Card objects are replaced whenever the library sends them again, so a view
@@ -491,11 +554,7 @@ export function cardView(card: LibraryCard, clock: number, now = Date.now()) {
     expireLabelAt(held.until);
     return held.view;
   }
-  const view = toCardView(card, now);
-  const until = Math.min(
-    itemDateLabel(card.createdAt, now).until,
-    card.archived ? archivedLabel(card.updatedAt, now).until : Number.POSITIVE_INFINITY,
-  );
+  const { view, until } = buildCardView(card, now);
   views.set(card, { view, clock, until });
   expireLabelAt(until);
   return view;
@@ -557,14 +616,14 @@ export function quoteAttribution(description: string) {
 export function pdfPreviewTitle(value: string) {
   return value
     .replaceAll("�", "’")
-    .replace(/\.[^.]+$/u, "")
-    .replace(/[-_]+/gu, " ")
-    .replace(/\s+/gu, " ")
+    .replace(FILE_EXT_RE, "")
+    .replace(SEPARATOR_RE, " ")
+    .replace(WHITESPACE_RE, " ")
     .trim();
 }
 
 export function fileExtensionLabel(name: string) {
-  return /\.([a-z0-9]{1,5})$/iu.exec(name.trim())?.[1]?.toUpperCase() ?? "";
+  return FILE_EXT_LABEL_RE.exec(name.trim())?.[1]?.toUpperCase() ?? "";
 }
 
 export function formatDuration(totalSeconds: number) {
