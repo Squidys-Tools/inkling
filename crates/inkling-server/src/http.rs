@@ -513,6 +513,7 @@ async fn serve_asset(
                     headers.insert(header::CONTENT_RANGE, val);
                 }
                 apply_security_and_cache_headers(headers, cache_control, etag_value);
+                apply_active_asset_hardening(headers, content_type, &resolved);
                 return response;
             }
             ByteRangeResult::Ignore => {}
@@ -528,7 +529,68 @@ async fn serve_asset(
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
     headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     apply_security_and_cache_headers(headers, cache_control, etag_value);
+    apply_active_asset_hardening(headers, content_type, &resolved);
     response
+}
+
+/// Returns `true` for active content types (HTML, XHTML, SVG, XML, JS) that could execute
+/// scripts if rendered inline in a browser context.
+#[must_use]
+pub fn is_active_content_type(content_type: &str) -> bool {
+    matches!(
+        content_type,
+        "text/html"
+            | "application/xhtml+xml"
+            | "image/svg+xml"
+            | "application/xml"
+            | "text/xml"
+            | "application/javascript"
+            | "text/javascript"
+    )
+}
+
+fn sanitize_attachment_filename(path: &std::path::Path) -> String {
+    const MAX_LEN: usize = 120;
+    let raw = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("asset.bin");
+    let mut out = String::with_capacity(raw.len().min(MAX_LEN));
+    for ch in raw.chars() {
+        if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '-' | '_') {
+            out.push(ch);
+            if out.len() == MAX_LEN {
+                break;
+            }
+        }
+    }
+    if out.is_empty() || out == "." || out == ".." {
+        "asset.bin".to_owned()
+    } else {
+        out
+    }
+}
+
+fn apply_active_asset_hardening(
+    headers: &mut HeaderMap,
+    content_type: &str,
+    resolved: &std::path::Path,
+) {
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    if is_active_content_type(content_type) {
+        let filename = sanitize_attachment_filename(resolved);
+        let disposition = format!(r#"attachment; filename="{filename}""#);
+        if let Ok(val) = HeaderValue::from_str(&disposition) {
+            headers.insert(header::CONTENT_DISPOSITION, val);
+        }
+        headers.insert(
+            header::CONTENT_SECURITY_POLICY,
+            HeaderValue::from_static("default-src 'none'; sandbox"),
+        );
+    }
 }
 
 fn guess_content_type(path: &std::path::Path) -> &'static str {
@@ -545,6 +607,14 @@ fn guess_content_type(path: &std::path::Path) -> &'static str {
         "image/gif"
     } else if ext.eq_ignore_ascii_case("svg") {
         "image/svg+xml"
+    } else if ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm") {
+        "text/html"
+    } else if ext.eq_ignore_ascii_case("xhtml") {
+        "application/xhtml+xml"
+    } else if ext.eq_ignore_ascii_case("xml") {
+        "application/xml"
+    } else if ext.eq_ignore_ascii_case("js") || ext.eq_ignore_ascii_case("mjs") {
+        "application/javascript"
     } else if ext.eq_ignore_ascii_case("pdf") {
         "application/pdf"
     } else {
@@ -1201,5 +1271,77 @@ mod tests {
                 .expect("oneshot");
             assert_eq!(resp.status(), StatusCode::BAD_REQUEST, "uri={uri}");
         }
+    }
+
+    #[tokio::test]
+    async fn sets_attachment_disposition_and_nosniff_on_html_svg_and_active_assets() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let item_dir = paths.item_assets_dir("it-active").expect("dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        fs::write(item_dir.join("vector.svg"), b"<svg onload=alert(1)/>").expect("write");
+        fs::write(item_dir.join("page.html"), b"<script>alert(1)</script>").expect("write");
+        fs::write(item_dir.join("photo.png"), b"PNGDATA").expect("write");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = build_router(state);
+
+        for (file, expected_ct) in [("vector.svg", "image/svg+xml"), ("page.html", "text/html")] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(format!("/assets/items/it-active/{file}"))
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::empty())
+                        .expect("req"),
+                )
+                .await
+                .expect("oneshot");
+            assert_eq!(resp.status(), StatusCode::OK);
+            let h = resp.headers();
+            assert_eq!(
+                h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()),
+                Some(expected_ct)
+            );
+            assert_eq!(
+                h.get(header::X_CONTENT_TYPE_OPTIONS)
+                    .and_then(|v| v.to_str().ok()),
+                Some("nosniff")
+            );
+            assert_eq!(
+                h.get(header::CONTENT_DISPOSITION)
+                    .and_then(|v| v.to_str().ok()),
+                Some(format!(r#"attachment; filename="{file}""#).as_str())
+            );
+            assert_eq!(
+                h.get(header::CONTENT_SECURITY_POLICY)
+                    .and_then(|v| v.to_str().ok()),
+                Some("default-src 'none'; sandbox")
+            );
+        }
+
+        // Safe raster images stay inline (no Content-Disposition attachment).
+        let png = app
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-active/photo.png")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(png.status(), StatusCode::OK);
+        assert!(png.headers().get(header::CONTENT_DISPOSITION).is_none());
+        assert_eq!(
+            png.headers()
+                .get(header::X_CONTENT_TYPE_OPTIONS)
+                .and_then(|v| v.to_str().ok()),
+            Some("nosniff")
+        );
     }
 }
