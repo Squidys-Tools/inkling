@@ -155,31 +155,64 @@ fn read_pdf_string(obj: Option<&Object>) -> Option<String> {
 /// to a single empty line.
 #[must_use]
 pub fn clean_pdf_text(raw: &str) -> String {
-    let stripped: String = raw
-        .chars()
-        .filter(|&c| c != '\0' && (!c.is_control() || matches!(c, '\n' | '\r' | '\t')))
-        .collect();
-    let normalized = stripped.replace("\r\n", "\n").replace('\r', "\n");
+    let mut out = String::with_capacity(raw.len());
+    let mut line_has_content = false;
+    let mut pending_space = false;
+    let mut pending_newlines = 0_u8;
+    let mut prev_was_cr = false;
 
-    let mut out = String::with_capacity(normalized.len());
-    let mut pending_blank = false;
-    for line in normalized.lines() {
-        let collapsed = line.split_whitespace().collect::<Vec<_>>().join(" ");
-        if collapsed.is_empty() {
-            if !out.is_empty() {
-                pending_blank = true;
+    for ch in raw.chars() {
+        if ch == '\0' || (ch.is_control() && !matches!(ch, '\n' | '\r' | '\t')) {
+            continue;
+        }
+        if ch == '\r' {
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if !out.is_empty() {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            prev_was_cr = true;
+            continue;
+        }
+        if ch == '\n' {
+            if prev_was_cr {
+                prev_was_cr = false;
+                continue;
+            }
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if !out.is_empty() {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            continue;
+        }
+        prev_was_cr = false;
+        if ch.is_whitespace() {
+            if line_has_content {
+                pending_space = true;
             }
             continue;
         }
-        if !out.is_empty() {
-            if pending_blank {
-                out.push_str("\n\n");
-            } else {
-                out.push('\n');
+
+        if !line_has_content {
+            if !out.is_empty() {
+                if pending_newlines >= 2 {
+                    out.push_str("\n\n");
+                } else {
+                    out.push('\n');
+                }
             }
+            pending_newlines = 0;
+            line_has_content = true;
+        } else if pending_space {
+            out.push(' ');
+            pending_space = false;
         }
-        pending_blank = false;
-        out.push_str(&collapsed);
+        out.push(ch);
     }
     out
 }
@@ -372,6 +405,14 @@ mod tests {
             "\0\0  Hello\0   \t\t  Inkling\x07\r\n\r\n\r\n\r\n  Second\0   paragraph   \n\n\n";
         assert_eq!(clean_pdf_text(messy), "Hello Inkling\n\nSecond paragraph");
         assert_eq!(clean_pdf_text("\0\0   \t\n\r  \0"), "");
+        assert_eq!(
+            clean_pdf_text("Line 1\r\0\nLine 2\r\n   \r\nLine 3\x0B\x0C"),
+            "Line 1\nLine 2\n\nLine 3"
+        );
+        assert_eq!(
+            clean_pdf_text("Alpha\u{00A0}\u{00A0}Beta\rGamma"),
+            "Alpha Beta\nGamma"
+        );
 
         // End-to-end PDF containing NUL bytes and excessive spaces in a text operator.
         let mut doc = Document::with_version("1.5");
