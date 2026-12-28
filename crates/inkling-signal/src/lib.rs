@@ -20,6 +20,7 @@ use tokio_stream::wrappers::BroadcastStream;
 
 const MAX_ROOMS: usize = 4_096;
 const ROOM_CHANNEL_CAPACITY: usize = 64;
+const SIGNAL_SERVICE_NAME: &str = "dev.getinkling.v1.SignalService";
 
 #[derive(Debug, Clone, Default)]
 pub struct SignalState {
@@ -44,7 +45,7 @@ impl RoomSubscription {
     fn into_relay_stream(mut self) -> RoomRelayStream {
         let rx = self.rx.take().expect("subscription receiver present");
         let state = self.state.clone();
-        let room_id = self.room_id.clone();
+        let room_id = std::mem::take(&mut self.room_id);
         RoomRelayStream {
             inner: Some(BroadcastStream::new(rx)),
             state,
@@ -105,12 +106,14 @@ impl SignalState {
             return None;
         }
         let mut guard = self.rooms.lock().ok()?;
-        guard.retain(|_, tx| tx.receiver_count() > 0);
         if let Some(existing) = guard.get(room_id) {
             return Some(existing.clone());
         }
         if guard.len() >= MAX_ROOMS {
-            return None;
+            guard.retain(|_, tx| tx.receiver_count() > 0);
+            if guard.len() >= MAX_ROOMS {
+                return None;
+            }
         }
         let (tx, _) = broadcast::channel(ROOM_CHANNEL_CAPACITY);
         guard.insert(room_id.to_owned(), tx.clone());
@@ -217,8 +220,7 @@ impl pb::SignalService for SignalState {
 
 pub fn build_signal_router(state: SignalState) -> Router {
     let connect = Arc::new(state).register(ConnectRouter::new());
-    let (connect, _health) =
-        connectrpc_health::install_static(connect, ["dev.getinkling.v1.SignalService"]);
+    let (connect, _health) = connectrpc_health::install_static(connect, [SIGNAL_SERVICE_NAME]);
     Router::new().fallback_service(connect.into_axum_service())
 }
 
@@ -278,6 +280,20 @@ mod tests {
         assert_eq!(state.active_room_count(), 1);
 
         drop(peer_b);
+        assert_eq!(state.room_map_len(), 0);
+        assert_eq!(state.active_room_count(), 0);
+    }
+
+    #[test]
+    fn into_relay_stream_transfers_room_ownership_and_cleans_up_on_drop() {
+        let state = SignalState::default();
+        let sub = state.subscribe_room("room-stream").expect("sub");
+        assert_eq!(state.room_map_len(), 1);
+        let stream = sub.into_relay_stream();
+        assert_eq!(state.room_map_len(), 1);
+        assert_eq!(state.active_room_count(), 1);
+
+        drop(stream);
         assert_eq!(state.room_map_len(), 0);
         assert_eq!(state.active_room_count(), 0);
     }
