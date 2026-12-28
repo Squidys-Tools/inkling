@@ -72,7 +72,7 @@ function ChangelogIndex() {
 
 const narrow = "@media (max-width: 700px)";
 const styles = stylex.create({
-  log: { padding: "28px 0 130px", backgroundColor: paintColor.paper },
+  log: { boxSizing: "border-box", minHeight: "52svh", padding: "48px 0 120px", backgroundColor: paintColor.paper },
   release: {
     display: "grid",
     gridTemplateColumns: { default: "minmax(180px, 260px) minmax(0,1fr)", [narrow]: "1fr" },
