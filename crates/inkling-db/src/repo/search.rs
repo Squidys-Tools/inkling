@@ -119,6 +119,21 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
     if sim.is_finite() { sim } else { 0.0 }
 }
 
+/// Partially selects the top `k` highest-scoring `(id, score)` entries in `O(N + K log K)` time.
+fn select_top_k(scored: &mut Vec<(String, f32)>, k: usize) {
+    if k == 0 {
+        scored.clear();
+        return;
+    }
+    let cmp =
+        |a: &(String, f32), b: &(String, f32)| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0));
+    if scored.len() > k {
+        scored.select_nth_unstable_by(k, cmp);
+        scored.truncate(k);
+    }
+    scored.sort_unstable_by(cmp);
+}
+
 impl LibraryDb {
     /// Runs BM25-ranked FTS5 text search (with optional color-family matching when non-instant).
     pub async fn search_text(
@@ -283,26 +298,30 @@ impl LibraryDb {
                 (score > 0.0).then_some((row.item_id, score))
             })
             .collect();
-        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-        scored.truncate(usize::try_from(limit.clamp(1, 100)).unwrap_or(10));
+        let k = usize::try_from(limit.clamp(1, 100)).unwrap_or(10);
+        select_top_k(&mut scored, k);
 
         let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let active_rows = item::Entity::find()
             .filter(item::Column::Archived.eq(0))
-            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .filter(item::Column::Id.is_in(ids.iter().map(String::as_str)))
             .all(self.conn())
             .await?;
-        let by_id: HashMap<String, LibraryCard> = active_rows
-            .into_iter()
-            .map(|m| {
-                let card = model_to_card(m);
-                (card.id.clone(), card)
-            })
-            .collect();
-        Ok(ids
-            .into_iter()
-            .filter_map(|id| by_id.get(&id).cloned())
-            .collect())
+        let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(active_rows.len());
+        for row in active_rows {
+            let card = model_to_card(row);
+            by_id.insert(card.id.clone(), card);
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(card) = by_id.remove(&id) {
+                out.push(card);
+            }
+        }
+        Ok(out)
     }
 
     /// Ranks active items by cosine similarity against a query embedding vector.
@@ -335,8 +354,8 @@ impl LibraryDb {
                 (score > 0.0).then_some((row.item_id, score))
             })
             .collect();
-        scored.sort_by(|a, b| b.1.total_cmp(&a.1));
-        scored.truncate(usize::try_from(limit.clamp(1, 200)).unwrap_or(20));
+        let k = usize::try_from(limit.clamp(1, 200)).unwrap_or(20);
+        select_top_k(&mut scored, k);
 
         let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
         if ids.is_empty() {
@@ -344,20 +363,21 @@ impl LibraryDb {
         }
         let active_rows = item::Entity::find()
             .filter(item::Column::Archived.eq(0))
-            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .filter(item::Column::Id.is_in(ids.iter().map(String::as_str)))
             .all(self.conn())
             .await?;
-        let by_id: HashMap<String, LibraryCard> = active_rows
-            .into_iter()
-            .map(|m| {
-                let card = model_to_card(m);
-                (card.id.clone(), card)
-            })
-            .collect();
-        Ok(ids
-            .into_iter()
-            .filter_map(|id| by_id.get(&id).cloned())
-            .collect())
+        let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(active_rows.len());
+        for row in active_rows {
+            let card = model_to_card(row);
+            by_id.insert(card.id.clone(), card);
+        }
+        let mut out = Vec::with_capacity(ids.len());
+        for id in ids {
+            if let Some(card) = by_id.remove(&id) {
+                out.push(card);
+            }
+        }
+        Ok(out)
     }
 }
 
@@ -582,5 +602,36 @@ mod tests {
                 .len(),
             0
         );
+    }
+
+    #[tokio::test]
+    async fn search_by_vector_partial_selection_returns_exact_top_k_order() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let angles: [f32; 6] = [0.1, 0.9, 0.4, 1.0, 0.7, 0.2];
+        let mut ids = Vec::with_capacity(angles.len());
+        for (idx, &x) in angles.iter().enumerate() {
+            let note = db
+                .create_note(CreateNoteInput {
+                    title: Some(format!("Doc {idx}")),
+                    body: "vec".to_owned(),
+                    metadata: None,
+                    sample: None,
+                })
+                .await
+                .expect("note");
+            let y = (1.0 - x * x).sqrt();
+            db.upsert_embedding(&note.detail.id, SimilarityBy::Text, "m", &[x, y])
+                .await
+                .expect("emb");
+            ids.push(note.detail.id);
+        }
+
+        let top3 = db
+            .search_by_vector(&[1.0, 0.0], SimilarityBy::Text, 3)
+            .await
+            .expect("top3");
+        let got: Vec<&str> = top3.iter().map(|c| c.id.as_str()).collect();
+        // Descending x: idx 3 (1.0), idx 1 (0.9), idx 4 (0.7)
+        assert_eq!(got, vec![ids[3].as_str(), ids[1].as_str(), ids[4].as_str()]);
     }
 }
