@@ -120,6 +120,24 @@ describe("note title heading", () => {
   test("an emptied note saves as empty, not as its title alone", () => {
     expect(noteBodyForStorage("# Groceries\n\nMilk", "Groceries", "  \n")).toBe("");
   });
+
+  test("preserves task list checkboxes and headings across mixed CRLF/LF line endings", () => {
+    const crlfNote =
+      "# Reading room\r\n\r\n- [x] Measure wall\r\n- [ ] Order chairs\n  - [ ] Confirm walnut\r\n\r\n## Notes\r\n\r\n- [ ] Check delivery";
+    const editorBody = noteBodyForEditor(crlfNote, "Reading room");
+    expect(editorBody).not.toContain("\r");
+    expect(editorBody).toStartWith("- [x] Measure wall\n- [ ] Order chairs");
+
+    const stored = noteBodyForStorage(crlfNote, "Reading room", editorBody.replace("\n", "\r\n"));
+    expect(stored).not.toContain("\r");
+    expect(stored).toStartWith("# Reading room\n\n- [x] Measure wall");
+
+    const saved = roundTrip(crlfNote);
+    expect(saved).toContain("# Reading room");
+    expect(saved).toContain("## Notes");
+    expect(saved.split("- [x] ").length - 1).toBe(1);
+    expect(saved.split("- [ ] ").length - 1).toBe(3);
+  });
 });
 
 describe("note changes", () => {

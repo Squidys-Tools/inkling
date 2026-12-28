@@ -7,13 +7,14 @@ export function normalizeNoteBody(value: string): string {
 // the same way, and `titleHeading` is `undefined` when the stored body does not
 // open with the title, so a caller never re-attaches a heading it did not find.
 function splitNoteBody(markdown: string, title: string) {
-  const firstLineEnd = markdown.indexOf("\n");
-  const firstLine = (firstLineEnd === -1 ? markdown : markdown.slice(0, firstLineEnd)).trim();
+  const normalized = markdown.replace(/\r\n?/gu, "\n");
+  const firstLineEnd = normalized.indexOf("\n");
+  const firstLine = (firstLineEnd === -1 ? normalized : normalized.slice(0, firstLineEnd)).trim();
   const heading = firstLine.replace(/^#{1,6}\s+/u, "").trim();
   const normalizedTitle = title.trim().toLocaleLowerCase();
   const hasTitleHeading = normalizedTitle !== "" && heading.toLocaleLowerCase() === normalizedTitle;
-  if (!hasTitleHeading) return { titleHeading: undefined, body: markdown };
-  const body = firstLineEnd === -1 ? "" : markdown.slice(firstLineEnd).replace(/^\n+/u, "");
+  if (!hasTitleHeading) return { titleHeading: undefined, body: normalized };
+  const body = firstLineEnd === -1 ? "" : normalized.slice(firstLineEnd).replace(/^\n+/u, "");
   return { titleHeading: firstLine, body };
 }
 
