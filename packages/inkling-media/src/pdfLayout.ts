@@ -11,21 +11,28 @@ export const PDF_THUMB_WIDTH = 40;
 export const PDF_RING_INSET = 4;
 
 export function clampPdfZoom(value: number): number {
+  if (!Number.isFinite(value)) return 1;
   return Math.min(PDF_MAX_ZOOM, Math.max(PDF_MIN_ZOOM, value));
 }
 
 export function computeFitZoom(sizes: readonly PageSize[], viewportWidth: number): number {
-  const widest = Math.max(0, ...sizes.map((size) => size.width));
-  return widest > 0 && viewportWidth > 0
-    ? clampPdfZoom((viewportWidth - PDF_PAD_X * 2) / widest)
-    : 1;
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return 1;
+  const widest = sizes.reduce(
+    (max, size) => (Number.isFinite(size.width) && size.width > max ? size.width : max),
+    0,
+  );
+  return widest > 0 ? clampPdfZoom((viewportWidth - PDF_PAD_X * 2) / widest) : 1;
 }
 
 export function computePageColumn(sizes: readonly PageSize[], scale: number): {
   heights: number[];
   tops: number[];
 } {
-  const heights = sizes.map((size) => Math.floor(size.height * scale));
+  const safeScale = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const heights = sizes.map((size) => {
+    const safeHeight = Number.isFinite(size.height) && size.height > 0 ? size.height : 0;
+    return Math.floor(safeHeight * safeScale);
+  });
   const tops: number[] = [];
   heights.reduce((top, height, index) => {
     tops[index] = top;
@@ -42,7 +49,8 @@ export function resolveVisiblePageIndex(
 ): number {
   const pageCount = tops.length;
   if (pageCount === 0) return 0;
-  if (scrollTop <= 0) return 0;
+  if (!Number.isFinite(scrollTop) || scrollTop <= 0) return 0;
+  if (!Number.isFinite(clientHeight) || !Number.isFinite(scrollHeight)) return 0;
   if (scrollTop + clientHeight >= scrollHeight - 1) return pageCount - 1;
   const midLine = scrollTop + clientHeight / 2;
   let index = 0;
@@ -56,7 +64,19 @@ export function computePageJumpTop(
   clientHeight: number,
   scrollHeight: number,
 ): number {
+  if (
+    !Number.isFinite(top) ||
+    !Number.isFinite(height) ||
+    !Number.isFinite(clientHeight) ||
+    !Number.isFinite(scrollHeight)
+  ) {
+    return 0;
+  }
+  const safeHeight = Math.max(0, height);
   const wanted =
-    height + PDF_PAD_TOP <= clientHeight ? top + height / 2 - clientHeight / 2 : top - PDF_PAD_TOP / 2;
-  return Math.max(0, Math.min(scrollHeight - clientHeight, wanted));
+    safeHeight + PDF_PAD_TOP <= clientHeight
+      ? top + safeHeight / 2 - clientHeight / 2
+      : top - PDF_PAD_TOP / 2;
+  const maxScroll = Math.max(0, scrollHeight - clientHeight);
+  return Math.max(0, Math.min(maxScroll, wanted));
 }
