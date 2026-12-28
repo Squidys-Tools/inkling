@@ -273,9 +273,8 @@ fn read_bounded_utf8<R: Read + Seek>(
 
 fn parse_rootfile_path(container_xml: &str) -> Option<String> {
     let mut reader = Reader::from_str(container_xml);
-    let mut buf = Vec::new();
     loop {
-        match reader.read_event_into(&mut buf) {
+        match reader.read_event() {
             Ok(Event::Empty(e) | Event::Start(e))
                 if local_name(e.name().as_ref()) == "rootfile" =>
             {
@@ -290,7 +289,6 @@ fn parse_rootfile_path(container_xml: &str) -> Option<String> {
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
-        buf.clear();
     }
     None
 }
@@ -333,45 +331,124 @@ impl ParsedOpf {
     }
 }
 
+#[derive(Clone, Copy)]
+enum MetadataTag {
+    Title,
+    Creator,
+    Publisher,
+    Language,
+    Description,
+    Identifier,
+}
+
+impl MetadataTag {
+    #[must_use]
+    fn from_local_name(name: &str) -> Option<Self> {
+        match name {
+            "title" => Some(Self::Title),
+            "creator" => Some(Self::Creator),
+            "publisher" => Some(Self::Publisher),
+            "language" => Some(Self::Language),
+            "description" => Some(Self::Description),
+            "identifier" => Some(Self::Identifier),
+            _ => None,
+        }
+    }
+}
+
+/// Counts `<item ...>` and `<itemref ...>` tags in OPF XML so manifest and spine
+/// collections can be preallocated with exact capacity before parsing.
+#[must_use]
+fn count_opf_entries(opf_xml: &str) -> (usize, usize) {
+    let bytes = opf_xml.as_bytes();
+    let mut items = 0_usize;
+    let mut itemrefs = 0_usize;
+    let mut i = 0_usize;
+    while i + 5 < bytes.len() {
+        if bytes[i] == b'<' {
+            let mut start = i + 1;
+            // Skip optional XML namespace prefix (e.g. `<opf:item ...>`).
+            while start < bytes.len()
+                && (bytes[start].is_ascii_alphanumeric() || matches!(bytes[start], b'_' | b'-'))
+            {
+                start += 1;
+            }
+            let tag_start = if bytes.get(start) == Some(&b':') {
+                start + 1
+            } else {
+                i + 1
+            };
+            if bytes.get(tag_start..tag_start + 7) == Some(b"itemref")
+                && bytes
+                    .get(tag_start + 7)
+                    .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'))
+            {
+                itemrefs += 1;
+                i = tag_start + 7;
+                continue;
+            }
+            if bytes.get(tag_start..tag_start + 4) == Some(b"item")
+                && bytes
+                    .get(tag_start + 4)
+                    .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'/' | b'>'))
+            {
+                items += 1;
+                i = tag_start + 4;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    (items, itemrefs)
+}
+
 fn parse_opf(opf_xml: &str) -> ParsedOpf {
-    let mut parsed = ParsedOpf::default();
+    let (item_count, spine_count) = count_opf_entries(opf_xml);
+    let mut parsed = ParsedOpf {
+        metadata: EpubMetadata::default(),
+        manifest: HashMap::with_capacity(item_count),
+        manifest_order: Vec::with_capacity(item_count),
+        spine: Vec::with_capacity(spine_count),
+        cover_meta_id: None,
+    };
     let mut reader = Reader::from_str(opf_xml);
-    let mut buf = Vec::new();
-    let mut current_tag: Option<String> = None;
+    let mut current_tag: Option<MetadataTag> = None;
 
     loop {
-        match reader.read_event_into(&mut buf) {
+        match reader.read_event() {
             Ok(Event::Start(e)) => {
-                let name = local_name(e.name().as_ref()).to_owned();
-                handle_opf_element(&mut parsed, &name, &e);
-                current_tag = Some(name);
+                let qname = e.name();
+                let name = local_name(qname.as_ref());
+                handle_opf_element(&mut parsed, name, &e);
+                current_tag = MetadataTag::from_local_name(name);
             }
             Ok(Event::Empty(e)) => {
-                let name = local_name(e.name().as_ref()).to_owned();
-                handle_opf_element(&mut parsed, &name, &e);
+                let qname = e.name();
+                let name = local_name(qname.as_ref());
+                handle_opf_element(&mut parsed, name, &e);
             }
             Ok(Event::Text(e)) => {
-                if let Some(tag) = current_tag.as_deref() {
+                if let Some(tag) = current_tag {
                     let raw = e.xml_content(XmlVersion::default());
                     let trimmed = raw.trim();
                     if !trimmed.is_empty() {
                         match tag {
-                            "title" if parsed.metadata.title.is_none() => {
+                            MetadataTag::Title if parsed.metadata.title.is_none() => {
                                 parsed.metadata.title = Some(trimmed.to_owned());
                             }
-                            "creator" if parsed.metadata.author.is_none() => {
+                            MetadataTag::Creator if parsed.metadata.author.is_none() => {
                                 parsed.metadata.author = Some(trimmed.to_owned());
                             }
-                            "publisher" if parsed.metadata.publisher.is_none() => {
+                            MetadataTag::Publisher if parsed.metadata.publisher.is_none() => {
                                 parsed.metadata.publisher = Some(trimmed.to_owned());
                             }
-                            "language" if parsed.metadata.language.is_none() => {
+                            MetadataTag::Language if parsed.metadata.language.is_none() => {
                                 parsed.metadata.language = Some(trimmed.to_owned());
                             }
-                            "description" if parsed.metadata.description.is_none() => {
+                            MetadataTag::Description if parsed.metadata.description.is_none() => {
                                 parsed.metadata.description = Some(trimmed.to_owned());
                             }
-                            "identifier" if parsed.metadata.isbn.is_none() => {
+                            MetadataTag::Identifier if parsed.metadata.isbn.is_none() => {
                                 let digits: String = trimmed
                                     .chars()
                                     .filter(|c| c.is_ascii_digit() || *c == 'X' || *c == 'x')
@@ -391,7 +468,6 @@ fn parse_opf(opf_xml: &str) -> ParsedOpf {
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
-        buf.clear();
     }
     parsed
 }
@@ -403,19 +479,19 @@ fn handle_opf_element(
 ) {
     match name {
         "meta" => {
-            let mut meta_name = None;
+            let mut is_cover_meta = false;
             let mut content = None;
             for attr in elem.attributes().flatten() {
                 let key = attr.key.as_ref();
                 if let Ok(val) = attr.normalized_value(XmlVersion::default()) {
                     if key == "name" {
-                        meta_name = Some(val.into_owned());
+                        is_cover_meta = val.as_ref() == "cover";
                     } else if key == "content" {
                         content = Some(val.into_owned());
                     }
                 }
             }
-            if meta_name.as_deref() == Some("cover") {
+            if is_cover_meta {
                 parsed.cover_meta_id = content;
             }
         }
@@ -735,5 +811,27 @@ mod tests {
         assert!(!is_content_media_type("image/svg+xml"));
         assert!(!is_content_media_type("text/css"));
         assert!(!is_content_media_type("audio/mpeg"));
+    }
+
+    #[test]
+    fn preallocates_opf_manifest_and_spine_with_exact_entry_counts() {
+        let opf = r#"<?xml version="1.0"?>
+            <opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="3.0">
+              <opf:manifest>
+                <opf:item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+                <opf:item id="c2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+                <opf:item id="img" href="cover.png" media-type="image/png" properties="cover-image"/>
+              </opf:manifest>
+              <opf:spine>
+                <opf:itemref idref="c1"/>
+                <opf:itemref idref="c2"/>
+              </opf:spine>
+            </opf:package>"#;
+        assert_eq!(count_opf_entries(opf), (3, 2));
+        let parsed = parse_opf(opf);
+        assert_eq!(parsed.manifest.len(), 3);
+        assert_eq!(parsed.spine.len(), 2);
+        assert!(parsed.manifest.capacity() >= 3);
+        assert!(parsed.spine.capacity() >= 2);
     }
 }
