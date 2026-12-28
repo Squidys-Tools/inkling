@@ -14,23 +14,43 @@ pub struct ParsedQuery {
     pub color_family: Option<&'static str>,
 }
 
+/// Normalizes whitespace into a single preallocated buffer without intermediate `Vec` joins.
+fn collapse_whitespace(trimmed: &str) -> String {
+    if trimmed.is_empty() {
+        return String::new();
+    }
+    let mut out = String::with_capacity(trimmed.len());
+    for (idx, word) in trimmed.split_whitespace().enumerate() {
+        if idx > 0 {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
+    out
+}
+
+fn match_color_family(token: &str) -> Option<&'static str> {
+    if token.len() < 3 || token.len() > 6 || !token.is_ascii() {
+        return None;
+    }
+    if token.eq_ignore_ascii_case("grey") {
+        return Some("gray");
+    }
+    COLOR_FAMILIES
+        .iter()
+        .copied()
+        .find(|&family| token.eq_ignore_ascii_case(family))
+}
+
 /// Normalizes a user search string and detects single-word color queries.
 #[must_use]
 pub fn parse_query(raw: &str, instant: bool) -> ParsedQuery {
     let trimmed = raw.trim().trim_end_matches(['?', '.', ',', '!']).trim();
-    let normalized = trimmed.split_whitespace().collect::<Vec<_>>().join(" ");
-    let lower = normalized.to_ascii_lowercase();
-    let canonical = match lower.as_str() {
-        "grey" => "gray",
-        other => other,
-    };
+    let normalized = collapse_whitespace(trimmed);
     let color_family = if instant {
         None
     } else {
-        COLOR_FAMILIES
-            .iter()
-            .copied()
-            .find(|&family| family == canonical)
+        match_color_family(&normalized)
     };
     ParsedQuery {
         raw: raw.to_owned(),
@@ -68,5 +88,17 @@ mod tests {
         let only_punct = parse_query("???...", false);
         assert_eq!(only_punct.normalized, "");
         assert_eq!(only_punct.color_family, None);
+    }
+
+    #[test]
+    fn parses_all_color_families_case_insensitively_and_collapses_mixed_whitespace() {
+        for &family in COLOR_FAMILIES {
+            let upper = family.to_ascii_uppercase();
+            let parsed = parse_query(&upper, false);
+            assert_eq!(parsed.color_family, Some(family));
+        }
+        let tabbed = parse_query("  hello\t\n  world  foo  ", false);
+        assert_eq!(tabbed.normalized, "hello world foo");
+        assert_eq!(tabbed.color_family, None);
     }
 }
