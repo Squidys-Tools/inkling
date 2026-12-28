@@ -456,12 +456,16 @@ impl LibraryDb {
             .await?;
         let mut counts: HashMap<ItemKind, u64> = HashMap::new();
         for row in rows {
+            if row.archived != 0 {
+                continue;
+            }
             if let Some(kind) = ItemKind::parse(&row.kind) {
                 *counts.entry(kind).or_insert(0) += 1;
             }
         }
         let mut result: Vec<KindCount> = counts
             .into_iter()
+            .filter(|(_, count)| *count > 0)
             .map(|(kind, count)| KindCount { kind, count })
             .collect();
         result.sort_by(|a, b| {
@@ -470,6 +474,11 @@ impl LibraryDb {
                 .then_with(|| a.kind.as_str().cmp(b.kind.as_str()))
         });
         Ok(result)
+    }
+
+    /// Alias for [`Self::kind_counts`], returning active (non-archived) counts per `ItemKind`.
+    pub async fn get_kind_counts(&self) -> Result<Vec<KindCount>, DbError> {
+        self.kind_counts().await
     }
 
     /// Returns up to `limit` distinct unarchived items in random order.
@@ -805,5 +814,81 @@ mod tests {
         assert!(!restored.detail.archived);
         assert_eq!(restored.detail.created_at, original_created_at);
         assert_eq!(restored.detail.title.as_deref(), Some("Durable Article"));
+    }
+
+    #[tokio::test]
+    async fn get_kind_counts_excludes_archived_items_and_updates_on_restore() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let n1 = db
+            .create_note(CreateNoteInput {
+                title: Some("N1".to_owned()),
+                body: "one".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n1");
+        let n2 = db
+            .create_note(CreateNoteInput {
+                title: Some("N2".to_owned()),
+                body: "two".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("n2");
+        let q1 = db
+            .create_quote(CreateQuoteInput {
+                body: "Quote".to_owned(),
+                attribution: None,
+                source_url: None,
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("q1");
+
+        let initial = db.get_kind_counts().await.expect("initial counts");
+        assert_eq!(
+            initial,
+            vec![
+                KindCount {
+                    kind: ItemKind::Note,
+                    count: 2
+                },
+                KindCount {
+                    kind: ItemKind::Quote,
+                    count: 1
+                },
+            ]
+        );
+
+        // Archive one note and the only quote; archived items must be excluded.
+        db.set_archived(&n1.detail.id, true).await.expect("arch n1");
+        db.set_archived(&q1.detail.id, true).await.expect("arch q1");
+        let after_archive = db.get_kind_counts().await.expect("after archive");
+        assert_eq!(
+            after_archive,
+            vec![KindCount {
+                kind: ItemKind::Note,
+                count: 1
+            }]
+        );
+
+        // Archiving the last note yields an empty list; restoring brings it back.
+        db.set_archived(&n2.detail.id, true).await.expect("arch n2");
+        assert_eq!(db.get_kind_counts().await.expect("empty").len(), 0);
+
+        db.set_archived(&n1.detail.id, false)
+            .await
+            .expect("restore n1");
+        let after_restore = db.get_kind_counts().await.expect("after restore");
+        assert_eq!(
+            after_restore,
+            vec![KindCount {
+                kind: ItemKind::Note,
+                count: 1
+            }]
+        );
     }
 }
