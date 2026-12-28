@@ -18,6 +18,9 @@ pub struct ThumbnailOutput {
 
 /// Decodes an image and produces a SIMD-resized PNG thumbnail preserving aspect ratio.
 pub fn generate_thumbnail(raw_bytes: &[u8], max_edge: u32) -> Result<ThumbnailOutput, MediaError> {
+    if raw_bytes.is_empty() {
+        return Err(MediaError::EmptyInput);
+    }
     let img = image::load_from_memory(raw_bytes)?;
     resize_to_thumbnail(&img, max_edge)
 }

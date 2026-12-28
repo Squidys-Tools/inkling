@@ -16,6 +16,8 @@ use thiserror::Error;
 
 #[derive(Debug, Error)]
 pub enum MediaError {
+    #[error("empty image input")]
+    EmptyInput,
     #[error("unsupported or corrupt image: {0}")]
     Image(#[from] image::ImageError),
     #[error("image has zero width or height")]
@@ -76,5 +78,25 @@ mod tests {
             ImageHash::compute(&img_a).hamming_distance(ImageHash::compute(&img_b)),
             0
         );
+    }
+
+    #[test]
+    fn preserves_min_1px_dimension_on_extreme_aspect_ratios_and_rejects_empty_input() {
+        assert!(matches!(
+            generate_thumbnail(&[], 300),
+            Err(MediaError::EmptyInput)
+        ));
+
+        let wide = solid_png(4000, 2, [200, 50, 50, 255]);
+        let wide_thumb = generate_thumbnail(&wide, 300).expect("wide panorama thumb");
+        assert_eq!(wide_thumb.width, 300);
+        assert_eq!(wide_thumb.height, 1);
+        assert!(wide_thumb.bytes.len() > 16);
+
+        let tall = solid_png(2, 4000, [50, 200, 50, 255]);
+        let tall_thumb = generate_thumbnail(&tall, 300).expect("tall banner thumb");
+        assert_eq!(tall_thumb.width, 1);
+        assert_eq!(tall_thumb.height, 300);
+        assert!(tall_thumb.bytes.len() > 16);
     }
 }
