@@ -53,6 +53,9 @@ pub fn validate_image_dimensions(width: u32, height: u32) -> Result<(), OcrError
 /// endings to `LF`, trimming outer whitespace, and capping length on a UTF-8 boundary.
 #[must_use]
 pub fn normalize_ocr_output(raw: &[u8]) -> String {
+    if raw.is_empty() || raw.iter().all(|&b| b == 0 || b.is_ascii_whitespace()) {
+        return String::new();
+    }
     let decoded = String::from_utf8_lossy(raw);
     let mut cleaned = String::with_capacity(decoded.len().min(MAX_OCR_TEXT_BYTES));
     let mut chars = decoded.chars().peekable();
@@ -213,7 +216,8 @@ mod tests {
         assert!(!cleaned.contains('\r'));
         assert!(!cleaned.contains('\0'));
 
-        assert_eq!(normalize_ocr_output(b"\0\r\n  \0\t").len(), 0);
+        assert_eq!(normalize_ocr_output(b""), "");
+        assert_eq!(normalize_ocr_output(b"\0\r\n  \0\t\x0C"), "");
 
         let oversized = "é".repeat(MAX_OCR_TEXT_BYTES);
         let truncated = normalize_ocr_output(oversized.as_bytes());
