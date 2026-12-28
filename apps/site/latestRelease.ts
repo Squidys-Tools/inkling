@@ -5,7 +5,7 @@ export const LATEST_MANIFEST_URL = `${DOWNLOAD_BASE_URL}/latest/manifest.json`;
 export const NIGHTLY_MANIFEST_URL = `${DOWNLOAD_BASE_URL}/nightly/manifest.json`;
 // The list, not /releases/latest: prereleases and nightlies are only returned by the list endpoint.
 export const GITHUB_RELEASES_API =
-  "https://api.github.com/repos/Squidys-Tools/inkling/releases?per_page=5";
+  "https://api.github.com/repos/getinkling/inkling/releases?per_page=5";
 const VIRTUAL_ID = "virtual:latest-release";
 
 export interface LatestReleaseInfo {

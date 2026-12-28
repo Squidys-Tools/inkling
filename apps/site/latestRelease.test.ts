@@ -107,13 +107,13 @@ describe("latestRelease", () => {
                 {
                   name: "inkling-0.1.1-macos-aarch64.tar.gz",
                   browser_download_url:
-                    "https://github.com/Squidys-Tools/inkling/releases/download/v0.1.1/inkling-0.1.1-macos-aarch64.tar.gz",
+                    "https://github.com/getinkling/inkling/releases/download/v0.1.1/inkling-0.1.1-macos-aarch64.tar.gz",
                   size: 20_000_000,
                 },
                 {
                   name: "inkling-0.1.1-windows-x86_64.zip",
                   browser_download_url:
-                    "https://github.com/Squidys-Tools/inkling/releases/download/v0.1.1/inkling-0.1.1-windows-x86_64.zip",
+                    "https://github.com/getinkling/inkling/releases/download/v0.1.1/inkling-0.1.1-windows-x86_64.zip",
                   size: 22_000_000,
                 },
               ],
