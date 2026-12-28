@@ -538,7 +538,12 @@ impl LibraryDb {
         let in_use: HashSet<&str> = in_use
             .iter()
             .flat_map(|(asset, thumbnail)| [asset, thumbnail])
-            .filter_map(|path| path.as_deref()?.strip_prefix("assets/items/")?.split('/').next())
+            .filter_map(|path| {
+                path.as_deref()?
+                    .strip_prefix("assets/items/")?
+                    .split('/')
+                    .next()
+            })
             .collect();
         for id in ids.iter().filter(|id| !in_use.contains(id.as_str())) {
             let Ok(directory) = paths.item_assets_dir(id) else {

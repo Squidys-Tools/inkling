@@ -144,7 +144,12 @@ fn words(kind: ItemKind, metadata: &Map<String, Value>, description: Option<&str
     }
     ["extractedText", "quoteText", "text"]
         .iter()
-        .find_map(|key| metadata.get(*key)?.as_str().filter(|t| !t.trim().is_empty()))
+        .find_map(|key| {
+            metadata
+                .get(*key)?
+                .as_str()
+                .filter(|t| !t.trim().is_empty())
+        })
         .unwrap_or_default()
         .to_owned()
 }
@@ -348,19 +353,43 @@ mod tests {
 
     /// What every way of bringing the fixture in has to end with.
     async fn assert_brought_over(db: &LibraryDb, paths: &LibraryPaths) {
-        let note = db.get_item("note-1").await.expect("get").expect("note").detail;
+        let note = db
+            .get_item("note-1")
+            .await
+            .expect("get")
+            .expect("note")
+            .detail;
         assert_eq!(note.kind, "Note");
         assert_eq!(note.body, "# Sourdough\n\nFeed the starter daily.");
-        let quote = db.get_item("quote-1").await.expect("get").expect("quote").detail;
+        let quote = db
+            .get_item("quote-1")
+            .await
+            .expect("get")
+            .expect("quote")
+            .detail;
         assert_eq!(quote.body, "Stay curious.");
-        let link = db.get_item("url-1").await.expect("get").expect("link").detail;
+        let link = db
+            .get_item("url-1")
+            .await
+            .expect("get")
+            .expect("link")
+            .detail;
         assert_eq!(link.kind, "Article");
         assert_eq!(link.body, "Readable words about marmalade.");
         assert!(!link.metadata.contains_key("html"));
-        let html = db.get_article_html("url-1").await.expect("get").expect("article");
+        let html = db
+            .get_article_html("url-1")
+            .await
+            .expect("get")
+            .expect("article");
         assert!(html.contains("marmalade"));
         assert!(!html.contains("script") && !html.contains("onclick"));
-        let binned = db.get_item("binned-1").await.expect("get").expect("binned").detail;
+        let binned = db
+            .get_item("binned-1")
+            .await
+            .expect("get")
+            .expect("binned")
+            .detail;
         assert!(binned.archived);
 
         let picture = paths.assets_dir().join("items/image-1/shot.png");
@@ -408,7 +437,12 @@ mod tests {
         assert_eq!(report.asset_files, 1);
         assert_brought_over(&db, &paths).await;
         assert_eq!(fs::read(&database).expect("after"), before);
-        assert!(folder.path().join("assets/items/image-1/shot.png").is_file());
+        assert!(
+            folder
+                .path()
+                .join("assets/items/image-1/shot.png")
+                .is_file()
+        );
 
         // A later launch does not bring back what has since been deleted.
         db.delete_item("note-1").await.expect("delete");

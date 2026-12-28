@@ -1,5 +1,7 @@
 use super::zip_guard::*;
 use super::*;
+use inkling_core::LibraryPaths;
+use inkling_db::LibraryDb;
 use inkling_protocol::SpaceColor;
 use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateItemInput};
 use tempfile::tempdir;

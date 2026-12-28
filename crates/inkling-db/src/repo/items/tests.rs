@@ -721,13 +721,11 @@ async fn a_permanent_delete_takes_files_and_memberships_with_it() {
     db.delete_item(&ids[0]).await.expect("delete");
     assert!(!folder(&ids[0]).exists());
     assert!(folder(&ids[1]).exists());
-    assert!(
-        space_item::Entity::find()
-            .all(db.conn())
-            .await
-            .expect("members")
-            .is_empty()
-    );
+    let members = space_item::Entity::find()
+        .all(db.conn())
+        .await
+        .expect("members");
+    assert_eq!(members.len(), 0);
 
     db.set_archived(&ids[1], true).await.expect("trash");
     db.set_archived(&ids[3], true).await.expect("trash");

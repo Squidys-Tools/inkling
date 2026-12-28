@@ -18,7 +18,11 @@ pub fn earlier_app_library() -> Option<PathBuf> {
 
 /// Electron's `appData` folder for `os`, with the name that app used inside it.
 fn earlier_app_data(os: &str, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
-    let home = || var("HOME").or_else(|| var("USERPROFILE")).map(PathBuf::from);
+    let home = || {
+        var("HOME")
+            .or_else(|| var("USERPROFILE"))
+            .map(PathBuf::from)
+    };
     let app_data = match os {
         "windows" => var("APPDATA")
             .map(PathBuf::from)
@@ -215,7 +219,9 @@ mod tests {
         let at = |os, pairs| earlier_app_data(os, env(pairs));
         assert_eq!(
             at("macos", &[("HOME", "/Users/a")]),
-            Some(PathBuf::from("/Users/a/Library/Application Support/com.inkling.library"))
+            Some(PathBuf::from(
+                "/Users/a/Library/Application Support/com.inkling.library"
+            ))
         );
         assert_eq!(
             at("linux", &[("HOME", "/home/a")]),
