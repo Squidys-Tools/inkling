@@ -58,27 +58,48 @@ impl DiagnosticsBuffer {
         }
     }
 
+    /// Returns the number of entries currently stored in the O(1) ring buffer.
     #[must_use]
-    pub fn entries(&self) -> Vec<DiagnosticEntry> {
-        self.inner
-            .lock()
-            .map_or_else(|_| Vec::new(), |g| g.iter().cloned().collect())
+    pub fn len(&self) -> usize {
+        self.inner.lock().map_or(0, |g| g.len())
     }
 
-    /// Formats a clean plain-text diagnostic report safe to copy or attach to an issue.
+    /// Returns `true` when no diagnostic entries have been recorded.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
+    #[must_use]
+    pub fn entries(&self) -> Vec<DiagnosticEntry> {
+        self.inner.lock().map_or_else(
+            |_| Vec::new(),
+            |g| {
+                let mut out = Vec::with_capacity(g.len());
+                out.extend(g.iter().cloned());
+                out
+            },
+        )
+    }
+
+    /// Formats a clean plain-text diagnostic report safe to copy or attach to an issue,
+    /// preallocating the output `String` directly from the locked ring buffer without cloning entries.
     #[must_use]
     pub fn format_report(&self, app_version: &str) -> String {
-        let mut out = String::new();
-        let _ = writeln!(out, "Inkling Diagnostics Report");
-        let _ = writeln!(out, "Version: {app_version}");
-        let _ = writeln!(
-            out,
-            "Platform: {} ({})",
-            std::env::consts::OS,
-            std::env::consts::ARCH
-        );
-        let _ = writeln!(out, "---");
-        for entry in self.entries() {
+        const HEADER_OVERHEAD: usize = 128;
+        const ENTRY_OVERHEAD: usize = 32;
+
+        let Ok(guard) = self.inner.lock() else {
+            return format_report_header(app_version, HEADER_OVERHEAD);
+        };
+        let estimated_len: usize = HEADER_OVERHEAD
+            + app_version.len()
+            + guard
+                .iter()
+                .map(|e| ENTRY_OVERHEAD + e.level.len() + e.component.len() + e.message.len())
+                .sum::<usize>();
+        let mut out = format_report_header(app_version, estimated_len);
+        for entry in &*guard {
             let _ = writeln!(
                 out,
                 "[{}] {} [{}] {}",
@@ -87,6 +108,20 @@ impl DiagnosticsBuffer {
         }
         out
     }
+}
+
+fn format_report_header(app_version: &str, capacity: usize) -> String {
+    let mut out = String::with_capacity(capacity);
+    let _ = writeln!(out, "Inkling Diagnostics Report");
+    let _ = writeln!(out, "Version: {app_version}");
+    let _ = writeln!(
+        out,
+        "Platform: {} ({})",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    let _ = writeln!(out, "---");
+    out
 }
 
 /// Truncates a diagnostic message to at most `max_bytes` UTF-8 bytes on a valid char boundary.
@@ -131,54 +166,77 @@ fn looks_like_secret_token(raw: &str) -> bool {
     valid_token_chars && has_alpha && has_digit
 }
 
-fn contains_sensitive_path_or_param(lower: &str) -> bool {
-    lower.contains("/users/")
-        || lower.contains("/home/")
-        || lower.contains("\\users\\")
-        || lower.contains("token=")
-        || lower.contains("key=")
-        || lower.contains("secret=")
-        || lower.contains("password=")
-        || lower.contains("pair=")
+fn starts_with_ascii_ignore_case(haystack: &str, prefix_lower: &str) -> bool {
+    haystack
+        .as_bytes()
+        .get(..prefix_lower.len())
+        .is_some_and(|head| head.eq_ignore_ascii_case(prefix_lower.as_bytes()))
+}
+
+fn contains_ascii_ignore_case(haystack: &str, needle_lower: &str) -> bool {
+    let needle = needle_lower.as_bytes();
+    if needle.is_empty() {
+        return true;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle.len())
+        .any(|win| win.eq_ignore_ascii_case(needle))
+}
+
+fn contains_sensitive_path_or_param(token: &str) -> bool {
+    contains_ascii_ignore_case(token, "/users/")
+        || contains_ascii_ignore_case(token, "/home/")
+        || contains_ascii_ignore_case(token, "\\users\\")
+        || contains_ascii_ignore_case(token, "token=")
+        || contains_ascii_ignore_case(token, "key=")
+        || contains_ascii_ignore_case(token, "secret=")
+        || contains_ascii_ignore_case(token, "password=")
+        || contains_ascii_ignore_case(token, "pair=")
 }
 
 /// Redacts bearer tokens, hex API keys, URL query strings/hashes, and Unix/Windows home paths.
 #[must_use]
 pub fn scrub_text(input: &str) -> String {
-    let mut words = Vec::new();
+    let mut out = String::with_capacity(input.len());
     let mut redact_next = false;
     for token in input.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
         if redact_next {
-            words.push("[REDACTED]".to_owned());
+            out.push_str("[REDACTED]");
             redact_next = false;
             continue;
         }
-        let lower = token.to_ascii_lowercase();
-        if lower == "bearer" || lower == "authorization:" {
-            words.push(token.to_owned());
+        if token.eq_ignore_ascii_case("bearer") || token.eq_ignore_ascii_case("authorization:") {
+            out.push_str(token);
             redact_next = true;
             continue;
         }
-        if lower.starts_with("bearer:") || lower.starts_with("bearer=") {
-            words.push("Bearer [REDACTED]".to_owned());
+        if starts_with_ascii_ignore_case(token, "bearer:")
+            || starts_with_ascii_ignore_case(token, "bearer=")
+        {
+            out.push_str("Bearer [REDACTED]");
             continue;
         }
-        if lower.starts_with("http://") || lower.starts_with("https://") {
+        if starts_with_ascii_ignore_case(token, "http://")
+            || starts_with_ascii_ignore_case(token, "https://")
+        {
             let stripped = token.split(['?', '#']).next().unwrap_or(token);
-            if token.contains('?') || token.contains('#') {
-                words.push(format!("{stripped}[REDACTED_QUERY]"));
-            } else {
-                words.push(stripped.to_owned());
+            out.push_str(stripped);
+            if stripped.len() < token.len() {
+                out.push_str("[REDACTED_QUERY]");
             }
             continue;
         }
-        if contains_sensitive_path_or_param(&lower) || looks_like_secret_token(token) {
-            words.push("[REDACTED_PATH_OR_SECRET]".to_owned());
+        if contains_sensitive_path_or_param(token) || looks_like_secret_token(token) {
+            out.push_str("[REDACTED_PATH_OR_SECRET]");
             continue;
         }
-        words.push(token.to_owned());
+        out.push_str(token);
     }
-    words.join(" ")
+    out
 }
 
 /// Alias for [`scrub_text`] retained for backwards compatibility.
@@ -251,5 +309,32 @@ mod tests {
         assert_eq!(entries.len(), 1);
         assert!(entries[0].message.len() <= MAX_MESSAGE_BYTES);
         assert!(entries[0].message.ends_with('…'));
+    }
+
+    #[test]
+    fn ring_buffer_preserves_fifo_order_and_preallocates_formatted_report() {
+        let buf = DiagnosticsBuffer::with_capacity(16);
+        assert!(buf.is_empty());
+        for i in 0..20 {
+            buf.record("info", "ring", &format!("event-{i}"));
+        }
+        assert_eq!(buf.len(), 16);
+        assert!(!buf.is_empty());
+
+        let entries = buf.entries();
+        assert_eq!(entries[0].message, "event-4");
+        assert_eq!(entries[15].message, "event-19");
+
+        let report = buf.format_report("1.2.3");
+        assert!(report.contains("Version: 1.2.3"));
+        assert!(report.contains("event-4"));
+        assert!(report.contains("event-19"));
+        assert!(!report.contains("event-3"));
+
+        let scrubbed = scrub_text("AUTHORIZATION: topsecret BEARER=abc HTTPS://example.com/a?x=1");
+        assert_eq!(
+            scrubbed,
+            "AUTHORIZATION: [REDACTED] Bearer [REDACTED] HTTPS://example.com/a[REDACTED_QUERY]"
+        );
     }
 }
