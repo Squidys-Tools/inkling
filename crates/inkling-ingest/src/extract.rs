@@ -25,34 +25,30 @@ pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
     input[..end].trim_end().to_owned()
 }
 
+const TRACKING_PARAMS: &[&str] = &[
+    "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid",
+    "yclid", "_hsenc", "_hsmi",
+];
+
 /// Returns `true` when `key` is a known analytics or ad-click tracking query parameter.
+#[must_use]
 fn is_tracking_param(key: &str) -> bool {
-    let lower = key.to_ascii_lowercase();
-    lower.starts_with("utm_")
-        || matches!(
-            lower.as_str(),
-            "fbclid"
-                | "gclid"
-                | "gbraid"
-                | "wbraid"
-                | "dclid"
-                | "msclkid"
-                | "mc_cid"
-                | "mc_eid"
-                | "igshid"
-                | "yclid"
-                | "_hsenc"
-                | "_hsmi"
-        )
+    key.as_bytes()
+        .get(..4)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case(b"utm_"))
+        || TRACKING_PARAMS
+            .iter()
+            .any(|param| key.eq_ignore_ascii_case(param))
 }
 
-/// Returns a copy of `url` with common tracking query parameters (`utm_*`, `fbclid`,
-/// `gclid`, etc.) removed while preserving meaningful query parameters and fragments.
 #[must_use]
-pub fn strip_tracking_params(url: &Url) -> Url {
-    let mut cleaned = url.clone();
-    if url.query().is_none() {
-        return cleaned;
+fn has_tracking_params(url: &Url) -> bool {
+    url.query().is_some() && url.query_pairs().any(|(k, _)| is_tracking_param(&k))
+}
+
+fn strip_tracking_params_in_place(url: &mut Url) {
+    if !has_tracking_params(url) {
+        return;
     }
     let kept: Vec<(String, String)> = url
         .query_pairs()
@@ -60,25 +56,34 @@ pub fn strip_tracking_params(url: &Url) -> Url {
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
     if kept.is_empty() {
-        cleaned.set_query(None);
+        url.set_query(None);
     } else {
-        let mut pairs = cleaned.query_pairs_mut();
+        let mut pairs = url.query_pairs_mut();
         pairs.clear();
         for (k, v) in kept {
             pairs.append_pair(&k, &v);
         }
     }
+}
+
+/// Returns a copy of `url` with common tracking query parameters (`utm_*`, `fbclid`,
+/// `gclid`, etc.) removed while preserving meaningful query parameters and fragments.
+#[must_use]
+pub fn strip_tracking_params(url: &Url) -> Url {
+    let mut cleaned = url.clone();
+    strip_tracking_params_in_place(&mut cleaned);
     cleaned
 }
 
 /// Parses an HTTP(S) URL string and strips common tracking query parameters.
 #[must_use]
 pub fn normalize_url(raw: &str) -> Option<String> {
-    let parsed = Url::parse(raw.trim()).ok()?;
+    let mut parsed = Url::parse(raw.trim()).ok()?;
     if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
         return None;
     }
-    Some(strip_tracking_params(&parsed).into())
+    strip_tracking_params_in_place(&mut parsed);
+    Some(parsed.into())
 }
 
 /// Structured extraction result from an HTML document.
@@ -325,6 +330,16 @@ mod tests {
             Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
         );
         assert_eq!(normalize_url("javascript:alert(1)"), None);
+        // Mixed-case tracking parameters are matched without allocation, while
+        // URLs with no query or only non-tracking queries pass through intact.
+        assert_eq!(
+            normalize_url("https://example.com/read?FBCLID=1&GCLID=2&lang=en#sec").as_deref(),
+            Some("https://example.com/read?lang=en#sec")
+        );
+        let clean_url = Url::parse("https://example.com/article?page=3&sort=asc").expect("url");
+        assert_eq!(strip_tracking_params(&clean_url), clean_url);
+        let plain_url = Url::parse("https://example.com/article").expect("url");
+        assert_eq!(strip_tracking_params(&plain_url), plain_url);
     }
 
     #[test]
