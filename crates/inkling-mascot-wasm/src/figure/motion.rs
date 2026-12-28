@@ -1,0 +1,406 @@
+//! Kinematics, pose synthesis, blending, gaze sphere projection, and eye containment.
+
+#![allow(clippy::cast_precision_loss, clippy::similar_names)]
+
+use std::f64::consts::{PI, TAU};
+
+use super::tables::{pair, tables};
+use super::types::{
+    Body, EYE_H, EYE_SPLIT, EYE_W, ExpressionDef, EyeShape, FIGURE_R, FIGURE_SAMPLES, FigureLook,
+    FigureStateId, Gaze, Notif, Pose, REST_GAZE,
+};
+
+/// Closest an eye may come to the outline on a steady face, in body radii.
+const FACE_MARGIN: f64 = 0.11;
+const BLINK_SECONDS: f64 = 0.18;
+
+const NOTIF_ANGLE_DEG: f64 = -42.0;
+const NOTIF_DIST: f64 = 1.003;
+const NOTIF_R: f64 = 0.15;
+const NOTIF_POP: f64 = 1.14;
+const NOTIF_MARGIN: f64 = 0.054;
+
+#[inline]
+pub(super) fn clamp(v: f64, lo: f64, hi: f64) -> f64 {
+    if v < lo {
+        lo
+    } else if v > hi {
+        hi
+    } else {
+        v
+    }
+}
+
+#[inline]
+pub(super) fn lerp(a: f64, b: f64, t: f64) -> f64 {
+    a + (b - a) * t
+}
+
+#[inline]
+pub(super) fn ease_out(t: f64) -> f64 {
+    1.0 - (1.0 - t).powi(5)
+}
+
+#[inline]
+fn loop_noise(t: f64, period: f64, seed: f64) -> f64 {
+    let p = (t / period) * TAU;
+    0.55 * (p + seed).sin()
+        + 0.3 * (2.0 * p + seed * 1.7 + 1.1).sin()
+        + 0.15 * (3.0 * p + seed * 2.3 + 2.4).sin()
+}
+
+pub(super) fn radius_at(radii: &[f64; FIGURE_SAMPLES], angle: f64) -> f64 {
+    let n = FIGURE_SAMPLES as f64;
+    let t = ((((angle / TAU) % 1.0) + 1.0) % 1.0) * n;
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let i = t.floor() as usize;
+    lerp(
+        radii[i % FIGURE_SAMPLES],
+        radii[(i + 1) % FIGURE_SAMPLES],
+        t - i as f64,
+    )
+}
+
+pub(super) fn lid_at(t: f64) -> f64 {
+    let blinks = &tables().blinks;
+    let mut lo = 0_usize;
+    let mut hi = blinks.len();
+    while lo < hi {
+        let mid = usize::midpoint(lo, hi);
+        if blinks[mid] <= t {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+    if lo == 0 {
+        return 1.0;
+    }
+    let k = (t - blinks[lo - 1]) / BLINK_SECONDS;
+    if k > 1.0 {
+        return 1.0;
+    }
+    if k < 0.45 {
+        1.0 - k / 0.45
+    } else {
+        (k - 0.45) / 0.55
+    }
+}
+
+#[inline]
+pub(super) fn figure_blink_scale(lid: f64) -> f64 {
+    0.06 + 0.94 * clamp(lid, 0.0, 1.0)
+}
+
+pub(super) struct RestLife {
+    pub(super) d_yaw: f64,
+    pub(super) d_pitch: f64,
+    pub(super) d_roll: f64,
+    pub(super) drift_x: f64,
+    pub(super) drift_y: f64,
+    pub(super) breath: f64,
+}
+
+pub(super) fn rest_life(t: f64, wander: f64) -> RestLife {
+    RestLife {
+        d_yaw: (loop_noise(t, 11.3, 0.4) * 5.5 + loop_noise(t, 3.7, 2.1) * 1.6) * wander,
+        d_pitch: (loop_noise(t, 9.1, 1.3) * 4.2 + loop_noise(t, 4.3, 0.7) * 1.3) * wander,
+        d_roll: loop_noise(t, 13.7, 3.2) * 2.2 * wander,
+        drift_x: loop_noise(t, 7.9, 1.9) * 0.006,
+        drift_y: loop_noise(t, 5.3, 0.3) * 0.007,
+        breath: 1.0 + ((t / 3.4) * TAU).sin() * 0.005,
+    }
+}
+
+#[inline]
+fn spin(u: [f64; 3], v: [f64; 3], angle: f64) -> ([f64; 3], [f64; 3]) {
+    let (s, c) = angle.sin_cos();
+    (
+        [
+            u[0] * c + v[0] * s,
+            u[1] * c + v[1] * s,
+            u[2] * c + v[2] * s,
+        ],
+        [
+            v[0] * c - u[0] * s,
+            v[1] * c - u[1] * s,
+            v[2] * c - u[2] * s,
+        ],
+    )
+}
+
+pub(super) struct EyePlace {
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) a: f64,
+    pub(super) b: f64,
+    pub(super) c: f64,
+    pub(super) d: f64,
+    pub(super) depth: f64,
+}
+
+pub(super) fn eye_places(gaze: Gaze, scale: f64, split: f64) -> [EyePlace; 2] {
+    let mut f = [0.0, 0.0, 1.0];
+    let mut right = [1.0, 0.0, 0.0];
+    let mut down = [0.0, 1.0, 0.0];
+    (f, right) = spin(f, right, gaze.yaw.to_radians());
+    (down, f) = spin(down, f, gaze.pitch.to_radians());
+    (right, down) = spin(right, down, gaze.roll.to_radians());
+    let place = |side: f64| -> EyePlace {
+        let (ef, er) = spin(f, right, (split * side).to_radians());
+        EyePlace {
+            x: ef[0] * scale,
+            y: ef[1] * scale,
+            a: er[0],
+            b: er[1],
+            c: down[0],
+            d: down[1],
+            depth: ef[2],
+        }
+    };
+    [place(-1.0), place(1.0)]
+}
+
+fn lerp_eye(a: EyeShape, b: EyeShape, t: f64) -> EyeShape {
+    EyeShape {
+        w: lerp(a.w, b.w, t),
+        h: lerp(a.h, b.h, t),
+        open: lerp(a.open, b.open, t),
+        tilt: lerp(a.tilt, b.tilt, t),
+    }
+}
+
+fn lerp_eyes(a: [EyeShape; 2], b: [EyeShape; 2], t: f64) -> [EyeShape; 2] {
+    [lerp_eye(a[0], b[0], t), lerp_eye(a[1], b[1], t)]
+}
+
+fn lerp_gaze(a: Gaze, b: Gaze, t: f64) -> Gaze {
+    Gaze {
+        yaw: lerp(a.yaw, b.yaw, t),
+        pitch: lerp(a.pitch, b.pitch, t),
+        roll: lerp(a.roll, b.roll, t),
+    }
+}
+
+pub(super) fn lerp_look(a: FigureLook, b: FigureLook, t: f64) -> FigureLook {
+    FigureLook {
+        yaw: lerp(a.yaw, b.yaw, t),
+        pitch: lerp(a.pitch, b.pitch, t),
+        mix: lerp(a.mix, b.mix, t),
+        wander: lerp(a.wander, b.wander, t),
+    }
+}
+
+pub(super) fn blend_expression(a: ExpressionDef, b: ExpressionDef, t: f64) -> ExpressionDef {
+    ExpressionDef {
+        id: b.id,
+        gaze: lerp_gaze(a.gaze, b.gaze, t),
+        split: lerp(a.split, b.split, t),
+        eyes: lerp_eyes(a.eyes, b.eyes, t),
+    }
+}
+
+fn blend_body(a: &Body, b: &Body, t: f64) -> Body {
+    let mut radii = [0.0_f64; FIGURE_SAMPLES];
+    for i in 0..FIGURE_SAMPLES {
+        radii[i] = lerp(a.radii[i], b.radii[i], t);
+    }
+    let mut d_rot = b.rot - a.rot;
+    while d_rot > PI {
+        d_rot -= TAU;
+    }
+    while d_rot < -PI {
+        d_rot += TAU;
+    }
+    Body {
+        radii,
+        rot: a.rot + d_rot * t,
+        cx: lerp(a.cx, b.cx, t),
+        cy: lerp(a.cy, b.cy, t),
+        sx: lerp(a.sx, b.sx, t),
+        sy: lerp(a.sy, b.sy, t),
+    }
+}
+
+pub(super) fn blend_pose(a: &Pose, b: &Pose, t: f64) -> Pose {
+    Pose {
+        body: blend_body(&a.body, &b.body, t),
+        gaze: lerp_gaze(a.gaze, b.gaze, t),
+        split: lerp(a.split, b.split, t),
+        eyes: lerp_eyes(a.eyes, b.eyes, t),
+        notif: if t < 0.5 { a.notif } else { b.notif },
+    }
+}
+
+fn default_body() -> Body {
+    Body {
+        radii: [1.0; FIGURE_SAMPLES],
+        rot: 0.0,
+        cx: 0.0,
+        cy: 0.0,
+        sx: 1.0,
+        sy: 1.0,
+    }
+}
+
+fn drift_pose(t: f64) -> Pose {
+    let wave = |base: f64, depth: f64, period: f64, phase: f64| -> f64 {
+        base + depth * ((t * TAU) / period + phase).sin()
+    };
+    let a5 = wave(0.033, 0.019, 14.0, 0.0);
+    let a3 = wave(0.024, 0.013, 10.0, 2.1);
+    let a2 = wave(0.018, 0.0096, 21.0, 4.2);
+    let a7 = wave(0.0072, 0.0036, 6.0, 1.3);
+    let p5 = 0.8 + (t * TAU) / 26.0;
+    let p3 = 2.0 - (t * TAU) / 17.0;
+    let p2 = 2.0;
+    let p7 = (t * TAU) / 8.0;
+
+    let mut raw = [0.0_f64; FIGURE_SAMPLES];
+    let mut peak = 0.0_f64;
+    for (i, slot) in raw.iter_mut().enumerate() {
+        let a = (i as f64 / FIGURE_SAMPLES as f64) * TAU;
+        let v = 1.0
+            + a5 * (5.0 * a + p5).cos()
+            + a3 * (3.0 * a + p3).cos()
+            + a2 * (2.0 * a + p2).cos()
+            + a7 * (7.0 * a + p7).cos();
+        *slot = v;
+        if v > peak {
+            peak = v;
+        }
+    }
+    let scale = 1.06 / peak;
+    for slot in &mut raw {
+        *slot *= scale;
+    }
+    let mut body = default_body();
+    body.radii = raw;
+    Pose {
+        body,
+        gaze: Gaze {
+            yaw: 15.0,
+            pitch: REST_GAZE.pitch,
+            roll: REST_GAZE.roll,
+        },
+        split: 10.5,
+        eyes: pair(EYE_W, EYE_H, 0.0, 1.0),
+        notif: None,
+    }
+}
+
+pub(super) fn state_pose(state: FigureStateId, t: f64) -> Pose {
+    match state {
+        FigureStateId::Idle => Pose {
+            body: default_body(),
+            gaze: REST_GAZE,
+            split: EYE_SPLIT,
+            eyes: pair(EYE_W, EYE_H, 0.0, 1.0),
+            notif: None,
+        },
+        FigureStateId::Notify => {
+            let p = clamp(t / 0.45, 0.0, 1.0);
+            let pop = 1.0 + (NOTIF_POP - 1.0) * (p * PI).sin() * (1.0 - p * 0.35);
+            let r = NOTIF_R * if p < 1.0 { pop } else { 1.0 };
+            let a = NOTIF_ANGLE_DEG.to_radians();
+            Pose {
+                body: default_body(),
+                gaze: Gaze {
+                    yaw: -21.94,
+                    pitch: -5.82,
+                    roll: -12.2,
+                },
+                split: 18.89,
+                eyes: pair(0.505, 0.498, 0.0, 1.0),
+                notif: Some(Notif {
+                    x: a.cos() * NOTIF_DIST,
+                    y: a.sin() * NOTIF_DIST,
+                    r,
+                    notch: r + NOTIF_MARGIN,
+                }),
+            }
+        }
+        FigureStateId::InklingSway => {
+            let mut body = default_body();
+            body.rot = 0.1 * ((t * TAU) / 6.0).sin();
+            body.sy = 1.0 + 0.015 * ((t * TAU) / 3.0).sin();
+            Pose {
+                body,
+                gaze: REST_GAZE,
+                split: EYE_SPLIT,
+                eyes: pair(EYE_W, EYE_H, 0.0, 1.0),
+                notif: None,
+            }
+        }
+        FigureStateId::InklingDrift | FigureStateId::InklingDriftFaced => drift_pose(t),
+    }
+}
+
+pub(super) struct Placed {
+    pub(super) w: f64,
+    pub(super) h: f64,
+    pub(super) ax: f64,
+    pub(super) ay: f64,
+    pub(super) cx: f64,
+    pub(super) cy: f64,
+    pub(super) k: f64,
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) alpha: f64,
+}
+
+pub(super) fn keep_inside(eyes: &mut [Placed], body: &Body, cx: f64, cy: f64) {
+    let squash = body.sx.min(body.sy);
+    for _ in 0..3 {
+        let mut push_x = 0.0_f64;
+        let mut push_y = 0.0_f64;
+        for eye in eyes.iter() {
+            let hw = eye.w / 2.0;
+            let hh = eye.h / 2.0;
+            let r = hw.min(hh);
+            let mut overflow = 0.0_f64;
+            for i in 0..16 {
+                let a = (f64::from(i) / 16.0) * TAU;
+                let (sa, ca) = a.sin_cos();
+                let sign_ca = if ca > 0.0 {
+                    1.0
+                } else if ca < 0.0 {
+                    -1.0
+                } else {
+                    0.0
+                };
+                let sign_sa = if sa > 0.0 {
+                    1.0
+                } else if sa < 0.0 {
+                    -1.0
+                } else {
+                    0.0
+                };
+                let px = sign_ca * (hw - r) + r * ca;
+                let py = sign_sa * (hh - r) + r * sa;
+                let qx = eye.x + eye.ax * px + eye.cx * py - cx;
+                let qy = eye.y + (eye.ay * px + eye.cy * py) * eye.k - cy;
+                let edge = radius_at(&body.radii, qy.atan2(qx) - body.rot) * squash * FIGURE_R;
+                let dist = qx.hypot(qy) + FACE_MARGIN * FIGURE_R - edge;
+                if dist > overflow {
+                    overflow = dist;
+                }
+            }
+            let dx = eye.x - cx;
+            let dy = eye.y - cy;
+            let len = dx.hypot(dy);
+            if overflow <= 0.0 || len < 1e-6 {
+                continue;
+            }
+            push_x -= (overflow * dx) / len;
+            push_y -= (overflow * dy) / len;
+        }
+        if push_x == 0.0 && push_y == 0.0 {
+            return;
+        }
+        for eye in eyes.iter_mut() {
+            eye.x += push_x;
+            eye.y += push_y;
+        }
+    }
+}
