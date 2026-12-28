@@ -52,6 +52,26 @@ struct ExportedSpace {
     updated_at: i64,
 }
 
+fn normalize_space_color(raw: &str) -> String {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "orange" => "orange".to_owned(),
+        "green" => "green".to_owned(),
+        "pink" => "pink".to_owned(),
+        "purple" => "purple".to_owned(),
+        "yellow" => "yellow".to_owned(),
+        _ => "blue".to_owned(),
+    }
+}
+
+fn sort_exported_spaces(spaces: &mut [ExportedSpace]) {
+    spaces.sort_by(|a, b| {
+        a.position
+            .cmp(&b.position)
+            .then_with(|| a.created_at.cmp(&b.created_at))
+            .then_with(|| a.id.cmp(&b.id))
+    });
+}
+
 fn copy_export_asset(
     paths: &LibraryPaths,
     destination: &Path,
@@ -140,12 +160,12 @@ pub async fn export_library(
         });
     }
 
-    let exported_spaces: Vec<ExportedSpace> = spaces
+    let mut exported_spaces: Vec<ExportedSpace> = spaces
         .into_iter()
         .map(|s| ExportedSpace {
             id: s.id,
             name: s.name,
-            color: s.color,
+            color: normalize_space_color(&s.color),
             query: s.query,
             kind: s.kind,
             position: s.position,
@@ -153,6 +173,7 @@ pub async fn export_library(
             updated_at: s.updated_at,
         })
         .collect();
+    sort_exported_spaces(&mut exported_spaces);
 
     let manifest = ExportManifest {
         version: 1,
@@ -180,7 +201,8 @@ pub async fn import_library(
     export_directory: &Path,
 ) -> Result<ImportReport, SyncError> {
     let raw = fs::read(export_directory.join("manifest.json"))?;
-    let manifest: ExportManifest = serde_json::from_slice(&raw)?;
+    let mut manifest: ExportManifest = serde_json::from_slice(&raw)?;
+    sort_exported_spaces(&mut manifest.spaces);
 
     let mut imported_items = 0u64;
     let mut skipped_duplicate_items = 0u64;
@@ -232,7 +254,7 @@ pub async fn import_library(
         space::ActiveModel {
             id: Set(sp.id),
             name: Set(sp.name),
-            color: Set(sp.color),
+            color: Set(normalize_space_color(&sp.color)),
             query: Set(sp.query),
             kind: Set(sp.kind),
             position: Set(sp.position),
@@ -257,7 +279,8 @@ pub async fn import_library(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use inkling_protocol::rpc::{CreateNoteInput, UpdateItemInput};
+    use inkling_protocol::SpaceColor;
+    use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateItemInput};
     use tempfile::tempdir;
 
     #[tokio::test]
@@ -311,5 +334,82 @@ mod tests {
         assert_eq!(report.items, 1);
         assert_eq!(report.asset_files, 0);
         assert_eq!(report.skipped_assets, 1);
+    }
+
+    #[tokio::test]
+    async fn preserves_space_order_and_colors_across_export_import_round_trip() {
+        let src_dir = tempdir().expect("src");
+        let export_dir = tempdir().expect("export");
+        let paths = LibraryPaths::new(src_dir.path());
+        paths.ensure_dirs().expect("dirs");
+
+        let src_db = LibraryDb::open_in_memory().await.expect("src db");
+        let first = src_db
+            .create_space(CreateSpaceInput {
+                name: "Reading".to_owned(),
+                color: Some(SpaceColor::Orange),
+                query: None,
+                kind: None,
+            })
+            .await
+            .expect("first space");
+        let second = src_db
+            .create_space(CreateSpaceInput {
+                name: "Design".to_owned(),
+                color: Some(SpaceColor::Purple),
+                query: None,
+                kind: None,
+            })
+            .await
+            .expect("second space");
+        let third = src_db
+            .create_space(CreateSpaceInput {
+                name: "Recipes".to_owned(),
+                color: Some(SpaceColor::Green),
+                query: None,
+                kind: None,
+            })
+            .await
+            .expect("third space");
+
+        // Reorder so final order is Recipes (Green), Design (Purple), Reading (Orange).
+        let _ = src_db
+            .swap_spaces(&first.id, &third.id)
+            .await
+            .expect("swap spaces");
+        let expected_before = src_db.list_spaces().await.expect("list src");
+        assert_eq!(expected_before.len(), 3);
+        assert_eq!(expected_before[0].id, third.id);
+        assert_eq!(expected_before[1].id, second.id);
+        assert_eq!(expected_before[2].id, first.id);
+
+        let exp = export_library(&src_db, &paths, export_dir.path())
+            .await
+            .expect("export");
+        assert_eq!(exp.spaces, 3);
+
+        let dst_db = LibraryDb::open_in_memory().await.expect("dst db");
+        let imp = import_library(&dst_db, export_dir.path())
+            .await
+            .expect("import");
+        assert_eq!(imp.imported_spaces, 3);
+        assert_eq!(imp.skipped_duplicate_spaces, 0);
+
+        let restored = dst_db.list_spaces().await.expect("list dst");
+        let restored_summary: Vec<(&str, SpaceColor, i64)> = restored
+            .iter()
+            .map(|s| (s.name.as_str(), s.color, s.position))
+            .collect();
+        let expected_summary: Vec<(&str, SpaceColor, i64)> = expected_before
+            .iter()
+            .map(|s| (s.name.as_str(), s.color, s.position))
+            .collect();
+        assert_eq!(restored_summary, expected_summary);
+
+        let second_imp = import_library(&dst_db, export_dir.path())
+            .await
+            .expect("re-import");
+        assert_eq!(second_imp.imported_spaces, 0);
+        assert_eq!(second_imp.skipped_duplicate_spaces, 3);
     }
 }
