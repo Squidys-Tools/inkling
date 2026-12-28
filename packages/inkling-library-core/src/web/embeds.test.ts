@@ -85,3 +85,23 @@ describe("web/video-links and provider path sets", () => {
     expect(videoLinkFromSourceUrl("http://youtube.com/watch?v=dQw4w9WgXcQ")).toBeNull();
   });
 });
+
+describe("web/embeds protocol-relative and scheme hardening", () => {
+  test("blocks protocol-relative, obfuscated javascript:, and data: embed URLs", () => {
+    const page = "https://example.com/article";
+    for (const bad of [
+      "//www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "//cdn.example.com/video.mp4",
+      "java\tscript:alert(1)",
+      "data:text/html,<iframe src=x>",
+      "vbscript:msgbox(1)",
+    ]) {
+      expect(embedCandidate(bad, "iframe", page)).toBeNull();
+      expect(embedCandidate(bad, "video", page)).toBeNull();
+    }
+    expect(
+      embedCandidate("https://player.twitch.tv/?channel=rustlang&parent=evil.com", "iframe", page)
+        ?.embedUrl,
+    ).toBe("https://player.twitch.tv/?channel=rustlang");
+  });
+});

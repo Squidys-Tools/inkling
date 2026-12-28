@@ -1,5 +1,5 @@
 import { FRAME_ORIGINS } from "./frame-origins.ts";
-import { normalizeHttpUrl, normalizeText } from "./url.ts";
+import { hasUnsafeUrlInput, normalizeHttpUrl, normalizeText } from "./url.ts";
 import type { SafeEmbedCandidate, SafeEmbedKind, SafeEmbedProvider } from "./types.ts";
 
 const PROVIDER_HOSTS = new Map<string, SafeEmbedProvider>([
@@ -85,7 +85,11 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
     const video = url.searchParams.get("video");
     const validChannel = channel !== null && TWITCH_ID_RE.test(channel);
     const validVideo = video !== null && TWITCH_ID_RE.test(video);
-    return validChannel || validVideo ? `${FRAME_ORIGINS.twitch}/${url.search}` : null;
+    if (!validChannel && !validVideo) return null;
+    const params = new URLSearchParams();
+    if (validChannel && channel) params.set("channel", channel);
+    if (validVideo && video) params.set("video", video);
+    return `${FRAME_ORIGINS.twitch}/?${params.toString()}`;
   }
 
   const pathParts = nonEmptyPathParts(url.pathname);
@@ -136,6 +140,7 @@ export function embedCandidate(
   kind: SafeEmbedKind,
   pageUrl: string,
 ): Omit<SafeEmbedCandidate, "title"> | null {
+  if (!rawUrl || hasUnsafeUrlInput(rawUrl)) return null;
   const sourceUrl = normalizeHttpUrl(rawUrl, pageUrl);
   if (!sourceUrl) return null;
 
