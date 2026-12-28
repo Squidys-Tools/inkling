@@ -28,6 +28,18 @@ impl JobRunner {
         }
     }
 
+    /// Returns the number of currently available permits on the fast lane.
+    #[must_use]
+    pub fn available_fast_permits(&self) -> usize {
+        self.fast_permits.available_permits()
+    }
+
+    /// Returns the number of currently available permits on the heavy lane.
+    #[must_use]
+    pub fn available_heavy_permits(&self) -> usize {
+        self.heavy_permits.available_permits()
+    }
+
     /// Runs a single claim-and-execute step; returns `true` if a job was processed.
     pub async fn step_once(&self) -> bool {
         let now = now_millis();
@@ -44,10 +56,13 @@ impl JobRunner {
             JobLane::Fast => Arc::clone(&self.fast_permits),
             JobLane::Heavy => Arc::clone(&self.heavy_permits),
         };
-        let Ok(_permit) = semaphore.acquire_owned().await else {
+        let Ok(permit) = semaphore.acquire_owned().await else {
             return false;
         };
-        match execute_job(&self.ctx, &job).await {
+        let result = execute_job(&self.ctx, &job).await;
+        // Release the lane permit before updating job state so failures never hold or leak capacity.
+        drop(permit);
+        match result {
             Ok(()) => {
                 let _ = self.ctx.db.complete_job(&job.id).await;
             }
@@ -81,5 +96,98 @@ impl JobRunner {
                 }
             }
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_ai::HashingEmbedder;
+    use inkling_core::LibraryPaths;
+    use inkling_db::LibraryDb;
+    use inkling_fetch::FetchOptions;
+    use inkling_protocol::JobStatus;
+    use inkling_protocol::rpc::CreateNoteInput;
+    use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn heavy_lane_errors_never_starve_fast_lane_job_processing() {
+        let dir = tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path().to_path_buf()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
+
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Fast lane item".to_owned()),
+                body: "ready".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("note");
+
+        // Create a second item with a missing asset path so the heavy extract-pdf job fails cleanly.
+        let bad_pdf = db
+            .create_note(CreateNoteInput {
+                title: Some("Broken PDF".to_owned()),
+                body: "missing asset".to_owned(),
+                metadata: None,
+                sample: Some(false),
+            })
+            .await
+            .expect("bad_pdf");
+        db.update_item(inkling_protocol::rpc::UpdateItemInput {
+            id: bad_pdf.detail.id.clone(),
+            title: None,
+            description: None,
+            body: None,
+            body_format: None,
+            note: None,
+            source_url: None,
+            source_label: None,
+            local_asset_path: Some("assets/items/missing/does-not-exist.pdf".to_owned()),
+            thumbnail_path: None,
+            metadata: None,
+            metadata_patch: None,
+        })
+        .await
+        .expect("set missing asset path");
+
+        // Enqueue a failing heavy-lane job followed by a fast-lane job.
+        let heavy = db
+            .enqueue_job(&bad_pdf.detail.id, "extract-pdf", 1)
+            .await
+            .expect("enqueue heavy");
+        let fast = db
+            .enqueue_job(&note.detail.id, "process-image", 1)
+            .await
+            .expect("enqueue fast");
+
+        let ctx = Arc::new(JobContext {
+            db: Arc::clone(&db),
+            paths,
+            embedder: Arc::new(HashingEmbedder::default()),
+            fetch_options: FetchOptions::default(),
+        });
+        let runner = JobRunner::new(ctx, 2, 1);
+
+        assert!(runner.step_once().await);
+        assert_eq!(runner.available_heavy_permits(), 1);
+        assert_eq!(runner.available_fast_permits(), 2);
+
+        assert!(runner.step_once().await);
+        assert_eq!(runner.available_heavy_permits(), 1);
+        assert_eq!(runner.available_fast_permits(), 2);
+        assert_eq!(db.active_jobs().await.expect("active"), 0);
+
+        let jobs = db
+            .jobs_for(&[bad_pdf.detail.id.clone(), note.detail.id.clone()])
+            .await
+            .expect("jobs_for");
+        let heavy_after = jobs.iter().find(|j| j.id == heavy.id).expect("heavy job");
+        let fast_after = jobs.iter().find(|j| j.id == fast.id).expect("fast job");
+        assert_eq!(heavy_after.status, JobStatus::Failed);
+        assert_eq!(fast_after.status, JobStatus::Completed);
     }
 }
