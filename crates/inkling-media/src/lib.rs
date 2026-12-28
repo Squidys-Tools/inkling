@@ -6,7 +6,7 @@ pub mod palette;
 pub mod thumbnail;
 
 pub use fingerprint::ImageHash;
-pub use palette::{ColorCoverage, analyze_colors};
+pub use palette::{ColorCoverage, analyze_colors, classify_rgb};
 pub use thumbnail::{
     DEFAULT_THUMBNAIL_MAX_EDGE, ThumbnailOutput, generate_thumbnail, resize_to_thumbnail,
 };
@@ -98,5 +98,35 @@ mod tests {
         assert_eq!(tall_thumb.width, 1);
         assert_eq!(tall_thumb.height, 300);
         assert!(tall_thumb.bytes.len() > 16);
+    }
+
+    #[test]
+    fn classifies_near_neutral_grayscale_pixels_into_white_gray_and_black_families() {
+        // Pure and near-neutral off-whites must classify as "white", not orange/yellow.
+        assert_eq!(classify_rgb(255, 255, 255), "white");
+        assert_eq!(classify_rgb(235, 228, 222), "white");
+        assert_eq!(classify_rgb(228, 232, 236), "white");
+
+        // Pure and slightly tinted mid/light grays must classify as "gray".
+        assert_eq!(classify_rgb(128, 128, 128), "gray");
+        assert_eq!(classify_rgb(210, 204, 198), "gray");
+        assert_eq!(classify_rgb(130, 124, 120), "gray");
+
+        // Pure black and near-black charcoal must classify as "black", not red/brown.
+        assert_eq!(classify_rgb(0, 0, 0), "black");
+        assert_eq!(classify_rgb(44, 34, 32), "black");
+        assert_eq!(classify_rgb(35, 32, 30), "black");
+
+        // Verify full image analysis preserves white/gray/black dominance.
+        for (rgba, expected) in [
+            ([235, 228, 222, 255], "white"),
+            ([210, 204, 198, 255], "gray"),
+            ([44, 34, 32, 255], "black"),
+        ] {
+            let img = DynamicImage::ImageRgba8(RgbaImage::from_pixel(32, 32, Rgba(rgba)));
+            let (_, coverages) = analyze_colors(&img, 4);
+            assert_eq!(coverages[0].family, expected, "rgba={rgba:?}");
+            assert!(coverages[0].coverage > 0.95);
+        }
     }
 }
