@@ -1,4 +1,9 @@
 use super::*;
+use connectrpc::ErrorCode;
+use futures_util::StreamExt;
+use inkling_protocol::LibraryChange;
+use inkling_protocol::rpc::CreateNoteInput;
+use tokio::sync::broadcast;
 
 #[tokio::test]
 async fn watch_changes_emits_synthetic_resync_event_when_lagged() {
