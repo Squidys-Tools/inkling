@@ -6,6 +6,47 @@ use std::time::Duration;
 use tokio::sync::{Semaphore, watch};
 
 const DEFAULT_LEASE_MS: i64 = 60_000;
+const DEFAULT_POLL_MIN: Duration = Duration::from_millis(250);
+const DEFAULT_POLL_MAX: Duration = Duration::from_secs(5);
+
+/// Adaptive exponential backoff schedule for idle worker polling loops.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdleBackoff {
+    min_delay: Duration,
+    max_delay: Duration,
+    current: Duration,
+}
+
+impl IdleBackoff {
+    /// Creates a new backoff schedule starting at `min_delay` and capping at `max_delay`.
+    #[must_use]
+    pub fn new(min_delay: Duration, max_delay: Duration) -> Self {
+        let clamped_max = max_delay.max(min_delay);
+        Self {
+            min_delay,
+            max_delay: clamped_max,
+            current: min_delay,
+        }
+    }
+
+    /// Returns the delay that will be used on the next idle tick.
+    #[must_use]
+    pub const fn current_delay(&self) -> Duration {
+        self.current
+    }
+
+    /// Resets the backoff back to `min_delay` after a job is processed.
+    pub const fn on_busy(&mut self) {
+        self.current = self.min_delay;
+    }
+
+    /// Returns the delay for the current idle tick and doubles the next delay up to `max_delay`.
+    pub fn next_idle_delay(&mut self) -> Duration {
+        let delay = self.current;
+        self.current = self.current.saturating_mul(2).min(self.max_delay);
+        delay
+    }
+}
 
 /// Multi-lane background worker pool with separate concurrency budgets for
 /// fast interactive jobs and heavy document/AI jobs.
@@ -15,6 +56,7 @@ pub struct JobRunner {
     fast_permits: Arc<Semaphore>,
     heavy_permits: Arc<Semaphore>,
     poll_interval: Duration,
+    max_poll_interval: Duration,
 }
 
 impl JobRunner {
@@ -24,7 +66,8 @@ impl JobRunner {
             ctx,
             fast_permits: Arc::new(Semaphore::new(fast_concurrency.max(1))),
             heavy_permits: Arc::new(Semaphore::new(heavy_concurrency.max(1))),
-            poll_interval: Duration::from_millis(250),
+            poll_interval: DEFAULT_POLL_MIN,
+            max_poll_interval: DEFAULT_POLL_MAX,
         }
     }
 
@@ -80,13 +123,17 @@ impl JobRunner {
         mut shutdown: watch::Receiver<bool>,
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
+            let mut backoff = IdleBackoff::new(self.poll_interval, self.max_poll_interval);
             loop {
                 if *shutdown.borrow() {
                     break;
                 }
-                if !self.step_once().await {
+                if self.step_once().await {
+                    backoff.on_busy();
+                } else {
+                    let delay = backoff.next_idle_delay();
                     tokio::select! {
-                        () = tokio::time::sleep(self.poll_interval) => {}
+                        () = tokio::time::sleep(delay) => {}
                         _ = shutdown.changed() => {
                             if *shutdown.borrow() {
                                 break;
@@ -189,5 +236,20 @@ mod tests {
         let fast_after = jobs.iter().find(|j| j.id == fast.id).expect("fast job");
         assert_eq!(heavy_after.status, JobStatus::Failed);
         assert_eq!(fast_after.status, JobStatus::Completed);
+    }
+
+    #[test]
+    fn idle_backoff_doubles_until_cap_and_resets_when_busy() {
+        let mut backoff = IdleBackoff::new(Duration::from_millis(100), Duration::from_millis(500));
+        assert_eq!(backoff.current_delay(), Duration::from_millis(100));
+        assert_eq!(backoff.next_idle_delay(), Duration::from_millis(100));
+        assert_eq!(backoff.next_idle_delay(), Duration::from_millis(200));
+        assert_eq!(backoff.next_idle_delay(), Duration::from_millis(400));
+        assert_eq!(backoff.next_idle_delay(), Duration::from_millis(500));
+        assert_eq!(backoff.next_idle_delay(), Duration::from_millis(500));
+
+        backoff.on_busy();
+        assert_eq!(backoff.current_delay(), Duration::from_millis(100));
+        assert_eq!(backoff.next_idle_delay(), Duration::from_millis(100));
     }
 }

@@ -8,7 +8,7 @@ pub mod runner;
 
 pub use handlers::{JobContext, JobExecError, execute_job};
 pub use lanes::{JobLane, lane_for_job};
-pub use runner::JobRunner;
+pub use runner::{IdleBackoff, JobRunner};
 
 #[cfg(test)]
 mod tests {
