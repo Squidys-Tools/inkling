@@ -14,30 +14,42 @@ pub enum UrlError {
 
 /// Parses and validates an external HTTP(S) URL, rejecting loopback, private,
 /// link-local, metadata, and non-web schemes (SSRF protection).
+///
+/// Trailing FQDN dots (e.g. `example.com.` or `localhost.`) are stripped before
+/// validation and normalized onto the returned lowercase URL host.
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     let trimmed = raw.trim();
-    let parsed = Url::parse(trimmed).map_err(|err| UrlError::Invalid(err.to_string()))?;
+    let mut parsed = Url::parse(trimmed).map_err(|err| UrlError::Invalid(err.to_string()))?;
     match parsed.scheme() {
         "http" | "https" => {}
         other => return Err(UrlError::UnsupportedScheme(other.to_owned())),
     }
-    let Some(host) = parsed.host_str() else {
+    let Some(host) = parsed.host_str().map(ToOwned::to_owned) else {
         return Err(UrlError::Invalid("missing host".to_owned()));
     };
     let lower = host.to_ascii_lowercase();
-    if lower == "localhost"
-        || lower.ends_with(".localhost")
-        || lower.rsplit('.').next() == Some("local")
-    {
-        return Err(UrlError::BlockedHost(host.to_owned()));
+    let normalized = lower.trim_end_matches('.');
+    if normalized.is_empty() {
+        return Err(UrlError::Invalid("empty host".to_owned()));
     }
-    if let Ok(ip) = lower
+    if normalized == "localhost"
+        || normalized.ends_with(".localhost")
+        || normalized.rsplit('.').next() == Some("local")
+    {
+        return Err(UrlError::BlockedHost(host));
+    }
+    if let Ok(ip) = normalized
         .trim_start_matches('[')
         .trim_end_matches(']')
         .parse::<IpAddr>()
         && !is_safe_fetch_ip(ip)
     {
-        return Err(UrlError::BlockedHost(host.to_owned()));
+        return Err(UrlError::BlockedHost(host));
+    }
+    if normalized != host {
+        parsed
+            .set_host(Some(normalized))
+            .map_err(|err| UrlError::Invalid(err.to_string()))?;
     }
     Ok(parsed)
 }
@@ -84,8 +96,12 @@ fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
 /// Extracts a clean display label (e.g. `example.com`) from a URL string.
 pub fn display_source_label(raw: &str) -> Option<String> {
     let parsed = Url::parse(raw).ok()?;
-    let host = parsed.host_str()?;
-    Some(host.strip_prefix("www.").unwrap_or(host).to_owned())
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let trimmed = host.trim_end_matches('.');
+    if trimmed.is_empty() {
+        return None;
+    }
+    Some(trimmed.strip_prefix("www.").unwrap_or(trimmed).to_owned())
 }
 
 #[cfg(test)]
@@ -117,6 +133,33 @@ mod tests {
             assert!(
                 parse_safe_http_url(bad).is_err(),
                 "expected block for {bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn normalizes_trailing_dots_preserves_lowercase_and_blocks_fqdn_local_hosts() {
+        let url = parse_safe_http_url("https://WWW.Example.COM./Read/Path?x=1").expect("valid");
+        assert_eq!(url.host_str(), Some("www.example.com"));
+        assert_eq!(url.as_str(), "https://www.example.com/Read/Path?x=1");
+        assert_eq!(
+            display_source_label("https://WWW.EXAMPLE.COM./article").as_deref(),
+            Some("example.com")
+        );
+
+        let multi = parse_safe_http_url("https://Sub.Domain.ORG.../").expect("valid");
+        assert_eq!(multi.host_str(), Some("sub.domain.org"));
+
+        for blocked in [
+            "http://localhost./admin",
+            "http://LOCALHOST../",
+            "http://api.localhost./v1",
+            "http://printer.local./status",
+            "http://./",
+        ] {
+            assert!(
+                parse_safe_http_url(blocked).is_err(),
+                "expected block for {blocked}"
             );
         }
     }
