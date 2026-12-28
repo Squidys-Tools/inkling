@@ -31,17 +31,35 @@ static MAIN_SELECTORS: LazyLock<[Selector; 4]> = LazyLock::new(|| {
     ]
 });
 
-/// Truncates `input` to at most `max_bytes` bytes without splitting a multi-byte UTF-8 character.
 #[must_use]
-pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+fn truncate_utf8_slice(input: &str, max_bytes: usize) -> &str {
     if input.len() <= max_bytes {
-        return input.to_owned();
+        return input;
     }
     let mut end = max_bytes;
     while end > 0 && !input.is_char_boundary(end) {
         end -= 1;
     }
-    input[..end].trim_end().to_owned()
+    input[..end].trim_end()
+}
+
+fn truncate_utf8_in_place(buf: &mut String, max_bytes: usize) {
+    if buf.len() <= max_bytes {
+        return;
+    }
+    let mut end = max_bytes;
+    while end > 0 && !buf.is_char_boundary(end) {
+        end -= 1;
+    }
+    buf.truncate(end);
+    let trimmed_len = buf.trim_end().len();
+    buf.truncate(trimmed_len);
+}
+
+/// Truncates `input` to at most `max_bytes` bytes without splitting a multi-byte UTF-8 character.
+#[must_use]
+pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
+    truncate_utf8_slice(input, max_bytes).to_owned()
 }
 
 /// Returns `true` when `key` is a known analytics or ad-click tracking query parameter.
@@ -196,9 +214,12 @@ pub fn extract_document(raw_html: &str, page_url: Option<&Url>) -> ExtractedDocu
         .og_title
         .value()
         .or_else(|| meta.twitter_title.value())
-        .map(str::to_owned)
-        .or_else(|| first_text(&doc, &TITLE_SELECTOR))
-        .map(|t| truncate_utf8(&t, MAX_TITLE_BYTES))
+        .map(|t| truncate_utf8_slice(t, MAX_TITLE_BYTES).to_owned())
+        .or_else(|| {
+            let mut fallback = first_text(&doc, &TITLE_SELECTOR)?;
+            truncate_utf8_in_place(&mut fallback, MAX_TITLE_BYTES);
+            Some(fallback)
+        })
         .filter(|t| !t.is_empty());
 
     let description = meta
@@ -256,13 +277,11 @@ pub fn extract_document(raw_html: &str, page_url: Option<&Url>) -> ExtractedDocu
 
 fn first_text(doc: &Html, selector: &Selector) -> Option<String> {
     let el = doc.select(selector).next()?;
-    let text = el.text().collect::<Vec<_>>().join(" ");
-    let normalized = collapse_whitespace(&text);
-    if normalized.is_empty() {
-        None
-    } else {
-        Some(normalized)
+    let mut out = String::new();
+    for chunk in el.text() {
+        append_collapsed_whitespace(&mut out, chunk);
     }
+    if out.is_empty() { None } else { Some(out) }
 }
 
 fn pick_main_html(doc: &Html) -> Option<String> {
@@ -293,12 +312,20 @@ fn resolve_url(base: Option<&Url>, raw: &str) -> Option<String> {
 
 fn extract_plain_text(html: &str) -> String {
     let fragment = Html::parse_fragment(html);
-    let raw = fragment.root_element().text().collect::<Vec<_>>().join(" ");
-    collapse_whitespace(&raw)
+    let mut out = String::with_capacity(html.len() / 2);
+    for chunk in fragment.root_element().text() {
+        append_collapsed_whitespace(&mut out, chunk);
+    }
+    out
 }
 
-fn collapse_whitespace(raw: &str) -> String {
-    raw.split_whitespace().collect::<Vec<_>>().join(" ")
+fn append_collapsed_whitespace(out: &mut String, raw: &str) {
+    for word in raw.split_whitespace() {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
 }
 
 #[cfg(test)]
@@ -486,5 +513,24 @@ mod tests {
         let rel_html =
             r#"<html><head><meta property="og:image" content="/cover.png" /></head></html>"#;
         assert_eq!(extract_document(rel_html, None).lead_image_url, None);
+    }
+
+    #[test]
+    fn collapses_whitespace_across_nested_title_and_article_nodes() {
+        let html = "<html>\
+              <head><title>   Deep\t\tRust\n   Notes  </title></head>\
+              <body>\
+                <article>\
+                  <p>  First   paragraph   with\t\ttabs </p>\
+                  <p>\n\nSecond   <strong>bold</strong>  line   </p>\
+                </article>\
+              </body>\
+            </html>";
+        let extracted = extract_document(html, None);
+        assert_eq!(extracted.title.as_deref(), Some("Deep Rust Notes"));
+        assert_eq!(
+            extracted.plain_text,
+            "First paragraph with tabs Second bold line"
+        );
     }
 }
