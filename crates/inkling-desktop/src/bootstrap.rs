@@ -99,13 +99,13 @@ impl RunningDesktopHost {
             db: Arc::new(db),
             paths: Arc::new(paths),
             embedder: Arc::clone(&state.embedder),
+            ocr: Arc::clone(&state.ocr),
             fetch_options: FetchOptions::default(),
         });
-        let runner = Arc::new(JobRunner::new(
-            job_ctx,
-            config.fast_workers,
-            config.heavy_workers,
-        ));
+        let runner = Arc::new(
+            JobRunner::new(job_ctx, config.fast_workers, config.heavy_workers)
+                .with_changes(state.changes.clone()),
+        );
         let worker_handle = runner.spawn(shutdown_rx.clone());
 
         let updater_handle = config.check_updates_on_start.then(|| {

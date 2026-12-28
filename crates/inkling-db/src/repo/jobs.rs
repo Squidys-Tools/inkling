@@ -12,6 +12,13 @@ use sea_orm::{
     QueryFilter, QueryOrder, QuerySelect, Set, Statement, TransactionTrait,
 };
 
+/// Which kinds of job a worker takes.
+#[derive(Debug, Clone, Copy)]
+pub enum JobKinds<'a> {
+    Only(&'a [&'a str]),
+    Except(&'a [&'a str]),
+}
+
 fn parse_status(raw: &str) -> JobStatus {
     match raw {
         "processing" => JobStatus::Processing,
@@ -88,9 +95,26 @@ impl LibraryDb {
         worker_id: &str,
         lease_ms: i64,
     ) -> Result<Option<Job>, DbError> {
+        self.claim_next_job_of(worker_id, lease_ms, JobKinds::Except(&[]))
+            .await
+    }
+
+    /// [`Self::claim_next_job`] among some kinds of job only, so that one worker's
+    /// slow work never stands in front of another's.
+    pub async fn claim_next_job_of(
+        &self,
+        worker_id: &str,
+        lease_ms: i64,
+        kinds: JobKinds<'_>,
+    ) -> Result<Option<Job>, DbError> {
         for _ in 0..32 {
+            let wanted = match kinds {
+                JobKinds::Only(kinds) => job::Column::Kind.is_in(kinds.iter().copied()),
+                JobKinds::Except(kinds) => job::Column::Kind.is_not_in(kinds.iter().copied()),
+            };
             let Some(candidate) = job::Entity::find()
                 .filter(job::Column::Status.eq("pending"))
+                .filter(wanted)
                 .order_by_asc(job::Column::CreatedAt)
                 .order_by_asc(job::Column::Id)
                 .one(self.conn())
@@ -139,6 +163,20 @@ impl LibraryDb {
             .exec(self.conn())
             .await?;
         Ok(res.rows_affected > 0)
+    }
+
+    /// Returns a claimed job to the queue without counting an attempt, for work
+    /// that could not start.
+    pub async fn release_job(&self, job_id: &str) -> Result<(), DbError> {
+        job::Entity::update_many()
+            .col_expr(job::Column::Status, Expr::value("pending"))
+            .col_expr(job::Column::WorkerId, Expr::value(Option::<String>::None))
+            .col_expr(job::Column::LeaseUntil, Expr::value(Option::<i64>::None))
+            .filter(job::Column::Id.eq(job_id))
+            .filter(job::Column::Status.eq("processing"))
+            .exec(self.conn())
+            .await?;
+        Ok(())
     }
 
     /// Marks a job completed and clears its lease.

@@ -10,5 +10,14 @@ workspace = true
 
 [dependencies]
 image.workspace = true
+ocrs = { version = "0.14.0", default-features = false, features = ["rten"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
+rten = { version = "0.28.0", default-features = false, features = ["rten_format"] }
+rten-imageproc = "0.28.0"
+rten-tensor = "0.28.0"
+sha2.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

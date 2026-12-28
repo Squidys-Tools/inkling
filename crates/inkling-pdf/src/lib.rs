@@ -15,6 +15,8 @@ pub const MAX_PDF_OBJECTS: usize = 250_000;
 pub const MAX_PDF_METADATA_BYTES: usize = 4_096;
 /// Maximum extracted characters returned for indexing.
 pub const MAX_PDF_CHARS: usize = 250_000;
+/// Maximum number of textless pages whose pictures are returned for OCR.
+pub const MAX_SCANNED_PAGES: usize = 100;
 
 #[derive(Debug, Error)]
 pub enum PdfError {
@@ -40,6 +42,9 @@ pub struct PdfMetadata {
 pub struct ExtractedPdf {
     pub metadata: PdfMetadata,
     pub text: String,
+    /// The JPEG picture of each page that has no text of its own, in page order, so a
+    /// scan can be read by OCR. Other image encodings are not returned.
+    pub scanned_pages: Vec<Vec<u8>>,
 }
 
 /// Reads a PDF from any [`Read`] stream via a [`BufReader`] enforcing [`MAX_PDF_BYTES`],
@@ -124,24 +129,57 @@ pub fn extract_pdf_with_limits(
 
     let estimated_text_cap = pages.len().saturating_mul(2048).min(max_chars);
     let mut text = String::with_capacity(estimated_text_cap);
+    let mut scanned_pages = Vec::new();
+    // Pages can share one picture, so the copies are bounded as well as the count.
+    let mut scanned_bytes = 0_usize;
     // `Document::get_pages` returns a sorted `BTreeMap<u32, ObjectId>`, so iterating
-    // its keys directly preserves ascending page order without an intermediate `Vec`.
-    for &page_num in pages.keys() {
+    // it preserves ascending page order without an intermediate `Vec`.
+    for (&page_num, &page_id) in &pages {
         if text.len() >= max_chars {
             break;
         }
         let extracted = catch_unwind(AssertUnwindSafe(|| doc.extract_text(&[page_num])))
             .ok()
             .and_then(Result::ok);
-        let Some(page_text) = extracted else {
-            continue;
-        };
-        if append_cleaned_pdf_text_bounded(&mut text, &page_text, max_chars) {
+        let before = text.len();
+        let full = extracted.is_some_and(|page_text| {
+            append_cleaned_pdf_text_bounded(&mut text, &page_text, max_chars)
+        });
+        if full {
             break;
+        }
+        if text.len() == before
+            && scanned_pages.len() < MAX_SCANNED_PAGES
+            && let Some(picture) = page_jpeg(&doc, page_id)
+            && scanned_bytes + picture.len() <= max_bytes
+        {
+            scanned_bytes += picture.len();
+            scanned_pages.push(picture.to_vec());
         }
     }
 
-    Ok(ExtractedPdf { metadata, text })
+    Ok(ExtractedPdf {
+        metadata,
+        text,
+        scanned_pages,
+    })
+}
+
+/// The largest JPEG drawn on a page, which on a scanned page is the page itself.
+fn page_jpeg(doc: &Document, page_id: lopdf::ObjectId) -> Option<&[u8]> {
+    let images = catch_unwind(AssertUnwindSafe(|| doc.get_page_images(page_id)))
+        .ok()?
+        .ok()?;
+    images
+        .into_iter()
+        .filter(|image| {
+            image
+                .filters
+                .as_ref()
+                .is_some_and(|filters| filters == &["DCTDecode"])
+        })
+        .max_by_key(|image| image.width.saturating_mul(image.height))
+        .map(|image| image.content)
 }
 
 #[must_use]

@@ -5,6 +5,9 @@ import { libraryClient } from "../library/connection.ts";
 // Once per item per session: a failed or empty run is not retried on every open.
 const requested = new Set<string>();
 
+// The jobs that read the text of a picture or a PDF (`job_kind` in inkling-protocol).
+const READING_JOBS = new Set(["ocr-image", "extract-pdf", "ocr-pdf"]);
+
 /** Opening an image or PDF with no text and no OCR job asks the library to read it. */
 export function useOcrOnOpen(detail: ItemRecord | null | undefined) {
   const id = detail?.id;
@@ -16,8 +19,7 @@ export function useOcrOnOpen(detail: ItemRecord | null | undefined) {
     void libraryClient()
       .then(async (client) => {
         const jobs = await client.jobsFor({ itemIds: [id] });
-        if (!jobs.some((job) => job.kind === "ocr_image" || job.kind === "ocr_pdf_page"))
-          await client.runOcr({ itemId: id });
+        if (!jobs.some((job) => READING_JOBS.has(job.kind))) await client.runOcr({ itemId: id });
       })
       .catch(() => requested.delete(id));
   }, [id, needsText]);

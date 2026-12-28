@@ -6,6 +6,7 @@ use base64::Engine as _;
 use inkling_ai::Embedder;
 use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
+use inkling_jobs::files::{FileError, NewFile, save_file};
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
 use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, LibraryCard, SpaceKind};
 use inkling_search::{SearchOptions, search_library};
@@ -14,7 +15,6 @@ use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
 use serde::Serialize;
-use serde_json::{Map, Value};
 use std::sync::Arc;
 
 const SETTING_AGENT_READ: &str = "agent_access_read";
@@ -368,7 +368,7 @@ impl InklingMcpServer {
             .map_err(|e| sanitized_internal_error(&e))?;
         let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
         let (slice, offset, total_chars, next_offset) = slice_utf8_char_page(
-            &item.detail.body,
+            item.detail.readable_text(),
             params.text_offset.unwrap_or(0),
             page_size,
         );
@@ -589,47 +589,20 @@ impl InklingMcpServer {
         let bytes = base64::engine::general_purpose::STANDARD
             .decode(params.base64_bytes.as_bytes())
             .map_err(|e| McpError::invalid_params(format!("invalid base64: {e}"), None))?;
-        let captured = self
-            .db
-            .create_note(CreateNoteInput {
-                title: Some(params.file_name.clone()),
-                body: String::new(),
-                metadata: Some({
-                    let mut meta = Map::with_capacity(2);
-                    meta.insert(
-                        "fileName".to_owned(),
-                        Value::String(params.file_name.clone()),
-                    );
-                    meta.insert("byteLength".to_owned(), Value::from(bytes.len()));
-                    meta
-                }),
-                sample: Some(false),
-            })
-            .await
-            .map_err(|e| sanitized_internal_error(&e))?;
-        let dir = self
-            .paths
-            .item_assets_dir(&captured.detail.id)
-            .map_err(|e| sanitized_invalid_params(&e))?;
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(|_| McpError::internal_error("failed to prepare asset directory", None))?;
-        let safe_name: String = std::path::Path::new(&params.file_name)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file.bin")
-            .chars()
-            .map(|c| {
-                if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') {
-                    c
-                } else {
-                    '_'
-                }
-            })
-            .collect();
-        tokio::fs::write(dir.join(&safe_name), &bytes)
-            .await
-            .map_err(|_| McpError::internal_error("failed to store asset file", None))?;
+        let captured = save_file(
+            &self.db,
+            &self.paths,
+            NewFile {
+                name: &params.file_name,
+                bytes: &bytes,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(|error| match error {
+            FileError::Empty | FileError::TooLarge => sanitized_invalid_params(&error),
+            other => sanitized_internal_error(&other),
+        })?;
         serialize_tool_json(&McpSaveResponse {
             id: &captured.detail.id,
             status: "created",
@@ -649,6 +622,7 @@ impl ServerHandler for InklingMcpServer {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn no_model() -> Arc<dyn Embedder> {
         Arc::new(inkling_ai::NomicEmbedder::new(std::path::Path::new(

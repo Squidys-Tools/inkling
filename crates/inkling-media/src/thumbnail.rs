@@ -1,7 +1,9 @@
 use crate::MediaError;
 use fast_image_resize as fir;
+use image::metadata::Orientation;
 use image::{
-    DynamicImage, GenericImageView, ImageFormat, ImageReader, Limits, RgbImage, RgbaImage,
+    DynamicImage, GenericImageView, ImageDecoder, ImageFormat, ImageReader, Limits, RgbImage,
+    RgbaImage,
 };
 use std::io::Cursor;
 
@@ -82,14 +84,37 @@ pub fn check_image_dimensions(raw_bytes: &[u8]) -> Result<(u32, u32), MediaError
     Ok((width, height))
 }
 
-/// Decodes an image after checking header dimensions against decompression-bomb limits.
+/// The width and height a picture is shown at, read from its header. A phone
+/// photo stored sideways reports them swapped.
+pub fn oriented_dimensions(raw_bytes: &[u8]) -> Result<(u32, u32), MediaError> {
+    let (width, height) = check_image_dimensions(raw_bytes)?;
+    let orientation = ImageReader::new(Cursor::new(raw_bytes))
+        .with_guessed_format()
+        .map_err(image::ImageError::IoError)?
+        .into_decoder()?
+        .orientation()?;
+    Ok(match orientation {
+        Orientation::Rotate90
+        | Orientation::Rotate270
+        | Orientation::Rotate90FlipH
+        | Orientation::Rotate270FlipH => (height, width),
+        _ => (width, height),
+    })
+}
+
+/// Decodes an image the right way up, after checking header dimensions against
+/// decompression-bomb limits.
 pub fn decode_image_checked(raw_bytes: &[u8]) -> Result<DynamicImage, MediaError> {
     let _ = check_image_dimensions(raw_bytes)?;
     let mut reader = ImageReader::new(Cursor::new(raw_bytes))
         .with_guessed_format()
         .map_err(image::ImageError::IoError)?;
     reader.limits(decoder_limits());
-    Ok(reader.decode()?)
+    let mut decoder = reader.into_decoder()?;
+    let orientation = decoder.orientation()?;
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 /// Decodes an image and produces a SIMD-resized PNG thumbnail preserving aspect ratio.

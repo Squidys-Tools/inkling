@@ -22,6 +22,7 @@ inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
 inkling-deeplink = { path = "../inkling-deeplink" }
 inkling-diagnostics = { path = "../inkling-diagnostics" }
+inkling-jobs = { path = "../inkling-jobs" }
 inkling-mcp = { path = "../inkling-mcp" }
 inkling-media = { path = "../inkling-media" }
 inkling-ocr = { path = "../inkling-ocr" }

@@ -1,11 +1,12 @@
 #![allow(refining_impl_trait, clippy::unused_async_trait_impl)]
 //! Native `ConnectRPC` implementation of `dev.getinkling.v1.AgentService` (100% parity).
 
-use crate::services::convert::{authorize_state, db_err, pb_item_kind, search_err};
+use crate::services::convert::{authorize_state, db_err, file_err, pb_item_kind, search_err};
 use crate::state::AppState;
 use connectrpc::{
     ConnectError, ErrorCode, RequestContext, Response, ServiceRequest, ServiceResult,
 };
+use inkling_jobs::files::{NewFile, save_file};
 use inkling_proto::dev::getinkling::v1 as pb;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
 use inkling_protocol::{AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, CardScope, ItemKind, SpaceKind};
@@ -169,7 +170,7 @@ impl pb::AgentService for AgentServiceImpl {
         let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
         let requested_offset = usize::try_from(req.text_offset.unwrap_or(0)).unwrap_or(0);
         let (text, offset, total_chars, next_text_offset) =
-            slice_text_page(&item.detail.body, requested_offset, page_size);
+            slice_text_page(item.detail.readable_text(), requested_offset, page_size);
         let file_name = item.detail.local_asset_path.as_deref().and_then(|p| {
             std::path::Path::new(p)
                 .file_name()
@@ -382,32 +383,17 @@ impl pb::AgentService for AgentServiceImpl {
     ) -> ServiceResult<pb::AgentSaveFileResponse> {
         self.require_save(&ctx)?;
         let req = request.to_owned_message();
-        let saved = self
-            .state
-            .db
-            .create_note(CreateNoteInput {
-                title: Some(req.file_name.clone()),
-                body: String::new(),
-                metadata: None,
-                sample: None,
-            })
-            .await
-            .map_err(db_err)?;
-        let dir = self
-            .state
-            .paths
-            .item_assets_dir(&saved.detail.id)
-            .map_err(|e| ConnectError::new(ErrorCode::InvalidArgument, e.to_string()))?;
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
-        let safe = std::path::Path::new(&req.file_name)
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("file.bin");
-        tokio::fs::write(dir.join(safe), &req.data)
-            .await
-            .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        let saved = save_file(
+            &self.state.db,
+            &self.state.paths,
+            NewFile {
+                name: &req.file_name,
+                bytes: &req.data,
+                ..Default::default()
+            },
+        )
+        .await
+        .map_err(file_err)?;
         self.state.emit_item_changed(&saved.detail.id);
         Response::ok(pb::AgentSaveFileResponse {
             id: saved.detail.id,
