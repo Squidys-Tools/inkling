@@ -38,7 +38,23 @@ pub enum InstallerCommand {
     Recover { root: PathBuf },
 }
 
+fn remove_path_if_exists(path: &Path, step: &'static str) -> Result<bool, InstallerError> {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return Ok(false);
+    };
+    let result = if meta.is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    result.map_err(|source| InstallerError::Io { step, source })?;
+    Ok(true)
+}
+
 /// Atomically swaps `staged_dir` into `live_dir` with rollback on failure.
+///
+/// If a prior swap was interrupted leaving a `.inkling-backup` directory behind,
+/// it is recovered cleanly before staging the new release so rollback remains intact.
 ///
 /// # Errors
 /// Returns [`InstallerError`] if renaming or rollback fails.
@@ -50,18 +66,9 @@ pub fn atomic_swap(live_dir: &Path, staged_dir: &Path) -> Result<(), InstallerEr
     let backup = parent.join(BACKUP_DIR);
     let staging_copy = parent.join(STAGING_DIR);
 
-    if backup.exists() {
-        fs::remove_dir_all(&backup).map_err(|source| InstallerError::Io {
-            step: "clean stale backup",
-            source,
-        })?;
-    }
-    if staging_copy.exists() {
-        fs::remove_dir_all(&staging_copy).map_err(|source| InstallerError::Io {
-            step: "clean stale staging",
-            source,
-        })?;
-    }
+    // Recover any interrupted prior swap first: restore missing live_dir from backup
+    // instead of deleting the only copy, or remove stale backup/staging leftovers.
+    let _ = recover_swap(live_dir)?;
 
     fs::rename(staged_dir, &staging_copy).map_err(|source| InstallerError::Io {
         step: "stage release",
@@ -87,28 +94,40 @@ pub fn atomic_swap(live_dir: &Path, staged_dir: &Path) -> Result<(), InstallerEr
         });
     }
 
-    if backup.exists() {
-        let _ = fs::remove_dir_all(&backup);
-    }
+    let _ = remove_path_if_exists(&backup, "clean backup");
     Ok(())
 }
 
-/// Restores an interrupted update if `.inkling-backup` exists and `live_dir` is absent.
-/// Returns `Ok(true)` when a recovery was performed.
+/// Recovers from an interrupted swap when `.inkling-backup` or `.inkling-staging`
+/// remains on disk:
+/// - If `live_dir` is absent and `.inkling-backup` exists, restores `.inkling-backup` to `live_dir`.
+/// - If `live_dir` already exists and `.inkling-backup` remains from a post-swap crash, removes the stale backup.
+/// - Always cleans up any leftover `.inkling-staging` directory.
+///
+/// Returns `Ok(true)` when recovery or stale-artifact cleanup was performed.
 ///
 /// # Errors
-/// Returns [`InstallerError`] if recovery fails.
+/// Returns [`InstallerError`] if recovery or cleanup fails.
 pub fn recover_swap(live_dir: &Path) -> Result<bool, InstallerError> {
     let parent = live_dir.parent().unwrap_or_else(|| Path::new("."));
     let backup = parent.join(BACKUP_DIR);
-    if backup.exists() && !live_dir.exists() {
-        fs::rename(&backup, live_dir).map_err(|source| InstallerError::Io {
-            step: "restore backup",
-            source,
-        })?;
-        return Ok(true);
+    let staging_copy = parent.join(STAGING_DIR);
+    let mut recovered = false;
+
+    if backup.exists() {
+        if live_dir.exists() {
+            recovered |= remove_path_if_exists(&backup, "clean stale backup")?;
+        } else {
+            fs::rename(&backup, live_dir).map_err(|source| InstallerError::Io {
+                step: "restore backup",
+                source,
+            })?;
+            recovered = true;
+        }
     }
-    Ok(false)
+
+    recovered |= remove_path_if_exists(&staging_copy, "clean stale staging")?;
+    Ok(recovered)
 }
 
 #[cfg(test)]
@@ -139,8 +158,11 @@ mod tests {
         let dir = tempdir().expect("tempdir");
         let live = dir.path().join("app");
         let backup = dir.path().join(BACKUP_DIR);
+        let stale_staging = dir.path().join(STAGING_DIR);
         fs::create_dir_all(&backup).expect("backup");
+        fs::create_dir_all(&stale_staging).expect("stale staging");
         fs::write(backup.join("version.txt"), "1.0.0").expect("v1");
+        fs::write(stale_staging.join("version.txt"), "2.0.0-partial").expect("partial");
 
         let restored = recover_swap(&live).expect("recover");
         assert!(restored);
@@ -148,6 +170,42 @@ mod tests {
             fs::read_to_string(live.join("version.txt")).expect("read"),
             "1.0.0"
         );
+        assert!(!stale_staging.exists());
         assert!(!recover_swap(&live).expect("second recover"));
+    }
+
+    #[test]
+    fn cleans_up_leftover_backup_when_live_exists_and_recovers_before_reswap() {
+        let dir = tempdir().expect("tempdir");
+        let live = dir.path().join("app");
+        let backup = dir.path().join(BACKUP_DIR);
+        fs::create_dir_all(&live).expect("live");
+        fs::create_dir_all(&backup).expect("backup");
+        fs::write(live.join("version.txt"), "2.0.0").expect("v2");
+        fs::write(backup.join("version.txt"), "1.0.0").expect("v1");
+
+        // Post-activation crash left .inkling-backup alongside live_dir: recover cleans it up.
+        assert!(recover_swap(&live).expect("cleanup leftover backup"));
+        assert!(!backup.exists());
+        assert_eq!(
+            fs::read_to_string(live.join("version.txt")).expect("live intact"),
+            "2.0.0"
+        );
+        assert!(!recover_swap(&live).expect("idempotent second recover"));
+
+        // Interrupted swap left only .inkling-backup (live_dir missing): atomic_swap recovers first.
+        fs::rename(&live, &backup).expect("simulate interrupted swap");
+        assert!(!live.exists());
+        let next = dir.path().join("release-3");
+        fs::create_dir_all(&next).expect("next");
+        fs::write(next.join("version.txt"), "3.0.0").expect("v3");
+
+        atomic_swap(&live, &next).expect("swap after interrupted swap");
+        assert_eq!(
+            fs::read_to_string(live.join("version.txt")).expect("v3 live"),
+            "3.0.0"
+        );
+        assert!(!backup.exists());
+        assert!(!dir.path().join(STAGING_DIR).exists());
     }
 }
