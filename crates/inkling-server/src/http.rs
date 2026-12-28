@@ -7,8 +7,10 @@ use crate::services::desktop::DesktopServiceImpl;
 use crate::services::library::LibraryServiceImpl;
 use crate::state::AppState;
 use axum::Router;
+use axum::body::Body;
 use axum::extract::{Path, State};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, StatusCode, header};
+use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use connectrpc::Router as ConnectRouter;
@@ -34,6 +36,11 @@ const HEALTH_SERVICES: [&str; 4] = [
 ];
 const IMMUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
 const MUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=3600, must-revalidate";
+const HEADER_CROSS_ORIGIN_RESOURCE_POLICY: HeaderName =
+    HeaderName::from_static("cross-origin-resource-policy");
+const HEADER_PERMISSIONS_POLICY: HeaderName = HeaderName::from_static("permissions-policy");
+const PERMISSIONS_POLICY_VALUE: &str =
+    "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ByteRangeResult {
@@ -70,8 +77,33 @@ pub fn build_router(state: AppState) -> Router {
         .with_state(state)
         .merge(mcp)
         .fallback_service(connect.into_axum_service())
+        .layer(middleware::from_fn(security_headers_middleware))
         .layer(RequestBodyLimitLayer::new(MAX_HTTP_BODY_BYTES))
         .layer(TraceLayer::new_for_http())
+}
+
+async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
+    let mut response = next.run(req).await;
+    apply_default_security_headers(response.headers_mut());
+    response
+}
+
+fn apply_default_security_headers(headers: &mut HeaderMap) {
+    headers
+        .entry(header::X_CONTENT_TYPE_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("nosniff"));
+    headers
+        .entry(header::X_FRAME_OPTIONS)
+        .or_insert_with(|| HeaderValue::from_static("DENY"));
+    headers
+        .entry(header::REFERRER_POLICY)
+        .or_insert_with(|| HeaderValue::from_static("no-referrer"));
+    headers
+        .entry(HEADER_CROSS_ORIGIN_RESOURCE_POLICY)
+        .or_insert_with(|| HeaderValue::from_static("same-site"));
+    headers
+        .entry(HEADER_PERMISSIONS_POLICY)
+        .or_insert_with(|| HeaderValue::from_static(PERMISSIONS_POLICY_VALUE));
 }
 
 fn build_weak_etag(meta: &std::fs::Metadata) -> String {
@@ -614,6 +646,53 @@ mod tests {
                 .get(header::CONTENT_RANGE)
                 .and_then(|v| v.to_str().ok()),
             Some("bytes */10")
+        );
+    }
+
+    #[tokio::test]
+    async fn attaches_defense_in_depth_http_security_headers_to_all_responses() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let app = build_router(AppState::new(db, paths));
+
+        let resp = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/grpc.health.v1.Health/Check")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"service":"dev.getinkling.v1.LibraryService"}"#,
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(resp.status(), StatusCode::OK);
+        let h = resp.headers();
+        assert_eq!(
+            h.get(header::X_CONTENT_TYPE_OPTIONS)
+                .and_then(|v| v.to_str().ok()),
+            Some("nosniff")
+        );
+        assert_eq!(
+            h.get(header::X_FRAME_OPTIONS).and_then(|v| v.to_str().ok()),
+            Some("DENY")
+        );
+        assert_eq!(
+            h.get(header::REFERRER_POLICY).and_then(|v| v.to_str().ok()),
+            Some("no-referrer")
+        );
+        assert_eq!(
+            h.get("cross-origin-resource-policy")
+                .and_then(|v| v.to_str().ok()),
+            Some("same-site")
+        );
+        assert_eq!(
+            h.get("permissions-policy").and_then(|v| v.to_str().ok()),
+            Some(PERMISSIONS_POLICY_VALUE)
         );
     }
 }
