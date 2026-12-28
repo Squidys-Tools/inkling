@@ -55,6 +55,44 @@ pub fn parse_release_version(tag: &str) -> Result<Version, UpdateError> {
 /// # Errors
 /// Returns [`UpdateError::InvalidVersion`] if either `current_version` or the
 /// manifest version is invalid semver.
+/// Maximum length in bytes accepted for a release asset filename.
+const MAX_ASSET_NAME_BYTES: usize = 255;
+
+/// Validates that a manifest or release asset filename is a single clean filename with no
+/// directory separators, traversal sequences (`..`), drive prefixes, whitespace, or control chars.
+pub fn validate_asset_name(name: &str) -> Result<(), UpdateError> {
+    if name.is_empty()
+        || name.len() > MAX_ASSET_NAME_BYTES
+        || name == "."
+        || name == ".."
+        || name.starts_with('.')
+        || name.contains("..")
+        || name
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'/' | b'\\' | b':' | b'\0'))
+    {
+        return Err(UpdateError::InvalidManifest(format!(
+            "unsafe asset name `{name}`"
+        )));
+    }
+    Ok(())
+}
+
+/// Validates that a manifest asset provides a non-empty, well-formed 64-character hex SHA-256 digest.
+pub fn validate_manifest_sha256(raw: &str) -> Result<String, UpdateError> {
+    let trimmed = raw.trim();
+    let stripped = trimmed
+        .strip_prefix("sha256:")
+        .or_else(|| trimmed.strip_prefix("SHA256:"))
+        .unwrap_or(trimmed);
+    if stripped.len() != 64 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(UpdateError::InvalidManifest(
+            "manifest asset is missing a valid 64-hex SHA-256 checksum".to_owned(),
+        ));
+    }
+    Ok(stripped.to_ascii_lowercase())
+}
+
 pub fn select_from_manifest(
     current_version: &str,
     channel: UpdateChannel,
@@ -75,6 +113,10 @@ pub fn select_from_manifest(
         return Ok(None);
     }
 
+    for name in manifest.assets.keys() {
+        validate_asset_name(name)?;
+    }
+
     let mut matching_names: Vec<&String> = manifest
         .assets
         .keys()
@@ -86,22 +128,18 @@ pub fn select_from_manifest(
         return Ok(None);
     };
     let asset = &manifest.assets[asset_name];
+    let verified_sha256 = validate_manifest_sha256(&asset.sha256)?;
 
     let trimmed_base = dl_base.trim().trim_end_matches('/');
     let trimmed_tag = manifest.tag.trim().trim_matches('/');
+    if !trimmed_tag.is_empty() {
+        validate_asset_name(trimmed_tag)?;
+    }
     let asset_url = if trimmed_base.is_empty() || trimmed_tag.is_empty() {
         asset.url.clone()
     } else {
         format!("{trimmed_base}/{trimmed_tag}/{asset_name}")
     };
-
-    let sha_trimmed = asset.sha256.trim();
-    let expected_sha256 = (!sha_trimmed.is_empty()).then(|| {
-        sha_trimmed
-            .strip_prefix("sha256:")
-            .unwrap_or(sha_trimmed)
-            .to_ascii_lowercase()
-    });
 
     Ok(Some(ReleaseInfo {
         version: ver.to_string(),
@@ -111,7 +149,7 @@ pub fn select_from_manifest(
         asset_name: asset_name.clone(),
         asset_url,
         asset_size: asset.size,
-        expected_sha256,
+        expected_sha256: Some(verified_sha256),
     }))
 }
 
