@@ -44,14 +44,20 @@ fn fill_prepared_blobs(blobs: &[GooBlob], out: &mut Vec<PreparedBlob>) {
 }
 
 #[inline]
-#[must_use]
-fn sample_prepared_field(prepared: &[PreparedBlob], px: f32, py: f32) -> f32 {
-    let mut sum = 0.0_f32;
-    for blob in prepared {
-        let dx = px - blob.x;
+fn precompute_row_dy_sq(prepared: &[PreparedBlob], py: f32, row_dy_sq: &mut [f32]) {
+    for (blob, dy_slot) in prepared.iter().zip(row_dy_sq.iter_mut()) {
         let dy = py - blob.y;
-        let dist_sq = dx.mul_add(dx, dy.mul_add(dy, FIELD_EPS));
-        sum += blob.r_sq / dist_sq;
+        *dy_slot = dy.mul_add(dy, FIELD_EPS);
+    }
+}
+
+#[inline]
+#[must_use]
+fn sample_row_field(prepared: &[PreparedBlob], row_dy_sq: &[f32], px: f32) -> f32 {
+    let mut sum = 0.0_f32;
+    for (blob, &dy_sq_eps) in prepared.iter().zip(row_dy_sq.iter()) {
+        let dx = px - blob.x;
+        sum += blob.r_sq / dx.mul_add(dx, dy_sq_eps);
     }
     sum
 }
@@ -131,6 +137,15 @@ pub fn rasterize_goo_mask(
         return;
     }
 
+    let mut stack_dy_sq = [0.0_f32; MAX_STACK_BLOBS];
+    let mut heap_dy_sq = Vec::new();
+    let row_dy_sq: &mut [f32] = if prepared.len() <= MAX_STACK_BLOBS {
+        &mut stack_dy_sq[..prepared.len()]
+    } else {
+        heap_dy_sq.resize(prepared.len(), 0.0);
+        &mut heap_dy_sq
+    };
+
     #[allow(clippy::cast_precision_loss)]
     let inv_w = 1.0 / (width as f32);
     #[allow(clippy::cast_precision_loss)]
@@ -139,10 +154,11 @@ pub fn rasterize_goo_mask(
     for (y, row) in pixels.chunks_exact_mut(width).enumerate() {
         #[allow(clippy::cast_precision_loss)]
         let py = (y as f32 + 0.5) * inv_h;
+        precompute_row_dy_sq(prepared, py, row_dy_sq);
         for (x, pixel) in row.iter_mut().enumerate() {
             #[allow(clippy::cast_precision_loss)]
             let px = (x as f32 + 0.5) * inv_w;
-            let field = sample_prepared_field(prepared, px, py);
+            let field = sample_row_field(prepared, row_dy_sq, px);
             *pixel = [
                 tint_rgb[0],
                 tint_rgb[1],
@@ -214,6 +230,21 @@ mod tests {
             }
         }
         out
+    }
+
+    #[test]
+    fn row_precomputed_dy_sq_matches_reference_on_nonsquare_and_many_blobs() {
+        let many_blobs: Vec<GooBlob> = (0_u16..20)
+            .map(|i| GooBlob {
+                x: f32::from((i * 19) % 100) / 100.0,
+                y: f32::from((i * 31) % 100) / 100.0,
+                radius: 0.06 + f32::from(i % 4) * 0.015,
+            })
+            .collect();
+        let mut actual = vec![0_u8; 29 * 17 * 4];
+        rasterize_goo_mask(&many_blobs, 29, 17, 1.2, [90, 140, 200], &mut actual);
+        let expected = reference_rasterize(&many_blobs, 29, 17, 1.2, [90, 140, 200]);
+        assert_eq!(actual, expected);
     }
 
     #[test]
