@@ -73,13 +73,19 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
         if !is_drainable_inbox_file_name(&file_name) {
             continue;
         }
-        let Ok(meta) = entry.metadata() else {
+        let Ok(file_type) = entry.file_type() else {
             continue;
         };
-        if !meta.is_file() {
+        if file_type.is_symlink() || !file_type.is_file() {
             continue;
         }
         let path = entry.path();
+        let Ok(meta) = fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+            continue;
+        }
         if meta.len() > MAX_INBOX_FILE_BYTES {
             let _ = fs::remove_file(&path);
             continue;
@@ -101,9 +107,15 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
 }
 
 fn read_bounded_inbox_file(path: &Path, expected_len: u64) -> Option<Vec<u8>> {
-    let Ok(file) = fs::File::open(path) else {
+    let sym_meta = fs::symlink_metadata(path).ok()?;
+    if sym_meta.file_type().is_symlink() || !sym_meta.file_type().is_file() {
         return None;
-    };
+    }
+    let file = fs::File::open(path).ok()?;
+    let open_meta = file.metadata().ok()?;
+    if !open_meta.is_file() {
+        return None;
+    }
     let initial_cap = usize::try_from(expected_len.min(MAX_INBOX_FILE_BYTES))
         .unwrap_or(0)
         .saturating_add(1);
@@ -329,5 +341,32 @@ mod tests {
         assert!(!malformed_path.exists());
         assert!(!second_path.exists());
         assert_eq!(drain_inbox(dir.path()).expect("second drain").len(), 0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn drain_inbox_skips_symlinks_without_reading_or_deleting_targets() {
+        let inbox = tempdir().expect("inbox");
+        let outside = tempdir().expect("outside");
+
+        let external_payload =
+            CaptureIntentPayloadV1::Note(inkling_protocol::capture::TextNoteCapturePayloadV1 {
+                version: 1,
+                text: "External file should never be drained".to_owned(),
+            });
+        let external_file = outside.path().join("secret.json");
+        fs::write(
+            &external_file,
+            serde_json::to_vec(&external_payload).expect("ser"),
+        )
+        .expect("write external");
+
+        let link_path = inbox.path().join("linked.json");
+        std::os::unix::fs::symlink(&external_file, &link_path).expect("symlink");
+
+        let drained = drain_inbox(inbox.path()).expect("drain");
+        assert_eq!(drained.len(), 0);
+        assert!(link_path.symlink_metadata().is_ok());
+        assert!(external_file.exists());
     }
 }
