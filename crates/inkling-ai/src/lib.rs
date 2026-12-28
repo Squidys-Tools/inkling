@@ -1,7 +1,7 @@
 //! Semantic embedding, vector similarity, typo-tolerant lexical scoring, and
 //! Reciprocal Rank Fusion (RRF) for hybrid search.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashSet};
 use thiserror::Error;
 
 /// Default embedding dimension matching BGE-small / MiniLM-class local models.
@@ -171,26 +171,43 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> Result<f32, AiError> {
 /// Reciprocal Rank Fusion over multiple ranked ID lists (e.g. FTS5 + semantic).
 ///
 /// Each list is `(weight, ordered_ids)` where rank 0 is the strongest hit.
+/// Duplicate IDs within a single ranking keep their highest rank, non-finite or
+/// non-positive weights are ignored, and tied scores break deterministically by ID.
 #[must_use]
 pub fn rrf_fuse(rankings: &[(f32, &[String])], limit: usize) -> Vec<(String, f32)> {
-    let mut scores: HashMap<&str, f32> = HashMap::new();
+    if limit == 0 {
+        return Vec::new();
+    }
+    let mut scores: BTreeMap<&str, f64> = BTreeMap::new();
     for &(weight, list) in rankings {
-        if weight <= 0.0 {
+        if !weight.is_finite() || weight <= 0.0 {
             continue;
         }
-        for (rank, id) in list.iter().enumerate() {
+        let mut seen = HashSet::with_capacity(list.len());
+        let mut unique_rank = 0_usize;
+        for id in list {
+            if !seen.insert(id.as_str()) {
+                continue;
+            }
             #[allow(clippy::cast_precision_loss)]
-            let contribution = weight / (RRF_K + (rank as f32) + 1.0);
+            let contribution = f64::from(weight) / (f64::from(RRF_K) + (unique_rank as f64) + 1.0);
             *scores.entry(id.as_str()).or_insert(0.0) += contribution;
+            unique_rank += 1;
         }
     }
-    let mut merged: Vec<(String, f32)> = scores
+    let mut merged: Vec<(String, f64)> = scores
         .into_iter()
         .map(|(id, score)| (id.to_owned(), score))
         .collect();
     merged.sort_by(|a, b| b.1.total_cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
     merged.truncate(limit);
     merged
+        .into_iter()
+        .map(|(id, score)| {
+            #[allow(clippy::cast_possible_truncation)]
+            (id, score as f32)
+        })
+        .collect()
 }
 
 /// Optimal-string-alignment Damerau-Levenshtein edit distance over Unicode scalar values.
@@ -316,5 +333,34 @@ mod tests {
         assert_eq!(damerau_levenshtein("日本語", "日本"), 1);
         assert_eq!(damerau_levenshtein("🦀🔥", "🔥🦀"), 1);
         assert_eq!(damerau_levenshtein("naïve", "naïve"), 0);
+    }
+
+    #[test]
+    fn rrf_fuse_breaks_ties_deterministically_by_id_and_ignores_invalid_weights() {
+        let r1 = vec!["z".to_owned(), "a".to_owned(), "m".to_owned()];
+        let r2 = vec!["m".to_owned(), "a".to_owned(), "z".to_owned()];
+        // z and m both appear at rank 0 and rank 2 => exact tie; "m" must precede "z".
+        let fused = rrf_fuse(
+            &[
+                (1.0, &r1),
+                (1.0, &r2),
+                (f32::NAN, &r1),
+                (f32::INFINITY, &r2),
+                (-2.0, &r1),
+            ],
+            10,
+        );
+        let ids: Vec<&str> = fused.iter().map(|(id, _)| id.as_str()).collect();
+        assert_eq!(ids, vec!["m", "z", "a"]);
+
+        // Duplicate entries inside a single list are not double-counted.
+        let dup = vec!["dup".to_owned(), "dup".to_owned(), "other".to_owned()];
+        let single = vec!["other".to_owned(), "dup".to_owned()];
+        let fused_dup = rrf_fuse(&[(1.0, &dup), (1.0, &single)], 5);
+        assert_eq!(fused_dup[0].0, "dup");
+        assert_eq!(fused_dup[1].0, "other");
+        assert!((fused_dup[0].1 - fused_dup[1].1).abs() < 1e-6);
+
+        assert_eq!(rrf_fuse(&[(1.0, &r1)], 0).len(), 0);
     }
 }
