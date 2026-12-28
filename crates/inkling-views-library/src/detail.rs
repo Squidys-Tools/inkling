@@ -264,12 +264,10 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             .gap(10.0)
             .child(section_eyebrow("Inspector", k))
             .child(
-                text(
-                    "Select a card or open an item to view its metadata, source link, and Spaces.",
-                )
-                .font(inkling_rune_kit::sized(k.ty.small, 12.5))
-                .color(t.muted)
-                .wrap(),
+                text("Select a card or open an item to view its metadata, source link, and Piles.")
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                    .color(t.muted)
+                    .wrap(),
             );
     };
 
@@ -291,7 +289,7 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             row()
                 .key(format!("inspector-space-{space_id}"))
                 .role("checkbox")
-                .label(format!("Assign to Space {}", space.name))
+                .label(format!("Add to Pile {}", space.name))
                 .checked(is_member)
                 .focusable(true)
                 .w_full()
@@ -364,7 +362,7 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
                 .unwrap_or_else(|| "Local library".to_owned()),
         ))
         .child(hairline(k))
-        .child(section_eyebrow("Spaces", k))
+        .child(section_eyebrow("Piles", k))
         .child(spaces_box)
 }
 

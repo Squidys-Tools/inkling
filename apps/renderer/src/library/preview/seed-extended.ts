@@ -381,7 +381,7 @@ const notes: SeedItem[] = [
       "## Action items",
       "- [ ] Mei: test with a 32 px image",
       "- [ ] Kofi: try the grid with 2,000 items",
-      "- [x] Me: write up the empty Space state",
+      "- [x] Me: write up the empty Pile state",
     ].join("\n"),
   ),
   note(

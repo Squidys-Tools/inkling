@@ -1,6 +1,6 @@
 //! Create New Space modal dialog supporting both Regular and Smart Spaces.
 
-use inkling_app_state::InklingApp;
+use inkling_app_state::{InklingApp, kind_name};
 use inkling_protocol::{ItemKind, SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, icons, section_eyebrow, space_dot};
 use rune::{El, col, el, row, text};
@@ -11,6 +11,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant
 #[allow(clippy::too_many_lines)]
 pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
+    let kind = kind_name(s.new_space.kind);
 
     let mut swatches = row().items_center().gap(8.0);
     for color in SpaceColor::ALL {
@@ -19,7 +20,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
             row()
                 .key(format!("space-color-{color:?}"))
                 .role("radio")
-                .label(format!("Space color {}", color.as_str()))
+                .label(format!("Color {}", color.as_str()))
                 .checked(active)
                 .focusable(true)
                 .size(26.0, 26.0)
@@ -40,13 +41,13 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
         .items_center()
         .gap(8.0)
         .child(space_kind_chip(
-            "Regular Space",
+            "Pile",
             SpaceKind::Regular,
             s.new_space.kind,
             k,
         ))
         .child(space_kind_chip(
-            "Smart Space",
+            "Trail",
             SpaceKind::Smart,
             s.new_space.kind,
             k,
@@ -66,7 +67,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .items_center()
                 .justify_between()
                 .child(
-                    text("New Space")
+                    text(format!("New {kind}"))
                         .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
                         .color(t.ink_strong),
                 )
@@ -74,7 +75,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
                         .control_size(ControlSize::Small)
-                        .label("Close new space dialog")
+                        .label("Close dialog")
                         .on_press(InklingApp::close_modal)
                         .build(k)
                         .key("new-space-close-btn"),
@@ -82,7 +83,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
         )
         .child(
             TextInput::new(&s.new_space.name)
-                .label("Space name")
+                .label(format!("{kind} name"))
                 .placeholder("e.g. Architecture, Essays, Bookmarks")
                 .width(Some(410.0))
                 .on_edit(|app: &mut InklingApp| &mut app.new_space.name)
@@ -139,7 +140,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .gap(12.0)
                 .child(
                     TextInput::new(&s.new_space.smart_text)
-                        .label("Smart Space filter query")
+                        .label("Trail search")
                         .placeholder("Matches keyword (optional)")
                         .width(Some(410.0))
                         .on_edit(|app: &mut InklingApp| &mut app.new_space.smart_text)
@@ -175,7 +176,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                     .key("new-space-cancel-btn"),
             )
             .child(
-                Button::new("Create Space")
+                Button::new(format!("Create {kind}"))
                     .variant(ButtonVariant::Submit)
                     .on_press(InklingApp::submit_new_space)
                     .build(k)

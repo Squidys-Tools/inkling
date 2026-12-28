@@ -1,5 +1,5 @@
 //! Inkling workspace sidebar: animated Blot mascot header, core navigation,
-//! Spaces (regular + smart with colored dots & tabular counts), and Trash/Settings footer.
+//! Piles and Trails (colored dots & tabular counts), and Trash/Settings footer.
 
 use inkling_protocol::SpaceKind;
 use inkling_rune_kit::{
@@ -72,88 +72,6 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
             k,
         ));
 
-    let spaces_header = row()
-        .w_full()
-        .items_center()
-        .justify_between()
-        .px(10.0)
-        .py(4.0)
-        .child(section_eyebrow("Spaces", k))
-        .child(
-            IconButton::new(&icons::PLUS)
-                .variant(IconButtonVariant::GhostMuted)
-                .control_size(ControlSize::Regular)
-                .label("Create new Space")
-                .on_press(InklingApp::open_new_space)
-                .build(k)
-                .key("sidebar-new-space-btn"),
-        );
-
-    let mut spaces_list = col().key("sidebar-spaces-list").w_full().gap(2.0);
-    if s.library.spaces.is_empty() {
-        spaces_list = spaces_list.child(
-            el().px(10.0).py(6.0).child(
-                text("No Spaces yet")
-                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
-                    .color(t.faint),
-            ),
-        );
-    } else {
-        for space in &s.library.spaces {
-            let sid = space.id.clone();
-            let active = matches!(&s.route, Route::Space(id) if id == &sid);
-            let count = s.library.space_count(space);
-            let is_smart = space.kind == SpaceKind::Smart;
-            let press_id = sid.clone();
-
-            spaces_list = spaces_list.child(
-                row()
-                    .key(format!("nav-space-{sid}"))
-                    .role("button")
-                    .focusable(true)
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .px(10.0)
-                    .py(7.0)
-                    .radius(9.0)
-                    .fill(if active {
-                        t.hover
-                    } else {
-                        rune::Color::TRANSPARENT
-                    })
-                    .on_press(move |app: &mut InklingApp| {
-                        app.navigate(Route::Space(press_id.clone()));
-                    })
-                    .child(
-                        row()
-                            .items_center()
-                            .gap(8.0)
-                            .child(space_dot(space.color, 8.0, k))
-                            .child(
-                                text(space.name.clone())
-                                    .font(if active {
-                                        inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
-                                    } else {
-                                        inkling_rune_kit::sized(k.ty.ui, 13.0)
-                                    })
-                                    .color(if active { t.ink_strong } else { t.ink_soft }),
-                            )
-                            .child(if is_smart {
-                                icon(&icons::SPARKLES, 11.0).color(t.muted)
-                            } else {
-                                el().size(0.0, 0.0)
-                            }),
-                    )
-                    .child(
-                        text(count.to_string())
-                            .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
-                            .color(t.muted),
-                    ),
-            );
-        }
-    }
-
     let mut mid = col()
         .w_full()
         .grow(1.0)
@@ -161,13 +79,8 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         .scroll(rune::ScrollSpec::default())
         .gap(14.0)
         .child(nav_primary)
-        .child(
-            col()
-                .w_full()
-                .gap(4.0)
-                .child(spaces_header)
-                .child(spaces_list),
-        );
+        .child(space_group(s, SpaceKind::Regular, k))
+        .child(space_group(s, SpaceKind::Smart, k));
 
     if s.library.active_jobs > 0 {
         mid = mid.child(
@@ -258,6 +171,113 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         .child(header)
         .child(mid)
         .child(footer)
+}
+
+/// One sidebar heading and its rows: Piles are Regular Spaces, Trails are Smart Spaces.
+fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let (title, new_label, empty, button_key, list_key) = match kind {
+        SpaceKind::Smart => (
+            "Trails",
+            "Create new Trail",
+            "No Trails yet",
+            "sidebar-new-trail-btn",
+            "sidebar-trails-list",
+        ),
+        SpaceKind::Regular => (
+            "Piles",
+            "Create new Pile",
+            "No Piles yet",
+            "sidebar-new-pile-btn",
+            "sidebar-piles-list",
+        ),
+    };
+
+    let header = row()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(10.0)
+        .py(4.0)
+        .child(section_eyebrow(title, k))
+        .child(
+            IconButton::new(&icons::PLUS)
+                .variant(IconButtonVariant::GhostMuted)
+                .control_size(ControlSize::Regular)
+                .label(new_label)
+                .on_press(move |app: &mut InklingApp| {
+                    app.open_new_space();
+                    app.new_space.kind = kind;
+                })
+                .build(k)
+                .key(button_key),
+        );
+
+    let mut list = col().key(list_key).w_full().gap(2.0);
+    let mut spaces = s
+        .library
+        .spaces
+        .iter()
+        .filter(|space| space.kind == kind)
+        .peekable();
+    if spaces.peek().is_none() {
+        list = list.child(
+            el().px(10.0).py(6.0).child(
+                text(empty)
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                    .color(t.faint),
+            ),
+        );
+    }
+    for space in spaces {
+        let sid = space.id.clone();
+        let active = matches!(&s.route, Route::Space(id) if id == &sid);
+        let count = s.library.space_count(space);
+        let press_id = sid.clone();
+
+        list = list.child(
+            row()
+                .key(format!("nav-space-{sid}"))
+                .role("button")
+                .focusable(true)
+                .w_full()
+                .items_center()
+                .justify_between()
+                .px(10.0)
+                .py(7.0)
+                .radius(9.0)
+                .fill(if active {
+                    t.hover
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .on_press(move |app: &mut InklingApp| {
+                    app.navigate(Route::Space(press_id.clone()));
+                })
+                .child(
+                    row()
+                        .items_center()
+                        .gap(8.0)
+                        .child(space_dot(space.color, 8.0, k))
+                        .child(
+                            text(space.name.clone())
+                                .font(if active {
+                                    inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
+                                } else {
+                                    inkling_rune_kit::sized(k.ty.ui, 13.0)
+                                })
+                                .color(if active { t.ink_strong } else { t.ink_soft }),
+                        ),
+                )
+                .child(
+                    text(count.to_string())
+                        .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
+                        .color(t.muted),
+                ),
+        );
+    }
+
+    col().w_full().gap(4.0).child(header).child(list)
 }
 
 fn nav_row(

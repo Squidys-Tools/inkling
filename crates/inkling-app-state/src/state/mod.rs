@@ -19,7 +19,7 @@ use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
 use rune_kit::shell::{PaneState, Reorder};
 
-pub use capture::{CaptureForm, NewSpaceForm};
+pub use capture::{CaptureForm, NewSpaceForm, kind_name};
 pub use library::{CardSize, KindFilter, LibraryStore};
 pub use navigation::{CaptureTab, ModalKind, Route, SettingsTab};
 pub use settings::{ReaderWidth, SettingsState, UpdateChannel};

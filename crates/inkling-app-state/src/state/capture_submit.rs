@@ -1,5 +1,6 @@
 //! Quick Capture and New Space form submission handlers on [`InklingApp`].
 
+use super::kind_name;
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space, SpaceKind, SpaceQuery};
 use uuid::Uuid;
 
@@ -213,7 +214,8 @@ impl InklingApp {
     pub fn submit_new_space(&mut self) {
         let name = self.new_space.name.text.trim().to_owned();
         if name.is_empty() {
-            self.new_space.validation_error = Some("Give this Space a name.".to_owned());
+            let kind = kind_name(self.new_space.kind);
+            self.new_space.validation_error = Some(format!("Give this {kind} a name."));
             return;
         }
         let now = now_epoch_ms();
@@ -243,12 +245,13 @@ impl InklingApp {
             sink.create_space(&space);
         }
         let id = space.id.clone();
+        let created = kind_name(space.kind);
         self.library.spaces.push(space);
         self.new_space.reset();
         self.modal = None;
         self.navigate(Route::Space(id));
         self.toast = Some(ToastNotice {
-            message: format!("Created Space “{name}”."),
+            message: format!("Created {created} “{name}”."),
             is_error: false,
         });
     }

@@ -174,7 +174,7 @@ fn scope_title(s: &InklingApp) -> String {
         Route::Space(id) => s
             .library
             .space_by_id(id)
-            .map_or_else(|| "Space".to_owned(), |sp| sp.name.clone()),
+            .map_or_else(|| "Pile".to_owned(), |sp| sp.name.clone()),
         Route::Shuffle => "Shuffle".to_owned(),
         Route::Trash => "Trash".to_owned(),
         Route::Item(_) => "Item".to_owned(),
