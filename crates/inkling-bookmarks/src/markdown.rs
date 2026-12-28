@@ -14,6 +14,11 @@ fn estimate_url_count(input: &str) -> usize {
         .min(MAX_INITIAL_CAPACITY)
 }
 
+#[must_use]
+fn trim_url_token(token: &str) -> &str {
+    token.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | ',' | ';'))
+}
+
 fn insert_unique_url(
     raw_url: &str,
     title: Option<&str>,
@@ -46,17 +51,46 @@ fn push_bare_urls(segment: &str, seen: &mut HashSet<String>, out: &mut Vec<Parse
         return;
     }
     for token in segment.split_whitespace() {
-        let cleaned = token.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | ',' | ';'));
+        let cleaned = trim_url_token(token);
         if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
             insert_unique_url(cleaned, None, seen, out);
         }
     }
 }
 
+/// Fast-path parser for plain-text URL lists (no Markdown `[title](url)` links)
+/// using zero-copy line trimming and single-URL-per-line detection.
+#[must_use]
+pub fn parse_plain_text_urls(input: &str) -> Vec<ParsedBookmark> {
+    let estimated = estimate_url_count(input);
+    let mut out = Vec::with_capacity(estimated);
+    let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
+
+    for line in input.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || !trimmed.contains("://") {
+            continue;
+        }
+        if !trimmed.contains(char::is_whitespace) {
+            let cleaned = trim_url_token(trimmed);
+            if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
+                insert_unique_url(cleaned, None, &mut seen, &mut out);
+                continue;
+            }
+        }
+        push_bare_urls(trimmed, &mut seen, &mut out);
+    }
+    out
+}
+
 /// Extracts `[title](https://...)` markdown links and bare HTTP(S) URLs in a single
 /// linear scan per line, skipping empty links and deduplicating by normalized URL.
 #[must_use]
 pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
+    if !input.contains("](") {
+        return parse_plain_text_urls(input);
+    }
+
     let estimated = estimate_url_count(input);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
@@ -134,5 +168,22 @@ See https://before.example/a and [Rust](https://rust-lang.org) plus [Docs](https
         assert_eq!(links[3].title, None);
         assert_eq!(links[4].url, "https://tail.example/c");
         assert_eq!(links[4].title, None);
+    }
+
+    #[test]
+    fn fast_path_parses_plain_text_url_lists_with_zero_copy_trimming() {
+        let input = "\
+  https://rust-lang.org  
+\t<https://docs.rs/tokio>;
+not a url line
+https://example.com/a, https://example.com/b
+https://RUST-LANG.ORG/
+";
+        let links = parse_plain_text_urls(input);
+        assert_eq!(links.len(), 4);
+        assert_eq!(links[0].url, "https://rust-lang.org/");
+        assert_eq!(links[1].url, "https://docs.rs/tokio");
+        assert_eq!(links[2].url, "https://example.com/a");
+        assert_eq!(links[3].url, "https://example.com/b");
     }
 }
