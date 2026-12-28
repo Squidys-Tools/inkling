@@ -1,6 +1,7 @@
 import createDOMPurify, { type WindowLike } from "dompurify";
 import { applyEmbedPolicy } from "inkling-library-core/web/embeds";
-import { FRAME_ORIGINS } from "inkling-library-core/web/frame-origins";
+import { isAllowedFrameUrl } from "inkling-library-core/web/frame-origins";
+import { normalizeHttpUrl } from "inkling-library-core/web/url";
 
 // Tags the reader draws, each with its own style in ArticleContent.
 const STYLED = [
@@ -106,13 +107,43 @@ const isArticleTag = (name: string): name is ArticleTag => KEPT.has(name);
 // Whitespace between rows or items is not content, and React refuses it inside a table.
 const NO_TEXT = new Set(["table", "thead", "tbody", "tfoot", "tr", "ul", "ol", "dl"]);
 const VOID_TAGS = new Set<ArticleTag>(["img", "hr", "br", "wbr", "iframe"]);
-const FRAME_ORIGIN_PREFIXES = Object.values(FRAME_ORIGINS).map((origin) => `${origin}/`);
 
 const SANITIZE_CONFIG = {
   ADD_TAGS: ["iframe"],
-  FORBID_TAGS: ["form", "style", "template"],
-  ADD_FORBID_CONTENTS: ["form"],
-  FORBID_ATTR: ["style", "srcset", "popover", "popovertarget", "popovertargetaction"],
+  FORBID_TAGS: [
+    "script",
+    "style",
+    "form",
+    "input",
+    "button",
+    "select",
+    "textarea",
+    "object",
+    "embed",
+    "applet",
+    "base",
+    "meta",
+    "link",
+    "template",
+    "noscript",
+    "svg",
+    "math",
+  ],
+  ADD_FORBID_CONTENTS: ["form", "template", "noscript", "svg", "math"],
+  FORBID_ATTR: [
+    "style",
+    "srcset",
+    "srcdoc",
+    "formaction",
+    "xlink:href",
+    "action",
+    "background",
+    "ping",
+    "popover",
+    "popovertarget",
+    "popovertargetaction",
+  ],
+  ALLOW_DATA_ATTR: false,
   RETURN_DOM_FRAGMENT: true as const,
 };
 
@@ -121,6 +152,7 @@ type ArticleProps = {
   title?: string;
   dir?: "ltr" | "rtl" | "auto";
   href?: string;
+  rel?: "noopener noreferrer";
   src?: string;
   alt?: string;
   width?: number;
@@ -156,12 +188,7 @@ const integer = (value: string | null) => {
 const getAttr = (element: Element, name: string) => element.getAttribute(name) || undefined;
 const getIntAttr = (element: Element, name: string) => integer(element.getAttribute(name));
 
-const isFrameUrl = (url: string) => {
-  for (let i = 0; i < FRAME_ORIGIN_PREFIXES.length; i++) {
-    if (url.startsWith(FRAME_ORIGIN_PREFIXES[i]!)) return true;
-  }
-  return false;
-};
+const isFrameUrl = (url: string) => isAllowedFrameUrl(url);
 
 // Only these attributes reach React, each checked for its tag. URLs have already
 // been through the embed policy, which keeps http(s) links and allowlisted players.
@@ -171,9 +198,14 @@ function propsFor(element: Element, tag: ArticleTag, parent: string): ArticlePro
   if (direction === "ltr" || direction === "rtl" || direction === "auto") props.dir = direction;
   props.title = getAttr(element, "title");
   switch (tag) {
-    case "a":
-      props.href = getAttr(element, "href");
+    case "a": {
+      const safeHref = normalizeHttpUrl(getAttr(element, "href"));
+      if (safeHref) {
+        props.href = safeHref;
+        props.rel = "noopener noreferrer";
+      }
       break;
+    }
     case "img":
       props.src = getAttr(element, "src");
       props.alt = getAttr(element, "alt");
