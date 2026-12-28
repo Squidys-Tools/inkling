@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "inkling — save to your library",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Save pages, links, quotes and images to your local inkling library.",
   "minimum_chrome_version": "116",
   "action": {
