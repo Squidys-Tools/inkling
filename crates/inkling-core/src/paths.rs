@@ -1,7 +1,35 @@
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
+
+/// Where the Electron app (0.1.x) kept the library on this computer, if it can be told.
+#[must_use]
+pub fn earlier_app_library() -> Option<PathBuf> {
+    let portable = std::env::var_os("INKLING_PORTABLE").is_some_and(|value| value == "1");
+    if portable {
+        return Some(std::env::current_exe().ok()?.parent()?.join("data"));
+    }
+    earlier_app_data(std::env::consts::OS, |name| {
+        std::env::var_os(name).filter(|value| !value.is_empty())
+    })
+}
+
+/// Electron's `appData` folder for `os`, with the name that app used inside it.
+fn earlier_app_data(os: &str, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    let home = || var("HOME").or_else(|| var("USERPROFILE")).map(PathBuf::from);
+    let app_data = match os {
+        "windows" => var("APPDATA")
+            .map(PathBuf::from)
+            .or_else(|| Some(home()?.join("AppData").join("Roaming"))),
+        "macos" => Some(home()?.join("Library").join("Application Support")),
+        _ => var("XDG_CONFIG_HOME")
+            .map(PathBuf::from)
+            .or_else(|| Some(home()?.join(".config"))),
+    }?;
+    Some(app_data.join("com.inkling.library"))
+}
 
 /// Canonical directory layout for a single local inkling library.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,6 +201,36 @@ fn validate_relative_asset(relative: &str) -> Result<(), PathError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_electron_library_on_each_system() {
+        let env = |pairs: &'static [(&str, &str)]| {
+            move |name: &str| {
+                pairs
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| OsString::from(value))
+            }
+        };
+        let at = |os, pairs| earlier_app_data(os, env(pairs));
+        assert_eq!(
+            at("macos", &[("HOME", "/Users/a")]),
+            Some(PathBuf::from("/Users/a/Library/Application Support/com.inkling.library"))
+        );
+        assert_eq!(
+            at("linux", &[("HOME", "/home/a")]),
+            Some(PathBuf::from("/home/a/.config/com.inkling.library"))
+        );
+        assert_eq!(
+            at("linux", &[("HOME", "/home/a"), ("XDG_CONFIG_HOME", "/cfg")]),
+            Some(PathBuf::from("/cfg/com.inkling.library"))
+        );
+        assert_eq!(
+            at("windows", &[("APPDATA", "/roaming")]),
+            Some(PathBuf::from("/roaming/com.inkling.library"))
+        );
+        assert_eq!(at("macos", &[]), None);
+    }
     use tempfile::tempdir;
 
     #[test]

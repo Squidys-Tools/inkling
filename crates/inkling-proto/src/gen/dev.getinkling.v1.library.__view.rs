@@ -27027,6 +27027,12 @@ pub struct ExportLibraryResponseView<'a> {
     pub directory: &'a str,
     /// Field 4: `exported_at`
     pub exported_at: i64,
+    /// Field 5: `asset_files`
+    pub asset_files: u64,
+    /// Field 6: `asset_bytes`
+    pub asset_bytes: u64,
+    /// Field 7: `skipped_assets`
+    pub skipped_assets: u64,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ExportLibraryResponseView<'a> {
@@ -27087,6 +27093,27 @@ impl<'a> ::buffa::MessageView<'a> for ExportLibraryResponseView<'a> {
                 )?;
                 view.exported_at = ::buffa::types::decode_int64(&mut cur)?;
             }
+            5u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.asset_files = ::buffa::types::decode_uint64(&mut cur)?;
+            }
+            6u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.asset_bytes = ::buffa::types::decode_uint64(&mut cur)?;
+            }
+            7u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.skipped_assets = ::buffa::types::decode_uint64(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -27119,6 +27146,9 @@ impl<'a> ::buffa::MessageView<'a> for ExportLibraryResponseView<'a> {
             spaces: self.spaces,
             directory: self.directory.to_string(),
             exported_at: self.exported_at,
+            asset_files: self.asset_files,
+            asset_bytes: self.asset_bytes,
+            skipped_assets: self.skipped_assets,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -27142,6 +27172,16 @@ impl<'a> ::buffa::ViewEncode<'a> for ExportLibraryResponseView<'a> {
         if self.exported_at != 0i64 {
             size += 1u64 + ::buffa::types::int64_encoded_len(self.exported_at) as u64;
         }
+        if self.asset_files != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.asset_files) as u64;
+        }
+        if self.asset_bytes != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.asset_bytes) as u64;
+        }
+        if self.skipped_assets != 0u64 {
+            size
+                += 1u64 + ::buffa::types::uint64_encoded_len(self.skipped_assets) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -27164,6 +27204,15 @@ impl<'a> ::buffa::ViewEncode<'a> for ExportLibraryResponseView<'a> {
         }
         if self.exported_at != 0i64 {
             ::buffa::types::put_int64_field(4u32, self.exported_at, buf);
+        }
+        if self.asset_files != 0u64 {
+            ::buffa::types::put_uint64_field(5u32, self.asset_files, buf);
+        }
+        if self.asset_bytes != 0u64 {
+            ::buffa::types::put_uint64_field(6u32, self.asset_bytes, buf);
+        }
+        if self.skipped_assets != 0u64 {
+            ::buffa::types::put_uint64_field(7u32, self.skipped_assets, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -27208,6 +27257,27 @@ impl<'__a> ::serde::Serialize for ExportLibraryResponseView<'__a> {
                 .serialize_entry(
                     "exportedAt",
                     &::buffa::json_helpers::ProtoJson(&self.exported_at),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u64(&self.asset_files) {
+            __map
+                .serialize_entry(
+                    "assetFiles",
+                    &::buffa::json_helpers::ProtoJson(&self.asset_files),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u64(&self.asset_bytes) {
+            __map
+                .serialize_entry(
+                    "assetBytes",
+                    &::buffa::json_helpers::ProtoJson(&self.asset_bytes),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u64(&self.skipped_assets) {
+            __map
+                .serialize_entry(
+                    "skippedAssets",
+                    &::buffa::json_helpers::ProtoJson(&self.skipped_assets),
                 )?;
         }
         __map.end()
@@ -27324,6 +27394,21 @@ impl ExportLibraryResponseOwnedView {
     #[must_use]
     pub fn exported_at(&self) -> i64 {
         self.0.reborrow().exported_at
+    }
+    /// Field 5: `asset_files`
+    #[must_use]
+    pub fn asset_files(&self) -> u64 {
+        self.0.reborrow().asset_files
+    }
+    /// Field 6: `asset_bytes`
+    #[must_use]
+    pub fn asset_bytes(&self) -> u64 {
+        self.0.reborrow().asset_bytes
+    }
+    /// Field 7: `skipped_assets`
+    #[must_use]
+    pub fn skipped_assets(&self) -> u64 {
+        self.0.reborrow().skipped_assets
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ExportLibraryResponseView<'static>>>
@@ -27621,6 +27706,10 @@ pub struct ImportLibraryResponseView<'a> {
     pub skipped: u64,
     /// Field 3: `spaces`
     pub spaces: u64,
+    /// Files copied into the library, including any an existing item was missing.
+    ///
+    /// Field 4: `asset_files`
+    pub asset_files: u64,
     pub __buffa_unknown_fields: ::buffa::UnknownFieldsView<'a>,
 }
 impl<'a> ::buffa::MessageView<'a> for ImportLibraryResponseView<'a> {
@@ -27674,6 +27763,13 @@ impl<'a> ::buffa::MessageView<'a> for ImportLibraryResponseView<'a> {
                 )?;
                 view.spaces = ::buffa::types::decode_uint64(&mut cur)?;
             }
+            4u32 => {
+                ::buffa::encoding::check_wire_type(
+                    tag,
+                    ::buffa::encoding::WireType::Varint,
+                )?;
+                view.asset_files = ::buffa::types::decode_uint64(&mut cur)?;
+            }
             _ => {
                 ::buffa::encoding::skip_field_depth(tag, &mut cur, ctx.depth())?;
                 let span_len = before_tag.len() - cur.len();
@@ -27705,6 +27801,7 @@ impl<'a> ::buffa::MessageView<'a> for ImportLibraryResponseView<'a> {
             imported: self.imported,
             skipped: self.skipped,
             spaces: self.spaces,
+            asset_files: self.asset_files,
             __buffa_unknown_fields: self.__buffa_unknown_fields.to_owned()?.into(),
             ..::core::default::Default::default()
         })
@@ -27725,6 +27822,9 @@ impl<'a> ::buffa::ViewEncode<'a> for ImportLibraryResponseView<'a> {
         if self.spaces != 0u64 {
             size += 1u64 + ::buffa::types::uint64_encoded_len(self.spaces) as u64;
         }
+        if self.asset_files != 0u64 {
+            size += 1u64 + ::buffa::types::uint64_encoded_len(self.asset_files) as u64;
+        }
         size += self.__buffa_unknown_fields.encoded_len() as u64;
         ::buffa::saturate_size(size)
     }
@@ -27744,6 +27844,9 @@ impl<'a> ::buffa::ViewEncode<'a> for ImportLibraryResponseView<'a> {
         }
         if self.spaces != 0u64 {
             ::buffa::types::put_uint64_field(3u32, self.spaces, buf);
+        }
+        if self.asset_files != 0u64 {
+            ::buffa::types::put_uint64_field(4u32, self.asset_files, buf);
         }
         self.__buffa_unknown_fields.write_to(buf);
     }
@@ -27785,6 +27888,13 @@ impl<'__a> ::serde::Serialize for ImportLibraryResponseView<'__a> {
                 .serialize_entry(
                     "spaces",
                     &::buffa::json_helpers::ProtoJson(&self.spaces),
+                )?;
+        }
+        if !::buffa::json_helpers::skip_if::is_zero_u64(&self.asset_files) {
+            __map
+                .serialize_entry(
+                    "assetFiles",
+                    &::buffa::json_helpers::ProtoJson(&self.asset_files),
                 )?;
         }
         __map.end()
@@ -27896,6 +28006,13 @@ impl ImportLibraryResponseOwnedView {
     #[must_use]
     pub fn spaces(&self) -> u64 {
         self.0.reborrow().spaces
+    }
+    /// Files copied into the library, including any an existing item was missing.
+    ///
+    /// Field 4: `asset_files`
+    #[must_use]
+    pub fn asset_files(&self) -> u64 {
+        self.0.reborrow().asset_files
     }
 }
 impl ::core::convert::From<::buffa::OwnedView<ImportLibraryResponseView<'static>>>

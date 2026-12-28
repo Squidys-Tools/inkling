@@ -109,6 +109,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     tracing::info!(%bound, mcp = %state.mcp_http_url, "inkling-library listening");
 
+    // A library folder from the earlier app, served as it is, holds that app's database.
+    let earlier_handle =
+        inkling_server::bring_over_earlier_libraries(&state, vec![state.paths.root().to_path_buf()])
+            .await;
+
     let shutdown_token = state.shutdown.clone();
     let app = build_router(state);
     axum::serve(listener, app)
@@ -119,6 +124,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .await?;
 
+    let _ = earlier_handle.await;
     let _ = worker_handle.await;
     let _ = updater_handle.await;
     Ok(())

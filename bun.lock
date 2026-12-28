@@ -17,7 +17,7 @@
     },
     "apps/extension": {
       "name": "inkling-extension",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@connectrpc/connect": "^2.0.2",
         "@stylexjs/stylex": "0.19.2",
@@ -34,7 +34,7 @@
     },
     "apps/renderer": {
       "name": "inkling-renderer",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@base-ui/react": "1.10.0",
         "@clerk/react": "6.22.4",
@@ -71,6 +71,7 @@
         "@tanstack/react-router": "1.172.1",
         "@tanstack/react-store": "0.11.4",
         "@tanstack/react-virtual": "3.15.4",
+        "@tauri-apps/plugin-dialog": "2.9.0",
         "@tiptap/core": "3.35.3",
         "@tiptap/extension-list": "3.35.3",
         "@tiptap/markdown": "3.35.3",
@@ -99,7 +100,7 @@
     },
     "apps/site": {
       "name": "inkling-site",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@fontsource-variable/dm-sans": "6.0.0",
         "@fontsource/dm-mono": "6.0.0",
@@ -128,11 +129,11 @@
     },
     "packages/inkling-bom": {
       "name": "inkling-bom",
-      "version": "0.2.0",
+      "version": "0.2.1",
     },
     "packages/inkling-editor": {
       "name": "inkling-editor",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@stylexjs/stylex": "0.19.2",
         "@tiptap/core": "3.35.3",
@@ -152,7 +153,7 @@
     },
     "packages/inkling-library-core": {
       "name": "inkling-library-core",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@bufbuild/protobuf": "^2.2.5",
         "entities": "^9.0.0",
@@ -163,7 +164,7 @@
     },
     "packages/inkling-media": {
       "name": "inkling-media",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@stylexjs/stylex": "0.19.2",
         "pdfjs-dist": "6.5.438",
@@ -172,7 +173,7 @@
     },
     "packages/inkling-rpc": {
       "name": "inkling-rpc",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@bufbuild/protobuf": "^2.2.5",
         "@connectrpc/connect": "^2.0.2",
@@ -181,7 +182,7 @@
     },
     "packages/inkling-ui": {
       "name": "inkling-ui",
-      "version": "0.2.0",
+      "version": "0.2.1",
       "dependencies": {
         "@fontsource-variable/dm-sans": "^5.2.5",
         "@fontsource/dm-mono": "^5.2.5",
@@ -193,7 +194,7 @@
     },
     "packages/inkling-wasm": {
       "name": "inkling-wasm",
-      "version": "0.2.0",
+      "version": "0.2.1",
     },
   },
   "packages": {
@@ -654,6 +655,10 @@
     "@tanstack/virtual-core": ["@tanstack/virtual-core@3.22.2", "", {}, "sha512-z/4l0ofpCPSTQPOlKp7BEzCr0ojvKwjJ1RYadtgILUqhTM15hsRPJ5nCKCWRiphZzqT9tBJjBD+Ol81FgK+PCg=="],
 
     "@tanstack/virtual-file-routes": ["@tanstack/virtual-file-routes@1.162.1", "", {}, "sha512-Hg01RhU1g50m5mYV73M5lBOjrbo2qh5Pofg5BZv40q3ibIPjWeKDXO3rFqFkPLJ455PTS547K6w9q6ci967R9g=="],
+
+    "@tauri-apps/api": ["@tauri-apps/api@2.13.0", "", {}, "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA=="],
+
+    "@tauri-apps/plugin-dialog": ["@tauri-apps/plugin-dialog@2.9.0", "", { "dependencies": { "@tauri-apps/api": "^2.13.0" } }, "sha512-2IMHbcnBGurmEEe88uPd3/okUZdL9RgAkQem7N1lNWDnegsnQufHyeu79sIm+A20GeN34jZlxj5KEckAQIWk6w=="],
 
     "@tiptap/core": ["@tiptap/core@3.35.3", "", { "peerDependencies": { "@tiptap/pm": "3.35.3" } }, "sha512-19yPUOZOP9lw3Jyok97qTHFM4mFgan7RoNmT8HXo4aPiH66opOzTSPDMwKhCkUBnDuS5/GEH9kjD8E8AFThXRQ=="],
 

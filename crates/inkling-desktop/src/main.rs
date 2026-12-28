@@ -31,20 +31,31 @@ fn resolve_library_dir(override_dir: Option<PathBuf>) -> PathBuf {
     })
 }
 
+/// The earlier app's own folder is looked in only for the default library: someone
+/// who names a folder is asking for that one.
+fn desktop_config(override_dir: Option<PathBuf>) -> DesktopConfig {
+    let default_library = override_dir.is_none();
+    let mut config = DesktopConfig::for_library(resolve_library_dir(override_dir));
+    if default_library {
+        config
+            .earlier_libraries
+            .extend(inkling_core::earlier_app_library());
+    }
+    config
+}
+
 #[cfg(feature = "tauri-gui")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     use tauri::{WebviewUrl, WebviewWindowBuilder};
 
     init_tracing(false);
     let args = Args::parse();
-    let lib_dir = resolve_library_dir(args.library_directory);
+    let config = desktop_config(args.library_directory);
 
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?;
-    let host = rt.block_on(RunningDesktopHost::start(DesktopConfig::for_library(
-        lib_dir,
-    )))?;
+    let host = rt.block_on(RunningDesktopHost::start(config))?;
     tracing::info!(
         rpc = %host.info.rpc_base_url,
         mcp = %host.info.mcp_http_url,
@@ -69,6 +80,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let init_script = format!("window.__INKLING_BOOTSTRAP__ = {bootstrap_json};");
 
     let run_result = tauri::Builder::default()
+        // The folder picker behind Export and Restore.
+        .plugin(tauri_plugin_dialog::init())
         .setup(move |app| {
             let mut builder =
                 WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
@@ -98,9 +111,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     init_tracing(false);
     let args = Args::parse();
-    let lib_dir = resolve_library_dir(args.library_directory);
+    let config = desktop_config(args.library_directory);
 
-    let host = RunningDesktopHost::start(DesktopConfig::for_library(lib_dir)).await?;
+    let host = RunningDesktopHost::start(config).await?;
     tracing::info!(
         rpc = %host.info.rpc_base_url,
         mcp = %host.info.mcp_http_url,

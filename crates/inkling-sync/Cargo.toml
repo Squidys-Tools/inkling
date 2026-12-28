@@ -12,12 +12,15 @@ workspace = true
 [dependencies]
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
+inkling-ingest = { path = "../inkling-ingest" }
 inkling-protocol = { path = "../inkling-protocol" }
 sea-orm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
+tokio.workspace = true
 tracing.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

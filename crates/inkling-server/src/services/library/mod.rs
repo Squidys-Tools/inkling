@@ -5,7 +5,7 @@ use crate::services::convert::{
     authorize_state, db_err, file_err, from_pb_card_scope_owned, from_pb_similarity_by,
     from_pb_space_color, from_pb_space_kind, from_pb_space_query_owned, pb_card, pb_change_event,
     pb_item_detail, pb_job, pb_kind_count, pb_space, pb_spaces, pb_web_access, require_desktop,
-    search_err,
+    search_err, sync_err,
 };
 use crate::state::{AppState, MAX_CONSECUTIVE_WATCH_LAGS, WatchSubscriberLease};
 use buffa::MessageField;
@@ -940,14 +940,18 @@ impl pb::LibraryService for LibraryServiceImpl {
             &self.state.db,
             &self.state.paths,
             std::path::Path::new(&req.destination),
+            req.timezone_offset_minutes,
         )
         .await
-        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        .map_err(sync_err)?;
         Response::ok(pb::ExportLibraryResponse {
             items: report.items,
             spaces: report.spaces,
             directory: report.directory,
             exported_at: inkling_core::now_millis(),
+            asset_files: report.asset_files,
+            asset_bytes: report.assets_bytes,
+            skipped_assets: report.skipped_assets,
             ..Default::default()
         })
     }
@@ -962,15 +966,17 @@ impl pb::LibraryService for LibraryServiceImpl {
         let req = request.to_owned_message();
         let report = inkling_sync::import_library(
             &self.state.db,
+            &self.state.paths,
             std::path::Path::new(&req.export_directory),
         )
         .await
-        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        .map_err(sync_err)?;
         self.state.emit(LibraryChange::LibraryReplaced {});
         Response::ok(pb::ImportLibraryResponse {
             imported: report.imported_items,
             skipped: report.skipped_duplicate_items,
             spaces: report.imported_spaces,
+            asset_files: report.asset_files,
             ..Default::default()
         })
     }
@@ -1022,7 +1028,14 @@ impl pb::LibraryService for LibraryServiceImpl {
         _request: ServiceRequest<'_, pb::GetLastExportRequest>,
     ) -> ServiceResult<pb::GetLastExportResponse> {
         let _ = authorize_state(&self.state, &ctx)?;
-        Response::ok(pb::GetLastExportResponse::default())
+        let last = inkling_sync::last_export(&self.state.db)
+            .await
+            .map_err(sync_err)?;
+        Response::ok(pb::GetLastExportResponse {
+            exported_at: last.as_ref().map(|l| l.exported_at),
+            items: last.as_ref().map(|l| l.items),
+            ..Default::default()
+        })
     }
 
     async fn get_library_size(

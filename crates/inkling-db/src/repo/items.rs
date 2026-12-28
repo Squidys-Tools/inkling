@@ -1,11 +1,11 @@
-use crate::entities::{item, space_item};
+use crate::entities::{item, space_exclusion, space_item};
 use crate::repo::mapping::{
     MAX_BODY_BYTES, MAX_DESCRIPTION_BYTES, MAX_NOTE_BYTES, MAX_TITLE_BYTES, MAX_URL_BYTES,
     decode_cursor, encode_cursor, model_to_card, model_to_detail, model_to_record, parse_metadata,
     serialize_bounded_metadata, validate_field_len,
 };
 use crate::{DbError, LibraryDb};
-use inkling_core::{display_source_label, new_id, now_millis};
+use inkling_core::{LibraryPaths, display_source_label, new_id, now_millis};
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput, UpdateItemInput};
 use inkling_protocol::{
     CapturedItem, CardPage, CardScope, ItemContent, ItemKind, ItemRecord, KindCount, LibraryCard,
@@ -480,28 +480,83 @@ impl LibraryDb {
         Ok(moved)
     }
 
-    /// Permanently deletes a single item by ID.
+    /// Permanently deletes a single item by ID, along with its files.
     pub async fn delete_item(&self, id: &str) -> Result<(), DbError> {
-        item::Entity::delete_by_id(id.to_owned())
+        let deleted = item::Entity::delete_by_id(id.to_owned())
             .exec(self.conn())
             .await?;
+        if deleted.rows_affected > 0 {
+            self.purge(&[id.to_owned()]).await?;
+        }
         Ok(())
     }
 
     /// Permanently deletes all archived items and returns the deleted IDs.
     pub async fn delete_archived(&self) -> Result<Vec<String>, DbError> {
+        self.delete_where("DELETE FROM items WHERE archived = 1 RETURNING id")
+            .await
+    }
+
+    async fn delete_where(&self, sql: &str) -> Result<Vec<String>, DbError> {
         let rows = self
             .conn()
-            .query_all_raw(Statement::from_string(
-                DbBackend::Sqlite,
-                "DELETE FROM items WHERE archived = 1 RETURNING id".to_owned(),
-            ))
+            .query_all_raw(Statement::from_string(DbBackend::Sqlite, sql.to_owned()))
             .await?;
         let mut ids = Vec::with_capacity(rows.len());
         for row in rows {
             ids.push(row.try_get_by_index::<String>(0)?);
         }
+        self.purge(&ids).await?;
         Ok(ids)
+    }
+
+    /// Removes what deleted items leave outside their own rows: Space membership and
+    /// `assets/items/<id>/`. Every permanent delete ends here. A folder that a remaining
+    /// item still points into is kept.
+    async fn purge(&self, ids: &[String]) -> Result<(), DbError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        for chunk in ids.chunks(500) {
+            space_item::Entity::delete_many()
+                .filter(space_item::Column::ItemId.is_in(chunk.iter().cloned()))
+                .exec(self.conn())
+                .await?;
+            space_exclusion::Entity::delete_many()
+                .filter(space_exclusion::Column::ItemId.is_in(chunk.iter().cloned()))
+                .exec(self.conn())
+                .await?;
+        }
+
+        // An in-memory database has no folder.
+        let Some(root) = self.path().parent().filter(|p| !p.as_os_str().is_empty()) else {
+            return Ok(());
+        };
+        let paths = LibraryPaths::new(root);
+        let in_use: Vec<(Option<String>, Option<String>)> = item::Entity::find()
+            .select_only()
+            .column(item::Column::LocalAssetPath)
+            .column(item::Column::ThumbnailPath)
+            .into_tuple()
+            .all(self.conn())
+            .await?;
+        let in_use: HashSet<&str> = in_use
+            .iter()
+            .flat_map(|(asset, thumbnail)| [asset, thumbnail])
+            .filter_map(|path| path.as_deref()?.strip_prefix("assets/items/")?.split('/').next())
+            .collect();
+        for id in ids.iter().filter(|id| !in_use.contains(id.as_str())) {
+            let Ok(directory) = paths.item_assets_dir(id) else {
+                continue;
+            };
+            match tokio::fs::remove_dir_all(&directory).await {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                // The item is already gone; a file still open elsewhere must not undo that.
+                Err(error) => tracing::warn!(item_id = %id, %error, "item files were not removed"),
+            }
+        }
+        Ok(())
     }
 
     /// Counts all items marked as onboarding samples.
@@ -523,19 +578,12 @@ impl LibraryDb {
 
     /// Deletes all onboarding sample items and returns their IDs.
     pub async fn remove_samples(&self) -> Result<Vec<String>, DbError> {
-        let rows = self
-            .conn()
-            .query_all_raw(Statement::from_string(
-                DbBackend::Sqlite,
-                "DELETE FROM items                  WHERE json_valid(metadata) AND json_type(metadata, '$.sample') = 'true'                  RETURNING id"
-                    .to_owned(),
-            ))
-            .await?;
-        let mut ids = Vec::with_capacity(rows.len());
-        for row in rows {
-            ids.push(row.try_get_by_index::<String>(0)?);
-        }
-        Ok(ids)
+        self.delete_where(
+            "DELETE FROM items \
+             WHERE json_valid(metadata) AND json_type(metadata, '$.sample') = 'true' \
+             RETURNING id",
+        )
+        .await
     }
 
     /// Returns cards by ID preserving requested order and omitting deleted IDs.
@@ -798,6 +846,75 @@ impl LibraryDb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_permanent_delete_takes_files_and_memberships_with_it() {
+        let root = tempfile::tempdir().expect("root");
+        let paths = LibraryPaths::new(root.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open(paths.database()).await.expect("open");
+
+        // One item deleted alone, one with the Trash, one sample, and one whose
+        // folder another item still points into.
+        let mut ids = Vec::new();
+        for title in ["alone", "trashed", "sample", "shared"] {
+            let id = db
+                .create_note(CreateNoteInput {
+                    title: Some(title.to_owned()),
+                    body: title.to_owned(),
+                    metadata: None,
+                    sample: Some(title == "sample"),
+                })
+                .await
+                .expect("note")
+                .detail
+                .id;
+            let folder = paths.item_assets_dir(&id).expect("folder");
+            std::fs::create_dir_all(&folder).expect("mkdir");
+            std::fs::write(folder.join("file"), title).expect("write");
+            ids.push(id);
+        }
+        let folder = |id: &str| paths.item_assets_dir(id).expect("folder");
+        let keeper = db
+            .create_note(CreateNoteInput {
+                title: Some("keeper".to_owned()),
+                body: "keeper".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("keeper")
+            .detail
+            .id;
+        db.conn()
+            .execute_unprepared(&format!(
+                "UPDATE items SET local_asset_path = 'assets/items/{}/file' WHERE id = '{keeper}'; \
+                 INSERT INTO space_items (space_id, item_id, added_at) VALUES ('pile', '{}', 1)",
+                ids[3], ids[0]
+            ))
+            .await
+            .expect("arrange");
+
+        db.delete_item(&ids[0]).await.expect("delete");
+        assert!(!folder(&ids[0]).exists());
+        assert!(folder(&ids[1]).exists());
+        assert!(
+            space_item::Entity::find()
+                .all(db.conn())
+                .await
+                .expect("members")
+                .is_empty()
+        );
+
+        db.set_archived(&ids[1], true).await.expect("trash");
+        db.set_archived(&ids[3], true).await.expect("trash");
+        assert_eq!(db.delete_archived().await.expect("empty").len(), 2);
+        assert!(!folder(&ids[1]).exists());
+        assert!(folder(&ids[3]).join("file").is_file());
+
+        assert_eq!(db.remove_samples().await.expect("samples").len(), 1);
+        assert!(!folder(&ids[2]).exists());
+    }
 
     #[tokio::test]
     async fn crud_pagination_archive_and_samples_work_end_to_end() {

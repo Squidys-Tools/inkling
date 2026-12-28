@@ -14,6 +14,7 @@ use inkling_protocol::{
     constant_time_eq,
 };
 use inkling_search::SearchError;
+use inkling_sync::SyncError;
 
 static CLIENT_HEADER: HeaderName = HeaderName::from_static("x-inkling-client");
 
@@ -83,6 +84,18 @@ pub fn db_err(err: DbError) -> ConnectError {
     match err {
         DbError::NotFound(msg) => ConnectError::new(ErrorCode::NotFound, msg),
         DbError::InvalidArgument(msg) => ConnectError::new(ErrorCode::InvalidArgument, msg),
+        other => ConnectError::new(ErrorCode::Internal, other.to_string()),
+    }
+}
+
+/// The renderer shows these as they are, so a folder that cannot be restored says why.
+pub fn sync_err(err: SyncError) -> ConnectError {
+    match err {
+        SyncError::Db(err) => db_err(err),
+        SyncError::InvalidArchive(msg) => ConnectError::new(ErrorCode::InvalidArgument, msg),
+        err @ (SyncError::UnsafePath(_) | SyncError::ImportLimitExceeded(_)) => {
+            ConnectError::new(ErrorCode::InvalidArgument, err.to_string())
+        }
         other => ConnectError::new(ErrorCode::Internal, other.to_string()),
     }
 }

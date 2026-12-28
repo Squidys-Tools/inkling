@@ -438,10 +438,10 @@ export function createConnectLibraryClient(
         items: Number(res.items),
         archivedItems: 0,
         spaces: Number(res.spaces),
-        assetFiles: 0,
-        skippedAssets: 0,
+        assetFiles: Number(res.assetFiles),
+        skippedAssets: Number(res.skippedAssets),
         databaseBytes: 0,
-        assetsBytes: 0,
+        assetsBytes: Number(res.assetBytes),
       };
     },
     async importLibrary(input) {
@@ -451,7 +451,7 @@ export function createConnectLibraryClient(
         skippedDuplicateItems: Number(res.skipped),
         importedSpaces: Number(res.spaces),
         skippedDuplicateSpaces: 0,
-        assetFiles: 0,
+        assetFiles: Number(res.assetFiles),
         unverifiedAssetFiles: 0,
       };
     },

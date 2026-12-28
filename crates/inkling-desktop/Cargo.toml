@@ -11,7 +11,7 @@ workspace = true
 [features]
 default = []
 # Enable full native WebView windowing via Tauri v2 on GUI build hosts (macOS/Windows/Linux with webkitgtk).
-tauri-gui = ["dep:tauri", "dep:tauri-build"]
+tauri-gui = ["dep:tauri", "dep:tauri-build", "dep:tauri-plugin-dialog"]
 
 [[bin]]
 name = "inkling-desktop"
@@ -30,6 +30,7 @@ inkling-updater = { path = "../inkling-updater" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", optional = true }
+tauri-plugin-dialog = { version = "2", optional = true }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

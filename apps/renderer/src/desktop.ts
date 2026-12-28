@@ -73,7 +73,11 @@ function resolveDesktopBridge(): DesktopBridge | undefined {
     onCaptures: noopUnsubscribe,
     onOpenItem: noopUnsubscribe,
     showContextMenu: async () => null,
-    chooseDirectory: async () => null,
+    chooseDirectory: async (title) => {
+      // Loaded on use: the web preview has no Tauri to answer it.
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      return open({ directory: true, title });
+    },
     showItemInFolder: async () => {},
     copyItemImage: async () => ({ scaled: false }),
     startItemDrag: async () => {},

@@ -38,6 +38,38 @@ const SQLITE_JOURNAL_SIZE_LIMIT: &str = "67108864";
 /// WAL auto-checkpoint threshold in pages.
 const SQLITE_WAL_AUTOCHECKPOINT: &str = "1000";
 
+/// Copies the SQLite database at `source` into the new file `destination`, reading it
+/// without writing to it. Committed rows still in its `-wal` file come along.
+pub async fn snapshot_database(source: &Path, destination: &Path) -> Result<(), DbError> {
+    let destination = destination
+        .to_str()
+        .ok_or_else(|| DbError::InvalidArgument("snapshot path is not UTF-8".to_owned()))?;
+    let conn = open_read_only(source).await?;
+    conn.execute_raw(Statement::from_sql_and_values(
+        DbBackend::Sqlite,
+        "VACUUM INTO ?1",
+        [destination.into()],
+    ))
+    .await?;
+    conn.close().await?;
+    Ok(())
+}
+
+/// Opens a database this app did not make, such as an earlier inkling's, without
+/// migrating or writing to it.
+pub async fn open_read_only(path: &Path) -> Result<DatabaseConnection, DbError> {
+    let connect_opts = SqliteConnectOptions::new()
+        .filename(path)
+        .read_only(true)
+        .busy_timeout(SQLITE_BUSY_TIMEOUT);
+    let pool = SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect_with(connect_opts)
+        .await
+        .map_err(|err| DbErr::Custom(err.to_string()))?;
+    Ok(SqlxSqliteConnector::from_sqlx_sqlite_pool(pool))
+}
+
 /// Async `SeaORM`-backed handle to a single inkling SQLite library.
 #[derive(Debug, Clone)]
 pub struct LibraryDb {
