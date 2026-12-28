@@ -164,6 +164,20 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::GetArticleHtmlResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
+        if req.id.trim().is_empty()
+            || self
+                .state
+                .db
+                .get_item(&req.id)
+                .await
+                .map_err(db_err)?
+                .is_none()
+        {
+            return Err(ConnectError::new(
+                ErrorCode::NotFound,
+                format!("item not found: {}", req.id),
+            ));
+        }
         let html = self
             .state
             .db
@@ -816,6 +830,12 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::GetItemContentResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
+        if req.id.trim().is_empty() {
+            return Err(ConnectError::new(
+                ErrorCode::NotFound,
+                "item not found".to_owned(),
+            ));
+        }
         let content = self
             .state
             .db
@@ -1297,5 +1317,77 @@ mod tests {
             .expect("body");
         let parsed: Value = serde_json::from_slice(&body).expect("json");
         assert_eq!(parsed["code"], "invalid_argument");
+    }
+
+    #[tokio::test]
+    async fn get_item_content_and_get_article_html_return_not_found_for_missing_items() {
+        use axum::body::Body;
+        use axum::http::{Request, StatusCode, header};
+        use inkling_core::LibraryPaths;
+        use inkling_db::LibraryDb;
+        use serde_json::json;
+        use tempfile::tempdir;
+        use tower::ServiceExt;
+
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Present".to_owned()),
+                body: "hello".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+        let state = AppState::new(db, paths);
+        let token = state.current_pairing_token();
+        let app = crate::build_router(state);
+
+        for uri in [
+            "/dev.getinkling.v1.LibraryService/GetItemContent",
+            "/dev.getinkling.v1.LibraryService/GetArticleHtml",
+        ] {
+            let resp = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri(uri)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                        .body(Body::from(
+                            serde_json::to_vec(&json!({ "id": "does-not-exist" })).expect("json"),
+                        ))
+                        .expect("req"),
+                )
+                .await
+                .expect("oneshot");
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND, "uri={uri}");
+            let body = axum::body::to_bytes(resp.into_body(), 1024 * 64)
+                .await
+                .expect("body");
+            let parsed: Value = serde_json::from_slice(&body).expect("json");
+            assert_eq!(parsed["code"], "not_found", "uri={uri}");
+        }
+
+        // Existing item without articleHtml still succeeds with 200 OK.
+        let ok_html = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/dev.getinkling.v1.LibraryService/GetArticleHtml")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .header(header::AUTHORIZATION, format!("Bearer {token}"))
+                    .body(Body::from(
+                        serde_json::to_vec(&json!({ "id": note.detail.id })).expect("json"),
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(ok_html.status(), StatusCode::OK);
     }
 }
