@@ -8,6 +8,7 @@ pub mod platform;
 
 pub use controller::{
     DEFAULT_CHECK_INTERVAL, DEFAULT_DL_BASE, DEFAULT_GITHUB_REPO, UpdateController,
+    validate_update_url,
 };
 pub use github::{
     GithubAsset, GithubRelease, ManifestAsset, ReleaseManifest, parse_release_version,

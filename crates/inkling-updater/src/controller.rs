@@ -3,7 +3,7 @@ use crate::model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
 use crate::platform::TargetPlatform;
-use reqwest::{Client, StatusCode, header};
+use reqwest::{Client, StatusCode, Url, header, redirect};
 use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -37,6 +37,7 @@ pub struct UpdateController {
     repo: String,
     staging_dir: PathBuf,
     platform: TargetPlatform,
+    allow_loopback_http: bool,
     client: Client,
     state: Arc<RwLock<UpdateState>>,
     tx: watch::Sender<UpdateState>,
@@ -48,17 +49,19 @@ impl UpdateController {
     /// Creates a new updater controller targeting `dl.getinkling.dev` with fallback to `getinkling/inkling`.
     #[must_use]
     pub fn new(current_version: impl Into<String>, staging_dir: PathBuf) -> Self {
-        Self::with_endpoints(
-            DEFAULT_DL_BASE,
-            "https://api.github.com",
-            DEFAULT_GITHUB_REPO,
+        Self::build(
+            Some(DEFAULT_DL_BASE.to_owned()),
+            "https://api.github.com".to_owned(),
+            DEFAULT_GITHUB_REPO.to_owned(),
             current_version.into(),
             staging_dir,
             TargetPlatform::current(),
+            false,
         )
     }
 
     /// Creates a controller with a custom GitHub API base URL (disabling the primary manifest feed).
+    /// Plaintext loopback HTTP (`127.0.0.1` / `localhost` / `[::1]`) is only permitted under `#[cfg(test)]`.
     #[must_use]
     pub fn with_endpoint(
         api_base: impl Into<String>,
@@ -74,10 +77,12 @@ impl UpdateController {
             current_version,
             staging_dir,
             platform,
+            cfg!(test),
         )
     }
 
     /// Creates a controller with custom `dl.getinkling.dev` manifest base and GitHub API fallback base.
+    /// Plaintext loopback HTTP (`127.0.0.1` / `localhost` / `[::1]`) is only permitted under `#[cfg(test)]`.
     #[must_use]
     pub fn with_endpoints(
         dl_base: impl Into<String>,
@@ -96,6 +101,7 @@ impl UpdateController {
             current_version,
             staging_dir,
             platform,
+            cfg!(test),
         )
     }
 
@@ -106,6 +112,7 @@ impl UpdateController {
         current_version: String,
         staging_dir: PathBuf,
         platform: TargetPlatform,
+        allow_loopback_http: bool,
     ) -> Self {
         let initial = UpdateState {
             current_version,
@@ -114,8 +121,18 @@ impl UpdateController {
             phase: UpdatePhase::Idle,
         };
         let (tx, _) = watch::channel(initial.clone());
+        let policy = redirect::Policy::custom(move |attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("too many update redirects");
+            }
+            if validate_update_url(attempt.url().as_str(), allow_loopback_http).is_err() {
+                return attempt.error("blocked insecure update redirect");
+            }
+            attempt.follow()
+        });
         let client = Client::builder()
             .timeout(Duration::from_secs(30))
+            .redirect(policy)
             .user_agent(format!("Inkling-Updater/{}", env!("CARGO_PKG_VERSION")))
             .build()
             .expect("reqwest client");
@@ -125,6 +142,7 @@ impl UpdateController {
             repo,
             staging_dir,
             platform,
+            allow_loopback_http,
             client,
             state: Arc::new(RwLock::new(initial)),
             tx,
@@ -206,6 +224,7 @@ impl UpdateController {
             UpdateChannel::Nightly => "nightly",
         };
         let url = format!("{}/{feed}/manifest.json", dl_base.trim_end_matches('/'));
+        let validated_url = validate_update_url(&url, self.allow_loopback_http)?;
         let cached_etag = {
             let cache = self.manifest_cache.lock().await;
             if cache.channel == Some(snapshot.channel) {
@@ -215,7 +234,7 @@ impl UpdateController {
             }
         };
 
-        let mut request = self.client.get(&url);
+        let mut request = self.client.get(validated_url);
         if let Some(etag) = cached_etag.as_deref() {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
@@ -259,9 +278,10 @@ impl UpdateController {
             self.api_base.trim_end_matches('/'),
             self.repo
         );
+        let validated_url = validate_update_url(&url, self.allow_loopback_http)?;
         let resp = self
             .client
-            .get(&url)
+            .get(validated_url)
             .header("Accept", "application/vnd.github+json")
             .send()
             .await?;
@@ -340,7 +360,9 @@ impl UpdateController {
             .map(validate_sha256_hex)
             .transpose()?;
 
-        let mut resp = self.client.get(&release.asset_url).send().await?;
+        let validated_asset_url =
+            validate_update_url(&release.asset_url, self.allow_loopback_http)?;
+        let mut resp = self.client.get(validated_asset_url).send().await?;
         if !resp.status().is_success() {
             return Err(UpdateError::ApiStatus(resp.status().as_u16()));
         }
@@ -418,6 +440,33 @@ impl UpdateController {
             }
         })
     }
+}
+
+/// Enforces HTTPS-only update manifest and release download URLs, allowing plaintext HTTP
+/// strictly for explicit loopback hosts (`127.0.0.1`, `localhost`, `[::1]`) when
+/// `allow_loopback_http` is enabled (test environments only).
+pub fn validate_update_url(raw: &str, allow_loopback_http: bool) -> Result<Url, UpdateError> {
+    let trimmed = raw.trim();
+    let parsed = Url::parse(trimmed).map_err(|_| UpdateError::InsecureUrl(trimmed.to_owned()))?;
+    if !parsed.username().is_empty() || parsed.password().is_some() {
+        return Err(UpdateError::InsecureUrl(trimmed.to_owned()));
+    }
+    let Some(host) = parsed.host_str() else {
+        return Err(UpdateError::InsecureUrl(trimmed.to_owned()));
+    };
+    match parsed.scheme() {
+        "https" => Ok(parsed),
+        "http" if allow_loopback_http && is_loopback_host(host) => Ok(parsed),
+        _ => Err(UpdateError::InsecureUrl(trimmed.to_owned())),
+    }
+}
+
+#[must_use]
+fn is_loopback_host(host: &str) -> bool {
+    host.eq_ignore_ascii_case("localhost")
+        || host == "127.0.0.1"
+        || host == "[::1]"
+        || host == "::1"
 }
 
 const fn should_emit_download_progress(downloaded: u64, last_reported: u64, total: u64) -> bool {
@@ -520,5 +569,45 @@ mod tests {
             total
         ));
         assert!(should_emit_download_progress(total, total - 1024, total));
+    }
+
+    #[test]
+    fn enforces_https_only_update_urls_with_explicit_loopback_exception() {
+        assert!(
+            validate_update_url("https://dl.getinkling.dev/latest/manifest.json", false).is_ok()
+        );
+        assert!(
+            validate_update_url(
+                "https://api.github.com/repos/getinkling/inkling/releases",
+                false
+            )
+            .is_ok()
+        );
+
+        for insecure in [
+            "http://dl.getinkling.dev/latest/manifest.json",
+            "http://example.com/Inkling.dmg",
+            "http://127.0.0.1:41930/manifest.json",
+            "http://localhost:8080/update.dmg",
+            "file:///etc/passwd",
+            "ftp://dl.getinkling.dev/update.dmg",
+            "https://user:pass@dl.getinkling.dev/latest/manifest.json",
+        ] {
+            assert!(
+                matches!(
+                    validate_update_url(insecure, false),
+                    Err(UpdateError::InsecureUrl(_))
+                ),
+                "expected InsecureUrl for {insecure}"
+            );
+        }
+
+        assert!(validate_update_url("http://127.0.0.1:41930/manifest.json", true).is_ok());
+        assert!(validate_update_url("http://localhost:41930/manifest.json", true).is_ok());
+        assert!(validate_update_url("http://[::1]:41930/manifest.json", true).is_ok());
+        assert!(matches!(
+            validate_update_url("http://evil.example.com/update.dmg", true),
+            Err(UpdateError::InsecureUrl(_))
+        ));
     }
 }
