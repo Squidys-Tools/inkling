@@ -110,6 +110,27 @@ impl AgentMcpTarget {
     }
 }
 
+fn merge_server_entry(existing: Option<&Value>, target: &AgentMcpTarget) -> Value {
+    let mut entry = target.to_server_entry();
+    let existing_env = existing
+        .and_then(|val| val.get("env"))
+        .and_then(Value::as_object);
+    if let Some(prev_env) = existing_env
+        && let Some(entry_obj) = entry.as_object_mut()
+    {
+        let mut merged_env = prev_env.clone();
+        if let Some(target_env) = entry_obj.get("env").and_then(Value::as_object) {
+            for (k, v) in target_env {
+                merged_env.insert(k.clone(), v.clone());
+            }
+        }
+        if !merged_env.is_empty() {
+            entry_obj.insert("env".to_owned(), Value::Object(merged_env));
+        }
+    }
+    entry
+}
+
 /// Checks whether `app` currently has an `inkling` MCP entry configured under `home_dir`.
 #[must_use]
 pub fn is_connected(app: AiApp, home_dir: &Path) -> bool {
@@ -135,8 +156,8 @@ pub fn connected_apps(home_dir: &Path) -> Vec<AiApp> {
 }
 
 /// Atomically adds or removes Inkling's MCP entry in `app`'s JSON config.
-/// Existing unrelated entries are preserved, output ends with a single trailing newline,
-/// and unreadable/malformed JSON files are left untouched (`Unreadable`).
+/// Existing unrelated entries and existing `env` keys are preserved, output ends with
+/// a single trailing newline, and unreadable/malformed JSON files are left untouched.
 ///
 /// # Errors
 /// Returns [`AgentsConfigError::Io`] on filesystem write failures.
@@ -171,7 +192,8 @@ pub fn set_app_connection(
         let Some(servers) = servers_val.as_object_mut() else {
             return Ok(AiConnectionOutcome::Unreadable);
         };
-        servers.insert(SERVER_KEY.to_owned(), target.to_server_entry());
+        let merged = merge_server_entry(servers.get(SERVER_KEY), target);
+        servers.insert(SERVER_KEY.to_owned(), merged);
         AiConnectionOutcome::Added
     } else {
         let Some(servers_val) = root.get_mut(field) else {
@@ -272,6 +294,56 @@ mod tests {
         assert_eq!(
             set_app_connection(AiApp::Cursor, home.path(), false, &target).expect("second remove"),
             AiConnectionOutcome::Missing
+        );
+    }
+
+    #[test]
+    fn preserves_existing_inkling_env_and_unrelated_server_envs_across_toggles() {
+        let home = tempdir().expect("home");
+        let path = AiApp::Vscode.config_path(home.path());
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(
+            &path,
+            r#"{"servers":{"inkling":{"command":"old","env":{"CUSTOM_FLAG":"1","INKLING_PORT":"41930"}},"github":{"command":"gh-mcp","env":{"GITHUB_TOKEN":"keep-me"}}}}"#,
+        )
+        .expect("seed");
+
+        let mut env = BTreeMap::new();
+        env.insert("INKLING_PORT".to_owned(), "41931".to_owned());
+        let stdio_target = AgentMcpTarget {
+            http_url: None,
+            command: "inkling-command".to_owned(),
+            args: vec!["mcp".to_owned()],
+            env,
+        };
+
+        assert_eq!(
+            set_app_connection(AiApp::Vscode, home.path(), true, &stdio_target).expect("update"),
+            AiConnectionOutcome::Added
+        );
+        let updated: Value =
+            serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+        assert_eq!(updated["servers"]["inkling"]["command"], "inkling-command");
+        assert_eq!(updated["servers"]["inkling"]["env"]["CUSTOM_FLAG"], "1");
+        assert_eq!(
+            updated["servers"]["inkling"]["env"]["INKLING_PORT"],
+            "41931"
+        );
+        assert_eq!(
+            updated["servers"]["github"]["env"]["GITHUB_TOKEN"],
+            "keep-me"
+        );
+
+        assert_eq!(
+            set_app_connection(AiApp::Vscode, home.path(), false, &stdio_target).expect("remove"),
+            AiConnectionOutcome::Removed
+        );
+        let after_remove: Value =
+            serde_json::from_str(&fs::read_to_string(&path).expect("read")).expect("json");
+        assert!(after_remove["servers"].get("inkling").is_none());
+        assert_eq!(
+            after_remove["servers"]["github"]["env"]["GITHUB_TOKEN"],
+            "keep-me"
         );
     }
 
