@@ -43,6 +43,7 @@ const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "avif",
 const FILE_EXTENSIONS: &[&str] = &["epub", "zip", "tar", "gz", "dmg", "exe", "deb", "appimage"];
 
 /// Returns true only when `raw_url` is an HTTPS URL targeting an allowlisted embed host.
+#[must_use]
 pub fn is_allowed_embed_url(raw_url: &str) -> bool {
     let Ok(parsed) = Url::parse(raw_url.trim()) else {
         return false;
@@ -53,107 +54,187 @@ pub fn is_allowed_embed_url(raw_url: &str) -> bool {
     let Some(host) = parsed.host_str() else {
         return false;
     };
-    let lower = host.to_ascii_lowercase();
-    ALLOWED_EMBED_HOSTS.contains(&lower.as_str()) || lower.ends_with(".substack.com")
+    ALLOWED_EMBED_HOSTS
+        .iter()
+        .any(|allowed| host.eq_ignore_ascii_case(allowed))
+        || ends_with_ascii_ci(host, ".substack.com")
 }
 
 /// Classifies a URL into an `ItemKind` across social posts, video platforms,
 /// book catalogs, direct images, PDFs, files, and general articles.
+#[must_use]
 pub fn classify_url(url: &Url) -> ItemKind {
-    let raw_host = url.host_str().map_or_default(str::to_ascii_lowercase);
-    let host = raw_host.strip_prefix("www.").unwrap_or(&raw_host);
-    let path = url.path().to_ascii_lowercase();
+    let raw_host = url.host_str().unwrap_or("");
+    let host = strip_www_prefix(raw_host);
+    let path = url.path();
     let ext = path
         .rsplit('/')
         .next()
         .and_then(|seg| seg.rsplit_once('.'))
         .map(|(_, e)| e);
 
-    if ext == Some("pdf") || is_arxiv_pdf(host, &path) {
+    if ext.is_some_and(|e| e.eq_ignore_ascii_case("pdf")) || is_arxiv_pdf(host, path) {
         return ItemKind::Pdf;
     }
-    if ext.is_some_and(|e| IMAGE_EXTENSIONS.contains(&e)) || IMAGE_HOSTS.contains(&host) {
+    if ext.is_some_and(|e| IMAGE_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
+        || IMAGE_HOSTS.iter().any(|h| host.eq_ignore_ascii_case(h))
+    {
         return ItemKind::Image;
     }
-    if ext.is_some_and(|e| FILE_EXTENSIONS.contains(&e)) {
+    if ext.is_some_and(|e| FILE_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x))) {
         return ItemKind::File;
     }
-    if is_book_url(host, &path) {
+    if is_book_url(host, path) {
         return ItemKind::Book;
     }
     if is_video_url(host) {
         return ItemKind::Video;
     }
-    if is_post_url(host, &path) {
+    if is_post_url(host, path) {
         return ItemKind::Post;
     }
     ItemKind::Article
 }
 
-fn is_arxiv_pdf(host: &str, path: &str) -> bool {
-    (host == "arxiv.org" || host.ends_with(".arxiv.org")) && path.starts_with("/pdf/")
+#[must_use]
+fn strip_www_prefix(host: &str) -> &str {
+    if starts_with_ascii_ci(host, "www.") {
+        &host[4..]
+    } else {
+        host
+    }
 }
 
+#[must_use]
+fn starts_with_ascii_ci(haystack: &str, prefix: &str) -> bool {
+    haystack
+        .as_bytes()
+        .get(..prefix.len())
+        .is_some_and(|slice| slice.eq_ignore_ascii_case(prefix.as_bytes()))
+}
+
+#[must_use]
+fn ends_with_ascii_ci(haystack: &str, suffix: &str) -> bool {
+    let Some(start) = haystack.len().checked_sub(suffix.len()) else {
+        return false;
+    };
+    haystack.as_bytes()[start..].eq_ignore_ascii_case(suffix.as_bytes())
+}
+
+#[must_use]
+fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
+    let needle_bytes = needle.as_bytes();
+    if needle_bytes.is_empty() {
+        return true;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle_bytes.len())
+        .any(|window| window.eq_ignore_ascii_case(needle_bytes))
+}
+
+#[must_use]
+fn matches_host_or_subdomain(host: &str, domain: &str) -> bool {
+    if host.eq_ignore_ascii_case(domain) {
+        return true;
+    }
+    let Some(dot_idx) = host.len().checked_sub(domain.len() + 1) else {
+        return false;
+    };
+    let bytes = host.as_bytes();
+    bytes[dot_idx] == b'.' && bytes[dot_idx + 1..].eq_ignore_ascii_case(domain.as_bytes())
+}
+
+#[must_use]
+fn is_arxiv_pdf(host: &str, path: &str) -> bool {
+    matches_host_or_subdomain(host, "arxiv.org") && starts_with_ascii_ci(path, "/pdf/")
+}
+
+#[must_use]
 fn is_video_url(host: &str) -> bool {
     VIDEO_HOSTS
         .iter()
-        .any(|domain| host == *domain || host.ends_with(&format!(".{domain}")))
+        .any(|domain| matches_host_or_subdomain(host, domain))
 }
 
+#[must_use]
 fn is_book_url(host: &str, path: &str) -> bool {
-    (host == "openlibrary.org" && (path.starts_with("/books/") || path.starts_with("/works/")))
-        || (host == "goodreads.com" && path.starts_with("/book/"))
-        || (host == "bookshop.org" && path.starts_with("/p/books/"))
-        || (host == "app.thestorygraph.com" && path.starts_with("/books/"))
-        || host == "books.google.com"
+    (host.eq_ignore_ascii_case("openlibrary.org")
+        && (starts_with_ascii_ci(path, "/books/") || starts_with_ascii_ci(path, "/works/")))
+        || (host.eq_ignore_ascii_case("goodreads.com") && starts_with_ascii_ci(path, "/book/"))
+        || (host.eq_ignore_ascii_case("bookshop.org") && starts_with_ascii_ci(path, "/p/books/"))
+        || (host.eq_ignore_ascii_case("app.thestorygraph.com")
+            && starts_with_ascii_ci(path, "/books/"))
+        || host.eq_ignore_ascii_case("books.google.com")
 }
 
+#[must_use]
 fn is_post_url(host: &str, path: &str) -> bool {
-    (matches!(host, "x.com" | "twitter.com") && path.contains("/status/"))
-        || ((host == "bsky.app" || host.ends_with(".bsky.app")) && path.contains("/post/"))
-        || (matches!(host, "threads.net" | "threads.com") && path.contains("/post/"))
-        || ((host == "reddit.com" || host.ends_with(".reddit.com")) && path.contains("/comments/"))
-        || (host == "news.ycombinator.com" && path == "/item")
-        || (host == "lobste.rs" && path.starts_with("/s/"))
-        || (host == "linkedin.com"
-            && (path.starts_with("/posts/") || path.starts_with("/feed/update/")))
+    ((host.eq_ignore_ascii_case("x.com") || host.eq_ignore_ascii_case("twitter.com"))
+        && contains_ascii_ci(path, "/status/"))
+        || (matches_host_or_subdomain(host, "bsky.app") && contains_ascii_ci(path, "/post/"))
+        || ((host.eq_ignore_ascii_case("threads.net") || host.eq_ignore_ascii_case("threads.com"))
+            && contains_ascii_ci(path, "/post/"))
+        || (matches_host_or_subdomain(host, "reddit.com") && contains_ascii_ci(path, "/comments/"))
+        || (host.eq_ignore_ascii_case("news.ycombinator.com") && path.eq_ignore_ascii_case("/item"))
+        || (host.eq_ignore_ascii_case("lobste.rs") && starts_with_ascii_ci(path, "/s/"))
+        || (host.eq_ignore_ascii_case("linkedin.com")
+            && (starts_with_ascii_ci(path, "/posts/")
+                || starts_with_ascii_ci(path, "/feed/update/")))
         || is_substack_note(host, path)
         || is_github_gist(host, path)
         || is_fediverse_post(path)
 }
 
+#[must_use]
 fn is_substack_note(host: &str, path: &str) -> bool {
-    (host == "substack.com" || host.ends_with(".substack.com"))
-        && (path.contains("/note/") || path.starts_with("/home/post/"))
+    matches_host_or_subdomain(host, "substack.com")
+        && (contains_ascii_ci(path, "/note/") || starts_with_ascii_ci(path, "/home/post/"))
 }
 
+#[must_use]
 fn is_github_gist(host: &str, path: &str) -> bool {
-    if host != "gist.github.com" {
+    if !host.eq_ignore_ascii_case("gist.github.com") {
         return false;
     }
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    segments.len() >= 2 && segments[1].bytes().all(|b| b.is_ascii_hexdigit())
+    let mut segments = path.split('/').filter(|s| !s.is_empty());
+    let _owner = segments.next();
+    segments
+        .next()
+        .is_some_and(|gist_id| gist_id.bytes().all(|b| b.is_ascii_hexdigit()))
 }
 
+#[must_use]
 fn is_fediverse_post(path: &str) -> bool {
-    let segments: Vec<&str> = path.split('/').filter(|s| !s.is_empty()).collect();
-    match segments.as_slice() {
+    let mut segments = path.split('/').filter(|s| !s.is_empty());
+    let first = segments.next();
+    let second = segments.next();
+    let third = segments.next();
+    let fourth = segments.next();
+
+    match (first, second, third, fourth) {
         // Mastodon / Pleroma: /@user/1122334455
-        [user, id, ..]
-            if user.starts_with('@')
-                && !id.is_empty()
-                && id.chars().all(|c| c.is_ascii_digit()) =>
+        (Some(user), Some(id), _, _)
+            if user.starts_with('@') && id.bytes().all(|b| b.is_ascii_digit()) =>
         {
             true
         }
         // ActivityPub canonical Mastodon status: /users/<user>/statuses/<id>
-        ["users", _, "statuses", id, ..]
-            if !id.is_empty() && id.chars().all(|c| c.is_ascii_digit()) =>
+        (Some(seg0), Some(_), Some(seg2), Some(id))
+            if seg0.eq_ignore_ascii_case("users")
+                && seg2.eq_ignore_ascii_case("statuses")
+                && id.bytes().all(|b| b.is_ascii_digit()) =>
         {
             true
         }
         // GoToSocial / Mastodon alternate: /@user/statuses/<id> or /@user/posts/<id>
-        [user, "statuses" | "posts", id, ..] if user.starts_with('@') && !id.is_empty() => true,
+        (Some(user), Some(seg1), Some(_id), _)
+            if user.starts_with('@')
+                && (seg1.eq_ignore_ascii_case("statuses")
+                    || seg1.eq_ignore_ascii_case("posts")) =>
+        {
+            true
+        }
         _ => false,
     }
 }
@@ -222,6 +303,33 @@ mod tests {
             let url = Url::parse(raw).expect("valid url");
             assert_eq!(classify_url(&url), expected, "url={raw}");
         }
+    }
+
+    #[test]
+    fn matches_mixed_case_hosts_paths_and_subdomains_without_allocating() {
+        let cases = [
+            ("https://ARXIV.ORG/PDF/2501.00001", ItemKind::Pdf),
+            ("https://example.com/REPORT.PDF", ItemKind::Pdf),
+            ("https://example.com/PHOTO.WEBP", ItemKind::Image),
+            ("https://example.com/BOOK.EPUB", ItemKind::File),
+            (
+                "https://OLD.REDDIT.COM/r/rust/COMMENTS/abc/title",
+                ItemKind::Post,
+            ),
+            ("https://M.YOUTUBE.COM/watch?v=123", ItemKind::Video),
+            ("https://notyoutube.com/watch?v=123", ItemKind::Article),
+            (
+                "https://hachyderm.io/USERS/rust/STATUSES/999",
+                ItemKind::Post,
+            ),
+        ];
+        for (raw, expected) in cases {
+            let url = Url::parse(raw).expect("valid url");
+            assert_eq!(classify_url(&url), expected, "url={raw}");
+        }
+        assert!(is_allowed_embed_url("https://WWW.YOUTUBE.COM/embed/abc"));
+        assert!(is_allowed_embed_url("https://BLOG.SUBSTACK.COM/embed"));
+        assert!(!is_allowed_embed_url("https://evilsubstack.com/embed"));
     }
 
     #[test]
