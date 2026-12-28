@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::fs::File;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::{Mutex, RwLock, watch};
 
 /// Primary download CDN base hosting `{latest,nightly}/manifest.json` and release assets.
@@ -19,6 +19,8 @@ pub const DEFAULT_DL_BASE: &str = "https://dl.getinkling.dev";
 pub const DEFAULT_GITHUB_REPO: &str = "getinkling/inkling";
 /// Default periodic check cadence (4 hours).
 pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
+const DOWNLOAD_WRITE_BUFFER_BYTES: usize = 64 * 1024;
+const PROGRESS_REPORT_STEP_BYTES: u64 = 256 * 1024;
 
 /// Stateful, scheduled updater controller backed by `dl.getinkling.dev` with GitHub Releases fallback.
 #[derive(Debug)]
@@ -308,9 +310,11 @@ impl UpdateController {
             return Err(UpdateError::AssetTooLarge);
         }
 
-        let mut file = File::create(dest).await?;
+        let file = File::create(dest).await?;
+        let mut writer = BufWriter::with_capacity(DOWNLOAD_WRITE_BUFFER_BYTES, file);
         let mut hasher = Sha256::new();
         let mut downloaded = 0_u64;
+        let mut last_reported = 0_u64;
 
         while let Some(chunk) = resp.chunk().await? {
             if *cancel_rx.borrow() {
@@ -321,15 +325,18 @@ impl UpdateController {
                 return Err(UpdateError::AssetTooLarge);
             }
             hasher.update(&chunk);
-            file.write_all(&chunk).await?;
-            self.set_phase(UpdatePhase::Downloading {
-                release: release.clone(),
-                downloaded_bytes: downloaded,
-                total_bytes: total.max(downloaded),
-            })
-            .await;
+            writer.write_all(&chunk).await?;
+            if should_emit_download_progress(downloaded, last_reported, total) {
+                last_reported = downloaded;
+                self.set_phase(UpdatePhase::Downloading {
+                    release: release.clone(),
+                    downloaded_bytes: downloaded,
+                    total_bytes: total.max(downloaded),
+                })
+                .await;
+            }
         }
-        file.flush().await?;
+        writer.flush().await?;
 
         if let Some(expected) = validated_expected {
             let actual = hex_lower(&hasher.finalize());
@@ -372,6 +379,12 @@ impl UpdateController {
             }
         })
     }
+}
+
+const fn should_emit_download_progress(downloaded: u64, last_reported: u64, total: u64) -> bool {
+    last_reported == 0
+        || downloaded.saturating_sub(last_reported) >= PROGRESS_REPORT_STEP_BYTES
+        || (total > 0 && downloaded >= total)
 }
 
 fn safe_filename(raw: &str) -> String {
@@ -455,5 +468,18 @@ mod tests {
         assert_eq!(DEFAULT_GITHUB_REPO, "getinkling/inkling");
         let controller = UpdateController::new("0.1.0", PathBuf::from("/tmp/inkling-test"));
         assert_eq!(controller.repo, "getinkling/inkling");
+    }
+
+    #[test]
+    fn throttles_download_progress_broadcasts_between_chunk_steps() {
+        let total = 1024 * 1024;
+        assert!(should_emit_download_progress(4096, 0, total));
+        assert!(!should_emit_download_progress(8192, 4096, total));
+        assert!(should_emit_download_progress(
+            4096 + PROGRESS_REPORT_STEP_BYTES,
+            4096,
+            total
+        ));
+        assert!(should_emit_download_progress(total, total - 1024, total));
     }
 }
