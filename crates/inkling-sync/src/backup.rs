@@ -124,19 +124,30 @@ async fn load_existing_space_ids(
     Ok(set)
 }
 
-fn normalize_space_color(raw: &str) -> String {
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "orange" => "orange".to_owned(),
-        "green" => "green".to_owned(),
-        "pink" => "pink".to_owned(),
-        "purple" => "purple".to_owned(),
-        "yellow" => "yellow".to_owned(),
-        _ => "blue".to_owned(),
+#[must_use]
+fn normalize_space_color_str(raw: &str) -> &'static str {
+    let trimmed = raw.trim();
+    if trimmed.eq_ignore_ascii_case("orange") {
+        "orange"
+    } else if trimmed.eq_ignore_ascii_case("green") {
+        "green"
+    } else if trimmed.eq_ignore_ascii_case("pink") {
+        "pink"
+    } else if trimmed.eq_ignore_ascii_case("purple") {
+        "purple"
+    } else if trimmed.eq_ignore_ascii_case("yellow") {
+        "yellow"
+    } else {
+        "blue"
     }
 }
 
+fn normalize_space_color(raw: &str) -> String {
+    normalize_space_color_str(raw).to_owned()
+}
+
 fn sort_exported_spaces(spaces: &mut [ExportedSpace]) {
-    spaces.sort_by(|a, b| {
+    spaces.sort_unstable_by(|a, b| {
         a.position
             .cmp(&b.position)
             .then_with(|| a.created_at.cmp(&b.created_at))
@@ -190,8 +201,8 @@ pub async fn export_library(
     let mut asset_files = 0u64;
     let mut skipped_assets = 0u64;
     let mut assets_bytes = 0u64;
-    let mut copied_assets = HashSet::new();
-    let mut created_dirs = HashSet::new();
+    let mut copied_assets = HashSet::with_capacity(items.len());
+    let mut created_dirs = HashSet::with_capacity(8);
 
     let mut exported_items = Vec::with_capacity(items.len());
     for row in items {
@@ -206,9 +217,10 @@ pub async fn export_library(
         .flatten()
         .filter(|path| !path.trim().is_empty())
         {
-            if !copied_assets.insert(rel.to_owned()) {
+            if copied_assets.contains(rel) {
                 continue;
             }
+            copied_assets.insert(rel.to_owned());
             if let Some(copied) = copy_export_asset(paths, destination, rel, &mut created_dirs)? {
                 asset_files += 1;
                 assets_bytes += copied;
@@ -237,9 +249,9 @@ pub async fn export_library(
         });
     }
 
-    let mut exported_spaces: Vec<ExportedSpace> = spaces
-        .into_iter()
-        .map(|s| ExportedSpace {
+    let mut exported_spaces = Vec::with_capacity(spaces.len());
+    for s in spaces {
+        exported_spaces.push(ExportedSpace {
             id: s.id,
             name: s.name,
             color: normalize_space_color(&s.color),
@@ -248,8 +260,8 @@ pub async fn export_library(
             position: s.position,
             created_at: s.created_at,
             updated_at: s.updated_at,
-        })
-        .collect();
+        });
+    }
     sort_exported_spaces(&mut exported_spaces);
 
     let manifest = ExportManifest {
@@ -354,6 +366,17 @@ mod tests {
     use inkling_protocol::SpaceColor;
     use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateItemInput};
     use tempfile::tempdir;
+
+    #[test]
+    fn normalizes_space_colors_without_intermediate_lowercase_allocations() {
+        assert_eq!(normalize_space_color_str("  ORANGE "), "orange");
+        assert_eq!(normalize_space_color_str("Green"), "green");
+        assert_eq!(normalize_space_color_str("pInK"), "pink");
+        assert_eq!(normalize_space_color_str("PURPLE"), "purple");
+        assert_eq!(normalize_space_color_str("yellow"), "yellow");
+        assert_eq!(normalize_space_color_str("unknown"), "blue");
+        assert_eq!(normalize_space_color_str(""), "blue");
+    }
 
     #[tokio::test]
     async fn exports_empty_library_and_skips_missing_asset_files_without_aborting() {
