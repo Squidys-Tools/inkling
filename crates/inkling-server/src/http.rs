@@ -239,7 +239,7 @@ async fn serve_asset(
         return response;
     }
 
-    let content_type = guess_content_type(resolved.extension().and_then(|e| e.to_str()));
+    let content_type = guess_content_type(&resolved);
     if let Some(range_header) = req_headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
         match parse_single_byte_range(range_header, total_len) {
             ByteRangeResult::Unsatisfiable => {
@@ -291,15 +291,24 @@ async fn serve_asset(
     response
 }
 
-fn guess_content_type(ext: Option<&str>) -> &'static str {
-    match ext.map(str::to_ascii_lowercase).as_deref() {
-        Some("png") => "image/png",
-        Some("jpg" | "jpeg") => "image/jpeg",
-        Some("webp") => "image/webp",
-        Some("gif") => "image/gif",
-        Some("svg") => "image/svg+xml",
-        Some("pdf") => "application/pdf",
-        _ => "application/octet-stream",
+fn guess_content_type(path: &std::path::Path) -> &'static str {
+    let Some(ext) = path.extension() else {
+        return "application/octet-stream";
+    };
+    if ext.eq_ignore_ascii_case("png") {
+        "image/png"
+    } else if ext.eq_ignore_ascii_case("jpg") || ext.eq_ignore_ascii_case("jpeg") {
+        "image/jpeg"
+    } else if ext.eq_ignore_ascii_case("webp") {
+        "image/webp"
+    } else if ext.eq_ignore_ascii_case("gif") {
+        "image/gif"
+    } else if ext.eq_ignore_ascii_case("svg") {
+        "image/svg+xml"
+    } else if ext.eq_ignore_ascii_case("pdf") {
+        "application/pdf"
+    } else {
+        "application/octet-stream"
     }
 }
 
@@ -313,6 +322,46 @@ mod tests {
     use std::fs;
     use tempfile::tempdir;
     use tower::ServiceExt;
+
+    #[test]
+    fn detects_asset_content_type_case_insensitively_without_allocation() {
+        assert_eq!(
+            guess_content_type(std::path::Path::new("photo.PNG")),
+            "image/png"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("photo.JpG")),
+            "image/jpeg"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("photo.JPEG")),
+            "image/jpeg"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("banner.WebP")),
+            "image/webp"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("anim.GiF")),
+            "image/gif"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("icon.SVG")),
+            "image/svg+xml"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("paper.PDF")),
+            "application/pdf"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("archive.bin")),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            guess_content_type(std::path::Path::new("no_extension")),
+            "application/octet-stream"
+        );
+    }
 
     #[test]
     fn matches_weak_and_strong_if_none_match_etags() {
