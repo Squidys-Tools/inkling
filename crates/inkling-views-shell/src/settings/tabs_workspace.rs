@@ -31,7 +31,7 @@ pub(super) fn general_tab(s: &InklingApp, k: &Kit) -> El {
         .child(setting_toggle_row(
             "setting-reduced-motion",
             "Reduce motion",
-            "Disable spring overshoots and keep Blot steady while reading.",
+            "Turn off springy transitions and keep the mascot still.",
             s.settings.reduced_motion_override,
             |app| app.settings.reduced_motion_override = !app.settings.reduced_motion_override,
             k,
@@ -53,8 +53,8 @@ pub(super) fn appearance_tab(s: &InklingApp, k: &Kit) -> El {
                 .w_full()
                 .items_center()
                 .justify_between()
-                .px(14.0)
-                .py(10.0)
+                .h(44.0)
+                .px(16.0)
                 .radius(10.0)
                 .fill(if active { t.accent_soft } else { t.sunken })
                 .border(1.0, if active { t.accent } else { t.border })
@@ -72,7 +72,14 @@ pub(super) fn appearance_tab(s: &InklingApp, k: &Kit) -> El {
         );
     }
 
-    let mut density = row().items_center().gap(8.0);
+    let mut density = row()
+        .w(320.0)
+        .items_center()
+        .gap(2.0)
+        .padding(3.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .border(1.0, t.border);
     for size in [CardSize::Small, CardSize::Medium, CardSize::Large] {
         let active = s.library.card_size == size;
         density = density.child(
@@ -82,16 +89,32 @@ pub(super) fn appearance_tab(s: &InklingApp, k: &Kit) -> El {
                 .label(format!("Card density {}", size.label()))
                 .checked(active)
                 .focusable(true)
-                .px(14.0)
-                .py(8.0)
-                .radius(9.0)
-                .fill(if active { t.accent_soft } else { t.sunken })
-                .border(1.0, if active { t.accent } else { t.border })
+                .grow(1.0)
+                .h(30.0)
+                .center()
+                .radius(7.0)
+                .fill(if active {
+                    t.raised
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .border(
+                    1.0,
+                    if active {
+                        t.border_strong
+                    } else {
+                        rune::Color::TRANSPARENT
+                    },
+                )
                 .on_press(move |app: &mut InklingApp| app.library.card_size = size)
                 .child(
                     text(size.label())
-                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
-                        .color(if active { t.accent_strong } else { t.ink_soft }),
+                        .font(if active {
+                            inkling_rune_kit::sized(k.ty.small_medium, 12.5)
+                        } else {
+                            inkling_rune_kit::sized(k.ty.small, 12.5)
+                        })
+                        .color(if active { t.ink_strong } else { t.muted }),
                 ),
         );
     }
