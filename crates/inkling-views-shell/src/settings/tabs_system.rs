@@ -136,11 +136,8 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     Button::new("Check now")
                         .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Small)
-                        .on_press(|app: &mut InklingApp| {
-                            app.settings.update_status =
-                                format!("Checked — v{} is current.", env!("CARGO_PKG_VERSION"));
-                        })
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::check_for_updates)
                         .build(k)
                         .key("settings-check-updates-btn"),
                 ),
@@ -149,54 +146,50 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
 
 pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
+    let bom = inkling_app_state::workspace_bom();
     let query = s.bom_search.text.trim().to_ascii_lowercase();
-    let entries = [
-        (
-            "anomalyco/rune",
-            "MIT",
-            "GPU-rendered Rust UI runtime & component kit",
-        ),
-        (
-            "SeaORM",
-            "MIT / Apache-2.0",
-            "Async SQLite persistence & migrations",
-        ),
-        (
-            "SQLite FTS5",
-            "Public Domain",
-            "Embedded full-text search engine",
-        ),
-        ("Axum & Tower", "MIT", "Local ConnectRPC & MCP HTTP server"),
-        ("rmcp", "MIT", "Model Context Protocol Rust SDK"),
-        ("Tokio", "MIT", "Asynchronous multi-lane runtime"),
-        (
-            "image-rs",
-            "MIT / Apache-2.0",
-            "Native image decoding & thumbnails",
-        ),
-        (
-            "ammonia",
-            "MIT / Apache-2.0",
-            "HTML sanitizer for saved articles",
-        ),
-    ];
 
-    let mut list = col().w_full().gap(6.0);
-    for (name, license, summary) in entries {
+    let mut summary_chips = row().items_center().gap(6.0);
+    summary_chips = summary_chips.child(status_chip(
+        format!("{} packages", bom.components.len()),
+        t.accent_strong,
+        t.accent_soft,
+        t.accent,
+        k,
+    ));
+    for (license, count) in bom.license_summary.iter().take(4) {
+        summary_chips = summary_chips.child(status_chip(
+            format!("{license} ({count})"),
+            t.ink_soft,
+            t.sunken,
+            t.border,
+            k,
+        ));
+    }
+
+    let mut matched = 0_usize;
+    let mut list = col().key("bom-component-list").w_full().gap(6.0);
+    for comp in &bom.components {
         if !query.is_empty()
-            && !name.to_ascii_lowercase().contains(&query)
-            && !license.to_ascii_lowercase().contains(&query)
-            && !summary.to_ascii_lowercase().contains(&query)
+            && !comp.name.to_ascii_lowercase().contains(&query)
+            && !comp.license.to_ascii_lowercase().contains(&query)
+            && !comp.version.to_ascii_lowercase().contains(&query)
+            && !comp.purl.to_ascii_lowercase().contains(&query)
         {
+            continue;
+        }
+        matched += 1;
+        if matched > 60 {
             continue;
         }
         list = list.child(
             row()
+                .key(format!("bom-{}-{}", comp.name, comp.version))
                 .w_full()
                 .items_center()
                 .justify_between()
                 .px(12.0)
-                .py(10.0)
+                .py(9.0)
                 .radius(10.0)
                 .fill(t.sunken)
                 .border(1.0, t.border)
@@ -204,32 +197,51 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
                     col()
                         .gap(2.0)
                         .child(
-                            text(name)
-                                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                            text(format!("{} v{}", comp.name, comp.version))
+                                .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
                                 .color(t.ink_strong),
                         )
                         .child(
-                            text(summary)
-                                .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+                            text(comp.purl.clone())
+                                .font(inkling_rune_kit::sized(k.ty.mono, 10.5))
                                 .color(t.muted),
                         ),
                 )
                 .child(
-                    text(license)
+                    text(comp.license.clone())
                         .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
                         .color(t.ink_soft),
                 ),
         );
     }
 
+    if matched == 0 {
+        list = list.child(
+            text("No open source components match that filter.")
+                .key("bom-empty-match")
+                .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                .color(t.muted),
+        );
+    } else if matched > 60 {
+        list = list.child(
+            text(format!(
+                "Showing 60 of {matched} matching packages — narrow the filter to inspect more."
+            ))
+            .key("bom-truncated-note")
+            .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+            .color(t.muted),
+        );
+    }
+
     col()
         .w_full()
         .gap(12.0)
-        .child(section_eyebrow("Open Source Notices (BOM)", k))
+        .child(section_eyebrow("Open Source Notices (Build-Time BOM)", k))
+        .child(summary_chips)
         .child(
             TextInput::new(&s.bom_search)
                 .label("Filter open source components")
-                .placeholder("Filter by package or license…")
+                .placeholder("Filter by crate name, version, or SPDX license…")
                 .width(Some(460.0))
                 .on_edit(|app: &mut InklingApp| &mut app.bom_search)
                 .build(k)
