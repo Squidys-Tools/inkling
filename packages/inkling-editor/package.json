@@ -11,7 +11,7 @@
     "./link-popover": "./src/LinkPopover.tsx"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@stylexjs/stylex": "0.19.2",

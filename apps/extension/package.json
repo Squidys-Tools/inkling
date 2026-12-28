@@ -6,7 +6,7 @@
   "description": "Chrome MV3 extension using native Connect-RPC (dev.getinkling.v1.CaptureService).",
   "scripts": {
     "build": "vite build",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   },
   "dependencies": {
     "@connectrpc/connect": "^2.0.2",

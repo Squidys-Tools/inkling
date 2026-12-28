@@ -13,6 +13,6 @@
     "@connectrpc/connect-web": "^2.0.2"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }
