@@ -31,18 +31,23 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
         let Some(href) = el.value().attr("href").map(str::trim) else {
             continue;
         };
-        if href.is_empty() {
+        if href.is_empty() || seen.contains(href) {
             continue;
         }
         let Ok(url) = parse_safe_http_url(href) else {
             continue;
         };
-        let normalized: String = url.into();
-        if !seen.insert(normalized.clone()) {
+        if seen.contains(url.as_str()) {
             continue;
         }
+        let normalized: String = url.into();
+        seen.insert(normalized.clone());
         let title_raw: String = el.text().collect();
-        let title = clean_opt(&decode_html_entities(&title_raw));
+        let title = if title_raw.trim().is_empty() {
+            None
+        } else {
+            clean_opt(&decode_html_entities(&title_raw))
+        };
         let saved_at_ms = el
             .value()
             .attr("add_date")
@@ -56,7 +61,9 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
             });
         let tags = el.value().attr("tags").map_or_default(|raw| {
             raw.split(',')
-                .map(|s| decode_html_entities(s.trim()))
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(decode_html_entities)
                 .filter(|s| !s.is_empty())
                 .collect()
         });
@@ -77,6 +84,9 @@ pub fn parse_netscape_html(html: &str) -> Vec<ParsedBookmark> {
 /// including double-encoded titles produced by legacy bookmark exporters.
 #[must_use]
 pub fn decode_html_entities(raw: &str) -> String {
+    if !raw.contains('&') {
+        return raw.to_owned();
+    }
     raw.replace("&lt;", "<")
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
@@ -99,6 +109,7 @@ mod tests {
 
     #[test]
     fn decodes_common_html_entities_in_netscape_titles() {
+        assert_eq!(decode_html_entities("Plain Title"), "Plain Title");
         assert_eq!(
             decode_html_entities("Rust &amp; C++ &lt;Guide&gt; &quot;2026&quot; &#39;ok&#39;"),
             "Rust & C++ <Guide> \"2026\" 'ok'"
@@ -128,6 +139,7 @@ mod tests {
           <DT><A HREF="">Empty</A>
           <DT><A HREF="   ">Whitespace</A>
           <DT><A HREF="https://example.com">Primary</A>
+          <DT><A HREF="https://example.com/">Exact Normalized Duplicate</A>
           <DT><A HREF="https://EXAMPLE.COM/">Duplicate Variant</A>
           <DT><A HREF="https://example.org/guide">Guide</A>
         </DL>"#;

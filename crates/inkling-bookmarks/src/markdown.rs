@@ -14,29 +14,41 @@ fn estimate_url_count(input: &str) -> usize {
         .min(MAX_INITIAL_CAPACITY)
 }
 
+fn insert_unique_url(
+    raw_url: &str,
+    title: Option<&str>,
+    seen: &mut HashSet<String>,
+    out: &mut Vec<ParsedBookmark>,
+) {
+    if raw_url.is_empty() || seen.contains(raw_url) {
+        return;
+    }
+    let Ok(url) = parse_safe_http_url(raw_url) else {
+        return;
+    };
+    if seen.contains(url.as_str()) {
+        return;
+    }
+    let normalized: String = url.into();
+    seen.insert(normalized.clone());
+    out.push(ParsedBookmark {
+        url: normalized,
+        title: title.filter(|t| !t.is_empty()).map(str::to_owned),
+        saved_at_ms: None,
+        tags: Vec::new(),
+        folder: Vec::new(),
+        note: None,
+    });
+}
+
 fn push_bare_urls(segment: &str, seen: &mut HashSet<String>, out: &mut Vec<ParsedBookmark>) {
     if !segment.contains("://") {
         return;
     }
     for token in segment.split_whitespace() {
         let cleaned = token.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | ',' | ';'));
-        if cleaned.is_empty() {
-            continue;
-        }
-        if (cleaned.starts_with("https://") || cleaned.starts_with("http://"))
-            && let Ok(url) = parse_safe_http_url(cleaned)
-        {
-            let normalized: String = url.into();
-            if seen.insert(normalized.clone()) {
-                out.push(ParsedBookmark {
-                    url: normalized,
-                    title: None,
-                    saved_at_ms: None,
-                    tags: Vec::new(),
-                    folder: Vec::new(),
-                    note: None,
-                });
-            }
+        if cleaned.starts_with("https://") || cleaned.starts_with("http://") {
+            insert_unique_url(cleaned, None, seen, out);
         }
     }
 }
@@ -69,21 +81,7 @@ pub fn parse_markdown_or_text(input: &str) -> Vec<ParsedBookmark> {
                 break;
             };
             let raw_url = after_mid[..end].trim();
-            if !raw_url.is_empty()
-                && let Ok(url) = parse_safe_http_url(raw_url)
-            {
-                let normalized: String = url.into();
-                if seen.insert(normalized.clone()) {
-                    out.push(ParsedBookmark {
-                        url: normalized,
-                        title: (!title.is_empty()).then(|| title.to_owned()),
-                        saved_at_ms: None,
-                        tags: Vec::new(),
-                        folder: Vec::new(),
-                        note: None,
-                    });
-                }
-            }
+            insert_unique_url(raw_url, Some(title), &mut seen, &mut out);
             if title.contains("://") {
                 push_bare_urls(title, &mut seen, &mut out);
             }
@@ -104,6 +102,7 @@ mod tests {
 - [Empty]()
 - [Blank](   )
 - [First](https://example.com)
+- [Exact Duplicate](https://example.com/)
 - [Duplicate Markdown](https://EXAMPLE.COM/)
 - https://example.com
 - https://example.org/docs
