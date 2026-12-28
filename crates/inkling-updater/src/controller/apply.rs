@@ -1,6 +1,8 @@
 //! Installing a verified download, and what the host does around it.
 
-use super::{DOWNLOAD_WRITE_BUFFER_BYTES, UpdateController, hex_lower, validate_sha256_hex};
+use super::UpdateController;
+use super::download::DOWNLOAD_WRITE_BUFFER_BYTES;
+use super::url_guard::{hex_lower, validate_sha256_hex};
 use crate::install::AfterExit;
 use crate::model::{ReleaseInfo, UpdateError, UpdatePhase, UpdateState};
 use sha2::{Digest, Sha256};
