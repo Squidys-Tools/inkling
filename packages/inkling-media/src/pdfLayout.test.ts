@@ -80,4 +80,19 @@ describe("pdfLayout", () => {
     expect(computePageJumpTop(Number.NaN, 300, 800, 2000)).toBe(0);
     expect(resolveVisiblePageIndex(tops, Number.NaN, 500, 1400)).toBe(0);
   });
+
+  test("guards negative scrollTop, empty page arrays, and non-positive viewport dimensions", () => {
+    expect(resolveVisiblePageIndex([], 0, 500, 1000)).toBe(0);
+    expect(resolveVisiblePageIndex([], 300, 500, 1000)).toBe(0);
+    expect(resolveVisiblePageIndex([], -100, 500, 1000)).toBe(0);
+
+    const tops = [24, 442, 860];
+    expect(resolveVisiblePageIndex(tops, -1, 500, 1400)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, -250, 500, 1400)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, Number.NEGATIVE_INFINITY, 500, 1400)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, 100, 0, 1400)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, 100, -50, 1400)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, 100, 500, 0)).toBe(0);
+    expect(resolveVisiblePageIndex(tops, 100, 500, -100)).toBe(0);
+  });
 });

@@ -50,7 +50,14 @@ export function resolveVisiblePageIndex(
   const pageCount = tops.length;
   if (pageCount === 0) return 0;
   if (!Number.isFinite(scrollTop) || scrollTop <= 0) return 0;
-  if (!Number.isFinite(clientHeight) || !Number.isFinite(scrollHeight)) return 0;
+  if (
+    !Number.isFinite(clientHeight) ||
+    !Number.isFinite(scrollHeight) ||
+    clientHeight <= 0 ||
+    scrollHeight <= 0
+  ) {
+    return 0;
+  }
   if (scrollTop + clientHeight >= scrollHeight - 1) return pageCount - 1;
   const midLine = scrollTop + clientHeight / 2;
   let index = 0;
