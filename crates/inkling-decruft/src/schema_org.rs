@@ -3,9 +3,87 @@ use serde_json::{Map, Value};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
+/// Maximum byte size accepted for a single `<script type="application/ld+json">` block (256 KiB).
+pub const MAX_JSON_LD_BYTES: usize = 256 * 1024;
+/// Maximum number of JSON-LD script blocks processed per document.
+pub const MAX_JSON_LD_SCRIPTS: usize = 16;
+/// Maximum JSON container nesting depth (`{` / `[`) allowed before parsing.
+pub const MAX_JSON_LD_DEPTH: usize = 32;
+/// Maximum flattened JSON-LD object nodes collected per document.
+pub const MAX_JSON_LD_NODES: usize = 512;
+
 static LD_JSON_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
     Selector::parse("script[type='application/ld+json']").expect("valid ld+json selector")
 });
+
+/// Scans raw JSON text without allocating and returns `true` if container nesting
+/// (`{` or `[` outside string literals) exceeds `max_depth`.
+#[must_use]
+pub fn exceeds_json_depth(raw: &str, max_depth: usize) -> bool {
+    let mut depth = 0_usize;
+    let mut in_string = false;
+    let mut escaped = false;
+
+    for &byte in raw.as_bytes() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match byte {
+            b'"' => in_string = true,
+            b'{' | b'[' => {
+                depth += 1;
+                if depth > max_depth {
+                    return true;
+                }
+            }
+            b'}' | b']' => {
+                depth = depth.saturating_sub(1);
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn parse_bounded_json_ld<'a>(mut text_iter: impl Iterator<Item = &'a str>) -> Option<Value> {
+    let first = text_iter.next()?;
+    if first.len() > MAX_JSON_LD_BYTES {
+        return None;
+    }
+    if let Some(second) = text_iter.next() {
+        let initial_len = first.len().checked_add(second.len())?;
+        if initial_len > MAX_JSON_LD_BYTES {
+            return None;
+        }
+        let mut raw = String::with_capacity(initial_len);
+        raw.push_str(first);
+        raw.push_str(second);
+        for chunk in text_iter {
+            if raw.len().saturating_add(chunk.len()) > MAX_JSON_LD_BYTES {
+                return None;
+            }
+            raw.push_str(chunk);
+        }
+        let trimmed = raw.trim();
+        if exceeds_json_depth(trimmed, MAX_JSON_LD_DEPTH) {
+            return None;
+        }
+        serde_json::from_str::<Value>(trimmed).ok()
+    } else {
+        let trimmed = first.trim();
+        if exceeds_json_depth(trimmed, MAX_JSON_LD_DEPTH) {
+            return None;
+        }
+        serde_json::from_str::<Value>(trimmed).ok()
+    }
+}
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SchemaOrgMeta {
@@ -24,23 +102,8 @@ pub struct SchemaOrgMeta {
 pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
     let mut out = SchemaOrgMeta::default();
     let mut parsed_roots = Vec::new();
-    for script in doc.select(&LD_JSON_SELECTOR) {
-        let mut text_iter = script.text();
-        let Some(first) = text_iter.next() else {
-            continue;
-        };
-        let parsed = if let Some(second) = text_iter.next() {
-            let mut raw = String::with_capacity(first.len() + second.len());
-            raw.push_str(first);
-            raw.push_str(second);
-            for chunk in text_iter {
-                raw.push_str(chunk);
-            }
-            serde_json::from_str::<Value>(raw.trim())
-        } else {
-            serde_json::from_str::<Value>(first.trim())
-        };
-        if let Ok(value) = parsed {
+    for script in doc.select(&LD_JSON_SELECTOR).take(MAX_JSON_LD_SCRIPTS) {
+        if let Some(value) = parse_bounded_json_ld(script.text()) {
             parsed_roots.push(value);
         }
     }
@@ -51,7 +114,7 @@ pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
 
     let mut nodes: Vec<&Map<String, Value>> = Vec::with_capacity(parsed_roots.len());
     for root in &parsed_roots {
-        flatten_nodes(root, &mut nodes);
+        flatten_nodes(root, 0, &mut nodes);
     }
 
     let mut by_id: HashMap<&str, &Map<String, Value>> = if nodes.len() > 1 {
@@ -88,18 +151,26 @@ pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
     out
 }
 
-fn flatten_nodes<'a>(val: &'a Value, out: &mut Vec<&'a Map<String, Value>>) {
+fn flatten_nodes<'a>(val: &'a Value, depth: usize, out: &mut Vec<&'a Map<String, Value>>) {
+    if depth > MAX_JSON_LD_DEPTH || out.len() >= MAX_JSON_LD_NODES {
+        return;
+    }
     match val {
         Value::Array(items) => {
             for item in items {
-                flatten_nodes(item, out);
+                if out.len() >= MAX_JSON_LD_NODES {
+                    break;
+                }
+                flatten_nodes(item, depth + 1, out);
             }
         }
         Value::Object(map) => {
             if let Some(graph) = map.get("@graph") {
-                flatten_nodes(graph, out);
+                flatten_nodes(graph, depth + 1, out);
             }
-            out.push(map);
+            if out.len() < MAX_JSON_LD_NODES {
+                out.push(map);
+            }
         }
         _ => {}
     }
@@ -307,5 +378,32 @@ mod tests {
             r#"<html><head><script type="text/javascript">var x = 1;</script></head><body><p>Hello</p></body></html>"#,
         );
         assert_eq!(extract_schema_org(&doc), SchemaOrgMeta::default());
+    }
+
+    #[test]
+    fn skips_oversized_and_deeply_nested_json_ld_blocks_before_parsing() {
+        let deep = format!(
+            "{}{}{}",
+            "[".repeat(MAX_JSON_LD_DEPTH + 4),
+            "1",
+            "]".repeat(MAX_JSON_LD_DEPTH + 4)
+        );
+        assert!(exceeds_json_depth(&deep, MAX_JSON_LD_DEPTH));
+        assert!(!exceeds_json_depth(
+            r#"{"headline":"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[["}"#,
+            MAX_JSON_LD_DEPTH
+        ));
+
+        let padding = "a".repeat(MAX_JSON_LD_BYTES + 64);
+        let html = format!(
+            r#"<html><head>
+            <script type="application/ld+json">{{"headline":"{padding}"}}</script>
+            <script type="application/ld+json">{deep}</script>
+            <script type="application/ld+json">{{"@type":"Article","headline":"Safe Fallback"}}</script>
+            </head><body></body></html>"#
+        );
+        let doc = Html::parse_document(&html);
+        let meta = extract_schema_org(&doc);
+        assert_eq!(meta.headline.as_deref(), Some("Safe Fallback"));
     }
 }
