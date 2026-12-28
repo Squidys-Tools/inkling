@@ -1,12 +1,12 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
-use inkling_layout_wasm::{compute_lane_count, solve_masonry};
-use inkling_rune_kit::{InklingTokens, empty_state, icons};
-use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
-
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
 use inkling_app_state::{CaptureTab, InklingApp, Route};
+use inkling_layout_wasm::{compute_lane_count, solve_masonry};
+use inkling_protocol::SpaceColor;
+use inkling_rune_kit::{InklingTokens, empty_state, icons, space_dot};
+use rune::{El, col, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
 
 const GRID_GAP: f32 = 14.0;
 const GRID_PADDING: f32 = 24.0;
@@ -46,18 +46,49 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
                 k,
             );
         }
-        return empty_state(
-            &icons::EVERYTHING,
-            "Your studio table is clear",
-            "Save a note, paste a quote, or capture a web article to begin building your library.",
-            Some(
-                Button::new("New Note")
+        let empty_cta = row()
+            .items_center()
+            .gap(10.0)
+            .child(
+                Button::new("New Untitled Note")
                     .variant(ButtonVariant::Submit)
+                    .control_size(ControlSize::Regular)
+                    .on_press(InklingApp::create_untitled_note_and_open)
+                    .build(k)
+                    .key("empty-untitled-note-btn"),
+            )
+            .child(
+                Button::new("Add link or quote")
+                    .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Regular)
                     .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
                     .build(k)
                     .key("empty-new-note"),
-            ),
+            );
+        if let Route::Space(ref sid) = s.route
+            && let Some(space) = s.library.space_by_id(sid)
+        {
+            return col()
+                .key("space-empty-root")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .padding(GRID_PADDING)
+                .gap(16.0)
+                .child(space_header_bar(s, space, k))
+                .child(empty_state(
+                    &icons::EVERYTHING,
+                    format!("“{}” is empty", space.name),
+                    "Assign items from the Inspector or capture something new.",
+                    Some(empty_cta),
+                    k,
+                ));
+        }
+        return empty_state(
+            &icons::EVERYTHING,
+            "Your studio table is clear",
+            "Save a note, paste a quote, or capture a web article to begin building your library.",
+            Some(empty_cta),
             k,
         );
     }
@@ -89,7 +120,8 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         } else {
             let card_idx = idx.saturating_sub(usize::from(include_add_tile));
             if let Some(card) = visible.get(card_idx) {
-                let selected = s.library.selected_ids.contains(&card.id);
+                let selected = s.library.selected_ids.contains(&card.id)
+                    || s.library.focused_card_index == Some(card_idx);
                 columns[lane].push(library_card_el(card, selected, k));
             }
         }
@@ -120,6 +152,12 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         .scroll(rune::ScrollSpec::default())
         .padding(GRID_PADDING)
         .gap(16.0);
+
+    if let Route::Space(ref sid) = s.route
+        && let Some(space) = s.library.space_by_id(sid)
+    {
+        page = page.child(space_header_bar(s, space, k));
+    }
 
     if is_trash {
         page = page.child(
@@ -156,6 +194,78 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
     }
 
     page
+}
+
+fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let sid_delete = space.id.clone();
+    let mut swatches = row().items_center().gap(6.0);
+    for color in SpaceColor::ALL {
+        let active = space.color == color;
+        let sid_color = space.id.clone();
+        swatches = swatches.child(
+            row()
+                .key(format!("space-bar-color-{color:?}"))
+                .role("radio")
+                .label(format!("Set Space color {}", color.as_str()))
+                .checked(active)
+                .focusable(true)
+                .size(24.0, 24.0)
+                .radius(12.0)
+                .center()
+                .fill(if active {
+                    t.hover
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .border(1.5, if active { t.ink_strong } else { t.border })
+                .on_press(move |app: &mut InklingApp| app.recolor_space(&sid_color, color))
+                .child(space_dot(color, 12.0, k)),
+        );
+    }
+
+    row()
+        .key("space-header-bar")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(12.0)
+        .px(16.0)
+        .py(10.0)
+        .radius(12.0)
+        .fill(t.surface)
+        .border(1.0, t.border)
+        .child(
+            row()
+                .items_center()
+                .gap(8.0)
+                .child(
+                    TextInput::new(&s.space_rename)
+                        .label("Space name")
+                        .placeholder("Space name…")
+                        .width(Some(220.0))
+                        .on_edit(|app: &mut InklingApp| &mut app.space_rename)
+                        .build(k)
+                        .key("space-rename-input"),
+                )
+                .child(
+                    Button::new("Rename")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::rename_active_space)
+                        .build(k)
+                        .key("space-rename-btn"),
+                ),
+        )
+        .child(swatches)
+        .child(
+            Button::new("Delete Space")
+                .variant(ButtonVariant::Danger)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp| app.delete_space(&sid_delete))
+                .build(k)
+                .key("space-delete-btn"),
+        )
 }
 
 fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {

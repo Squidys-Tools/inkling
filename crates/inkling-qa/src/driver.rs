@@ -179,8 +179,19 @@ impl QaDriver {
     }
 
     /// Sends a real keyboard press + release event through Rune's focus & shortcut pipeline.
+    /// Translates `cmd` + single-char `Key::Text` into `Key::Command(ch)` to match Rune's OS host.
     pub fn press_key(&mut self, key: Key, mods: Mods) {
-        let ev = KeyEvent { key, mods };
+        let normalized_key = match key {
+            Key::Text(ref s) if mods.cmd && s.chars().count() == 1 => {
+                let ch = s.chars().next().expect("single char").to_ascii_lowercase();
+                Key::Command(ch)
+            }
+            other => other,
+        };
+        let ev = KeyEvent {
+            key: normalized_key,
+            mods,
+        };
         self.rt.key(ev.clone());
         let _ = self.rt.key_up(ev);
         self.settle(6);
@@ -212,10 +223,11 @@ impl QaDriver {
         self.settle(8);
     }
 
-    /// Mutates app state through Rune's dirty-tracking `update` hook and settles frames.
+    /// Mutates app state through Rune's dirty-tracking `update` hook and settles springs/frames.
     pub fn act(&mut self, f: impl FnOnce(&mut InklingApp)) {
         self.rt.update(|s, _| f(s));
-        self.settle(6);
+        self.rt.settle_all();
+        self.rt.frame(0.0);
     }
 
     /// Navigates to `route` and settles frames.
