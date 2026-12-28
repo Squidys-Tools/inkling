@@ -37,6 +37,8 @@ members = [
   "crates/inkling-desktop",
   "crates/inkling-goo-wasm",
   "crates/inkling-bom",
+  "crates/inkling-pixels-wasm",
+  "crates/inkling-search-wasm",
 ]
 
 [workspace.package]
@@ -102,4 +104,12 @@ opt-level = 3
 lto = "thin"
 codegen-units = 1
 panic = "unwind"
+strip = true
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
 strip = true

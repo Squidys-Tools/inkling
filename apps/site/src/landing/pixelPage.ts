@@ -1,13 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import { paintColor } from "../tokens.stylex.ts";
 import { gsap } from "gsap";
+import { computePageWave, initPixelsWasm } from "inkling-wasm/pixels";
+import { paintColor } from "../tokens.stylex.ts";
 import { BODY, EYES } from "./blot-paths.ts";
 
-// Seed each tile once so the reveal retraces the same wave as the cover.
-const jitter = (index: number) => {
-  const mixed = Math.imul(index + 1, 0x9e3779b1);
-  return ((mixed ^ (mixed >>> 16)) >>> 0) / 2 ** 32;
-};
 const svgNs = "http://www.w3.org/2000/svg";
 const classOf = (...styles: stylex.StyleXStyles[]) => stylex.props(...styles).className ?? "";
 let busy = false;
@@ -35,6 +31,7 @@ export function pixelPage(swap: () => void) {
     swap();
     return;
   }
+  void initPixelsWasm();
   busy = true;
   const columns = window.innerWidth <= 768 ? 9 : 18;
   const size = window.innerWidth / columns;
@@ -58,8 +55,10 @@ export function pixelPage(swap: () => void) {
   layer.append(blot);
   document.body.append(layer);
 
-  const wave = (index: number) =>
-    (rows - 1 - Math.floor(index / columns) + jitter(index) * 4) / (rows + 3);
+  // Compute deterministic Knuth-hash tile wave timings in Rust/WASM (or exact fallback).
+  const waves = computePageWave(columns, rows);
+  const wave = (index: number) => waves[index] ?? 0;
+
   gsap.set(cells, { opacity: 0 });
   gsap.set(blot, { opacity: 0, scale: 0.4 });
   gsap
@@ -106,7 +105,8 @@ const styles = stylex.create({
     top: "50%",
     width: "130px",
     height: "130px",
-    margin: "-65px 0 0 -65px",
+    marginTop: "-65px",
+    marginLeft: "-65px",
   },
   picture: { width: "100%", height: "100%", overflow: "visible" },
   body: { fill: paintColor.blot },

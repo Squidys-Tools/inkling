@@ -3117,6 +3117,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-pixels-wasm"
+version = "0.2.0"
+
+[[package]]
 name = "inkling-proto"
 version = "0.2.0"
 dependencies = [
@@ -3171,6 +3175,10 @@ dependencies = [
  "thiserror 2.0.24",
  "tokio",
 ]
+
+[[package]]
+name = "inkling-search-wasm"
+version = "0.2.0"
 
 [[package]]
 name = "inkling-server"

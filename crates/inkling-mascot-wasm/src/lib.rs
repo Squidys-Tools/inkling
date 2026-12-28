@@ -2,6 +2,8 @@
 //! `OffscreenCanvas` rendering.
 
 pub mod engine;
+mod ffi;
+pub mod figure;
 pub mod frame;
 pub mod mood;
 
