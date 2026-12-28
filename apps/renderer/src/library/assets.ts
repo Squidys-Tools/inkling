@@ -3,13 +3,20 @@ import { desktop } from "../desktop.ts";
 import { hosted } from "../remote/hosted.ts";
 import { servedByHost } from "./webHost.ts";
 
-// The hosted app's service worker answers this path from the user's computer.
+const tauriBootstrap =
+  typeof window !== "undefined" ? window.__INKLING_BOOTSTRAP__ : undefined;
+const tauriApiBase = (tauriBootstrap?.apiUrl ?? tauriBootstrap?.rpcBaseUrl)?.replace(/\/+$/u, "");
+const tauriToken = tauriBootstrap?.token ?? tauriBootstrap?.pairingToken;
+
+// The Tauri desktop app loads local assets from the embedded loopback Rust server.
 const libraryAssets =
-  desktop !== undefined
-    ? "app://local/library-assets/"
-    : servedByHost || hosted
-      ? "/library-assets/"
-      : undefined;
+  tauriApiBase
+    ? `${tauriApiBase}/assets/`
+    : desktop !== undefined
+      ? "app://local/library-assets/"
+      : servedByHost || hosted
+        ? "/library-assets/"
+        : undefined;
 
 /**
  * The URL the window loads a library asset from. Paths are relative to the
@@ -29,7 +36,11 @@ export function assetUrl(path: string | null | undefined, base = libraryAssets) 
     )
   )
     return undefined;
-  return `${base}${segments.map(encodeURIComponent).join("/")}`;
+  const encoded = `${base}${segments.map(encodeURIComponent).join("/")}`;
+  if (tauriApiBase && base === `${tauriApiBase}/assets/` && tauriToken) {
+    return `${encoded}?token=${encodeURIComponent(tauriToken)}`;
+  }
+  return encoded;
 }
 
 /** Sanitizes an external href target, rejecting unsafe schemes, credentials, and control characters. */

@@ -103,7 +103,7 @@ export default defineConfig(({ command, mode }) => ({
   build: {
     outDir: `${workspace}/${outDirs[mode] ?? outDirs.production}`,
     emptyOutDir: true,
-    target: "chrome140",
+    target: ["es2022", "safari16", "chrome120"],
     // Fonts are tiny next to the bundle and must not turn into data: URLs.
     assetsInlineLimit: 0,
     rolldownOptions: {

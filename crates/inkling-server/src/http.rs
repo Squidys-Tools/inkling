@@ -92,6 +92,7 @@ pub fn build_router(state: AppState) -> Router {
             host_state,
             validate_host_middleware,
         ))
+        .layer(middleware::from_fn(cors_middleware))
         .layer(middleware::from_fn(security_headers_middleware))
         .layer(RequestBodyLimitLayer::new(MAX_HTTP_BODY_BYTES))
         .layer(TraceLayer::new_for_http())
@@ -212,8 +213,93 @@ async fn validate_host_middleware(
     next.run(req).await
 }
 
-async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
+/// Returns `true` for trusted local desktop (`tauri://localhost`, `http(s)://tauri.localhost`),
+/// loopback dev (`http://127.0.0.1:*`, `http://localhost:*`), and browser-extension origins.
+#[must_use]
+pub fn is_allowed_cors_origin(origin: &str) -> bool {
+    let trimmed = origin.trim();
+    if trimmed.is_empty() || trimmed.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return false;
+    }
+    if matches!(
+        trimmed,
+        "tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost"
+    ) {
+        return true;
+    }
+    if let Some(rest) = trimmed
+        .strip_prefix("http://127.0.0.1")
+        .or_else(|| trimmed.strip_prefix("http://localhost"))
+    {
+        return rest.is_empty()
+            || rest
+                .strip_prefix(':')
+                .is_some_and(|port| !port.is_empty() && port.parse::<u16>().is_ok());
+    }
+    if let Some(ext_id) = trimmed
+        .strip_prefix("chrome-extension://")
+        .or_else(|| trimmed.strip_prefix("moz-extension://"))
+    {
+        return !ext_id.is_empty()
+            && !ext_id.contains('/')
+            && ext_id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    }
+    false
+}
+
+fn apply_cors_headers(headers: &mut HeaderMap, origin: &HeaderValue) {
+    headers.insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, origin.clone());
+    headers.insert(header::VARY, HeaderValue::from_static("Origin"));
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_METHODS,
+        HeaderValue::from_static("GET, POST, OPTIONS"),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_ALLOW_HEADERS,
+        HeaderValue::from_static(
+            "authorization, content-type, connect-protocol-version, connect-timeout-ms, x-inkling-desktop, x-user-agent",
+        ),
+    );
+    headers.insert(
+        header::ACCESS_CONTROL_EXPOSE_HEADERS,
+        HeaderValue::from_static("content-type, connect-content-encoding"),
+    );
+}
+
+async fn cors_middleware(req: Request<Body>, next: Next) -> Response {
+    let allowed_origin = req
+        .headers()
+        .get(header::ORIGIN)
+        .and_then(|v| v.to_str().ok())
+        .filter(|origin| is_allowed_cors_origin(origin))
+        .and_then(|origin| HeaderValue::from_str(origin).ok());
+
+    if req.method() == axum::http::Method::OPTIONS {
+        let mut resp = StatusCode::NO_CONTENT.into_response();
+        if let Some(ref origin) = allowed_origin {
+            apply_cors_headers(resp.headers_mut(), origin);
+        }
+        return resp;
+    }
+
     let mut response = next.run(req).await;
+    if let Some(ref origin) = allowed_origin {
+        apply_cors_headers(response.headers_mut(), origin);
+    }
+    response
+}
+
+async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
+    let is_asset = req.uri().path().starts_with("/assets/");
+    let mut response = next.run(req).await;
+    if is_asset {
+        response.headers_mut().insert(
+            HEADER_CROSS_ORIGIN_RESOURCE_POLICY,
+            HeaderValue::from_static("cross-origin"),
+        );
+    }
     apply_default_security_headers(response.headers_mut());
     response
 }
@@ -431,23 +517,40 @@ pub fn validate_asset_key(rel_path: &str) -> Result<(), &'static str> {
     Ok(())
 }
 
-fn authorize_asset_request(state: &AppState, headers: &HeaderMap) -> bool {
+fn extract_query_token(query: Option<&str>) -> Option<&str> {
+    let query = query?;
+    for pair in query.split('&') {
+        if let Some(val) = pair.strip_prefix("token=")
+            && !val.is_empty()
+        {
+            return Some(val);
+        }
+    }
+    None
+}
+
+fn authorize_asset_request(state: &AppState, headers: &HeaderMap, query: Option<&str>) -> bool {
     if !state.has_pairing_token() {
         return true;
     }
-    headers
+    if headers
         .get(header::AUTHORIZATION)
         .and_then(|v| v.to_str().ok())
         .and_then(inkling_remote::extract_bearer_token)
         .is_some_and(|token| state.verify_pairing_token(token))
+    {
+        return true;
+    }
+    extract_query_token(query).is_some_and(|token| state.verify_pairing_token(token))
 }
 
 async fn serve_asset(
     State(state): State<AppState>,
     Path(rel_path): Path<String>,
+    axum::extract::RawQuery(raw_query): axum::extract::RawQuery,
     req_headers: HeaderMap,
 ) -> Response {
-    if !authorize_asset_request(&state, &req_headers) {
+    if !authorize_asset_request(&state, &req_headers, raw_query.as_deref()) {
         let mut resp = StatusCode::UNAUTHORIZED.into_response();
         resp.headers_mut()
             .insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
