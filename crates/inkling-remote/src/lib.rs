@@ -116,7 +116,7 @@ impl RemoteAccessController {
         {
             let mut g = self.inner.write().await;
             let mut next = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
-            while constant_time_str_eq(&g.pairing_token, &next) {
+            while verify_bearer_token(&g.pairing_token, &next) {
                 next = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
             }
             g.pairing_token = next;
@@ -136,7 +136,7 @@ impl RemoteAccessController {
             return None;
         }
         let mut g = self.inner.write().await;
-        if !g.web_enabled || !constant_time_str_eq(&g.pairing_token, candidate) {
+        if !g.web_enabled || !verify_bearer_token(&g.pairing_token, candidate) {
             return None;
         }
         let session = random_alphanumeric_token(PAIRING_TOKEN_LEN).expect("OS CSPRNG");
@@ -168,12 +168,17 @@ pub fn is_desktop_only_procedure(path: &str) -> bool {
     DESKTOP_ONLY_METHODS.contains(&method)
 }
 
-fn constant_time_str_eq(a: &str, b: &str) -> bool {
-    bool::from(constant_time_choice(a.as_bytes(), b.as_bytes()))
+/// Compares two bearer tokens in constant time, rejecting empty and length-mismatched inputs.
+#[must_use]
+pub fn verify_bearer_token(expected: &str, candidate: &str) -> bool {
+    bool::from(constant_time_choice(
+        expected.as_bytes(),
+        candidate.as_bytes(),
+    ))
 }
 
 fn constant_time_choice(a: &[u8], b: &[u8]) -> subtle::Choice {
-    if a.len() != b.len() {
+    if a.is_empty() || b.is_empty() || a.len() != b.len() {
         return subtle::Choice::from(0_u8);
     }
     a.ct_eq(b)
@@ -246,6 +251,42 @@ mod tests {
             .expect("session c");
         assert_eq!(ctrl.active_session_count().await, 1);
         assert!(ctrl.verify_session(&session_c).await);
+    }
+
+    #[tokio::test]
+    async fn constant_time_bearer_check_rejects_empty_and_length_mismatched_tokens() {
+        assert!(!verify_bearer_token("", ""));
+        assert!(!verify_bearer_token("secret-token", ""));
+        assert!(!verify_bearer_token("", "secret-token"));
+        assert!(!verify_bearer_token("secret-token", "secret-toke"));
+        assert!(!verify_bearer_token("secret-token", "secret-tokenX"));
+        assert!(!verify_bearer_token("secret-token", "secret-tokem"));
+        assert!(verify_bearer_token("secret-token", "secret-token"));
+
+        let ctrl = RemoteAccessController::new("http://127.0.0.1:41930");
+        let st = ctrl.set_web_enabled(true).await;
+        let token = st
+            .pairing_url
+            .expect("pairing url")
+            .split("#pair=")
+            .nth(1)
+            .expect("token")
+            .to_owned();
+        let shorter = &token[..token.len() - 1];
+        let longer = format!("{token}x");
+
+        assert!(ctrl.exchange_pairing_token("").await.is_none());
+        assert!(ctrl.exchange_pairing_token(shorter).await.is_none());
+        assert!(ctrl.exchange_pairing_token(&longer).await.is_none());
+
+        let session = ctrl
+            .exchange_pairing_token(&token)
+            .await
+            .expect("valid session");
+        assert!(!ctrl.verify_session("").await);
+        assert!(!ctrl.verify_session(&session[..session.len() - 1]).await);
+        assert!(!ctrl.verify_session(&format!("{session}z")).await);
+        assert!(ctrl.verify_session(&session).await);
     }
 
     #[test]
