@@ -154,7 +154,7 @@ jobs:
             rolling_name="Inkling Nightly (${base_version} · ${pretty_date})"
           else
             release_name="Inkling ${tag}"
-            rolling_name=""
+            rolling_name="Inkling ${tag} (Nightly channel)"
           fi
           (cd release-flat && sha256sum * > SHA256SUMS.txt)
           python3 - "$manifest_version" "$tag" "$channel" <<'PY' > release-flat/manifest.json
@@ -201,7 +201,7 @@ jobs:
             release-flat/*
 
       - name: Update rolling nightly GitHub Release
-        if: steps.meta.outputs.publish_rolling == 'true'
+        if: steps.meta.outputs.publish_rolling == 'true' || steps.meta.outputs.channel == 'stable'
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: nightly
@@ -254,15 +254,14 @@ jobs:
             version "{ver}"
             sha256 "{dmg_sha}"
 
-            url "https://dl.getinkling.dev/{tag}/{dmg_name}",
-                verified: "dl.getinkling.dev/"
+            url "https://dl.getinkling.dev/{tag}/{dmg_name}"
             name "Inkling Nightly"
             desc "Beta / nightly build of Inkling — private, local-first visual library and reader"
             homepage "https://getinkling.dev"
 
             conflicts_with cask: "inkling"
             depends_on arch: :arm64
-            depends_on macos: ">= :monterey"
+            depends_on macos: :monterey
 
             app "Inkling.app"
 
@@ -281,14 +280,13 @@ jobs:
             version "{ver}"
             sha256 "{dmg_sha}"
 
-            url "https://dl.getinkling.dev/{tag}/{dmg_name}",
-                verified: "dl.getinkling.dev/"
+            url "https://dl.getinkling.dev/{tag}/{dmg_name}"
             name "Inkling"
             desc "Private, local-first visual library and reader"
             homepage "https://getinkling.dev"
 
             depends_on arch: :arm64
-            depends_on macos: ">= :monterey"
+            depends_on macos: :monterey
 
             app "Inkling.app"
 
@@ -301,6 +299,31 @@ jobs:
           end
           ''').lstrip()
                   open(os.path.join(tap_dir, "Casks", "inkling.rb"), "w").write(cask)
+                  nightly_cask = textwrap.dedent(f'''
+                  cask "inkling-nightly" do
+                    version "{ver}"
+                    sha256 "{dmg_sha}"
+
+                    url "https://dl.getinkling.dev/{tag}/{dmg_name}"
+                    name "Inkling Nightly"
+                    desc "Beta / nightly build of Inkling — private, local-first visual library and reader"
+                    homepage "https://getinkling.dev"
+
+                    conflicts_with cask: "inkling"
+                    depends_on arch: :arm64
+                    depends_on macos: :monterey
+
+                    app "Inkling.app"
+
+                    zap trash: [
+                      "~/Library/Application Support/dev.getinkling.desktop",
+                      "~/Library/Caches/dev.getinkling.desktop",
+                      "~/Library/Preferences/dev.getinkling.desktop.plist",
+                      "~/Library/Saved Application State/dev.getinkling.desktop.savedState",
+                    ]
+                  end
+                  ''').lstrip()
+                  open(os.path.join(tap_dir, "Casks", "inkling-nightly.rb"), "w").write(nightly_cask)
               if mac_tar_sha and linux_tar_sha:
                   formula = textwrap.dedent(f'''class InklingCli < Formula
             desc "CLI and local library daemon for Inkling"
