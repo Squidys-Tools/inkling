@@ -3,8 +3,8 @@
 
 use crate::services::convert::{
     authorize, db_err, from_pb_card_scope_owned, from_pb_similarity_by, from_pb_space_color,
-    from_pb_space_kind, from_pb_space_query, lib_err, pb_card, pb_change_event, pb_item_detail,
-    pb_job, pb_kind_count, pb_space, pb_web_access, require_desktop,
+    from_pb_space_kind, from_pb_space_query_owned, lib_err, pb_card, pb_change_event,
+    pb_item_detail, pb_job, pb_kind_count, pb_space, pb_spaces, pb_web_access, require_desktop,
 };
 use crate::state::AppState;
 use buffa::MessageField;
@@ -535,15 +535,8 @@ impl pb::LibraryService for LibraryServiceImpl {
         _request: ServiceRequest<'_, pb::ListSpacesRequest>,
     ) -> ServiceResult<pb::ListSpacesResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
-        let spaces = self
-            .state
-            .db
-            .list_spaces()
-            .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_space)
-            .collect();
+        let raw_spaces = self.state.db.list_spaces().await.map_err(db_err)?;
+        let spaces = pb_spaces(raw_spaces);
         Response::ok(pb::ListSpacesResponse {
             spaces,
             ..Default::default()
@@ -569,7 +562,7 @@ impl pb::LibraryService for LibraryServiceImpl {
             .create_space(CreateSpaceInput {
                 name: req.name,
                 color: from_pb_space_color(req.color),
-                query: from_pb_space_query(req.query.as_option()),
+                query: from_pb_space_query_owned(req.query.into_option()),
                 kind: from_pb_space_kind(req.kind),
             })
             .await
@@ -601,7 +594,7 @@ impl pb::LibraryService for LibraryServiceImpl {
                 id: req.id,
                 name: req.name,
                 color: req.color.and_then(from_pb_space_color),
-                query: from_pb_space_query(req.query.as_option()),
+                query: from_pb_space_query_owned(req.query.into_option()),
                 position: req.position,
             })
             .await
@@ -648,15 +641,8 @@ impl pb::LibraryService for LibraryServiceImpl {
                     "deleted space snapshot is no longer available",
                 )
             })?;
-        let spaces = self
-            .state
-            .db
-            .restore_space(snap)
-            .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_space)
-            .collect();
+        let raw_spaces = self.state.db.restore_space(snap).await.map_err(db_err)?;
+        let spaces = pb_spaces(raw_spaces);
         self.state.emit(LibraryChange::SpacesChanged {});
         Response::ok(pb::RestoreSpaceResponse {
             spaces,
@@ -671,15 +657,13 @@ impl pb::LibraryService for LibraryServiceImpl {
     ) -> ServiceResult<pb::SwapSpacesResponse> {
         let _ = authorize(&self.state.current_pairing_token(), &ctx)?;
         let req = request.to_owned_message();
-        let spaces = self
+        let raw_spaces = self
             .state
             .db
             .swap_spaces(&req.first_id, &req.second_id)
             .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(pb_space)
-            .collect();
+            .map_err(db_err)?;
+        let spaces = pb_spaces(raw_spaces);
         self.state.emit(LibraryChange::SpacesChanged {});
         Response::ok(pb::SwapSpacesResponse {
             spaces,

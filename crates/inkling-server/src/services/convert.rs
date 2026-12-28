@@ -207,11 +207,29 @@ pub fn from_pb_space_kind(kind: EnumValue<pb::SpaceKind>) -> Option<SpaceKind> {
     }
 }
 
+/// Converts a vector of spaces into protobuf representations with exact preallocated capacity.
+pub fn pb_spaces(spaces: Vec<Space>) -> Vec<pb::Space> {
+    let mut out = Vec::with_capacity(spaces.len());
+    for space in spaces {
+        out.push(pb_space(space));
+    }
+    out
+}
+
 pub fn from_pb_space_query(query: Option<&pb::SpaceQuery>) -> Option<SpaceQuery> {
     let q = query?;
     Some(SpaceQuery {
         text: q.text.clone(),
         kind: q.kind.clone(),
+    })
+}
+
+/// Converts an owned protobuf `SpaceQuery` without cloning its `text` or `kind` fields.
+pub fn from_pb_space_query_owned(query: Option<pb::SpaceQuery>) -> Option<SpaceQuery> {
+    let q = query?;
+    Some(SpaceQuery {
+        text: q.text,
+        kind: q.kind,
     })
 }
 
@@ -334,5 +352,51 @@ mod tests {
             }
         );
         assert_eq!(from_pb_card_scope_owned(None), CardScope::Active {});
+    }
+
+    #[test]
+    fn preallocates_pb_spaces_and_moves_owned_space_query() {
+        let query = from_pb_space_query_owned(Some(pb::SpaceQuery {
+            text: Some("rust".to_owned()),
+            kind: Some("article".to_owned()),
+            ..Default::default()
+        }))
+        .expect("query");
+        assert_eq!(query.text.as_deref(), Some("rust"));
+        assert_eq!(query.kind.as_deref(), Some("article"));
+        assert!(from_pb_space_query_owned(None).is_none());
+
+        let input = vec![
+            Space {
+                id: "s1".to_owned(),
+                name: "Reading".to_owned(),
+                color: SpaceColor::Blue,
+                query: SpaceQuery {
+                    text: None,
+                    kind: None,
+                },
+                kind: SpaceKind::Regular,
+                position: 0,
+                created_at: 1,
+                updated_at: 2,
+                item_count: Some(3),
+            },
+            Space {
+                id: "s2".to_owned(),
+                name: "Articles".to_owned(),
+                color: SpaceColor::Green,
+                query,
+                kind: SpaceKind::Smart,
+                position: 1,
+                created_at: 4,
+                updated_at: 5,
+                item_count: Some(6),
+            },
+        ];
+        let out = pb_spaces(input);
+        assert_eq!(out.len(), 2);
+        assert!(out.capacity() >= 2);
+        assert_eq!(out[0].id, "s1");
+        assert_eq!(out[1].id, "s2");
     }
 }

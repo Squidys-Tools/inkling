@@ -268,21 +268,17 @@ impl pb::AgentService for AgentServiceImpl {
         _request: ServiceRequest<'_, pb::AgentListSpacesRequest>,
     ) -> ServiceResult<pb::AgentListSpacesResponse> {
         self.require_read(&ctx)?;
-        let spaces = self
-            .state
-            .db
-            .list_spaces()
-            .await
-            .map_err(db_err)?
-            .into_iter()
-            .map(|s| pb::AgentSpace {
+        let raw_spaces = self.state.db.list_spaces().await.map_err(db_err)?;
+        let mut spaces = Vec::with_capacity(raw_spaces.len());
+        for s in raw_spaces {
+            spaces.push(pb::AgentSpace {
                 id: s.id,
                 name: s.name,
                 smart: s.kind == SpaceKind::Smart,
                 item_count: s.item_count,
                 ..Default::default()
-            })
-            .collect();
+            });
+        }
         Response::ok(pb::AgentListSpacesResponse {
             spaces,
             ..Default::default()
