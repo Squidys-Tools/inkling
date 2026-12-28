@@ -26,7 +26,7 @@ use std::str::FromStr;
 use std::time::Duration;
 
 /// Current logical schema version exposed in `LibraryStatus`.
-pub const CURRENT_SCHEMA_VERSION: u32 = 2;
+pub const CURRENT_SCHEMA_VERSION: u32 = 3;
 /// Busy timeout applied to every pooled SQLite connection.
 const SQLITE_BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 
@@ -323,5 +323,45 @@ mod tests {
                 .as_deref(),
             Some("system")
         );
+    }
+
+    #[tokio::test]
+    async fn perf_indexes_migration_creates_and_rolls_back_covering_indexes() {
+        const EXPECTED_INDEXES: [&str; 6] = [
+            "idx_items_source_url",
+            "idx_items_archived_kind",
+            "idx_space_items_item",
+            "idx_space_exclusions_item",
+            "idx_jobs_status_lease",
+            "idx_item_embeddings_kind_model",
+        ];
+
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let rows = db
+            .conn()
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT name FROM sqlite_master WHERE type = 'index';".to_owned(),
+            ))
+            .await
+            .expect("query sqlite_master");
+        let names: Vec<String> = rows
+            .into_iter()
+            .filter_map(|r| r.try_get_by_index::<String>(0).ok())
+            .collect();
+        for expected in EXPECTED_INDEXES {
+            assert!(
+                names.iter().any(|n| n == expected),
+                "missing index {expected}"
+            );
+        }
+
+        // Verify rollback and re-application succeed cleanly.
+        Migrator::down(db.conn(), Some(1))
+            .await
+            .expect("rollback perf indexes");
+        Migrator::up(db.conn(), None)
+            .await
+            .expect("reapply perf indexes");
     }
 }
