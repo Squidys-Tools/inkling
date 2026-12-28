@@ -1,6 +1,6 @@
 use std::fs;
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 /// Canonical directory layout for a single local inkling library.
@@ -71,8 +71,8 @@ impl LibraryPaths {
     /// Resolves a strictly validated relative asset path inside the library's `assets/` tree,
     /// rejecting empty segments, null bytes, backslashes, and boundary escapes.
     pub fn resolve_contained_asset(&self, relative: &str) -> Result<PathBuf, PathError> {
-        let normalized = normalize_relative(relative)?;
-        let candidate = self.root.join(&normalized);
+        validate_relative_asset(relative)?;
+        let candidate = self.root.join(relative);
         let canonical_assets = fs::canonicalize(self.assets_dir())?;
         let canonical_target = fs::canonicalize(&candidate)?;
         if !canonical_target.starts_with(&canonical_assets) {
@@ -97,43 +97,54 @@ fn validate_single_segment(segment: &str) -> Result<(), PathError> {
     if segment.is_empty()
         || segment == "."
         || segment == ".."
-        || segment.contains(['/', '\\', '\0'])
+        || segment.bytes().any(|b| matches!(b, b'/' | b'\\' | 0))
     {
         return Err(PathError::InvalidRelativePath(segment.to_owned()));
     }
     Ok(())
 }
 
-fn normalize_relative(relative: &str) -> Result<PathBuf, PathError> {
-    if relative.is_empty() || relative.contains('\0') {
-        return Err(PathError::InvalidRelativePath(relative.to_owned()));
+/// Validates a relative asset path in a single pass without intermediate `PathBuf` allocations.
+fn validate_relative_asset(relative: &str) -> Result<(), PathError> {
+    if relative.is_empty() {
+        return Err(PathError::InvalidRelativePath(String::new()));
     }
-    if relative.contains('\\') {
+    let mut has_backslash = false;
+    for &byte in relative.as_bytes() {
+        if byte == 0 {
+            return Err(PathError::InvalidRelativePath(relative.to_owned()));
+        }
+        if byte == b'\\' {
+            has_backslash = true;
+        }
+    }
+    if has_backslash {
         return if relative.contains("..") {
             Err(PathError::EscapesBoundary(relative.to_owned()))
         } else {
             Err(PathError::InvalidRelativePath(relative.to_owned()))
         };
     }
-    let mut clean = PathBuf::new();
-    for component in Path::new(relative).components() {
-        match component {
-            Component::Normal(part) => clean.push(part),
-            Component::CurDir => {
-                return Err(PathError::InvalidRelativePath(relative.to_owned()));
-            }
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(PathError::EscapesBoundary(relative.to_owned()));
-            }
-        }
-    }
-    if relative.split('/').any(|seg| seg.is_empty() || seg == ".") {
-        return Err(PathError::InvalidRelativePath(relative.to_owned()));
-    }
-    if !clean.starts_with("assets") {
+    if relative.starts_with('/') {
         return Err(PathError::EscapesBoundary(relative.to_owned()));
     }
-    Ok(clean)
+
+    let mut starts_with_assets = false;
+    for (idx, segment) in relative.split('/').enumerate() {
+        if segment == ".." {
+            return Err(PathError::EscapesBoundary(relative.to_owned()));
+        }
+        if segment.is_empty() || segment == "." {
+            return Err(PathError::InvalidRelativePath(relative.to_owned()));
+        }
+        if idx == 0 {
+            starts_with_assets = segment == "assets";
+        }
+    }
+    if !starts_with_assets {
+        return Err(PathError::EscapesBoundary(relative.to_owned()));
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -221,5 +232,40 @@ mod tests {
             paths.resolve_existing_asset("assets/items/item-2/escape.txt"),
             Err(PathError::EscapesBoundary(_))
         ));
+    }
+
+    #[test]
+    fn single_pass_validator_classifies_boundary_escapes_and_invalid_segments() {
+        assert!(validate_relative_asset("assets/items/item-1/photo.png").is_ok());
+        for escape in [
+            "/assets/items/item-1/photo.png",
+            "assets/../secret.txt",
+            r"assets\..\secret.txt",
+            "other/file.png",
+        ] {
+            assert!(
+                matches!(
+                    validate_relative_asset(escape),
+                    Err(PathError::EscapesBoundary(_))
+                ),
+                "expected EscapesBoundary for `{escape}`"
+            );
+        }
+        for invalid in [
+            "",
+            "assets/",
+            "assets//a.png",
+            "assets/./a.png",
+            "assets/a .png",
+            r"assets\a.png",
+        ] {
+            assert!(
+                matches!(
+                    validate_relative_asset(invalid),
+                    Err(PathError::InvalidRelativePath(_))
+                ),
+                "expected InvalidRelativePath for `{invalid:?}`"
+            );
+        }
     }
 }
