@@ -188,8 +188,8 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
             "Piles",
             "Create new Pile",
             "No Piles yet",
-            "sidebar-new-pile-btn",
-            "sidebar-piles-list",
+            "sidebar-new-space-btn",
+            "sidebar-spaces-list",
         ),
     };
 

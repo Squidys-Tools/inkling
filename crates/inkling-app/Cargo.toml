@@ -1,0 +1,16 @@
+[package]
+name = "inkling-app"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-app-state = { path = "../inkling-app-state" }
+inkling-rune-kit = { path = "../inkling-rune-kit" }
+inkling-views-shell = { path = "../inkling-views-shell" }
+rune.workspace = true
+rune-kit.workspace = true

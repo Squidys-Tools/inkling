@@ -2849,6 +2849,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "inkling-app"
+version = "0.2.1"
+dependencies = [
+ "inkling-app-state",
+ "inkling-rune-kit",
+ "inkling-views-shell",
+ "rune",
+ "rune-kit",
+]
+
+[[package]]
 name = "inkling-app-state"
 version = "0.2.1"
 dependencies = [
@@ -3173,6 +3184,28 @@ dependencies = [
  "subtle",
  "thiserror 2.0.24",
  "tokio",
+]
+
+[[package]]
+name = "inkling-qa"
+version = "0.2.1"
+dependencies = [
+ "clap",
+ "image",
+ "inkling-app",
+ "inkling-app-state",
+ "inkling-core",
+ "inkling-db",
+ "inkling-protocol",
+ "inkling-rune-kit",
+ "rmcp",
+ "rune",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
