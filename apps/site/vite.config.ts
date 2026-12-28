@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 import { imagetools } from "vite-imagetools";
 import { stylexPlugin } from "../renderer/stylexPlugin.ts";
+import { bomVirtual } from "./bomVirtual.ts";
 import { demoIndex } from "./demoIndex.ts";
 import { latestRelease } from "./latestRelease.ts";
 import { readFileSync } from "node:fs";
@@ -35,6 +36,7 @@ export default defineConfig(({ command }) => ({
       defaultDirectives: () => new URLSearchParams({ w: "480", format: "webp", quality: "70" }),
     }),
     siteMedia(),
+    bomVirtual(),
     demoIndex(),
     latestRelease(),
     recentHistory(),
@@ -49,9 +51,19 @@ export default defineConfig(({ command }) => ({
         { path: "/changelog" },
         ...changelogPages,
         { path: "/about" },
-        { path: "/privacy" },
-        { path: "/credits" },
-        { path: "/waitlist", sitemap: { exclude: true } },
+        { path: "/cloud", sitemap: { exclude: true } },
+        { path: "/pricing", sitemap: { exclude: true } },
+        { path: "/security", sitemap: { exclude: true } },
+        { path: "/legal", sitemap: { exclude: true } },
+        { path: "/legal/privacy", sitemap: { exclude: true } },
+        { path: "/legal/terms", sitemap: { exclude: true } },
+        { path: "/legal/acceptable-use", sitemap: { exclude: true } },
+        { path: "/legal/copyright", sitemap: { exclude: true } },
+        { path: "/legal/refunds", sitemap: { exclude: true } },
+        { path: "/legal/trademarks", sitemap: { exclude: true } },
+        { path: "/legal/cookies", sitemap: { exclude: true } },
+        { path: "/legal/subprocessors", sitemap: { exclude: true } },
+        { path: "/legal/open-source", sitemap: { exclude: true } },
         { path: "/404", prerender: { outputPath: "/404.html" }, sitemap: { exclude: true } },
       ],
       sitemap: { enabled: siteUrl !== "", host: siteUrl },

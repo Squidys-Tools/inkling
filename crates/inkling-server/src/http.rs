@@ -259,12 +259,18 @@ fn apply_cors_headers(headers: &mut HeaderMap, origin: &HeaderValue) {
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
         HeaderValue::from_static(
-            "authorization, content-type, connect-protocol-version, connect-timeout-ms, x-inkling-desktop, x-user-agent",
+            "authorization, content-type, connect-protocol-version, connect-timeout-ms, connect-accept-encoding, connect-content-encoding, x-inkling-client, x-inkling-desktop, x-user-agent",
         ),
     );
     headers.insert(
         header::ACCESS_CONTROL_EXPOSE_HEADERS,
-        HeaderValue::from_static("content-type, connect-content-encoding"),
+        HeaderValue::from_static(
+            "content-type, connect-content-encoding, connect-protocol-version",
+        ),
+    );
+    headers.insert(
+        HEADER_CROSS_ORIGIN_RESOURCE_POLICY,
+        HeaderValue::from_static("cross-origin"),
     );
 }
 
