@@ -2,7 +2,7 @@ import type { ContextMenuItem } from "inkling-library-core/desktop";
 import type { useNavigate } from "@tanstack/react-router";
 import { desktop } from "../desktop.ts";
 import { prepareItemOpen } from "../item/itemFlight.ts";
-import { hostname } from "../library/assets.ts";
+import { hostname, sanitizeExternalHref } from "../library/assets.ts";
 import { type CardView, toCardView } from "../library/cardModel.ts";
 import { libraryClient } from "../library/connection.ts";
 import { cardById, cardFor, loadScope, shownScope } from "../library/cards.ts";
@@ -147,10 +147,18 @@ export function copyLinks(ids: readonly string[]) {
   );
 }
 
+export function openSafeExternalUrl(rawUrl: string | null | undefined) {
+  const safeUrl = sanitizeExternalHref(rawUrl);
+  if (!safeUrl) return false;
+  if (desktop) void desktop.openExternal(safeUrl);
+  else window.open(safeUrl, "_blank", "noopener,noreferrer");
+  return true;
+}
+
 export const linksOf = (ids: readonly string[]) =>
   ids.flatMap((id) => {
     const card = cardFor(id);
-    const url = card && toCardView(card).webUrl;
+    const url = card ? sanitizeExternalHref(toCardView(card).webUrl) : undefined;
     return url ? [url] : [];
   });
 
@@ -233,11 +241,10 @@ export async function openCardMenu(
   } else {
     add("open", "Open", () => openItem(view, navigate));
     if (view.hasArticleContent) add("read", "Read", () => openReader(view, navigate));
-    if (view.webUrl) {
-      const url = view.webUrl;
-      add("original", `Open ${hostname(url) ?? "original"}`, () =>
-        desktop ? desktop.openExternal(url) : window.open(url, "_blank", "noopener,noreferrer"),
-      );
+    const safeWebUrl = sanitizeExternalHref(view.webUrl);
+    if (safeWebUrl) {
+      const url = safeWebUrl;
+      add("original", `Open ${hostname(url) ?? "original"}`, () => openSafeExternalUrl(url));
       add("copy", "Copy link", () =>
         navigator.clipboard.writeText(url).then(
           () =>

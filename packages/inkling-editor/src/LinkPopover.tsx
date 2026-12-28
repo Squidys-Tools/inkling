@@ -1,8 +1,10 @@
 import * as stylex from "@stylexjs/stylex";
-import { isWebUrl } from "inkling-library-core/web/url";
 import { Button } from "inkling-ui";
 import { color, font, radius, space, text } from "inkling-ui/tokens.stylex";
 import { useLayoutEffect, useRef } from "react";
+import { sanitizeLinkHref } from "./linkHref.ts";
+
+export { sanitizeLinkHref };
 
 /** Edits the link under the selection. Only web URLs apply. */
 export function LinkPopover({
@@ -21,6 +23,7 @@ export function LinkPopover({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   // Only on open: selecting on every change would replace the URL with each keystroke.
+  const canApply = sanitizeLinkHref(draft) !== null;
   useLayoutEffect(() => {
     inputRef.current?.focus();
     inputRef.current?.select();
@@ -36,7 +39,7 @@ export function LinkPopover({
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            onApply();
+            if (canApply) onApply();
           } else if (event.key === "Escape") {
             // Escape closes the popover, not the page.
             event.preventDefault();
@@ -49,8 +52,10 @@ export function LinkPopover({
         data-control="apply-link"
         variant="primary"
         style={styles.action}
-        disabled={!isWebUrl(draft.trim())}
-        onClick={onApply}
+        disabled={!canApply}
+        onClick={() => {
+          if (canApply) onApply();
+        }}
       >
         Apply
       </Button>

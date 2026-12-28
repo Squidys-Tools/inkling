@@ -1,3 +1,4 @@
+import { hasUnsafeUrlInput, isWebUrl } from "inkling-library-core/web/url";
 import { desktop } from "../desktop.ts";
 import { hosted } from "../remote/hosted.ts";
 import { servedByHost } from "./webHost.ts";
@@ -31,14 +32,21 @@ export function assetUrl(path: string | null | undefined, base = libraryAssets) 
   return `${base}${segments.map(encodeURIComponent).join("/")}`;
 }
 
-export function webUrl(value: string | null | undefined) {
+/** Sanitizes an external href target, rejecting unsafe schemes, credentials, and control characters. */
+export function sanitizeExternalHref(value: string | null | undefined): string | undefined {
   if (!value) return undefined;
+  const trimmed = value.trim();
+  if (!trimmed || hasUnsafeUrlInput(trimmed) || !isWebUrl(trimmed)) return undefined;
   try {
-    const url = new URL(value);
+    const url = new URL(trimmed);
     return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : undefined;
   } catch {
     return undefined;
   }
+}
+
+export function webUrl(value: string | null | undefined) {
+  return sanitizeExternalHref(value);
 }
 
 export function hostname(url: string | undefined) {
