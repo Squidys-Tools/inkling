@@ -96,66 +96,83 @@ const fn bucket_center_rgb(idx: usize) -> (u8, u8, u8) {
 /// `black`, `gray`, or `white` by lightness so HSL saturation amplification near
 /// the dark and light extremes never misclassifies off-whites or charcoals as hues.
 #[must_use]
-pub fn classify_rgb(red: u8, green: u8, blue: u8) -> &'static str {
+pub const fn classify_rgb(red: u8, green: u8, blue: u8) -> &'static str {
     COLOR_FAMILIES[classify_rgb_index(red, green, blue)]
 }
 
 #[must_use]
-fn classify_rgb_index(red: u8, green: u8, blue: u8) -> usize {
-    let rf = f32::from(red) / 255.0;
-    let gf = f32::from(green) / 255.0;
-    let bf = f32::from(blue) / 255.0;
-    let max = rf.max(gf).max(bf);
-    let min = rf.min(gf).min(bf);
-    let delta = max - min;
-    let lightness = f32::midpoint(max, min);
+const fn classify_rgb_index(red: u8, green: u8, blue: u8) -> usize {
+    let max_c = if red >= green {
+        if red >= blue { red } else { blue }
+    } else if green >= blue {
+        green
+    } else {
+        blue
+    };
+    let min_c = if red <= green {
+        if red <= blue { red } else { blue }
+    } else if green <= blue {
+        green
+    } else {
+        blue
+    };
+    let delta = (max_c - min_c) as i32;
+    let sum = (max_c as u16) + (min_c as u16);
 
-    if lightness < 0.14 {
+    // lightness = sum / 510: < 0.14 <=> sum <= 71
+    if sum <= 71 {
         return 0; // black
     }
-    if delta < 0.08 {
-        return if lightness < 0.18 {
-            0 // black
-        } else if lightness > 0.86 {
-            1 // white
+    // delta / 255 < 0.08 <=> delta <= 20
+    if delta <= 20 {
+        return if sum <= 91 {
+            0 // black (lightness < 0.18)
+        } else if sum >= 439 {
+            1 // white (lightness > 0.86)
         } else {
             2 // gray
         };
     }
-    if lightness > 0.90 && delta < 0.12 {
+    // lightness > 0.90 && delta < 0.12 <=> sum >= 460 && delta <= 30
+    if sum >= 460 && delta <= 30 {
         return 1; // white
     }
-    let saturation = delta / (1.0 - (2.0 * lightness - 1.0).abs());
-    if saturation < 0.15 {
+    // saturation = delta / (255 - |sum - 255|) < 0.15
+    let sat_denom = (255 - sum.abs_diff(255)) as i32;
+    if delta * 100 < 15 * sat_denom {
         return 2; // gray
     }
 
-    let mut hue = if (max - rf).abs() < f32::EPSILON {
-        60.0 * (((gf - bf) / delta) % 6.0)
-    } else if (max - gf).abs() < f32::EPSILON {
-        60.0 * (((bf - rf) / delta) + 2.0)
+    // Hue scaled by `delta`: hue_scaled = hue_degrees * delta in [0, 360 * delta).
+    let hue_scaled = if max_c == red {
+        let h = 60 * ((green as i32) - (blue as i32));
+        if h < 0 { h + 360 * delta } else { h }
+    } else if max_c == green {
+        60 * ((blue as i32) - (red as i32)) + 120 * delta
     } else {
-        60.0 * (((rf - gf) / delta) + 4.0)
+        60 * ((red as i32) - (green as i32)) + 240 * delta
     };
-    if hue < 0.0 {
-        hue += 360.0;
-    }
 
-    match hue {
-        hue if !(15.0..345.0).contains(&hue) => 3, // red
-        hue if hue < 42.0 => {
-            if lightness < 0.35 {
-                4 // brown
-            } else {
-                5 // orange
-            }
+    if hue_scaled < 15 * delta || hue_scaled >= 345 * delta {
+        3 // red
+    } else if hue_scaled < 42 * delta {
+        if sum <= 178 {
+            4 // brown (lightness < 0.35)
+        } else {
+            5 // orange
         }
-        hue if hue < 68.0 => 6,   // yellow
-        hue if hue < 160.0 => 7,  // green
-        hue if hue < 200.0 => 8,  // teal
-        hue if hue < 255.0 => 9,  // blue
-        hue if hue < 305.0 => 10, // purple
-        _ => 11,                  // pink
+    } else if hue_scaled < 68 * delta {
+        6 // yellow
+    } else if hue_scaled < 160 * delta {
+        7 // green
+    } else if hue_scaled < 200 * delta {
+        8 // teal
+    } else if hue_scaled < 255 * delta {
+        9 // blue
+    } else if hue_scaled < 305 * delta {
+        10 // purple
+    } else {
+        11 // pink
     }
 }
 
@@ -163,6 +180,64 @@ fn classify_rgb_index(red: u8, green: u8, blue: u8) -> usize {
 mod tests {
     use super::*;
     use image::{Rgba, RgbaImage};
+
+    fn reference_classify_rgb_f64(red: u8, green: u8, blue: u8) -> &'static str {
+        let rf = f64::from(red);
+        let gf = f64::from(green);
+        let bf = f64::from(blue);
+        let max = rf.max(gf).max(bf);
+        let min = rf.min(gf).min(bf);
+        let delta = max - min;
+        let lightness = (max + min) / 510.0;
+
+        if lightness < 0.14 {
+            return "black";
+        }
+        if delta / 255.0 < 0.08 {
+            return if lightness < 0.18 {
+                "black"
+            } else if lightness > 0.86 {
+                "white"
+            } else {
+                "gray"
+            };
+        }
+        if lightness > 0.90 && delta / 255.0 < 0.12 {
+            return "white";
+        }
+        let saturation = (delta / 255.0) / (1.0 - (2.0 * lightness - 1.0).abs());
+        if saturation < 0.15 {
+            return "gray";
+        }
+
+        let mut hue = if red == green.max(blue).max(red) {
+            60.0 * ((gf - bf) / delta)
+        } else if green >= blue {
+            60.0 * (((bf - rf) / delta) + 2.0)
+        } else {
+            60.0 * (((rf - gf) / delta) + 4.0)
+        };
+        if hue < 0.0 {
+            hue += 360.0;
+        }
+
+        match hue {
+            hue if !(15.0..345.0).contains(&hue) => "red",
+            hue if hue < 42.0 => {
+                if lightness < 0.35 {
+                    "brown"
+                } else {
+                    "orange"
+                }
+            }
+            hue if hue < 68.0 => "yellow",
+            hue if hue < 160.0 => "green",
+            hue if hue < 200.0 => "teal",
+            hue if hue < 255.0 => "blue",
+            hue if hue < 305.0 => "purple",
+            _ => "pink",
+        }
+    }
 
     #[test]
     fn stack_histogram_ranks_multi_color_swatches_and_handles_fully_transparent_images() {
@@ -190,5 +265,20 @@ mod tests {
         let (empty_swatches, empty_coverages) = analyze_colors(&transparent, 4);
         assert_eq!(empty_swatches.len(), 0);
         assert_eq!(empty_coverages.len(), 0);
+    }
+
+    #[test]
+    fn integer_classify_rgb_matches_f64_reference_across_rgb_cube() {
+        for r in (0..=255u8).step_by(9) {
+            for g in (0..=255u8).step_by(9) {
+                for b in (0..=255u8).step_by(9) {
+                    assert_eq!(
+                        classify_rgb(r, g, b),
+                        reference_classify_rgb_f64(r, g, b),
+                        "rgb=({r}, {g}, {b})"
+                    );
+                }
+            }
+        }
     }
 }

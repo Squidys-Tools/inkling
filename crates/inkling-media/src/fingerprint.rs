@@ -1,5 +1,5 @@
+use image::DynamicImage;
 use image::imageops::{self, FilterType};
-use image::{DynamicImage, Pixel};
 
 const HASH_WIDTH: u32 = 9;
 const HASH_HEIGHT: u32 = 8;
@@ -33,6 +33,14 @@ impl ImageHash {
     }
 }
 
+/// Exact integer fixed-point sRGB luminance matching `image`'s BT.709 coefficients
+/// (`2126*R + 7152*G + 722*B) / 10_000`.
+#[must_use]
+#[allow(clippy::cast_possible_truncation)]
+const fn rgb_to_luma_u8(r: u8, g: u8, b: u8) -> u8 {
+    ((2126 * (r as u32) + 7152 * (g as u32) + 722 * (b as u32)) / 10_000) as u8
+}
+
 fn sample_luma_grid(img: &DynamicImage) -> [u8; 72] {
     let mut grid = [0u8; 72];
     match img {
@@ -49,14 +57,16 @@ fn sample_luma_grid(img: &DynamicImage) -> [u8; 72] {
         }
         DynamicImage::ImageRgb8(rgb) => {
             let resized = imageops::resize(rgb, HASH_WIDTH, HASH_HEIGHT, FilterType::Triangle);
-            for (dst, px) in grid.iter_mut().zip(resized.pixels()) {
-                *dst = px.to_luma().0[0];
+            let (pixels, _) = resized.as_raw().as_chunks::<3>();
+            for (dst, &[r, g, b]) in grid.iter_mut().zip(pixels) {
+                *dst = rgb_to_luma_u8(r, g, b);
             }
         }
         DynamicImage::ImageRgba8(rgba) => {
             let resized = imageops::resize(rgba, HASH_WIDTH, HASH_HEIGHT, FilterType::Triangle);
-            for (dst, px) in grid.iter_mut().zip(resized.pixels()) {
-                *dst = px.to_luma().0[0];
+            let (pixels, _) = resized.as_raw().as_chunks::<4>();
+            for (dst, &[r, g, b, _]) in grid.iter_mut().zip(pixels) {
+                *dst = rgb_to_luma_u8(r, g, b);
             }
         }
         other => {
@@ -87,7 +97,7 @@ fn hash_luma_grid(grid: &[u8; 72]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use image::{GrayAlphaImage, GrayImage, Luma, LumaA, Rgb, RgbImage, Rgba, RgbaImage};
+    use image::{GrayAlphaImage, GrayImage, Luma, LumaA, Pixel, Rgb, RgbImage, Rgba, RgbaImage};
 
     fn reference_dhash(img: &DynamicImage) -> ImageHash {
         let gray = img
@@ -132,6 +142,17 @@ mod tests {
             DynamicImage::ImageRgba8(rgba),
         ] {
             assert_eq!(ImageHash::compute(&img), reference_dhash(&img));
+        }
+    }
+
+    #[test]
+    fn fixed_point_rgb_to_luma_matches_image_crate_exactly() {
+        for r in (0..=255u8).step_by(17) {
+            for g in (0..=255u8).step_by(17) {
+                for b in (0..=255u8).step_by(17) {
+                    assert_eq!(rgb_to_luma_u8(r, g, b), Rgb([r, g, b]).to_luma().0[0]);
+                }
+            }
         }
     }
 }
