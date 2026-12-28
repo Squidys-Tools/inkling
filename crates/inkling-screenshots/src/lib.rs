@@ -61,7 +61,7 @@ pub fn is_screenshot_candidate(path: &Path) -> bool {
 }
 
 /// Scans configured directories for new, non-duplicate screenshots.
-/// Skips hidden dotfiles, temporary files, directories, and symbolic links.
+/// Skips empty directory lists, non-existent folders, hidden dotfiles, temp files, and symlinks.
 ///
 /// # Errors
 /// Returns [`ScreenshotError`] if an unreadable directory causes a fatal I/O failure.
@@ -70,61 +70,71 @@ pub fn scan_new_screenshots<S: std::hash::BuildHasher>(
     seen_paths: &mut HashSet<PathBuf, S>,
     seen_hashes: &mut Vec<ImageHash>,
 ) -> Result<Vec<DiscoveredScreenshot>, ScreenshotError> {
-    if !config.enabled {
+    if !config.enabled || config.directories.is_empty() {
         return Ok(Vec::new());
     }
     let mut found = Vec::new();
+    let mut scanned_dirs = HashSet::new();
     for dir in &config.directories {
+        if dir.as_os_str().is_empty() || !dir.is_dir() {
+            continue;
+        }
+        let canonical = fs::canonicalize(dir).unwrap_or_else(|_| dir.clone());
+        if !scanned_dirs.insert(canonical) {
+            continue;
+        }
         let Ok(entries) = fs::read_dir(dir) else {
             continue;
         };
         for entry in entries.flatten() {
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            // `DirEntry::file_type` does not follow symlinks, so non-regular files and symlinks are skipped.
-            if !file_type.is_file() || file_type.is_symlink() {
-                continue;
+            if let Some(discovered) = inspect_dir_entry(&entry, seen_paths, seen_hashes) {
+                found.push(discovered);
             }
-            let path = entry.path();
-            if !is_screenshot_candidate(&path) || seen_paths.contains(&path) {
-                continue;
-            }
-            let Ok(meta) = fs::symlink_metadata(&path) else {
-                continue;
-            };
-            if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > MAX_SCREENSHOT_BYTES {
-                continue;
-            }
-            let Ok(bytes) = fs::read(&path) else {
-                continue;
-            };
-            let Ok(decoded) = image::load_from_memory(&bytes) else {
-                continue;
-            };
-            let fp = ImageHash::compute(&decoded);
-            seen_paths.insert(path.clone());
-            let is_dup = seen_hashes
-                .iter()
-                .any(|&h| h.hamming_distance(fp) <= DUPLICATE_HAMMING_THRESHOLD);
-            if is_dup {
-                continue;
-            }
-            seen_hashes.push(fp);
-            let file_name = path
-                .file_name()
-                .and_then(|n| n.to_str())
-                .unwrap_or("screenshot.png")
-                .to_owned();
-            found.push(DiscoveredScreenshot {
-                path,
-                file_name,
-                dhash: fp.0,
-                byte_len: meta.len(),
-            });
         }
     }
     Ok(found)
+}
+
+fn inspect_dir_entry<S: std::hash::BuildHasher>(
+    entry: &fs::DirEntry,
+    seen_paths: &mut HashSet<PathBuf, S>,
+    seen_hashes: &mut Vec<ImageHash>,
+) -> Option<DiscoveredScreenshot> {
+    let file_type = entry.file_type().ok()?;
+    // `DirEntry::file_type` does not follow symlinks, so non-regular files and symlinks are skipped.
+    if !file_type.is_file() || file_type.is_symlink() {
+        return None;
+    }
+    let path = entry.path();
+    if !is_screenshot_candidate(&path) || seen_paths.contains(&path) {
+        return None;
+    }
+    let meta = fs::symlink_metadata(&path).ok()?;
+    if !meta.file_type().is_file() || meta.len() == 0 || meta.len() > MAX_SCREENSHOT_BYTES {
+        return None;
+    }
+    let bytes = fs::read(&path).ok()?;
+    let decoded = image::load_from_memory(&bytes).ok()?;
+    let fp = ImageHash::compute(&decoded);
+    seen_paths.insert(path.clone());
+    let is_dup = seen_hashes
+        .iter()
+        .any(|&h| h.hamming_distance(fp) <= DUPLICATE_HAMMING_THRESHOLD);
+    if is_dup {
+        return None;
+    }
+    seen_hashes.push(fp);
+    let file_name = path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("screenshot.png")
+        .to_owned();
+    Some(DiscoveredScreenshot {
+        path,
+        file_name,
+        dhash: fp.0,
+        byte_len: meta.len(),
+    })
 }
 
 #[cfg(test)]
@@ -206,5 +216,47 @@ mod tests {
         let batch = scan_new_screenshots(&cfg, &mut seen_paths, &mut seen_hashes).expect("scan");
         assert_eq!(batch.len(), 1);
         assert_eq!(batch[0].file_name, "valid.png");
+    }
+
+    #[test]
+    fn handles_empty_directory_lists_nonexistent_and_duplicate_folders_gracefully() {
+        let mut seen_paths = HashSet::new();
+        let mut seen_hashes = Vec::new();
+
+        let empty_cfg = ScreenshotConfig {
+            enabled: true,
+            directories: Vec::new(),
+        };
+        let empty =
+            scan_new_screenshots(&empty_cfg, &mut seen_paths, &mut seen_hashes).expect("empty");
+        assert_eq!(empty.len(), 0);
+
+        let dir = tempdir().expect("tempdir");
+        let regular_file = dir.path().join("not-a-folder.txt");
+        fs::write(&regular_file, b"plain text").expect("write file");
+        let missing_dir = dir.path().join("does-not-exist");
+
+        let invalid_cfg = ScreenshotConfig {
+            enabled: true,
+            directories: vec![PathBuf::new(), missing_dir.clone(), regular_file.clone()],
+        };
+        let invalid =
+            scan_new_screenshots(&invalid_cfg, &mut seen_paths, &mut seen_hashes).expect("invalid");
+        assert_eq!(invalid.len(), 0);
+
+        fs::write(dir.path().join("shot.png"), make_png([90, 140, 220])).expect("write shot");
+        let mixed_cfg = ScreenshotConfig {
+            enabled: true,
+            directories: vec![
+                missing_dir,
+                regular_file,
+                dir.path().to_path_buf(),
+                dir.path().to_path_buf(),
+            ],
+        };
+        let mixed =
+            scan_new_screenshots(&mixed_cfg, &mut seen_paths, &mut seen_hashes).expect("mixed");
+        assert_eq!(mixed.len(), 1);
+        assert_eq!(mixed[0].file_name, "shot.png");
     }
 }
