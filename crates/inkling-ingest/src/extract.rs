@@ -5,12 +5,31 @@ use crate::sanitize::sanitize_article_html;
 use inkling_protocol::ItemKind;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use url::Url;
 
 /// Maximum byte length retained for extracted document titles.
 pub const MAX_TITLE_BYTES: usize = 512;
 /// Maximum byte length retained for extracted document descriptions/excerpts.
 pub const MAX_DESCRIPTION_BYTES: usize = 2048;
+
+const TRACKING_PARAMS: &[&str] = &[
+    "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid",
+    "yclid", "_hsenc", "_hsmi",
+];
+
+static META_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta").expect("valid meta selector"));
+static TITLE_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("title").expect("valid title selector"));
+static MAIN_SELECTORS: LazyLock<[Selector; 4]> = LazyLock::new(|| {
+    [
+        Selector::parse("article").expect("valid article selector"),
+        Selector::parse("main").expect("valid main selector"),
+        Selector::parse("[role='main']").expect("valid role=main selector"),
+        Selector::parse("body").expect("valid body selector"),
+    ]
+});
 
 /// Truncates `input` to at most `max_bytes` bytes without splitting a multi-byte UTF-8 character.
 #[must_use]
@@ -24,11 +43,6 @@ pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
     }
     input[..end].trim_end().to_owned()
 }
-
-const TRACKING_PARAMS: &[&str] = &[
-    "fbclid", "gclid", "gbraid", "wbraid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid",
-    "yclid", "_hsenc", "_hsmi",
-];
 
 /// Returns `true` when `key` is a known analytics or ad-click tracking query parameter.
 #[must_use]
@@ -101,31 +115,116 @@ pub struct ExtractedDocument {
     pub reading_minutes: u32,
 }
 
+#[derive(Default, Clone, Copy)]
+enum MetaSlot<'a> {
+    #[default]
+    Unseen,
+    Empty,
+    Value(&'a str),
+}
+
+impl<'a> MetaSlot<'a> {
+    fn record(&mut self, content: Option<&'a str>) {
+        if matches!(self, Self::Unseen) {
+            *self = match content.map(str::trim).filter(|s| !s.is_empty()) {
+                Some(val) => Self::Value(val),
+                None => Self::Empty,
+            };
+        }
+    }
+
+    #[must_use]
+    const fn value(self) -> Option<&'a str> {
+        match self {
+            Self::Value(val) => Some(val),
+            Self::Unseen | Self::Empty => None,
+        }
+    }
+}
+
+#[derive(Default)]
+struct MetaFields<'a> {
+    og_title: MetaSlot<'a>,
+    twitter_title: MetaSlot<'a>,
+    og_description: MetaSlot<'a>,
+    description: MetaSlot<'a>,
+    author: MetaSlot<'a>,
+    article_author: MetaSlot<'a>,
+    published_time: MetaSlot<'a>,
+    date: MetaSlot<'a>,
+    og_image: MetaSlot<'a>,
+    twitter_image: MetaSlot<'a>,
+}
+
+fn extract_meta_fields(doc: &Html) -> MetaFields<'_> {
+    let mut fields = MetaFields::default();
+    for el in doc.select(&META_SELECTOR) {
+        let value = el.value();
+        let content = value.attr("content");
+        if let Some(prop) = value.attr("property") {
+            match prop {
+                "og:title" => fields.og_title.record(content),
+                "og:description" => fields.og_description.record(content),
+                "article:author" => fields.article_author.record(content),
+                "article:published_time" => fields.published_time.record(content),
+                "og:image" => fields.og_image.record(content),
+                _ => {}
+            }
+        }
+        if let Some(name) = value.attr("name") {
+            match name {
+                "twitter:title" => fields.twitter_title.record(content),
+                "description" => fields.description.record(content),
+                "author" => fields.author.record(content),
+                "date" => fields.date.record(content),
+                "twitter:image" => fields.twitter_image.record(content),
+                _ => {}
+            }
+        }
+    }
+    fields
+}
+
 /// Extracts metadata, sanitized reader HTML, plain text, and reading time from HTML.
+#[must_use]
 pub fn extract_document(raw_html: &str, page_url: Option<&Url>) -> ExtractedDocument {
     let doc = Html::parse_document(raw_html);
     let kind = page_url.map_or(ItemKind::Article, classify_url);
+    let meta = extract_meta_fields(&doc);
 
-    let title = meta_content(&doc, "meta[property='og:title']")
-        .or_else(|| meta_content(&doc, "meta[name='twitter:title']"))
-        .or_else(|| first_text(&doc, "title"))
+    let title = meta
+        .og_title
+        .value()
+        .or_else(|| meta.twitter_title.value())
+        .map(str::to_owned)
+        .or_else(|| first_text(&doc, &TITLE_SELECTOR))
         .map(|t| truncate_utf8(&t, MAX_TITLE_BYTES))
         .filter(|t| !t.is_empty());
 
-    let description = meta_content(&doc, "meta[property='og:description']")
-        .or_else(|| meta_content(&doc, "meta[name='description']"))
-        .map(|d| truncate_utf8(&d, MAX_DESCRIPTION_BYTES))
+    let description = meta
+        .og_description
+        .value()
+        .or_else(|| meta.description.value())
+        .map(|d| truncate_utf8(d, MAX_DESCRIPTION_BYTES))
         .filter(|d| !d.is_empty());
 
-    let author = meta_content(&doc, "meta[name='author']")
-        .or_else(|| meta_content(&doc, "meta[property='article:author']"));
+    let author = meta
+        .author
+        .value()
+        .or_else(|| meta.article_author.value())
+        .map(str::to_owned);
 
-    let published_date = meta_content(&doc, "meta[property='article:published_time']")
-        .or_else(|| meta_content(&doc, "meta[name='date']"));
+    let published_date = meta
+        .published_time
+        .value()
+        .or_else(|| meta.date.value())
+        .map(str::to_owned);
 
-    let lead_image_url = meta_content(&doc, "meta[property='og:image']")
-        .or_else(|| meta_content(&doc, "meta[name='twitter:image']"))
-        .and_then(|raw| resolve_url(page_url, &raw));
+    let lead_image_url = meta
+        .og_image
+        .value()
+        .or_else(|| meta.twitter_image.value())
+        .and_then(|raw| resolve_url(page_url, raw));
 
     let body_fragment = pick_main_html(&doc);
     let sanitized = body_fragment
@@ -155,20 +254,8 @@ pub fn extract_document(raw_html: &str, page_url: Option<&Url>) -> ExtractedDocu
     }
 }
 
-fn meta_content(doc: &Html, selector: &str) -> Option<String> {
-    let sel = Selector::parse(selector).ok()?;
-    let el = doc.select(&sel).next()?;
-    let content = el.value().attr("content")?.trim();
-    if content.is_empty() {
-        None
-    } else {
-        Some(content.to_owned())
-    }
-}
-
-fn first_text(doc: &Html, selector: &str) -> Option<String> {
-    let sel = Selector::parse(selector).ok()?;
-    let el = doc.select(&sel).next()?;
+fn first_text(doc: &Html, selector: &Selector) -> Option<String> {
+    let el = doc.select(selector).next()?;
     let text = el.text().collect::<Vec<_>>().join(" ");
     let normalized = collapse_whitespace(&text);
     if normalized.is_empty() {
@@ -179,10 +266,8 @@ fn first_text(doc: &Html, selector: &str) -> Option<String> {
 }
 
 fn pick_main_html(doc: &Html) -> Option<String> {
-    for candidate in ["article", "main", "[role='main']", "body"] {
-        if let Ok(sel) = Selector::parse(candidate)
-            && let Some(el) = doc.select(&sel).next()
-        {
+    for sel in &*MAIN_SELECTORS {
+        if let Some(el) = doc.select(sel).next() {
             let html = el.inner_html();
             if !html.trim().is_empty() {
                 return Some(html);
@@ -268,6 +353,34 @@ mod tests {
     }
 
     #[test]
+    fn single_pass_meta_extraction_preserves_tag_fallback_precedence() {
+        let base = Url::parse("https://news.example.com/story").expect("base");
+        let html = r#"
+            <html>
+              <head>
+                <title>HTML Title</title>
+                <meta name="twitter:title" content="Twitter Title" />
+                <meta property="og:description" content="OG Desc" />
+                <meta name="description" content="Meta Desc" />
+                <meta property="article:author" content="Grace" />
+                <meta name="date" content="2026-04-01" />
+                <meta name="twitter:image" content="https://cdn.example.com/tw.jpg" />
+              </head>
+              <body><main><p>Article body text.</p></main></body>
+            </html>
+        "#;
+        let extracted = extract_document(html, Some(&base));
+        assert_eq!(extracted.title.as_deref(), Some("Twitter Title"));
+        assert_eq!(extracted.description.as_deref(), Some("OG Desc"));
+        assert_eq!(extracted.author.as_deref(), Some("Grace"));
+        assert_eq!(extracted.published_date.as_deref(), Some("2026-04-01"));
+        assert_eq!(
+            extracted.lead_image_url.as_deref(),
+            Some("https://cdn.example.com/tw.jpg")
+        );
+    }
+
+    #[test]
     fn classifies_x_posts_videos_and_pdfs() {
         assert_eq!(
             classify_url(&Url::parse("https://x.com/rustlang/status/123").expect("url")),
@@ -285,7 +398,6 @@ mod tests {
 
     #[test]
     fn truncates_multibyte_utf8_titles_and_descriptions_safely() {
-        // 3-byte CJK, 4-byte emoji, and 2-byte accented characters.
         let long_cjk_title = "日本語テスト🦀é".repeat(100);
         let long_emoji_desc = "🔥✨🚀 Café naïve résumé ".repeat(200);
         let html = format!(
@@ -303,7 +415,6 @@ mod tests {
         assert!(title.starts_with("日本語テスト🦀é"));
         assert!(desc.starts_with("🔥✨🚀"));
 
-        // Direct boundary checks where max_bytes lands inside a 4-byte emoji.
         assert_eq!(truncate_utf8("🦀🦀", 5), "🦀");
         assert_eq!(truncate_utf8("日本語", 4), "日");
         assert_eq!(truncate_utf8("éàü", 3), "é");
@@ -318,20 +429,16 @@ mod tests {
             .as_deref(),
             Some("https://example.com/post?id=42&page=2#top")
         );
-        // No dangling '?' when only tracking params were present.
         assert_eq!(
             normalize_url("https://example.com/clean?UTM_MEDIUM=email&utm_campaign=launch")
                 .as_deref(),
             Some("https://example.com/clean")
         );
-        // Non-tracking URLs remain intact.
         assert_eq!(
             normalize_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30").as_deref(),
             Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
         );
         assert_eq!(normalize_url("javascript:alert(1)"), None);
-        // Mixed-case tracking parameters are matched without allocation, while
-        // URLs with no query or only non-tracking queries pass through intact.
         assert_eq!(
             normalize_url("https://example.com/read?FBCLID=1&GCLID=2&lang=en#sec").as_deref(),
             Some("https://example.com/read?lang=en#sec")
@@ -376,7 +483,6 @@ mod tests {
             );
         }
 
-        // Without a base URL, relative og:image resolves cleanly to None.
         let rel_html =
             r#"<html><head><meta property="og:image" content="/cover.png" /></head></html>"#;
         assert_eq!(extract_document(rel_html, None).lead_image_url, None);
