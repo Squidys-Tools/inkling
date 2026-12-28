@@ -5,7 +5,7 @@ use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_db::entities::{item, space};
 use inkling_protocol::{ExportReport, ImportReport};
-use sea_orm::{ActiveModelTrait, EntityTrait, Set};
+use sea_orm::{ActiveModelTrait, EntityTrait, QuerySelect, Set};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs;
@@ -86,6 +86,42 @@ fn write_manifest_file(destination: &Path, manifest: &ExportManifest) -> Result<
     serde_json::to_writer_pretty(&mut writer, manifest)?;
     writer.flush()?;
     Ok(writer.bytes_written)
+}
+
+fn read_manifest_file(export_directory: &Path) -> Result<ExportManifest, SyncError> {
+    let manifest_file = fs::File::open(export_directory.join("manifest.json"))?;
+    let reader = io::BufReader::new(manifest_file);
+    Ok(serde_json::from_reader(reader)?)
+}
+
+async fn load_existing_item_ids(
+    db: &LibraryDb,
+    incoming: usize,
+) -> Result<HashSet<String>, SyncError> {
+    let existing: Vec<String> = item::Entity::find()
+        .select_only()
+        .column(item::Column::Id)
+        .into_tuple::<String>()
+        .all(db.conn())
+        .await?;
+    let mut set = HashSet::with_capacity(existing.len().saturating_add(incoming));
+    set.extend(existing);
+    Ok(set)
+}
+
+async fn load_existing_space_ids(
+    db: &LibraryDb,
+    incoming: usize,
+) -> Result<HashSet<String>, SyncError> {
+    let existing: Vec<String> = space::Entity::find()
+        .select_only()
+        .column(space::Column::Id)
+        .into_tuple::<String>()
+        .all(db.conn())
+        .await?;
+    let mut set = HashSet::with_capacity(existing.len().saturating_add(incoming));
+    set.extend(existing);
+    Ok(set)
 }
 
 fn normalize_space_color(raw: &str) -> String {
@@ -240,9 +276,11 @@ pub async fn import_library(
     db: &LibraryDb,
     export_directory: &Path,
 ) -> Result<ImportReport, SyncError> {
-    let raw = fs::read(export_directory.join("manifest.json"))?;
-    let mut manifest: ExportManifest = serde_json::from_slice(&raw)?;
+    let mut manifest = read_manifest_file(export_directory)?;
     sort_exported_spaces(&mut manifest.spaces);
+
+    let mut seen_item_ids = load_existing_item_ids(db, manifest.items.len()).await?;
+    let mut seen_space_ids = load_existing_space_ids(db, manifest.spaces.len()).await?;
 
     let mut imported_items = 0u64;
     let mut skipped_duplicate_items = 0u64;
@@ -250,14 +288,11 @@ pub async fn import_library(
     let mut skipped_duplicate_spaces = 0u64;
 
     for row in manifest.items {
-        if item::Entity::find_by_id(row.id.clone())
-            .one(db.conn())
-            .await?
-            .is_some()
-        {
+        if seen_item_ids.contains(&row.id) {
             skipped_duplicate_items += 1;
             continue;
         }
+        seen_item_ids.insert(row.id.clone());
         item::ActiveModel {
             id: Set(row.id),
             kind: Set(row.kind),
@@ -283,14 +318,11 @@ pub async fn import_library(
     }
 
     for sp in manifest.spaces {
-        if space::Entity::find_by_id(sp.id.clone())
-            .one(db.conn())
-            .await?
-            .is_some()
-        {
+        if seen_space_ids.contains(&sp.id) {
             skipped_duplicate_spaces += 1;
             continue;
         }
+        seen_space_ids.insert(sp.id.clone());
         space::ActiveModel {
             id: Set(sp.id),
             name: Set(sp.name),
@@ -505,5 +537,62 @@ mod tests {
         assert_eq!(report.database_bytes, on_disk);
         assert!(export_dir.path().join("assets/shared/a.bin").exists());
         assert!(export_dir.path().join("assets/shared/b.bin").exists());
+    }
+
+    #[tokio::test]
+    async fn import_deduplicates_duplicate_entries_within_single_manifest() {
+        let export_dir = tempdir().expect("export");
+        let manifest = ExportManifest {
+            version: 1,
+            items: vec![
+                ExportedItem {
+                    id: "item-dup".to_owned(),
+                    kind: "note".to_owned(),
+                    title: Some("First".to_owned()),
+                    description: None,
+                    body: "one".to_owned(),
+                    body_format: "plain".to_owned(),
+                    note: String::new(),
+                    source_url: None,
+                    source_label: None,
+                    local_asset_path: None,
+                    thumbnail_path: None,
+                    ocr_text: String::new(),
+                    metadata: "{}".to_owned(),
+                    created_at: 100,
+                    updated_at: 100,
+                    archived: 0,
+                    favorite: 0,
+                },
+                ExportedItem {
+                    id: "item-dup".to_owned(),
+                    kind: "note".to_owned(),
+                    title: Some("Second".to_owned()),
+                    description: None,
+                    body: "two".to_owned(),
+                    body_format: "plain".to_owned(),
+                    note: String::new(),
+                    source_url: None,
+                    source_label: None,
+                    local_asset_path: None,
+                    thumbnail_path: None,
+                    ocr_text: String::new(),
+                    metadata: "{}".to_owned(),
+                    created_at: 101,
+                    updated_at: 101,
+                    archived: 0,
+                    favorite: 0,
+                },
+            ],
+            spaces: Vec::new(),
+        };
+        let _ = write_manifest_file(export_dir.path(), &manifest).expect("write manifest");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let report = import_library(&db, export_dir.path())
+            .await
+            .expect("import");
+        assert_eq!(report.imported_items, 1);
+        assert_eq!(report.skipped_duplicate_items, 1);
     }
 }
