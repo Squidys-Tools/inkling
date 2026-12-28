@@ -74,21 +74,49 @@ pub fn decode_vector(bytes: &[u8]) -> Vec<f32> {
         .collect()
 }
 
-/// Computes cosine similarity in `[-1.0, 1.0]` between two vectors.
+/// Strictly decodes a little-endian `f32` embedding blob matching `expected_dim`
+/// and declared `stored_dim`, rejecting truncated/misaligned blobs and non-finite floats.
+fn decode_vector_checked(bytes: &[u8], stored_dim: i32, expected_dim: usize) -> Option<Vec<f32>> {
+    if expected_dim == 0 || usize::try_from(stored_dim).ok() != Some(expected_dim) {
+        return None;
+    }
+    let expected_bytes = expected_dim.checked_mul(4)?;
+    if bytes.len() != expected_bytes {
+        return None;
+    }
+    let values = decode_vector(bytes);
+    if values.len() != expected_dim || values.iter().any(|v| !v.is_finite()) {
+        return None;
+    }
+    Some(values)
+}
+
+/// Computes cosine similarity in `[-1.0, 1.0]` between two equal-length finite vectors.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
-    if a.len() != b.len() || a.is_empty() {
+    if a.len() != b.len()
+        || a.is_empty()
+        || a.iter().any(|v| !v.is_finite())
+        || b.iter().any(|v| !v.is_finite())
+    {
         return 0.0;
     }
-    let mut dot = 0.0f32;
-    let mut norm_a = 0.0f32;
-    let mut norm_b = 0.0f32;
+    let mut dot = 0.0_f64;
+    let mut norm_a = 0.0_f64;
+    let mut norm_b = 0.0_f64;
     for (&x, &y) in a.iter().zip(b.iter()) {
-        dot += x * y;
-        norm_a += x * x;
-        norm_b += y * y;
+        let xf = f64::from(x);
+        let yf = f64::from(y);
+        dot += xf * yf;
+        norm_a += xf * xf;
+        norm_b += yf * yf;
     }
     let denom = norm_a.sqrt() * norm_b.sqrt();
-    if denom == 0.0 { 0.0 } else { dot / denom }
+    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+        return 0.0;
+    }
+    #[allow(clippy::cast_possible_truncation)]
+    let sim = (dot / denom).clamp(-1.0, 1.0) as f32;
+    if sim.is_finite() { sim } else { 0.0 }
 }
 
 impl LibraryDb {
@@ -232,7 +260,14 @@ impl LibraryDb {
         else {
             return Ok(Vec::new());
         };
-        let anchor_vec = decode_vector(&anchor.vector);
+        let Ok(expected_dim) = usize::try_from(anchor.dimension) else {
+            return Ok(Vec::new());
+        };
+        let Some(anchor_vec) =
+            decode_vector_checked(&anchor.vector, anchor.dimension, expected_dim)
+        else {
+            return Ok(Vec::new());
+        };
         let candidates = embedding::Entity::find()
             .filter(embedding::Column::Kind.eq(kind))
             .filter(embedding::Column::Model.eq(&anchor.model))
@@ -242,11 +277,11 @@ impl LibraryDb {
 
         let mut scored: Vec<(String, f32)> = candidates
             .into_iter()
-            .map(|row| {
-                let score = cosine_similarity(&anchor_vec, &decode_vector(&row.vector));
-                (row.item_id, score)
+            .filter_map(|row| {
+                let vec = decode_vector_checked(&row.vector, row.dimension, expected_dim)?;
+                let score = cosine_similarity(&anchor_vec, &vec);
+                (score > 0.0).then_some((row.item_id, score))
             })
-            .filter(|(_, score)| *score > 0.0)
             .collect();
         scored.sort_by(|a, b| b.1.total_cmp(&a.1));
         scored.truncate(usize::try_from(limit.clamp(1, 100)).unwrap_or(10));
@@ -268,12 +303,18 @@ impl LibraryDb {
     }
 
     /// Ranks active items by cosine similarity against a query embedding vector.
+    ///
+    /// Skips stored rows whose embedding blob is truncated/misaligned, has a mismatched
+    /// dimensionality, or contains non-finite floats.
     pub async fn search_by_vector(
         &self,
         query_vec: &[f32],
         by: SimilarityBy,
         limit: u32,
     ) -> Result<Vec<LibraryCard>, DbError> {
+        if query_vec.is_empty() || query_vec.iter().any(|v| !v.is_finite()) {
+            return Ok(Vec::new());
+        }
         let kind = match by {
             SimilarityBy::Text => "text",
             SimilarityBy::Image => "image",
@@ -282,13 +323,14 @@ impl LibraryDb {
             .filter(embedding::Column::Kind.eq(kind))
             .all(self.conn())
             .await?;
+        let expected_dim = query_vec.len();
         let mut scored: Vec<(String, f32)> = candidates
             .into_iter()
-            .map(|row| {
-                let score = cosine_similarity(query_vec, &decode_vector(&row.vector));
-                (row.item_id, score)
+            .filter_map(|row| {
+                let vec = decode_vector_checked(&row.vector, row.dimension, expected_dim)?;
+                let score = cosine_similarity(query_vec, &vec);
+                (score > 0.0).then_some((row.item_id, score))
             })
-            .filter(|(_, score)| *score > 0.0)
             .collect();
         scored.sort_by(|a, b| b.1.total_cmp(&a.1));
         scored.truncate(usize::try_from(limit.clamp(1, 200)).unwrap_or(20));
@@ -438,5 +480,101 @@ mod tests {
             .await
             .expect("pure punctuation");
         assert_eq!(punct.len(), 0);
+    }
+
+    #[tokio::test]
+    async fn search_by_vector_skips_malformed_and_mismatched_dimension_blobs() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let good = db
+            .create_note(CreateNoteInput {
+                title: Some("Good".to_owned()),
+                body: "valid embedding".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("good");
+        let wrong_dim = db
+            .create_note(CreateNoteInput {
+                title: Some("WrongDim".to_owned()),
+                body: "mismatched dimension".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("wrong_dim");
+        let malformed = db
+            .create_note(CreateNoteInput {
+                title: Some("Malformed".to_owned()),
+                body: "corrupt trailing byte".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("malformed");
+        let nan_item = db
+            .create_note(CreateNoteInput {
+                title: Some("NaN".to_owned()),
+                body: "non-finite floats".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("nan_item");
+
+        db.upsert_embedding(&good.detail.id, SimilarityBy::Text, "m", &[1.0, 0.0])
+            .await
+            .expect("good emb");
+        db.upsert_embedding(
+            &wrong_dim.detail.id,
+            SimilarityBy::Text,
+            "m",
+            &[1.0, 0.0, 0.0],
+        )
+        .await
+        .expect("wrong dim emb");
+        db.upsert_embedding(
+            &nan_item.detail.id,
+            SimilarityBy::Text,
+            "m",
+            &[f32::NAN, 1.0],
+        )
+        .await
+        .expect("nan emb");
+
+        // Store a 9-byte blob (2 floats + 1 corrupt trailing byte) with declared dimension 2.
+        let mut corrupt_blob = encode_vector(&[1.0, 0.0]);
+        corrupt_blob.push(0xFF);
+        db.conn()
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "INSERT INTO item_embeddings (item_id, kind, model, dimension, vector, created_at) VALUES (?1, 'text', 'm', 2, ?2, 1)",
+                [malformed.detail.id.clone().into(), corrupt_blob.into()],
+            ))
+            .await
+            .expect("insert corrupt blob");
+
+        let hits = db
+            .search_by_vector(&[1.0, 0.0], SimilarityBy::Text, 10)
+            .await
+            .expect("vector search");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].id, good.detail.id);
+
+        // Empty or non-finite query vectors return empty safely.
+        assert_eq!(
+            db.search_by_vector(&[], SimilarityBy::Text, 10)
+                .await
+                .expect("empty query")
+                .len(),
+            0
+        );
+        assert_eq!(
+            db.search_by_vector(&[f32::NAN, 0.0], SimilarityBy::Text, 10)
+                .await
+                .expect("nan query")
+                .len(),
+            0
+        );
     }
 }
