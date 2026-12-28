@@ -1,0 +1,96 @@
+//! Application settings, update status, and BOM metadata state.
+
+use inkling_rune_kit::InklingThemeMode;
+
+/// Preferred update channel shown in Settings -> Updates.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UpdateChannel {
+    #[default]
+    Stable,
+    Beta,
+}
+
+impl UpdateChannel {
+    /// Human-readable label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Stable => "Stable",
+            Self::Beta => "Beta (Nightly)",
+        }
+    }
+}
+
+/// Editorial reader typography preference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ReaderWidth {
+    Narrow,
+    #[default]
+    Comfortable,
+    Wide,
+}
+
+impl ReaderWidth {
+    /// Maximum readable measure in logical points.
+    #[must_use]
+    pub const fn max_width(self) -> f32 {
+        match self {
+            Self::Narrow => 560.0,
+            Self::Comfortable => 680.0,
+            Self::Wide => 820.0,
+        }
+    }
+
+    /// Display label.
+    #[must_use]
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Narrow => "Narrow",
+            Self::Comfortable => "Comfortable",
+            Self::Wide => "Wide",
+        }
+    }
+}
+
+/// Snapshot of user-configurable preferences and system status.
+#[derive(Debug, Clone)]
+#[allow(clippy::struct_excessive_bools)]
+pub struct SettingsState {
+    pub theme: InklingThemeMode,
+    pub reduced_motion_override: bool,
+    pub launch_at_login: bool,
+    pub auto_capture_screenshots: bool,
+    pub extension_connected: bool,
+    pub receiver_port: u16,
+    pub pairing_token_preview: String,
+    pub mcp_enabled: bool,
+    pub mcp_endpoint: String,
+    pub update_channel: UpdateChannel,
+    pub update_status: String,
+    pub library_path_display: String,
+    pub database_size_label: String,
+    pub reader_width: ReaderWidth,
+    pub reader_font_size: f32,
+}
+
+impl Default for SettingsState {
+    fn default() -> Self {
+        Self {
+            theme: InklingThemeMode::Dark,
+            reduced_motion_override: false,
+            launch_at_login: false,
+            auto_capture_screenshots: false,
+            extension_connected: true,
+            receiver_port: 47291,
+            pairing_token_preview: "ink_local_••••••••".to_owned(),
+            mcp_enabled: true,
+            mcp_endpoint: "http://127.0.0.1:47291/mcp".to_owned(),
+            update_channel: UpdateChannel::Stable,
+            update_status: format!("Up to date (v{})", env!("CARGO_PKG_VERSION")),
+            library_path_display: "~/Library/Application Support/Inkling".to_owned(),
+            database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
+            reader_width: ReaderWidth::Comfortable,
+            reader_font_size: 16.0,
+        }
+    }
+}

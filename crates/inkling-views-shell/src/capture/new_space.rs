@@ -1,0 +1,207 @@
+//! Create New Space modal dialog supporting both Regular and Smart Spaces.
+
+use inkling_app_state::InklingApp;
+use inkling_protocol::{ItemKind, SpaceColor, SpaceKind};
+use inkling_rune_kit::{InklingTokens, icons, section_eyebrow, space_dot};
+use rune::{El, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextInput};
+
+/// Renders the Create New Space modal dialog (supports Regular and Smart Spaces).
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+
+    let mut swatches = row().items_center().gap(8.0);
+    for color in SpaceColor::ALL {
+        let active = s.new_space.color == color;
+        swatches = swatches.child(
+            row()
+                .key(format!("space-color-{color:?}"))
+                .role("radio")
+                .label(format!("Space color {}", color.as_str()))
+                .checked(active)
+                .focusable(true)
+                .size(26.0, 26.0)
+                .radius(13.0)
+                .center()
+                .fill(if active {
+                    t.hover
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .border(1.5, if active { t.ink_strong } else { t.border })
+                .on_press(move |app: &mut InklingApp| app.new_space.color = color)
+                .child(space_dot(color, 14.0, k)),
+        );
+    }
+
+    let kind_toggle = row()
+        .items_center()
+        .gap(8.0)
+        .child(space_kind_chip(
+            "Regular Space",
+            SpaceKind::Regular,
+            s.new_space.kind,
+            k,
+        ))
+        .child(space_kind_chip(
+            "Smart Space",
+            SpaceKind::Smart,
+            s.new_space.kind,
+            k,
+        ));
+
+    let mut card = col()
+        .key("new-space-modal")
+        .w(460.0)
+        .padding(24.0)
+        .gap(16.0)
+        .radius(18.0)
+        .fill(t.surface)
+        .border(1.0, t.border_strong)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    text("New Space")
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
+                        .color(t.ink_strong),
+                )
+                .child(
+                    IconButton::new(&icons::CLOSE)
+                        .variant(IconButtonVariant::GhostMuted)
+                        .control_size(ControlSize::Small)
+                        .label("Close new space dialog")
+                        .on_press(InklingApp::close_modal)
+                        .build(k)
+                        .key("new-space-close-btn"),
+                ),
+        )
+        .child(
+            TextInput::new(&s.new_space.name)
+                .label("Space name")
+                .placeholder("e.g. Architecture, Essays, Bookmarks")
+                .width(Some(410.0))
+                .on_edit(|app: &mut InklingApp| &mut app.new_space.name)
+                .build(k)
+                .key("new-space-name-input"),
+        )
+        .child(
+            col()
+                .gap(8.0)
+                .child(section_eyebrow("Color", k))
+                .child(swatches),
+        )
+        .child(
+            col()
+                .gap(8.0)
+                .child(section_eyebrow("Type", k))
+                .child(kind_toggle),
+        );
+
+    if s.new_space.kind == SpaceKind::Smart {
+        let mut kind_row = row().items_center().gap(6.0);
+        for (label, opt) in [
+            ("Any", None),
+            ("Article", Some(ItemKind::Article)),
+            ("Note", Some(ItemKind::Note)),
+            ("Quote", Some(ItemKind::Quote)),
+            ("Image", Some(ItemKind::Image)),
+        ] {
+            let active = s.new_space.smart_kind == opt;
+            kind_row = kind_row.child(
+                row()
+                    .key(format!("smart-kind-{label}"))
+                    .role("button")
+                    .label(format!("Match {label}"))
+                    .focusable(true)
+                    .px(9.0)
+                    .py(4.0)
+                    .radius(999.0)
+                    .fill(if active { t.accent_soft } else { t.sunken })
+                    .border(1.0, if active { t.accent } else { t.border })
+                    .on_press(move |app: &mut InklingApp| app.new_space.smart_kind = opt)
+                    .child(
+                        text(label)
+                            .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
+                            .color(if active { t.accent_strong } else { t.muted }),
+                    ),
+            );
+        }
+
+        card = card.child(
+            col()
+                .key("new-space-smart-fields")
+                .w_full()
+                .gap(12.0)
+                .child(
+                    TextInput::new(&s.new_space.smart_text)
+                        .label("Smart Space filter query")
+                        .placeholder("Matches keyword (optional)")
+                        .width(Some(410.0))
+                        .on_edit(|app: &mut InklingApp| &mut app.new_space.smart_text)
+                        .build(k)
+                        .key("new-space-smart-text"),
+                )
+                .child(kind_row),
+        );
+    }
+
+    if let Some(ref err) = s.new_space.validation_error {
+        card = card.child(
+            text(err.clone())
+                .key("new-space-validation-error")
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                .color(t.danger),
+        );
+    }
+
+    card.child(
+        row()
+            .key("new-space-footer")
+            .w_full()
+            .items_center()
+            .justify_end()
+            .gap(8.0)
+            .child(el().grow(1.0))
+            .child(
+                Button::new("Cancel")
+                    .variant(ButtonVariant::Ghost)
+                    .on_press(InklingApp::close_modal)
+                    .build(k)
+                    .key("new-space-cancel-btn"),
+            )
+            .child(
+                Button::new("Create Space")
+                    .variant(ButtonVariant::Submit)
+                    .on_press(InklingApp::submit_new_space)
+                    .build(k)
+                    .key("new-space-submit-btn"),
+            ),
+    )
+}
+
+fn space_kind_chip(label: &'static str, kind: SpaceKind, active_kind: SpaceKind, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let active = kind == active_kind;
+    row()
+        .key(format!("space-kind-{kind:?}"))
+        .role("radio")
+        .label(label)
+        .checked(active)
+        .focusable(true)
+        .px(12.0)
+        .py(6.0)
+        .radius(8.0)
+        .fill(if active { t.accent_soft } else { t.sunken })
+        .border(1.0, if active { t.accent } else { t.border })
+        .on_press(move |app: &mut InklingApp| app.new_space.kind = kind)
+        .child(
+            text(label)
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                .color(if active { t.accent_strong } else { t.muted }),
+        )
+}

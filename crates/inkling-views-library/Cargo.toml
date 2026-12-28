@@ -1,0 +1,18 @@
+[package]
+name = "inkling-views-library"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+inkling-app-state = { path = "../inkling-app-state" }
+inkling-layout-wasm = { path = "../inkling-layout-wasm" }
+inkling-protocol = { path = "../inkling-protocol" }
+inkling-rune-kit = { path = "../inkling-rune-kit" }
+rune.workspace = true
+rune-kit.workspace = true
+serde_json.workspace = true

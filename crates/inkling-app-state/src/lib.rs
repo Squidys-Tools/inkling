@@ -1,0 +1,17 @@
+//! Pure application state machines, SQLite persistence bridge, demo library seed,
+//! and platform chrome/shortcut helpers for Inkling's Rune desktop client.
+
+#![forbid(unsafe_code)]
+
+pub mod backend;
+pub mod platform;
+pub mod state;
+
+pub use backend::{
+    PersistenceSink, SqlitePersistenceSink, arc_sqlite_sink, demo_library_store, snapshot_from_db,
+};
+pub use platform::{PlatformKind, current_platform, format_shortcut, window_chrome};
+pub use state::{
+    CaptureForm, CaptureTab, CardSize, InklingApp, KindFilter, LibraryStore, ModalKind,
+    NewSpaceForm, ReaderWidth, Route, SettingsState, SettingsTab, ToastNotice, UpdateChannel,
+};

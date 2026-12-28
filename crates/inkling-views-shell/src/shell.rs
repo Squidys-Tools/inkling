@@ -1,0 +1,210 @@
+//! Root desktop shell combining `rune_kit::shell::SplitView`, platform chrome,
+//! workspace routes, modal scrims, and toast notices.
+
+use std::time::Duration;
+
+use inkling_rune_kit::{InklingTokens, icons, kit};
+use rune::{Cx, El, Spring, col, el, row, text};
+use rune_kit::shell::{self, PaneMotion, SidebarPeek, SidebarToggle, SplitView, Toolbar};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
+
+use inkling_app_state::{InklingApp, ModalKind, Route};
+use inkling_views_library::{inspector_view, item_detail_view, library_grid_view, shuffle_view};
+
+use crate::{
+    about::about_modal_view,
+    capture::{capture_modal_view, new_space_modal_view},
+    onboarding::onboarding_view,
+    settings::settings_modal_view,
+    shortcuts::shortcuts_modal_view,
+    sidebar::sidebar_view,
+    topbar::workspace_topbar_view,
+};
+
+/// Top-level Rune view function for [`InklingApp`].
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
+    let k = kit(s.settings.theme);
+    let t = k.ext::<InklingTokens>();
+    let viewport = cx.window_size();
+    let sidebar_w = if s.sidebar.is_open() {
+        s.sidebar.width()
+    } else {
+        0.0
+    };
+    let inspector_w = if s.inspector.is_open() {
+        s.inspector.width()
+    } else {
+        0.0
+    };
+    let main_width = (viewport.0 - sidebar_w - inspector_w - 24.0).max(320.0);
+
+    let main_content = match &s.route {
+        Route::Onboarding => onboarding_view(s, &k),
+        Route::Item(id) => item_detail_view(s, id, &k),
+        Route::Shuffle => col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(workspace_topbar_view(s, &k))
+            .child(shuffle_view(s, &k)),
+        Route::Everything | Route::Space(_) | Route::Trash => col()
+            .w_full()
+            .h_full()
+            .min_h(0.0)
+            .child(workspace_topbar_view(s, &k))
+            .child(library_grid_view(s, main_width, &k)),
+    };
+
+    let toolbar = Toolbar::new().title(window_route_label(s)).trailing(
+        IconButton::new(&shell::INSPECTOR)
+            .variant(IconButtonVariant::GhostMuted)
+            .expanded(s.inspector.is_open())
+            .label(if s.inspector.is_open() {
+                "Hide inspector"
+            } else {
+                "Show inspector"
+            })
+            .on_press(|app: &mut InklingApp| app.inspector.toggle())
+            .build(&k)
+            .key("inspector-toggle"),
+    );
+
+    let shell_el = SplitView::new(main_content)
+        .sidebar(
+            &s.sidebar,
+            |app: &mut InklingApp| &mut app.sidebar,
+            sidebar_view(s, &k),
+        )
+        .inspector(
+            &s.inspector,
+            |app: &mut InklingApp| &mut app.inspector,
+            inspector_view(s, &k),
+        )
+        .toolbar(toolbar)
+        .titlebar_inset(cx.titlebar_inset())
+        .frame_inset(8.0)
+        .toolbar_in_panel()
+        .sidebar_padding(12.0, 10.0)
+        .sidebar_toggle(
+            SidebarToggle::new()
+                .size(ControlSize::Regular)
+                .past_lights(14.0)
+                .edge(14.0)
+                .gap(4.0)
+                .in_header(),
+        )
+        .pane_motion(
+            PaneMotion::new()
+                .spring(Spring::new(0.28, 0.0))
+                .scale_with_width(480.0, 0.14, 0.28)
+                .fade_tail(0.14),
+        )
+        .sidebar_peek(
+            SidebarPeek::new()
+                .edge(14.0, Duration::from_millis(40))
+                .toggle_delay(Duration::from_millis(80))
+                .below(52.0)
+                .hold(14.0, Duration::from_millis(90))
+                .spring(Spring::new(0.18, 0.0)),
+        )
+        .reduced_motion(s.settings.reduced_motion_override || cx.is_reduced_motion())
+        .build(&k);
+
+    let mut root = el()
+        .key("inkling-root")
+        .w_full()
+        .h_full()
+        .fill(t.window)
+        .child(shell_el);
+
+    if let Some(ref toast) = s.toast {
+        root = root.child(
+            row()
+                .key("inkling-toast")
+                .absolute(
+                    (viewport.0 * 0.5 - 160.0).max(24.0),
+                    (viewport.1 - 56.0).max(24.0),
+                )
+                .w(320.0)
+                .items_center()
+                .justify_between()
+                .px(14.0)
+                .py(9.0)
+                .radius(10.0)
+                .fill(t.raised)
+                .border(
+                    1.0,
+                    if toast.is_error {
+                        t.danger
+                    } else {
+                        t.border_strong
+                    },
+                )
+                .child(
+                    text(toast.message.clone())
+                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
+                        .color(if toast.is_error {
+                            t.danger
+                        } else {
+                            t.ink_strong
+                        }),
+                )
+                .child(
+                    IconButton::new(&icons::CLOSE)
+                        .variant(IconButtonVariant::GhostMuted)
+                        .control_size(ControlSize::Small)
+                        .label("Dismiss notice")
+                        .on_press(|app: &mut InklingApp| app.toast = None)
+                        .build(&k)
+                        .key("toast-dismiss-btn"),
+                ),
+        );
+    }
+
+    if let Some(ref modal) = s.modal {
+        let dialog = modal_content(s, modal, &k);
+        root = root.child(
+            col()
+                .key("modal-scrim")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .center()
+                .fill(t.modal_scrim)
+                .child(dialog),
+        );
+    }
+
+    root
+}
+
+fn modal_content(s: &InklingApp, modal: &ModalKind, k: &Kit) -> El {
+    match modal {
+        ModalKind::Settings(tab) => settings_modal_view(s, *tab, k),
+        ModalKind::Capture(tab) => capture_modal_view(s, *tab, k),
+        ModalKind::NewSpace => new_space_modal_view(s, k),
+        ModalKind::About => about_modal_view(s, k),
+        ModalKind::Shortcuts => shortcuts_modal_view(s, k),
+        ModalKind::QuickPreview(id) => item_detail_view(s, id, k),
+    }
+}
+
+fn window_route_label(s: &InklingApp) -> String {
+    match &s.route {
+        Route::Everything => "Inkling".to_owned(),
+        Route::Space(id) => s
+            .library
+            .space_by_id(id)
+            .map_or_else(|| "Space".to_owned(), |sp| sp.name.clone()),
+        Route::Shuffle => "Shuffle".to_owned(),
+        Route::Trash => "Trash".to_owned(),
+        Route::Item(id) => s
+            .library
+            .card_by_id(id)
+            .and_then(|c| c.title.clone())
+            .unwrap_or_else(|| "Item".to_owned()),
+        Route::Onboarding => "Welcome to Inkling".to_owned(),
+    }
+}

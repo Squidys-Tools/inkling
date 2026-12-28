@@ -1,0 +1,206 @@
+//! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
+
+use inkling_layout_wasm::{compute_lane_count, solve_masonry};
+use inkling_rune_kit::{InklingTokens, empty_state, icons};
+use rune::{El, col, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
+
+use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
+use inkling_app_state::{CaptureTab, InklingApp, Route};
+
+const GRID_GAP: f32 = 14.0;
+const GRID_PADDING: f32 = 24.0;
+
+/// Renders the active library scope (`Everything`, `Space`, or `Trash`) in a balanced masonry grid.
+#[must_use]
+#[allow(clippy::too_many_lines)]
+pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let visible = s.current_visible_cards();
+    let is_trash = matches!(s.route, Route::Trash);
+
+    if visible.is_empty() {
+        let query = s.search.text.trim();
+        if !query.is_empty() {
+            return empty_state(
+                &icons::SEARCH,
+                "No matches found",
+                format!("Nothing in this view matches “{query}”."),
+                Some(
+                    Button::new("Clear search")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|app: &mut InklingApp| app.clear_search())
+                        .build(k)
+                        .key("empty-clear-search"),
+                ),
+                k,
+            );
+        }
+        if is_trash {
+            return empty_state(
+                &icons::TRASH,
+                "Trash is empty",
+                "Archived items stay here until you restore them or empty Trash.",
+                None,
+                k,
+            );
+        }
+        return empty_state(
+            &icons::EVERYTHING,
+            "Your studio table is clear",
+            "Save a note, paste a quote, or capture a web article to begin building your library.",
+            Some(
+                Button::new("New Note")
+                    .variant(ButtonVariant::Submit)
+                    .control_size(ControlSize::Regular)
+                    .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
+                    .build(k)
+                    .key("empty-new-note"),
+            ),
+            k,
+        );
+    }
+
+    let content_width = (viewport_width - GRID_PADDING * 2.0).max(260.0);
+    let lanes =
+        compute_lane_count(content_width, s.library.card_size.target_width(), GRID_GAP).clamp(1, 6);
+    let lane_width =
+        (content_width - GRID_GAP * f32::from(lanes.saturating_sub(1))) / f32::from(lanes);
+
+    // Compute shortest-lane placements via inkling-layout-wasm directly (no duplicate logic).
+    let include_add_tile = !is_trash && s.search.text.trim().is_empty();
+    let mut heights = Vec::with_capacity(visible.len() + usize::from(include_add_tile));
+    if include_add_tile {
+        heights.push(148.0);
+    }
+    for card in &visible {
+        heights.push(estimate_card_height(card, lane_width));
+    }
+
+    let layout = solve_masonry(&heights, content_width, lanes, GRID_GAP);
+    let lane_count = usize::from(lanes);
+    let mut columns: Vec<Vec<El>> = (0..lane_count).map(|_| Vec::new()).collect();
+    for placement in &layout.placements {
+        let lane = usize::from(placement.lane).min(lane_count.saturating_sub(1));
+        let idx = placement.index as usize;
+        if include_add_tile && idx == 0 {
+            columns[lane].push(add_tile_el(k));
+        } else {
+            let card_idx = idx.saturating_sub(usize::from(include_add_tile));
+            if let Some(card) = visible.get(card_idx) {
+                let selected = s.library.selected_ids.contains(&card.id);
+                columns[lane].push(library_card_el(card, selected, k));
+            }
+        }
+    }
+
+    let mut grid_row = row()
+        .key("library-masonry")
+        .w_full()
+        .items_start()
+        .gap(GRID_GAP);
+    for (lane_idx, lane_cards) in columns.into_iter().enumerate() {
+        let mut lane_col = col()
+            .key(format!("masonry-lane-{lane_idx}"))
+            .w(lane_width)
+            .min_w(0.0)
+            .gap(GRID_GAP);
+        for card_el in lane_cards {
+            lane_col = lane_col.child(card_el);
+        }
+        grid_row = grid_row.child(lane_col);
+    }
+
+    let mut page = col()
+        .key("library-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .padding(GRID_PADDING)
+        .gap(16.0);
+
+    if is_trash {
+        page = page.child(
+            row()
+                .key("trash-banner")
+                .w_full()
+                .items_center()
+                .justify_between()
+                .px(16.0)
+                .py(12.0)
+                .radius(12.0)
+                .fill(t.surface)
+                .border(1.0, t.border)
+                .child(
+                    text(format!("{} item(s) in Trash", visible.len()))
+                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                        .color(t.ink_soft),
+                )
+                .child(
+                    Button::new("Empty Trash")
+                        .variant(ButtonVariant::Danger)
+                        .control_size(ControlSize::Small)
+                        .on_press(|app: &mut InklingApp| app.empty_trash())
+                        .build(k)
+                        .key("trash-empty-btn"),
+                ),
+        );
+    }
+
+    page = page.child(grid_row);
+
+    if !s.library.selected_ids.is_empty() {
+        page = page.child(selection_bar(s, is_trash, k));
+    }
+
+    page
+}
+
+fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let count = s.library.selected_ids.len();
+    row()
+        .key("selection-bar")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(16.0)
+        .py(10.0)
+        .radius(12.0)
+        .fill(t.raised)
+        .border(1.0, t.accent)
+        .child(
+            text(format!("{count} selected"))
+                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                .color(t.ink_strong),
+        )
+        .child(
+            row()
+                .items_center()
+                .gap(8.0)
+                .child(
+                    Button::new(if is_trash { "Restore" } else { "Move to Trash" })
+                        .variant(if is_trash {
+                            ButtonVariant::Submit
+                        } else {
+                            ButtonVariant::Danger
+                        })
+                        .control_size(ControlSize::Small)
+                        .on_press(move |app: &mut InklingApp| {
+                            app.archive_or_restore_selected(!is_trash);
+                        })
+                        .build(k)
+                        .key("selection-archive-btn"),
+                )
+                .child(
+                    Button::new("Clear")
+                        .variant(ButtonVariant::Ghost)
+                        .control_size(ControlSize::Small)
+                        .on_press(|app: &mut InklingApp| app.clear_selection())
+                        .build(k)
+                        .key("selection-clear-btn"),
+                ),
+        )
+}
