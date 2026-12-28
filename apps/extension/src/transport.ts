@@ -3,7 +3,7 @@ import {
   createExtensionCaptureClient,
   ExtensionFailureReason,
 } from "inkling-rpc";
-import { isPairingToken, receiverUrl } from "./connection.ts";
+import { isPairingToken, receiverUrl, validateServerEndpointUrl } from "./connection.ts";
 
 export type ExtensionCapturePayload =
   | { kind: "page"; url: string; title: string }
@@ -44,8 +44,9 @@ export async function postPayloadViaConnectRpc(
   customFetch?: typeof globalThis.fetch,
   useBinaryFormat = true,
 ): Promise<{ itemId: string; existing: boolean }> {
+  const safeBaseUrl = validateServerEndpointUrl(baseUrl);
   const client = createExtensionCaptureClient({
-    baseUrl,
+    baseUrl: safeBaseUrl,
     token,
     fetch: customFetch,
     useBinaryFormat,
@@ -92,7 +93,8 @@ export async function reportFailuresViaConnectRpc(
   customFetch?: typeof globalThis.fetch,
 ): Promise<void> {
   if (failures.length === 0) return;
-  const client = createExtensionCaptureClient({ baseUrl, token, fetch: customFetch });
+  const safeBaseUrl = validateServerEndpointUrl(baseUrl);
+  const client = createExtensionCaptureClient({ baseUrl: safeBaseUrl, token, fetch: customFetch });
   await client.reportExtensionFailures({
     failures: failures.map((f) => ({
       reason: f.reason,
@@ -124,7 +126,8 @@ async function loopbackHealth(
   customFetch: typeof globalThis.fetch = globalThis.fetch,
 ) {
   try {
-    const response = await customFetch(`${baseUrl}/grpc.health.v1.Health/Check`, {
+    const safeBaseUrl = validateServerEndpointUrl(baseUrl);
+    const response = await customFetch(`${safeBaseUrl}/grpc.health.v1.Health/Check`, {
       method: "POST",
       headers: {
         "content-type": "application/json",

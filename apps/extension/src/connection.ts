@@ -21,7 +21,42 @@ for (const port of captureReceiverPorts) {
   DELIVERY_PORTS_CACHE.set(port, [captureCompanionPort, ...ordered]);
 }
 
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/u;
+
+/**
+ * Returns true only when `rawUrl` targets an `https://` endpoint or a loopback
+ * `http://` endpoint (`127.0.0.1`, `localhost`, `[::1]`) with no embedded credentials.
+ */
+export function isAllowedServerEndpointUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || CONTROL_CHARS_RE.test(trimmed)) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return false;
+  }
+  if (parsed.username || parsed.password || !parsed.hostname) return false;
+  if (parsed.protocol === "https:") return true;
+  if (parsed.protocol === "http:") {
+    return LOOPBACK_HOSTS.has(parsed.hostname.toLowerCase());
+  }
+  return false;
+}
+
+/** Validates and normalizes an extension server endpoint URL (loopback HTTP or HTTPS only). */
+export function validateServerEndpointUrl(rawUrl: string): string {
+  if (!isAllowedServerEndpointUrl(rawUrl)) {
+    throw new Error("Extension endpoint URL must be HTTPS or loopback HTTP");
+  }
+  return rawUrl.trim().replace(/\/+$/u, "");
+}
+
 export const receiverUrl = (port: number): string => {
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new RangeError(`Invalid receiver port: ${port}`);
+  }
   const cached = RECEIVER_URL_CACHE.get(port);
   if (cached !== undefined) return cached;
   const resolved = `http://127.0.0.1:${port}`;
