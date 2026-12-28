@@ -170,9 +170,9 @@ export function drawFigure(ctx: CanvasRenderingContext2D, frame: Frame, paint: M
   }
 }
 
-/** Every point that places what `drawFigure` paints, in figure units. */
-function figureMarks(frame: Frame) {
-  const marks = Array.from(frame.body);
+/** The ends of each eye's two axes, x then y, in figure units. */
+function eyeMarks(frame: Frame) {
+  const marks: number[] = [];
   for (const { m, w, h } of frame.eyes) {
     const [a, b, c, d, x, y] = m;
     for (const [u, v] of [
@@ -184,23 +184,49 @@ function figureMarks(frame: Frame) {
       marks.push(a * u + c * v + x, b * u + d * v + y);
     }
   }
+  return marks;
+}
+
+/** Every point that places what `drawFigure` paints, in figure units. */
+function figureMarks(frame: Frame) {
+  const marks = [...frame.body, ...eyeMarks(frame)];
   for (const disc of [frame.notif, frame.notch]) if (disc) marks.push(disc.x, disc.y, disc.r);
   return marks;
 }
 
 const shapeOf = (frame: Frame) => `${frame.eyes.length}${+!!frame.notif}${+!!frame.notch}`;
 
+/** The points that place a canvas's paint, on a view `width` units wide. */
+type Placed = { width: number; marks: (frame: Frame) => number[] };
+
+export const FIGURE: Placed = { width: FIGURE_VIEW.width, marks: figureMarks };
+
+/** Where `drawEyes` paints the eyes: its crop follows the pair, so motion they share cancels out. */
+export const EYES: Placed = {
+  width: EYES_VIEW.width,
+  marks: (frame) => {
+    const view = eyesView(frame);
+    const scale = EYES_VIEW.width / view.width;
+    return eyeMarks(frame).map((value, i) => (value - (i % 2 ? view.y : view.x)) * scale);
+  },
+};
+
 /**
- * Wraps `draw`, for a figure canvas `width` device pixels wide on a display of
- * pixel ratio `ratio`, to skip frames that move no point half a CSS pixel (one
- * device pixel at most). Slow drift moves less than that most frames.
+ * Wraps `draw`, for a canvas `width` device pixels wide showing `placed` on a
+ * display of pixel ratio `ratio`, to skip frames that move no point half a CSS
+ * pixel (one device pixel at most). Slow drift moves less than that most frames.
  */
-export function skipStillFrames(draw: (frame: Frame) => void, width: number, ratio: number) {
-  const limit = (Math.min(1, ratio / 2) * FIGURE_VIEW.width) / width;
+export function skipStillFrames(
+  draw: (frame: Frame) => void,
+  width: number,
+  ratio: number,
+  placed: Placed = FIGURE,
+) {
+  const limit = (Math.min(1, ratio / 2) * placed.width) / width;
   let shown: { shape: string; marks: number[] } | null = null;
   return (frame: Frame) => {
     const shape = shapeOf(frame);
-    const marks = figureMarks(frame);
+    const marks = placed.marks(frame);
     const still =
       shown?.shape === shape &&
       marks.every((value, i) => Math.abs(value - (shown?.marks[i] ?? value)) < limit);
