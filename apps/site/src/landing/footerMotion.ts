@@ -27,11 +27,10 @@ export function footerMotion(root: HTMLElement) {
     });
   };
   gsap.set(labels, { yPercent: 110 });
-  let travel = 0,
+  let shortPage = false,
     shrink = 0;
-  let fits = false;
   const place = ({ progress }: ScrollTrigger) => {
-    if (fits) {
+    if (shortPage) {
       page.style.scale = "";
       page.style.borderEndStartRadius = page.style.borderEndEndRadius = "";
       for (const layer of pieces) layer.style.translate = "";
@@ -40,8 +39,7 @@ export function footerMotion(root: HTMLElement) {
     }
     page.style.scale = String(1 - progress * shrink);
     page.style.borderEndStartRadius = page.style.borderEndEndRadius = `${progress * 32}px`;
-    for (const layer of pieces)
-      layer.style.translate = `0 ${(progress - 1) * travel * Number(layer.dataset.depth)}px`;
+    for (const layer of pieces) layer.style.translate = "";
     reveal(progress >= 0.3);
   };
   const scene = ScrollTrigger.create({
@@ -50,8 +48,7 @@ export function footerMotion(root: HTMLElement) {
     end: () => `+=${Math.min(innerHeight * 0.9, foot.clientHeight)}`,
     onUpdate: place,
     onRefresh: (self) => {
-      fits = page.clientHeight < innerHeight * 0.95;
-      travel = foot.clientHeight * 0.3;
+      shortPage = page.clientHeight < innerHeight * 1.35;
       shrink =
         (2 * parseFloat(getComputedStyle(frame).paddingInlineStart)) /
         Math.max(1, page.clientWidth);

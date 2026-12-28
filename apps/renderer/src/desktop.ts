@@ -78,7 +78,7 @@ function resolveDesktopBridge(): DesktopBridge | undefined {
     copyItemImage: async () => ({ scaled: false }),
     startItemDrag: async () => {},
     showLibraryFolder: async () => {},
-    captureScreen: async () => ({ status: "canceled" }),
+    captureScreen: async () => ({ status: "unavailable" }),
     openExternal: async (url: string) => {
       window.open(url, "_blank", "noopener,noreferrer");
     },

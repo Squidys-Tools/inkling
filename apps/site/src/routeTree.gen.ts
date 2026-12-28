@@ -12,13 +12,25 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as R404RouteImport } from './routes/404'
 import { Route as AboutRouteImport } from './routes/about'
+import { Route as CloudRouteImport } from './routes/cloud'
 import { Route as CreditsRouteImport } from './routes/credits'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as FeaturesRouteImport } from './routes/features'
+import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as PrivacyRouteImport } from './routes/privacy'
-import { Route as WaitlistRouteImport } from './routes/waitlist'
+import { Route as SecurityRouteImport } from './routes/security'
 import { Route as ChangelogIndexRouteImport } from './routes/changelog.index'
 import { Route as ChangelogVersionRouteImport } from './routes/changelog.$version'
+import { Route as LegalIndexRouteImport } from './routes/legal.index'
+import { Route as LegalAcceptableUseRouteImport } from './routes/legal.acceptable-use'
+import { Route as LegalCookiesRouteImport } from './routes/legal.cookies'
+import { Route as LegalCopyrightRouteImport } from './routes/legal.copyright'
+import { Route as LegalOpenSourceRouteImport } from './routes/legal.open-source'
+import { Route as LegalPrivacyRouteImport } from './routes/legal.privacy'
+import { Route as LegalRefundsRouteImport } from './routes/legal.refunds'
+import { Route as LegalSubprocessorsRouteImport } from './routes/legal.subprocessors'
+import { Route as LegalTermsRouteImport } from './routes/legal.terms'
+import { Route as LegalTrademarksRouteImport } from './routes/legal.trademarks'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -33,6 +45,11 @@ const R404Route = R404RouteImport.update({
 const AboutRoute = AboutRouteImport.update({
   id: '/about',
   path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CloudRoute = CloudRouteImport.update({
+  id: '/cloud',
+  path: '/cloud',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CreditsRoute = CreditsRouteImport.update({
@@ -50,14 +67,19 @@ const FeaturesRoute = FeaturesRouteImport.update({
   path: '/features',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PricingRoute = PricingRouteImport.update({
+  id: '/pricing',
+  path: '/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
-const WaitlistRoute = WaitlistRouteImport.update({
-  id: '/waitlist',
-  path: '/waitlist',
+const SecurityRoute = SecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ChangelogIndexRoute = ChangelogIndexRouteImport.update({
@@ -70,43 +92,129 @@ const ChangelogVersionRoute = ChangelogVersionRouteImport.update({
   path: '/changelog/$version',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LegalIndexRoute = LegalIndexRouteImport.update({
+  id: '/legal/',
+  path: '/legal/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalAcceptableUseRoute = LegalAcceptableUseRouteImport.update({
+  id: '/legal/acceptable-use',
+  path: '/legal/acceptable-use',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalCookiesRoute = LegalCookiesRouteImport.update({
+  id: '/legal/cookies',
+  path: '/legal/cookies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalCopyrightRoute = LegalCopyrightRouteImport.update({
+  id: '/legal/copyright',
+  path: '/legal/copyright',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalOpenSourceRoute = LegalOpenSourceRouteImport.update({
+  id: '/legal/open-source',
+  path: '/legal/open-source',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalPrivacyRoute = LegalPrivacyRouteImport.update({
+  id: '/legal/privacy',
+  path: '/legal/privacy',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalRefundsRoute = LegalRefundsRouteImport.update({
+  id: '/legal/refunds',
+  path: '/legal/refunds',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalSubprocessorsRoute = LegalSubprocessorsRouteImport.update({
+  id: '/legal/subprocessors',
+  path: '/legal/subprocessors',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalTermsRoute = LegalTermsRouteImport.update({
+  id: '/legal/terms',
+  path: '/legal/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LegalTrademarksRoute = LegalTrademarksRouteImport.update({
+  id: '/legal/trademarks',
+  path: '/legal/trademarks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/404': typeof R404Route
   '/about': typeof AboutRoute
+  '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
   '/download': typeof DownloadRoute
   '/features': typeof FeaturesRoute
+  '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
-  '/waitlist': typeof WaitlistRoute
+  '/security': typeof SecurityRoute
   '/changelog/$version': typeof ChangelogVersionRoute
+  '/legal/acceptable-use': typeof LegalAcceptableUseRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/copyright': typeof LegalCopyrightRoute
+  '/legal/open-source': typeof LegalOpenSourceRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/refunds': typeof LegalRefundsRoute
+  '/legal/subprocessors': typeof LegalSubprocessorsRoute
+  '/legal/terms': typeof LegalTermsRoute
+  '/legal/trademarks': typeof LegalTrademarksRoute
   '/changelog/': typeof ChangelogIndexRoute
+  '/legal/': typeof LegalIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/404': typeof R404Route
   '/about': typeof AboutRoute
+  '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
   '/download': typeof DownloadRoute
   '/features': typeof FeaturesRoute
+  '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
-  '/waitlist': typeof WaitlistRoute
+  '/security': typeof SecurityRoute
   '/changelog/$version': typeof ChangelogVersionRoute
+  '/legal/acceptable-use': typeof LegalAcceptableUseRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/copyright': typeof LegalCopyrightRoute
+  '/legal/open-source': typeof LegalOpenSourceRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/refunds': typeof LegalRefundsRoute
+  '/legal/subprocessors': typeof LegalSubprocessorsRoute
+  '/legal/terms': typeof LegalTermsRoute
+  '/legal/trademarks': typeof LegalTrademarksRoute
   '/changelog': typeof ChangelogIndexRoute
+  '/legal': typeof LegalIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/404': typeof R404Route
   '/about': typeof AboutRoute
+  '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
   '/download': typeof DownloadRoute
   '/features': typeof FeaturesRoute
+  '/pricing': typeof PricingRoute
   '/privacy': typeof PrivacyRoute
-  '/waitlist': typeof WaitlistRoute
+  '/security': typeof SecurityRoute
   '/changelog/$version': typeof ChangelogVersionRoute
+  '/legal/acceptable-use': typeof LegalAcceptableUseRoute
+  '/legal/cookies': typeof LegalCookiesRoute
+  '/legal/copyright': typeof LegalCopyrightRoute
+  '/legal/open-source': typeof LegalOpenSourceRoute
+  '/legal/privacy': typeof LegalPrivacyRoute
+  '/legal/refunds': typeof LegalRefundsRoute
+  '/legal/subprocessors': typeof LegalSubprocessorsRoute
+  '/legal/terms': typeof LegalTermsRoute
+  '/legal/trademarks': typeof LegalTrademarksRoute
   '/changelog/': typeof ChangelogIndexRoute
+  '/legal/': typeof LegalIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -114,50 +222,98 @@ export interface FileRouteTypes {
     | '/'
     | '/404'
     | '/about'
+    | '/cloud'
     | '/credits'
     | '/download'
     | '/features'
+    | '/pricing'
     | '/privacy'
-    | '/waitlist'
+    | '/security'
     | '/changelog/$version'
+    | '/legal/acceptable-use'
+    | '/legal/cookies'
+    | '/legal/copyright'
+    | '/legal/open-source'
+    | '/legal/privacy'
+    | '/legal/refunds'
+    | '/legal/subprocessors'
+    | '/legal/terms'
+    | '/legal/trademarks'
     | '/changelog/'
+    | '/legal/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/404'
     | '/about'
+    | '/cloud'
     | '/credits'
     | '/download'
     | '/features'
+    | '/pricing'
     | '/privacy'
-    | '/waitlist'
+    | '/security'
     | '/changelog/$version'
+    | '/legal/acceptable-use'
+    | '/legal/cookies'
+    | '/legal/copyright'
+    | '/legal/open-source'
+    | '/legal/privacy'
+    | '/legal/refunds'
+    | '/legal/subprocessors'
+    | '/legal/terms'
+    | '/legal/trademarks'
     | '/changelog'
+    | '/legal'
   id:
     | '__root__'
     | '/'
     | '/404'
     | '/about'
+    | '/cloud'
     | '/credits'
     | '/download'
     | '/features'
+    | '/pricing'
     | '/privacy'
-    | '/waitlist'
+    | '/security'
     | '/changelog/$version'
+    | '/legal/acceptable-use'
+    | '/legal/cookies'
+    | '/legal/copyright'
+    | '/legal/open-source'
+    | '/legal/privacy'
+    | '/legal/refunds'
+    | '/legal/subprocessors'
+    | '/legal/terms'
+    | '/legal/trademarks'
     | '/changelog/'
+    | '/legal/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   R404Route: typeof R404Route
   AboutRoute: typeof AboutRoute
+  CloudRoute: typeof CloudRoute
   CreditsRoute: typeof CreditsRoute
   DownloadRoute: typeof DownloadRoute
   FeaturesRoute: typeof FeaturesRoute
+  PricingRoute: typeof PricingRoute
   PrivacyRoute: typeof PrivacyRoute
-  WaitlistRoute: typeof WaitlistRoute
+  SecurityRoute: typeof SecurityRoute
   ChangelogVersionRoute: typeof ChangelogVersionRoute
+  LegalAcceptableUseRoute: typeof LegalAcceptableUseRoute
+  LegalCookiesRoute: typeof LegalCookiesRoute
+  LegalCopyrightRoute: typeof LegalCopyrightRoute
+  LegalOpenSourceRoute: typeof LegalOpenSourceRoute
+  LegalPrivacyRoute: typeof LegalPrivacyRoute
+  LegalRefundsRoute: typeof LegalRefundsRoute
+  LegalSubprocessorsRoute: typeof LegalSubprocessorsRoute
+  LegalTermsRoute: typeof LegalTermsRoute
+  LegalTrademarksRoute: typeof LegalTrademarksRoute
   ChangelogIndexRoute: typeof ChangelogIndexRoute
+  LegalIndexRoute: typeof LegalIndexRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -183,6 +339,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AboutRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/cloud': {
+      id: '/cloud'
+      path: '/cloud'
+      fullPath: '/cloud'
+      preLoaderRoute: typeof CloudRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/credits': {
       id: '/credits'
       path: '/credits'
@@ -204,6 +367,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FeaturesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/pricing': {
+      id: '/pricing'
+      path: '/pricing'
+      fullPath: '/pricing'
+      preLoaderRoute: typeof PricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -211,11 +381,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/waitlist': {
-      id: '/waitlist'
-      path: '/waitlist'
-      fullPath: '/waitlist'
-      preLoaderRoute: typeof WaitlistRouteImport
+    '/security': {
+      id: '/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof SecurityRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/changelog/': {
@@ -232,6 +402,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChangelogVersionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/legal/': {
+      id: '/legal/'
+      path: '/legal'
+      fullPath: '/legal/'
+      preLoaderRoute: typeof LegalIndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/acceptable-use': {
+      id: '/legal/acceptable-use'
+      path: '/legal/acceptable-use'
+      fullPath: '/legal/acceptable-use'
+      preLoaderRoute: typeof LegalAcceptableUseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/cookies': {
+      id: '/legal/cookies'
+      path: '/legal/cookies'
+      fullPath: '/legal/cookies'
+      preLoaderRoute: typeof LegalCookiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/copyright': {
+      id: '/legal/copyright'
+      path: '/legal/copyright'
+      fullPath: '/legal/copyright'
+      preLoaderRoute: typeof LegalCopyrightRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/open-source': {
+      id: '/legal/open-source'
+      path: '/legal/open-source'
+      fullPath: '/legal/open-source'
+      preLoaderRoute: typeof LegalOpenSourceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/privacy': {
+      id: '/legal/privacy'
+      path: '/legal/privacy'
+      fullPath: '/legal/privacy'
+      preLoaderRoute: typeof LegalPrivacyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/refunds': {
+      id: '/legal/refunds'
+      path: '/legal/refunds'
+      fullPath: '/legal/refunds'
+      preLoaderRoute: typeof LegalRefundsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/subprocessors': {
+      id: '/legal/subprocessors'
+      path: '/legal/subprocessors'
+      fullPath: '/legal/subprocessors'
+      preLoaderRoute: typeof LegalSubprocessorsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/terms': {
+      id: '/legal/terms'
+      path: '/legal/terms'
+      fullPath: '/legal/terms'
+      preLoaderRoute: typeof LegalTermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/legal/trademarks': {
+      id: '/legal/trademarks'
+      path: '/legal/trademarks'
+      fullPath: '/legal/trademarks'
+      preLoaderRoute: typeof LegalTrademarksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -239,13 +479,25 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   R404Route: R404Route,
   AboutRoute: AboutRoute,
+  CloudRoute: CloudRoute,
   CreditsRoute: CreditsRoute,
   DownloadRoute: DownloadRoute,
   FeaturesRoute: FeaturesRoute,
+  PricingRoute: PricingRoute,
   PrivacyRoute: PrivacyRoute,
-  WaitlistRoute: WaitlistRoute,
+  SecurityRoute: SecurityRoute,
   ChangelogVersionRoute: ChangelogVersionRoute,
+  LegalAcceptableUseRoute: LegalAcceptableUseRoute,
+  LegalCookiesRoute: LegalCookiesRoute,
+  LegalCopyrightRoute: LegalCopyrightRoute,
+  LegalOpenSourceRoute: LegalOpenSourceRoute,
+  LegalPrivacyRoute: LegalPrivacyRoute,
+  LegalRefundsRoute: LegalRefundsRoute,
+  LegalSubprocessorsRoute: LegalSubprocessorsRoute,
+  LegalTermsRoute: LegalTermsRoute,
+  LegalTrademarksRoute: LegalTrademarksRoute,
   ChangelogIndexRoute: ChangelogIndexRoute,
+  LegalIndexRoute: LegalIndexRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

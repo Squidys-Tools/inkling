@@ -1,12 +1,14 @@
 import * as stylex from "@stylexjs/stylex";
-import { ArrowRightIcon, Icon } from "inkling-ui/icons";
+import { ArrowRightIcon, ArrowUpRightIcon, Icon } from "inkling-ui/icons";
 import { paintColor } from "../tokens.stylex.ts";
 import { useEffect, useRef, useState } from "react";
 import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
 import { footerMotion } from "./footerMotion.ts";
+import { isGatedCloudPath, useCloudPagesEnabled } from "../cloudGate.ts";
 import { usePlatform } from "../parts/platform.ts";
 import { aspect, picture } from "../media.ts";
+import { repository } from "../layout/links.ts";
 // The marquee pictures are one cap of the marquee's type tall (11vw, 15vw from 991px and 20vw from
 // 767px) in a 16:10 box, so about 1.18 times the type size wide, and wider again when the
 // painting is wider than the box.
@@ -16,68 +18,106 @@ function marqueeSizes(name: string) {
   return `(max-width: 767px) ${width(20)}, (max-width: 991px) ${width(15)}, ${width(11)}`;
 }
 
-const repo = "https://github.com/getinkling/inkling";
-const main = [
-  ["Product", "/#library"],
-  ["Download", "/download"],
-  ["What’s new", "/changelog"],
-  ["Privacy", "/privacy"],
-  ["Meet the blot", "/about"],
-];
-const other = [
-  ["GitHub", repo],
-  ["Docs", `${repo}/tree/main/docs`],
-  ["Roadmap", `${repo}/issues`],
+type Entry = { label: string; href: string; external?: boolean };
+const columns: { title: string; entries: Entry[] }[] = [
+  {
+    title: "Product",
+    entries: [
+      { label: "Download", href: "/download" },
+      { label: "Inkling Cloud", href: "/cloud" },
+      { label: "Pricing", href: "/pricing" },
+      { label: "What’s new", href: "/changelog" },
+      { label: "Live demo", href: "/#try" },
+    ],
+  },
+  {
+    title: "Resources",
+    entries: [
+      { label: "Security", href: "/security" },
+      { label: "Meet the blot", href: "/about" },
+      { label: "GitHub", href: repository, external: true },
+      { label: "Report a bug", href: `${repository}/issues/new/choose`, external: true },
+    ],
+  },
+  {
+    title: "Legal",
+    entries: [
+      { label: "Privacy Policy", href: "/legal/privacy" },
+      { label: "Terms of Service", href: "/legal/terms" },
+      { label: "Acceptable Use", href: "/legal/acceptable-use" },
+      { label: "Copyright & Takedown", href: "/legal/copyright" },
+      { label: "Billing & Refunds", href: "/legal/refunds" },
+      { label: "All legal docs", href: "/legal" },
+    ],
+  },
 ];
 const arrow = <Icon icon={ArrowRightIcon} size={14} strokeWidth={2.7} />;
-function Links({ secondary = false }) {
+function Column({ title, entries }: { title: string; entries: Entry[] }) {
   const [hover, setHover] = useState("");
   const [focus, setFocus] = useState("");
+  const id = `footer-${title.toLowerCase()}`;
   return (
-    <ul {...stylex.props(s.list)}>
-      {(secondary ? other : main).map(([label, href]) => {
-        const active = hover === label || focus === label;
-        return (
-          <li key={href}>
-            <a
-              href={href}
-              target={secondary ? "_blank" : undefined}
-              rel={secondary ? "noreferrer" : undefined}
-              onPointerEnter={(e) => {
-                if (e.pointerType === "mouse") setHover(label);
-              }}
-              onPointerLeave={() => setHover("")}
-              onFocus={(e) => {
-                if (e.currentTarget.matches(":focus-visible")) setFocus(label);
-              }}
-              onBlur={() => setFocus("")}
-              {...stylex.props(base.link, s.link)}
-            >
-              <span
-                aria-hidden="true"
-                {...stylex.props(s.dash, secondary && s.smallDash, active && s.on)}
-              />
-              <span
-                {...stylex.props(
-                  s.name,
-                  secondary && s.small,
-                  active && s.slide,
-                  hover !== "" && hover !== label && s.dim,
-                  focus === label && s.focus,
-                )}
+    <div {...stylex.props(s.column, title === "Legal" && s.wide)}>
+      <h3 id={id} {...stylex.props(s.title)}>
+        {title}
+      </h3>
+      <ul aria-labelledby={id} {...stylex.props(s.list)}>
+        {entries.map(({ label, href, external }) => {
+          const active = hover === label || focus === label;
+          return (
+            <li key={href}>
+              <a
+                href={href}
+                target={external ? "_blank" : undefined}
+                rel={external ? "noreferrer" : undefined}
+                onPointerEnter={(e) => {
+                  if (e.pointerType === "mouse") setHover(label);
+                }}
+                onPointerLeave={() => setHover("")}
+                onFocus={(e) => {
+                  if (e.currentTarget.matches(":focus-visible")) setFocus(label);
+                }}
+                onBlur={() => setFocus("")}
+                {...stylex.props(base.link, s.link)}
               >
-                {label}
-              </span>
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+                <span aria-hidden="true" {...stylex.props(s.dash, active && s.on)} />
+                <span
+                  {...stylex.props(
+                    s.name,
+                    active && s.slide,
+                    hover !== "" && hover !== label && s.dim,
+                    focus === label && s.focus,
+                  )}
+                >
+                  {label}
+                  {external && (
+                    <Icon
+                      icon={ArrowUpRightIcon}
+                      size={13}
+                      strokeWidth={2.4}
+                      aria-hidden="true"
+                      {...stylex.props(s.out)}
+                    />
+                  )}
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 export function SiteFooter() {
   const ref = useRef<HTMLElement>(null);
   const platform = usePlatform();
+  const cloudPages = useCloudPagesEnabled();
+  const visibleColumns = columns
+    .map((col) => ({
+      ...col,
+      entries: col.entries.filter((entry) => cloudPages || !isGatedCloudPath(entry.href)),
+    }))
+    .filter((col) => col.entries.length > 0);
   const [over, setOver] = useState(false);
   useEffect(() => {
     const root = ref.current?.closest<HTMLElement>("[data-footer-1]");
@@ -126,9 +166,23 @@ export function SiteFooter() {
             </a>
           </div>
           <nav aria-label="Footer" {...stylex.props(s.menu)}>
-            <Links />
-            <Links secondary />
+            {visibleColumns.map((column) => (
+              <Column key={column.title} {...column} />
+            ))}
           </nav>
+          <div {...stylex.props(s.base)}>
+            <p {...stylex.props(base.flush, s.fine)}>© 2026 inkling · MIT Licensed</p>
+            {cloudPages && (
+              <div {...stylex.props(s.quiet)}>
+                <a href="/legal" {...stylex.props(base.focus, s.small)}>
+                  Legal
+                </a>
+                <a href="/security" {...stylex.props(base.focus, s.small)}>
+                  Security
+                </a>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       <div data-depth="0.45" {...stylex.props(s.closing)}>
@@ -194,17 +248,17 @@ const s = stylex.create({
     marginInline: "auto",
     paddingInline: "var(--footer-gutter)",
     paddingTop: { default: "72px", [media.phone]: "56px" },
-    paddingBottom: { default: "150px", [media.phone]: "72px" },
+    paddingBottom: { default: "64px", [media.phone]: "40px" },
   },
   top: {
     display: "grid",
     gridTemplateColumns: "repeat(12,1fr)",
     alignItems: "start",
     columnGap: "16px",
-    rowGap: { default: "40px", [media.tablet]: "64px" },
+    rowGap: { default: "40px", "@media (max-width: 1200px)": "64px" },
   },
   cta: {
-    gridColumn: { default: "1/8", [media.tablet]: "1/-1" },
+    gridColumn: { default: "1/6", "@media (max-width: 1200px)": "1/-1" },
     display: "flex",
     flexDirection: "column",
     alignItems: "flex-start",
@@ -278,7 +332,10 @@ const s = stylex.create({
     flex: "none",
     overflow: "hidden",
     width: "62px",
-    margin: 0,
+    marginTop: 0,
+    marginRight: 0,
+    marginBottom: 0,
+    marginLeft: 0,
     borderRadius: "48px",
     color: paintColor.white,
     backgroundColor: paintColor.copper,
@@ -286,7 +343,13 @@ const s = stylex.create({
     transitionDuration: "0.44s",
     transitionTimingFunction: spring,
   },
-  move: { margin: "4px 4px 4px -4px", borderRadius: "60px" },
+  move: {
+    marginTop: "4px",
+    marginRight: "4px",
+    marginBottom: "4px",
+    marginLeft: "-4px",
+    borderRadius: "60px",
+  },
   icon: {
     position: "relative",
     display: "grid",
@@ -298,24 +361,55 @@ const s = stylex.create({
   },
   ghost: { position: "absolute", top: 0, right: "calc(100% + 12px)", height: "100%" },
   roll: { transform: "translateX(calc(100% + 12px))" },
+  // Three columns of links set like an index: a mono label on a hairline, then the pages.
   menu: {
-    "--footer-size": {
-      default: "28px",
-      "@media (max-width: 1279px)": "26px",
-      [media.phone]: "24px",
-    },
-    gridColumn: { default: "9/13", "@media (max-width: 1200px)": "8/13", [media.tablet]: "1/-1" },
+    "--footer-size": { default: "20px", [media.phone]: "18px" },
+    gridColumn: { default: "7/13", "@media (max-width: 1200px)": "1/-1" },
     display: "grid",
-    gridTemplateColumns: { default: "5fr 3fr", [media.tablet]: "1fr 1fr" },
-    columnGap: "16px",
+    gridTemplateColumns: {
+      default: "repeat(3, minmax(0, 1fr))",
+      [media.phone]: "repeat(2, minmax(0, 1fr))",
+    },
+    columnGap: { default: "32px", [media.phone]: "20px" },
+    rowGap: "48px",
   },
-  list: { justifySelf: "start", margin: "-6px 0", padding: 0, listStyleType: "none" },
+  column: {
+    display: "flex",
+    flexDirection: "column",
+    gap: "18px",
+    minWidth: 0,
+    paddingTop: "16px",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: paintColor.cream18,
+  },
+  wide: { gridColumn: { default: "auto", [media.phone]: "1 / -1" } },
+  title: {
+    margin: 0,
+    fontFamily: site.mono,
+    fontSize: "12px",
+    fontWeight: 400,
+    letterSpacing: "0.14em",
+    textTransform: "uppercase",
+    color: paintColor.cream50,
+  },
+  list: {
+    display: "grid",
+    rowGap: "2px",
+    justifyItems: "start",
+    marginBlock: "-5px",
+    marginInline: 0,
+    padding: 0,
+    listStyleType: "none",
+  },
   link: {
     display: "block",
     position: "relative",
-    paddingBlock: "6px",
+    paddingBlock: "5px",
     fontSize: "var(--footer-size)",
-    lineHeight: 1.15,
+    fontWeight: 550,
+    letterSpacing: "-0.02em",
+    lineHeight: 1.2,
     outline: "none",
   },
   dash: {
@@ -323,7 +417,7 @@ const s = stylex.create({
     top: "50%",
     left: 0,
     width: "0.45em",
-    height: "2px",
+    height: "1.5px",
     backgroundColor: "currentColor",
     transform: "translateY(-50%) scaleX(0)",
     transformOrigin: "left center",
@@ -331,19 +425,52 @@ const s = stylex.create({
     transitionDuration: "500ms",
     transitionTimingFunction: "cubic-bezier(0.19,1,0.22,1)",
   },
-  smallDash: { top: "calc(50% + 2.88px)", height: "1px" },
   on: { transform: "translateY(-50%) scaleX(1)" },
   name: {
-    display: "inline-block",
+    display: "inline-flex",
+    alignItems: "center",
+    gap: "4px",
     borderRadius: "2px",
     transitionProperty: "transform, opacity",
     transitionDuration: "500ms,200ms",
     transitionTimingFunction: "cubic-bezier(0.19,1,0.22,1),ease",
   },
-  small: { fontSize: "calc(var(--footer-size) - 8px)", lineHeight: 1 },
+  out: { color: paintColor.cream50, flex: "none" },
   slide: { transform: "translateX(calc(var(--footer-size) * 0.7))" },
   dim: { opacity: 0.4 },
   focus: { outline: "1px solid currentColor", outlineOffset: "4px" },
+  // The fine print, set apart from the marquee by a hairline.
+  base: {
+    gridColumn: "1/-1",
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "baseline",
+    justifyContent: "space-between",
+    rowGap: "12px",
+    columnGap: "24px",
+    marginTop: { default: "clamp(56px, 7vw, 104px)", [media.phone]: "16px" },
+    paddingTop: "20px",
+    borderTopWidth: "1px",
+    borderTopStyle: "solid",
+    borderTopColor: paintColor.cream12,
+  },
+  fine: {
+    fontFamily: site.mono,
+    fontSize: "12px",
+    letterSpacing: "0.06em",
+    color: paintColor.cream50,
+  },
+  quiet: { display: "flex", columnGap: "22px" },
+  small: {
+    fontSize: "13px",
+    fontWeight: 500,
+    color: { default: paintColor.cream62, ":hover": paintColor.cream },
+    textDecorationLine: { default: "none", ":hover": "underline" },
+    textUnderlineOffset: "4px",
+    textDecorationThickness: "1px",
+    transitionProperty: "color",
+    transitionDuration: ".2s",
+  },
   closing: {
     paddingBottom: { default: "40px", "@media (max-width: 1024px)": "24px", [media.phone]: "16px" },
   },
@@ -372,8 +499,13 @@ const s = stylex.create({
     gap: "0.24em",
     paddingRight: "0.24em",
   },
-  mask: { display: "block", overflow: "hidden", margin: "-0.15em -0.06em" },
-  word: { display: "block", padding: "0.15em 0.06em", willChange: "transform" },
+  mask: { display: "block", overflow: "hidden", marginBlock: "-0.15em", marginInline: "-0.06em" },
+  word: {
+    display: "block",
+    paddingBlock: "0.15em",
+    paddingInline: "0.06em",
+    willChange: "transform",
+  },
   image: {
     display: "inline-block",
     verticalAlign: "baseline",
