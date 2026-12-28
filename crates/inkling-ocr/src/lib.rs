@@ -49,6 +49,36 @@ pub fn validate_image_dimensions(width: u32, height: u32) -> Result<(), OcrError
     Ok(())
 }
 
+/// Normalizes raw OCR stdout bytes by stripping `NUL` bytes, converting `CRLF`/`CR` line
+/// endings to `LF`, trimming outer whitespace, and capping length on a UTF-8 boundary.
+#[must_use]
+pub fn normalize_ocr_output(raw: &[u8]) -> String {
+    let decoded = String::from_utf8_lossy(raw);
+    let mut cleaned = String::with_capacity(decoded.len().min(MAX_OCR_TEXT_BYTES));
+    let mut chars = decoded.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '\0' => {}
+            '\r' => {
+                if chars.peek() == Some(&'\n') {
+                    let _ = chars.next();
+                }
+                cleaned.push('\n');
+            }
+            other => cleaned.push(other),
+        }
+    }
+    let trimmed = cleaned.trim();
+    if trimmed.len() <= MAX_OCR_TEXT_BYTES {
+        return trimmed.to_owned();
+    }
+    let mut end = MAX_OCR_TEXT_BYTES;
+    while end > 0 && !trimmed.is_char_boundary(end) {
+        end -= 1;
+    }
+    trimmed[..end].to_owned()
+}
+
 /// Converts raw image bytes into a normalized grayscale PNG suitable for OCR engines.
 ///
 /// # Errors
@@ -118,15 +148,7 @@ impl OcrEngine for TesseractCliEngine {
             return Err(OcrError::Failed(stderr.trim().to_owned()));
         }
 
-        let mut text = String::from_utf8_lossy(&output.stdout).trim().to_owned();
-        if text.len() > MAX_OCR_TEXT_BYTES {
-            let mut end = MAX_OCR_TEXT_BYTES;
-            while end > 0 && !text.is_char_boundary(end) {
-                end -= 1;
-            }
-            text.truncate(end);
-        }
-        Ok(text)
+        Ok(normalize_ocr_output(&output.stdout))
     }
 }
 
@@ -182,6 +204,21 @@ mod tests {
             preprocess_for_ocr(b"corrupt"),
             Err(OcrError::Decode(_))
         ));
+    }
+
+    #[test]
+    fn normalizes_crlf_line_endings_strips_nul_bytes_and_truncates_utf8_safely() {
+        let cleaned = normalize_ocr_output(b"  Line one\r\nLine\0 two\rLine three\0\r\n  ");
+        assert_eq!(cleaned, "Line one\nLine two\nLine three");
+        assert!(!cleaned.contains('\r'));
+        assert!(!cleaned.contains('\0'));
+
+        assert_eq!(normalize_ocr_output(b"\0\r\n  \0\t").len(), 0);
+
+        let oversized = "é".repeat(MAX_OCR_TEXT_BYTES);
+        let truncated = normalize_ocr_output(oversized.as_bytes());
+        assert!(truncated.len() <= MAX_OCR_TEXT_BYTES);
+        assert!(truncated.chars().all(|c| c == 'é'));
     }
 
     #[tokio::test]
