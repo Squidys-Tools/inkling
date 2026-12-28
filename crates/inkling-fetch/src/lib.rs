@@ -34,6 +34,8 @@ pub enum FetchError {
     BlockedIp,
     #[error("too many redirects (limit {MAX_REDIRECTS})")]
     TooManyRedirects,
+    #[error("blocked redirect scheme downgrade from `{from}` to `{to}`")]
+    SchemeDowngrade { from: String, to: String },
     #[error("response body exceeded limit of {limit} bytes")]
     ResponseTooLarge { limit: usize },
     #[error("http status {status}")]
@@ -81,6 +83,38 @@ impl FetchedDocument {
     pub fn text_lossy(&self) -> String {
         String::from_utf8_lossy(&self.bytes).into_owned()
     }
+}
+
+/// Configurable SSRF-hardened async HTTP fetcher that enforces URL validation,
+/// DNS IP pinning, scheme-downgrade protection, and response size caps.
+#[derive(Debug, Clone, Default)]
+pub struct SafeFetcher {
+    options: FetchOptions,
+}
+
+impl SafeFetcher {
+    /// Creates a new [`SafeFetcher`] with the given [`FetchOptions`].
+    #[must_use]
+    pub fn new(options: FetchOptions) -> Self {
+        Self { options }
+    }
+
+    /// Returns a reference to the configured [`FetchOptions`].
+    #[must_use]
+    pub fn options(&self) -> &FetchOptions {
+        &self.options
+    }
+
+    /// Fetches `raw_url` under all configured security controls.
+    pub async fn fetch(&self, raw_url: &str) -> Result<FetchedDocument, FetchError> {
+        fetch_url(raw_url, &self.options).await
+    }
+}
+
+/// Returns `true` when redirecting from `from` to `to` downgrades HTTPS to plaintext HTTP.
+#[must_use]
+pub fn is_scheme_downgrade(from: &Url, to: &Url) -> bool {
+    from.scheme().eq_ignore_ascii_case("https") && to.scheme().eq_ignore_ascii_case("http")
 }
 
 /// Validates every resolved socket address for `url` against `is_safe_fetch_ip`.
@@ -184,7 +218,14 @@ fn resolve_redirect_target(
     let next = current
         .join(trimmed)
         .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?;
-    validate_http_url(next.as_str(), allow_private_ips)
+    let validated = validate_http_url(next.as_str(), allow_private_ips)?;
+    if is_scheme_downgrade(current, &validated) {
+        return Err(FetchError::SchemeDowngrade {
+            from: current.scheme().to_owned(),
+            to: validated.scheme().to_owned(),
+        });
+    }
+    Ok(validated)
 }
 
 /// Computes a safe initial buffer capacity from `Content-Length`, capped by `max_bytes`
@@ -503,5 +544,55 @@ ok";
         assert_eq!(parse_content_type_slice(" ; charset=utf-8"), None);
         assert!(content_type_is("Text/HTML; charset=UTF-8", "text/html"));
         assert!(!content_type_is("application/json", "text/html"));
+    }
+
+    #[test]
+    fn blocks_https_to_http_redirect_scheme_downgrade() {
+        let https_base = Url::parse("https://example.com/secure").expect("base");
+        let downgrade = resolve_redirect_target(&https_base, "http://example.com/plain", false);
+        assert!(matches!(
+            downgrade,
+            Err(FetchError::SchemeDowngrade { ref from, ref to })
+                if from == "https" && to == "http"
+        ));
+        assert!(matches!(
+            resolve_redirect_target(&https_base, "http://127.0.0.1/plain", true),
+            Err(FetchError::SchemeDowngrade { .. })
+        ));
+
+        // HTTPS -> HTTPS and HTTP -> HTTPS upgrades remain permitted.
+        let same_https =
+            resolve_redirect_target(&https_base, "https://cdn.example.com/next", false)
+                .expect("https->https allowed");
+        assert_eq!(same_https.scheme(), "https");
+
+        let plain_base = Url::parse("http://example.com/start").expect("http base");
+        let upgraded = resolve_redirect_target(&plain_base, "https://example.com/secure", false)
+            .expect("http->https allowed");
+        assert_eq!(upgraded.scheme(), "https");
+        assert!(!is_scheme_downgrade(&plain_base, &upgraded));
+    }
+
+    #[tokio::test]
+    async fn safe_fetcher_fetches_valid_local_document() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0_u8; 512];
+                let _ = sock.read(&mut buf).await;
+                let resp = "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+        let fetcher = SafeFetcher::new(FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        });
+        let doc = fetcher
+            .fetch(&format!("http://{addr}/hello"))
+            .await
+            .expect("fetch");
+        assert_eq!(doc.text_lossy(), "hello");
     }
 }
