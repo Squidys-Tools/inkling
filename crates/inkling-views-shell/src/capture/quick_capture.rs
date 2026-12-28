@@ -122,14 +122,15 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
             .w_full()
             .gap(12.0)
             .child(
-                text("Paste URLs (one per line) to batch-import links into your local library.")
+                text("Paste URLs, Markdown links, Netscape HTML bookmarks, or Pocket/Raindrop/Readwise CSV.")
                     .font(inkling_rune_kit::sized(k.ty.small, 12.5))
-                    .color(t.muted),
+                    .color(t.muted)
+                    .wrap(),
             )
             .child(
                 TextArea::new(&s.capture.import_urls)
-                    .label("URLs to import")
-                    .placeholder("https://example.org/one\nhttps://example.org/two")
+                    .label("Bookmarks or URLs to import")
+                    .placeholder("https://example.org/one\n<DT><A HREF=\"https://example.org/two\">Example</A>")
                     .rows(7)
                     .width(Some(480.0))
                     .return_inserts_newline(true)
@@ -185,26 +186,39 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
             .key("capture-footer")
             .w_full()
             .items_center()
-            .justify_end()
+            .justify_between()
             .gap(8.0)
             .child(
-                Button::new("Cancel")
+                Button::new("Blank untitled note")
                     .variant(ButtonVariant::Ghost)
                     .control_size(ControlSize::Regular)
-                    .on_press(InklingApp::close_modal)
+                    .on_press(InklingApp::create_untitled_note_and_open)
                     .build(k)
-                    .key("capture-cancel-btn"),
+                    .key("capture-untitled-btn"),
             )
             .child(
-                Button::new(match tab {
-                    CaptureTab::Import => "Import Links",
-                    _ => "Save to Library",
-                })
-                .variant(ButtonVariant::Submit)
-                .control_size(ControlSize::Regular)
-                .on_press(move |app: &mut InklingApp| app.submit_capture(tab))
-                .build(k)
-                .key("capture-submit-btn"),
+                row()
+                    .items_center()
+                    .gap(8.0)
+                    .child(
+                        Button::new("Cancel")
+                            .variant(ButtonVariant::Ghost)
+                            .control_size(ControlSize::Regular)
+                            .on_press(InklingApp::close_modal)
+                            .build(k)
+                            .key("capture-cancel-btn"),
+                    )
+                    .child(
+                        Button::new(match tab {
+                            CaptureTab::Import => "Import Bookmarks",
+                            _ => "Save to Library",
+                        })
+                        .variant(ButtonVariant::Submit)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |app: &mut InklingApp| app.submit_capture(tab))
+                        .build(k)
+                        .key("capture-submit-btn"),
+                    ),
             ),
     )
 }
