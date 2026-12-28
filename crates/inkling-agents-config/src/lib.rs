@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -110,25 +111,37 @@ impl AgentMcpTarget {
     }
 }
 
-fn merge_server_entry(existing: Option<&Value>, target: &AgentMcpTarget) -> Value {
-    let mut entry = target.to_server_entry();
-    let existing_env = existing
-        .and_then(|val| val.get("env"))
-        .and_then(Value::as_object);
-    if let Some(prev_env) = existing_env
-        && let Some(entry_obj) = entry.as_object_mut()
-    {
-        let mut merged_env = prev_env.clone();
-        if let Some(target_env) = entry_obj.get("env").and_then(Value::as_object) {
-            for (k, v) in target_env {
-                merged_env.insert(k.clone(), v.clone());
-            }
+fn merge_server_entry(existing: Option<Value>, target: &AgentMcpTarget) -> Value {
+    let existing_env = existing.and_then(|val| match val {
+        Value::Object(mut obj) => match obj.remove("env") {
+            Some(Value::Object(env)) => Some(env),
+            _ => None,
+        },
+        _ => None,
+    });
+
+    let mut entry = Map::with_capacity(4);
+    if let Some(url) = &target.http_url {
+        entry.insert("type".to_owned(), Value::String("http".to_owned()));
+        entry.insert("url".to_owned(), Value::String(url.clone()));
+        if let Some(prev_env) = existing_env
+            && !prev_env.is_empty()
+        {
+            entry.insert("env".to_owned(), Value::Object(prev_env));
         }
-        if !merged_env.is_empty() {
-            entry_obj.insert("env".to_owned(), Value::Object(merged_env));
+    } else {
+        entry.insert("command".to_owned(), Value::String(target.command.clone()));
+        entry.insert(
+            "args".to_owned(),
+            Value::Array(target.args.iter().cloned().map(Value::String).collect()),
+        );
+        let mut merged_env = existing_env.unwrap_or_else(|| Map::with_capacity(target.env.len()));
+        for (k, v) in &target.env {
+            merged_env.insert(k.clone(), Value::String(v.clone()));
         }
+        entry.insert("env".to_owned(), Value::Object(merged_env));
     }
-    entry
+    Value::Object(entry)
 }
 
 #[must_use]
@@ -183,34 +196,42 @@ pub fn set_app_connection(
 ) -> Result<AiConnectionOutcome, AgentsConfigError> {
     let path = app.config_path(home_dir);
     let mut existing_raw = None;
-    let mut root: Map<String, Value> = if path.exists() {
-        let raw = fs::read_to_string(&path)?;
-        let map = if raw.trim().is_empty() {
-            Map::new()
-        } else {
-            match serde_json::from_str::<Value>(&raw) {
-                Ok(Value::Object(map)) => map,
-                _ => return Ok(AiConnectionOutcome::Unreadable),
+    let mut root: Map<String, Value> = match fs::read_to_string(&path) {
+        Ok(raw) => {
+            let map = if raw.trim().is_empty() {
+                Map::new()
+            } else {
+                match serde_json::from_str::<Value>(&raw) {
+                    Ok(Value::Object(map)) => map,
+                    _ => return Ok(AiConnectionOutcome::Unreadable),
+                }
+            };
+            existing_raw = Some(raw);
+            map
+        }
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {
+            if !connected {
+                return Ok(AiConnectionOutcome::Missing);
             }
-        };
-        existing_raw = Some(raw);
-        map
-    } else if !connected {
-        return Ok(AiConnectionOutcome::Missing);
-    } else {
-        Map::new()
+            Map::new()
+        }
+        Err(err) => return Err(AgentsConfigError::Io(err)),
     };
 
     let field = app.servers_field();
     let outcome = if connected {
-        let servers_val = root
-            .entry(field.to_owned())
-            .or_insert_with(|| Value::Object(Map::new()));
-        let Some(servers) = servers_val.as_object_mut() else {
+        if !root.contains_key(field) {
+            root.insert(field.to_owned(), Value::Object(Map::new()));
+        }
+        let Some(servers) = root.get_mut(field).and_then(Value::as_object_mut) else {
             return Ok(AiConnectionOutcome::Unreadable);
         };
-        let merged = merge_server_entry(servers.get(SERVER_KEY), target);
-        servers.insert(SERVER_KEY.to_owned(), merged);
+        if let Some(slot) = servers.get_mut(SERVER_KEY) {
+            let previous = std::mem::replace(slot, Value::Null);
+            *slot = merge_server_entry(Some(previous), target);
+        } else {
+            servers.insert(SERVER_KEY.to_owned(), merge_server_entry(None, target));
+        }
         AiConnectionOutcome::Added
     } else {
         let Some(servers_val) = root.get_mut(field) else {
@@ -292,6 +313,40 @@ mod tests {
         );
         assert_eq!(fs::read_to_string(&path).expect("read second"), first_bytes);
         assert!(!path.with_extension("json.inkling-tmp").exists());
+    }
+
+    #[test]
+    fn preserves_key_order_and_http_env_in_place_without_cloning_map() {
+        let home = tempdir().expect("home");
+        let path = AiApp::Vscode.config_path(home.path());
+        fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        fs::write(
+            &path,
+            r#"{"servers":{"inkling":{"command":"old","env":{"KEEP":"yes"}},"github":{"command":"gh-mcp"}}}"#,
+        )
+        .expect("seed");
+
+        let target = sample_target();
+        assert_eq!(
+            set_app_connection(AiApp::Vscode, home.path(), true, &target).expect("update"),
+            AiConnectionOutcome::Added
+        );
+        let first_raw = fs::read_to_string(&path).expect("read first");
+        let parsed: Value = serde_json::from_str(&first_raw).expect("parse");
+        let keys: Vec<&str> = parsed["servers"]
+            .as_object()
+            .expect("servers obj")
+            .keys()
+            .map(String::as_str)
+            .collect();
+        assert_eq!(keys, vec!["inkling", "github"]);
+        assert_eq!(parsed["servers"]["inkling"]["env"]["KEEP"], "yes");
+
+        assert_eq!(
+            set_app_connection(AiApp::Vscode, home.path(), true, &target).expect("idempotent"),
+            AiConnectionOutcome::Added
+        );
+        assert_eq!(fs::read_to_string(&path).expect("read second"), first_raw);
     }
 
     #[test]
