@@ -72,14 +72,84 @@ pub fn build_router(state: AppState) -> Router {
         state.shutdown.clone(),
     );
 
+    let host_state = state.clone();
     Router::new()
         .route("/assets/{*path}", get(serve_asset))
         .with_state(state)
         .merge(mcp)
         .fallback_service(connect.into_axum_service())
+        .layer(middleware::from_fn_with_state(
+            host_state,
+            validate_host_middleware,
+        ))
         .layer(middleware::from_fn(security_headers_middleware))
         .layer(RequestBodyLimitLayer::new(MAX_HTTP_BODY_BYTES))
         .layer(TraceLayer::new_for_http())
+}
+
+/// Validates an HTTP `Host` header value against loopback defaults (`localhost`, `127.0.0.1`,
+/// `[::1]`) and optional configured `extra_allowed` hostnames to prevent DNS rebinding attacks.
+#[must_use]
+pub fn is_allowed_host(host_header: &str, extra_allowed: &[String]) -> bool {
+    const LOOPBACK_HOSTS: [&str; 3] = ["localhost", "127.0.0.1", "[::1]"];
+
+    let trimmed = host_header.trim();
+    if trimmed.is_empty()
+        || trimmed
+            .bytes()
+            .any(|b| b <= 0x20 || b == 0x7f || matches!(b, b'/' | b'\\' | b'@' | b'?'))
+    {
+        return false;
+    }
+
+    let host_only = if trimmed.starts_with('[') {
+        let Some(end_bracket) = trimmed.find(']') else {
+            return false;
+        };
+        let rest = &trimmed[end_bracket + 1..];
+        if !rest.is_empty() {
+            let Some(port_str) = rest.strip_prefix(':') else {
+                return false;
+            };
+            if port_str.is_empty() || port_str.parse::<u16>().is_err() {
+                return false;
+            }
+        }
+        &trimmed[..=end_bracket]
+    } else if let Some((h, port_str)) = trimmed.rsplit_once(':') {
+        if h.contains(':') || port_str.is_empty() || port_str.parse::<u16>().is_err() {
+            return false;
+        }
+        h
+    } else {
+        trimmed
+    };
+
+    if LOOPBACK_HOSTS
+        .iter()
+        .any(|allowed| host_only.eq_ignore_ascii_case(allowed))
+    {
+        return true;
+    }
+    extra_allowed
+        .iter()
+        .any(|allowed| host_only.eq_ignore_ascii_case(allowed))
+}
+
+async fn validate_host_middleware(
+    State(state): State<AppState>,
+    req: Request<Body>,
+    next: Next,
+) -> Response {
+    if let Some(raw_host) = req.headers().get(header::HOST) {
+        let valid = raw_host
+            .to_str()
+            .is_ok_and(|host| is_allowed_host(host, &state.allowed_hosts));
+        if !valid {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+    }
+    next.run(req).await
 }
 
 async fn security_headers_middleware(req: Request<Body>, next: Next) -> Response {
@@ -694,5 +764,86 @@ mod tests {
             h.get("permissions-policy").and_then(|v| v.to_str().ok()),
             Some(PERMISSIONS_POLICY_VALUE)
         );
+    }
+
+    #[test]
+    fn validates_host_header_against_loopback_and_configured_allowlist() {
+        let empty: Vec<String> = Vec::new();
+        for ok in [
+            "localhost",
+            "LOCALHOST:41930",
+            "127.0.0.1",
+            "127.0.0.1:41930",
+            "[::1]",
+            "[::1]:41930",
+        ] {
+            assert!(is_allowed_host(ok, &empty), "expected allowed host {ok}");
+        }
+
+        for bad in [
+            "",
+            "evil.com",
+            "evil.com:41930",
+            "127.0.0.1.evil.com",
+            "localhost.attacker.test:41930",
+            "attacker@127.0.0.1:41930",
+            "127.0.0.1:notaport",
+            "127.0.0.1:99999",
+            "[::1",
+            "[::1]extra",
+            "127.0.0.1/path",
+        ] {
+            assert!(
+                !is_allowed_host(bad, &empty),
+                "expected rejected host {bad}"
+            );
+        }
+
+        let extra = vec!["inkling.tailnet.ts.net".to_owned()];
+        assert!(is_allowed_host("inkling.tailnet.ts.net:41930", &extra));
+        assert!(!is_allowed_host("other.tailnet.ts.net:41930", &extra));
+    }
+
+    #[tokio::test]
+    async fn blocks_dns_rebinding_host_headers_with_403_and_allows_loopback() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let state = AppState::new(db, paths).with_allowed_hosts(vec!["my-mac.local".to_owned()]);
+        let app = build_router(state);
+
+        let rebind = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/grpc.health.v1.Health/Check")
+                    .header(header::HOST, "rebind.evil.example:41930")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"service":"dev.getinkling.v1.LibraryService"}"#,
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(rebind.status(), StatusCode::FORBIDDEN);
+
+        let allowed = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/grpc.health.v1.Health/Check")
+                    .header(header::HOST, "my-mac.local:41930")
+                    .header(header::CONTENT_TYPE, "application/json")
+                    .body(Body::from(
+                        r#"{"service":"dev.getinkling.v1.LibraryService"}"#,
+                    ))
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(allowed.status(), StatusCode::OK);
     }
 }
