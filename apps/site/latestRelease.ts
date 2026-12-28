@@ -7,6 +7,9 @@ export const NIGHTLY_MANIFEST_URL = `${DOWNLOAD_BASE_URL}/nightly/manifest.json`
 export const GITHUB_RELEASES_API =
   "https://api.github.com/repos/getinkling/inkling/releases?per_page=5";
 const VIRTUAL_ID = "virtual:latest-release";
+const MANIFEST_URLS = [LATEST_MANIFEST_URL, NIGHTLY_MANIFEST_URL] as const;
+const STRIP_SLASHES_RE = /^\/+|\/+$/gu;
+const LEADING_V_RE = /^v/u;
 
 export interface LatestReleaseInfo {
   version: string;
@@ -65,13 +68,20 @@ const ASSET_PATTERNS = {
   mac: [/-mac-arm64\.dmg$/iu, /\.dmg$/iu, /^inkling-(?:[^/]+-)?macos-.*\.tar\.gz$/iu],
   appImage: [/\.AppImage$/u, /^inkling-(?:[^/]+-)?linux-.*\.tar\.gz$/iu],
   deb: [/\.deb$/u],
-};
+} as const;
+
+type PlatformKey = keyof typeof ASSET_PATTERNS;
+const PLATFORM_KEYS: readonly PlatformKey[] = ["windows", "mac", "appImage", "deb"];
 
 /** Builds a versioned download URL routed through `https://dl.getinkling.dev/<tag>/<asset>`. */
 export function buildReleaseAssetUrl(tag: string, assetName: string): string {
-  const cleanTag = tag.trim().replace(/^\/+|\/+$/gu, "");
-  const cleanAsset = assetName.trim().replace(/^\/+|\/+$/gu, "");
+  const cleanTag = tag.trim().replace(STRIP_SLASHES_RE, "");
+  const cleanAsset = assetName.trim().replace(STRIP_SLASHES_RE, "");
   return `${DOWNLOAD_BASE_URL}/${encodeURIComponent(cleanTag)}/${encodeURIComponent(cleanAsset)}`;
+}
+
+function assetMegabytes(asset: NormalizedAsset | null): number | null {
+  return asset && asset.size > 0 ? Math.round(asset.size / 1_000_000) : null;
 }
 
 function summarizeRelease(
@@ -83,36 +93,54 @@ function summarizeRelease(
 ): LatestReleaseInfo | null {
   if (!tag || assets.length === 0) return null;
 
-  const find = (patterns: RegExp[]) => {
-    for (const pattern of patterns) {
-      const asset = assets.find((candidate) => pattern.test(candidate.name));
-      if (asset) return asset;
+  const matched: Record<PlatformKey, NormalizedAsset | null> = {
+    windows: null,
+    mac: null,
+    appImage: null,
+    deb: null,
+  };
+  const bestPriority: Record<PlatformKey, number> = {
+    windows: Infinity,
+    mac: Infinity,
+    appImage: Infinity,
+    deb: Infinity,
+  };
+  let remainingBest = PLATFORM_KEYS.length;
+
+  // Match all target platforms in a single pass, honoring each platform's pattern priority order.
+  for (let i = 0; i < assets.length && remainingBest > 0; i++) {
+    const candidate = assets[i]!;
+    for (let k = 0; k < PLATFORM_KEYS.length; k++) {
+      const key = PLATFORM_KEYS[k]!;
+      const limit = bestPriority[key];
+      if (limit === 0) continue;
+      const patterns = ASSET_PATTERNS[key];
+      const maxCheck = Math.min(limit, patterns.length);
+      for (let p = 0; p < maxCheck; p++) {
+        if (patterns[p]!.test(candidate.name)) {
+          matched[key] = candidate;
+          bestPriority[key] = p;
+          if (p === 0) remainingBest -= 1;
+          break;
+        }
+      }
     }
-    return null;
-  };
-  const pickUrl = (patterns: RegExp[]) => {
-    const asset = find(patterns);
-    return asset ? buildReleaseAssetUrl(tag, asset.name) : null;
-  };
-  const megabytes = (patterns: RegExp[]) => {
-    const asset = find(patterns);
-    return asset && asset.size > 0 ? Math.round(asset.size / 1_000_000) : null;
-  };
+  }
 
   return {
-    version: version.replace(/^v/u, ""),
+    version: version.replace(LEADING_V_RE, ""),
     tag,
     channel,
     published,
-    windows: pickUrl(ASSET_PATTERNS.windows),
-    mac: pickUrl(ASSET_PATTERNS.mac),
-    appImage: pickUrl(ASSET_PATTERNS.appImage),
-    deb: pickUrl(ASSET_PATTERNS.deb),
+    windows: matched.windows ? buildReleaseAssetUrl(tag, matched.windows.name) : null,
+    mac: matched.mac ? buildReleaseAssetUrl(tag, matched.mac.name) : null,
+    appImage: matched.appImage ? buildReleaseAssetUrl(tag, matched.appImage.name) : null,
+    deb: matched.deb ? buildReleaseAssetUrl(tag, matched.deb.name) : null,
     megabytes: {
-      windows: megabytes(ASSET_PATTERNS.windows),
-      mac: megabytes(ASSET_PATTERNS.mac),
-      appImage: megabytes(ASSET_PATTERNS.appImage),
-      deb: megabytes(ASSET_PATTERNS.deb),
+      windows: assetMegabytes(matched.windows),
+      mac: assetMegabytes(matched.mac),
+      appImage: assetMegabytes(matched.appImage),
+      deb: assetMegabytes(matched.deb),
     },
   };
 }
@@ -145,7 +173,7 @@ export function parseGitHubReleases(releases: readonly GitHubRelease[]): LatestR
     release.tag_name,
     channel,
     release.published_at,
-    release.assets.map((asset) => ({ name: asset.name, size: asset.size })),
+    release.assets,
   );
 }
 
@@ -167,7 +195,7 @@ export async function resolveLatestRelease(
   const isProduction = options.isProduction ?? process.env.VERCEL_ENV === "production";
   const errors: unknown[] = [];
 
-  for (const manifestUrl of [LATEST_MANIFEST_URL, NIGHTLY_MANIFEST_URL]) {
+  for (const manifestUrl of MANIFEST_URLS) {
     try {
       const fromManifest = await fetchManifest(manifestUrl, fetchImpl);
       if (fromManifest) return fromManifest;
@@ -202,7 +230,7 @@ export async function resolveLatestRelease(
  * so a download button fetches the file instead of opening a release page.
  */
 export function latestRelease(): Plugin {
-  let release: ReturnType<typeof resolveLatestRelease> | undefined;
+  let moduleCode: Promise<string> | undefined;
   return {
     name: "inkling-latest-release",
     resolveId: {
@@ -211,9 +239,9 @@ export function latestRelease(): Plugin {
     },
     load: {
       filter: { id: /^\0virtual:latest-release$/u },
-      async handler() {
-        release ??= resolveLatestRelease();
-        return `export default ${JSON.stringify(await release)};`;
+      handler() {
+        moduleCode ??= resolveLatestRelease().then((info) => `export default ${JSON.stringify(info)};`);
+        return moduleCode;
       },
     },
   };
