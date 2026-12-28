@@ -3,6 +3,8 @@
 
 mod ffi;
 
+pub use ffi::{GOO_HEIGHT, paint_goo_alpha_into};
+
 use serde::{Deserialize, Serialize};
 
 const NEUTRAL_FALLBACK_RGB: [f32; 3] = [0.5, 0.5, 0.5];
