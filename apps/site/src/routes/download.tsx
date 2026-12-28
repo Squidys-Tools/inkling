@@ -20,34 +20,35 @@ export const Route = createFileRoute("/download")({
     seo({
       title: "Download inkling",
       description:
-        "Download inkling for Windows, Linux or an Apple silicon Mac. Choose Stable or Beta, or install via Homebrew.",
+        "Download inkling for Windows, Linux or an Apple silicon Mac. Free and open source.",
       path: "/download",
     }),
   component: Download,
 });
 
 const downloadBase = "https://dl.getinkling.dev";
+
 type ChannelKey = "stable" | "beta";
 
-const CHANNELS: ReadonlyArray<{
-  key: ChannelKey;
-  label: string;
-  pathPrefix: "latest" | "nightly";
-  brewCommand: string;
-}> = [
+const CHANNELS: Record<
+  ChannelKey,
   {
-    key: "stable",
+    label: string;
+    pathPrefix: "latest" | "nightly";
+    brewCommand: string;
+  }
+> = {
+  stable: {
     label: "Stable",
     pathPrefix: "latest",
     brewCommand: "brew install --cask getinkling/tap/inkling",
   },
-  {
-    key: "beta",
+  beta: {
     label: "Beta",
     pathPrefix: "nightly",
     brewCommand: "brew install --cask getinkling/tap/inkling-nightly",
   },
-];
+};
 
 const builds = [
   {
@@ -93,6 +94,13 @@ function formatReleaseDate(published: string | undefined): string | null {
   });
 }
 
+function formatVersionLabel(version: string, channel: ChannelKey): string {
+  if (/^\d/u.test(version)) {
+    return `v${version}`;
+  }
+  return channel === "beta" ? "Nightly" : version;
+}
+
 const subscribe = () => () => {};
 
 function Download() {
@@ -114,8 +122,7 @@ function Download() {
     return () => window.clearTimeout(timer);
   }, [copied]);
 
-  const channelIndex = channel === "beta" ? 1 : 0;
-  const channelSpec = CHANNELS[channelIndex]!;
+  const channelSpec = CHANNELS[channel];
   const activeRelease = releaseChannels[channel];
   const day = formatReleaseDate(activeRelease?.published);
 
@@ -127,6 +134,11 @@ function Download() {
   const fallbackHref = selected
     ? `${downloadBase}/${channelSpec.pathPrefix}/${selected.fallbackSegment}`
     : `${downloadBase}/${channelSpec.pathPrefix}/`;
+
+  const toggleChannel = () => {
+    setChannel(channel === "stable" ? "beta" : "stable");
+    setCopied(false);
+  };
 
   const copyBrewCommand = () => {
     void navigator.clipboard?.writeText(channelSpec.brewCommand).then(
@@ -158,7 +170,6 @@ function Download() {
                 )}
                 src={original(`art/${build.art}`)}
                 alt=""
-                // The page opens on the Linux art; the rest wait behind it and the page's text.
                 fetchPriority={build.key === "appImage" ? undefined : "low"}
               />
             </picture>
@@ -182,41 +193,12 @@ function Download() {
               {...stylex.props(s.metaLink)}
             >
               {activeRelease
-                ? `${channel === "beta" ? "Beta · " : ""}${/^\d/u.test(activeRelease.version) ? `v${activeRelease.version}` : "Nightly"}${day ? `, ${day}` : ""}`
+                ? `${formatVersionLabel(activeRelease.version, channel)}${day ? `, ${day}` : ""}`
                 : channel === "beta"
-                  ? "Beta builds"
+                  ? "Nightly builds"
                   : "Stable releases"}
             </a>
           </p>
-          <div
-            role="radiogroup"
-            aria-label="Choose release channel"
-            {...stylex.props(s.rise, s.channelChooser)}
-          >
-            <span
-              aria-hidden="true"
-              {...stylex.props(s.channelSlider, s.channelSlot(channelIndex))}
-            />
-            {CHANNELS.map((item) => (
-              <label
-                key={item.key}
-                {...stylex.props(s.channelLabel, channel === item.key && s.checked)}
-              >
-                <input
-                  type="radio"
-                  name="release-channel"
-                  checked={channel === item.key}
-                  value={item.key}
-                  onChange={() => {
-                    setChannel(item.key);
-                    setCopied(false);
-                  }}
-                  {...stylex.props(s.fill, s.input)}
-                />
-                {item.label}
-              </label>
-            ))}
-          </div>
           <div
             role="radiogroup"
             aria-label="Choose your installer"
@@ -263,13 +245,12 @@ function Download() {
                     <span {...stylex.props(s.roll)}>
                       {asset
                         ? `Download ${selected.file}${mb ? ` · ${mb} MB` : ""}`
-                        : `Download ${channelSpec.label} for ${selected.tab}`}
+                        : `Download for ${selected.tab}`}
                     </span>
                   </span>
                 </a>
                 <p key={`${channel}-${selected.key}-meta`} {...stylex.props(s.change, s.target)}>
                   {selected.target}
-                  {channel === "beta" ? " · Beta channel" : ""}
                 </p>
               </>
             ) : (
@@ -277,27 +258,33 @@ function Download() {
             )}
           </div>
           {selected?.key === "mac" && (
-            <div {...stylex.props(s.rise, s.brewCard)}>
-              <div {...stylex.props(s.brewRow)}>
-                <code {...stylex.props(s.brewCode)}>{channelSpec.brewCommand}</code>
-                <button
-                  type="button"
-                  onClick={copyBrewCommand}
-                  aria-label="Copy Homebrew install command"
-                  {...stylex.props(s.brewCopy)}
-                >
-                  <Icon icon={copied ? CheckIcon : CopyIcon} size={14} aria-hidden="true" />
-                  <span>{copied ? "Copied" : "Copy"}</span>
-                </button>
-              </div>
+            <div {...stylex.props(s.rise, s.brewBox)}>
+              <code {...stylex.props(s.brewCode)}>{channelSpec.brewCommand}</code>
+              <button
+                type="button"
+                onClick={copyBrewCommand}
+                aria-label="Copy Homebrew install command"
+                {...stylex.props(s.brewCopy)}
+              >
+                <Icon icon={copied ? CheckIcon : CopyIcon} size={13} aria-hidden="true" />
+                <span>{copied ? "Copied" : "Copy"}</span>
+              </button>
             </div>
           )}
           <div {...stylex.props(s.rise, s.more)}>
+            <button
+              type="button"
+              onClick={toggleChannel}
+              aria-label="Switch release channel"
+              {...stylex.props(s.channelSwitch)}
+            >
+              {channel === "beta" ? "Switch to stable" : "Try beta builds"}
+            </button>
             <a href="/changelog" {...stylex.props(s.link)}>
               What’s new
             </a>
             <a href={releases} target="_blank" rel="noreferrer" {...stylex.props(s.link)}>
-              All releases on GitHub ↗
+              All releases ↗
             </a>
           </div>
         </div>
@@ -372,7 +359,7 @@ const s = stylex.create({
     fontWeight: 500,
     fontSize: "clamp(13px, 1.25vw, 16px)",
     lineHeight: 1.45,
-    margin: "16px 0 clamp(16px, 2.8svh, 28px)",
+    margin: "16px 0 clamp(22px, 4svh, 46px)",
     textShadow: `0 2px 12px ${d.metaShadow}`,
     textWrap: "balance",
   },
@@ -381,48 +368,9 @@ const s = stylex.create({
     textUnderlineOffset: "4px",
     textDecorationColor: { default: c.peach, ":hover": "currentColor" },
   },
-  channelChooser: {
-    boxSizing: "border-box",
-    width: "212px",
-    display: "grid",
-    gridTemplateColumns: "repeat(2,minmax(0,1fr))",
-    borderRadius: "50px",
-    padding: "4px",
-    marginBottom: "14px",
-    position: "relative",
-    backgroundColor: d.chooser,
-    border: `1px solid ${c.cream30}`,
-    backdropFilter: "blur(14px)",
-  },
-  channelSlider: {
-    position: "absolute",
-    inset: "4px auto 4px 4px",
-    width: "calc((100% - 8px)/2)",
-    borderRadius: "99px",
-    backgroundColor: c.cream,
-    transition: {
-      default: "transform .4s cubic-bezier(.77,0,.175,1)",
-      [media.reduced]: "none",
-    },
-  },
-  channelSlot: (index: number) => ({ transform: `translateX(${index * 100}%)` }),
-  channelLabel: {
-    position: "relative",
-    display: "grid",
-    placeItems: "center",
-    minHeight: "34px",
-    color: c.cream,
-    fontWeight: 600,
-    fontSize: "13px",
-    cursor: "pointer",
-    transition: { default: "color .18s .08s", [media.reduced]: "none" },
-    borderRadius: "99px",
-    outline: { default: null, ":has(:focus-visible)": `2px solid ${c.peach}` },
-    outlineOffset: "2px",
-  },
   chooser: {
     boxSizing: "border-box",
-    width: "min(380px, 100%)",
+    width: "min(370px, 100%)",
     display: "grid",
     gridTemplateColumns: "repeat(3,minmax(0,1fr))",
     borderRadius: "50px",
@@ -432,7 +380,6 @@ const s = stylex.create({
     border: `1px solid ${c.cream30}`,
     backdropFilter: "blur(14px)",
   },
-  // Delta Cafés’ sliding highlight, adapted to four equal slots.
   slider: {
     position: "absolute",
     inset: "5px auto 5px 5px",
@@ -453,7 +400,7 @@ const s = stylex.create({
     minHeight: "44px",
     color: c.cream,
     fontWeight: 600,
-    fontSize: { default: "14px", [small]: "clamp(11px, 3.3vw, 14px)" },
+    fontSize: { default: "14px", [small]: "clamp(12px, 3.3vw, 14px)" },
     cursor: "pointer",
     transition: { default: "color .18s .12s", [media.reduced]: "none" },
     borderRadius: "99px",
@@ -461,127 +408,129 @@ const s = stylex.create({
     outlineOffset: "2px",
   },
   checked: { color: c.ink },
-  input: { margin: 0, opacity: 0, cursor: "pointer" },
+  input: { opacity: 0, margin: 0, cursor: "pointer" },
   info: {
-    display: "grid",
-    placeItems: "center",
-    alignContent: "center",
-    gap: { default: "14px", [short]: "10px" },
-    margin: { default: "20px 0 18px", [short]: "14px 0 14px" },
-    minHeight: "90px",
-    width: "100%",
-  },
-  button: {
-    width: "min(340px,100%)",
-    gap: "10px",
-    fontSize: { default: "16px", [small]: "clamp(13px, 3.85vw, 15px)" },
-    height: "58px",
-    padding: "0 14px",
-    boxShadow: `0 14px 34px -10px ${d.buttonShadow}`,
-  },
-  target: {
-    margin: 0,
-    fontFamily: site.mono,
-    fontSize: { default: "13px", [small]: "12px" },
-    lineHeight: 1.5,
-    textShadow: `0 1px 8px ${c.night}`,
-  },
-  brewCard: {
-    boxSizing: "border-box",
-    width: "min(510px, 100%)",
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    gap: "8px",
-    marginBottom: "20px",
+    marginTop: "clamp(18px, 3svh, 30px)",
+    minHeight: "94px",
+    animationDelay: ".1s",
   },
-  brewRow: {
+  button: {
+    minWidth: "238px",
+    justifyContent: "center",
+    gap: "11px",
+    paddingInline: "32px",
+    height: "58px",
+    fontSize: "16.5px",
+    boxShadow: `0 18px 40px -12px ${d.buttonShadow}`,
+    overflow: "hidden",
+  },
+  arrow: {
+    animationName: {
+      default: null,
+      [stylex.when.ancestor(":hover")]: drop,
+      [media.reduced]: "none",
+    },
+    animationDuration: ".48s",
+    animationTimingFunction: site.ease,
+  },
+  clip: { display: "inline-block", overflow: "hidden", lineHeight: 1.3 },
+  roll: {
+    display: "block",
+    textShadow: "0 -2em currentColor",
+    transform: { default: null, [stylex.when.ancestor(":hover")]: "translateY(2em)" },
+    transitionProperty: "transform",
+    transitionDuration: { default: ".32s", [media.reduced]: "none" },
+    transitionTimingFunction: site.ease,
+  },
+  target: {
+    margin: "12px 0 0",
+    fontFamily: site.mono,
+    fontSize: "12.5px",
+    color: c.cream70,
+    textShadow: `0 2px 10px ${d.metaShadow}`,
+  },
+  brewBox: {
+    marginTop: "12px",
+    width: "min(450px, 100%)",
     boxSizing: "border-box",
-    width: "100%",
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",
     gap: "10px",
-    padding: "6px 6px 6px 14px",
-    borderRadius: "999px",
+    padding: "7px 8px 7px 14px",
+    borderRadius: "12px",
     backgroundColor: d.chooser,
     border: `1px solid ${c.cream30}`,
     backdropFilter: "blur(14px)",
+    animationDelay: ".14s",
   },
   brewCode: {
-    minWidth: 0,
+    fontFamily: site.mono,
+    fontSize: { default: "12.5px", [small]: "11px" },
+    color: c.cream,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontFamily: site.mono,
-    fontSize: { default: "12.5px", [small]: "11.5px" },
-    lineHeight: 1.4,
-    color: c.cream,
-    userSelect: "all",
   },
   brewCopy: {
-    flex: "none",
+    flexShrink: 0,
     display: "inline-flex",
     alignItems: "center",
     gap: "6px",
-    height: "32px",
-    padding: "0 12px",
-    borderRadius: "999px",
-    border: 0,
-    backgroundColor: { default: c.cream, ":hover": c.paper },
-    color: c.ink,
-    fontFamily: site.body,
-    fontSize: "12.5px",
+    padding: "5px 10px",
+    borderRadius: "8px",
+    border: `1px solid ${c.cream30}`,
+    backgroundColor: { default: "transparent", ":hover": c.cream },
+    color: { default: c.cream, ":hover": c.ink },
+    fontFamily: site.sans,
     fontWeight: 600,
+    fontSize: "12px",
     cursor: "pointer",
-    outline: { default: "none", ":focus-visible": `2px solid ${c.peach}` },
+    transition: { default: "background-color .18s, color .18s", [media.reduced]: "none" },
+    outline: { default: null, ":focus-visible": `2px solid ${c.peach}` },
     outlineOffset: "2px",
-  },
-  brewNote: {
-    margin: 0,
-    fontSize: "12.5px",
-    lineHeight: 1.4,
-    color: c.cream,
-    opacity: 0.88,
-    textShadow: `0 1px 8px ${c.night}`,
   },
   change: {
     animationName: { default: change, [media.reduced]: "none" },
-    animationDuration: ".42s",
+    animationDuration: ".28s",
     animationTimingFunction: site.ease,
     animationFillMode: "both",
   },
-  clip: { display: "inline-flex", overflow: "hidden", lineHeight: 1.3 },
-  roll: {
-    textShadow: "0 -2em 0 currentColor",
-    transform: { default: null, [stylex.when.ancestor(":hover")]: "translateY(2em)" },
-    transition: { default: "transform .3s cubic-bezier(.165,.84,.44,1)", [media.reduced]: "none" },
-  },
-  arrow: {
-    animationName: {
-      default: "none",
-      "@media (prefers-reduced-motion: no-preference)": {
-        default: "none",
-        [stylex.when.ancestor(":hover")]: drop,
-      },
-    },
-    animationDuration: ".55s",
-    animationTimingFunction: "cubic-bezier(.165,.84,.44,1)",
-  },
   more: {
     display: "flex",
-    gap: { default: "22px", [small]: "14px" },
-    alignItems: "center",
-    justifyContent: "center",
+    gap: "24px",
     flexWrap: "wrap",
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: "24px",
+    animationDelay: ".18s",
+  },
+  channelSwitch: {
+    padding: 0,
+    border: "none",
+    backgroundColor: "transparent",
+    fontFamily: "inherit",
+    color: { default: c.peach, ":hover": c.cream },
+    fontSize: "14px",
+    fontWeight: 550,
+    cursor: "pointer",
+    textDecoration: "underline",
+    textUnderlineOffset: "5px",
+    textDecorationColor: { default: c.cream30, ":hover": "currentColor" },
+    textShadow: `0 2px 10px ${d.metaShadow}`,
+    outline: { default: null, ":focus-visible": `2px solid ${c.peach}` },
+    outlineOffset: "4px",
+    borderRadius: "4px",
   },
   link: {
-    fontSize: { default: "14px", [small]: "13px" },
-    fontWeight: 550,
-    color: c.cream,
-    textShadow: `0 1px 8px ${c.night}`,
-    textDecorationLine: "underline",
+    color: { default: c.cream70, ":hover": c.cream },
+    fontSize: "14px",
+    fontWeight: 500,
     textUnderlineOffset: "5px",
-    textDecorationColor: { default: d.underline, ":hover": "currentColor" },
+    textDecorationColor: { default: c.cream30, ":hover": "currentColor" },
+    textShadow: `0 2px 10px ${d.metaShadow}`,
   },
 });
