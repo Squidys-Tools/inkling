@@ -145,13 +145,66 @@ pub fn truncate_message(input: &str, max_bytes: usize) -> String {
     format!("{}{SUFFIX}", &input[..end])
 }
 
-fn looks_like_secret_token(raw: &str) -> bool {
-    let trimmed = raw.trim_matches(|c: char| {
+const API_KEY_PREFIXES: &[&str] = &[
+    "sk-", "sk_live_", "sk_test_", "pk_live_", "pk_test_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_",
+    "glpat-", "xoxb-", "xoxp-", "AIza", "AKIA", "ASIA",
+];
+
+#[must_use]
+fn trim_token_punctuation(raw: &str) -> &str {
+    raw.trim_matches(|c: char| {
         matches!(
             c,
             '.' | ',' | ';' | ':' | '"' | '\'' | '(' | ')' | '[' | ']' | '{' | '}' | '<' | '>'
         )
-    });
+    })
+}
+
+#[must_use]
+fn is_base64url_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && segment
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+}
+
+#[must_use]
+fn looks_like_jwt(raw: &str) -> bool {
+    let trimmed = trim_token_punctuation(raw);
+    if trimmed.len() < 20 || !trimmed.starts_with("eyJ") {
+        return false;
+    }
+    let mut parts = trimmed.split('.');
+    match (parts.next(), parts.next(), parts.next(), parts.next()) {
+        (Some(header), Some(payload), Some(sig), None) => {
+            is_base64url_segment(header)
+                && is_base64url_segment(payload)
+                && is_base64url_segment(sig)
+        }
+        _ => false,
+    }
+}
+
+#[must_use]
+fn looks_like_api_key(raw: &str) -> bool {
+    let trimmed = trim_token_punctuation(raw);
+    if trimmed.len() < 16 || trimmed.contains('/') || trimmed.contains('\\') {
+        return false;
+    }
+    let valid_chars = trimmed
+        .bytes()
+        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'));
+    valid_chars
+        && API_KEY_PREFIXES
+            .iter()
+            .any(|prefix| trimmed.starts_with(prefix))
+}
+
+fn looks_like_secret_token(raw: &str) -> bool {
+    if looks_like_jwt(raw) || looks_like_api_key(raw) {
+        return true;
+    }
+    let trimmed = trim_token_punctuation(raw);
     if trimmed.len() < 32 || trimmed.contains('/') || trimmed.contains('\\') {
         return false;
     }
@@ -190,12 +243,48 @@ fn contains_sensitive_path_or_param(token: &str) -> bool {
         || contains_ascii_ignore_case(token, "\\users\\")
         || contains_ascii_ignore_case(token, "token=")
         || contains_ascii_ignore_case(token, "key=")
+        || contains_ascii_ignore_case(token, "api_key=")
+        || contains_ascii_ignore_case(token, "apikey=")
+        || contains_ascii_ignore_case(token, "api-key=")
+        || contains_ascii_ignore_case(token, "access_token=")
+        || contains_ascii_ignore_case(token, "refresh_token=")
         || contains_ascii_ignore_case(token, "secret=")
         || contains_ascii_ignore_case(token, "password=")
         || contains_ascii_ignore_case(token, "pair=")
+        || contains_ascii_ignore_case(token, "jwt=")
 }
 
-/// Redacts bearer tokens, hex API keys, URL query strings/hashes, and Unix/Windows home paths.
+#[must_use]
+fn is_url_token(token: &str) -> bool {
+    starts_with_ascii_ignore_case(token, "http://")
+        || starts_with_ascii_ignore_case(token, "https://")
+        || starts_with_ascii_ignore_case(token, "ws://")
+        || starts_with_ascii_ignore_case(token, "wss://")
+        || starts_with_ascii_ignore_case(token, "ftp://")
+}
+
+fn push_scrubbed_url(token: &str, out: &mut String) {
+    let stripped = token.split(['?', '#']).next().unwrap_or(token);
+    if let Some(scheme_end) = stripped.find("://") {
+        let after_scheme = &stripped[scheme_end + 3..];
+        let authority_end = after_scheme.find('/').unwrap_or(after_scheme.len());
+        let authority = &after_scheme[..authority_end];
+        if let Some(at_pos) = authority.rfind('@') {
+            out.push_str(&stripped[..scheme_end + 3]);
+            out.push_str("[REDACTED_CREDENTIALS]@");
+            out.push_str(&after_scheme[at_pos + 1..]);
+        } else {
+            out.push_str(stripped);
+        }
+    } else {
+        out.push_str(stripped);
+    }
+    if stripped.len() < token.len() {
+        out.push_str("[REDACTED_QUERY]");
+    }
+}
+
+/// Redacts bearer tokens, API keys, JWTs, URL credentials/queries, and Unix/Windows home paths.
 #[must_use]
 pub fn scrub_text(input: &str) -> String {
     let mut out = String::with_capacity(input.len());
@@ -205,11 +294,19 @@ pub fn scrub_text(input: &str) -> String {
             out.push(' ');
         }
         if redact_next {
+            if token.eq_ignore_ascii_case("bearer") || token.eq_ignore_ascii_case("basic") {
+                out.push_str(token);
+                continue;
+            }
             out.push_str("[REDACTED]");
             redact_next = false;
             continue;
         }
-        if token.eq_ignore_ascii_case("bearer") || token.eq_ignore_ascii_case("authorization:") {
+        if token.eq_ignore_ascii_case("bearer")
+            || token.eq_ignore_ascii_case("authorization:")
+            || token.eq_ignore_ascii_case("x-api-key:")
+            || token.eq_ignore_ascii_case("api-key:")
+        {
             out.push_str(token);
             redact_next = true;
             continue;
@@ -220,17 +317,16 @@ pub fn scrub_text(input: &str) -> String {
             out.push_str("Bearer [REDACTED]");
             continue;
         }
-        if starts_with_ascii_ignore_case(token, "http://")
-            || starts_with_ascii_ignore_case(token, "https://")
-        {
-            let stripped = token.split(['?', '#']).next().unwrap_or(token);
-            out.push_str(stripped);
-            if stripped.len() < token.len() {
-                out.push_str("[REDACTED_QUERY]");
-            }
+        if is_url_token(token) {
+            push_scrubbed_url(token, &mut out);
             continue;
         }
-        if contains_sensitive_path_or_param(token) || looks_like_secret_token(token) {
+        if contains_sensitive_path_or_param(token)
+            || looks_like_secret_token(token)
+            || token
+                .split_once('=')
+                .is_some_and(|(_, val)| looks_like_secret_token(val))
+        {
             out.push_str("[REDACTED_PATH_OR_SECRET]");
             continue;
         }
@@ -335,6 +431,29 @@ mod tests {
         assert_eq!(
             scrubbed,
             "AUTHORIZATION: [REDACTED] Bearer [REDACTED] HTTPS://example.com/a[REDACTED_QUERY]"
+        );
+    }
+
+    #[test]
+    fn redacts_authorization_bearer_jwts_api_keys_and_url_credentials() {
+        let jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhbGljZSJ9.abcDEFghiJKLmnoPQR";
+        let api_key = "sk-proj-secretKeyValue1234";
+        let gh_token = "ghp_abcdefghij1234567890";
+        let raw = format!(
+            "Authorization: Bearer topSecretBearer x-api-key: rawHeaderKey jwt={jwt} {jwt} {api_key} {gh_token} https://alice:hunter2@sync.example.com/v1/items?secret=1"
+        );
+        let clean = scrub_text(&raw);
+        assert!(!clean.contains("topSecretBearer"));
+        assert!(!clean.contains("rawHeaderKey"));
+        assert!(!clean.contains(jwt));
+        assert!(!clean.contains(api_key));
+        assert!(!clean.contains(gh_token));
+        assert!(!clean.contains("alice:hunter2"));
+        assert!(!clean.contains("secret=1"));
+        assert!(
+            clean.contains(
+                "https://[REDACTED_CREDENTIALS]@sync.example.com/v1/items[REDACTED_QUERY]"
+            )
         );
     }
 }
