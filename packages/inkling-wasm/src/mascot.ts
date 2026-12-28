@@ -22,12 +22,15 @@ interface MascotExports extends WasmMemoryExports {
 }
 
 const mod = createWasmModule<MascotExports>(
+  "inkling_mascot_wasm",
   mascotWasmUrl,
   new URL("../wasm/inkling_mascot_wasm.wasm", import.meta.url),
 );
 
-export const initMascotWasm = () => mod.init().then((m) => m !== null);
-export const isMascotWasmReady = () => mod.ready() !== null;
+export const initMascotWasm = async (): Promise<void> => {
+  await mod.init();
+};
+export const isMascotWasmReady = () => mod.ready();
 
 export const FIGURE_STATE_IDS: Record<string, number> = {
   idle: 0,
@@ -81,8 +84,7 @@ function ensureOutBuffer(exports: MascotExports): number {
 const registry =
   typeof FinalizationRegistry !== "undefined"
     ? new FinalizationRegistry<number>((ptr) => {
-        const exports = mod.ready();
-        if (exports && ptr !== 0) exports.figure_free(ptr);
+        if (mod.ready() && ptr !== 0) mod.require().figure_free(ptr);
       })
     : null;
 
@@ -97,38 +99,34 @@ export class WasmFigureHandle {
     registry?.register(this, ptr, this);
   }
 
-  static tryCreate(state: string, expressionId: string | null): WasmFigureHandle | null {
-    const exports = mod.ready();
-    if (!exports) {
-      void mod.init();
-      return null;
-    }
+  static create(state: string, expressionId: string | null): WasmFigureHandle {
+    const exports = mod.require();
     const stateCode = FIGURE_STATE_IDS[state] ?? 3;
     const exprCode = expressionId !== null ? (FIGURE_EXPRESSION_IDS[expressionId] ?? -1) : -1;
     const ptr = exports.figure_new(stateCode, exprCode);
-    if (ptr === 0) return null;
+    if (ptr === 0) {
+      throw new Error(`inkling_mascot_wasm failed to allocate FigureEngine for state=${state}`);
+    }
     return new WasmFigureHandle(ptr);
   }
 
   setState(state: string, now: number) {
-    const exports = mod.ready();
-    if (!exports || this.ptr === 0) return;
-    exports.figure_set_state(this.ptr, FIGURE_STATE_IDS[state] ?? 3, now);
+    if (this.ptr === 0) throw new Error("WasmFigureHandle has been disposed");
+    mod.require().figure_set_state(this.ptr, FIGURE_STATE_IDS[state] ?? 3, now);
   }
 
   setExpression(expressionId: string | null, now: number) {
-    const exports = mod.ready();
-    if (!exports || this.ptr === 0) return;
+    if (this.ptr === 0) throw new Error("WasmFigureHandle has been disposed");
     const exprCode = expressionId !== null ? (FIGURE_EXPRESSION_IDS[expressionId] ?? -1) : -1;
-    exports.figure_set_expression(this.ptr, exprCode, now);
+    mod.require().figure_set_expression(this.ptr, exprCode, now);
   }
 
   setLook(
     look: { yaw: number; pitch: number; mix: number; wander: number } | null,
     now: number,
   ) {
-    const exports = mod.ready();
-    if (!exports || this.ptr === 0) return;
+    if (this.ptr === 0) throw new Error("WasmFigureHandle has been disposed");
+    const exports = mod.require();
     if (look) {
       exports.figure_set_look(this.ptr, 1, look.yaw, look.pitch, look.mix, look.wander, now);
     } else {
@@ -136,12 +134,16 @@ export class WasmFigureHandle {
     }
   }
 
-  sample(now: number): WasmFigureFrame | null {
-    const exports = mod.ready();
-    if (!exports || this.ptr === 0) return null;
+  sample(now: number): WasmFigureFrame {
+    if (this.ptr === 0) throw new Error("WasmFigureHandle has been disposed");
+    const exports = mod.require();
     const outPtr = ensureOutBuffer(exports);
     const written = exports.figure_sample(this.ptr, now, outPtr, FIGURE_FRAME_FLOATS);
-    if (written !== FIGURE_FRAME_FLOATS) return null;
+    if (written !== FIGURE_FRAME_FLOATS) {
+      throw new Error(
+        `inkling_mascot_wasm wrote ${written} floats, expected ${FIGURE_FRAME_FLOATS}`,
+      );
+    }
 
     const view = new Float64Array(exports.memory.buffer, outPtr, FIGURE_FRAME_FLOATS);
     const body = new Float64Array(FIGURE_SAMPLES * 2);
@@ -182,8 +184,7 @@ export class WasmFigureHandle {
   dispose() {
     if (this.ptr === 0) return;
     registry?.unregister(this);
-    const exports = mod.ready();
-    if (exports) exports.figure_free(this.ptr);
+    if (mod.ready()) mod.require().figure_free(this.ptr);
     this.ptr = 0;
   }
 }

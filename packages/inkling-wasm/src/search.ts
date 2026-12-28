@@ -26,20 +26,22 @@ interface SearchExports extends WasmMemoryExports {
 }
 
 const mod = createWasmModule<SearchExports>(
+  "inkling_search_wasm",
   searchWasmUrl,
   new URL("../wasm/inkling_search_wasm.wasm", import.meta.url),
 );
 
-export const initSearchWasm = () => mod.init().then((m) => m !== null);
-export const isSearchWasmReady = () => mod.ready() !== null;
+export const initSearchWasm = async (): Promise<void> => {
+  await mod.init();
+};
+export const isSearchWasmReady = () => mod.ready();
 
 const encoder = new TextEncoder();
 
 const registry =
   typeof FinalizationRegistry !== "undefined"
     ? new FinalizationRegistry<number>((ptr) => {
-        const exports = mod.ready();
-        if (exports && ptr !== 0) exports.search_index_free(ptr);
+        if (mod.ready() && ptr !== 0) mod.require().search_index_free(ptr);
       })
     : null;
 
@@ -55,30 +57,28 @@ export class WasmDemoSearchIndex {
     registry?.register(this, ptr, this);
   }
 
-  static tryCreate(): WasmDemoSearchIndex | null {
-    const exports = mod.ready();
-    if (!exports) {
-      void mod.init();
-      return null;
-    }
+  static create(): WasmDemoSearchIndex {
+    const exports = mod.require();
     const ptr = exports.search_index_new();
-    if (ptr === 0) return null;
+    if (ptr === 0) {
+      throw new Error("inkling_search_wasm failed to allocate DemoSearchIndex");
+    }
     return new WasmDemoSearchIndex(ptr);
   }
 
   clear() {
-    const exports = mod.ready();
-    if (exports && this.ptr !== 0) exports.search_index_clear(this.ptr);
+    if (this.ptr === 0) throw new Error("WasmDemoSearchIndex has been disposed");
+    mod.require().search_index_clear(this.ptr);
   }
 
   remove(slot: number) {
-    const exports = mod.ready();
-    if (exports && this.ptr !== 0) exports.search_index_remove(this.ptr, slot >>> 0);
+    if (this.ptr === 0) throw new Error("WasmDemoSearchIndex has been disposed");
+    mod.require().search_index_remove(this.ptr, slot >>> 0);
   }
 
   upsert(slot: number, recencyRank: number, title: string, text: string) {
-    const exports = mod.ready();
-    if (!exports || this.ptr === 0) return;
+    if (this.ptr === 0) throw new Error("WasmDemoSearchIndex has been disposed");
+    const exports = mod.require();
     const titleBytes = encoder.encode(title);
     const textBytes = encoder.encode(text);
     const titlePtr = titleBytes.length > 0 ? exports.wasm_alloc(titleBytes.length) : 0;
@@ -106,10 +106,11 @@ export class WasmDemoSearchIndex {
   }
 
   search(query: string, limit: number): Uint32Array {
-    const exports = mod.ready();
+    if (this.ptr === 0) throw new Error("WasmDemoSearchIndex has been disposed");
     const safeLimit = Math.max(0, Math.trunc(limit));
-    if (!exports || this.ptr === 0 || safeLimit === 0) return new Uint32Array(0);
+    if (safeLimit === 0) return new Uint32Array(0);
 
+    const exports = mod.require();
     const queryBytes = encoder.encode(query);
     const queryPtr = queryBytes.length > 0 ? exports.wasm_alloc(queryBytes.length) : 0;
     const outPtr = exports.wasm_alloc(safeLimit * 4);
@@ -137,8 +138,7 @@ export class WasmDemoSearchIndex {
   dispose() {
     if (this.ptr === 0) return;
     registry?.unregister(this);
-    const exports = mod.ready();
-    if (exports) exports.search_index_free(this.ptr);
+    if (mod.ready()) mod.require().search_index_free(this.ptr);
     this.ptr = 0;
   }
 }
