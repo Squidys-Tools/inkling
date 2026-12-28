@@ -164,8 +164,70 @@ fn slice_utf8_char_page(
     (slice, offset, total_chars, next_offset)
 }
 
+/// Maximum byte length for sanitized MCP error messages returned to external agents.
+const MAX_MCP_ERROR_BYTES: usize = 256;
+
+/// Sanitizes an error message before returning it over MCP by redacting Unix absolute paths,
+/// Windows drive paths, and UNC network paths so internal filesystem layout is never disclosed.
+#[must_use]
+pub fn sanitize_mcp_error_message(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(MAX_MCP_ERROR_BYTES));
+    for (idx, token) in raw.split_whitespace().enumerate() {
+        if idx > 0 {
+            out.push(' ');
+        }
+        let cleaned = token.trim_matches(|c: char| {
+            matches!(c, '"' | '\'' | '(' | ')' | '[' | ']' | ',' | ';' | ':')
+        });
+        if looks_like_filesystem_path(cleaned) {
+            out.push_str("<redacted-path>");
+        } else {
+            out.push_str(token);
+        }
+        if out.len() >= MAX_MCP_ERROR_BYTES {
+            out.truncate(out.floor_char_boundary(MAX_MCP_ERROR_BYTES));
+            break;
+        }
+    }
+    if out.is_empty() {
+        "internal operation failed".to_owned()
+    } else {
+        out
+    }
+}
+
+#[must_use]
+fn looks_like_filesystem_path(token: &str) -> bool {
+    // Unix absolute paths such as `/Users/alice/...`, `/var/lib/...`, `/tmp/foo`
+    if token.starts_with('/') && token.len() > 1 && token[1..].contains('/') {
+        return true;
+    }
+    // Windows drive paths (`C:\...` or `C:/...`)
+    let bytes = token.as_bytes();
+    if bytes.len() >= 3
+        && bytes[0].is_ascii_alphabetic()
+        && bytes[1] == b':'
+        && matches!(bytes[2], b'\\' | b'/')
+    {
+        return true;
+    }
+    // UNC paths (`\\server\share`)
+    if token.starts_with("\\\\") && token.len() > 2 {
+        return true;
+    }
+    false
+}
+
+fn sanitized_internal_error(err: &impl std::fmt::Display) -> McpError {
+    McpError::internal_error(sanitize_mcp_error_message(&err.to_string()), None)
+}
+
+fn sanitized_invalid_params(err: &impl std::fmt::Display) -> McpError {
+    McpError::invalid_params(sanitize_mcp_error_message(&err.to_string()), None)
+}
+
 fn serialize_tool_json<T: Serialize>(value: &T) -> Result<String, McpError> {
-    serde_json::to_string(value).map_err(|e| McpError::internal_error(e.to_string(), None))
+    serde_json::to_string(value).map_err(|e| sanitized_internal_error(&e))
 }
 
 /// Clamps MCP list/search `limit` parameters into `1..=100`, defaulting to `20`.
@@ -204,7 +266,7 @@ impl InklingMcpServer {
             .db
             .get_setting(key)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+            .map_err(|e| sanitized_internal_error(&e))?
             .is_some_and(|v| {
                 let trimmed = v.trim();
                 trimmed.eq_ignore_ascii_case("true") || trimmed == "1"
@@ -253,7 +315,7 @@ impl InklingMcpServer {
             .db
             .search_text(query, limit, false)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         let items = build_card_summaries(&cards, params.kind.as_deref());
         serialize_tool_json(&McpSearchResponse { items })
     }
@@ -269,7 +331,7 @@ impl InklingMcpServer {
             .db
             .list_cards(&CardScope::Active {}, params.cursor.as_deref(), limit)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         let items = build_card_summaries(&page.cards, None);
         serialize_tool_json(&McpListResponse {
             items,
@@ -288,7 +350,7 @@ impl InklingMcpServer {
             .db
             .get_item(&params.id)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+            .map_err(|e| sanitized_internal_error(&e))?
         else {
             return Err(McpError::invalid_params("item not found", None));
         };
@@ -296,7 +358,7 @@ impl InklingMcpServer {
             .db
             .item_spaces(&params.id)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         let page_size = usize::try_from(AGENT_TEXT_PAGE).unwrap_or(20_000);
         let (slice, offset, total_chars, next_offset) = slice_utf8_char_page(
             &item.detail.body,
@@ -329,7 +391,7 @@ impl InklingMcpServer {
             .db
             .get_item(&params.id)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+            .map_err(|e| sanitized_internal_error(&e))?
         else {
             return Err(McpError::invalid_params("item not found", None));
         };
@@ -342,10 +404,10 @@ impl InklingMcpServer {
         let resolved = self
             .paths
             .resolve_existing_asset(&rel)
-            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            .map_err(|e| sanitized_invalid_params(&e))?;
         let bytes = tokio::fs::read(&resolved)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|_| McpError::internal_error("failed to read asset file", None))?;
         serialize_tool_json(&McpBinaryAssetResponse {
             file_name: resolved
                 .file_name()
@@ -367,7 +429,7 @@ impl InklingMcpServer {
             .db
             .get_item(&params.id)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?
+            .map_err(|e| sanitized_internal_error(&e))?
         else {
             return Err(McpError::invalid_params("item not found", None));
         };
@@ -380,10 +442,10 @@ impl InklingMcpServer {
         let resolved = self
             .paths
             .resolve_existing_asset(&rel)
-            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            .map_err(|e| sanitized_invalid_params(&e))?;
         let bytes = tokio::fs::read(&resolved)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|_| McpError::internal_error("failed to read asset file", None))?;
         serialize_tool_json(&McpBinaryAssetResponse {
             file_name: resolved
                 .file_name()
@@ -401,7 +463,7 @@ impl InklingMcpServer {
             .db
             .list_spaces()
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         let mut payload = Vec::with_capacity(spaces.len());
         for space in &spaces {
             payload.push(McpSpaceSummary {
@@ -424,8 +486,8 @@ impl InklingMcpServer {
         if let Some(ref title) = params.title {
             validate_tool_input_bytes("title", title, MAX_MCP_TITLE_BYTES)?;
         }
-        let validated = parse_safe_http_url(&params.url)
-            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+        let validated =
+            parse_safe_http_url(&params.url).map_err(|e| sanitized_invalid_params(&e))?;
         let captured = self
             .db
             .capture_url(CaptureUrlInput {
@@ -434,7 +496,7 @@ impl InklingMcpServer {
                 title: params.title,
             })
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         serialize_tool_json(&McpSaveResponse {
             id: &captured.detail.id,
             status: if captured.existing {
@@ -464,7 +526,7 @@ impl InklingMcpServer {
                 sample: Some(false),
             })
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         serialize_tool_json(&McpSaveResponse {
             id: &captured.detail.id,
             status: "created",
@@ -487,7 +549,7 @@ impl InklingMcpServer {
         let source_url = match params.url {
             Some(ref raw) => Some(
                 parse_safe_http_url(raw)
-                    .map_err(|e| McpError::invalid_params(e.to_string(), None))?
+                    .map_err(|e| sanitized_invalid_params(&e))?
                     .into(),
             ),
             None => None,
@@ -502,7 +564,7 @@ impl InklingMcpServer {
                 sample: Some(false),
             })
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         serialize_tool_json(&McpSaveResponse {
             id: &captured.detail.id,
             status: "created",
@@ -537,14 +599,14 @@ impl InklingMcpServer {
                 sample: Some(false),
             })
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|e| sanitized_internal_error(&e))?;
         let dir = self
             .paths
             .item_assets_dir(&captured.detail.id)
-            .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            .map_err(|e| sanitized_invalid_params(&e))?;
         tokio::fs::create_dir_all(&dir)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|_| McpError::internal_error("failed to prepare asset directory", None))?;
         let safe_name: String = std::path::Path::new(&params.file_name)
             .file_name()
             .and_then(|n| n.to_str())
@@ -560,7 +622,7 @@ impl InklingMcpServer {
             .collect();
         tokio::fs::write(dir.join(&safe_name), &bytes)
             .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+            .map_err(|_| McpError::internal_error("failed to store asset file", None))?;
         serialize_tool_json(&McpSaveResponse {
             id: &captured.detail.id,
             status: "created",
@@ -806,6 +868,38 @@ mod tests {
         assert!(
             validate_tool_input_bytes("id", &"i".repeat(MAX_MCP_ID_BYTES + 1), MAX_MCP_ID_BYTES)
                 .is_err()
+        );
+    }
+
+    #[test]
+    fn sanitizes_internal_filesystem_paths_from_mcp_errors() {
+        let unix_err = sanitize_mcp_error_message(
+            "failed to open /Users/alice/Library/ApplicationSupport/Inkling/library.sqlite: permission denied",
+        );
+        assert!(!unix_err.contains("/Users/alice"));
+        assert!(!unix_err.contains("library.sqlite"));
+        assert!(unix_err.contains("<redacted-path>"));
+
+        let linux_err = sanitize_mcp_error_message(
+            "i/o error at '/home/bob/.local/share/inkling/assets/items/1/a.png'",
+        );
+        assert!(!linux_err.contains("/home/bob"));
+        assert!(linux_err.contains("<redacted-path>"));
+
+        let win_err = sanitize_mcp_error_message(
+            r"cannot read C:\Users\bob\AppData\Roaming\Inkling\secret.bin",
+        );
+        assert!(!win_err.contains("AppData"));
+        assert!(win_err.contains("<redacted-path>"));
+
+        let unc_err = sanitize_mcp_error_message(r"denied \\fileserver\private\vault.db");
+        assert!(!unc_err.contains("fileserver"));
+        assert!(unc_err.contains("<redacted-path>"));
+
+        // Normal user-facing validation errors without paths stay clear and intact.
+        assert_eq!(
+            sanitize_mcp_error_message("item not found"),
+            "item not found"
         );
     }
 }
