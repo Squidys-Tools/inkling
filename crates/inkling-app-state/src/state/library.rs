@@ -110,10 +110,12 @@ impl KindFilter {
 pub struct LibraryStore {
     pub cards: Vec<LibraryCard>,
     pub bodies: HashMap<String, String>,
+    pub notes: HashMap<String, String>,
     pub articles: HashMap<String, String>,
     pub spaces: Vec<Space>,
     pub space_members: HashMap<String, HashSet<String>>,
     pub selected_ids: HashSet<String>,
+    pub focused_card_index: Option<usize>,
     pub kind_filter: KindFilter,
     pub card_size: CardSize,
     pub shuffle_index: usize,

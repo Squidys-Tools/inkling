@@ -13,10 +13,12 @@ use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_protocol::rpc::{
     CaptureUrlInput, CreateNoteInput, CreateQuoteInput, CreateSpaceInput, UpdateItemInput,
+    UpdateSpaceInput,
 };
-use inkling_protocol::{CardScope, LibraryCard, Space, SpaceKind};
+use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind};
+use inkling_rune_kit::InklingThemeMode;
 
-use crate::state::LibraryStore;
+use crate::state::{LibraryStore, UpdateChannel};
 
 pub use demo_seed::demo_library_store;
 
@@ -30,7 +32,28 @@ pub trait PersistenceSink: Send + Sync {
     fn set_archived(&self, id: &str, archived: bool);
     fn empty_trash(&self);
     fn create_space(&self, space: &Space);
+    fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>);
+    fn delete_space(&self, id: &str);
+    fn swap_spaces(&self, a: &str, b: &str);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
+
+    /// Exports a portable library backup archive directory and returns a status summary.
+    fn export_backup(&self) -> Result<String, String> {
+        Err("Backup export requires a connected local library.".to_owned())
+    }
+
+    /// Runs an asynchronous or blocking software update check for `channel`.
+    fn check_updates(&self, _channel: UpdateChannel) -> Option<String> {
+        None
+    }
+}
+
+/// Loads the persisted appearance theme from `appearance.theme` if set in SQLite.
+pub async fn load_saved_theme(db: &LibraryDb) -> Option<InklingThemeMode> {
+    let raw = db.get_setting("appearance.theme").await.ok()??;
+    InklingThemeMode::ALL
+        .into_iter()
+        .find(|mode| mode.label().eq_ignore_ascii_case(raw.trim()))
 }
 
 /// Live `inkling-db` persistence sink dispatching writes onto a background Tokio runtime.
@@ -75,11 +98,15 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
     cards.extend(archived.cards);
 
     let mut bodies = HashMap::new();
+    let mut notes = HashMap::new();
     for card in &cards {
-        if let Ok(Some(record)) = db.get_item(&card.id).await
-            && !record.detail.body.is_empty()
-        {
-            bodies.insert(card.id.clone(), record.detail.body);
+        if let Ok(Some(record)) = db.get_item(&card.id).await {
+            if !record.detail.body.is_empty() {
+                bodies.insert(card.id.clone(), record.detail.body);
+            }
+            if !record.detail.note.is_empty() {
+                notes.insert(card.id.clone(), record.detail.note);
+            }
         }
     }
 
@@ -104,6 +131,7 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
     Ok(LibraryStore {
         cards,
         bodies,
+        notes,
         articles: HashMap::new(),
         spaces,
         space_members,
@@ -123,6 +151,7 @@ impl PersistenceSink for SqlitePersistenceSink {
 
     fn create_note(&self, card: &LibraryCard, body: &str) {
         let db = self.db.clone();
+        let id = card.id.clone();
         let input = CreateNoteInput {
             title: card.title.clone(),
             body: body.to_owned(),
@@ -130,12 +159,13 @@ impl PersistenceSink for SqlitePersistenceSink {
             sample: None,
         };
         self.handle.spawn(async move {
-            let _ = db.create_note(input).await;
+            let _ = db.create_note_with_id(id, input).await;
         });
     }
 
     fn create_quote(&self, card: &LibraryCard, body: &str) {
         let db = self.db.clone();
+        let id = card.id.clone();
         let input = CreateQuoteInput {
             body: body.to_owned(),
             attribution: card.description.clone(),
@@ -144,12 +174,13 @@ impl PersistenceSink for SqlitePersistenceSink {
             sample: None,
         };
         self.handle.spawn(async move {
-            let _ = db.create_quote(input).await;
+            let _ = db.create_quote_with_id(id, input).await;
         });
     }
 
     fn capture_url(&self, card: &LibraryCard) {
         let db = self.db.clone();
+        let id = card.id.clone();
         let Some(url) = card.source_url.clone() else {
             return;
         };
@@ -159,7 +190,7 @@ impl PersistenceSink for SqlitePersistenceSink {
             title: card.title.clone(),
         };
         self.handle.spawn(async move {
-            let _ = db.capture_url(input).await;
+            let _ = db.capture_url_with_id(id, input).await;
         });
     }
 
@@ -171,7 +202,7 @@ impl PersistenceSink for SqlitePersistenceSink {
             description: None,
             body: Some(body),
             body_format: None,
-            note: (!note.is_empty()).then_some(note),
+            note: Some(note),
             source_url: None,
             source_label: None,
             local_asset_path: None,
@@ -201,6 +232,7 @@ impl PersistenceSink for SqlitePersistenceSink {
 
     fn create_space(&self, space: &Space) {
         let db = self.db.clone();
+        let id = space.id.clone();
         let input = CreateSpaceInput {
             name: space.name.clone(),
             color: Some(space.color),
@@ -208,7 +240,38 @@ impl PersistenceSink for SqlitePersistenceSink {
             kind: Some(space.kind),
         };
         self.handle.spawn(async move {
-            let _ = db.create_space(input).await;
+            let _ = db.create_space_with_id(id, input).await;
+        });
+    }
+
+    fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>) {
+        let db = self.db.clone();
+        let input = UpdateSpaceInput {
+            id: id.to_owned(),
+            name,
+            color,
+            query: None,
+            position: None,
+        };
+        self.handle.spawn(async move {
+            let _ = db.update_space(input).await;
+        });
+    }
+
+    fn delete_space(&self, id: &str) {
+        let db = self.db.clone();
+        let space_id = id.to_owned();
+        self.handle.spawn(async move {
+            let _ = db.delete_space(&space_id).await;
+        });
+    }
+
+    fn swap_spaces(&self, a: &str, b: &str) {
+        let db = self.db.clone();
+        let first = a.to_owned();
+        let second = b.to_owned();
+        self.handle.spawn(async move {
+            let _ = db.swap_spaces(&first, &second).await;
         });
     }
 

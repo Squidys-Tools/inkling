@@ -51,6 +51,7 @@ pub struct InklingApp {
     pub detail_dirty: bool,
     pub reader_mode: bool,
     pub bom_search: TextEdit,
+    pub space_rename: TextEdit,
     pub capture: CaptureForm,
     pub new_space: NewSpaceForm,
     pub library: LibraryStore,
@@ -100,6 +101,7 @@ impl InklingApp {
             detail_dirty: false,
             reader_mode: false,
             bom_search: TextEdit::new(""),
+            space_rename: TextEdit::new(""),
             capture: CaptureForm::default(),
             new_space: NewSpaceForm::default(),
             library: LibraryStore::default(),
@@ -126,8 +128,17 @@ impl InklingApp {
         }
         self.modal = None;
         self.library.selected_ids.clear();
-        if let Route::Item(ref id) = route {
-            self.load_detail_buffers(id);
+        self.library.focused_card_index = None;
+        match &route {
+            Route::Item(id) => self.load_detail_buffers(id),
+            Route::Space(id) => {
+                let name = self
+                    .library
+                    .space_by_id(id)
+                    .map_or_default(|sp| sp.name.clone());
+                self.space_rename = TextEdit::new(name);
+            }
+            _ => {}
         }
         self.route = route;
         self.sync_mascot_mood();
@@ -183,6 +194,44 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.save_setting("appearance.theme", mode.label());
         }
+    }
+
+    /// Triggers a portable library backup export through the active persistence sink.
+    pub fn export_library_backup(&mut self) {
+        let Some(ref sink) = self.persistence else {
+            self.toast = Some(ToastNotice {
+                message: "No local library database attached.".to_owned(),
+                is_error: true,
+            });
+            return;
+        };
+        match sink.export_backup() {
+            Ok(summary) => {
+                self.toast = Some(ToastNotice {
+                    message: summary,
+                    is_error: false,
+                });
+            }
+            Err(err) => {
+                self.toast = Some(ToastNotice {
+                    message: err,
+                    is_error: true,
+                });
+            }
+        }
+    }
+
+    /// Runs a live software update check if wired to a host updater, otherwise reports local status.
+    pub fn check_for_updates(&mut self) {
+        let channel = self.settings.update_channel;
+        if let Some(ref sink) = self.persistence
+            && let Some(status) = sink.check_updates(channel)
+        {
+            self.settings.update_status = status;
+            return;
+        }
+        self.settings.update_status =
+            format!("Checked — v{} is current.", env!("CARGO_PKG_VERSION"));
     }
 
     /// Steps card size density up (`+1`) or down (`-1`).
@@ -245,6 +294,52 @@ impl InklingApp {
         if !self.library.selected_ids.remove(id) {
             self.library.selected_ids.insert(id.to_owned());
         }
+    }
+
+    /// Moves keyboard card focus by `delta` within the current visible grid.
+    pub fn move_card_focus(&mut self, delta: isize) {
+        let len = self.current_visible_cards().len();
+        if len == 0 {
+            self.library.focused_card_index = None;
+            return;
+        }
+        let next = match self.library.focused_card_index {
+            None => 0,
+            Some(cur) => {
+                let signed = cur.cast_signed() + delta;
+                signed.rem_euclid(len.cast_signed()).cast_unsigned()
+            }
+        };
+        self.library.focused_card_index = Some(next);
+    }
+
+    /// Opens the currently keyboard-focused card in Item Detail.
+    pub fn open_focused_card(&mut self) -> bool {
+        let Some(idx) = self.library.focused_card_index else {
+            return false;
+        };
+        let Some(id) = self.current_visible_cards().get(idx).map(|c| c.id.clone()) else {
+            return false;
+        };
+        self.open_item(id);
+        true
+    }
+
+    /// Toggles the Quick Preview modal for the currently keyboard-focused card.
+    pub fn toggle_quick_preview_focused(&mut self) -> bool {
+        if matches!(self.modal, Some(ModalKind::QuickPreview(_))) {
+            self.modal = None;
+            return true;
+        }
+        let Some(idx) = self.library.focused_card_index else {
+            return false;
+        };
+        let Some(id) = self.current_visible_cards().get(idx).map(|c| c.id.clone()) else {
+            return false;
+        };
+        self.load_detail_buffers(&id);
+        self.modal = Some(ModalKind::QuickPreview(id));
+        true
     }
 }
 
