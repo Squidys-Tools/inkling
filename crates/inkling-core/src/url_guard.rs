@@ -77,7 +77,10 @@ pub fn is_safe_fetch_ip(ip: IpAddr) -> bool {
 
 fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
     let octets = ip.octets();
+    let is_this_network = octets[0] == 0;
     let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
+    let is_ietf_protocol = octets[0] == 192 && octets[1] == 0 && octets[2] == 0;
+    let is_6to4_relay = octets[0] == 192 && octets[1] == 88 && octets[2] == 99;
     let is_benchmark = octets[0] == 198 && (octets[1] == 18 || octets[1] == 19);
     let is_reserved = octets[0] >= 240;
     !(ip.is_private()
@@ -87,7 +90,10 @@ fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
         || ip.is_documentation()
         || ip.is_unspecified()
         || ip.is_multicast()
+        || is_this_network
         || is_cgnat
+        || is_ietf_protocol
+        || is_6to4_relay
         || is_benchmark
         || is_reserved)
 }
@@ -151,14 +157,26 @@ fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
     if let Some(embedded) = extract_embedded_ipv4(ip) {
         return is_safe_ipv4(embedded);
     }
-    let seg0 = ip.segments()[0];
-    let is_unique_local = (seg0 & 0xfe00) == 0xfc00;
-    let is_link_local = (seg0 & 0xffc0) == 0xfe80;
+    let [first, second, third, fourth, ..] = ip.segments();
+    let is_unique_local = (first & 0xfe00) == 0xfc00;
+    let is_link_local = (first & 0xffc0) == 0xfe80;
+    let is_site_local = (first & 0xffc0) == 0xfec0;
+    let is_documentation = first == 0x2001 && second == 0x0db8;
+    let is_benchmark = first == 0x2001 && second == 0x0002 && third == 0;
+    let is_discard = first == 0x0100 && second == 0 && third == 0 && fourth == 0;
+    let is_teredo = first == 0x2001 && second == 0x0000;
+    let is_orchid = first == 0x2001 && (second & 0xfff0) == 0x0020;
     !(ip.is_loopback()
         || ip.is_unspecified()
         || ip.is_multicast()
         || is_unique_local
-        || is_link_local)
+        || is_link_local
+        || is_site_local
+        || is_documentation
+        || is_benchmark
+        || is_discard
+        || is_teredo
+        || is_orchid)
 }
 
 /// Extracts a clean display label (e.g. `example.com`) from a URL string.
@@ -281,5 +299,49 @@ mod tests {
         // Public IPv4-mapped IPv6 address remains permitted.
         let public_mapped: IpAddr = "::ffff:93.184.216.34".parse().expect("ip");
         assert!(is_safe_fetch_ip(public_mapped));
+    }
+
+    #[test]
+    fn blocks_cgnat_multicast_benchmark_and_documentation_ranges() {
+        for blocked in [
+            "0.0.0.1",
+            "100.64.0.0",
+            "100.64.0.1",
+            "100.127.255.254",
+            "192.0.0.1",
+            "192.0.2.1",
+            "192.88.99.1",
+            "198.18.0.1",
+            "198.19.255.254",
+            "198.51.100.42",
+            "203.0.113.7",
+            "224.0.0.1",
+            "239.255.255.250",
+            "240.0.0.1",
+            "255.255.255.255",
+            "2001:db8::1",
+            "2001:2::1",
+            "100::1",
+            "2001::1",
+            "2001:20::1",
+            "fec0::1",
+            "ff02::1",
+        ] {
+            let ip: IpAddr = blocked.parse().expect("valid ip");
+            assert!(!is_safe_fetch_ip(ip), "expected blocked IP {blocked}");
+        }
+
+        // Adjacent globally routable boundaries remain allowed.
+        for allowed in [
+            "100.63.255.254",
+            "100.128.0.1",
+            "198.17.255.254",
+            "198.20.0.1",
+            "93.184.216.34",
+            "2606:2800:220:1:248:1893:25c8:1946",
+        ] {
+            let ip: IpAddr = allowed.parse().expect("valid ip");
+            assert!(is_safe_fetch_ip(ip), "expected allowed IP {allowed}");
+        }
     }
 }
