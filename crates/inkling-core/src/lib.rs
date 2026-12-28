@@ -10,5 +10,5 @@ pub mod url_guard;
 
 pub use ids::{new_id, now_millis, random_alphanumeric_token};
 pub use paths::{LibraryPaths, PathError};
-pub use rate_limit::SlidingWindowLimiter;
+pub use rate_limit::{DEFAULT_MAX_TRACKED_KEYS, SlidingWindowLimiter};
 pub use url_guard::{UrlError, display_source_label, is_safe_fetch_ip, parse_safe_http_url};
