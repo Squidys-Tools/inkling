@@ -25,6 +25,62 @@ pub fn truncate_utf8(input: &str, max_bytes: usize) -> String {
     input[..end].trim_end().to_owned()
 }
 
+/// Returns `true` when `key` is a known analytics or ad-click tracking query parameter.
+fn is_tracking_param(key: &str) -> bool {
+    let lower = key.to_ascii_lowercase();
+    lower.starts_with("utm_")
+        || matches!(
+            lower.as_str(),
+            "fbclid"
+                | "gclid"
+                | "gbraid"
+                | "wbraid"
+                | "dclid"
+                | "msclkid"
+                | "mc_cid"
+                | "mc_eid"
+                | "igshid"
+                | "yclid"
+                | "_hsenc"
+                | "_hsmi"
+        )
+}
+
+/// Returns a copy of `url` with common tracking query parameters (`utm_*`, `fbclid`,
+/// `gclid`, etc.) removed while preserving meaningful query parameters and fragments.
+#[must_use]
+pub fn strip_tracking_params(url: &Url) -> Url {
+    let mut cleaned = url.clone();
+    if url.query().is_none() {
+        return cleaned;
+    }
+    let kept: Vec<(String, String)> = url
+        .query_pairs()
+        .filter(|(k, _)| !is_tracking_param(k))
+        .map(|(k, v)| (k.into_owned(), v.into_owned()))
+        .collect();
+    if kept.is_empty() {
+        cleaned.set_query(None);
+    } else {
+        let mut pairs = cleaned.query_pairs_mut();
+        pairs.clear();
+        for (k, v) in kept {
+            pairs.append_pair(&k, &v);
+        }
+    }
+    cleaned
+}
+
+/// Parses an HTTP(S) URL string and strips common tracking query parameters.
+#[must_use]
+pub fn normalize_url(raw: &str) -> Option<String> {
+    let parsed = Url::parse(raw.trim()).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return None;
+    }
+    Some(strip_tracking_params(&parsed).into())
+}
+
 /// Structured extraction result from an HTML document.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -239,5 +295,28 @@ mod tests {
         assert_eq!(truncate_utf8("🦀🦀", 5), "🦀");
         assert_eq!(truncate_utf8("日本語", 4), "日");
         assert_eq!(truncate_utf8("éàü", 3), "é");
+    }
+
+    #[test]
+    fn normalizes_urls_by_stripping_tracking_query_parameters() {
+        assert_eq!(
+            normalize_url(
+                "https://example.com/post?utm_source=newsletter&id=42&fbclid=abc123&gclid=xyz&page=2#top"
+            )
+            .as_deref(),
+            Some("https://example.com/post?id=42&page=2#top")
+        );
+        // No dangling '?' when only tracking params were present.
+        assert_eq!(
+            normalize_url("https://example.com/clean?UTM_MEDIUM=email&utm_campaign=launch")
+                .as_deref(),
+            Some("https://example.com/clean")
+        );
+        // Non-tracking URLs remain intact.
+        assert_eq!(
+            normalize_url("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30").as_deref(),
+            Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
+        );
+        assert_eq!(normalize_url("javascript:alert(1)"), None);
     }
 }
