@@ -9,7 +9,24 @@ use schema_org::{SchemaOrgMeta, extract_schema_org};
 use scorer::pick_best_article_html;
 use scraper::{Html, Selector};
 use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
 use url::Url;
+
+static OG_TITLE_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[property='og:title']").expect("valid selector"));
+static TITLE_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("title").expect("valid selector"));
+static OG_DESC_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[property='og:description']").expect("valid selector"));
+static META_DESC_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[name='description']").expect("valid selector"));
+static META_AUTHOR_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[name='author']").expect("valid selector"));
+static PUBLISHED_TIME_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
+    Selector::parse("meta[property='article:published_time']").expect("valid selector")
+});
+static OG_IMAGE_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("meta[property='og:image']").expect("valid selector"));
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DecruftedPage {
@@ -33,27 +50,27 @@ pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
 
     let title = ld
         .headline
-        .or_else(|| meta_content(&doc, "meta[property='og:title']"))
-        .or_else(|| text_first(&doc, "title"))
+        .or_else(|| meta_content(&doc, &OG_TITLE_SELECTOR))
+        .or_else(|| text_first(&doc, &TITLE_SELECTOR))
         .map(|t| clean_extracted_text(&t))
         .filter(|t| !t.is_empty());
     let description = ld
         .description
-        .or_else(|| meta_content(&doc, "meta[property='og:description']"))
-        .or_else(|| meta_content(&doc, "meta[name='description']"))
+        .or_else(|| meta_content(&doc, &OG_DESC_SELECTOR))
+        .or_else(|| meta_content(&doc, &META_DESC_SELECTOR))
         .map(|d| clean_extracted_text(&d))
         .filter(|d| !d.is_empty());
     let author = ld
         .author
-        .or_else(|| meta_content(&doc, "meta[name='author']"))
+        .or_else(|| meta_content(&doc, &META_AUTHOR_SELECTOR))
         .map(|a| clean_extracted_text(&a))
         .filter(|a| !a.is_empty());
     let published_date = ld
         .date_published
-        .or_else(|| meta_content(&doc, "meta[property='article:published_time']"));
+        .or_else(|| meta_content(&doc, &PUBLISHED_TIME_SELECTOR));
     let lead_image_url = ld
         .image
-        .or_else(|| meta_content(&doc, "meta[property='og:image']"))
+        .or_else(|| meta_content(&doc, &OG_IMAGE_SELECTOR))
         .and_then(|raw| resolve_url(base_url, &raw));
 
     let (reader_html, plain_text) = match pick_best_article_html(&doc) {
@@ -116,15 +133,13 @@ pub fn clean_extracted_text(raw: &str) -> String {
     out.trim().to_owned()
 }
 
-fn meta_content(doc: &Html, selector: &str) -> Option<String> {
-    let sel = Selector::parse(selector).ok()?;
-    let val = doc.select(&sel).next()?.value().attr("content")?.trim();
+fn meta_content(doc: &Html, selector: &Selector) -> Option<String> {
+    let val = doc.select(selector).next()?.value().attr("content")?.trim();
     (!val.is_empty()).then(|| val.to_owned())
 }
 
-fn text_first(doc: &Html, selector: &str) -> Option<String> {
-    let sel = Selector::parse(selector).ok()?;
-    let raw: String = doc.select(&sel).next()?.text().collect();
+fn text_first(doc: &Html, selector: &Selector) -> Option<String> {
+    let raw: String = doc.select(selector).next()?.text().collect();
     let trimmed = raw.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
@@ -175,6 +190,33 @@ mod tests {
         assert!(!reader.contains("<script"));
         assert!(page.word_count >= 20);
         assert_eq!(page.reading_minutes, 1);
+    }
+
+    #[test]
+    fn cached_selectors_extract_meta_fallbacks_consistently_across_calls() {
+        let base = Url::parse("https://docs.example.com/guide/1").expect("url");
+        let html = r#"<html><head>
+            <meta property="og:title" content="Cached Selector Guide" />
+            <meta name="description" content="Fallback description text." />
+            <meta name="author" content="Linus" />
+            <meta property="article:published_time" content="2026-02-20" />
+            <meta property="og:image" content="/banner.webp" />
+        </head><body><main><p>First paragraph with enough readable content to pass scoring threshold easily.</p></main></body></html>"#;
+
+        for _ in 0..2 {
+            let page = decruft_html(html, Some(&base));
+            assert_eq!(page.title.as_deref(), Some("Cached Selector Guide"));
+            assert_eq!(
+                page.description.as_deref(),
+                Some("Fallback description text.")
+            );
+            assert_eq!(page.author.as_deref(), Some("Linus"));
+            assert_eq!(page.published_date.as_deref(), Some("2026-02-20"));
+            assert_eq!(
+                page.lead_image_url.as_deref(),
+                Some("https://docs.example.com/banner.webp")
+            );
+        }
     }
 
     #[test]

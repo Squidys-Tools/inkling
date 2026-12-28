@@ -1,4 +1,18 @@
 use scraper::{ElementRef, Html, Selector};
+use std::sync::LazyLock;
+
+static CANDIDATE_SELECTORS: LazyLock<[Selector; 5]> = LazyLock::new(|| {
+    [
+        Selector::parse("article").expect("valid article selector"),
+        Selector::parse("main").expect("valid main selector"),
+        Selector::parse("[role='main']").expect("valid role=main selector"),
+        Selector::parse("section").expect("valid section selector"),
+        Selector::parse("div").expect("valid div selector"),
+    ]
+});
+
+static BLOCK_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("p, pre, blockquote, li").expect("valid block selector"));
 
 const NEGATIVE_HINTS: &[&str] = &[
     "nav",
@@ -25,16 +39,12 @@ const POSITIVE_HINTS: &[&str] = &[
 /// Selects the highest-scoring readable HTML container from a parsed document.
 #[must_use]
 pub fn pick_best_article_html(doc: &Html) -> Option<(String, String)> {
-    let candidates = ["article", "main", "[role='main']", "section", "div"];
     let mut best_score = 0_i64;
     let mut best_html = None;
     let mut best_text = None;
 
-    for selector_str in candidates {
-        let Ok(sel) = Selector::parse(selector_str) else {
-            continue;
-        };
-        for el in doc.select(&sel) {
+    for sel in &*CANDIDATE_SELECTORS {
+        for el in doc.select(sel) {
             let (score, plain) = score_element(el);
             if score > best_score {
                 best_score = score;
@@ -76,13 +86,10 @@ fn score_element(el: ElementRef<'_>) -> (i64, String) {
         }
     }
 
-    let Ok(p_sel) = Selector::parse("p, pre, blockquote, li") else {
-        return (0, String::new());
-    };
     let mut plain = String::new();
     let mut text_score: i64 = 0;
 
-    for block in el.select(&p_sel) {
+    for block in el.select(&BLOCK_SELECTOR) {
         let block_text: String = block.text().collect();
         let trimmed = block_text.trim();
         if trimmed.len() < 20 {
