@@ -83,7 +83,7 @@ function ChangelogVersion() {
 
 const narrow = "@media (max-width: 700px)";
 const styles = stylex.create({
-  log: { padding: "28px 0 130px", backgroundColor: paintColor.paper },
+  log: { boxSizing: "border-box", minHeight: "52svh", padding: "48px 0 120px", backgroundColor: paintColor.paper },
   nav: {
     display: "flex",
     flexWrap: "wrap",

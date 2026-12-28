@@ -29,7 +29,15 @@ export function footerMotion(root: HTMLElement) {
   gsap.set(labels, { yPercent: 110 });
   let travel = 0,
     shrink = 0;
+  let fits = false;
   const place = ({ progress }: ScrollTrigger) => {
+    if (fits) {
+      page.style.scale = "";
+      page.style.borderEndStartRadius = page.style.borderEndEndRadius = "";
+      for (const layer of pieces) layer.style.translate = "";
+      reveal(true);
+      return;
+    }
     page.style.scale = String(1 - progress * shrink);
     page.style.borderEndStartRadius = page.style.borderEndEndRadius = `${progress * 32}px`;
     for (const layer of pieces)
@@ -42,6 +50,7 @@ export function footerMotion(root: HTMLElement) {
     end: () => `+=${Math.min(innerHeight * 0.9, foot.clientHeight)}`,
     onUpdate: place,
     onRefresh: (self) => {
+      fits = page.clientHeight < innerHeight * 0.95;
       travel = foot.clientHeight * 0.3;
       shrink =
         (2 * parseFloat(getComputedStyle(frame).paddingInlineStart)) /
