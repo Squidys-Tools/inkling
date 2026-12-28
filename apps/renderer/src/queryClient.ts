@@ -2,6 +2,10 @@ import type { LibraryChange } from "inkling-library-core";
 import { QueryClient, type QueryFilters, queryOptions } from "@tanstack/react-query";
 import { type LibraryClient, libraryClient, onReconnect } from "./library/connection.ts";
 
+const DEFAULT_STALE_TIME_MS = 10_000;
+const SUBSCRIBED_LIBRARY_STALE_TIME_MS = 60_000;
+const DEFAULT_GC_TIME_MS = 5 * 60_000;
+
 // Nothing here uses the network, and the library announces its own changes, so
 // reads neither pause offline nor refetch on focus. Failures show at once.
 export const queryClient = new QueryClient({
@@ -11,6 +15,9 @@ export const queryClient = new QueryClient({
       retry: false,
       refetchOnWindowFocus: false,
       refetchOnReconnect: false,
+      staleTime: DEFAULT_STALE_TIME_MS,
+      gcTime: DEFAULT_GC_TIME_MS,
+      structuralSharing: true,
     },
     mutations: { networkMode: "always" },
   },
@@ -34,6 +41,8 @@ export const libraryQuery = <T>(
   queryOptions({
     queryKey: ["library", ...key],
     queryFn: async () => load(await libraryClient()),
+    // Queries invalidated by push LibraryChange notifications stay fresh across remounts.
+    staleTime: affects ? SUBSCRIBED_LIBRARY_STALE_TIME_MS : DEFAULT_STALE_TIME_MS,
     meta: { affects },
   });
 
