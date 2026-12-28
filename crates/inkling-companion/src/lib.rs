@@ -2,6 +2,7 @@
 
 use clap::Parser;
 use std::ffi::OsString;
+use std::io::{self, Read};
 use std::path::PathBuf;
 use std::process::Command;
 use thiserror::Error;
@@ -12,10 +13,18 @@ pub const MAX_NATIVE_MESSAGE_BYTES: usize = 1024 * 1024;
 /// Errors returned when encoding or decoding length-prefixed native messaging frames.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum FramingError {
+    #[error("native message payload is empty")]
+    EmptyPayload,
     #[error("native message payload exceeds {MAX_NATIVE_MESSAGE_BYTES} byte limit")]
     MessageTooLarge,
     #[error("native message frame is truncated")]
     TruncatedFrame,
+    #[error("native message frame contains trailing bytes")]
+    TrailingBytes,
+    #[error("native message payload is malformed UTF-8")]
+    MalformedFrame,
+    #[error("i/o error reading native message frame: {0:?}")]
+    Io(io::ErrorKind),
 }
 
 #[derive(Debug, Error)]
@@ -56,7 +65,21 @@ pub struct CompanionCli {
 
 /// Encodes a native messaging JSON payload into a caller-supplied reusable buffer
 /// with a 4-byte native-endian length prefix and single upfront reservation.
+fn validate_frame_length(raw_len: u32) -> Result<usize, FramingError> {
+    let payload_len = usize::try_from(raw_len).map_err(|_| FramingError::MessageTooLarge)?;
+    if payload_len == 0 {
+        return Err(FramingError::EmptyPayload);
+    }
+    if payload_len > MAX_NATIVE_MESSAGE_BYTES {
+        return Err(FramingError::MessageTooLarge);
+    }
+    Ok(payload_len)
+}
+
 pub fn encode_native_message_into(payload: &[u8], out: &mut Vec<u8>) -> Result<(), FramingError> {
+    if payload.is_empty() {
+        return Err(FramingError::EmptyPayload);
+    }
     if payload.len() > MAX_NATIVE_MESSAGE_BYTES {
         return Err(FramingError::MessageTooLarge);
     }
@@ -72,6 +95,9 @@ pub fn encode_native_message_into(payload: &[u8], out: &mut Vec<u8>) -> Result<(
 
 /// Encodes a native messaging JSON payload into a single preallocated frame buffer.
 pub fn encode_native_message(payload: &[u8]) -> Result<Vec<u8>, FramingError> {
+    if payload.is_empty() {
+        return Err(FramingError::EmptyPayload);
+    }
     if payload.len() > MAX_NATIVE_MESSAGE_BYTES {
         return Err(FramingError::MessageTooLarge);
     }
@@ -80,7 +106,8 @@ pub fn encode_native_message(payload: &[u8]) -> Result<Vec<u8>, FramingError> {
     Ok(buf)
 }
 
-/// Decodes a length-prefixed native messaging frame as a zero-copy payload slice.
+/// Decodes a length-prefixed native messaging frame as a zero-copy payload slice,
+/// rejecting empty, oversized, truncated, non-UTF-8, or trailing-byte frames.
 pub fn decode_native_message(frame: &[u8]) -> Result<&[u8], FramingError> {
     let Some(header) = frame.get(..4) else {
         return Err(FramingError::TruncatedFrame);
@@ -88,15 +115,47 @@ pub fn decode_native_message(frame: &[u8]) -> Result<&[u8], FramingError> {
     let len_bytes: [u8; 4] = header
         .try_into()
         .map_err(|_| FramingError::TruncatedFrame)?;
-    let payload_len = usize::try_from(u32::from_ne_bytes(len_bytes))
-        .map_err(|_| FramingError::MessageTooLarge)?;
-    if payload_len > MAX_NATIVE_MESSAGE_BYTES {
-        return Err(FramingError::MessageTooLarge);
-    }
+    let payload_len = validate_frame_length(u32::from_ne_bytes(len_bytes))?;
     let end = 4_usize
         .checked_add(payload_len)
         .ok_or(FramingError::MessageTooLarge)?;
-    frame.get(4..end).ok_or(FramingError::TruncatedFrame)
+    if frame.len() < end {
+        return Err(FramingError::TruncatedFrame);
+    }
+    if frame.len() > end {
+        return Err(FramingError::TrailingBytes);
+    }
+    let payload = &frame[4..end];
+    if std::str::from_utf8(payload).is_err() {
+        return Err(FramingError::MalformedFrame);
+    }
+    Ok(payload)
+}
+
+/// Reads a single bounded native messaging frame from `reader`, checking the 4-byte
+/// length header against `MAX_NATIVE_MESSAGE_BYTES` before allocating any payload buffer.
+pub fn read_native_message<R: Read>(reader: &mut R) -> Result<Vec<u8>, FramingError> {
+    let mut header = [0u8; 4];
+    reader.read_exact(&mut header).map_err(|err| {
+        if err.kind() == io::ErrorKind::UnexpectedEof {
+            FramingError::TruncatedFrame
+        } else {
+            FramingError::Io(err.kind())
+        }
+    })?;
+    let payload_len = validate_frame_length(u32::from_ne_bytes(header))?;
+    let mut payload = vec![0u8; payload_len];
+    reader.read_exact(&mut payload).map_err(|err| {
+        if err.kind() == io::ErrorKind::UnexpectedEof {
+            FramingError::TruncatedFrame
+        } else {
+            FramingError::Io(err.kind())
+        }
+    })?;
+    if std::str::from_utf8(&payload).is_err() {
+        return Err(FramingError::MalformedFrame);
+    }
+    Ok(payload)
 }
 
 /// Builds the [`Command`] to launch the Inkling desktop executable without cloning CLI paths.
@@ -194,6 +253,51 @@ mod tests {
         assert_eq!(
             encode_native_message(&oversized),
             Err(FramingError::MessageTooLarge)
+        );
+    }
+
+    #[test]
+    fn rejects_empty_oversized_trailing_and_malformed_native_frames() {
+        assert_eq!(encode_native_message(&[]), Err(FramingError::EmptyPayload));
+        assert_eq!(
+            decode_native_message(&0_u32.to_ne_bytes()),
+            Err(FramingError::EmptyPayload)
+        );
+
+        let huge_header = u32::MAX.to_ne_bytes();
+        assert_eq!(
+            decode_native_message(&huge_header),
+            Err(FramingError::MessageTooLarge)
+        );
+        let mut cursor = io::Cursor::new(huge_header);
+        assert_eq!(
+            read_native_message(&mut cursor),
+            Err(FramingError::MessageTooLarge)
+        );
+
+        let mut with_trailing = encode_native_message(br#"{"ok":true}"#).expect("encode");
+        let mut valid_cursor = io::Cursor::new(with_trailing.clone());
+        assert_eq!(
+            read_native_message(&mut valid_cursor).expect("read valid"),
+            br#"{"ok":true}"#
+        );
+        with_trailing.push(b'!');
+        assert_eq!(
+            decode_native_message(&with_trailing),
+            Err(FramingError::TrailingBytes)
+        );
+
+        let mut bad_utf8 = Vec::new();
+        bad_utf8.extend_from_slice(&2_u32.to_ne_bytes());
+        bad_utf8.extend_from_slice(&[0xFF, 0xFE]);
+        assert_eq!(
+            decode_native_message(&bad_utf8),
+            Err(FramingError::MalformedFrame)
+        );
+        let mut bad_cursor = io::Cursor::new(bad_utf8);
+        assert_eq!(
+            read_native_message(&mut bad_cursor),
+            Err(FramingError::MalformedFrame)
         );
     }
 }
