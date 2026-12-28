@@ -28,6 +28,7 @@ on:
 permissions:
   contents: write
   issues: write
+  actions: write
 
 env:
   CARGO_TERM_COLOR: always
@@ -181,6 +182,9 @@ jobs:
           }, indent=2))
           PY
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "base_version=${base_version}" >> "$GITHUB_OUTPUT"
+          echo "manifest_version=${manifest_version}" >> "$GITHUB_OUTPUT"
+          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
           echo "release_name=${release_name}" >> "$GITHUB_OUTPUT"
           echo "publish_rolling=${publish_rolling}" >> "$GITHUB_OUTPUT"
@@ -206,6 +210,145 @@ jobs:
           generate_release_notes: true
           files: |
             release-flat/*
+
+      - name: Update getinkling/homebrew-tap
+        if: env.HOMEBREW_TAP_SSH_KEY != ''
+        env:
+          HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          BASE_VERSION: ${{ steps.meta.outputs.base_version }}
+          MANIFEST_VERSION: ${{ steps.meta.outputs.manifest_version }}
+          RELEASE_CHANNEL: ${{ steps.meta.outputs.channel }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+          eval "$(ssh-agent -s)"
+          ssh-add - <<< "$HOMEBREW_TAP_SSH_KEY"
+
+          git clone git@github.com:getinkling/homebrew-tap.git tap-repo
+          python3 - release-flat/manifest.json tap-repo <<'PY'
+          import json, os, sys, textwrap
+
+          manifest = json.load(open(sys.argv[1]))
+          tap_dir = sys.argv[2]
+          assets = manifest["assets"]
+          tag = os.environ["RELEASE_TAG"]
+          base_ver = os.environ["BASE_VERSION"]
+          ver = os.environ["MANIFEST_VERSION"]
+          channel = os.environ["RELEASE_CHANNEL"]
+
+          dmg_name = f"Inkling-{base_ver}-macos-aarch64.dmg"
+          mac_tar = f"inkling-{base_ver}-macos-aarch64.tar.gz"
+          linux_tar = f"inkling-{base_ver}-linux-x86_64.tar.gz"
+
+          dmg_sha = assets.get(dmg_name, {}).get("sha256", "")
+          mac_tar_sha = assets.get(mac_tar, {}).get("sha256", "")
+          linux_tar_sha = assets.get(linux_tar, {}).get("sha256", "")
+
+          if channel == "nightly":
+              if dmg_sha:
+                  cask = textwrap.dedent(f'''cask "inkling-nightly" do
+            version "{ver}"
+            sha256 "{dmg_sha}"
+
+            url "https://dl.getinkling.dev/{tag}/{dmg_name}",
+                verified: "dl.getinkling.dev/"
+            name "Inkling Nightly"
+            desc "Beta / nightly build of Inkling — private, local-first visual library and reader"
+            homepage "https://getinkling.dev"
+
+            conflicts_with cask: "inkling"
+            depends_on arch: :arm64
+            depends_on macos: ">= :monterey"
+
+            app "Inkling.app"
+
+            zap trash: [
+              "~/Library/Application Support/dev.getinkling.desktop",
+              "~/Library/Caches/dev.getinkling.desktop",
+              "~/Library/Preferences/dev.getinkling.desktop.plist",
+              "~/Library/Saved Application State/dev.getinkling.desktop.savedState",
+            ]
+          end
+          ''').lstrip()
+                  open(os.path.join(tap_dir, "Casks", "inkling-nightly.rb"), "w").write(cask)
+          else:
+              if dmg_sha:
+                  cask = textwrap.dedent(f'''cask "inkling" do
+            version "{ver}"
+            sha256 "{dmg_sha}"
+
+            url "https://dl.getinkling.dev/{tag}/{dmg_name}",
+                verified: "dl.getinkling.dev/"
+            name "Inkling"
+            desc "Private, local-first visual library and reader"
+            homepage "https://getinkling.dev"
+
+            depends_on arch: :arm64
+            depends_on macos: ">= :monterey"
+
+            app "Inkling.app"
+
+            zap trash: [
+              "~/Library/Application Support/dev.getinkling.desktop",
+              "~/Library/Caches/dev.getinkling.desktop",
+              "~/Library/Preferences/dev.getinkling.desktop.plist",
+              "~/Library/Saved Application State/dev.getinkling.desktop.savedState",
+            ]
+          end
+          ''').lstrip()
+                  open(os.path.join(tap_dir, "Casks", "inkling.rb"), "w").write(cask)
+              if mac_tar_sha and linux_tar_sha:
+                  formula = textwrap.dedent(f'''class InklingCli < Formula
+            desc "CLI and local library daemon for Inkling"
+            homepage "https://getinkling.dev"
+            version "{ver}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "https://dl.getinkling.dev/{tag}/{mac_tar}"
+                sha256 "{mac_tar_sha}"
+              end
+            end
+
+            on_linux do
+              on_intel do
+                url "https://dl.getinkling.dev/{tag}/{linux_tar}"
+                sha256 "{linux_tar_sha}"
+              end
+            end
+
+            def install
+              bin.install "inkling-command"
+              bin.install "inkling-library"
+            end
+
+            test do
+              assert_match version.to_s, shell_output("#{{bin}}/inkling-command --version")
+            end
+          end
+          ''').lstrip()
+                  open(os.path.join(tap_dir, "Formula", "inkling-cli.rb"), "w").write(formula)
+          PY
+
+          cd tap-repo
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet; then
+            git add Casks Formula
+            git commit -m "chore(${RELEASE_CHANNEL}): update inkling to ${MANIFEST_VERSION}"
+            git push origin main
+          fi
+
+      - name: Trigger production site rebuild with fresh release metadata
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run site-deploy.yml --ref main || true
 
   report-failure:
     name: Report release failure
