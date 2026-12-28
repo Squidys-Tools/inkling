@@ -45,15 +45,16 @@ pub unsafe fn read_utf8_arg<'a>(ptr: *const u8, len: usize) -> &'a str {
 }
 
 /// Exports the standard `wasm_alloc` / `wasm_dealloc` C ABI symbols from a `cdylib` WASM crate.
+/// Unmangled only on `wasm32` targets so native binaries can safely link multiple `inkling-*-wasm` crates.
 #[macro_export]
 macro_rules! export_wasm_allocator {
     () => {
-        #[unsafe(no_mangle)]
+        #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
         pub extern "C" fn wasm_alloc(bytes: usize) -> *mut u8 {
             $crate::alloc_bytes(bytes)
         }
 
-        #[unsafe(no_mangle)]
+        #[cfg_attr(target_arch = "wasm32", unsafe(no_mangle))]
         pub extern "C" fn wasm_dealloc(ptr: *mut u8, bytes: usize) {
             unsafe { $crate::dealloc_bytes(ptr, bytes) };
         }
