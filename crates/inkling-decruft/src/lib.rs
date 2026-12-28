@@ -46,7 +46,11 @@ pub struct DecruftedPage {
 #[must_use]
 pub fn decruft_html(raw_html: &str, base_url: Option<&Url>) -> DecruftedPage {
     let doc = Html::parse_document(raw_html);
-    let ld: SchemaOrgMeta = extract_schema_org(&doc);
+    let ld: SchemaOrgMeta = if contains_ascii_ci(raw_html, "ld+json") {
+        extract_schema_org(&doc)
+    } else {
+        SchemaOrgMeta::default()
+    };
 
     let title = ld
         .headline
@@ -142,6 +146,18 @@ fn text_first(doc: &Html, selector: &Selector) -> Option<String> {
     let raw: String = doc.select(selector).next()?.text().collect();
     let trimmed = raw.trim();
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
+}
+
+#[must_use]
+fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
+    let needle_bytes = needle.as_bytes();
+    if needle_bytes.is_empty() {
+        return true;
+    }
+    haystack
+        .as_bytes()
+        .windows(needle_bytes.len())
+        .any(|window| window.eq_ignore_ascii_case(needle_bytes))
 }
 
 fn resolve_url(base: Option<&Url>, raw: &str) -> Option<String> {
