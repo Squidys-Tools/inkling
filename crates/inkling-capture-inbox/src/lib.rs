@@ -5,6 +5,7 @@ use inkling_protocol::CaptureIntentPayloadV1;
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 use std::fs;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use thiserror::Error;
@@ -50,6 +51,7 @@ pub fn write_inbox_drop(
 }
 
 /// Drains all valid `*.json` capture drops from `inbox_dir`, removing processed files.
+/// Oversized or malformed JSON files are removed and skipped without aborting the drain.
 ///
 /// # Errors
 /// Returns [`InboxError`] on fatal directory read failure.
@@ -66,22 +68,37 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
 
     let mut payloads = Vec::new();
     for path in files {
-        let Ok(meta) = fs::metadata(&path) else {
+        let Some(raw) = read_bounded_inbox_file(&path) else {
             continue;
         };
-        if meta.len() > MAX_INBOX_FILE_BYTES {
-            let _ = fs::remove_file(&path);
-            continue;
-        }
-        let Ok(raw) = fs::read(&path) else {
-            continue;
-        };
-        let _ = fs::remove_file(&path);
         if let Ok(payload) = serde_json::from_slice::<CaptureIntentPayloadV1>(&raw) {
             payloads.push(payload);
         }
     }
     Ok(payloads)
+}
+
+fn read_bounded_inbox_file(path: &Path) -> Option<Vec<u8>> {
+    let Ok(meta) = fs::metadata(path) else {
+        return None;
+    };
+    if meta.len() > MAX_INBOX_FILE_BYTES {
+        let _ = fs::remove_file(path);
+        return None;
+    }
+    let Ok(file) = fs::File::open(path) else {
+        return None;
+    };
+    let mut raw = Vec::new();
+    let read_ok = file
+        .take(MAX_INBOX_FILE_BYTES + 1)
+        .read_to_end(&mut raw)
+        .is_ok();
+    let _ = fs::remove_file(path);
+    if !read_ok || u64::try_from(raw.len()).unwrap_or(u64::MAX) > MAX_INBOX_FILE_BYTES {
+        return None;
+    }
+    Some(raw)
 }
 
 fn is_drainable_inbox_file(path: &Path) -> bool {
@@ -209,5 +226,36 @@ mod tests {
         ] {
             assert!(p.exists(), "expected {} to remain untouched", p.display());
         }
+    }
+
+    #[test]
+    fn drain_inbox_skips_oversized_and_malformed_json_without_aborting() {
+        let dir = tempdir().expect("tempdir");
+        let first_payload =
+            CaptureIntentPayloadV1::Note(inkling_protocol::capture::TextNoteCapturePayloadV1 {
+                version: 1,
+                text: "First valid note".to_owned(),
+            });
+        let second_payload =
+            CaptureIntentPayloadV1::Note(inkling_protocol::capture::TextNoteCapturePayloadV1 {
+                version: 1,
+                text: "Second valid note".to_owned(),
+            });
+
+        let first_path = write_inbox_drop(dir.path(), &first_payload).expect("write first");
+        let oversized_path = dir.path().join("oversized.json");
+        let oversized_len = usize::try_from(MAX_INBOX_FILE_BYTES).expect("fits") + 64;
+        fs::write(&oversized_path, vec![b' '; oversized_len]).expect("write oversized");
+        let malformed_path = dir.path().join("malformed.json");
+        fs::write(&malformed_path, b"{not valid json").expect("write malformed");
+        let second_path = write_inbox_drop(dir.path(), &second_payload).expect("write second");
+
+        let drained = drain_inbox(dir.path()).expect("drain");
+        assert_eq!(drained.len(), 2);
+        assert!(!first_path.exists());
+        assert!(!oversized_path.exists());
+        assert!(!malformed_path.exists());
+        assert!(!second_path.exists());
+        assert_eq!(drain_inbox(dir.path()).expect("second drain").len(), 0);
     }
 }
