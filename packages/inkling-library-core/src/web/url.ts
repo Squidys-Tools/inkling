@@ -5,6 +5,10 @@ const MAX_URL_LENGTH = 8_192;
 const SCHEME_RE = /^[a-zA-Z][a-zA-Z0-9+.-]*:/u;
 const BARE_HOST_RE =
   /^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}\.?(:\d+)?(?:\/[^\s]*)?$/u;
+const TRAILING_DOTS_RE = /\.+$/u;
+const TRAILING_DOTS_COLON_RE = /\.+:/u;
+const TRAILING_SLASHES_RE = /\/+$/u;
+const WHITESPACE_RUN_RE = /\s+/g;
 
 export interface HttpUrlOptions {
   allowPrivateNetwork?: boolean;
@@ -29,16 +33,24 @@ export function isPublicIpAddress(value: string) {
 // names checks the addresses too (public-host.ts). A single-label name such as
 // `router` only resolves on the user's own network, so it is refused here.
 function stripTrailingDots(hostname: string): string {
-  return hostname.toLowerCase().replace(/^\[/u, "").replace(/\]$/u, "").replace(/\.+$/u, "");
+  let start = 0;
+  let end = hostname.length;
+  if (start < end && hostname.charCodeAt(start) === 0x5b) start++;
+  if (end > start && hostname.charCodeAt(end - 1) === 0x5d) end--;
+  while (end > start && hostname.charCodeAt(end - 1) === 0x2e) end--;
+  const slice = start === 0 && end === hostname.length ? hostname : hostname.slice(start, end);
+  return slice.toLowerCase();
+}
+
+function isValidCleanedHostname(cleaned: string): boolean {
+  return cleaned.length > 0 && cleaned.charCodeAt(0) !== 0x2e && !cleaned.includes("..");
 }
 
 function hasValidHostname(hostname: string): boolean {
-  const cleaned = stripTrailingDots(hostname);
-  return cleaned.length > 0 && !cleaned.startsWith(".") && !cleaned.includes("..");
+  return isValidCleanedHostname(stripTrailingDots(hostname));
 }
 
-function isPrivateNetworkHostname(hostname: string): boolean {
-  const value = stripTrailingDots(hostname);
+function isPrivateCleanedHostname(value: string): boolean {
   if (!value) return true;
   if (ipaddr.isValid(value)) return !isPublicIpAddress(value);
   return (
@@ -79,7 +91,8 @@ export function parseHttpUrl(input: string, options: HttpUrlOptions = {}): URL {
     });
   }
 
-  if (parsed.username || parsed.password || !hasValidHostname(parsed.hostname)) {
+  const cleanedHost = stripTrailingDots(parsed.hostname);
+  if (parsed.username || parsed.password || !isValidCleanedHostname(cleanedHost)) {
     throw new UrlIngestionError(
       "invalid-url",
       "The URL contains unsupported credentials or a missing host.",
@@ -89,7 +102,7 @@ export function parseHttpUrl(input: string, options: HttpUrlOptions = {}): URL {
     );
   }
 
-  if (!options.allowPrivateNetwork && isPrivateNetworkHostname(parsed.hostname)) {
+  if (!options.allowPrivateNetwork && isPrivateCleanedHostname(cleanedHost)) {
     throw new UrlIngestionError("invalid-url", "Private network URLs are not supported.", {
       url: input,
     });
@@ -165,6 +178,32 @@ const TRACKING_PARAMS = new Set([
   "_gl",
 ]);
 
+/** Builds a canonical deduplication key from an already-validated HTTP(S) `URL`. */
+export function urlKeyFromParsed(url: URL): string {
+  let query = "";
+  if (url.search.length > 1) {
+    const params: Array<[string, string]> = [];
+    for (const [name, val] of url.searchParams) {
+      const lower = name.toLowerCase();
+      if (!lower.startsWith("utm_") && !TRACKING_PARAMS.has(lower)) {
+        params.push([name, val]);
+      }
+    }
+    if (params.length > 0) {
+      if (params.length > 1) {
+        params.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+      }
+      query = new URLSearchParams(params).toString();
+    }
+  }
+  const rawHost = url.host;
+  const host = rawHost.includes(".")
+    ? rawHost.replace(TRAILING_DOTS_RE, "").replace(TRAILING_DOTS_COLON_RE, ":")
+    : rawHost;
+  const path = url.pathname.length > 1 ? url.pathname.replace(TRAILING_SLASHES_RE, "") : "";
+  return query ? `${host}${path}?${query}` : `${host}${path}`;
+}
+
 /**
  * The key two captures of the same page share: scheme, host case, default port, trailing
  * slash, fragment, parameter order and tracking parameters do not tell pages apart.
@@ -179,14 +218,7 @@ export function urlKey(value: string) {
   if ((url.protocol !== "http:" && url.protocol !== "https:") || !hasValidHostname(url.hostname)) {
     return null;
   }
-  const params = [...url.searchParams].filter(
-    ([name]) => !name.toLowerCase().startsWith("utm_") && !TRACKING_PARAMS.has(name.toLowerCase()),
-  );
-  params.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-  const query = new URLSearchParams(params).toString();
-  const host = url.host.replace(/\.+$/u, "").replace(/\.+:/u, ":");
-  const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/u, "") : "";
-  return `${host}${path}${query ? `?${query}` : ""}`;
+  return urlKeyFromParsed(url);
 }
 
 export function isWebUrl(value: string): boolean {
@@ -211,9 +243,17 @@ export function normalizePublishedDate(value: string | null | undefined): string
 }
 
 export function normalizeText(value: string | null | undefined): string {
-  return value?.replace(/\s+/g, " ").trim() ?? "";
+  return value?.replace(WHITESPACE_RUN_RE, " ").trim() ?? "";
 }
 
 export function uniqueStrings(values: Iterable<string>): string[] {
-  return [...new Set([...values].filter(Boolean))];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const value of values) {
+    if (value && !seen.has(value)) {
+      seen.add(value);
+      out.push(value);
+    }
+  }
+  return out;
 }
