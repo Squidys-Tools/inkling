@@ -1,4 +1,6 @@
-use crate::github::{GithubRelease, ReleaseManifest, select_best_update, select_from_manifest};
+use crate::github::{
+    GithubRelease, ReleaseManifest, select_best_update, select_from_manifest, validate_asset_name,
+};
 use crate::model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
@@ -314,6 +316,7 @@ impl UpdateController {
         *self.cancel_download.lock().await = Some(cancel_tx);
 
         tokio::fs::create_dir_all(&self.staging_dir).await?;
+        validate_asset_name(&release.asset_name)?;
         let dest = self.staging_dir.join(safe_filename(&release.asset_name));
         let download_result = self.stream_and_verify(&release, &dest, cancel_rx).await;
         *self.cancel_download.lock().await = None;

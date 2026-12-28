@@ -17,6 +17,8 @@ pub enum UpdateError {
     NoMatchingAsset(String),
     #[error("insecure update URL rejected (HTTPS required): {0}")]
     InsecureUrl(String),
+    #[error("invalid update manifest: {0}")]
+    InvalidManifest(String),
     #[error("checksum mismatch: expected {expected}, got {actual}")]
     ChecksumMismatch { expected: String, actual: String },
     #[error("asset exceeds maximum allowed size of {MAX_ASSET_BYTES} bytes")]

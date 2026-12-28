@@ -12,7 +12,7 @@ pub use controller::{
 };
 pub use github::{
     GithubAsset, GithubRelease, ManifestAsset, ReleaseManifest, parse_release_version,
-    select_best_update, select_from_manifest,
+    select_best_update, select_from_manifest, validate_asset_name, validate_manifest_sha256,
 };
 pub use model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
@@ -375,6 +375,94 @@ mod tests {
         match second.phase {
             UpdatePhase::Available { release } => assert_eq!(release.version, "2.5.0"),
             other => panic!("expected cached Available on 304 check, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn rejects_manifests_with_missing_sha256_or_path_traversing_asset_names() {
+        let mac_arm = TargetPlatform {
+            os: "macos",
+            arch: "aarch64",
+        };
+        let valid_sha = "b".repeat(64);
+
+        let missing_sha: ReleaseManifest = serde_json::from_str(
+            r#"{
+                "version": "0.5.0",
+                "tag": "v0.5.0",
+                "channel": "stable",
+                "published_at": null,
+                "assets": {
+                    "Inkling-0.5.0-arm64.dmg": {
+                        "sha256": "",
+                        "size": 1024,
+                        "url": "https://dl.getinkling.dev/v0.5.0/Inkling-0.5.0-arm64.dmg"
+                    }
+                }
+            }"#,
+        )
+        .expect("parse");
+        assert!(matches!(
+            select_from_manifest(
+                "0.1.0",
+                UpdateChannel::Stable,
+                mac_arm,
+                &missing_sha,
+                DEFAULT_DL_BASE
+            ),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+
+        assert!(matches!(
+            validate_manifest_sha256("deadbeef"),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+
+        for bad_name in [
+            "../evil-arm64.dmg",
+            "../../etc/passwd",
+            "sub/Inkling-arm64.dmg",
+            r"sub\Inkling-arm64.dmg",
+            ".hidden-arm64.dmg",
+            "Inkling\0arm64.dmg",
+            "C:Inkling-arm64.dmg",
+        ] {
+            assert!(
+                matches!(
+                    validate_asset_name(bad_name),
+                    Err(UpdateError::InvalidManifest(_))
+                ),
+                "expected InvalidManifest for {bad_name:?}"
+            );
+            let mut assets = std::collections::HashMap::new();
+            assets.insert(
+                bad_name.to_owned(),
+                ManifestAsset {
+                    sha256: valid_sha.clone(),
+                    size: 1024,
+                    url: "https://dl.getinkling.dev/v0.5.0/evil.dmg".to_owned(),
+                },
+            );
+            let hostile = ReleaseManifest {
+                version: "0.5.0".to_owned(),
+                tag: "v0.5.0".to_owned(),
+                channel: "stable".to_owned(),
+                published_at: None,
+                assets,
+            };
+            assert!(
+                matches!(
+                    select_from_manifest(
+                        "0.1.0",
+                        UpdateChannel::Stable,
+                        mac_arm,
+                        &hostile,
+                        DEFAULT_DL_BASE
+                    ),
+                    Err(UpdateError::InvalidManifest(_))
+                ),
+                "manifest with {bad_name:?} must be rejected"
+            );
         }
     }
 }
