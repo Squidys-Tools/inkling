@@ -4,6 +4,9 @@ use crate::frame::{
 use crate::mood::{MascotFace, MascotPoseTarget, MascotStateId};
 use std::f32::consts::TAU;
 
+/// Maximum per-frame delta integrated into physics so waking from a background tab stays smooth.
+pub const MAX_DT_SECS: f32 = 0.05;
+
 /// Deterministic, allocation-free mascot physics and contour evaluator designed to run
 /// in a Web Worker (`OffscreenCanvas`) or WASM host completely off the UI main thread.
 #[derive(Debug, Clone)]
@@ -53,14 +56,37 @@ impl MascotEngine {
 
     /// Steers external pointer gaze tracking (`yaw`, `pitch` in `[-1, 1]`, `mix` in `[0, 1]`).
     pub fn set_look(&mut self, yaw: f32, pitch: f32, mix: f32) {
-        self.target_yaw = yaw.clamp(-1.0, 1.0);
-        self.target_pitch = pitch.clamp(-1.0, 1.0);
-        self.target_look_mix = mix.clamp(0.0, 1.0);
+        self.target_yaw = if yaw.is_finite() {
+            yaw.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        self.target_pitch = if pitch.is_finite() {
+            pitch.clamp(-1.0, 1.0)
+        } else {
+            0.0
+        };
+        self.target_look_mix = if mix.is_finite() {
+            mix.clamp(0.0, 1.0)
+        } else {
+            0.0
+        };
     }
 
-    /// Advances the simulation by `dt_secs` and updates the reusable [`MascotFrame`] in place.
+    /// Returns the total simulated time accumulated by the engine in seconds.
+    #[must_use]
+    pub const fn time_secs(&self) -> f32 {
+        self.time_secs
+    }
+
+    /// Advances the simulation by `dt_secs` (clamped to `[0.0, MAX_DT_SECS]`)
+    /// and updates the reusable [`MascotFrame`] in place.
     pub fn step(&mut self, dt_secs: f32) -> &MascotFrame {
-        let dt = dt_secs.clamp(0.0, 0.1);
+        let dt = if dt_secs.is_finite() {
+            dt_secs.clamp(0.0, MAX_DT_SECS)
+        } else {
+            0.0
+        };
         self.time_secs += dt;
         self.morph_t = (self.morph_t + dt / FACE_MORPH_SECS).min(1.0);
         let look_alpha = (dt / LOOK_MORPH_SECS).min(1.0);
@@ -167,4 +193,29 @@ impl MascotEngine {
 
 fn lerp(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn clamps_dt_spikes_and_non_finite_steps_safely() {
+        let mut spiked = MascotEngine::default();
+        let mut capped = MascotEngine::default();
+
+        let spiked_frame = spiked.step(30.0).clone();
+        let capped_frame = capped.step(MAX_DT_SECS).clone();
+
+        assert!((spiked.time_secs() - MAX_DT_SECS).abs() < f32::EPSILON);
+        assert_eq!(spiked_frame.body_xy, capped_frame.body_xy);
+        assert!(spiked_frame.body_xy.iter().all(|v| v.is_finite()));
+
+        let before = spiked.time_secs();
+        let after_nan = spiked.step(f32::NAN).clone();
+        let after_neg = spiked.step(-5.0).clone();
+        assert!((spiked.time_secs() - before).abs() < f32::EPSILON);
+        assert!(after_nan.body_xy.iter().all(|v| v.is_finite()));
+        assert!(after_neg.body_xy.iter().all(|v| v.is_finite()));
+    }
 }
