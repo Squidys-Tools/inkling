@@ -1,23 +1,22 @@
 import type { Plugin } from "vite";
 
+const DEMO_PREFIX = "/demo/";
+const DEMO_INDEX = "/demo/index.html";
+const QUESTION_CODE = 63;
+const HASH_CODE = 35;
+
 /**
  * Rewrites `/demo/` requests to `/demo/index.html` while preserving any query
  * string or fragment suffix untouched.
  */
 export function rewriteDemoUrl(url: string | undefined): string | undefined {
-  if (!url) return url;
-  const queryIndex = url.indexOf("?");
-  const hashIndex = url.indexOf("#");
-  const splitAt =
-    queryIndex === -1
-      ? hashIndex
-      : hashIndex === -1
-        ? queryIndex
-        : Math.min(queryIndex, hashIndex);
-  const pathname = splitAt === -1 ? url : url.slice(0, splitAt);
-  if (pathname !== "/demo/") return url;
-  const suffix = splitAt === -1 ? "" : url.slice(splitAt);
-  return `/demo/index.html${suffix}`;
+  if (!url || !url.startsWith(DEMO_PREFIX)) return url;
+  if (url.length === DEMO_PREFIX.length) return DEMO_INDEX;
+  const next = url.charCodeAt(DEMO_PREFIX.length);
+  if (next === QUESTION_CODE || next === HASH_CODE) {
+    return `${DEMO_INDEX}${url.slice(DEMO_PREFIX.length)}`;
+  }
+  return url;
 }
 
 /**
