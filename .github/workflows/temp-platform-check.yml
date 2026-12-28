@@ -1,0 +1,62 @@
+# Temporary: checks macOS and Windows for this pull request only. Removed before merge.
+name: Temporary platform check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+
+jobs:
+  platform:
+    name: Package and model (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+        with:
+          toolchain: "1.101.0"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+      - name: Build macOS packages
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -o pipefail
+          ./packaging/macos/build.sh 2>&1 | tee build.log
+      - name: Build Windows packages
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/build.ps1
+      - name: Run the published model
+        shell: bash
+        env:
+          INKLING_MODELS_DIR: ${{ runner.temp }}/models
+        run: cargo test --release -p inkling-ai -- --include-ignored --nocapture
+      - name: Test the crates this change touches
+        shell: bash
+        run: cargo test --release -p inkling-db -p inkling-jobs -p inkling-search -p inkling-mcp -p inkling-server -p inkling-desktop
+      - name: Report the oldest macOS the build and ONNX Runtime support
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          echo "--- app binary"
+          otool -l target/release/inkling-desktop | grep -A5 LC_BUILD_VERSION
+          echo "--- linker warnings"
+          grep -i "newer" build.log | head -20 || echo none
+          echo "--- ONNX Runtime objects"
+          lib=$(find "$HOME/Library/Caches/ort.pyke.io" -name 'libonnxruntime.a' | head -1)
+          echo "$lib"
+          otool -l "$lib" | awk '$1 == "minos" { print $2 }' | sort | uniq -c
