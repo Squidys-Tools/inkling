@@ -5,6 +5,8 @@ import {
   type UpdateSnapshot,
 } from "inkling-rpc";
 
+export const DOWNLOAD_BASE_URL = "https://dl.getinkling.dev";
+
 export type UpdatePromptAction =
   | { kind: "none" }
   | { kind: "offer-download"; version: string; notes: string; assetSize: bigint }
@@ -33,7 +35,10 @@ export function deriveUpdatePrompt(snapshot: UpdateSnapshot | undefined): Update
       const version = snapshot.release?.version ?? "";
       const total = Number(snapshot.totalBytes);
       const done = Number(snapshot.downloadedBytes);
-      const percent = total > 0 ? Math.min(100, Math.round((done / total) * 100)) : 0;
+      const percent =
+        total > 0 && Number.isFinite(done) && Number.isFinite(total)
+          ? Math.max(0, Math.min(100, Math.round((done / total) * 100)))
+          : 0;
       return { kind: "downloading", version, percent };
     }
     case UpdateStatus.READY: {
@@ -50,5 +55,26 @@ export function deriveUpdatePrompt(snapshot: UpdateSnapshot | undefined): Update
 }
 
 export function channelLabel(channel: UpdateChannel): "stable" | "nightly" {
-  return channel === UpdateChannel.NIGHTLY ? "nightly" : "stable";
+  switch (channel) {
+    case UpdateChannel.NIGHTLY:
+      return "nightly";
+    case UpdateChannel.STABLE:
+    case UpdateChannel.UNSPECIFIED:
+    default:
+      return "stable";
+  }
+}
+
+export function channelDisplayLabel(channel: UpdateChannel): "Stable" | "Nightly" {
+  return channelLabel(channel) === "nightly" ? "Nightly" : "Stable";
+}
+
+/** Builds a versioned release asset URL hosted on `https://dl.getinkling.dev`. */
+export function buildDownloadUrl(tag: string, asset: string): string {
+  const cleanTag = tag.trim().replace(/^\/+|\/+$/gu, "");
+  const cleanAsset = asset.trim().replace(/^\/+|\/+$/gu, "");
+  if (!cleanTag || !cleanAsset) {
+    throw new RangeError("tag and asset must be non-empty");
+  }
+  return `${DOWNLOAD_BASE_URL}/${encodeURIComponent(cleanTag)}/${encodeURIComponent(cleanAsset)}`;
 }
