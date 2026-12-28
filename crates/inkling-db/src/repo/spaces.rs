@@ -361,6 +361,13 @@ impl LibraryDb {
             return Ok(false);
         };
         if sp.kind == "smart" {
+            if item::Entity::find_by_id(item_id.to_owned())
+                .one(self.conn())
+                .await?
+                .is_none()
+            {
+                return Ok(false);
+            }
             let exists =
                 space_exclusion::Entity::find_by_id((space_id.to_owned(), item_id.to_owned()))
                     .one(self.conn())
@@ -411,6 +418,15 @@ impl LibraryDb {
             }
         }
         Ok(changed)
+    }
+
+    /// Idempotently removes `item_ids` from `space_id`, ignoring absent space or item IDs.
+    pub async fn remove_items_from_space(
+        &self,
+        space_id: &str,
+        item_ids: &[String],
+    ) -> Result<Vec<String>, DbError> {
+        self.remove_many_from_space(space_id, item_ids).await
     }
 
     pub async fn item_spaces(&self, item_id: &str) -> Result<Vec<String>, DbError> {
@@ -640,5 +656,101 @@ mod tests {
             .expect("query smart space");
         assert_eq!(cards.len(), 1);
         assert_eq!(cards[0].id, active_note.detail.id);
+    }
+
+    #[tokio::test]
+    async fn delete_space_and_remove_items_from_space_are_idempotent_on_absent_ids() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+
+        // Deleting an unknown space returns Ok(None) cleanly.
+        assert!(
+            db.delete_space("nonexistent-space")
+                .await
+                .expect("absent delete")
+                .is_none()
+        );
+
+        let regular = db
+            .create_space(CreateSpaceInput {
+                name: "Regular".to_owned(),
+                color: None,
+                query: None,
+                kind: Some(SpaceKind::Regular),
+            })
+            .await
+            .expect("regular");
+        let smart = db
+            .create_space(CreateSpaceInput {
+                name: "Smart".to_owned(),
+                color: None,
+                query: None,
+                kind: Some(SpaceKind::Smart),
+            })
+            .await
+            .expect("smart");
+        let note = db
+            .create_note(CreateNoteInput {
+                title: Some("Item".to_owned()),
+                body: "body".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+
+        db.add_to_space(&regular.id, &note.detail.id)
+            .await
+            .expect("add");
+
+        // Removing a mix of present, duplicate, and absent item IDs succeeds idempotently.
+        let removed_regular = db
+            .remove_items_from_space(
+                &regular.id,
+                &[
+                    note.detail.id.clone(),
+                    note.detail.id.clone(),
+                    "missing-item".to_owned(),
+                ],
+            )
+            .await
+            .expect("remove regular");
+        assert_eq!(removed_regular, vec![note.detail.id.clone()]);
+        assert_eq!(
+            db.remove_items_from_space(&regular.id, std::slice::from_ref(&note.detail.id))
+                .await
+                .expect("second remove regular")
+                .len(),
+            0
+        );
+
+        // Smart space ignores absent item IDs instead of triggering a foreign-key error.
+        let removed_smart = db
+            .remove_items_from_space(
+                &smart.id,
+                &["missing-item".to_owned(), note.detail.id.clone()],
+            )
+            .await
+            .expect("remove smart");
+        assert_eq!(removed_smart, vec![note.detail.id.clone()]);
+        assert_eq!(
+            db.remove_items_from_space(&smart.id, std::slice::from_ref(&note.detail.id))
+                .await
+                .expect("second remove smart")
+                .len(),
+            0
+        );
+
+        // Removing from an absent space is also a no-op.
+        assert_eq!(
+            db.remove_items_from_space("missing-space", &[note.detail.id])
+                .await
+                .expect("missing space")
+                .len(),
+            0
+        );
+
+        // Deleting an existing space twice returns Some first, then None.
+        assert!(db.delete_space(&regular.id).await.expect("del 1").is_some());
+        assert!(db.delete_space(&regular.id).await.expect("del 2").is_none());
     }
 }
