@@ -1,0 +1,4 @@
+# ONNX Runtime is built for macOS 13.4. Keep in step with `minimumSystemVersion`
+# in crates/inkling-desktop/tauri.conf.json.
+[env]
+MACOSX_DEPLOYMENT_TARGET = "13.4"
