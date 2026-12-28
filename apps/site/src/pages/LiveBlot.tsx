@@ -1,7 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { mascotColor } from "inkling-ui/tokens.stylex";
+import { initMascotWasm } from "inkling-wasm/mascot";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FIGURE, drawFigure } from "../../../renderer/src/mascot/draw.ts";
+import type { Frame } from "../../../renderer/src/mascot/figure/engine.ts";
 import {
   browserMotion,
   type MotionEnvironment,
@@ -31,9 +33,15 @@ const drifting = (expression: Face): MascotPose =>
     : { state: "inkling-drift-faced", expression };
 
 // `notify` holds still too, so a busy blot drifts and borrows the blue dot, and the
-// notch around it, from one frame of it.
-const notify = new MascotPlayer(browserMotion, { state: "notify", expression: "neutre" }).current;
-const withDot = (frame: typeof notify) => ({ ...frame, notif: notify.notif, notch: notify.notch });
+// notch around it, from one frame of it. Created lazily on the client after WASM loads.
+let notifyCache: Frame | null = null;
+function withDot(frame: Frame): Frame {
+  notifyCache ??= new MascotPlayer(browserMotion, {
+    state: "notify",
+    expression: "neutre",
+  }).current;
+  return { ...frame, notif: notifyCache.notif, notch: notifyCache.notch };
+}
 
 const tones = {
   bone: { ink: mascotColor.body, paper: null, notification: mascotColor.notification },
@@ -120,7 +128,18 @@ export function LiveBlot({
   const box = useRef<HTMLSpanElement>(null);
   const reduced = useReducedMotion();
   const [hovered, setHovered] = useState(false);
-  const [player] = useState(() => new MascotPlayer(everyOtherFrame, drifting(expression)));
+  const [player, setPlayer] = useState<MascotPlayer | null>(null);
+  const initialExpression = useRef(expression);
+  useEffect(() => {
+    let cancelled = false;
+    void initMascotWasm().then(() => {
+      if (cancelled) return;
+      setPlayer(new MascotPlayer(everyOtherFrame, drifting(initialExpression.current)));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const phone = useSyncExternalStore(
     subscribe,
     () => window.matchMedia(phoneQuery).matches,
@@ -129,11 +148,12 @@ export function LiveBlot({
   const side = phone ? (phoneSize ?? size) : size;
   const excited = hovered && !reduced;
   useEffect(() => {
+    if (!player) return;
     player.setPose(drifting(excited ? (play[expression] ?? "excite") : expression));
     player.setSpeed(excited ? HOVER_SPEED : 1);
   }, [player, expression, excited]);
   useEffect(() => {
-    if (!follow) return;
+    if (!follow || !player) return;
     const move = (e: PointerEvent) => {
       if (browserMotion.reducedMotion()) return;
       const r = box.current?.getBoundingClientRect();
