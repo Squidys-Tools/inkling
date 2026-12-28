@@ -14,7 +14,7 @@ use sea_orm::{
     QuerySelect, Set,
 };
 use serde_json::{Map, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 const MAX_PAGE_LIMIT: u64 = 200;
 
@@ -364,15 +364,36 @@ impl LibraryDb {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
+        let mut unique_ids: HashSet<&str> = HashSet::with_capacity(ids.len());
+        for id in ids {
+            unique_ids.insert(id.as_str());
+        }
+        let all_distinct = unique_ids.len() == ids.len();
+
         let rows = item::Entity::find()
-            .filter(item::Column::Id.is_in(ids.iter().cloned()))
+            .filter(item::Column::Id.is_in(unique_ids))
             .all(self.conn())
             .await?;
-        let by_id: HashMap<String, LibraryCard> = rows
-            .iter()
-            .map(|m| (m.id.clone(), model_to_card(m)))
-            .collect();
-        Ok(ids.iter().filter_map(|id| by_id.get(id).cloned()).collect())
+        let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(rows.len());
+        for row in &rows {
+            by_id.insert(row.id.clone(), model_to_card(row));
+        }
+
+        let mut out = Vec::with_capacity(ids.len());
+        if all_distinct {
+            for id in ids {
+                if let Some(card) = by_id.remove(id) {
+                    out.push(card);
+                }
+            }
+        } else {
+            for id in ids {
+                if let Some(card) = by_id.get(id) {
+                    out.push(card.clone());
+                }
+            }
+        }
+        Ok(out)
     }
 
     /// Keyset-paginated card query for Active, Archived, or Regular Space scopes.
@@ -890,5 +911,62 @@ mod tests {
                 count: 1
             }]
         );
+    }
+
+    #[tokio::test]
+    async fn cards_by_id_preserves_order_handles_duplicates_and_skips_missing() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let a = db
+            .create_note(CreateNoteInput {
+                title: Some("Alpha".to_owned()),
+                body: "a".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("a");
+        let b = db
+            .create_note(CreateNoteInput {
+                title: Some("Beta".to_owned()),
+                body: "b".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("b");
+
+        let distinct = db
+            .cards_by_id(&[
+                b.detail.id.clone(),
+                "missing".to_owned(),
+                a.detail.id.clone(),
+            ])
+            .await
+            .expect("distinct");
+        let distinct_ids: Vec<&str> = distinct.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(
+            distinct_ids,
+            vec![b.detail.id.as_str(), a.detail.id.as_str()]
+        );
+
+        let duped = db
+            .cards_by_id(&[
+                a.detail.id.clone(),
+                "missing".to_owned(),
+                a.detail.id.clone(),
+                b.detail.id.clone(),
+            ])
+            .await
+            .expect("duped");
+        let duped_ids: Vec<&str> = duped.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(
+            duped_ids,
+            vec![
+                a.detail.id.as_str(),
+                a.detail.id.as_str(),
+                b.detail.id.as_str()
+            ]
+        );
+        assert_eq!(db.cards_by_id(&[]).await.expect("empty").len(), 0);
     }
 }
