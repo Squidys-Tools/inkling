@@ -9,14 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.1 or nightly)"
+        description: "Release tag (e.g. v0.2.0 or nightly)"
         required: true
         default: "nightly"
         type: string
   workflow_call:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.1.1)"
+        description: "Release tag (e.g. v0.2.0)"
         required: true
         type: string
       ref:
@@ -61,7 +61,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev patchelf pkg-config libssl-dev
+            librsvg2-dev patchelf pkg-config libssl-dev file xdg-utils
 
       - name: Read Rust version from rust-toolchain.toml
         id: rust-version
@@ -101,7 +101,7 @@ jobs:
         run: ./packaging/windows/build.ps1
 
       - name: Upload platform artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf351ceb81325d21f48602d5 # v7.0.2
         with:
           name: inkling-${{ matrix.label }}
           path: ${{ matrix.artifact_dir }}/*
@@ -126,7 +126,7 @@ jobs:
         run: |
           mkdir -p release-flat
           find release-assets -type f -exec cp {} release-flat/ \;
-          version=$(tr -d '[:space:]' < VERSION)
+          base_version=$(tr -d '[:space:]' < VERSION)
           tag="${{ inputs.tag }}"
           if [[ -z "$tag" ]]; then
             if [[ "${{ github.event_name }}" == "schedule" ]]; then
@@ -137,12 +137,26 @@ jobs:
           fi
           channel="stable"
           prerelease="false"
+          publish_rolling="false"
+          manifest_version="$base_version"
+          today="$(date -u +%Y%m%d)"
+          pretty_date="$(date -u +%Y-%m-%d)"
           if [[ "$tag" == *nightly* ]]; then
             channel="nightly"
             prerelease="true"
+            publish_rolling="true"
+            manifest_version="${base_version}-nightly.${today}.${GITHUB_RUN_NUMBER}"
+            if [[ "$tag" == "nightly" ]]; then
+              tag="v${manifest_version}"
+            fi
+            release_name="Inkling ${manifest_version}"
+            rolling_name="Inkling Nightly (${base_version} · ${pretty_date})"
+          else
+            release_name="Inkling ${tag}"
+            rolling_name=""
           fi
           (cd release-flat && sha256sum * > SHA256SUMS.txt)
-          python3 - "$version" "$tag" "$channel" <<'PY' > release-flat/manifest.json
+          python3 - "$manifest_version" "$tag" "$channel" <<'PY' > release-flat/manifest.json
           import hashlib, json, os, sys
           from datetime import datetime, timezone
 
@@ -166,21 +180,29 @@ jobs:
               "assets": assets,
           }, indent=2))
           PY
-          if [[ "$channel" == "nightly" ]]; then
-            release_name="Inkling Nightly (${version} · $(date -u +%Y-%m-%d))"
-          else
-            release_name="Inkling ${tag}"
-          fi
           echo "tag=${tag}" >> "$GITHUB_OUTPUT"
           echo "prerelease=${prerelease}" >> "$GITHUB_OUTPUT"
           echo "release_name=${release_name}" >> "$GITHUB_OUTPUT"
+          echo "publish_rolling=${publish_rolling}" >> "$GITHUB_OUTPUT"
+          echo "rolling_name=${rolling_name}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish unsigned GitHub Release
+      - name: Publish pinned GitHub Release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.release_name }}
           prerelease: ${{ steps.meta.outputs.prerelease }}
+          generate_release_notes: true
+          files: |
+            release-flat/*
+
+      - name: Update rolling nightly GitHub Release
+        if: steps.meta.outputs.publish_rolling == 'true'
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: nightly
+          name: ${{ steps.meta.outputs.rolling_name }}
+          prerelease: true
           generate_release_notes: true
           files: |
             release-flat/*
