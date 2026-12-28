@@ -133,13 +133,22 @@ export class MascotPlayer {
   }
 
   private sync() {
-    const shown = [...this.painters].filter((painter) => painter.visible);
+    let hasVisible = false;
+    let hasLive = false;
+    for (const painter of this.painters) {
+      if (!painter.visible) continue;
+      hasVisible = true;
+      if (painter.live) {
+        hasLive = true;
+        break;
+      }
+    }
     const wanted =
       !this.env.reducedMotion() &&
       !this.env.hidden() &&
-      shown.length > 0 &&
+      hasVisible &&
       // Finish a blink before resting, rather than freezing half-closed eyes.
-      (this.awakeMs > 0 || shown.some((painter) => painter.live) || lidAt(this.clock) < 1);
+      (this.awakeMs > 0 || hasLive || lidAt(this.clock) < 1);
     if (wanted === this.running) return;
     this.running = wanted;
     if (wanted) {
