@@ -3,7 +3,7 @@
 use inkling_app_state::{CardSize, InklingApp};
 use inkling_rune_kit::{InklingThemeMode, InklingTokens, hairline, section_eyebrow, status_chip};
 use rune::{El, col, el, row, text};
-use rune_kit::Kit;
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::setting_toggle_row;
 
@@ -134,6 +134,16 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                     ))
                     .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                     .color(t.muted),
+                )
+                .child(
+                    row().items_center().pt(6.0).gap(8.0).child(
+                        Button::new("Export Backup")
+                            .variant(ButtonVariant::Neutral)
+                            .control_size(ControlSize::Regular)
+                            .on_press(InklingApp::export_library_backup)
+                            .build(k)
+                            .key("settings-export-backup-btn"),
+                    ),
                 ),
         )
 }
