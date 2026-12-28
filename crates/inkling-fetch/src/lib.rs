@@ -102,18 +102,58 @@ pub async fn resolve_and_validate_host(
 /// # Errors
 /// Returns [`FetchError`] on SSRF violations, redirect overflow, HTTP error
 /// status, size overflow, or transport errors.
+fn validate_http_url(raw: &str, allow_private_ips: bool) -> Result<Url, FetchError> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err(FetchError::UnsafeUrl(UrlError::Invalid(
+            "empty URL".to_owned(),
+        )));
+    }
+    if !allow_private_ips {
+        return Ok(parse_safe_http_url(trimmed)?);
+    }
+    let parsed = Url::parse(trimmed)
+        .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?;
+    match parsed.scheme() {
+        "http" | "https" => {}
+        other => {
+            return Err(FetchError::UnsafeUrl(UrlError::UnsupportedScheme(
+                other.to_owned(),
+            )));
+        }
+    }
+    if parsed.host_str().is_none() {
+        return Err(FetchError::UnsafeUrl(UrlError::Invalid(
+            "missing host".to_owned(),
+        )));
+    }
+    Ok(parsed)
+}
+
+fn resolve_redirect_target(
+    current: &Url,
+    location: &str,
+    allow_private_ips: bool,
+) -> Result<Url, FetchError> {
+    let trimmed = location.trim();
+    if trimmed.is_empty() {
+        return Err(FetchError::UnsafeUrl(UrlError::Invalid(
+            "empty redirect location".to_owned(),
+        )));
+    }
+    let next = current
+        .join(trimmed)
+        .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?;
+    validate_http_url(next.as_str(), allow_private_ips)
+}
+
 pub async fn fetch_url(
     raw_url: &str,
     options: &FetchOptions,
 ) -> Result<FetchedDocument, FetchError> {
-    let mut current = if options.allow_private_ips {
-        Url::parse(raw_url)
-            .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?
-    } else {
-        parse_safe_http_url(raw_url)?
-    };
+    let mut current = validate_http_url(raw_url, options.allow_private_ips)?;
 
-    for _hop in 0..=MAX_REDIRECTS {
+    for hop in 0..=MAX_REDIRECTS {
         let addrs = resolve_and_validate_host(&current, options.allow_private_ips).await?;
         let host = current
             .host_str()
@@ -131,19 +171,15 @@ pub async fn fetch_url(
         let status = resp.status();
 
         if status.is_redirection() {
+            if hop == MAX_REDIRECTS {
+                return Err(FetchError::TooManyRedirects);
+            }
             let Some(loc) = resp.headers().get(LOCATION).and_then(|v| v.to_str().ok()) else {
                 return Err(FetchError::HttpStatus {
                     status: status.as_u16(),
                 });
             };
-            let next_raw = current
-                .join(loc)
-                .map_err(|err| FetchError::UnsafeUrl(UrlError::Invalid(err.to_string())))?;
-            current = if options.allow_private_ips {
-                next_raw
-            } else {
-                parse_safe_http_url(next_raw.as_str())?
-            };
+            current = resolve_redirect_target(&current, loc, options.allow_private_ips)?;
             continue;
         }
 
@@ -271,5 +307,56 @@ mod tests {
         assert_eq!(doc.status, 200);
         assert!(doc.final_url.ends_with("/final"));
         assert_eq!(doc.text_lossy(), "<h1>Hi!</h1>");
+    }
+
+    #[tokio::test]
+    async fn rejects_invalid_redirect_targets_and_enforces_max_redirect_depth() {
+        let base = Url::parse("https://example.com/start").expect("base");
+        assert!(matches!(
+            resolve_redirect_target(&base, "", true),
+            Err(FetchError::UnsafeUrl(UrlError::Invalid(_)))
+        ));
+        assert!(matches!(
+            resolve_redirect_target(&base, "file:///etc/passwd", true),
+            Err(FetchError::UnsafeUrl(UrlError::UnsupportedScheme(_)))
+        ));
+        assert!(matches!(
+            resolve_redirect_target(&base, "javascript:alert(1)", true),
+            Err(FetchError::UnsafeUrl(UrlError::UnsupportedScheme(_)))
+        ));
+        assert!(matches!(
+            resolve_redirect_target(&base, "http://127.0.0.1/secret", false),
+            Err(FetchError::UnsafeUrl(UrlError::BlockedHost(_)))
+        ));
+
+        // Exceeding MAX_REDIRECTS must return TooManyRedirects cleanly.
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            for step in 0..=(MAX_REDIRECTS + 1) {
+                if let Ok((mut sock, _)) = listener.accept().await {
+                    let mut buf = [0_u8; 512];
+                    let _ = sock.read(&mut buf).await;
+                    let resp = format!(
+                        "HTTP/1.1 302 Found
+Location: http://{addr}/hop/{step}
+Content-Length: 0
+Connection: close
+
+"
+                    );
+                    let _ = sock.write_all(resp.as_bytes()).await;
+                }
+            }
+        });
+
+        let opts = FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        };
+        let err = fetch_url(&format!("http://{addr}/loop"), &opts)
+            .await
+            .expect_err("must reject excess redirects");
+        assert!(matches!(err, FetchError::TooManyRedirects));
     }
 }
