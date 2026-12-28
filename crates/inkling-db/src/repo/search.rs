@@ -32,22 +32,29 @@ fn normalize_color_family(raw: &str) -> Option<&'static str> {
 
 /// Maximum number of search tokens included in a single FTS5 MATCH expression.
 const MAX_FTS_TOKENS: usize = 32;
+/// Maximum input byte length scanned when building an FTS5 MATCH expression.
+const MAX_FTS_INPUT_BYTES: usize = 512;
 
 /// Converts raw user input into a safe FTS5 prefix MATCH expression.
 ///
-/// Strips stray leading/trailing hyphens, drops pure-punctuation tokens,
-/// quotes every token so FTS5 reserved keywords (`AND`, `OR`, `NOT`, `NEAR`)
-/// are searched as literal text, and caps total tokens.
+/// Enforces [`MAX_FTS_INPUT_BYTES`] and [`MAX_FTS_TOKENS`], strips stray leading/trailing
+/// hyphens, drops pure-punctuation tokens, and quotes every token so FTS5 reserved
+/// keywords (`AND`, `OR`, `NOT`, `NEAR`) are searched as literal text.
 pub fn build_fts_query(raw: &str) -> Option<String> {
+    let bounded = if raw.len() <= MAX_FTS_INPUT_BYTES {
+        raw
+    } else {
+        &raw[..raw.floor_char_boundary(MAX_FTS_INPUT_BYTES)]
+    };
     let mut out = String::new();
     let mut count = 0usize;
-    for part in raw.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-') {
+    for part in bounded.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-') {
         let token = part.trim().trim_matches('-');
         if token.is_empty() || !token.chars().any(char::is_alphanumeric) {
             continue;
         }
         if count == 0 {
-            out.reserve(raw.len().saturating_add(16));
+            out.reserve(bounded.len().saturating_add(16));
         } else {
             out.push_str(" AND ");
         }

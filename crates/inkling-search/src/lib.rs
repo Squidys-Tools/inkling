@@ -5,7 +5,10 @@ pub mod hybrid;
 pub mod query;
 
 pub use hybrid::{SearchError, SearchOptions, search_library};
-pub use query::{COLOR_FAMILIES, INSTANT_SEARCH_LIMIT, ParsedQuery, parse_query};
+pub use query::{
+    COLOR_FAMILIES, INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, MAX_FTS_QUERY_TOKENS, ParsedQuery,
+    parse_query, truncate_query_bytes,
+};
 
 #[cfg(test)]
 mod tests {

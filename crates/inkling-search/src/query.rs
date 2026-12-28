@@ -6,6 +6,10 @@ pub const COLOR_FAMILIES: &[&str] = &[
 
 /// Maximum results returned on keystroke instant search (never triggers embeddings or color scans).
 pub const INSTANT_SEARCH_LIMIT: u32 = 48;
+/// Maximum UTF-8 byte length accepted from an untrusted search query before truncation.
+pub const MAX_FTS_QUERY_BYTES: usize = 512;
+/// Maximum whitespace-separated tokens retained in a normalized FTS5 search query.
+pub const MAX_FTS_QUERY_TOKENS: usize = 32;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParsedQuery {
@@ -14,13 +18,28 @@ pub struct ParsedQuery {
     pub color_family: Option<&'static str>,
 }
 
-/// Normalizes whitespace into a single preallocated buffer without intermediate `Vec` joins.
+/// Truncates `raw` to at most `max_bytes` on a valid UTF-8 character boundary.
+#[must_use]
+pub fn truncate_query_bytes(raw: &str, max_bytes: usize) -> &str {
+    if raw.len() <= max_bytes {
+        return raw;
+    }
+    &raw[..raw.floor_char_boundary(max_bytes)]
+}
+
+/// Normalizes whitespace into a single preallocated buffer while enforcing
+/// [`MAX_FTS_QUERY_BYTES`] and [`MAX_FTS_QUERY_TOKENS`] to prevent FTS5 parser exhaustion.
 fn collapse_whitespace(trimmed: &str) -> String {
-    if trimmed.is_empty() {
+    let bounded = truncate_query_bytes(trimmed, MAX_FTS_QUERY_BYTES);
+    if bounded.is_empty() {
         return String::new();
     }
-    let mut out = String::with_capacity(trimmed.len());
-    for (idx, word) in trimmed.split_whitespace().enumerate() {
+    let mut out = String::with_capacity(bounded.len());
+    for (idx, word) in bounded
+        .split_whitespace()
+        .take(MAX_FTS_QUERY_TOKENS)
+        .enumerate()
+    {
         if idx > 0 {
             out.push(' ');
         }
@@ -45,7 +64,8 @@ fn match_color_family(token: &str) -> Option<&'static str> {
 /// Normalizes a user search string and detects single-word color queries.
 #[must_use]
 pub fn parse_query(raw: &str, instant: bool) -> ParsedQuery {
-    let trimmed = raw.trim().trim_end_matches(['?', '.', ',', '!']).trim();
+    let bounded_raw = truncate_query_bytes(raw.trim(), MAX_FTS_QUERY_BYTES);
+    let trimmed = bounded_raw.trim_end_matches(['?', '.', ',', '!']).trim();
     let normalized = collapse_whitespace(trimmed);
     let color_family = if instant {
         None
@@ -100,5 +120,27 @@ mod tests {
         let tabbed = parse_query("  hello\t\n  world  foo  ", false);
         assert_eq!(tabbed.normalized, "hello world foo");
         assert_eq!(tabbed.color_family, None);
+    }
+
+    #[test]
+    fn caps_fts5_query_byte_length_and_token_count() {
+        let huge_ascii = "a".repeat(MAX_FTS_QUERY_BYTES * 4);
+        let parsed_ascii = parse_query(&huge_ascii, false);
+        assert!(parsed_ascii.normalized.len() <= MAX_FTS_QUERY_BYTES);
+
+        let huge_utf8 = "🦀".repeat(MAX_FTS_QUERY_BYTES);
+        let parsed_utf8 = parse_query(&huge_utf8, false);
+        assert!(parsed_utf8.normalized.len() <= MAX_FTS_QUERY_BYTES);
+        assert_eq!(parsed_utf8.normalized.len() % 4, 0);
+
+        let many_tokens = (0..100)
+            .map(|i| format!("w{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let parsed_tokens = parse_query(&many_tokens, false);
+        assert_eq!(
+            parsed_tokens.normalized.split_whitespace().count(),
+            MAX_FTS_QUERY_TOKENS
+        );
     }
 }
