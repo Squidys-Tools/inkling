@@ -188,10 +188,17 @@ fn pick_main_html(doc: &Html) -> Option<String> {
 }
 
 fn resolve_url(base: Option<&Url>, raw: &str) -> Option<String> {
-    if let Ok(abs) = Url::parse(raw) {
-        return Some(abs.into());
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return None;
     }
-    base.and_then(|b| b.join(raw).ok()).map(String::from)
+    let resolved = Url::parse(trimmed)
+        .ok()
+        .or_else(|| base.and_then(|b| b.join(trimmed).ok()))?;
+    if !matches!(resolved.scheme(), "http" | "https") || resolved.host_str().is_none() {
+        return None;
+    }
+    Some(resolved.into())
 }
 
 fn extract_plain_text(html: &str) -> String {
@@ -318,5 +325,45 @@ mod tests {
             Some("https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=30")
         );
         assert_eq!(normalize_url("javascript:alert(1)"), None);
+    }
+
+    #[test]
+    fn resolves_relative_og_image_urls_against_base_and_rejects_unsafe_schemes() {
+        let base = Url::parse("https://blog.example.com/2026/posts/rust.html").expect("base");
+
+        let cases = [
+            (
+                "../images/hero.webp",
+                Some("https://blog.example.com/2026/images/hero.webp"),
+            ),
+            (
+                "assets/thumb.png",
+                Some("https://blog.example.com/2026/posts/assets/thumb.png"),
+            ),
+            (
+                "//cdn.example.com/og.jpg",
+                Some("https://cdn.example.com/og.jpg"),
+            ),
+            ("javascript:alert(1)", None),
+            ("data:image/svg+xml,<svg/>", None),
+            ("file:///etc/passwd", None),
+        ];
+
+        for (content, expected) in cases {
+            let html = format!(
+                r#"<html><head><meta property="og:image" content="{content}" /></head><body><p>hi</p></body></html>"#
+            );
+            let extracted = extract_document(&html, Some(&base));
+            assert_eq!(
+                extracted.lead_image_url.as_deref(),
+                expected,
+                "og:image={content}"
+            );
+        }
+
+        // Without a base URL, relative og:image resolves cleanly to None.
+        let rel_html =
+            r#"<html><head><meta property="og:image" content="/cover.png" /></head></html>"#;
+        assert_eq!(extract_document(rel_html, None).lead_image_url, None);
     }
 }
