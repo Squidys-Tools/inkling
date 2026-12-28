@@ -73,6 +73,50 @@ fn title_is_empty(title: Option<&str>) -> bool {
     title.is_none_or(|t| t.trim().is_empty())
 }
 
+fn build_thumb_rel_path(item_id: &str) -> String {
+    const PREFIX: &str = "assets/items/";
+    const SUFFIX: &str = "/thumb.png";
+    let mut out = String::with_capacity(PREFIX.len() + item_id.len() + SUFFIX.len());
+    out.push_str(PREFIX);
+    out.push_str(item_id);
+    out.push_str(SUFFIX);
+    out
+}
+
+fn build_embedding_input(
+    title: Option<&str>,
+    description: Option<&str>,
+    body: &str,
+) -> Option<String> {
+    let parts = [
+        title.map_or("", str::trim),
+        description.map_or("", str::trim),
+        body.trim(),
+    ];
+    let mut total_len = 0_usize;
+    let mut non_empty = 0_usize;
+    for part in parts {
+        if !part.is_empty() {
+            total_len += part.len();
+            non_empty += 1;
+        }
+    }
+    if non_empty == 0 {
+        return None;
+    }
+    let mut out = String::with_capacity(total_len + non_empty - 1);
+    for part in parts {
+        if part.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push('\n');
+        }
+        out.push_str(part);
+    }
+    Some(out)
+}
+
 async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobExecError> {
     let item = ctx
         .db
@@ -129,14 +173,17 @@ async fn handle_process_image(ctx: &JobContext, item_id: &str) -> Result<(), Job
     };
     let asset_path = ctx.paths.resolve_existing_asset(rel)?;
     let bytes = tokio::fs::read(&asset_path).await?;
+    if bytes.is_empty() {
+        return Err(inkling_media::MediaError::EmptyInput.into());
+    }
+    let decoded = image::load_from_memory(&bytes)?;
     let thumb =
-        inkling_media::generate_thumbnail(&bytes, inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE)?;
+        inkling_media::resize_to_thumbnail(&decoded, inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE)?;
     let thumb_dir = ctx.paths.item_assets_dir(item_id)?;
     tokio::fs::create_dir_all(&thumb_dir).await?;
-    let thumb_rel = format!("assets/items/{item_id}/thumb.png");
+    let thumb_rel = build_thumb_rel_path(item_id);
     tokio::fs::write(thumb_dir.join("thumb.png"), &thumb.bytes).await?;
 
-    let decoded = image::load_from_memory(&bytes)?;
     let (_swatches, coverages) = inkling_media::analyze_colors(&decoded, 4);
     for cov in coverages {
         ctx.db
@@ -295,18 +342,14 @@ async fn handle_embed_item(ctx: &JobContext, item_id: &str) -> Result<(), JobExe
         .get_item(item_id)
         .await?
         .ok_or_else(|| JobExecError::ItemNotFound(item_id.to_owned()))?;
-    let combined = format!(
-        "{}\n{}\n{}",
-        item.detail.title.as_deref().unwrap_or_default(),
-        item.detail.description.as_deref().unwrap_or_default(),
-        item.detail.body
-    );
-    let trimmed = combined.trim();
-    if trimmed.is_empty() {
+    let Some(owned) = build_embedding_input(
+        item.detail.title.as_deref(),
+        item.detail.description.as_deref(),
+        &item.detail.body,
+    ) else {
         return Ok(());
-    }
+    };
     let embedder = Arc::clone(&ctx.embedder);
-    let owned = trimmed.to_owned();
     let vector = tokio::task::spawn_blocking(move || embedder.embed(&owned))
         .await
         .map_err(|err| std::io::Error::other(err.to_string()))??;
@@ -314,4 +357,26 @@ async fn handle_embed_item(ctx: &JobContext, item_id: &str) -> Result<(), JobExe
         .upsert_embedding(item_id, SimilarityBy::Text, "inkling-v1", &vector)
         .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn builds_single_allocation_embedding_input_and_skips_blank_items() {
+        assert!(build_embedding_input(None, Some("   "), " \n\t ").is_none());
+        assert_eq!(
+            build_embedding_input(Some("  Title "), None, "  Body  ").as_deref(),
+            Some("Title\nBody")
+        );
+        assert_eq!(
+            build_embedding_input(Some("A"), Some("B"), "C").as_deref(),
+            Some("A\nB\nC")
+        );
+        assert_eq!(
+            build_thumb_rel_path("item-123"),
+            "assets/items/item-123/thumb.png"
+        );
+    }
 }
