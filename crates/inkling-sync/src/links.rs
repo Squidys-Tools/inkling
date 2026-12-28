@@ -8,8 +8,10 @@ use inkling_protocol::rpc::{CaptureUrlInput, ImportLinksInput, UpdateItemInput};
 use inkling_protocol::{LinkImportReport, LinkImportUndo};
 use sea_orm::EntityTrait;
 use serde_json::{Map, Value};
+use std::collections::HashSet;
 
-/// Imports external links into the library, skipping invalid or duplicate URLs.
+/// Imports external links into the library, deduplicating identical normalized URLs
+/// within the same batch as well as against already-saved items.
 pub async fn import_links(
     db: &LibraryDb,
     input: ImportLinksInput,
@@ -19,18 +21,24 @@ pub async fn import_links(
     let mut added = 0u64;
     let mut existing = 0u64;
     let mut rejected = 0u64;
+    let mut seen_urls = HashSet::new();
 
     for link in input.links {
         let Ok(parsed) = parse_safe_http_url(&link.url) else {
             rejected += 1;
             continue;
         };
+        let normalized = parsed.as_str().to_owned();
+        if !seen_urls.insert(normalized.clone()) {
+            existing += 1;
+            continue;
+        }
         if dry_run {
             let found = item::Entity::find()
                 .all(db.conn())
                 .await?
                 .into_iter()
-                .any(|row| row.archived == 0 && row.source_url.as_deref() == Some(parsed.as_str()));
+                .any(|row| row.archived == 0 && row.source_url.as_deref() == Some(&normalized));
             if found {
                 existing += 1;
             } else {
@@ -41,7 +49,7 @@ pub async fn import_links(
 
         let captured = db
             .capture_url(CaptureUrlInput {
-                source_url: parsed.to_string(),
+                source_url: normalized,
                 capture_source: Some(format!("import:{}", input.from)),
                 title: link.title,
             })
@@ -117,4 +125,61 @@ pub async fn undo_link_import(db: &LibraryDb, batch: &str) -> Result<LinkImportU
     }
 
     Ok(LinkImportUndo { removed, kept })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_protocol::rpc::ImportedLink;
+
+    fn link(url: &str) -> ImportedLink {
+        ImportedLink {
+            url: url.to_owned(),
+            title: None,
+            saved_at: None,
+            tags: None,
+            folder: None,
+            note: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn deduplicates_identical_urls_within_single_batch_in_dry_run_and_commit() {
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let links = vec![
+            link("https://example.com/article"),
+            link("https://EXAMPLE.COM/article"),
+            link("https://example.com/other"),
+        ];
+
+        let dry = import_links(
+            &db,
+            ImportLinksInput {
+                from: "Bookmarks".to_owned(),
+                dry_run: Some(true),
+                links: links.clone(),
+            },
+        )
+        .await
+        .expect("dry run");
+        assert_eq!(dry.added, 2);
+        assert_eq!(dry.existing, 1);
+        assert_eq!(dry.rejected, 0);
+        assert!(dry.batch.is_none());
+
+        let committed = import_links(
+            &db,
+            ImportLinksInput {
+                from: "Bookmarks".to_owned(),
+                dry_run: Some(false),
+                links,
+            },
+        )
+        .await
+        .expect("commit");
+        assert_eq!(committed.added, 2);
+        assert_eq!(committed.existing, 1);
+        assert_eq!(committed.rejected, 0);
+        assert!(committed.batch.is_some());
+    }
 }
