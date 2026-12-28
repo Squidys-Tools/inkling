@@ -207,3 +207,50 @@ describe("inkling-rpc baseUrl caching and transport reuse", () => {
     expect(hits).toEqual(["A", "B"]);
   });
 });
+
+describe("inkling-rpc transport URL and header injection hardening", () => {
+  test("rejects non-http(s) base URLs and strips CRLF characters from authorization tokens", async () => {
+    const { createInklingTransport, normalizeAuthToken, validateHttpBaseUrl } = await import(
+      "./transport.ts"
+    );
+
+    expect(validateHttpBaseUrl("https://sync.getinkling.dev///")).toBe("https://sync.getinkling.dev");
+    expect(validateHttpBaseUrl("http://127.0.0.1:41930/")).toBe("http://127.0.0.1:41930");
+
+    for (const badBase of [
+      "",
+      "   ",
+      "javascript:alert(1)",
+      "file:///etc/passwd",
+      "ftp://example.com",
+      "ws://127.0.0.1:41930",
+      "https://user:pass@example.com",
+      "http://127.0.0.1:41930\r\nX-Injected: 1",
+    ]) {
+      expect(() => validateHttpBaseUrl(badBase)).toThrow(/http\(s\)/);
+      expect(() => createInklingTransport({ baseUrl: badBase })).toThrow(/http\(s\)/);
+    }
+
+    expect(normalizeAuthToken("tok\r\nX-Evil: 1")).toBe("tokX-Evil: 1");
+    expect(normalizeAuthToken("\r\n\t ")).toBeUndefined();
+
+    const seenAuth: Array<string | null> = [];
+    const clients = createInklingClients({
+      baseUrl: "http://127.0.0.1:41930",
+      token: "safe-token\r\nInjected",
+      useBinaryFormat: false,
+      fetch: (async (_input: string | URL | Request, init?: RequestInit) => {
+        seenAuth.push(new Headers(init?.headers).get("authorization"));
+        return new Response("{}", {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        });
+      }) as unknown as typeof globalThis.fetch,
+    });
+    await clients.desktop.checkForUpdates({});
+    const header = seenAuth[0] ?? "";
+    expect(header).toBe("Bearer safe-tokenInjected");
+    expect(header.includes("\r")).toBe(false);
+    expect(header.includes("\n")).toBe(false);
+  });
+});
