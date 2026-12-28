@@ -262,6 +262,7 @@ struct ManifestItem {
 struct ParsedOpf {
     metadata: EpubMetadata,
     manifest: HashMap<String, ManifestItem>,
+    manifest_order: Vec<String>,
     spine: Vec<String>,
     cover_meta_id: Option<String>,
 }
@@ -273,9 +274,18 @@ impl ParsedOpf {
         {
             return Some(item);
         }
-        self.manifest
-            .values()
+        if let Some(item) = self
+            .manifest_order
+            .iter()
+            .filter_map(|id| self.manifest.get(id))
             .find(|item| item.is_cover_property && item.media_type.starts_with("image/"))
+        {
+            return Some(item);
+        }
+        self.manifest_order
+            .iter()
+            .filter_map(|id| self.manifest.get(id))
+            .find(|item| item.media_type.starts_with("image/"))
     }
 }
 
@@ -385,6 +395,7 @@ fn handle_opf_element(
                 }
             }
             if let (Some(id), Some(href), Some(media_type)) = (id, href, media_type) {
+                parsed.manifest_order.push(id.clone());
                 parsed.manifest.insert(
                     id,
                     ManifestItem {
@@ -607,5 +618,62 @@ mod tests {
                 "path={unsafe_path}"
             );
         }
+    }
+
+    #[test]
+    fn falls_back_to_first_manifest_image_when_cover_metadata_is_absent() {
+        let mut cursor = Cursor::new(Vec::new());
+        {
+            let mut zip = zip::ZipWriter::new(&mut cursor);
+            let opts = SimpleFileOptions::default();
+
+            zip.start_file("META-INF/container.xml", opts)
+                .expect("start");
+            zip.write_all(
+                br#"<?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                  <rootfiles>
+                    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+                  </rootfiles>
+                </container>"#,
+            )
+            .expect("write");
+
+            zip.start_file("OEBPS/content.opf", opts).expect("start");
+            zip.write_all(
+                br#"<?xml version="1.0"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+                  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                    <dc:title>No Cover Meta</dc:title>
+                  </metadata>
+                  <manifest>
+                    <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+                    <item id="first-img" href="images/first.jpg" media-type="image/jpeg"/>
+                    <item id="second-img" href="images/second.png" media-type="image/png"/>
+                  </manifest>
+                  <spine>
+                    <itemref idref="ch1"/>
+                  </spine>
+                </package>"#,
+            )
+            .expect("write");
+
+            zip.start_file("OEBPS/ch1.xhtml", opts).expect("start");
+            zip.write_all(b"<html><body><p>Chapter text.</p></body></html>")
+                .expect("write");
+            zip.start_file("OEBPS/images/first.jpg", opts)
+                .expect("start");
+            zip.write_all(&[0xFF, 0xD8, 0xFF, 0xE0]).expect("write");
+            zip.start_file("OEBPS/images/second.png", opts)
+                .expect("start");
+            zip.write_all(&[0x89, b'P', b'N', b'G']).expect("write");
+
+            zip.finish().expect("finish");
+        }
+
+        let extracted = extract_epub(&cursor.into_inner()).expect("extract");
+        let cover = extracted.cover.expect("fallback cover");
+        assert_eq!(cover.mime_type, "image/jpeg");
+        assert_eq!(cover.bytes, vec![0xFF, 0xD8, 0xFF, 0xE0]);
     }
 }
