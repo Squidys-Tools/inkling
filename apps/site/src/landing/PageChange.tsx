@@ -20,7 +20,7 @@ export function PageChange() {
       const link = event.target instanceof Element ? event.target.closest("a") : null;
       if (!link || link.target || link.hasAttribute("download")) return;
       const url = new URL(link.href, window.location.href);
-      if (url.origin !== window.location.origin || url.pathname.startsWith("/demo")) return;
+      if (url.origin !== window.location.origin) return;
       if (url.pathname === window.location.pathname) {
         const target = document.getElementById(url.hash.slice(1));
         const page = target?.closest<HTMLElement>("[data-footer-page]");

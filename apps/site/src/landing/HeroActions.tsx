@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { paintColor as c } from "../tokens.stylex.ts";
-import { ArrowUpRightIcon, DownloadIcon, Icon } from "inkling-ui/icons";
+import { DownloadIcon, Icon } from "inkling-ui/icons";
 import { useState } from "react";
 import { usePlatform } from "../parts/platform.ts";
 import { site, media } from "./site.stylex.ts";
@@ -17,7 +17,6 @@ export function HeroActions() {
           ? "Linux"
           : null;
   const [hover, setHover] = useState(false);
-  const [pull, setPull] = useState(false);
   return (
     <>
       <a
@@ -34,20 +33,6 @@ export function HeroActions() {
           <span {...stylex.props(s.label, hover && s.roll)}>
             Download {label ? `for ${label}` : "inkling"}
           </span>
-        </span>
-      </a>
-      <a
-        href="/#try"
-        {...stylex.props(base.link, base.focus, s.link, s.try)}
-        onPointerEnter={() => setPull(true)}
-        onPointerLeave={() => setPull(false)}
-        onFocus={() => setPull(true)}
-        onBlur={() => setPull(false)}
-      >
-        <span {...stylex.props(s.paper)}>Try it in your browser</span>
-        <span aria-hidden="true" {...stylex.props(s.neck, pull && s.break)} />
-        <span {...stylex.props(s.arrow, pull && s.pull)}>
-          <Icon icon={ArrowUpRightIcon} size={16} strokeWidth={2.7} aria-hidden="true" />
         </span>
       </a>
     </>
@@ -97,38 +82,4 @@ const s = stylex.create({
     transitionDuration: { default: ".3s", [media.reduced]: "0s" },
   },
   roll: { transform: "translateY(2em)" },
-  try: { filter: `drop-shadow(0 12px 16px ${c.shadow30})`, color: c.ink, fontSize: 15 },
-  paper: {
-    display: "flex",
-    alignItems: "center",
-    height: "100%",
-    paddingInline: 30,
-    borderRadius: 999,
-    backgroundColor: c.cream,
-  },
-  neck: {
-    position: "absolute",
-    right: 28,
-    width: 51,
-    height: 56,
-    zIndex: -1,
-    transitionTimingFunction: site.ease,
-    backgroundColor: c.cream,
-    transitionProperty: "transform",
-    transitionDuration: { default: ".26s", [media.reduced]: "0s" },
-  },
-  break: { transform: "scaleY(0)" },
-  arrow: {
-    marginLeft: -5,
-    backgroundColor: c.cream,
-    width: 56,
-    height: 56,
-    display: "grid",
-    placeItems: "center",
-    borderRadius: "50%",
-    transitionProperty: "transform",
-    transitionDuration: { default: ".88s", [media.reduced]: "0s" },
-    transitionTimingFunction: "cubic-bezier(.14,.9,.16,1)",
-  },
-  pull: { transform: "translateX(16px) rotate(45deg)" },
 });
