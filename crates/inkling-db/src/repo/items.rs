@@ -10,8 +10,8 @@ use inkling_protocol::{
 };
 use sea_orm::sea_query::Expr;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, Condition, EntityTrait, PaginatorTrait, QueryFilter, QueryOrder,
-    QuerySelect, Set,
+    ActiveModelTrait, ColumnTrait, Condition, ConnectionTrait, DbBackend, EntityTrait,
+    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, Set, Statement,
 };
 use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
@@ -318,43 +318,50 @@ impl LibraryDb {
 
     /// Permanently deletes all archived items and returns the deleted IDs.
     pub async fn delete_archived(&self) -> Result<Vec<String>, DbError> {
-        let rows = item::Entity::find()
-            .filter(item::Column::Archived.eq(1))
-            .all(self.conn())
+        let rows = self
+            .conn()
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "DELETE FROM items WHERE archived = 1 RETURNING id".to_owned(),
+            ))
             .await?;
-        let ids: Vec<String> = rows.into_iter().map(|r| r.id).collect();
-        if !ids.is_empty() {
-            item::Entity::delete_many()
-                .filter(item::Column::Id.is_in(ids.iter().cloned()))
-                .exec(self.conn())
-                .await?;
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in rows {
+            ids.push(row.try_get_by_index::<String>(0)?);
         }
         Ok(ids)
     }
 
     /// Counts all items marked as onboarding samples.
     pub async fn sample_count(&self) -> Result<u64, DbError> {
-        let rows = item::Entity::find().all(self.conn()).await?;
-        let count = rows
-            .into_iter()
-            .filter(|r| parse_metadata(&r.metadata).get("sample") == Some(&Value::Bool(true)))
-            .count();
+        let row = self
+            .conn()
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT COUNT(*) FROM items                  WHERE json_valid(metadata) AND json_type(metadata, '$.sample') = 'true'"
+                    .to_owned(),
+            ))
+            .await?;
+        let count = row
+            .map(|r| r.try_get_by_index::<i64>(0))
+            .transpose()?
+            .unwrap_or(0);
         Ok(u64::try_from(count).unwrap_or(0))
     }
 
     /// Deletes all onboarding sample items and returns their IDs.
     pub async fn remove_samples(&self) -> Result<Vec<String>, DbError> {
-        let rows = item::Entity::find().all(self.conn()).await?;
-        let ids: Vec<String> = rows
-            .into_iter()
-            .filter(|r| parse_metadata(&r.metadata).get("sample") == Some(&Value::Bool(true)))
-            .map(|r| r.id)
-            .collect();
-        if !ids.is_empty() {
-            item::Entity::delete_many()
-                .filter(item::Column::Id.is_in(ids.iter().cloned()))
-                .exec(self.conn())
-                .await?;
+        let rows = self
+            .conn()
+            .query_all_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "DELETE FROM items                  WHERE json_valid(metadata) AND json_type(metadata, '$.sample') = 'true'                  RETURNING id"
+                    .to_owned(),
+            ))
+            .await?;
+        let mut ids = Vec::with_capacity(rows.len());
+        for row in rows {
+            ids.push(row.try_get_by_index::<String>(0)?);
         }
         Ok(ids)
     }
@@ -414,12 +421,12 @@ impl LibraryDb {
             }
             CardScope::Space { space_id } => {
                 let member_ids: Vec<String> = space_item::Entity::find()
+                    .select_only()
+                    .column(space_item::Column::ItemId)
                     .filter(space_item::Column::SpaceId.eq(space_id))
+                    .into_tuple::<String>()
                     .all(self.conn())
-                    .await?
-                    .into_iter()
-                    .map(|m| m.item_id)
-                    .collect();
+                    .await?;
                 if member_ids.is_empty() {
                     return Ok(CardPage {
                         cards: Vec::new(),
@@ -465,7 +472,10 @@ impl LibraryDb {
         } else {
             None
         };
-        let cards = rows.iter().map(model_to_card).collect();
+        let mut cards = Vec::with_capacity(rows.len());
+        for row in &rows {
+            cards.push(model_to_card(row));
+        }
         Ok(CardPage { cards, next, total })
     }
 
@@ -512,12 +522,12 @@ impl LibraryDb {
         let mut query = item::Entity::find().filter(item::Column::Archived.eq(0));
         if let Some(sid) = space_id {
             let member_ids: Vec<String> = space_item::Entity::find()
+                .select_only()
+                .column(space_item::Column::ItemId)
                 .filter(space_item::Column::SpaceId.eq(sid))
+                .into_tuple::<String>()
                 .all(self.conn())
-                .await?
-                .into_iter()
-                .map(|m| m.item_id)
-                .collect();
+                .await?;
             if member_ids.is_empty() {
                 return Ok(Vec::new());
             }
@@ -528,7 +538,11 @@ impl LibraryDb {
             .limit(take)
             .all(self.conn())
             .await?;
-        Ok(rows.iter().map(model_to_card).collect())
+        let mut cards = Vec::with_capacity(rows.len());
+        for row in &rows {
+            cards.push(model_to_card(row));
+        }
+        Ok(cards)
     }
 
     pub async fn onboarding_completed(&self) -> Result<bool, DbError> {
@@ -667,8 +681,6 @@ mod tests {
 
     #[tokio::test]
     async fn update_item_trims_blank_titles_merges_metadata_and_recovers_corrupt_json() {
-        use sea_orm::{ConnectionTrait, DbBackend, Statement};
-
         let db = LibraryDb::open_in_memory().await.expect("open");
         let mut initial_meta = Map::new();
         initial_meta.insert("keep".to_owned(), Value::String("original".to_owned()));
@@ -781,8 +793,6 @@ mod tests {
 
     #[tokio::test]
     async fn recapture_existing_url_preserves_original_created_at_timestamp() {
-        use sea_orm::{ConnectionTrait, DbBackend, Statement};
-
         let db = LibraryDb::open_in_memory().await.expect("open");
         let first = db
             .capture_url(CaptureUrlInput {
@@ -968,5 +978,64 @@ mod tests {
             ]
         );
         assert_eq!(db.cards_by_id(&[]).await.expect("empty").len(), 0);
+    }
+
+    #[tokio::test]
+    async fn sample_queries_handle_corrupt_json_and_only_match_boolean_true() {
+        let db = LibraryDb::open_in_memory().await.expect("open");
+        let sample_note = db
+            .create_note(CreateNoteInput {
+                title: Some("Sample".to_owned()),
+                body: "s".to_owned(),
+                metadata: None,
+                sample: Some(true),
+            })
+            .await
+            .expect("sample");
+        let mut int_meta = Map::new();
+        int_meta.insert("sample".to_owned(), Value::from(1));
+        let int_note = db
+            .create_note(CreateNoteInput {
+                title: Some("IntFlag".to_owned()),
+                body: "i".to_owned(),
+                metadata: Some(int_meta),
+                sample: None,
+            })
+            .await
+            .expect("int");
+        let corrupt_note = db
+            .create_note(CreateNoteInput {
+                title: Some("Corrupt".to_owned()),
+                body: "c".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("corrupt");
+        db.conn()
+            .execute_raw(Statement::from_sql_and_values(
+                DbBackend::Sqlite,
+                "UPDATE items SET metadata = ?1 WHERE id = ?2",
+                ["{broken-json".into(), corrupt_note.detail.id.clone().into()],
+            ))
+            .await
+            .expect("corrupt meta");
+
+        assert_eq!(db.sample_count().await.expect("count"), 1);
+        let removed = db.remove_samples().await.expect("remove");
+        assert_eq!(removed, vec![sample_note.detail.id]);
+        assert_eq!(db.sample_count().await.expect("count after"), 0);
+        assert!(
+            db.get_item(&int_note.detail.id)
+                .await
+                .expect("int")
+                .is_some()
+        );
+        assert!(
+            db.get_item(&corrupt_note.detail.id)
+                .await
+                .expect("corrupt")
+                .is_some()
+        );
     }
 }
