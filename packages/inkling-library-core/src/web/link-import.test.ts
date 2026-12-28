@@ -55,3 +55,27 @@ describe("web/link-import", () => {
     expect(parsedList?.skipped).toBe(2);
   });
 });
+
+describe("web/link-import single-pass URL list parsing", () => {
+  test("ignores blank lines and # comments, strips fragments, and deduplicates tracking URLs", () => {
+    const text = [
+      "",
+      "   # Saved reading list",
+      "   ",
+      "https://example.com/article?b=2&a=1&utm_source=feed#section",
+      "https://example.com/article?a=1&b=2",
+      "example.org/bare-host",
+      "not a url",
+      "",
+    ].join("\r\n");
+
+    const parsed = parseLinkImport(text, "links.txt");
+    expect(parsed).not.toBeNull();
+    expect(parsed?.source).toBe("urls");
+    expect(parsed?.links.map((l) => l.url)).toEqual([
+      "https://example.com/article?b=2&a=1&utm_source=feed",
+      "https://example.org/bare-host",
+    ]);
+    expect(parsed?.skipped).toBe(2);
+  });
+});

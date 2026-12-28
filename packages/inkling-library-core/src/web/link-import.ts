@@ -1,4 +1,4 @@
-import { normalizeHttpUrl, tryParseHttpUrl, urlKey } from "./url.ts";
+import { tryParseHttpUrl, urlKeyFromParsed } from "./url.ts";
 
 /**
  * Reads the link lists other apps export: browser bookmarks (Netscape HTML, which Raindrop,
@@ -65,6 +65,24 @@ const ROOT_FOLDERS = new Set([
 const NETSCAPE_SIGNATURE = /<!DOCTYPE\s+NETSCAPE-Bookmark-file/iu;
 // Pocket's older export: a page of `<a href time_added tags>` lists.
 const POCKET_HTML_SIGNATURE = /<title>\s*Pocket Export\s*<\/title>/iu;
+const HTML_FILENAME_RE = /\.html?$/iu;
+const ANCHOR_HREF_RE = /<a\s[^>]*href\s*=/iu;
+const UNSAFE_URL_CHARS_RE = /[\u0000-\u001f\u007f\s]/u;
+const CLEAN_TEXT_CTRL_RE = /[\u0000-\u001f\u007f]+/gu;
+const CLEAN_TEXT_WS_RE = /\s+/gu;
+const CLEAN_NOTE_CTRL_RE = /[\u0000-\u0009\u000b-\u001f\u007f]+/gu;
+const CLEAN_NOTE_SPACE_RE = /[ \t]+/gu;
+const CLEAN_NOTE_NL_RE = /\n{3,}/gu;
+const NUMERIC_TIME_RE = /^\d+(?:\.\d+)?$/u;
+const ENTITY_RE = /&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});?/giu;
+const HTML_TAG_RE = /<[^>]*>/gu;
+const ATTR_RE = /([a-z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/giu;
+const BOOKMARK_TAG_RE = /<(\/?)(dl|h3|a|dd|dt|ul|ol|h1)\b([^>]*)>/giu;
+const CLOSE_HEADING_RE = /<\/h[13]\s*>/giu;
+const DD_END_RE = /<(?:dt|dl|\/dl|dd|h3)\b/giu;
+const CLOSE_ANCHOR_RE = /<\/a\s*>/giu;
+const POCKET_TAG_SEP_RE = /\|/u;
+const DEFAULT_TAG_SEP_RE = /[,|]/u;
 
 /**
  * The source a file is recognisably an export of, from its first bytes, or null. A plain list
@@ -83,13 +101,13 @@ export function recogniseLinkExport(text: string): LinkImportSource | null {
 export function parseLinkImport(text: string, fileName = ""): LinkImport | null {
   const content = stripBom(text);
   const head = content.slice(0, 4_096);
-  if (NETSCAPE_SIGNATURE.test(head) || POCKET_HTML_SIGNATURE.test(head))
-    return collect(
-      NETSCAPE_SIGNATURE.test(head) ? "bookmarks" : "pocket",
-      bookmarkEntries(content),
-    );
-  if (/\.html?$/iu.test(fileName) && /<a\s[^>]*href\s*=/iu.test(content))
+  const isNetscape = NETSCAPE_SIGNATURE.test(head);
+  if (isNetscape || POCKET_HTML_SIGNATURE.test(head)) {
+    return collect(isNetscape ? "bookmarks" : "pocket", bookmarkEntries(content));
+  }
+  if (HTML_FILENAME_RE.test(fileName) && ANCHOR_HREF_RE.test(content)) {
     return collect("bookmarks", bookmarkEntries(content));
+  }
   const rows = parseCsv(content);
   const source = csvSource(rows[0]);
   if (source) return collect(source, csvEntries(source, rows));
@@ -97,7 +115,13 @@ export function parseLinkImport(text: string, fileName = ""): LinkImport | null 
   return urls ? collect("urls", urls) : null;
 }
 
-type Entry = Omit<ImportedLink, "tags" | "folder"> & { tags: string[]; folder: string[] };
+type ResolvedUrl = { url: string; key: string };
+
+type Entry = Omit<ImportedLink, "tags" | "folder"> & {
+  tags: string[];
+  folder: string[];
+  resolved?: ResolvedUrl | null;
+};
 
 // One link per page: a link filed twice keeps its first title, date and folder, and gains the
 // other's tags and note.
@@ -105,19 +129,20 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
   const byKey = new Map<string, ImportedLink>();
   let skipped = 0;
   for (const entry of entries) {
-    const url = safeUrl(entry.url);
-    const key = url && urlKey(url);
-    if (!url || !key) {
+    const resolved = entry.resolved !== undefined ? entry.resolved : resolveSafeUrl(entry.url);
+    if (!resolved) {
       skipped++;
       continue;
     }
+    const { url, key } = resolved;
     const held = byKey.get(key);
     if (held) {
       skipped++;
       held.tags = uniqueTags([...held.tags, ...entry.tags]);
       if (held.folder.length === 0) held.folder = folderPath(entry.folder);
-      if (entry.note && !held.note?.includes(entry.note))
+      if (entry.note && !held.note?.includes(entry.note)) {
         held.note = clip(held.note ? `${held.note}\n\n${entry.note}` : entry.note, MAX_NOTE);
+      }
       continue;
     }
     if (byKey.size >= MAX_IMPORT_LINKS) {
@@ -139,12 +164,16 @@ function collect(source: LinkImportSource, entries: Iterable<Entry>): LinkImport
   return { source, links: [...byKey.values()], skipped };
 }
 
-function safeUrl(value: string) {
+// Parses and validates a link in a single URL parse, returning both the hash-free
+// normalized URL string and its canonical deduplication key.
+function resolveSafeUrl(value: string): ResolvedUrl | null {
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 8_192 || /[\u0000-\u001f\u007f\s]/u.test(trimmed)) return null;
+  if (!trimmed || trimmed.length > 8_192 || UNSAFE_URL_CHARS_RE.test(trimmed)) return null;
   // Only a scheme-less bare host is given https; `javascript:` and friends stay refused.
   const parsed = tryParseHttpUrl(trimmed, { allowPrivateNetwork: true });
-  return parsed ? normalizeHttpUrl(parsed.toString()) : null;
+  if (!parsed) return null;
+  parsed.hash = "";
+  return { url: parsed.toString(), key: urlKeyFromParsed(parsed) };
 }
 
 function uniqueTags(tags: Iterable<string>) {
@@ -152,8 +181,10 @@ function uniqueTags(tags: Iterable<string>) {
   const kept: string[] = [];
   for (const raw of tags) {
     const tag = cleanText(raw, MAX_LABEL);
-    if (!tag || seen.has(tag.toLowerCase())) continue;
-    seen.add(tag.toLowerCase());
+    if (!tag) continue;
+    const lower = tag.toLowerCase();
+    if (seen.has(lower)) continue;
+    seen.add(lower);
     kept.push(tag);
     if (kept.length >= MAX_LABELS) break;
   }
@@ -164,18 +195,15 @@ const folderPath = (names: readonly string[]) =>
   names.flatMap((name) => cleanText(name, MAX_LABEL) ?? []).slice(0, MAX_LABELS);
 
 const cleanText = (value: string | undefined, max: number) => {
-  const text = value
-    ?.replace(/[\u0000-\u001f\u007f]+/gu, " ")
-    .replace(/\s+/gu, " ")
-    .trim();
+  const text = value?.replace(CLEAN_TEXT_CTRL_RE, " ").replace(CLEAN_TEXT_WS_RE, " ").trim();
   return text ? clip(text, max) : undefined;
 };
 
 const cleanNote = (value: string | undefined) => {
   const text = value
-    ?.replace(/[\u0000-\u0009\u000b-\u001f\u007f]+/gu, " ")
-    .replace(/[ \t]+/gu, " ")
-    .replace(/\n{3,}/gu, "\n\n")
+    ?.replace(CLEAN_NOTE_CTRL_RE, " ")
+    .replace(CLEAN_NOTE_SPACE_RE, " ")
+    .replace(CLEAN_NOTE_NL_RE, "\n\n")
     .trim();
   return text ? clip(text, MAX_NOTE) : undefined;
 };
@@ -193,7 +221,7 @@ export function importedTime(value: string | undefined, now = Date.now()) {
   const text = value?.trim();
   if (!text) return undefined;
   let millis: number;
-  if (/^\d+(\.\d+)?$/u.test(text)) {
+  if (NUMERIC_TIME_RE.test(text)) {
     const n = Number(text);
     millis = n > 1e14 ? n / 1000 : n > 1e11 ? n : n * 1000;
   } else millis = Date.parse(text);
@@ -227,7 +255,8 @@ const NAMED_ENTITIES: Record<string, string> = {
 };
 
 function decodeEntities(text: string) {
-  return text.replace(/&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]{2,8});?/giu, (match, name: string) => {
+  if (!text.includes("&")) return text;
+  return text.replace(ENTITY_RE, (match, name: string) => {
     if (name[0] === "#") {
       const code =
         name[1] === "x" || name[1] === "X"
@@ -241,12 +270,17 @@ function decodeEntities(text: string) {
   });
 }
 
-const htmlText = (html: string) => decodeEntities(html.replace(/<[^>]*>/gu, " "));
+const htmlText = (html: string) =>
+  decodeEntities(html.includes("<") ? html.replace(HTML_TAG_RE, " ") : html);
 
 function attributes(source: string) {
   const found = new Map<string, string>();
-  for (const match of source.matchAll(/([a-z_:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/giu))
-    if (match[1]) found.set(match[1].toLowerCase(), decodeEntities(match[2] ?? match[3] ?? match[4] ?? ""));
+  ATTR_RE.lastIndex = 0;
+  for (let match = ATTR_RE.exec(source); match; match = ATTR_RE.exec(source)) {
+    if (match[1]) {
+      found.set(match[1].toLowerCase(), decodeEntities(match[2] ?? match[3] ?? match[4] ?? ""));
+    }
+  }
   return found;
 }
 
@@ -268,15 +302,15 @@ const textUntil = (html: string, from: number, end: RegExp, max: number) => {
  * Every search starts where the last stopped, so a huge file is read once.
  */
 function bookmarkEntries(html: string): Entry[] {
-  const tag = /<(\/?)(dl|h3|a|dd|dt|ul|ol|h1)\b([^>]*)>/giu;
+  BOOKMARK_TAG_RE.lastIndex = 0;
   const entries: Entry[] = [];
   const folders: (string | null)[] = [];
   let pendingFolder: string | null = null;
   let last: Entry | null = null;
-  for (let match = tag.exec(html); match; match = tag.exec(html)) {
+  for (let match = BOOKMARK_TAG_RE.exec(html); match; match = BOOKMARK_TAG_RE.exec(html)) {
     const closing = match[1] === "/";
     const name = (match[2] ?? "").toLowerCase();
-    const after = tag.lastIndex;
+    const after = BOOKMARK_TAG_RE.lastIndex;
     if (name === "dl" || name === "ul" || name === "ol") {
       if (closing) folders.pop();
       else {
@@ -287,7 +321,7 @@ function bookmarkEntries(html: string): Entry[] {
     }
     if (closing) continue;
     if (name === "h3" || name === "h1") {
-      const folder = textUntil(html, after, /<\/h[13]\s*>/giu, 2_000).trim();
+      const folder = textUntil(html, after, CLOSE_HEADING_RE, 2_000).trim();
       const attrs = attributes(match[3] ?? "");
       const isRoot =
         name === "h1" ||
@@ -301,7 +335,7 @@ function bookmarkEntries(html: string): Entry[] {
       continue;
     }
     if (name === "dd") {
-      const note = last && textUntil(html, after, /<(?:dt|dl|\/dl|dd|h3)\b/giu, MAX_NOTE).trim();
+      const note = last && textUntil(html, after, DD_END_RE, MAX_NOTE).trim();
       if (last && note) last.note = note;
       continue;
     }
@@ -311,14 +345,14 @@ function bookmarkEntries(html: string): Entry[] {
     last = href
       ? {
           url: href,
-          title: textUntil(html, after, /<\/a\s*>/giu, MAX_TITLE * 4),
+          title: textUntil(html, after, CLOSE_ANCHOR_RE, MAX_TITLE * 4),
           savedAt: importedTime(attrs.get("add_date") ?? attrs.get("time_added")),
           folder: folders.filter((folder): folder is string => folder !== null),
           tags: (attrs.get("tags") ?? "").split(","),
         }
       : null;
     if (last) entries.push(last);
-    tag.lastIndex = after;
+    BOOKMARK_TAG_RE.lastIndex = after;
   }
   return entries;
 }
@@ -369,7 +403,9 @@ export function parseCsv(text: string, maxRows = MAX_IMPORT_LINKS * 2 + 1) {
 }
 
 function parseCsvHeader(head: string) {
-  const firstLine = head.split(/\r?\n/u, 1)[0] ?? "";
+  const nl = head.indexOf("\n");
+  const rawLine = nl === -1 ? head : head.slice(0, nl);
+  const firstLine = rawLine.endsWith("\r") ? rawLine.slice(0, -1) : rawLine;
   return parseCsv(firstLine, 1)[0];
 }
 
@@ -380,8 +416,9 @@ function csvSource(row: string[] | undefined): LinkImportSource | null {
   const header = new Set(headerOf(row));
   const has = (...names: string[]) => names.every((name) => header.has(name));
   if (has("url", "time_added") && (header.has("status") || header.has("tags"))) return "pocket";
-  if (has("url", "folder", "created") && (header.has("excerpt") || header.has("highlights")))
+  if (has("url", "folder", "created") && (header.has("excerpt") || header.has("highlights"))) {
     return "raindrop";
+  }
   if (has("url", "title", "selection", "folder", "timestamp")) return "instapaper";
   if (header.has("url") || header.has("href") || header.has("link")) return "csv";
   return null;
@@ -403,8 +440,9 @@ function* csvEntries(source: LinkImportSource, rows: string[][]): Generator<Entr
   const folder = column("folder", "collection");
   const notes = [column("note", "notes", "description"), column("highlights", "selection")];
   // Pocket separates tags with `|`; Raindrop, Instapaper and the rest with commas.
-  const tagSeparator = source === "pocket" ? /\|/u : /[,|]/u;
-  for (const row of rows.slice(1)) {
+  const tagSeparator = source === "pocket" ? POCKET_TAG_SEP_RE : DEFAULT_TAG_SEP_RE;
+  for (let rowIndex = 1; rowIndex < rows.length; rowIndex++) {
+    const row = rows[rowIndex]!;
     const cell = (index: number) => (index >= 0 ? (row[index] ?? "") : "");
     // Instapaper writes nested folders as `Parent/Child`, Raindrop as `Parent / Child`.
     const folders = cell(folder)
@@ -429,14 +467,25 @@ function* csvEntries(source: LinkImportSource, rows: string[][]): Generator<Entr
 // One URL per line; blank lines and `#` comments are ignored. The text is a list only when at
 // least half its other lines are web links, so prose with a link in it is not one.
 function urlListEntries(text: string): Entry[] | null {
-  const lines = text
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line && !line.startsWith("#"));
+  const entries: Entry[] = [];
   let validCount = 0;
-  for (const line of lines) {
-    if (!/\s/u.test(line) && safeUrl(line)) validCount++;
+  let start = 0;
+  const len = text.length;
+  while (start <= len) {
+    const nl = text.indexOf("\n", start);
+    const end = nl === -1 ? len : nl;
+    const rawEnd = end > start && text.charCodeAt(end - 1) === 0x0d ? end - 1 : end;
+    if (rawEnd > start) {
+      const line = text.slice(start, rawEnd).trim();
+      if (line.length > 0 && line.charCodeAt(0) !== 0x23) {
+        const resolved = resolveSafeUrl(line);
+        if (resolved) validCount++;
+        entries.push({ url: line, tags: [], folder: [], resolved });
+      }
+    }
+    if (nl === -1) break;
+    start = nl + 1;
   }
-  if (validCount === 0 || validCount * 2 < lines.length) return null;
-  return lines.map((line) => ({ url: line, tags: [], folder: [] }));
+  if (validCount === 0 || validCount * 2 < entries.length) return null;
+  return entries;
 }
