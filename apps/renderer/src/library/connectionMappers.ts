@@ -1,4 +1,3 @@
-import type { ItemKind } from "inkling-library-core/item-kinds";
 import type {
   ItemRecord,
   Job,
@@ -16,9 +15,36 @@ import {
   type Space as PbSpace,
 } from "inkling-rpc";
 
+const OPEN_BRACE_CODE = 123;
+
+const PB_TO_SPACE_COLOR: Partial<Record<PbSpaceColor, SpaceColor>> = {
+  [PbSpaceColor.ORANGE]: "orange",
+  [PbSpaceColor.GREEN]: "green",
+  [PbSpaceColor.PINK]: "pink",
+  [PbSpaceColor.PURPLE]: "purple",
+  [PbSpaceColor.YELLOW]: "yellow",
+  [PbSpaceColor.BLUE]: "blue",
+};
+
+const SPACE_COLOR_TO_PB: Record<SpaceColor, PbSpaceColor> = {
+  orange: PbSpaceColor.ORANGE,
+  green: PbSpaceColor.GREEN,
+  pink: PbSpaceColor.PINK,
+  purple: PbSpaceColor.PURPLE,
+  yellow: PbSpaceColor.YELLOW,
+  blue: PbSpaceColor.BLUE,
+};
+
+const PB_TO_JOB_STATUS: Partial<Record<PbJobStatus, Job["status"]>> = {
+  [PbJobStatus.PROCESSING]: "processing",
+  [PbJobStatus.COMPLETED]: "completed",
+  [PbJobStatus.FAILED]: "failed",
+};
+
 export function parseJsonObject(raw: string | undefined): Record<string, unknown> {
-  const trimmed = raw?.trim();
-  if (!trimmed) return {};
+  if (!raw) return {};
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === "{}" || trimmed.charCodeAt(0) !== OPEN_BRACE_CODE) return {};
   try {
     const parsed: unknown = JSON.parse(trimmed);
     return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
@@ -73,38 +99,12 @@ export function mapDetail(item: PbItemDetail, hasArticleContent = false): ItemRe
 }
 
 export function mapSpaceColor(color: PbSpaceColor): SpaceColor {
-  switch (color) {
-    case PbSpaceColor.ORANGE:
-      return "orange";
-    case PbSpaceColor.GREEN:
-      return "green";
-    case PbSpaceColor.PINK:
-      return "pink";
-    case PbSpaceColor.PURPLE:
-      return "purple";
-    case PbSpaceColor.YELLOW:
-      return "yellow";
-    default:
-      return "blue";
-  }
+  return PB_TO_SPACE_COLOR[color] ?? "blue";
 }
 
 export function toPbSpaceColor(color?: SpaceColor): PbSpaceColor | undefined {
   if (!color) return undefined;
-  switch (color) {
-    case "orange":
-      return PbSpaceColor.ORANGE;
-    case "green":
-      return PbSpaceColor.GREEN;
-    case "pink":
-      return PbSpaceColor.PINK;
-    case "purple":
-      return PbSpaceColor.PURPLE;
-    case "yellow":
-      return PbSpaceColor.YELLOW;
-    default:
-      return PbSpaceColor.BLUE;
-  }
+  return SPACE_COLOR_TO_PB[color] ?? PbSpaceColor.BLUE;
 }
 
 export function mapSpace(s: PbSpace): Space {
@@ -122,19 +122,11 @@ export function mapSpace(s: PbSpace): Space {
 }
 
 export function mapJob(j: PbJob): Job {
-  const status =
-    j.status === PbJobStatus.PROCESSING
-      ? "processing"
-      : j.status === PbJobStatus.COMPLETED
-        ? "completed"
-        : j.status === PbJobStatus.FAILED
-          ? "failed"
-          : "pending";
   return {
     id: j.id,
     itemId: j.itemId,
     kind: j.kind,
-    status,
+    status: PB_TO_JOB_STATUS[j.status] ?? "pending",
     retryCount: j.retryCount,
     maxRetries: j.maxRetries,
     errorMessage: j.errorMessage ?? null,
@@ -146,5 +138,3 @@ export function mapJob(j: PbJob): Job {
     progressMessage: j.progressMessage ?? null,
   };
 }
-
-/** Creates a 100%-native Connect-RPC LibraryClient talking directly to the Rust backend. */
