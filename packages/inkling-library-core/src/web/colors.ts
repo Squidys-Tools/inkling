@@ -20,10 +20,37 @@ export type ColorFamily = (typeof COLOR_FAMILIES)[number];
 /** The share of an image's pixels a family must cover for the image to count as that color. */
 export const COLOR_MATCH_COVERAGE = 0.05;
 
+const clampChannel = (channel: number) =>
+  Number.isFinite(channel) ? Math.min(255, Math.max(0, channel)) : 0;
+
 const linear = (channel: number) => {
-  const value = channel / 255;
+  const value = clampChannel(channel) / 255;
   return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
 };
+
+/** Parses a `#rgb` or `#rrggbb` hex string into sRGB channels, or returns null when malformed. */
+export function parseHexColor(value: string): [number, number, number] | null {
+  const trimmed = value.trim();
+  const short = /^#([0-9a-f]{3})$/iu.exec(trimmed);
+  if (short) {
+    const digits = short[1]!;
+    return [
+      Number.parseInt(digits[0]! + digits[0]!, 16),
+      Number.parseInt(digits[1]! + digits[1]!, 16),
+      Number.parseInt(digits[2]! + digits[2]!, 16),
+    ];
+  }
+  const full = /^#([0-9a-f]{6})$/iu.exec(trimmed);
+  if (!full) return null;
+  const hex = Number.parseInt(full[1]!, 16);
+  return [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+}
+
+/** Classifies a hex color string into its search color family, returning null for malformed hex. */
+export function colorFamilyFromHex(value: string): ColorFamily | null {
+  const rgb = parseHexColor(value);
+  return rgb ? colorFamily(rgb[0], rgb[1], rgb[2]) : null;
+}
 
 /** Sorts an sRGB pixel into the family people would name it, by its OKLCh lightness, chroma and hue. */
 export function colorFamily(red: number, green: number, blue: number): ColorFamily {
