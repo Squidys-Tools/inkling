@@ -112,15 +112,33 @@ pub async fn resolve_and_validate_host(
 /// # Errors
 /// Returns [`FetchError`] on SSRF violations, redirect overflow, HTTP error
 /// status, size overflow, or transport errors.
+/// Extracts the trimmed media type slice from a `Content-Type` header without allocating,
+/// stripping any `; charset=...` or other parameters.
+#[must_use]
+pub fn parse_content_type_slice(header_value: &str) -> Option<&str> {
+    let media_type = header_value
+        .split_once(';')
+        .map_or(header_value, |(head, _)| head)
+        .trim();
+    (!media_type.is_empty()).then_some(media_type)
+}
+
+/// Checks whether a `Content-Type` header matches `expected` media type ASCII case-insensitively
+/// without allocating.
+#[must_use]
+pub fn content_type_is(header_value: &str, expected: &str) -> bool {
+    parse_content_type_slice(header_value).is_some_and(|media| media.eq_ignore_ascii_case(expected))
+}
+
 /// Extracts the normalized lowercase media type from a `Content-Type` header,
 /// stripping any `; charset=...` or other parameters.
 #[must_use]
 pub fn parse_content_type(header_value: &str) -> Option<String> {
-    let media_type = header_value.split(';').next()?.trim();
-    if media_type.is_empty() {
-        None
-    } else {
+    let media_type = parse_content_type_slice(header_value)?;
+    if media_type.bytes().any(|b| b.is_ascii_uppercase()) {
         Some(media_type.to_ascii_lowercase())
+    } else {
+        Some(media_type.to_owned())
     }
 }
 
@@ -470,5 +488,20 @@ ok";
             initial_body_capacity(Some(u64::MAX), MAX_MEDIA_BYTES),
             MAX_INITIAL_BODY_PREALLOC_BYTES
         );
+    }
+
+    #[test]
+    fn parses_and_matches_content_type_slices_without_allocating() {
+        assert_eq!(
+            parse_content_type_slice("text/html; charset=utf-8"),
+            Some("text/html")
+        );
+        assert_eq!(
+            parse_content_type_slice("  Image/WebP  "),
+            Some("Image/WebP")
+        );
+        assert_eq!(parse_content_type_slice(" ; charset=utf-8"), None);
+        assert!(content_type_is("Text/HTML; charset=UTF-8", "text/html"));
+        assert!(!content_type_is("application/json", "text/html"));
     }
 }
