@@ -17,14 +17,23 @@ use inkling_proto::FILE_DESCRIPTOR_SET;
 use inkling_proto::dev::getinkling::v1::{
     AgentServiceExt, CaptureServiceExt, DesktopServiceExt, LibraryServiceExt,
 };
+use std::io::SeekFrom;
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tower_http::limit::RequestBodyLimitLayer;
 use tower_http::trace::TraceLayer;
 
 const MAX_HTTP_BODY_BYTES: usize = 64 * 1024 * 1024;
 const IMMUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
 const MUTABLE_ASSET_CACHE_CONTROL: &str = "private, max-age=3600, must-revalidate";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ByteRangeResult {
+    Satisfiable { start: u64, end_inclusive: u64 },
+    Unsatisfiable,
+    Ignore,
+}
 
 /// Builds the complete Inkling backend Axum router:
 /// - `ConnectRPC` services (`LibraryService`, `CaptureService`, `AgentService`, `DesktopService`)
@@ -110,6 +119,99 @@ fn cache_control_for_asset(rel_path: &str) -> &'static str {
     }
 }
 
+fn parse_single_byte_range(header_value: &str, total_len: u64) -> ByteRangeResult {
+    let trimmed = header_value.trim();
+    if !trimmed
+        .get(..6)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("bytes="))
+    {
+        return ByteRangeResult::Ignore;
+    }
+    let spec = trimmed[6..].trim();
+    if spec.contains(',') {
+        return ByteRangeResult::Ignore;
+    }
+    let Some((start_raw, end_raw)) = spec.split_once('-') else {
+        return ByteRangeResult::Ignore;
+    };
+    let start_str = start_raw.trim();
+    let end_str = end_raw.trim();
+    if total_len == 0 {
+        return ByteRangeResult::Unsatisfiable;
+    }
+
+    if start_str.is_empty() {
+        let Ok(suffix) = end_str.parse::<u64>() else {
+            return ByteRangeResult::Ignore;
+        };
+        if suffix == 0 {
+            return ByteRangeResult::Unsatisfiable;
+        }
+        return ByteRangeResult::Satisfiable {
+            start: total_len.saturating_sub(suffix),
+            end_inclusive: total_len - 1,
+        };
+    }
+
+    let Ok(start) = start_str.parse::<u64>() else {
+        return ByteRangeResult::Ignore;
+    };
+    if start >= total_len {
+        return ByteRangeResult::Unsatisfiable;
+    }
+    if end_str.is_empty() {
+        return ByteRangeResult::Satisfiable {
+            start,
+            end_inclusive: total_len - 1,
+        };
+    }
+    let Ok(end) = end_str.parse::<u64>() else {
+        return ByteRangeResult::Ignore;
+    };
+    if start > end {
+        return ByteRangeResult::Unsatisfiable;
+    }
+    ByteRangeResult::Satisfiable {
+        start,
+        end_inclusive: end.min(total_len - 1),
+    }
+}
+
+async fn read_byte_range(
+    path: &std::path::Path,
+    start: u64,
+    end_inclusive: u64,
+) -> std::io::Result<Vec<u8>> {
+    let slice_len = end_inclusive.saturating_sub(start).saturating_add(1);
+    let mut file = tokio::fs::File::open(path).await?;
+    file.seek(SeekFrom::Start(start)).await?;
+    let mut buf = Vec::with_capacity(usize::try_from(slice_len).unwrap_or(0));
+    file.take(slice_len).read_to_end(&mut buf).await?;
+    Ok(buf)
+}
+
+fn apply_security_and_cache_headers(
+    headers: &mut HeaderMap,
+    cache_control: &'static str,
+    etag: Option<HeaderValue>,
+) {
+    headers.insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static(cache_control),
+    );
+    if let Some(val) = etag {
+        headers.insert(header::ETAG, val);
+    }
+    headers.insert(
+        header::X_CONTENT_TYPE_OPTIONS,
+        HeaderValue::from_static("nosniff"),
+    );
+    headers.insert(
+        header::REFERRER_POLICY,
+        HeaderValue::from_static("no-referrer"),
+    );
+}
+
 async fn serve_asset(
     State(state): State<AppState>,
     Path(rel_path): Path<String>,
@@ -123,6 +225,7 @@ async fn serve_asset(
         return StatusCode::NOT_FOUND.into_response();
     };
 
+    let total_len = meta.len();
     let cache_control = cache_control_for_asset(&rel_path);
     let etag = build_weak_etag(&meta);
     let etag_value = HeaderValue::from_str(&etag).ok();
@@ -132,48 +235,59 @@ async fn serve_asset(
         .is_some_and(|inm| etag_matches_if_none_match(inm, &etag))
     {
         let mut response = StatusCode::NOT_MODIFIED.into_response();
-        let headers = response.headers_mut();
-        headers.insert(
-            header::CACHE_CONTROL,
-            HeaderValue::from_static(cache_control),
-        );
-        if let Some(val) = etag_value {
-            headers.insert(header::ETAG, val);
-        }
-        headers.insert(
-            header::X_CONTENT_TYPE_OPTIONS,
-            HeaderValue::from_static("nosniff"),
-        );
-        headers.insert(
-            header::REFERRER_POLICY,
-            HeaderValue::from_static("no-referrer"),
-        );
+        apply_security_and_cache_headers(response.headers_mut(), cache_control, etag_value);
         return response;
+    }
+
+    let content_type = guess_content_type(resolved.extension().and_then(|e| e.to_str()));
+    if let Some(range_header) = req_headers.get(header::RANGE).and_then(|v| v.to_str().ok()) {
+        match parse_single_byte_range(range_header, total_len) {
+            ByteRangeResult::Unsatisfiable => {
+                let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+                let headers = response.headers_mut();
+                headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+                if let Ok(val) = HeaderValue::from_str(&format!("bytes */{total_len}")) {
+                    headers.insert(header::CONTENT_RANGE, val);
+                }
+                apply_security_and_cache_headers(headers, cache_control, etag_value);
+                return response;
+            }
+            ByteRangeResult::Satisfiable {
+                start,
+                end_inclusive,
+            } => {
+                let Ok(slice) = read_byte_range(&resolved, start, end_inclusive).await else {
+                    return StatusCode::NOT_FOUND.into_response();
+                };
+                let slice_len = slice.len();
+                let mut response = (StatusCode::PARTIAL_CONTENT, slice).into_response();
+                let headers = response.headers_mut();
+                headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
+                headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+                if let Ok(val) = HeaderValue::from_str(&slice_len.to_string()) {
+                    headers.insert(header::CONTENT_LENGTH, val);
+                }
+                if let Ok(val) =
+                    HeaderValue::from_str(&format!("bytes {start}-{end_inclusive}/{total_len}"))
+                {
+                    headers.insert(header::CONTENT_RANGE, val);
+                }
+                apply_security_and_cache_headers(headers, cache_control, etag_value);
+                return response;
+            }
+            ByteRangeResult::Ignore => {}
+        }
     }
 
     let Ok(bytes) = tokio::fs::read(&resolved).await else {
         return StatusCode::NOT_FOUND.into_response();
     };
 
-    let content_type = guess_content_type(resolved.extension().and_then(|e| e.to_str()));
     let mut response = (StatusCode::OK, bytes).into_response();
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    headers.insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static(cache_control),
-    );
-    if let Some(val) = etag_value {
-        headers.insert(header::ETAG, val);
-    }
-    headers.insert(
-        header::X_CONTENT_TYPE_OPTIONS,
-        HeaderValue::from_static("nosniff"),
-    );
-    headers.insert(
-        header::REFERRER_POLICY,
-        HeaderValue::from_static("no-referrer"),
-    );
+    headers.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    apply_security_and_cache_headers(headers, cache_control, etag_value);
     response
 }
 
@@ -226,6 +340,54 @@ mod tests {
         assert_eq!(
             cache_control_for_asset("items/it1/thumb.png"),
             MUTABLE_ASSET_CACHE_CONTROL
+        );
+    }
+
+    #[test]
+    fn parses_single_byte_ranges_correctly() {
+        assert_eq!(
+            parse_single_byte_range("bytes=0-3", 10),
+            ByteRangeResult::Satisfiable {
+                start: 0,
+                end_inclusive: 3,
+            }
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=6-", 10),
+            ByteRangeResult::Satisfiable {
+                start: 6,
+                end_inclusive: 9,
+            }
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=-4", 10),
+            ByteRangeResult::Satisfiable {
+                start: 6,
+                end_inclusive: 9,
+            }
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=2-999", 10),
+            ByteRangeResult::Satisfiable {
+                start: 2,
+                end_inclusive: 9,
+            }
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=10-12", 10),
+            ByteRangeResult::Unsatisfiable
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=5-2", 10),
+            ByteRangeResult::Unsatisfiable
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=-0", 10),
+            ByteRangeResult::Unsatisfiable
+        );
+        assert_eq!(
+            parse_single_byte_range("bytes=0-1, 3-4", 10),
+            ByteRangeResult::Ignore
         );
     }
 
@@ -315,6 +477,62 @@ mod tests {
                 .get(header::CACHE_CONTROL)
                 .and_then(|v| v.to_str().ok()),
             Some(IMMUTABLE_ASSET_CACHE_CONTROL)
+        );
+    }
+
+    #[tokio::test]
+    async fn asset_route_serves_206_partial_content_and_416_on_invalid_range() {
+        let dir = tempdir().expect("tempdir");
+        let paths = LibraryPaths::new(dir.path());
+        paths.ensure_dirs().expect("dirs");
+        let item_dir = paths.item_assets_dir("it-range").expect("dir");
+        fs::create_dir_all(&item_dir).expect("mkdir");
+        fs::write(item_dir.join("doc.pdf"), b"0123456789").expect("write");
+
+        let db = LibraryDb::open_in_memory().await.expect("db");
+        let app = build_router(AppState::new(db, paths));
+
+        let partial = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-range/doc.pdf")
+                    .header(header::RANGE, "bytes=2-5")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(
+            partial
+                .headers()
+                .get(header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok()),
+            Some("bytes 2-5/10")
+        );
+        let slice = axum::body::to_bytes(partial.into_body(), 1024)
+            .await
+            .expect("body");
+        assert_eq!(&slice[..], b"2345");
+
+        let unsatisfiable = app
+            .oneshot(
+                Request::builder()
+                    .uri("/assets/items/it-range/doc.pdf")
+                    .header(header::RANGE, "bytes=50-60")
+                    .body(Body::empty())
+                    .expect("req"),
+            )
+            .await
+            .expect("oneshot");
+        assert_eq!(unsatisfiable.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(
+            unsatisfiable
+                .headers()
+                .get(header::CONTENT_RANGE)
+                .and_then(|v| v.to_str().ok()),
+            Some("bytes */10")
         );
     }
 }
