@@ -1,4 +1,4 @@
-use crate::github::{GithubRelease, select_best_update};
+use crate::github::{GithubRelease, ReleaseManifest, select_best_update, select_from_manifest};
 use crate::model::{
     MAX_ASSET_BYTES, ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState,
 };
@@ -13,14 +13,17 @@ use tokio::fs::File;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::{Mutex, RwLock, watch};
 
-/// Default GitHub repository polled for releases.
+/// Primary download CDN base hosting `{latest,nightly}/manifest.json` and release assets.
+pub const DEFAULT_DL_BASE: &str = "https://dl.getinkling.dev";
+/// Default GitHub repository polled as fallback for releases.
 pub const DEFAULT_GITHUB_REPO: &str = "Squidys-Tools/inkling";
 /// Default periodic check cadence (4 hours).
 pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
 
-/// Stateful, scheduled GitHub Releases updater controller.
+/// Stateful, scheduled updater controller backed by `dl.getinkling.dev` with GitHub Releases fallback.
 #[derive(Debug)]
 pub struct UpdateController {
+    dl_base: Option<String>,
     api_base: String,
     repo: String,
     staging_dir: PathBuf,
@@ -32,10 +35,11 @@ pub struct UpdateController {
 }
 
 impl UpdateController {
-    /// Creates a new updater controller targeting `Squidys-Tools/inkling`.
+    /// Creates a new updater controller targeting `dl.getinkling.dev` with fallback to `Squidys-Tools/inkling`.
     #[must_use]
     pub fn new(current_version: impl Into<String>, staging_dir: PathBuf) -> Self {
-        Self::with_endpoint(
+        Self::with_endpoints(
+            DEFAULT_DL_BASE,
             "https://api.github.com",
             DEFAULT_GITHUB_REPO,
             current_version.into(),
@@ -44,11 +48,51 @@ impl UpdateController {
         )
     }
 
-    /// Creates a controller with a custom GitHub API base URL (for tests or enterprise mirrors).
+    /// Creates a controller with a custom GitHub API base URL (disabling the primary manifest feed).
     #[must_use]
     pub fn with_endpoint(
         api_base: impl Into<String>,
         repo: impl Into<String>,
+        current_version: String,
+        staging_dir: PathBuf,
+        platform: TargetPlatform,
+    ) -> Self {
+        Self::build(
+            None,
+            api_base.into(),
+            repo.into(),
+            current_version,
+            staging_dir,
+            platform,
+        )
+    }
+
+    /// Creates a controller with custom `dl.getinkling.dev` manifest base and GitHub API fallback base.
+    #[must_use]
+    pub fn with_endpoints(
+        dl_base: impl Into<String>,
+        api_base: impl Into<String>,
+        repo: impl Into<String>,
+        current_version: String,
+        staging_dir: PathBuf,
+        platform: TargetPlatform,
+    ) -> Self {
+        let base = dl_base.into();
+        let dl_base = (!base.trim().is_empty()).then_some(base);
+        Self::build(
+            dl_base,
+            api_base.into(),
+            repo.into(),
+            current_version,
+            staging_dir,
+            platform,
+        )
+    }
+
+    fn build(
+        dl_base: Option<String>,
+        api_base: String,
+        repo: String,
         current_version: String,
         staging_dir: PathBuf,
         platform: TargetPlatform,
@@ -66,8 +110,9 @@ impl UpdateController {
             .build()
             .expect("reqwest client");
         Self {
-            api_base: api_base.into(),
-            repo: repo.into(),
+            dl_base,
+            api_base,
+            repo,
             staging_dir,
             platform,
             client,
@@ -110,47 +155,85 @@ impl UpdateController {
         next
     }
 
-    /// Checks GitHub Releases once and updates state to `Available` or `UpToDate`.
+    /// Checks `dl.getinkling.dev` `manifest.json` first, falling back to GitHub Releases on failure.
     pub async fn check_now(&self) -> UpdateState {
         self.set_phase(UpdatePhase::Checking).await;
         let snapshot = self.state().await;
-        let url = format!(
-            "{}/repos/{}/releases?per_page=20",
-            self.api_base.trim_end_matches('/'),
-            self.repo
-        );
 
-        let result = async {
-            let resp = self
-                .client
-                .get(&url)
-                .header("Accept", "application/vnd.github+json")
-                .send()
-                .await?;
-            if !resp.status().is_success() {
-                return Err(UpdateError::ApiStatus(resp.status().as_u16()));
+        let result = if let Some(dl_base) = &self.dl_base {
+            match self.check_manifest_feed(dl_base, &snapshot).await {
+                Ok(found) => Ok(found),
+                Err(err) => {
+                    tracing::warn!(error = %err, "manifest feed check failed; falling back to GitHub Releases");
+                    self.check_github_releases(&snapshot).await
+                }
             }
-            let releases: Vec<GithubRelease> = resp.json().await?;
-            select_best_update(
-                &snapshot.current_version,
-                snapshot.channel,
-                self.platform,
-                &releases,
-            )
-        }
-        .await;
+        } else {
+            self.check_github_releases(&snapshot).await
+        };
 
         match result {
             Ok(Some(release)) => self.set_phase(UpdatePhase::Available { release }).await,
             Ok(None) => self.set_phase(UpdatePhase::UpToDate).await,
             Err(err) => {
-                tracing::warn!(error = %err, "github release check failed");
+                tracing::warn!(error = %err, "release check failed");
                 self.set_phase(UpdatePhase::Error {
                     message: err.to_string(),
                 })
                 .await
             }
         }
+    }
+
+    async fn check_manifest_feed(
+        &self,
+        dl_base: &str,
+        snapshot: &UpdateState,
+    ) -> Result<Option<ReleaseInfo>, UpdateError> {
+        let feed = match snapshot.channel {
+            UpdateChannel::Stable => "latest",
+            UpdateChannel::Nightly => "nightly",
+        };
+        let url = format!("{}/{feed}/manifest.json", dl_base.trim_end_matches('/'));
+        let resp = self.client.get(&url).send().await?;
+        if !resp.status().is_success() {
+            return Err(UpdateError::ApiStatus(resp.status().as_u16()));
+        }
+        let manifest: ReleaseManifest = resp.json().await?;
+        select_from_manifest(
+            &snapshot.current_version,
+            snapshot.channel,
+            self.platform,
+            &manifest,
+            dl_base,
+        )
+    }
+
+    async fn check_github_releases(
+        &self,
+        snapshot: &UpdateState,
+    ) -> Result<Option<ReleaseInfo>, UpdateError> {
+        let url = format!(
+            "{}/repos/{}/releases?per_page=20",
+            self.api_base.trim_end_matches('/'),
+            self.repo
+        );
+        let resp = self
+            .client
+            .get(&url)
+            .header("Accept", "application/vnd.github+json")
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Err(UpdateError::ApiStatus(resp.status().as_u16()));
+        }
+        let releases: Vec<GithubRelease> = resp.json().await?;
+        select_best_update(
+            &snapshot.current_version,
+            snapshot.channel,
+            self.platform,
+            &releases,
+        )
     }
 
     /// Downloads the currently `Available` release into `staging_dir` and verifies SHA-256.
@@ -254,7 +337,7 @@ impl UpdateController {
         Ok(())
     }
 
-    /// Spawns a background scheduler checking GitHub Releases on `interval`.
+    /// Spawns a background scheduler checking for updates on `interval`.
     pub fn spawn_scheduler(
         self: &Arc<Self>,
         interval: Duration,
