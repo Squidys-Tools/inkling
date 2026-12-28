@@ -10,14 +10,28 @@ mkdir -p "$OUT_DIR"
 cd "$ROOT_DIR"
 
 bun run --cwd apps/renderer build
-cargo build --release -p inkling-desktop -p inkling-service -p inkling-cli
+cargo build --release -p inkling-service -p inkling-cli
 
-if command -v cargo-tauri >/dev/null 2>&1; then
-  (cd crates/inkling-desktop && cargo tauri build --bundles deb,appimage)
-  find "${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release/bundle" \
-    -type f \( -name '*.deb' -o -name '*.AppImage' \) \
-    -exec cp {} "$OUT_DIR/" \;
-fi
+export APPIMAGE_EXTRACT_AND_RUN=1
+(
+  cd crates/inkling-desktop
+  if command -v cargo-tauri >/dev/null 2>&1; then
+    cargo tauri build --bundles deb,appimage --features tauri-gui
+  else
+    bun x @tauri-apps/cli@2 build --bundles deb,appimage --features tauri-gui
+  fi
+)
+
+BUNDLE_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release/bundle"
+DEB_PATH="$(find "$BUNDLE_DIR/deb" -type f -name '*.deb' | head -n 1)"
+test -n "$DEB_PATH"
+cp "$DEB_PATH" "$OUT_DIR/inkling-${VERSION}-linux-${ARCH}.deb"
+cp "$DEB_PATH" "$OUT_DIR/inkling-linux-${ARCH}.deb"
+
+APPIMAGE_PATH="$(find "$BUNDLE_DIR/appimage" -type f -name '*.AppImage' | head -n 1)"
+test -n "$APPIMAGE_PATH"
+cp "$APPIMAGE_PATH" "$OUT_DIR/inkling-${VERSION}-linux-${ARCH}.AppImage"
+cp "$APPIMAGE_PATH" "$OUT_DIR/inkling-linux-${ARCH}.AppImage"
 
 STAGE_DIR="$(mktemp -d)"
 trap 'rm -rf "$STAGE_DIR"' EXIT
@@ -29,4 +43,4 @@ VERSIONED="inkling-${VERSION}-linux-${ARCH}.tar.gz"
 CANONICAL="inkling-linux-${ARCH}.tar.gz"
 tar -C "$STAGE_DIR" -czf "$OUT_DIR/$VERSIONED" "inkling-linux-${ARCH}"
 cp "$OUT_DIR/$VERSIONED" "$OUT_DIR/$CANONICAL"
-echo "Linux unsigned packages ready in $OUT_DIR"
+echo "Linux unsigned packages (.AppImage, .deb, CLI tarball) ready in $OUT_DIR"

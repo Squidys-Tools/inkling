@@ -8,16 +8,31 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 Set-Location $RootDir
 bun run --cwd apps/renderer build
-cargo build --release -p inkling-desktop -p inkling-service -p inkling-cli
+cargo build --release -p inkling-service -p inkling-cli
 
-if (Get-Command cargo-tauri -ErrorAction SilentlyContinue) {
-  Push-Location (Join-Path $RootDir "crates\inkling-desktop")
-  cargo tauri build --bundles nsis
-  Pop-Location
-  $BundleRoot = Join-Path $TargetDir "release\bundle"
-  if (Test-Path $BundleRoot) {
-    Get-ChildItem -Path $BundleRoot -Recurse -Include *.exe | Copy-Item -Destination $OutDir
+Push-Location (Join-Path $RootDir "crates\inkling-desktop")
+try {
+  if (Get-Command cargo-tauri -ErrorAction SilentlyContinue) {
+    cargo tauri build --bundles nsis,msi --features tauri-gui
+  } else {
+    bun x @tauri-apps/cli@2 build --bundles nsis,msi --features tauri-gui
   }
+} finally {
+  Pop-Location
+}
+
+$BundleRoot = Join-Path $TargetDir "release\bundle"
+$NsisExe = Get-ChildItem -Path (Join-Path $BundleRoot "nsis") -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $NsisExe) {
+  throw "Expected NSIS installer .exe in $BundleRoot\nsis"
+}
+Copy-Item -Force -Path $NsisExe.FullName -Destination (Join-Path $OutDir "inkling-setup-$Version-windows-x86_64.exe")
+Copy-Item -Force -Path $NsisExe.FullName -Destination (Join-Path $OutDir "inkling-windows-x86_64-setup.exe")
+
+$MsiPkg = Get-ChildItem -Path (Join-Path $BundleRoot "msi") -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
+if ($MsiPkg) {
+  Copy-Item -Force -Path $MsiPkg.FullName -Destination (Join-Path $OutDir "inkling-$Version-windows-x86_64.msi")
+  Copy-Item -Force -Path $MsiPkg.FullName -Destination (Join-Path $OutDir "inkling-windows-x86_64.msi")
 }
 
 $BinDir = Join-Path $TargetDir "release"
@@ -30,4 +45,4 @@ Compress-Archive -Force -Path `
   -DestinationPath $Versioned
 Copy-Item -Force -Path $Versioned -Destination $Canonical
 
-Write-Host "Windows unsigned packages ready in $OutDir"
+Write-Host "Windows unsigned packages (NSIS .exe, .msi, portable .zip) ready in $OutDir"
