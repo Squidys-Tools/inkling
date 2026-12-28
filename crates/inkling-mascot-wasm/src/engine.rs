@@ -8,9 +8,14 @@ use std::sync::LazyLock;
 
 /// Maximum per-frame delta integrated into physics so waking from a background tab stays smooth.
 pub const MAX_DT_SECS: f32 = 0.05;
+const BLINK_PERIOD_SECS: f32 = 4.6;
 const BLINK_START_SECS: f32 = 4.44;
 const INV_BLINK_WINDOW_SECS: f32 = 1.0 / 0.16;
+const INV_FACE_MORPH_SECS: f32 = 1.0 / FACE_MORPH_SECS;
+const INV_LOOK_MORPH_SECS: f32 = 1.0 / LOOK_MORPH_SECS;
 const INV_GAZE_ALPHA_RANGE: f32 = 1.0 / 24.0;
+const SAD_TILT_COS: f32 = 0.983_843_7;
+const SAD_TILT_SIN: f32 = 0.179_029_57;
 
 struct ContourBasis {
     cos_a: [f32; BODY_SAMPLES],
@@ -201,12 +206,24 @@ impl MascotEngine {
             0.0
         };
         self.time_secs += dt;
-        self.morph_t = (self.morph_t + dt / FACE_MORPH_SECS).min(1.0);
-        let look_alpha = (dt / LOOK_MORPH_SECS).min(1.0);
-        self.look_yaw = lerp(self.look_yaw, self.target_yaw, look_alpha);
-        self.look_pitch = lerp(self.look_pitch, self.target_pitch, look_alpha);
-        self.look_mix = lerp(self.look_mix, self.target_look_mix, look_alpha);
-        self.blink_phase = (self.blink_phase + dt) % 4.6;
+        if self.morph_t < 1.0 {
+            self.morph_t = dt.mul_add(INV_FACE_MORPH_SECS, self.morph_t).min(1.0);
+        }
+        if self.look_yaw.to_bits() != self.target_yaw.to_bits()
+            || self.look_pitch.to_bits() != self.target_pitch.to_bits()
+            || self.look_mix.to_bits() != self.target_look_mix.to_bits()
+        {
+            let look_alpha = (dt * INV_LOOK_MORPH_SECS).min(1.0);
+            self.look_yaw = lerp(self.look_yaw, self.target_yaw, look_alpha);
+            self.look_pitch = lerp(self.look_pitch, self.target_pitch, look_alpha);
+            self.look_mix = lerp(self.look_mix, self.target_look_mix, look_alpha);
+        }
+        let next_blink = self.blink_phase + dt;
+        self.blink_phase = if next_blink >= BLINK_PERIOD_SECS {
+            next_blink - BLINK_PERIOD_SECS
+        } else {
+            next_blink
+        };
 
         let t = self.time_secs;
         match self.pose.state {
@@ -257,8 +274,13 @@ impl MascotEngine {
             MascotFace::Curious => (6.0, 9.0),
             MascotFace::Sad => (5.4, 5.2),
         };
-        let gaze_x =
-            self.look_yaw * self.look_mix * 9.5 + (t * 0.7).sin() * (1.0 - self.look_mix) * 2.0;
+        let inv_mix = 1.0 - self.look_mix;
+        let drift_x = if inv_mix > 0.0 {
+            (t * 0.7).sin() * inv_mix * 2.0
+        } else {
+            0.0
+        };
+        let gaze_x = (self.look_yaw * self.look_mix).mul_add(9.5, drift_x);
         let gaze_y = self.look_pitch * self.look_mix * 6.5;
 
         let sep = 10.5;
@@ -266,24 +288,28 @@ impl MascotEngine {
         let alpha = (-gaze_x.abs())
             .mul_add(INV_GAZE_ALPHA_RANGE, 1.0)
             .clamp(0.4, 1.0);
-        let mut eyes = [EyeTransform::default(); 2];
-        for (idx, side) in [-1.0_f32, 1.0_f32].into_iter().enumerate() {
-            let ex = cx + gaze_x + side * sep;
-            let ey = cy + gaze_y - 2.0;
-            let tilt = if matches!(self.pose.face, MascotFace::Sad) {
-                side * 0.18
-            } else {
-                0.0
-            };
-            let (sin_t, cos_t) = tilt.sin_cos();
-            eyes[idx] = EyeTransform {
-                matrix: [cos_t, sin_t, -sin_t, cos_t, ex, ey],
+        let is_sad = matches!(self.pose.face, MascotFace::Sad);
+        let base_x = cx + gaze_x;
+        let ey = cy + gaze_y - 2.0;
+        let (cos_t, sin_abs) = if is_sad {
+            (SAD_TILT_COS, SAD_TILT_SIN)
+        } else {
+            (1.0, 0.0)
+        };
+        [
+            EyeTransform {
+                matrix: [cos_t, -sin_abs, sin_abs, cos_t, base_x - sep, ey],
                 width: eye_w,
                 height,
                 alpha,
-            };
-        }
-        eyes
+            },
+            EyeTransform {
+                matrix: [cos_t, sin_abs, -sin_abs, cos_t, base_x + sep, ey],
+                width: eye_w,
+                height,
+                alpha,
+            },
+        ]
     }
 
     #[must_use]
@@ -320,6 +346,19 @@ fn write_contour_into(buf: &mut [f32], motion: BodyMotion, t: f32) {
     let vert_radius = BASE_RADIUS * motion.sy;
 
     let (pairs, _) = buf.as_chunks_mut::<2>();
+    if motion.cx.to_bits() == 0
+        && (motion.sx - 1.0).abs() <= f32::EPSILON
+        && (motion.sy - 1.0).abs() <= f32::EPSILON
+    {
+        for (i, pair) in pairs.iter_mut().take(BODY_SAMPLES).enumerate() {
+            let h3 = basis.sin_3a[i].mul_add(cos_t3, basis.cos_3a[i] * sin_t3);
+            let h5 = basis.cos_5a[i].mul_add(cos_t5, basis.sin_5a[i] * sin_t5);
+            let r = BASE_RADIUS * motion.wobble.mul_add(h3, wobble_half.mul_add(h5, 1.0));
+            pair[0] = basis.cos_a[i] * r;
+            pair[1] = basis.sin_a[i].mul_add(r, motion.cy);
+        }
+        return;
+    }
     for (i, pair) in pairs.iter_mut().take(BODY_SAMPLES).enumerate() {
         let h3 = basis.sin_3a[i].mul_add(cos_t3, basis.cos_3a[i] * sin_t3);
         let h5 = basis.cos_5a[i].mul_add(cos_t5, basis.sin_5a[i] * sin_t5);
@@ -370,6 +409,55 @@ fn lerp(a: f32, b: f32, t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_fast_path_and_precomputed_damping_match_general_integration() {
+        assert!((SAD_TILT_COS - 0.18_f32.cos()).abs() < 1e-6);
+        assert!((SAD_TILT_SIN - 0.18_f32.sin()).abs() < 1e-6);
+
+        let mut engine = MascotEngine::default();
+        engine.set_pose(MascotPoseTarget {
+            state: MascotStateId::Idle,
+            face: MascotFace::Sad,
+        });
+        for _ in 0..400 {
+            {
+                let frame = engine.step(0.025);
+                assert!(frame.body_xy.iter().all(|v| v.is_finite()));
+                assert!((frame.eyes[0].matrix[0] - SAD_TILT_COS).abs() < f32::EPSILON);
+                assert!((frame.eyes[0].matrix[1] + SAD_TILT_SIN).abs() < f32::EPSILON);
+                assert!((frame.eyes[1].matrix[1] - SAD_TILT_SIN).abs() < f32::EPSILON);
+            }
+            assert!(engine.blink_phase() >= 0.0 && engine.blink_phase() < BLINK_PERIOD_SECS);
+        }
+
+        // Verify exact idle contour coordinates at settled timestamp.
+        let t = engine.time_secs();
+        let cy = (t * 1.4).sin() * 0.8;
+        let frame = engine.current_frame();
+        for i in 0..BODY_SAMPLES {
+            #[allow(clippy::cast_precision_loss)]
+            let angle = (i as f32 / BODY_SAMPLES as f32) * TAU;
+            let harmonic = 1.0
+                + 0.015 * (angle * 3.0 + t * 2.1).sin()
+                + 0.0075 * (angle * 5.0 - t * 1.7).cos();
+            let r = BASE_RADIUS * harmonic;
+            assert!((frame.body_xy[i * 2] - angle.cos() * r).abs() < 1e-4);
+            assert!((frame.body_xy[i * 2 + 1] - (cy + angle.sin() * r)).abs() < 1e-4);
+        }
+
+        // Full look_mix == 1.0 converges cleanly without NaN.
+        engine.set_look(0.5, -0.25, 1.0);
+        for _ in 0..40 {
+            let frame = engine.step(0.05);
+            assert!(
+                frame
+                    .eyes
+                    .iter()
+                    .all(|e| e.matrix.iter().all(|v| v.is_finite()))
+            );
+        }
+    }
 
     #[test]
     fn step_into_slice_matches_structured_frame_and_guards_short_slices() {
