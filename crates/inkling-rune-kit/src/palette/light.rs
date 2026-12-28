@@ -13,7 +13,7 @@ pub(super) fn light_tokens() -> InklingTokens {
         app: c("#efebe5"),
         frame: c("#f6f3ee"),
         sunken: c("#eeeae3"),
-        surface: c("#fbfaf7"),
+        surface: c("#faf7f2"),
         raised: c("#ffffff"),
         hover: c("#dfd9cf"),
         border: c("#e0dad1"),
