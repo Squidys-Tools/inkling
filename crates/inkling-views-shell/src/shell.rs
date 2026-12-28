@@ -132,8 +132,9 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
                 .w(320.0)
                 .items_center()
                 .justify_between()
+                .gap(8.0)
                 .px(14.0)
-                .py(9.0)
+                .py(6.0)
                 .radius(10.0)
                 .fill(t.raised)
                 .border(
@@ -151,7 +152,10 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
                             t.danger
                         } else {
                             t.ink_strong
-                        }),
+                        })
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
                 )
                 .child(
                     IconButton::new(&icons::CLOSE)
