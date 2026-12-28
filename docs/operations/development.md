@@ -89,8 +89,7 @@ second, upgrades of the library's schema, exports and imports, model downloads, 
 connect through web access, and a minute after launch the number of items, the size of the
 database and the disk space left. From the desktop app it records what arrives from outside the
 window (its kind, never what it is), refused requests to the capture receiver, the real reason an
-update, auto-import folder or screen capture failed, the keep-running setting and remote access's
-status, sleep and wake, memory every 15 minutes, and a last run that ended without closing.
+update, auto-import folder or screen capture failed, the keep-running setting, sleep and wake, memory every 15 minutes, and a last run that ended without closing.
 
 Three parts keep notes of their own, because they run without the app:
 
@@ -161,12 +160,6 @@ serves `apps/site/dist/client`. Its download buttons link the installers of the
 latest GitHub release, looked up once per build. Build it with
 `bun run build:site`, which runs Vite on Node: under the Bun runtime, StyleX's
 production media-query parser fails.
-
-The `/waitlist` page needs `VITE_CLERK_PUBLISHABLE_KEY` in the Vercel project's
-environment variables and in `apps/site/.env.local` for local runs (`*.local` is
-ignored by git). Without it the page says the waitlist is not open. In the Clerk
-dashboard, set the access mode to Waitlist and keep email enabled, since
-invitation emails need it.
 
 Iterate on the site with `bun run dev:site` (hot reload; read the port from its
 output). At start it rebuilds `/demo/` only if something the demo is built from changed, so restart it to see renderer changes there. To open it from another machine, press `t + enter` in its terminal, or start it with `bun run dev:site:tunnel`: it prints a trycloudflare.com address served through `cloudflared`. The first use downloads a pinned `cloudflared` into `node_modules/.cache/cloudflared/`, checks its checksum, and reuses it until the worktree's settle action deletes `node_modules`; the version and checksums are in `apps/site/tunnel.ts`. The address is public and a dev server hands out the worktree's source, so close the tunnel (`t + enter` again) when done. Vercel's automatic Git deployments are disabled in

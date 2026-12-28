@@ -28,7 +28,6 @@ inkling-media = { path = "../inkling-media" }
 inkling-ocr = { path = "../inkling-ocr" }
 inkling-proto = { path = "../inkling-proto" }
 inkling-protocol = { path = "../inkling-protocol" }
-inkling-remote = { path = "../inkling-remote" }
 inkling-screenshots = { path = "../inkling-screenshots" }
 inkling-search = { path = "../inkling-search" }
 inkling-sync = { path = "../inkling-sync" }
