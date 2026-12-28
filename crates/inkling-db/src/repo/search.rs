@@ -293,8 +293,11 @@ impl LibraryDb {
             .all(self.conn())
             .await?;
         let by_id: HashMap<String, LibraryCard> = active_rows
-            .iter()
-            .map(|m| (m.id.clone(), model_to_card(m)))
+            .into_iter()
+            .map(|m| {
+                let card = model_to_card(m);
+                (card.id.clone(), card)
+            })
             .collect();
         Ok(ids
             .into_iter()
@@ -345,8 +348,11 @@ impl LibraryDb {
             .all(self.conn())
             .await?;
         let by_id: HashMap<String, LibraryCard> = active_rows
-            .iter()
-            .map(|m| (m.id.clone(), model_to_card(m)))
+            .into_iter()
+            .map(|m| {
+                let card = model_to_card(m);
+                (card.id.clone(), card)
+            })
             .collect();
         Ok(ids
             .into_iter()
