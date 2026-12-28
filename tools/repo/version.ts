@@ -19,7 +19,6 @@ export function chromeManifestVersion(version: string): string {
 export function collectJsonTargets(root: string): string[] {
   const targets: string[] = [
     join(root, "package.json"),
-    join(root, "crates/inkling-desktop/tauri.conf.json"),
     join(root, "apps/extension/manifest.chrome.json"),
   ];
   for (const dir of ["packages", "apps"]) {

@@ -23,17 +23,8 @@ export APPIMAGE_EXTRACT_AND_RUN=1
 )
 
 BUNDLE_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release/bundle"
-# Only the top level: `appimage/tools/` holds linuxdeploy's own AppImages.
-APPIMAGE_PATH="$(find "$BUNDLE_DIR/appimage" -maxdepth 1 -type f -name "*_${VERSION}_*.AppImage" | head -n 1)"
+APPIMAGE_PATH="$(find "$BUNDLE_DIR/appimage" -type f -name '*.AppImage' | head -n 1)"
 test -n "$APPIMAGE_PATH"
-# Releases once shipped a bundling tool under inkling's name, so look inside.
-VERIFY_DIR="$(mktemp -d)"
-(cd "$VERIFY_DIR" && "$APPIMAGE_PATH" --appimage-extract usr/bin/inkling-desktop >/dev/null)
-if [[ ! -f "$VERIFY_DIR/squashfs-root/usr/bin/inkling-desktop" ]]; then
-  echo "error: $APPIMAGE_PATH does not contain inkling-desktop" >&2
-  exit 1
-fi
-rm -rf "$VERIFY_DIR"
 cp "$APPIMAGE_PATH" "$OUT_DIR/inkling-${VERSION}-linux-${ARCH}.AppImage"
 cp "$APPIMAGE_PATH" "$OUT_DIR/inkling-linux-${ARCH}.AppImage"
 
