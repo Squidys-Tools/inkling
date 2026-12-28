@@ -41,6 +41,11 @@ pub enum FetchError {
     SchemeDowngrade { from: String, to: String },
     #[error("response body exceeded limit of {limit} bytes")]
     ResponseTooLarge { limit: usize },
+    #[error(
+        "disallowed response content-type: {}",
+        actual.as_deref().unwrap_or("<missing>")
+    )]
+    DisallowedContentType { actual: Option<String> },
     #[error("http status {status}")]
     HttpStatus { status: u16 },
     #[error("network error: {0}")]
@@ -102,6 +107,7 @@ pub const SENSITIVE_REDIRECT_HEADERS: [&str; 4] = [
 pub struct SafeFetcher {
     options: FetchOptions,
     headers: HeaderMap,
+    allowed_content_types: Option<Vec<String>>,
 }
 
 impl SafeFetcher {
@@ -111,7 +117,23 @@ impl SafeFetcher {
         Self {
             options,
             headers: HeaderMap::new(),
+            allowed_content_types: None,
         }
+    }
+
+    /// Overrides the maximum response body byte cap.
+    #[must_use]
+    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+        self.options.max_bytes = max_bytes;
+        self
+    }
+
+    /// Restricts accepted responses to media types matching `allowlist`
+    /// (exact types such as `"text/html"` or type wildcards such as `"image/*"`).
+    #[must_use]
+    pub fn with_allowed_content_types(mut self, allowlist: Vec<String>) -> Self {
+        self.allowed_content_types = Some(allowlist);
+        self
     }
 
     /// Adds a request header sent on the initial hop and same-origin redirects.
@@ -131,7 +153,45 @@ impl SafeFetcher {
 
     /// Fetches `raw_url` under all configured security controls.
     pub async fn fetch(&self, raw_url: &str) -> Result<FetchedDocument, FetchError> {
-        fetch_url_with_headers(raw_url, &self.options, &self.headers).await
+        let allow_refs: Option<Vec<&str>> = self
+            .allowed_content_types
+            .as_ref()
+            .map(|list| list.iter().map(String::as_str).collect());
+        fetch_url_checked(raw_url, &self.options, &self.headers, allow_refs.as_deref()).await
+    }
+}
+
+/// Validates an optional `Content-Type` header against an allowlist of exact media types
+/// (e.g. `"text/html"`, `"application/pdf"`) or type wildcards (e.g. `"image/*"`).
+///
+/// An empty allowlist accepts any content type. When non-empty, missing or unmatched
+/// media types return [`FetchError::DisallowedContentType`].
+pub fn validate_content_type_allowlist(
+    content_type: Option<&str>,
+    allowlist: &[&str],
+) -> Result<(), FetchError> {
+    if allowlist.is_empty() {
+        return Ok(());
+    }
+    let Some(actual) = content_type.and_then(parse_content_type_slice) else {
+        return Err(FetchError::DisallowedContentType { actual: None });
+    };
+    let matched = allowlist.iter().any(|allowed| {
+        let pattern = allowed.trim();
+        if let Some(prefix) = pattern.strip_suffix("/*") {
+            actual.split_once('/').is_some_and(|(kind, subtype)| {
+                !subtype.is_empty() && kind.eq_ignore_ascii_case(prefix)
+            })
+        } else {
+            actual.eq_ignore_ascii_case(pattern)
+        }
+    });
+    if matched {
+        Ok(())
+    } else {
+        Err(FetchError::DisallowedContentType {
+            actual: Some(actual.to_ascii_lowercase()),
+        })
     }
 }
 
@@ -323,6 +383,15 @@ pub async fn fetch_url_with_headers(
     options: &FetchOptions,
     initial_headers: &HeaderMap,
 ) -> Result<FetchedDocument, FetchError> {
+    fetch_url_checked(raw_url, options, initial_headers, None).await
+}
+
+async fn fetch_url_checked(
+    raw_url: &str,
+    options: &FetchOptions,
+    initial_headers: &HeaderMap,
+    allowed_content_types: Option<&[&str]>,
+) -> Result<FetchedDocument, FetchError> {
     let mut current = validate_http_url(raw_url, options.allow_private_ips)?;
     let mut hop_headers = initial_headers.clone();
 
@@ -368,6 +437,10 @@ pub async fn fetch_url_with_headers(
             .get(CONTENT_TYPE)
             .and_then(|v| v.to_str().ok())
             .and_then(parse_content_type);
+
+        if let Some(allowlist) = allowed_content_types {
+            validate_content_type_allowlist(content_type.as_deref(), allowlist)?;
+        }
 
         if let Some(len) = resp.content_length()
             && usize::try_from(len).unwrap_or(usize::MAX) > options.max_bytes
@@ -770,5 +843,92 @@ ok";
             received_at_b.contains("accept: text/plain"),
             "non-sensitive Accept header should remain"
         );
+    }
+
+    #[test]
+    fn validates_content_type_allowlist_exact_and_wildcard_rules() {
+        assert!(
+            validate_content_type_allowlist(
+                Some("Text/HTML; charset=UTF-8"),
+                &["text/html", "application/xhtml+xml"]
+            )
+            .is_ok()
+        );
+        assert!(validate_content_type_allowlist(Some("image/webp"), &["image/*"]).is_ok());
+        assert!(validate_content_type_allowlist(None, &[]).is_ok());
+
+        assert!(matches!(
+            validate_content_type_allowlist(Some("application/javascript"), &["text/html"]),
+            Err(FetchError::DisallowedContentType { actual: Some(ref ct) })
+                if ct == "application/javascript"
+        ));
+        assert!(matches!(
+            validate_content_type_allowlist(
+                Some("image/svg+xml"),
+                &["image/png", "image/jpeg", "image/webp"]
+            ),
+            Err(FetchError::DisallowedContentType { actual: Some(ref ct) })
+                if ct == "image/svg+xml"
+        ));
+        assert!(matches!(
+            validate_content_type_allowlist(None, &["text/html"]),
+            Err(FetchError::DisallowedContentType { actual: None })
+        ));
+    }
+
+    #[tokio::test]
+    async fn safe_fetcher_enforces_chunked_byte_cap_and_content_type_allowlist() {
+        // 1. Chunked response with no Content-Length exceeding max_bytes must fail cleanly.
+        let chunked_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let chunked_addr = chunked_listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = chunked_listener.accept().await {
+                let mut buf = [0_u8; 512];
+                let _ = sock.read(&mut buf).await;
+                let chunk = "A".repeat(40);
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n28\r\n{chunk}\r\n28\r\n{chunk}\r\n0\r\n\r\n"
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let capped = SafeFetcher::new(FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        })
+        .with_max_bytes(50);
+        let err = capped
+            .fetch(&format!("http://{chunked_addr}/stream"))
+            .await
+            .expect_err("must reject oversized chunked body");
+        assert!(matches!(err, FetchError::ResponseTooLarge { limit: 50 }));
+
+        // 2. Disallowed Content-Type is rejected cleanly before accepting response.
+        let ct_listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let ct_addr = ct_listener.local_addr().expect("addr");
+        tokio::spawn(async move {
+            if let Ok((mut sock, _)) = ct_listener.accept().await {
+                let mut buf = [0_u8; 512];
+                let _ = sock.read(&mut buf).await;
+                let resp = "HTTP/1.1 200 OK\r\nContent-Type: application/javascript\r\nContent-Length: 10\r\nConnection: close\r\n\r\nalert(1);//";
+                let _ = sock.write_all(resp.as_bytes()).await;
+            }
+        });
+
+        let restricted = SafeFetcher::new(FetchOptions {
+            allow_private_ips: true,
+            ..Default::default()
+        })
+        .with_allowed_content_types(vec!["text/html".to_owned(), "image/png".to_owned()]);
+        let ct_err = restricted
+            .fetch(&format!("http://{ct_addr}/script.js"))
+            .await
+            .expect_err("must reject disallowed content type");
+        assert!(matches!(
+            ct_err,
+            FetchError::DisallowedContentType { actual: Some(ref ct) }
+                if ct == "application/javascript"
+        ));
     }
 }
