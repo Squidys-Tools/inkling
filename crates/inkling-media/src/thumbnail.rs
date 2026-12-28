@@ -7,6 +7,8 @@ use std::io::Cursor;
 
 /// Maximum dimension (width or height) for generated card thumbnails.
 pub const DEFAULT_THUMBNAIL_MAX_EDGE: u32 = 640;
+/// Maximum raw input image size accepted for decoding (64 MiB).
+pub const MAX_IMAGE_INPUT_BYTES: usize = 64 * 1024 * 1024;
 /// Maximum total decoded pixel count allowed before full image decoding (100 MP).
 pub const MAX_IMAGE_PIXELS: u64 = 100_000_000;
 /// Maximum single edge dimension allowed in image headers.
@@ -20,6 +22,20 @@ pub struct ThumbnailOutput {
     pub height: u32,
     pub source_width: u32,
     pub source_height: u32,
+}
+
+/// Validates that raw image bytes are non-empty and within `MAX_IMAGE_INPUT_BYTES`.
+pub(crate) fn validate_input_bytes(raw_bytes: &[u8]) -> Result<(), MediaError> {
+    if raw_bytes.is_empty() {
+        return Err(MediaError::EmptyInput);
+    }
+    if raw_bytes.len() > MAX_IMAGE_INPUT_BYTES {
+        return Err(MediaError::InputTooLarge {
+            size: raw_bytes.len(),
+            limit: MAX_IMAGE_INPUT_BYTES,
+        });
+    }
+    Ok(())
 }
 
 /// Validates that image dimensions are non-zero and within pixel/edge safety bounds.
@@ -57,9 +73,7 @@ fn decoder_limits() -> Limits {
 /// Inspects only the image header to verify dimensions against `MAX_IMAGE_PIXELS`
 /// before allocating a full pixel buffer.
 pub fn check_image_dimensions(raw_bytes: &[u8]) -> Result<(u32, u32), MediaError> {
-    if raw_bytes.is_empty() {
-        return Err(MediaError::EmptyInput);
-    }
+    validate_input_bytes(raw_bytes)?;
     let reader = ImageReader::new(Cursor::new(raw_bytes))
         .with_guessed_format()
         .map_err(image::ImageError::IoError)?;
@@ -80,8 +94,9 @@ pub fn decode_image_checked(raw_bytes: &[u8]) -> Result<DynamicImage, MediaError
 
 /// Decodes an image and produces a SIMD-resized PNG thumbnail preserving aspect ratio.
 pub fn generate_thumbnail(raw_bytes: &[u8], max_edge: u32) -> Result<ThumbnailOutput, MediaError> {
-    if raw_bytes.is_empty() {
-        return Err(MediaError::EmptyInput);
+    validate_input_bytes(raw_bytes)?;
+    if max_edge == 0 {
+        return Err(MediaError::InvalidDimensions);
     }
     let img = decode_image_checked(raw_bytes)?;
     resize_to_thumbnail(&img, max_edge)
@@ -93,11 +108,12 @@ pub fn resize_to_thumbnail(
     max_edge: u32,
 ) -> Result<ThumbnailOutput, MediaError> {
     let (src_w, src_h) = img.dimensions();
-    if src_w == 0 || src_h == 0 {
+    validate_dimensions(src_w, src_h)?;
+    if max_edge == 0 {
         return Err(MediaError::InvalidDimensions);
     }
 
-    let (dst_w, dst_h) = fit_within(src_w, src_h, max_edge.max(1));
+    let (dst_w, dst_h) = fit_within(src_w, src_h, max_edge.min(MAX_IMAGE_DIMENSION));
     let mut out = Cursor::new(Vec::with_capacity(estimated_png_capacity(dst_w, dst_h)));
     if dst_w == src_w && dst_h == src_h {
         img.write_to(&mut out, ImageFormat::Png)?;
@@ -191,8 +207,8 @@ const fn fit_within(w: u32, h: u32, max_edge: u32) -> (u32, u32) {
     let half = (longest / 2) as u64;
     let denom = longest as u64;
     let max_u64 = max_edge as u64;
-    let scaled_w = ((w as u64) * max_u64 + half) / denom;
-    let scaled_h = ((h as u64) * max_u64 + half) / denom;
+    let scaled_w = (w as u64).saturating_mul(max_u64).saturating_add(half) / denom;
+    let scaled_h = (h as u64).saturating_mul(max_u64).saturating_add(half) / denom;
     let out_w = if scaled_w == 0 {
         1
     } else if scaled_w > max_u64 {
@@ -311,5 +327,38 @@ mod tests {
             check_image_dimensions(&extreme_edge),
             Err(MediaError::DimensionsTooLarge { .. })
         ));
+    }
+
+    #[test]
+    fn rejects_oversized_input_and_zero_or_overflowing_dimensions() {
+        let oversized = vec![0u8; MAX_IMAGE_INPUT_BYTES + 1];
+        assert!(matches!(
+            generate_thumbnail(&oversized, 300),
+            Err(MediaError::InputTooLarge { .. })
+        ));
+        assert!(matches!(
+            validate_dimensions(0, 100),
+            Err(MediaError::InvalidDimensions)
+        ));
+        assert!(matches!(
+            validate_dimensions(100, 0),
+            Err(MediaError::InvalidDimensions)
+        ));
+        assert!(matches!(
+            validate_dimensions(u32::MAX, u32::MAX),
+            Err(MediaError::DimensionsTooLarge { .. })
+        ));
+
+        let empty_img = DynamicImage::ImageRgba8(RgbaImage::new(0, 0));
+        assert!(matches!(
+            resize_to_thumbnail(&empty_img, 300),
+            Err(MediaError::InvalidDimensions)
+        ));
+        let valid_img = DynamicImage::ImageRgb8(RgbImage::from_pixel(32, 32, Rgb([1, 2, 3])));
+        assert!(matches!(
+            resize_to_thumbnail(&valid_img, 0),
+            Err(MediaError::InvalidDimensions)
+        ));
+        assert_eq!(fit_within(u32::MAX, 100, u32::MAX), (u32::MAX, 100));
     }
 }
