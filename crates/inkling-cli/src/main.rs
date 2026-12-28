@@ -6,8 +6,26 @@ use inkling_db::LibraryDb;
 use inkling_mcp::InklingMcpServer;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput};
 use rmcp::ServiceExt;
+use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::sync::Arc;
+
+const STDOUT_BUF_CAPACITY: usize = 16 * 1024;
+
+fn write_pretty_json_buffered<W, F>(
+    writer: W,
+    serialize: F,
+) -> Result<(), Box<dyn std::error::Error>>
+where
+    W: Write,
+    F: FnOnce(&mut BufWriter<W>) -> Result<(), serde_json::Error>,
+{
+    let mut out = BufWriter::with_capacity(STDOUT_BUF_CAPACITY, writer);
+    serialize(&mut out)?;
+    out.write_all(b"\n")?;
+    out.flush()?;
+    Ok(())
+}
 
 fn validate_server_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
@@ -109,11 +127,16 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match cli.command {
         Command::Status => {
-            println!("{}", serde_json::to_string_pretty(&db.status().await?)?);
+            let status = db.status().await?;
+            write_pretty_json_buffered(io::stdout().lock(), |w| {
+                serde_json::to_writer_pretty(w, &status)
+            })?;
         }
         Command::Search { query, limit } => {
             let hits = db.search_text(&query, limit, false).await?;
-            println!("{}", serde_json::to_string_pretty(&hits)?);
+            write_pretty_json_buffered(io::stdout().lock(), |w| {
+                serde_json::to_writer_pretty(w, &hits)
+            })?;
         }
         Command::Add { url, title, text } => {
             let saved = if let Some(source_url) = url {
@@ -132,13 +155,15 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .await?
             };
-            println!("{}", serde_json::to_string_pretty(&saved)?);
+            write_pretty_json_buffered(io::stdout().lock(), |w| {
+                serde_json::to_writer_pretty(w, &saved)
+            })?;
         }
         Command::Spaces => {
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&db.list_spaces().await?)?
-            );
+            let spaces = db.list_spaces().await?;
+            write_pretty_json_buffered(io::stdout().lock(), |w| {
+                serde_json::to_writer_pretty(w, &spaces)
+            })?;
         }
         Command::Mcp => {
             let server = InklingMcpServer::new(Arc::new(db), Arc::new(paths));
@@ -210,5 +235,16 @@ mod tests {
             cli.configured_endpoint().as_deref(),
             Some("http://127.0.0.1:41930")
         );
+    }
+
+    #[test]
+    fn buffers_pretty_json_output_with_trailing_newline() {
+        let mut sink = Vec::new();
+        let payload = serde_json::json!({ "items": ["a", "b"], "count": 2 });
+        write_pretty_json_buffered(&mut sink, |w| serde_json::to_writer_pretty(w, &payload))
+            .expect("buffered write");
+        assert!(sink.ends_with(b"\n"));
+        let parsed: serde_json::Value = serde_json::from_slice(&sink).expect("valid json");
+        assert_eq!(parsed, payload);
     }
 }
