@@ -4,11 +4,44 @@
 
 use clap::Parser;
 use inkling_app::host::{DesktopArgs, boot_desktop_session, stage_boot_error, take_staged_init};
-use inkling_app::{app_spec, build_native_menu_items, platform};
+use inkling_app::{app_spec, build_native_menu_items, default_init, platform};
 use inkling_core::logging::init_tracing;
 use rune::App;
 
+/// Returns true when the process was invoked with Rune's built-in headless flags
+/// (`--snap`, `--scene`, `--tree`, `--script`, `--list-scenes`, etc.).
+fn is_rune_headless_invocation() -> bool {
+    std::env::args().skip(1).any(|arg| {
+        matches!(
+            arg.as_str(),
+            "--snap"
+                | "--scene"
+                | "--tree"
+                | "--script"
+                | "--list-scenes"
+                | "--dump-tree"
+                | "--size"
+                | "--scale"
+        ) || arg.starts_with("--snap=")
+            || arg.starts_with("--scene=")
+            || arg.starts_with("--tree=")
+            || arg.starts_with("--script=")
+            || arg.starts_with("--size=")
+            || arg.starts_with("--scale=")
+    })
+}
+
 fn main() {
+    if is_rune_headless_invocation() {
+        let mut app = App::new(app_spec(default_init))
+            .chrome(platform::window_chrome(platform::current_platform()));
+        for item in build_native_menu_items() {
+            app = app.menu_item(item);
+        }
+        app.run();
+        return;
+    }
+
     init_tracing(false);
     let args = DesktopArgs::parse();
 
