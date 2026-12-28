@@ -156,7 +156,7 @@ jobs:
               assets[name] = {
                   "sha256": h,
                   "size": os.path.getsize(path),
-                  "url": f"https://github.com/Squidys-Tools/inkling/releases/download/{tag}/{name}",
+                  "url": f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}/{name}",
               }
           print(json.dumps({
               "version": version,
