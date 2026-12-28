@@ -1,5 +1,6 @@
-use super::*;
-use inkling_protocol::rpc::CreateNoteInput;
+use crate::LibraryDb;
+use inkling_protocol::rpc::{CreateNoteInput, CreateSpaceInput, UpdateSpaceInput};
+use inkling_protocol::{SpaceColor, SpaceKind, SpaceQuery};
 
 #[tokio::test]
 async fn spaces_lifecycle_keeps_items_and_restores_atomically() {
