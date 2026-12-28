@@ -8,9 +8,21 @@ use url::Url;
 
 pub const DEEPLINK_SCHEME: &str = "inkling";
 pub const MAX_TEXT_LEN: usize = 64 * 1024;
+/// Maximum accepted raw length of a single `inkling://` deep link URL (8 KiB).
+pub const MAX_DEEPLINK_URL_LEN: usize = 8 * 1024;
+/// Maximum number of query parameters permitted in a deep link URL.
+pub const MAX_DEEPLINK_PARAMS: usize = 32;
+
+const FORBIDDEN_TARGET_SCHEMES: &[&str] = &["javascript", "data", "vbscript", "file"];
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum DeepLinkError {
+    #[error("deep link url length {len} exceeds maximum of {limit} bytes")]
+    UrlTooLong { len: usize, limit: usize },
+    #[error("deep link contains {count} parameters, exceeding limit of {limit}")]
+    TooManyParams { count: usize, limit: usize },
+    #[error("deep link contains forbidden control characters")]
+    ControlCharacters,
     #[error("invalid deep link url: {0}")]
     InvalidUrl(String),
     #[error("unsupported scheme `{0}`; expected `inkling`")]
@@ -83,8 +95,68 @@ fn classify_route(host: &str) -> Option<DeepLinkRoute> {
 ///
 /// # Errors
 /// Returns [`DeepLinkError`] for non-`inkling://` URLs, missing required fields, or unsafe HTTP URLs.
+#[must_use]
+fn contains_disallowed_control_char(input: &str) -> bool {
+    input
+        .bytes()
+        .any(|b| b == 0 || (b < 0x20 && !matches!(b, b'\t' | b'\n' | b'\r')) || b == 0x7F)
+}
+
+#[must_use]
+fn has_forbidden_target_scheme(raw: &str) -> bool {
+    let mut buf = [0u8; 16];
+    let mut len = 0usize;
+    let mut found_colon = false;
+    for &byte in raw.as_bytes() {
+        if byte <= b' ' || byte == 0x7F {
+            continue;
+        }
+        if byte == b':' {
+            found_colon = true;
+            break;
+        }
+        if len >= buf.len() {
+            return false;
+        }
+        buf[len] = byte.to_ascii_lowercase();
+        len += 1;
+    }
+    found_colon
+        && FORBIDDEN_TARGET_SCHEMES
+            .iter()
+            .any(|scheme| &buf[..len] == scheme.as_bytes())
+}
+
+fn validate_query_params(parsed: &Url) -> Result<(), DeepLinkError> {
+    let mut param_count = 0usize;
+    for (k, v) in parsed.query_pairs() {
+        param_count += 1;
+        if param_count > MAX_DEEPLINK_PARAMS {
+            return Err(DeepLinkError::TooManyParams {
+                count: param_count,
+                limit: MAX_DEEPLINK_PARAMS,
+            });
+        }
+        if contains_disallowed_control_char(&k) || contains_disallowed_control_char(&v) {
+            return Err(DeepLinkError::ControlCharacters);
+        }
+    }
+    Ok(())
+}
+
 pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
-    let parsed = Url::parse(raw.trim()).map_err(|e| DeepLinkError::InvalidUrl(e.to_string()))?;
+    let trimmed_raw = raw.trim();
+    if trimmed_raw.len() > MAX_DEEPLINK_URL_LEN {
+        return Err(DeepLinkError::UrlTooLong {
+            len: trimmed_raw.len(),
+            limit: MAX_DEEPLINK_URL_LEN,
+        });
+    }
+    if trimmed_raw.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        return Err(DeepLinkError::ControlCharacters);
+    }
+
+    let parsed = Url::parse(trimmed_raw).map_err(|e| DeepLinkError::InvalidUrl(e.to_string()))?;
     if !parsed.scheme().eq_ignore_ascii_case(DEEPLINK_SCHEME) {
         return Err(DeepLinkError::WrongScheme(parsed.scheme().to_owned()));
     }
@@ -93,6 +165,8 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
     let Some(route) = classify_route(host) else {
         return Err(DeepLinkError::UnknownAction(host.to_ascii_lowercase()));
     };
+
+    validate_query_params(&parsed)?;
 
     let param = |key: &str| -> Option<String> {
         parsed
@@ -157,6 +231,14 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
 }
 
 fn resolve_target_url(parsed: &Url, raw_url: &str) -> Result<String, DeepLinkError> {
+    if raw_url.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        return Err(DeepLinkError::ControlCharacters);
+    }
+    if has_forbidden_target_scheme(raw_url) {
+        return Err(DeepLinkError::UnsafeTargetUrl(
+            "forbidden target url scheme".to_owned(),
+        ));
+    }
     let mut safe =
         parse_safe_http_url(raw_url).map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?;
     if safe.fragment().is_none()
@@ -370,5 +452,54 @@ mod tests {
             parse_deeplink("https://getinkling.dev"),
             Err(DeepLinkError::WrongScheme(_))
         ));
+    }
+
+    #[test]
+    fn enforces_url_length_param_count_control_chars_and_javascript_target_rejection() {
+        let too_long = format!(
+            "inkling://note?body={}",
+            "a".repeat(MAX_DEEPLINK_URL_LEN + 1)
+        );
+        assert!(matches!(
+            parse_deeplink(&too_long),
+            Err(DeepLinkError::UrlTooLong { .. })
+        ));
+
+        let mut many_params = String::from("inkling://search?");
+        for i in 0..=MAX_DEEPLINK_PARAMS {
+            if i > 0 {
+                many_params.push('&');
+            }
+            let _ = std::fmt::Write::write_fmt(&mut many_params, format_args!("p{i}=1"));
+        }
+        assert!(matches!(
+            parse_deeplink(&many_params),
+            Err(DeepLinkError::TooManyParams { .. })
+        ));
+
+        assert_eq!(
+            parse_deeplink("inkling://note?body=hello\r\nworld"),
+            Err(DeepLinkError::ControlCharacters)
+        );
+        assert_eq!(
+            parse_deeplink("inkling://note?body=hello%00world"),
+            Err(DeepLinkError::ControlCharacters)
+        );
+
+        for bad_target in [
+            "inkling://save?url=javascript%3Aalert(1)",
+            "inkling://save?url=JaVaScRiPt%3Aalert(1)",
+            "inkling://save?url=data%3Atext%2Fhtml%2C%3Cscript%3E",
+            "inkling://save?url=vbscript%3Amsgbox(1)",
+            "inkling://save?url=file%3A%2F%2F%2Fetc%2Fpasswd",
+        ] {
+            assert!(
+                matches!(
+                    parse_deeplink(bad_target),
+                    Err(DeepLinkError::UnsafeTargetUrl(_))
+                ),
+                "target={bad_target}"
+            );
+        }
     }
 }
