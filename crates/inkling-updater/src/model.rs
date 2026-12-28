@@ -15,6 +15,8 @@ pub enum UpdateError {
     ApiStatus(u16),
     #[error("no matching platform asset found in release {0}")]
     NoMatchingAsset(String),
+    #[error("insecure update URL rejected (HTTPS required): {0}")]
+    InsecureUrl(String),
     #[error("checksum mismatch: expected {expected}, got {actual}")]
     ChecksumMismatch { expected: String, actual: String },
     #[error("asset exceeds maximum allowed size of {MAX_ASSET_BYTES} bytes")]
