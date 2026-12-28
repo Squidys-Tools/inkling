@@ -1,0 +1,27 @@
+[package]
+name = "inkling-qa"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+clap.workspace = true
+image.workspace = true
+inkling-app = { path = "../inkling-app" }
+inkling-app-state = { path = "../inkling-app-state" }
+inkling-core = { path = "../inkling-core" }
+inkling-db = { path = "../inkling-db" }
+inkling-protocol = { path = "../inkling-protocol" }
+inkling-rune-kit = { path = "../inkling-rune-kit" }
+rmcp = { version = "3.17", features = ["server", "macros", "transport-io"] }
+rune.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+uuid.workspace = true
