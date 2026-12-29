@@ -14,49 +14,8 @@ pub struct CardMenu {
 impl InklingApp {
     /// Opens the menu on a card. On one of several selected cards it acts on all of them.
     pub fn open_card_menu(&mut self, id: &str, at: PointerPress) {
-        let selected = &self.library.selected_ids;
-        let ids = if selected.contains(id) && selected.len() > 1 {
-            self.library
-                .cards
-                .iter()
-                .filter(|card| selected.contains(&card.id))
-                .map(|card| card.id.clone())
-                .collect()
-        } else {
-            vec![id.to_owned()]
-        };
+        let ids = self.acting_ids(id);
         self.card_menu = Some(CardMenu { ids, at });
-    }
-
-    /// Whether every one of these items is in the Pile.
-    #[must_use]
-    pub fn all_in_pile(&self, pile: &str, ids: &[String]) -> bool {
-        self.library
-            .space_members
-            .get(pile)
-            .is_some_and(|members| ids.iter().all(|id| members.contains(id)))
-    }
-
-    /// Puts all of these items in the Pile, or takes them all out if they are already there.
-    pub fn file_in_pile(&mut self, pile: &str, ids: &[String]) {
-        let remove = self.all_in_pile(pile, ids);
-        for id in ids {
-            let member = self
-                .library
-                .space_members
-                .get(pile)
-                .is_some_and(|members| members.contains(id));
-            if member == remove {
-                self.toggle_item_space(pile, id);
-            }
-        }
-        if let Some(name) = self.library.space_by_id(pile).map(|s| s.name.clone()) {
-            self.toast = Some(ToastNotice::info(if remove {
-                format!("Removed from {name}")
-            } else {
-                format!("Added to {name}")
-            }));
-        }
     }
 
     /// Moves these items to the Trash, or brings them back.
@@ -74,4 +33,11 @@ impl InklingApp {
             }));
         }
     }
+}
+
+/// An open sidebar menu: the Pile or Trail it acts on, and where it was asked for.
+#[derive(Debug, Clone)]
+pub struct SpaceMenu {
+    pub id: String,
+    pub at: PointerPress,
 }

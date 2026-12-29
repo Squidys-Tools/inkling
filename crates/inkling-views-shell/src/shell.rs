@@ -22,7 +22,7 @@ use crate::{
     onboarding::onboarding_view,
     settings::settings_modal_view,
     shortcuts::shortcuts_modal_view,
-    sidebar::sidebar_view,
+    sidebar::{sidebar_view, space_menu_el},
     topbar::workspace_topbar_view,
 };
 
@@ -58,6 +58,10 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
 
     let mut layer = Vec::new();
     if let Some(menu) = card_menu_el(s, &k, &mut layer) {
+        root = root.child(menu).children(layer);
+    }
+    let mut layer = Vec::new();
+    if let Some(menu) = space_menu_el(s, &k, &mut layer) {
         root = root.child(menu).children(layer);
     }
 

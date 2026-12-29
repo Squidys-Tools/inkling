@@ -324,8 +324,8 @@ impl PersistenceSink for LiveDesktopSink {
     fn delete_space(&self, id: &str) {
         self.inner.delete_space(id);
     }
-    fn swap_spaces(&self, a: &str, b: &str) {
-        self.inner.swap_spaces(a, b);
+    fn reorder_spaces(&self, ids: &[String]) {
+        self.inner.reorder_spaces(ids);
     }
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool) {
         self.inner.set_space_membership(space_id, item_id, member);

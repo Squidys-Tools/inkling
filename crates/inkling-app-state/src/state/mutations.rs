@@ -442,20 +442,6 @@ impl InklingApp {
         )));
     }
 
-    /// Swaps the sidebar order of two Spaces and persists to SQLite.
-    pub fn swap_spaces(&mut self, a: &str, b: &str) {
-        let Some(pos_a) = self.library.spaces.iter().position(|sp| sp.id == a) else {
-            return;
-        };
-        let Some(pos_b) = self.library.spaces.iter().position(|sp| sp.id == b) else {
-            return;
-        };
-        self.library.spaces.swap(pos_a, pos_b);
-        if let Some(ref sink) = self.persistence {
-            sink.swap_spaces(a, b);
-        }
-    }
-
     /// Toggles membership of `item_id` in regular `space_id`.
     pub fn toggle_item_space(&mut self, space_id: &str, item_id: &str) {
         let members = self

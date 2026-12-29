@@ -46,7 +46,7 @@ pub trait PersistenceSink: Send + Sync {
     fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>);
     fn update_space_query(&self, id: &str, query: &SpaceQuery);
     fn delete_space(&self, id: &str);
-    fn swap_spaces(&self, a: &str, b: &str);
+    fn reorder_spaces(&self, ids: &[String]);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
 
     /// Saves links from another app, and records them as the import Undo takes back.
@@ -238,9 +238,8 @@ enum DbOp {
     DeleteSpace {
         id: String,
     },
-    SwapSpaces {
-        a: String,
-        b: String,
+    ReorderSpaces {
+        ids: Vec<String>,
     },
     SetSpaceMembership {
         space_id: String,
@@ -303,8 +302,8 @@ impl SqlitePersistenceSink {
                     DbOp::DeleteSpace { id } => {
                         let _ = db.delete_space(&id).await;
                     }
-                    DbOp::SwapSpaces { a, b } => {
-                        let _ = db.swap_spaces(&a, &b).await;
+                    DbOp::ReorderSpaces { ids } => {
+                        let _ = db.reorder_spaces(&ids).await;
                     }
                     DbOp::SetSpaceMembership {
                         space_id,
@@ -581,11 +580,8 @@ impl PersistenceSink for SqlitePersistenceSink {
         let _ = self.tx.send(DbOp::DeleteSpace { id: id.to_owned() });
     }
 
-    fn swap_spaces(&self, a: &str, b: &str) {
-        let _ = self.tx.send(DbOp::SwapSpaces {
-            a: a.to_owned(),
-            b: b.to_owned(),
-        });
+    fn reorder_spaces(&self, ids: &[String]) {
+        let _ = self.tx.send(DbOp::ReorderSpaces { ids: ids.to_vec() });
     }
 
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool) {
