@@ -1,79 +1,98 @@
 # inkling verification map
 
-The maintained source for verifying inkling's user-facing behavior with the `verify-inkling` skill. Read this index, then drive the matching feature file.
+The maintained index for verifying Inkling's user-facing behavior with `verify-inkling`. Read the feature file for the surface you changed, then drive it. Read [../references/harness.md](../references/harness.md) for exact harness tools, fixture contents, keys, scenes, and limitations.
 
-## Baseline preconditions
+## Baseline
 
-- Launch with `instance.ts launch` (seeded demo library: Everything shows 99 active items; nine Spaces — six Regular `Design references`/`Read later`/`Weekend reading`/`Japan, spring 2027 🌸`/`Things to read when the internet is down and the kettle is on`/`Gift ideas` and three Smart `Kyoto`/`All my notes`/`Mountains`; the Trash holds 8 cards — 3 trashed copies of active items, ids `archive-5`/`archive-10`/`archive-12`, plus 5 Trash-only seeds). Run `doctor` and require no FAIL.
-- Every recipe starts from that state and uses `$I` for `bun .claude/skills/verify-inkling/scripts/instance.ts`.
-- Never drive an instance this run did not launch.
+1. Run `bun .claude/skills/verify-inkling/scripts/qa.ts doctor .artifacts/verify-inkling/doctor` and require exit 0. The runner builds `inkling-qa`; build `inkling-app` before static snapshots.
+2. Start recipes from a fresh fixture. The `demo` fixture has 13 active items, 1 archived item, and 4 Spaces, but IDs are regenerated every session. The `empty` fixture has none. The `stress` fixture has 180 notes and 6 Trails.
+3. Never use the person's real library, desktop, clipboard, file picker, tray, browser, or an installed Inkling. The QA fixture is temporary and isolated.
+4. A proof records visible state and stored state. Use `qa_inspect_state`, `qa_get_a11y`, `qa_audit`, PNGs, and the Rust persistence tests named in each feature file.
 
 ## Driving conventions
 
-- Drive through the app's API first (SKILL.md, Drive). Name the route in the proof: `openMenu` dispatches a `contextmenu` event, `navigate` pushes a route and `newSpace` opens the form directly, so they prove the menu, page or form, not a right-click, card click or `+` button; `choose` and `answer` skip the click on the menu item or confirm button.
-- `$I command` acts by name, `$I command click control=<id>` and `select` work the named controls, `$I state` reads the route, focus, reachable card ids, open menu, confirm, toasts and named controls, and `$I snap <name>` records the window. `state.desktop` holds what the run would have done on the desktop (SKILL.md, Drive).
-- In Git Bash on Windows, export `MSYS2_ARG_CONV_EXCL='*'` before using `$I`; otherwise Bash rewrites a route value that starts with `/` (as in `to=/item/12`) to a Windows path before Bun sees it, and `navigate` answers 422 `unknown-command`.
-- The grid is virtualized: `state.cards` lists the rendered cards, not the library. Count items with `db`.
-- Cards are reachable only on a grid with no page over it: if `openMenu item=<id>` does nothing, close any dialog (`answer`, `back` for the settings sheet, `press key=Escape`), then `$I command navigate to=/`; `navigate` is declined while a dialog is open.
-- After every mutation read the stored row with `$I db "<SELECT>"` and record `$I snap <name>`.
+- Prefer the real entry point: click a card or sidebar row, press the shortcut, type in the field, or trigger the native-menu action. Use `qa_navigate` only as setup and say so in the proof.
+- Use `qa_click_role` with exact accessible names for cards, and `qa_click_key` for stable keyed controls. Keys and fixture data are listed in [../references/harness.md](../references/harness.md).
+- Use `cmd: true` in `qa_press_key` for Ctrl/Cmd shortcuts. `qa_type_text` types into the current focus only.
+- Interactive fixture IDs are random. Do not copy an ID from one run into another recipe.
+- The interactive demo fixture is kind-poor after its SQLite seed round-trip. Use static scenes for per-kind card rendering.
+- The free-form harness cannot resolve native file dialogs, inject clipboard content, restart the same fixture, right-click by key, or query element geometry. Use the focused Rust tests named below for those paths.
 
-## Proof and skip reporting
+## Broad live coverage
 
-- Capture the action and the resulting state: before screenshot, each command, after screenshot, and the row.
-- Record the feature ID and entry point with every artifact in `PROOF.md`.
-- Report an unreachable path with the command tried and the error code. Do not call it verified through another path.
+`target/debug/inkling-qa run --dossier-dir <out>` runs 26 Runtime + SQLite scenarios. They cover onboarding, search and filters, capture validation and persistence, Shuffle, Trash, stress layout, representative native-menu metadata, Spaces, detail editing and reload, every settings tab, themes, BOM search state, fault recovery, responsive viewports, untitled notes, Space rename/delete, bookmark import, quick preview open/close, command palette, smart Trail editing, related items, samples, Markdown edge cases, settings persistence, URL hardening, Unicode/RTL/XSS input, margin-note search, narrow workspace layout, a pinned selection-bar audit, and Shuffle keys. Despite scenario names, current coverage does not prove user-driven multiselect, Quick Preview action clicks, full grid-keyboard navigation, Reader rendering, narrow Shuffle layout, BOM typing, or every native-menu dispatch.
+
+`target/debug/inkling-qa snap --app-bin target/debug/inkling-app --out-dir <out>` renders the static visual matrix and also runs the scenario suite. Use static scenes for all nine editorial card kinds, high-contrast themes, modals, onboarding, and marketing states. On Windows the binaries end in `.exe`.
+
+Warning-only audit output is not automatically a pass or a product bug. In the 2026-12-29 pass, all 26 scenarios passed while the card grid emitted repeated `LabelInNameMismatch` warnings. Rune's audit treats every visible descendant of a composite card as label text, while Inkling currently names the control by its title. Shuffle also emitted warning-only layer-occlusion reports. Investigate new or changed warnings; do not use a zero-warning count as the definition of done, and do not silently reuse these known warnings as cover for unrelated accessibility failures.
+
+A feature file names extra focused tests when a path needs the embedded backend, paste/drop injection, file dialogs, permanent delete, backup/restore, CLI/MCP gates, or other behavior outside free-form MCP.
 
 ## Features
 
-Last full pass: 2026-12-24, the desktop app on Linux, the Windows setup window and the packaged service smoke on Windows 11. Last full pass of the desktop app on Windows 11: 2026-12-27. macOS has never been driven. A pass replaces these dates; what a feature's drive leaves out is in its own Status line, which holds no dates, so a pass that finds nothing new touches this line alone. The packaged smoke needs the fixed companion port, which an installed inkling holds (see [keep-running](./keep-running.md)).
+Last full pass of the native Rust/Rune app: 2026-12-29 on Windows 11 with `x86_64-pc-windows-gnu`. A pass replaces this date; what a feature's drive leaves out is in its own file. macOS and Linux have not been driven in the native harness from this pass.
 
-- [Capture a note](./capture-note.md): Add > Note > Save to library, Ctrl+Enter.
-- [Edit a note](./edit-note.md): note card > write page, or item view > Edit note > Save.
-- [Capture a quote](./capture-quote.md): Add > Quote.
-- [Capture a link](./capture-link.md): a URL in the add tile (uses the network for the URL you type).
-- [Capture by deep link](./capture-deep-link.md): `inkling://capture?url=...` as a launch argument, no GUI.
-- [Capture by the extension receiver](./capture-extension.md): POST to the loopback receiver, no GUI.
-- [Capture through the inbox](./capture-inbox.md): durable inbox files imported at startup or through the running app's second-instance handoff.
-- [Keep running in the tray](./keep-running.md): Settings > Browser extension > After you quit; the background service and its packaged smoke.
-- [Screenshot capture](./screenshot-capture.md): Add > Screen, the region/whole-screen overlay with inkling hidden.
-- [Search](./search.md): `Search your library`, Ctrl+K, empty state, Clear search, Save as Space, color-word image matches.
-- [Search command mode](./command-mode.md): a leading `>` filters commands, Spaces, Archive and Settings sections.
-- [Spaces](./spaces.md): create Smart and Regular, rename, file an item (in-app menu), delete (in-app confirm).
-- [Shuffle](./shuffle.md): sidebar Shuffle or Ctrl+Shift+S, one item at a time, space-scoped from the row menu.
-- [Multi-select and bulk actions](./multi-select.md): card picking, the selection bar, Space filing, copy links, Move to Trash/restore and Undo.
-- [Trash and restore](./archive-restore.md): Move to Trash with Undo, the Trash view, Restore, Empty Trash.
-- [Similar items](./item-similar.md): item view > Similar, empty state and populated tiles.
-- [Rename an item's title](./item-title.md): item view > title > inline field > Enter.
-- [An item's own note](./item-note.md): item view > Note field, saved as typed, searchable.
-- [Grid card size](./grid-zoom.md): Ctrl+- / Ctrl+= / Ctrl+0 (or Ctrl+wheel) steps the grid's card size; the window's width sets the columns.
-- [Grid keyboard browsing and quick preview](./grid-keyboard.md): card focus, spatial arrows, Enter/Space, quick-preview stepping, and item stepping.
-- [Item-stage reading page](./item-reading.md): notes, articles and file descriptions read on `/item/<id>`, with truncation and Open the full text.
-- [Reader](./item-reader.md): card or item view > Read > Typeface > Esc.
-- [PDF viewer](./pdf-viewer.md): item view > Open PDF, page rail and keys, zoom/fit, close.
-- [Settings](./settings.md): Settings or Ctrl+, > sheet sections, welcome replay, Rust background service.
-- [Import links](./link-import.md): Settings > Storage & backups > Other apps, undo; driven through the web-RPC helper.
-- [Updates](./updates.md): Settings > Updates, channel and automatic updates.
-- [AI tools](./ai-tools.md): Settings > AI tools switches and app connection; `inkling search`, `add`, `file` and `mcp` against the run's library.
-- [Web access](./web-access.md): Settings > Web access > Turn on; pairing, browser host, sign-out, off.
-- [Auto-import](./screenshot-autoimport.md): Settings > Auto-import watched-folder import.
-- [Keyboard shortcuts](./shortcuts.md): `?` > bindings dialog; the commands it lists.
-- [Welcome](./welcome.md): first launch on an unfinished library, `launch --empty`; samples and Remove samples.
-- [Windows setup window](./installer.md): `launch --installer`, Install, progress pacing, ready, failed.
+### Capture and intake
 
-## Not covered, with the reason
+- [Capture a note](./capture-note.md): Quick Capture Note, validation, Ctrl/Cmd+N, and blank untitled notes.
+- [Capture a quote](./capture-quote.md): Quick Capture Quote, attribution, source URL, validation, and Ctrl/Cmd+Shift+Q.
+- [Capture a link](./capture-link.md): Quick Capture Web Link, host normalization, duplicate reopening, validation, and Ctrl/Cmd+L.
+- [Import links](./link-import.md): Capture Import text and bookmark files, Netscape/Pocket/Raindrop/Instapaper/Readwise parsing, tags, folders, notes, undo.
+- [Capture files, paste, and drop](./capture-files-paste.md): Choose files, paste files/images/links/text, drop files, kind detection, size limits, and active-Pile membership.
+- [Screenshot capture](./screenshot-capture.md): Quick Capture Screenshot, monitor overlay, region or whole screen, cancel, active-Pile membership.
+- [Screenshot auto-import](./screenshot-autoimport.md): watched screenshot folders, dedupe, checkpointing, settling, and failure handling.
+- [Capture by deep link](./capture-deep-link.md): `inkling://` save/open/search links, parser hardening, launch and running-app handoff.
+- [Capture through the browser extension](./capture-extension.md): pairing approval, capture-only token, page/quote/image/note saves, failure reporting, disconnect.
+- [Capture through the inbox](./capture-inbox.md): durable atomic JSON inbox files imported at startup.
 
-- The OS-level deep link (a browser or the shell opening `inkling://`): only a packaged build registers the scheme, and that build opens the real library. The app's own intake is covered by [capture-deep-link](./capture-deep-link.md).
-- Drag and drop, of files onto the window or of an item out of it: no command for it yet.
-- The screenshot overlay's region drag: no command for it yet; the crop geometry is unit-tested and the overlay's buttons/keys are driven in [screenshot-capture](./screenshot-capture.md).
-- Item-view media wheel zoom and pan (`ZoomableMedia`): no command for wheel or drag yet. Its buttons are `media-zoom-smaller` and `media-zoom-larger`.
-- The Post item view's `Load post from X` (`XPostFrame`; reloads the embed from x.com over the network): not driven.
-- Real update check/download/install and the sidebar update row (`update`, `apps/renderer/src/shell/UpdateRow.tsx`): they need an installed supported build with a configured update feed and a test release; see [updates](./updates.md).
-- Keeping inkling running: its real login registration, tray icon and outliving lifecycle: they require a non-portable installed build and machine-level login/tray side effects. The installer harness uses a test companion login value in its generated installer script rather than production registration; the packaged capture path is covered by smoke in [keep-running](./keep-running.md).
-- The `inkling triage` CLI and `inkling path add/remove` (the packaged build's terminal commands): triage runs on the app's runtime but opens none of the app's windows — it is a terminal UI that hands a problem to the user's own coding agent, and driving it means a terminal plus a live agent session, both outside this desktop driver. Process-level coverage lives in `tools/smoke/triage.ts` and the triage unit tests.
-- Named controls no recipe clicks yet. A new id goes into a recipe, or into this list, and `tools/dev/verify-inkling.test.ts` fails until it does.
-  - Window: `minimize-window`, `maximize-window`, `close-window`.
-  - Sidebar: `add-space`, `cancel-space`, `dismiss-space-error` (recipes use the `newSpace` command).
-  - Item view and reader: `close-item`, `close-reader` (recipes use `back` and Escape); `open-original`, `play-video`, `load-post` (`play-video` and `load-post` need the network); `show-in-folder`.
-  - Note and quote editors: `note-back`, `note-details`, `discard-note`, `save-note`, `quote-back`, `discard-quote`, `save-quote` (recipes use the keys), and `format-bold`, `format-italic`, `format-link`, `format-heading`, `format-quote`, `apply-link`, `remove-link`.
-  - Settings: `restore-copy`; `cancel-disconnect`, `confirm-disconnect`; `copy-remote-link`, `open-remote-link`, `signaling-server`, `default-signaling-server`; `forget-library` (the hosted app only).
-- A toast's `Undo` and `Dismiss notification` are the controls `toast-<id>` and `dismiss-<id>`.
+### Library workspace
+
+- [Library cards](./library-cards.md): all nine editorial card treatments, sample images, samples banner, visual matrix.
+- [Search](./search.md): workspace search, scope, instant filtering, semantic search, kind chips, empty states, imported text.
+- [Search command mode](./command-mode.md): leading `>` command palette, Ctrl/Cmd+Shift+P, command execution.
+- [Grid keyboard browsing](./grid-keyboard.md): card focus, linear arrow movement, Enter, Space quick preview, quick-preview actions.
+- [Grid card size](./grid-zoom.md): Ctrl/Cmd+-, Ctrl/Cmd+=, Ctrl/Cmd+0, settings density, persistence.
+- [Multi-select and bulk actions](./multi-select.md): selection checkboxes, selection bar, bulk Trash/Restore, clear and narrow layout.
+- [Card actions](./card-actions.md): card context menu, Pile filing, copy image, drag out, open/copy/show source actions.
+- [Trash and restore](./archive-restore.md): Move to Trash, Trash view, Restore, Restore all, empty Trash, permanent delete.
+- [Shuffle](./shuffle.md): Shuffle deck, previous/next/open/trash, arrow and Enter keys, empty state.
+- [Native menus](./native-menus.md): native menu IDs, keyboard accelerators, settings/about/shortcuts/theme actions.
+- [Workspace layout](./workspace-layout.md): sidebar and inspector toggles, resize, responsive widths, high-contrast themes, jobs and error banners.
+
+### Spaces
+
+- [Spaces](./spaces.md): create, validate, rename, recolor, reorder, delete, undo, regular Pile membership, smart Trails and live query editing.
+
+### Item detail
+
+- [Item detail](./item-detail.md): open, back, previous/next, source actions, Trash/Restore, delete forever, missing item.
+- [Edit an item](./edit-note.md): title and body editor, Markdown, save, Ctrl/Cmd+S, autosave on navigation, reload persistence.
+- [Rename an item](./item-title.md): title editing, untitled fallback, persistence.
+- [Reader](./item-reader.md): article reader, width control, Markdown, edit toggle.
+- [Item text](./item-reading.md): OCR/PDF/extracted text panel, truncation, selectable text.
+- [An item's margin note](./item-note.md): inspector annotation, save, search, persistence.
+- [Similar items](./item-similar.md): Inspector Similar list, related jump, empty states.
+
+### Settings and system integration
+
+- [Settings](./settings.md): all eight tabs, General and Appearance preferences, Library panel, Extension panel, Open Source BOM, About.
+- [Backup and restore](./backup-restore.md): export folder, backup contents, restore, labels, failure handling.
+- [Bring forward an earlier library](./library-migration.md): 0.1.x library discovery, first-launch migration, original preservation, retry, and restore compatibility.
+- [AI tools](./ai-tools.md): local MCP endpoint, independent read/save gates, `inkling-command` status/search/list/get/file/add/spaces/mcp.
+- [Updates](./updates.md): status, channel, check/download/install/cancel/retry, sidebar row, missed install warning.
+- [Keep running](./keep-running.md): launch at login, keep in tray, close behavior, browser capture availability.
+- [Installer](./installer.md): packaging, installer/update handoff, atomic swap and recovery.
+- [Keyboard shortcuts](./shortcuts.md): shortcuts modal and every listed binding.
+- [Welcome](./welcome.md): onboarding, demo sample library, empty start, samples removal.
+
+## Removed or absorbed surfaces
+
+- The old hosted Web access/remote-access UI is gone; see [web-access](./web-access.md). Browser capture is covered by [capture-extension](./capture-extension.md); agent access is covered by [ai-tools](./ai-tools.md).
+- The old in-app PDF viewer is gone; see [pdf-viewer](./pdf-viewer.md). PDFs are files whose extracted text appears in the Inspector; opening the file uses the OS. See [item-reading](./item-reading.md) and [item-detail](./item-detail.md).
+- The Electron/React `.dev` harness, loopback window-state API, web-access probe, TypeScript installer driver, and seeded schema-14 library no longer exist.
+
+## Not covered by the free-form harness
+
+- Real OS file picker, clipboard, drag-in/drag-out byte transport, native screenshot overlay, tray icon, login item, updater feed, packaged installer, and OS-registered deep links. Each feature file names the closest automated coverage and what remains machine-level.
+- Semantic model download/inference quality. The QA session has no job worker; semantic host coverage proves the plumbing with the configured embedder path, not ranking quality.
+- Real browser extension execution. Pairing and receiver behavior are covered behind the loopback server; Chrome MV3 behavior belongs to the extension's own tests.

@@ -1,33 +1,27 @@
-# Screenshot capture (Add → Screen)
+# Screenshot capture
 
-**Add** → **Screen** takes a screenshot with inkling out of the way: every inkling window turns transparent (Windows, macOS) or hides (Linux), each display freezes into a frameless always-on-top overlay titled `Take a screenshot`, and the person either drags a region on the frozen screen or takes the whole display. The PNG saves through the ordinary file-capture path as a file named `screenshot-<epoch ms>.png`, so the card appears at once and OCR, thumbnails and embeddings run as background jobs. Status: **driven** on Linux and Windows. Not driven: the region drag, which has no command yet and is unit-tested geometry (`regionPixels`/`releaseChoice` in `packages/contracts/src/screenshot.ts`), and the real overlay window, which only a run with `--show` opens.
+Capture's Screenshot button hides the app window, opens the screen overlay across the correct displays, and saves either a dragged region or a whole screen as an Image card. Cancelling or a capture failure leaves the library unchanged and tells the user. A screenshot taken over a regular Pile is filed there.
 
-## Sub-features
+## User path
 
-- `screenshot-overlay` the overlay covers every display at once, one window per display, above the taskbar/menu bar, and inkling's own windows are out of the picture while it is up.
-- `screenshot-region` a drag of at least 4×4 CSS pixels (`minimumDrag`) saves that region on release; Enter saves the region being dragged. A click or a thinner sliver saves nothing and leaves the overlay up for a real drag — a stray click never saves the whole screen.
-- `screenshot-whole` the **Whole screen** button or Space saves the whole display under the pointer.
-- `screenshot-cancel` the **Cancel** button or Escape saves nothing; closing or crashing an overlay also cancels.
-- `screenshot-save-file` a capture becomes an image item titled `screenshot-<epoch ms>.png` with source label `image/png` and **no** `screenshotHash` — by design, since the dedupe-by-content identity belongs to [watched-folder auto-import](./screenshot-autoimport.md), not to a capture the user just framed themselves.
+- Open Capture and click `capture-screenshot-btn` (`Screenshot`).
+- Choose a display or drag a region in the native overlay; cancel with Escape.
 
-## How to get to it (user POV)
+## Prove it live
 
-- Open the **Add** menu and choose **Screen**. Drag across what you want and let go — the size label by the dragged corner reads the pixels, such as `812 × 460` — or press Space for the whole display, Escape to leave.
+The free-form harness must never capture the person's screen. Prove only the entry point interactively, then use the simulated screen tests.
 
-## Driving it through the app
+1. In fixture `empty`, open Capture and inspect that `capture-screenshot-btn` exists and is enabled.
+2. Audit and snapshot the Capture modal.
+3. Do not click the button in free-form MCP on a machine with a real desktop unless the run owns a disposable nested desktop. The harness cannot operate the overlay.
+4. For behavior proof, run the automated tests below.
 
-Preconditions: any launched desktop run. A run never freezes the person's screen: its own window's picture stands in for the display, the overlay window stays closed, and `state` describes its two controls. Under `launch --show` the real screen is captured and the real overlay opens.
+## Automated coverage
 
-- **Open.** `$I command click control=add`, then `click control=add-screenshot` (the Add menu's `Screen`/`Screenshot` choice). There is a beat while the displays are captured; then `state.dialogs` includes `Take a screenshot` and `state.controls` gains `screenshot-save` (label `Whole screen`) and `screenshot-cancel`. Count items first: `$I db "SELECT COUNT(*) n FROM items"`.
-- **Whole screen.** `$I command click control=screenshot-save` → the overlay closes, and a new image row appears: `$I db "SELECT kind,title,source_label,json_extract(metadata,'\$.screenshotHash') hash FROM items ORDER BY created_at DESC LIMIT 1"` → kind `image`, title `screenshot-<digits>.png`, source label `image/png`, hash `null`. `$I snap <name>` once the card renders. On a multi-display machine the saved display is the one under the pointer.
-- **Cancel.** Repeat the open and `click control=screenshot-cancel`: the count is unchanged and no row appears. (Escape is the person's key inside the overlay window, but `press` delivers to the main window, so the control is the program's way.)
-- **Region.** Not API-driveable: a region is a pointer drag inside the overlay window, and no command names it yet. The geometry — a CSS-pixel drag to scaled, clamped, edge-rounded crop pixels — is covered by unit tests.
+- `cargo test -p inkling-app host::tests::a_screenshot_lands_in_the_space_that_was_open`: missing screen host reports an error; a simulated screen saves an Image card into the active Pile.
+- `cargo test -p inkling-screenshots`: display matching, scale mapping, region cropping, primary whole-screen fallback, cancel/refusal behavior, and window restoration.
+- Static scene `capture` covers the visible Capture entry point.
 
-## Gotchas
+## Left out
 
-- While the overlay is up, `screenshot-save`/`screenshot-cancel` are answered by the desktop's main process itself, not the renderer — they settle the session even though the overlay's page never sees a program click. `state.controls` still lists the main window's own controls alongside them; acting on those is not part of this drive, since inkling's windows are transparent or hidden for the person.
-- `snap` shows only the main window, never the overlay.
-- The first capture on macOS asks for Screen Recording permission; until granted, frames show only the wallpaper and the app reports `needs-permission` with guidance text instead of saving. Linux hides inkling's windows outright, so they can flash.
-- In the web preview there is no desktop capture: Add → Screen falls back to the browser's `getDisplayMedia` picker, which is OS/browser UI this driver does not reach.
-- A second capture request while one is open answers `canceled` at once; the overlay is one session at a time.
-- The saved file goes through `captureFiles` like any drop or paste: if a capture seems missing, check the error toast before blaming the overlay.
+Real multi-monitor coordinates, OS privacy permission prompts, HDR/color fidelity, overlay focus, and window hiding are machine-level and need a disposable desktop. Never verify them on the user's live screen.

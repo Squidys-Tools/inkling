@@ -1,28 +1,27 @@
-# Welcome
+# Welcome and samples
 
-The first launch over an unfinished library opens one welcome screen (`#/welcome`) inside the app frame, with the sidebar still live: the three ways to save (paste, drop, Add), where the library lives (the real folder, from `status.databasePath`, in the desktop app), and two actions, `Add a few samples` and `Start empty`. Showing it writes `app_settings.onboarding_completed = '1'`, so the next launch goes straight to the library however the user leaves. Status: **driven** on Linux and Windows, in the full app: Start empty, Settings replay, Add samples (eight rows) and Remove samples, which keeps hand-saved items.
+First-run onboarding offers Try the sample library or Start with an empty library. The sample choice enters Everything populated with demo cards. The empty choice enters Everything and opens Capture on the Note tab. Starter sample items in a real library can trigger a samples banner, which can be dismissed or used to remove only sample items.
 
-## Sub-features
+## User path
 
-- `welcome-start-empty` `Start empty` or Escape lands on `#/` (an empty library shows its own empty state with the ways to save).
-- `welcome-add-samples` `Add a few samples` lands on `#/` and saves eight samples through `saveFile`, `createNote` and `createQuote` with `sample: true`; their cards appear as each save lands, and a banner above Everything offers `Remove samples` while any is left.
-- `welcome-capture` a paste or a drop on the welcome saves as it would in the library and lands on `#/`.
-- `welcome-replay` Settings > General > About inkling > `Show welcome` shows it again.
+- Route Onboarding shows `onboarding-demo-btn` and `onboarding-empty-btn`.
+- Samples banner controls are `samples-dismiss-btn` and `samples-remove-btn`.
 
-## How to get to it (user POV)
+## Prove it live
 
-- The app's first launch (when `onboardingCompleted` is false). In a verification run: `launch --empty` — the seeded run has completed onboarding, so it never shows the welcome. Settings > General shows it again.
+Use fixture `empty` and `qa_navigate` to `onboarding` as setup because first-run routing is host-owned.
 
-## Driving it through the app
+1. Inspect onboarding, mascot, copy, and both buttons. Snapshot and audit.
+2. Click `onboarding-demo-btn`; inspect route Everything and demo cards visible. Record whether SQLite counts changed. Current scenario proof is visual/interactive entry, not a persistence proof.
+3. In a fresh empty session, click `onboarding-empty-btn`; inspect route Everything and Capture(Note).
+4. For sample removal, use the Rust scenario below. If driving manually, seed proof is required because ordinary interactive demo rows may not carry `sample: true` after SQLite round-trip.
 
-Preconditions: `$I launch --empty` (unseeded library). `doctor` accepts `Start empty` as the ready marker on an unseeded run, or `Everything` once the drive has left the welcome. `state.route` is `/welcome`.
+## Automated coverage
 
-- **Start empty.** `$I command click control=welcome-start-empty` → route `/`, no cards, and `$I db "SELECT value FROM app_settings WHERE key='onboarding_completed'"` → `1`.
-- **Samples.** On a fresh `launch --empty`, `click control=welcome-add-samples` → route `/`; `$I db "SELECT count(*) FROM items WHERE json_extract(metadata, '$.sample') = 1"` → `8`; `state.controls` lists `remove-samples`. After the jobs settle, search for "wave" or "Kyoto" finds a sample. `click control=remove-samples` → that count is `0`, and items saved by hand are still there.
-- **Replay.** `$I command openSettings`, then `click control=show-welcome` lands on `/welcome`.
+- `inkling-qa run`: `first_run_onboarding` covers onboarding layout and sample-library entry.
+- `inkling-qa run`: `samples_banner_and_removal` seeds real `sample: true` SQLite rows, proves banner detection, removal, and preservation of a non-sample row after reload.
+- Static scene `onboarding` covers visual presentation.
 
-## Gotchas
+## Left out
 
-- A seeded run never shows the welcome — its library already carries `onboarding_completed`. Verify only on `--empty`.
-- Automatic first-launch opening is desktop-only (`useFirstRun` checks `desktop`). In the web preview, `?empty#/welcome` opens it over an empty in-memory library; the flag write is `desktop`-gated. A failed `onboardingCompleted` check counts as complete.
-- Shortcuts and commands run on the welcome as anywhere else: it has nothing left to finish.
+Whether choosing the onboarding sample library should persist those demo rows is a product question. Do not claim persistence unless a SQLite-backed test proves it. First-run OS launch state and migration onboarding are host integration.

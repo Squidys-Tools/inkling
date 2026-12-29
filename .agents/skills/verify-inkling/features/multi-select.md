@@ -1,36 +1,28 @@
 # Multi-select and bulk actions
 
-Cards can be picked together and acted on from a floating selection bar. Ctrl/Cmd-click toggles one card, Shift-click or Shift+Arrow picks a range, the corner circle `select-<itemId>` toggles one card without opening it, **Ctrl+A** picks every card in the view, and **Escape** or `selection-clear` clears the picking. The bar shows `<n> selected` and offers Add to Space, Remove from Space inside a regular Space, Move to Trash or Restore, Copy links, and Clear selection. Bulk archive/restore and Space filing each make one toast with one Undo that reverses exactly what changed. Status: **driven** on Linux and Windows.
+Once selection mode exists, each card shows a selection checkbox keyed `card-select-<id>` and labelled `Select <title>`. Selecting cards shows a selection bar with count, Move to Trash or Restore, and Clear. Bulk Move to Trash or Restore updates every selected card and clears selection. The bar must not overlap cards at narrow widths. In current source a fresh grid does not render an individual checkbox before anything is selected; the visible user-facing way to enter selection mode is the Edit menu's Select All Cards.
 
-## Sub-features
+## User path
 
-- `selection-toggle` the card's corner circle or Ctrl/Cmd-click toggles one card; Shift-click and Shift+Arrow replace or extend a range from the anchor.
-- `selection-all` `selectAll` picks the whole view, including cards not yet drawn, and `clearSelection` or Escape clears it.
-- `selection-space` Add to Space files every picked card in one regular Space; Remove from Space appears inside that Space and takes them out. Already-correct memberships are skipped and reported as `Already in <name>` or `Not in <name>`.
-- `selection-archive` Move to Trash moves the picked active cards to the Trash; in the Trash view the bar instead offers Restore.
-- `selection-copy` Copy links writes the picked items' web links one per line, in grid order, and the button label counts them when only some cards have links.
-- `selection-undo` one toast Undo reverses the rows the bulk action actually moved, never rows that were already in the target state.
+- In the real desktop app, use Edit, Select All Cards to enter selection mode, then click card selection checkboxes. MCP cannot dispatch `edit.select-all` or `edit.clear-selection` today, and a fresh free-form grid exposes no first individual checkbox to click.
+- Once selection exists, use `selection-archive-btn` or `selection-clear-btn` in the selection bar.
 
-## How to get to it (user POV)
+## Prove it live
 
-- Click a card's corner circle, or Ctrl/Cmd-click cards. Shift-click another card for a range. Use the floating bar at the bottom; press **Esc** or its **×** to clear the picking.
+Use fixture `demo`.
 
-## Driving it through the app
+1. Read two card IDs/names from `qa_get_a11y` in this session. Never reuse IDs from another run.
+2. Free-form MCP cannot start selection purely through current user input: `edit.select-all` is outside the `qa_trigger_menu` allowlist, and no first `card-select-<id>` exists before selection mode. Do not claim live proof of that entry point from state injection. For a real-app manual pass, use Edit, Select All Cards, then deselect down to two cards; for MCP evidence, use the Rust state-injected scenario only as layout proof.
+3. Once two cards are selected, click `selection-archive-btn`. Inspect archived count increased, visible active count decreased, selection cleared, and the plain toast. Current source does not offer Undo for item trashing.
+4. Open Trash, inspect the two cards, select them, click Restore, and inspect active count restored. The same first-selection limitation applies in Trash.
+5. Resize to a narrow viewport, repeat selection, snapshot, and audit overlap.
 
-Preconditions: seeded library. Selection belongs to the current view: a card that leaves the view leaves the selection, and a new scope or search starts with none.
+## Automated coverage
 
-- **Select all and clear.** `$I command selectAll` shows the bar with `selection-add-to-space`, `selection-archive`, `selection-copy-links` and `selection-clear`; in the seeded Everything view the copy button reads `Copy 42 links` because only 42 active items have links. `$I snap <name>`. `$I command clearSelection` removes the bar.
-- **Pick cards individually.** `$I command click control=select-<itemId>` once per card. Two picked cards show `2 selected`; the circle's accessible label changes to `Deselect <title>`. `$I snap <name>`.
-- **File in a Space.** `$I command click control=selection-add-to-space` opens the Space menu; read `state.menu`, then `$I command choose id=add:<spaceId>`. The toast reads `Added 2 items to <name>`. Prove the write with `$I db "SELECT item_id FROM space_items WHERE space_id='<spaceId>' AND item_id IN ('<first>','<second>') ORDER BY item_id"`. The toast's Undo is `toast-space-many:<spaceId>`.
-- **Remove in that Space.** Navigate to `/space/<spaceId>`, pick the same cards, and `$I command click control=selection-remove-from-space`. The toast reads `Removed 2 items from <name>` and the membership query returns no rows.
-- **Copy links.** `$I command click control=selection-copy-links` toasts `2 links copied` for two link cards. `state.desktop.clipboard` holds the links.
-- **Bulk move to Trash.** Pick two active cards, click `selection-archive` (bar label `Move to Trash`), and prove `archived = 1` in `items`. The toast is `Moved 2 items to the Trash` with Undo control `toast-archive-many:<firstMovedId>`.
-- **Undo immediately.** Start `$I click-await control-prefix=toast-archive-many:` right after the bulk click. It polls `state` inside one process and clicks the one enabled matching control as soon as the toast exists, refusing ambiguity; with an exact id use `$I click-await control=toast-archive-many:<firstMovedId>`. Then prove `archived = 0` for both rows. Take screenshots and long state reads after that click, not before it: on Windows one `$I state` or `snap` process can take seconds, and a shell chain can outlast the toast's roughly 8 s lifetime. `command click` answers 202 even when the control is already gone, so the database rows are the proof.
-- **Bulk restore.** In `/trash`, pick trashed cards; the bar swaps Move to Trash for `selection-restore`. Clicking it toasts `Restored 2 items` and the rows read `archived = 0`.
+- `inkling-qa run`: `pinned_selection_narrow_viewport_and_shuffle_keys` audits the pinned selection bar after directly setting selection state. It does not prove Shift-toggle, Select all, or bulk Trash input.
+- `cargo test -p inkling-app --test trash` only covers the Trash header count under a kind filter.
+- There is no dedicated current test for user-driven multi-select or bulk Trash, and no current automated proof of the first-selection entry point; say so when changing selection behavior.
 
-## Gotchas
+## Left out
 
-- Unknown ids and cards already in the target state are skipped by the backend. The toast counts only what moved, and its Undo moves back only those rows.
-- A Smart Space is search results, not a membership: archiving a card can make it leave the Smart Space even though no `space_items` row changed. Use a regular Space for membership proofs.
-- `Copy links` is disabled when none of the picked cards has a web link. Its label is singular/plural and, for a mixed picking, `Copy <n> link(s)`.
-- The selection bar floats over the grid but does not modal-scope commands. `state.controls` still lists grid card controls behind it.
+Drag-selection across empty grid space is not a documented current binding. Prove it from source before documenting it.
