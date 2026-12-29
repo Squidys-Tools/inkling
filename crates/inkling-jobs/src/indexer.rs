@@ -1,14 +1,15 @@
-//! Keeps every item's text vector current, for search by meaning.
+//! Keeps every item's text vector current, for search by meaning, and every picture's
+//! image vector, for finding pictures that look alike.
 //!
 //! The indexer asks the database which items need a vector instead of being told,
 //! so a capture, edit, import or model change can't be missed.
 
 use crate::handlers::JobContext;
-use inkling_ai::AiError;
+use inkling_ai::{AiError, ImageEmbedder, PICTURE_EDGE};
 use inkling_protocol::{ImportedFrom, ItemRecord, SimilarityBy};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::sync::watch;
 
 const POLL: Duration = Duration::from_secs(3);
@@ -31,6 +32,14 @@ pub struct Indexer {
     ctx: Arc<JobContext>,
     /// Items the model could not read, by the version it failed on.
     failed: HashMap<String, i64>,
+    pictures: Option<Arc<dyn ImageEmbedder>>,
+    /// Pictures that could not be read.
+    unseen: HashSet<String>,
+    /// When to try the picture model again after it could not be had, and how long to
+    /// wait the time after that. Kept apart from the text retry, so a missing picture
+    /// model never holds back search.
+    look_after: Option<Instant>,
+    look_wait: Duration,
 }
 
 impl Indexer {
@@ -39,7 +48,18 @@ impl Indexer {
         Self {
             ctx,
             failed: HashMap::new(),
+            pictures: None,
+            unseen: HashSet::new(),
+            look_after: None,
+            look_wait: FIRST_RETRY,
         }
+    }
+
+    /// Also looks at pictures with `model`, once every item's words are done.
+    #[must_use]
+    pub fn with_pictures(mut self, model: Arc<dyn ImageEmbedder>) -> Self {
+        self.pictures = Some(model);
+        self
     }
 
     async fn next_pending_item(&self, model_id: &str) -> Result<Option<(String, i64)>, ()> {
@@ -84,7 +104,7 @@ impl Indexer {
         let embedder = Arc::clone(&self.ctx.embedder);
         let (id, version) = match self.next_pending_item(embedder.model_id()).await {
             Ok(Some(candidate)) => candidate,
-            Ok(None) => return IndexStep::Idle,
+            Ok(None) => return self.look_step().await,
             Err(()) => return IndexStep::Unavailable,
         };
         if !embedder.is_ready()
@@ -125,6 +145,104 @@ impl Indexer {
         IndexStep::Indexed
     }
 
+    /// Looks at the newest picture that has no vector, fetching the model first if it is
+    /// missing.
+    async fn look_step(&mut self) -> IndexStep {
+        let Some(model) = self.pictures.clone() else {
+            return IndexStep::Idle;
+        };
+        if self.look_after.is_some_and(|after| Instant::now() < after) {
+            return IndexStep::Idle;
+        }
+        let limit = u32::try_from(self.unseen.len())
+            .unwrap_or(u32::MAX - 1)
+            .saturating_add(1);
+        let Ok(waiting) = self
+            .ctx
+            .db
+            .pictures_awaiting_embedding(model.model_id(), limit)
+            .await
+        else {
+            return IndexStep::Unavailable;
+        };
+        let Some((id, version)) = waiting
+            .into_iter()
+            .find(|(id, _)| !self.unseen.contains(id))
+        else {
+            return IndexStep::Idle;
+        };
+        if !model.is_ready()
+            && let Err(error) = model.prepare().await
+        {
+            tracing::warn!(%error, "picture model is not available yet");
+            return self.look_later();
+        }
+        match self.look_at(&model, &id).await {
+            Ok(vector) => {
+                if let Err(error) = self
+                    .ctx
+                    .db
+                    .upsert_embedding_at(
+                        &id,
+                        SimilarityBy::Image,
+                        model.model_id(),
+                        &vector,
+                        version,
+                    )
+                    .await
+                {
+                    tracing::warn!(item_id = %id, %error, "picture vector could not be stored");
+                    self.unseen.insert(id);
+                }
+            }
+            Err(LookError::Model(error)) => {
+                tracing::warn!(%error, "picture model could not be loaded");
+                return self.look_later();
+            }
+            Err(LookError::Picture(error)) => {
+                tracing::debug!(item_id = %id, %error, "picture could not be looked at");
+                self.unseen.insert(id);
+            }
+        }
+        self.look_wait = FIRST_RETRY;
+        IndexStep::Indexed
+    }
+
+    fn look_later(&mut self) -> IndexStep {
+        self.look_after = Some(Instant::now() + self.look_wait);
+        self.look_wait = self.look_wait.saturating_mul(2).min(LAST_RETRY);
+        IndexStep::Idle
+    }
+
+    async fn look_at(
+        &self,
+        model: &Arc<dyn ImageEmbedder>,
+        id: &str,
+    ) -> Result<Vec<f32>, LookError> {
+        let unread = |error: &dyn std::fmt::Display| LookError::Picture(error.to_string());
+        let item = self.ctx.db.get_item(id).await.map_err(|e| unread(&e))?;
+        let asset = item
+            .and_then(|item| item.detail.local_asset_path)
+            .ok_or_else(|| LookError::Picture("it has no file".to_owned()))?;
+        let path = self
+            .ctx
+            .paths
+            .resolve_existing_asset(&asset)
+            .map_err(|e| unread(&e))?;
+        let bytes = tokio::fs::read(path).await.map_err(|e| unread(&e))?;
+        let model = Arc::clone(model);
+        tokio::task::spawn_blocking(move || {
+            let square = inkling_media::center_square(&bytes, PICTURE_EDGE)
+                .map_err(|e| LookError::Picture(e.to_string()))?;
+            model.embed_picture(&square).map_err(|error| match error {
+                AiError::ModelUnavailable(_) => LookError::Model(error),
+                _ => LookError::Picture(error.to_string()),
+            })
+        })
+        .await
+        .map_err(|e| unread(&e))?
+    }
+
     /// Runs until `shutdown` signals `true`.
     pub fn spawn(mut self, mut shutdown: watch::Receiver<bool>) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
@@ -140,6 +258,9 @@ impl Indexer {
                         IndexStep::Indexed => retry = FIRST_RETRY,
                         IndexStep::Idle => {
                             self.ctx.embedder.release();
+                            if let Some(pictures) = &self.pictures {
+                                pictures.release();
+                            }
                             tokio::time::sleep(POLL).await;
                         }
                         IndexStep::Unavailable => {
@@ -155,6 +276,13 @@ impl Indexer {
             }
         })
     }
+}
+
+enum LookError {
+    /// The model is missing or damaged, so no picture can be looked at yet.
+    Model(AiError),
+    /// This one picture cannot be read.
+    Picture(String),
 }
 
 /// The words that describe an item, which is what its vector stands for.
@@ -192,6 +320,7 @@ fn embedding_input(item: &ItemRecord) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::files::{NewFile, save_file};
     use inkling_ai::{Embedder, HashingEmbedder};
     use inkling_core::LibraryPaths;
     use inkling_db::LibraryDb;
@@ -265,5 +394,124 @@ mod tests {
             .await
             .expect("search");
         assert_eq!(hits.first().map(|card| &card.id), Some(&note.detail.id));
+    }
+
+    /// Says a picture's vector is its share of red and blue.
+    #[derive(Debug)]
+    struct Colours;
+
+    impl ImageEmbedder for Colours {
+        fn model_id(&self) -> &'static str {
+            "colours-test"
+        }
+
+        fn embed_picture(&self, rgb: &[u8]) -> Result<Vec<f32>, AiError> {
+            Ok(vec![f32::from(rgb[0]) + 1.0, f32::from(rgb[2]) + 1.0])
+        }
+    }
+
+    #[tokio::test]
+    async fn pictures_are_looked_at_once_and_found_alike() {
+        let dir = tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
+        let mut indexer = Indexer::new(Arc::new(JobContext {
+            db: Arc::clone(&db),
+            paths: Arc::clone(&paths),
+            embedder: Arc::new(HashingEmbedder::default()),
+            ocr: Arc::new(inkling_ocr::PaddleEngine::new(dir.path())),
+            fetch_options: FetchOptions::default(),
+        }))
+        .with_pictures(Arc::new(Colours));
+
+        let mut ids = Vec::new();
+        for (name, colour) in [
+            ("a.png", [250, 0, 0]),
+            ("b.png", [200, 0, 20]),
+            ("c.png", [0, 0, 250]),
+        ] {
+            let mut png = std::io::Cursor::new(Vec::new());
+            image::RgbImage::from_pixel(8, 8, image::Rgb(colour))
+                .write_to(&mut png, image::ImageFormat::Png)
+                .expect("png");
+            let saved = save_file(
+                &db,
+                &paths,
+                NewFile {
+                    name,
+                    bytes: png.get_ref(),
+                    ..Default::default()
+                },
+            )
+            .await
+            .expect("save");
+            ids.push(saved.detail.id);
+        }
+        // Each has a title to index, then its pixels.
+        assert_eq!(drain(&mut indexer).await, 6);
+
+        let like = db
+            .similar_items(&ids[0], SimilarityBy::Image, 2)
+            .await
+            .expect("similar");
+        let like: Vec<&String> = like.iter().map(|card| &card.id).collect();
+        assert_eq!(like, [&ids[1], &ids[2]]);
+    }
+
+    /// A picture model that cannot be had.
+    #[derive(Debug)]
+    struct Missing;
+
+    impl ImageEmbedder for Missing {
+        fn model_id(&self) -> &'static str {
+            "missing-test"
+        }
+
+        fn embed_picture(&self, _: &[u8]) -> Result<Vec<f32>, AiError> {
+            Err(AiError::ModelUnavailable("offline".to_owned()))
+        }
+    }
+
+    #[tokio::test]
+    async fn a_missing_picture_model_does_not_hold_back_words() {
+        let dir = tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open_in_memory().await.expect("db"));
+        let mut indexer = Indexer::new(Arc::new(JobContext {
+            db: Arc::clone(&db),
+            paths: Arc::clone(&paths),
+            embedder: Arc::new(HashingEmbedder::default()),
+            ocr: Arc::new(inkling_ocr::PaddleEngine::new(dir.path())),
+            fetch_options: FetchOptions::default(),
+        }))
+        .with_pictures(Arc::new(Missing));
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::from_pixel(8, 8, image::Rgb([9, 9, 9]))
+            .write_to(&mut png, image::ImageFormat::Png)
+            .expect("png");
+        save_file(
+            &db,
+            &paths,
+            NewFile {
+                name: "a.png",
+                bytes: png.get_ref(),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("save");
+
+        assert_eq!(drain(&mut indexer).await, 1);
+        db.create_note(CreateNoteInput {
+            title: None,
+            body: "written while offline".to_owned(),
+            metadata: None,
+            sample: None,
+        })
+        .await
+        .expect("note");
+        assert_eq!(drain(&mut indexer).await, 1);
     }
 }

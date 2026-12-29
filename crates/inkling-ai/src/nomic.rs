@@ -31,10 +31,10 @@ const MOST_WINDOWS: usize = 32;
 const MOST_BYTES: usize = 512 * 1024;
 
 #[derive(Debug, Clone)]
-struct ModelFile {
-    name: &'static str,
-    url: String,
-    sha256: String,
+pub(crate) struct ModelFile {
+    pub(crate) name: &'static str,
+    pub(crate) url: String,
+    pub(crate) sha256: String,
 }
 
 fn published_files() -> [ModelFile; 2] {
@@ -322,7 +322,7 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
-fn hash_file(path: &Path) -> std::io::Result<String> {
+pub(crate) fn hash_file(path: &Path) -> std::io::Result<String> {
     let mut file = std::fs::File::open(path)?;
     let mut hash = Sha256::new();
     let mut part = vec![0; 1 << 20];
@@ -336,7 +336,7 @@ fn hash_file(path: &Path) -> std::io::Result<String> {
 
 /// The bytes land beside the target and move into place once they have proved
 /// whole, so a download that was cut off never passes for a model.
-async fn download(file: &ModelFile, target: &Path) -> Result<(), AiError> {
+pub(crate) async fn download(file: &ModelFile, target: &Path) -> Result<(), AiError> {
     let failed = |error: String| AiError::Download(format!("{}: {error}", file.name));
     if let Some(folder) = target.parent() {
         tokio::fs::create_dir_all(folder)

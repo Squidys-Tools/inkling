@@ -151,7 +151,8 @@ impl RunningDesktopHost {
         });
         let runner = Arc::new(
             JobRunner::new(job_ctx, config.fast_workers, config.heavy_workers)
-                .with_changes(state.changes.clone()),
+                .with_changes(state.changes.clone())
+                .with_pictures(Arc::clone(&state.pictures)),
         );
         let worker_handle = runner.spawn(shutdown_rx.clone());
 

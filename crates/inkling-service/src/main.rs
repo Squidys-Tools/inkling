@@ -100,7 +100,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         fetch_options: FetchOptions::default(),
     });
     let runner = Arc::new(
-        JobRunner::new(job_ctx, fast_workers, heavy_workers).with_changes(state.changes.clone()),
+        JobRunner::new(job_ctx, fast_workers, heavy_workers)
+            .with_changes(state.changes.clone())
+            .with_pictures(Arc::clone(&state.pictures)),
     );
     let worker_handle = runner.spawn(shutdown_rx.clone());
     let updater_handle = state
