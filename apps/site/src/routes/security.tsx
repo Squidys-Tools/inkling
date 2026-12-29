@@ -313,9 +313,9 @@ function Security() {
           <Chapter id="local" number="01" title="Your computer" accent="comes first.">
             <p {...stylex.props(chapter.text)}>
               inkling is a desktop app with a Rust core and one SQLite database. Search, OCR, the
-              reader and Trails all run on your machine, with the models shipped inside the
-              app. There is no telemetry and no account. The app goes online only when you save a
-              link, press play on an embed, or check for an update.
+              reader and Trails all run on your machine, with the models shipped inside the app.
+              There is no telemetry and no account. The app goes online only when you save a link,
+              press play on an embed, or check for an update.
             </p>
             <Facts
               rows={[
@@ -334,9 +334,9 @@ function Security() {
 
           <Chapter id="encryption" number="02" title="Two ways to" accent="hold the keys.">
             <p {...stylex.props(chapter.text)}>
-              Inkling Cloud is optional. If you use it, you pick how your library is encrypted
-              when you sign up. Both modes use TLS in transit and encryption at rest. What changes
-              is who holds the keys.
+              Inkling Cloud is optional. If you use it, you pick how your library is encrypted when
+              you sign up. Both modes use TLS in transit and encryption at rest. What changes is who
+              holds the keys.
             </p>
             <Comparison />
           </Chapter>
@@ -365,9 +365,9 @@ function Security() {
           <Chapter id="sharing" number="04" title="Shared links" accent="keep their key.">
             <p {...stylex.props(chapter.text)}>
               A shared Pile or Trail is encrypted, and the key to it lives after the{" "}
-              <code {...stylex.props(chapter.code)}>#</code> in its link. Browsers keep that part
-              to themselves and never send it with a request, so our servers store it
-              without the means to open it.
+              <code {...stylex.props(chapter.code)}>#</code> in its link. Browsers keep that part to
+              themselves and never send it with a request, so our servers store it without the means
+              to open it.
             </p>
             <FragmentUrl />
             <p {...stylex.props(chapter.text)}>
@@ -384,19 +384,29 @@ function Security() {
             </p>
             <Facts
               rows={[
-                ["Americas", <span {...stylex.props(s.open)}>Open in the beta</span>],
-                ["Europe", <span {...stylex.props(s.status)}>Planned</span>],
-                ["Asia-Pacific", <span {...stylex.props(s.status)}>Planned</span>],
+                [
+                  "Americas",
+                  <span key="americas" {...stylex.props(s.open)}>
+                    Open in the beta
+                  </span>,
+                ],
+                [
+                  "Europe",
+                  <span key="europe" {...stylex.props(s.status)}>
+                    Planned
+                  </span>,
+                ],
+                [
+                  "Asia-Pacific",
+                  <span key="apac" {...stylex.props(s.status)}>
+                    Planned
+                  </span>,
+                ],
               ]}
             />
           </Chapter>
 
-          <Chapter
-            id="disclosure"
-            number="06"
-            title="Found something?"
-            accent="Tell us privately."
-          >
+          <Chapter id="disclosure" number="06" title="Found something?" accent="Tell us privately.">
             <p {...stylex.props(chapter.text)}>
               Report a vulnerability through GitHub Security Advisories. The report stays private
               between you and the maintainers. Please keep details out of public issues.
@@ -406,7 +416,7 @@ function Security() {
                 ["GitHub", "Security Advisories, private by default"],
                 [
                   "Email",
-                  <span>
+                  <span key="email">
                     <code {...stylex.props(chapter.code)}>security@getinkling.dev</code>{" "}
                     <span {...stylex.props(s.status)}>(opening soon)</span>
                   </span>,
@@ -424,12 +434,7 @@ function Security() {
                 <span>Open a private report</span>
                 <Icon icon={ArrowUpRightIcon} size={15} strokeWidth={2.4} aria-hidden="true" />
               </a>
-              <a
-                href={repository}
-                target="_blank"
-                rel="noreferrer"
-                {...stylex.props(links.inline)}
-              >
+              <a href={repository} target="_blank" rel="noreferrer" {...stylex.props(links.inline)}>
                 <span>Read the source</span>
                 <Icon icon={ArrowUpRightIcon} size={13} strokeWidth={2.4} aria-hidden="true" />
               </a>

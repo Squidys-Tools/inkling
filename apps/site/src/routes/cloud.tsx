@@ -211,8 +211,8 @@ function Cloud() {
           <Chapter id="web" number="02" title="A browser" accent="is enough.">
             <p {...stylex.props(chapter.text)}>
               On a borrowed laptop, or a work machine you cannot install things on, sign in at{" "}
-              <code {...stylex.props(chapter.code)}>app.getinkling.dev</code>. Your library is
-              there to read, search and add to.
+              <code {...stylex.props(chapter.code)}>app.getinkling.dev</code>. Your library is there
+              to read, search and add to.
             </p>
           </Chapter>
 
@@ -249,8 +249,8 @@ function Cloud() {
 
           <Chapter id="sharing" number="04" title="Share one Pile," accent="not the rest.">
             <p {...stylex.props(chapter.text)}>
-              Make a read-only link to one Pile or Trail and send it to anyone. They do not need inkling or
-              an account. The key that unlocks it sits after the{" "}
+              Make a read-only link to one Pile or Trail and send it to anyone. They do not need
+              inkling or an account. The key that unlocks it sits after the{" "}
               <code {...stylex.props(chapter.code)}>#</code> in the link, and browsers never send
               that part to a server. So we store it without the means to open it.
             </p>
@@ -263,15 +263,29 @@ function Cloud() {
 
           <Chapter id="regions" number="05" title="Choose where" accent="it lives.">
             <p {...stylex.props(chapter.text)}>
-              You pick a region when you sign up, and your library is stored there. Americas is
-              open during the beta. Europe and Asia-Pacific will follow as more people ask for
-              them.
+              You pick a region when you sign up, and your library is stored there. Americas is open
+              during the beta. Europe and Asia-Pacific will follow as more people ask for them.
             </p>
             <Facts
               rows={[
-                ["Americas", <span {...stylex.props(s.open)}>Open in the beta</span>],
-                ["Europe", <span {...stylex.props(s.planned)}>Planned</span>],
-                ["Asia-Pacific", <span {...stylex.props(s.planned)}>Planned</span>],
+                [
+                  "Americas",
+                  <span key="americas" {...stylex.props(s.open)}>
+                    Open in the beta
+                  </span>,
+                ],
+                [
+                  "Europe",
+                  <span key="europe" {...stylex.props(s.planned)}>
+                    Planned
+                  </span>,
+                ],
+                [
+                  "Asia-Pacific",
+                  <span key="apac" {...stylex.props(s.planned)}>
+                    Planned
+                  </span>,
+                ],
               ]}
             />
           </Chapter>
@@ -279,8 +293,8 @@ function Cloud() {
           <Chapter id="leaving" number="06" title="Leave" accent="whenever.">
             <p {...stylex.props(chapter.text)}>
               Cloud is something you add. inkling never needs it. Turn it off and the app goes on
-              working by itself, with your SQLite database and your files exactly where they were
-              on your computer.
+              working by itself, with your SQLite database and your files exactly where they were on
+              your computer.
             </p>
           </Chapter>
 

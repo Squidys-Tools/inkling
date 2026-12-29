@@ -13,13 +13,8 @@ mock.module("webextension-polyfill", () => ({
   },
 }));
 
-const {
-  FAILURES_KEY,
-  MAX_STORED_FAILURES,
-  noteFailure,
-  sanitizeStoredFailures,
-  sendFailures,
-} = await import("./failures.ts");
+const { FAILURES_KEY, MAX_STORED_FAILURES, noteFailure, sanitizeStoredFailures, sendFailures } =
+  await import("./failures.ts");
 
 function memoryStorage(initial: Record<string, unknown> = {}): {
   data: Record<string, unknown>;

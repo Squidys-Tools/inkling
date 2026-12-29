@@ -20,7 +20,6 @@ export function RuneDemoIsland({ fullScreen = false, theme = "dark" }: RuneDemoI
 
   const propsJson = JSON.stringify({ theme });
   const propsJsonRef = useRef(propsJson);
-  propsJsonRef.current = propsJson;
 
   useEffect(() => {
     if (shouldLoad) return;
@@ -69,6 +68,7 @@ export function RuneDemoIsland({ fullScreen = false, theme = "dark" }: RuneDemoI
   }, [shouldLoad]);
 
   useEffect(() => {
+    propsJsonRef.current = propsJson;
     handleRef.current?.update(propsJson);
   }, [propsJson]);
 

@@ -70,7 +70,11 @@ export default defineConfig(({ command }) => ({
           output: {
             codeSplitting: {
               groups: [
-                { name: "vendor-react", test: /react-dom|scheduler|[\\/]react[\\/@]/, priority: 40 },
+                {
+                  name: "vendor-react",
+                  test: /react-dom|scheduler|[\\/]react[\\/@]/,
+                  priority: 40,
+                },
                 { name: "vendor-tanstack", test: /tanstack/i, priority: 35, minShareCount: 1 },
                 { name: "vendor-motion", test: /gsap|lenis/i, priority: 30, minShareCount: 1 },
                 { name: "vendor-stylex", test: /stylex/i, priority: 25 },

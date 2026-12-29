@@ -6,11 +6,7 @@ import {
   portsToTry,
   validatePairingToken,
 } from "./connection.ts";
-import {
-  buildCaptureDeepLink,
-  findReceiver,
-  postPayloadViaConnectRpc,
-} from "./transport.ts";
+import { buildCaptureDeepLink, findReceiver, postPayloadViaConnectRpc } from "./transport.ts";
 
 describe("inkling-extension Connect-RPC transport", () => {
   test("builds inkling://capture deep-link fallback", () => {
@@ -115,11 +111,11 @@ describe("inkling-extension Connect-RPC transport", () => {
     }
 
     await expect(
-      postPayloadViaConnectRpc(
-        "http://evil.example:41930",
-        "pair-tok",
-        { kind: "page", url: "https://getinkling.dev", title: "Inkling" },
-      ),
+      postPayloadViaConnectRpc("http://evil.example:41930", "pair-tok", {
+        kind: "page",
+        url: "https://getinkling.dev",
+        title: "Inkling",
+      }),
     ).rejects.toThrow(/HTTPS or loopback HTTP/);
   });
 });

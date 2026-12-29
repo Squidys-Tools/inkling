@@ -71,6 +71,7 @@ jobs:
         with:
           shared-key: release-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-ort: "true"
 
       - name: Build unsigned Linux packages
         if: runner.os == 'Linux'

@@ -121,10 +121,7 @@ export class WasmFigureHandle {
     mod.require().figure_set_expression(this.ptr, exprCode, now);
   }
 
-  setLook(
-    look: { yaw: number; pitch: number; mix: number; wander: number } | null,
-    now: number,
-  ) {
+  setLook(look: { yaw: number; pitch: number; mix: number; wander: number } | null, now: number) {
     if (this.ptr === 0) throw new Error("WasmFigureHandle has been disposed");
     const exports = mod.require();
     if (look) {

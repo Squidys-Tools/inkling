@@ -95,8 +95,7 @@ export const legalDocuments: {
     // A soft hyphen, so the long word can break on a phone.
     title: "Sub­processors",
     accent: "notice.",
-    summary:
-      "Who helps run inkling, what each of them receives, and where your library is stored.",
+    summary: "Who helps run inkling, what each of them receives, and where your library is stored.",
     source: subprocessors,
   },
   {

@@ -15,7 +15,8 @@ declare global {
 }
 
 export function isGatedCloudPath(pathname: string): boolean {
-  const normalized = pathname.endsWith("/") && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
+  const normalized =
+    pathname.endsWith("/") && pathname.length > 1 ? pathname.slice(0, -1) : pathname;
   return (
     normalized === "/cloud" ||
     normalized === "/pricing" ||

@@ -34,8 +34,8 @@ function VersionRow({ release }: { release: (typeof releases)[number] }) {
         </a>
       </h2>
       <ol {...stylex.props(styles.rows)}>
-        {release.items.map((item, idx) => (
-          <li key={`${release.version}-${idx}`} {...stylex.props(styles.row)}>
+        {release.items.map((item) => (
+          <li key={`${release.version}-${item.kind}-${item.text}`} {...stylex.props(styles.row)}>
             <span {...stylex.props(styles.kind, styles[item.kind])}>{item.kind}</span>
             <a href={href} {...stylex.props(styles.text, styles.link)}>
               {item.text}

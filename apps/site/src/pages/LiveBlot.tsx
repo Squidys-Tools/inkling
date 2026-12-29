@@ -4,11 +4,7 @@ import { initMascotWasm } from "inkling-wasm/mascot";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { FIGURE, drawFigure } from "inkling-ui/mascot/draw";
 import type { Frame } from "inkling-ui/mascot/figure/engine";
-import {
-  browserMotion,
-  type MotionEnvironment,
-  useReducedMotion,
-} from "inkling-ui/mascot/motion";
+import { browserMotion, type MotionEnvironment, useReducedMotion } from "inkling-ui/mascot/motion";
 import { MascotPlayer, type MascotPose } from "inkling-ui/mascot/player";
 import { useMascotCanvas } from "inkling-ui/mascot/useMascotCanvas";
 

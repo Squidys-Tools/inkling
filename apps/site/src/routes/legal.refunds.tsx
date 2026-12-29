@@ -6,7 +6,8 @@ export const Route = createFileRoute("/legal/refunds")({
   head: () =>
     seo({
       title: "Billing, Cancellation & Refunds · inkling",
-      description: "Invite-only beta terms, Beta Founder lock-in rules, cancellations, and 14-day refunds for Inkling Cloud.",
+      description:
+        "Invite-only beta terms, Beta Founder lock-in rules, cancellations, and 14-day refunds for Inkling Cloud.",
       path: "/legal/refunds",
     }),
   component: Refunds,

@@ -1,11 +1,12 @@
 {
   "name": "inkling-workspace",
+  "version": "0.2.1",
   "private": true,
-  "type": "module",
   "workspaces": [
     "packages/*",
     "apps/*"
   ],
+  "type": "module",
   "scripts": {
     "proto:ts": "buf generate proto --template proto/buf.gen.yaml",
     "lint": "oxlint",
@@ -29,6 +30,5 @@
     "oxlint": "^1.60.0",
     "tsrs": "7.1.0",
     "vite": "8.4.6"
-  },
-  "version": "0.2.1"
+  }
 }

@@ -6,7 +6,14 @@
 
 export type MascotWorkerInbound =
   | { type: "init"; canvas: OffscreenCanvas; dpr: number }
-  | { type: "pose"; busy: boolean; searchFocused: boolean; query: string; captureFailed: boolean; reducedMotion: boolean }
+  | {
+      type: "pose";
+      busy: boolean;
+      searchFocused: boolean;
+      query: string;
+      captureFailed: boolean;
+      reducedMotion: boolean;
+    }
   | { type: "look"; yaw: number; pitch: number; mix: number }
   | { type: "visibility"; hidden: boolean }
   | { type: "dispose" };

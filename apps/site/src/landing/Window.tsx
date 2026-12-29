@@ -3,13 +3,7 @@ import { paintColor } from "../tokens.stylex.ts";
 import type { ReactNode } from "react";
 
 // Frame for app screenshots and the live browser demo.
-export function Window({
-  children,
-  style,
-}: {
-  children: ReactNode;
-  style?: stylex.StyleXStyles;
-}) {
+export function Window({ children, style }: { children: ReactNode; style?: stylex.StyleXStyles }) {
   return <div {...stylex.props(styles.window, style)}>{children}</div>;
 }
 
