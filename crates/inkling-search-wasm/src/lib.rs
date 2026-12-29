@@ -79,6 +79,8 @@ fn count_term_freqs(text: &str) -> (HashMap<String, u32>, u32) {
     (freqs, total)
 }
 
+const MAX_STACK_EDIT_COLS: usize = 64;
+
 /// Damerau-Levenshtein edit distance (adjacent transpositions count as 1 edit),
 /// returning `max_dist + 1` early whenever no path can stay within `max_dist`.
 #[must_use]
@@ -96,10 +98,39 @@ pub fn damerau_levenshtein_bounded(a: &[char], b: &[char], max_dist: usize) -> u
     }
 
     let width = b_len + 1;
+    if width <= MAX_STACK_EDIT_COLS {
+        let mut before = [0_usize; MAX_STACK_EDIT_COLS];
+        let mut prev = [0_usize; MAX_STACK_EDIT_COLS];
+        let mut curr = [0_usize; MAX_STACK_EDIT_COLS];
+        for (j, slot) in prev.iter_mut().take(width).enumerate() {
+            *slot = j;
+        }
+        return damerau_levenshtein_rows(
+            a,
+            b,
+            max_dist,
+            &mut before[..width],
+            &mut prev[..width],
+            &mut curr[..width],
+        );
+    }
+
     let mut before = vec![0_usize; width];
     let mut prev: Vec<usize> = (0..width).collect();
     let mut curr = vec![0_usize; width];
+    damerau_levenshtein_rows(a, b, max_dist, &mut before, &mut prev, &mut curr)
+}
 
+fn damerau_levenshtein_rows<'a>(
+    a: &[char],
+    b: &[char],
+    max_dist: usize,
+    mut before: &'a mut [usize],
+    mut prev: &'a mut [usize],
+    mut curr: &'a mut [usize],
+) -> usize {
+    let a_len = a.len();
+    let b_len = b.len();
     for i in 1..=a_len {
         curr[0] = i;
         let mut row_best = i;
