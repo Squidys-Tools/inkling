@@ -28,10 +28,17 @@ const fn fold_char(ch: char) -> char {
 /// Lowercases and folds common diacritics for search matching.
 #[must_use]
 pub fn fold_text(input: &str) -> String {
+    if input.is_ascii() {
+        return input.to_ascii_lowercase();
+    }
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
-        for lower in ch.to_lowercase() {
-            out.push(fold_char(lower));
+        if ch.is_ascii() {
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            for lower in ch.to_lowercase() {
+                out.push(fold_char(lower));
+            }
         }
     }
     out
