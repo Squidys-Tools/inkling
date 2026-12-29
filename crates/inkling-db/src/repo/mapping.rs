@@ -103,6 +103,7 @@ fn take_card_metadata(meta: &mut Map<String, Value>) -> CardMetadata {
         reading_minutes: meta.remove("readingMinutes"),
         author: meta.remove("author"),
         book: meta.remove("book"),
+        sample: meta.remove("sample").and_then(|v| v.as_bool()),
     }
 }
 
