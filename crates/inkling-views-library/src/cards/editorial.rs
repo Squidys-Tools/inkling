@@ -7,8 +7,8 @@ use rune::{El, col, el, row, text};
 use rune_kit::Kit;
 use serde_json::Value;
 
-use super::excerpt;
-use super::picture::{book_cover_size, picture_frame_rounded};
+use super::picture::{book_cover_size, picture_frame_rounded, post_picture_grid};
+use super::{CARD_WIDTH, QUOTE_PICTURE_HEIGHT, excerpt};
 
 /// Paper sheet rising out of a dark pocket backdrop (Note, Article, PDF, File, Video-without-poster).
 pub(super) fn paper_pocket_card(
@@ -302,6 +302,7 @@ fn byline(card: &LibraryCard, title: &str, desc: &str, source: &str) -> Byline {
 
 pub(super) fn post_card_body(
     card: &LibraryCard,
+    pictures: &Pictures,
     title: &str,
     desc: &str,
     source: &str,
@@ -319,7 +320,8 @@ pub(super) fn post_card_body(
         .next()
         .map_or_else(|| "P".to_owned(), |c| c.to_uppercase().to_string());
 
-    let card_social = card.metadata.social.as_ref();
+    let saved = card;
+    let card_social = saved.metadata.social.as_ref();
     let mut card = col()
         .w_full()
         .px(16.0)
@@ -386,13 +388,13 @@ pub(super) fn post_card_body(
                 .wrap(),
         );
     }
-    card.children(quoted(card_social, t, k))
+    card.children(quoted(saved, pictures, t, k))
         .children(poll(card_social, t, k))
 }
 
 /// The post a post quotes, in a box of its own.
-fn quoted(social: Option<&Value>, t: &InklingTokens, k: &Kit) -> Option<El> {
-    let quote = social?.get("quote")?;
+fn quoted(card: &LibraryCard, pictures: &Pictures, t: &InklingTokens, k: &Kit) -> Option<El> {
+    let quote = card.metadata.social.as_ref()?.get("quote")?;
     let said = |key: &str| quote[key].as_str().filter(|value| !value.is_empty());
     let who = said("authorName")
         .map(ToOwned::to_owned)
@@ -415,13 +417,26 @@ fn quoted(social: Option<&Value>, t: &InklingTokens, k: &Kit) -> Option<El> {
                     .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                     .color(t.ink_soft)
                     .wrap(),
-            ),
+            )
+            .children(post_picture_grid(
+                card,
+                quote.get("media"),
+                pictures,
+                [CARD_WIDTH, QUOTE_PICTURE_HEIGHT],
+                k,
+            )),
     )
+}
+
+/// A post's poll choices. An imported library keeps them a level further down.
+pub(super) fn poll_choices(social: Option<&Value>) -> Option<&Vec<Value>> {
+    let poll = social?.get("poll")?;
+    poll.as_array().or_else(|| poll.get("choices")?.as_array())
 }
 
 /// A poll's choices, each with its share of the votes once anyone has voted.
 fn poll(social: Option<&Value>, t: &InklingTokens, k: &Kit) -> Option<El> {
-    let choices = social?.get("poll")?.as_array()?;
+    let choices = poll_choices(social)?;
     let votes = |choice: &Value| choice["votes"].as_u64().unwrap_or(0);
     let all: u64 = choices.iter().map(votes).sum();
     let rows = choices.iter().filter_map(|choice| {

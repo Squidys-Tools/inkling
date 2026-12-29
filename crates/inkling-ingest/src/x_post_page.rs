@@ -1,4 +1,4 @@
-//! What a post on X shows that its embed does not carry: its picture, the post it quotes and
+//! What a post on X shows that its embed does not carry: its pictures, the post it quotes and
 //! its poll. They are read from the data X puts in the post's own page, which is untrusted and
 //! only read for these.
 //!
@@ -32,8 +32,8 @@ pub fn x_post_page_urls(post: &XPostLink) -> Vec<String> {
 /// What the post's page says beside its words.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct XPostPage {
-    /// A card sized copy of its first picture, or of its video's poster, from X's own host.
-    pub picture: Option<String>,
+    /// Its pictures, in X's order.
+    pub pictures: Vec<XPicture>,
     pub quote: Option<XQuote>,
     /// The poll's choices, in X's order. Empty without a poll.
     pub poll: Vec<XPollChoice>,
@@ -45,7 +45,37 @@ pub struct XQuote {
     pub author_name: Option<String>,
     pub author_handle: Option<String>,
     pub text: String,
+    pub pictures: Vec<XPicture>,
 }
+
+/// A card sized copy of a photo, or of a video's or GIF's poster, from X's own host.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XPicture {
+    pub kind: XPictureKind,
+    pub url: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum XPictureKind {
+    Photo,
+    Video,
+    Gif,
+}
+
+impl XPictureKind {
+    /// The name a saved post keeps it under.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Photo => "photo",
+            Self::Video => "video",
+            Self::Gif => "gif",
+        }
+    }
+}
+
+/// As many pictures as a post on X can hold.
+const MAX_PICTURES: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct XPollChoice {
@@ -67,8 +97,12 @@ pub fn read_x_post_page(html: &str, id: &str) -> XPostPage {
         find_copies(data, id, &mut copies);
     }
     XPostPage {
-        picture: copies.iter().find_map(|post| picture(post)),
-        quote: copies.iter().find_map(|post| quote(post)),
+        pictures: copies
+            .iter()
+            .map(|post| pictures(post))
+            .find(|pictures| !pictures.is_empty())
+            .unwrap_or_default(),
+        quote: fullest(copies.iter().filter_map(|post| quote(post))),
         poll: copies
             .iter()
             .map(|post| poll(post))
@@ -109,16 +143,41 @@ fn find_copies<'a>(value: &'a Value, id: &str, copies: &mut Vec<&'a Value>) {
     }
 }
 
-fn picture(post: &Value) -> Option<String> {
-    card_sized(post["media_entities2"][0]["media_url_https"].as_str()?)
+fn pictures(post: &Value) -> Vec<XPicture> {
+    post["media_entities2"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|media| {
+            let kind = match media["type"].as_str() {
+                Some("video") => XPictureKind::Video,
+                Some("animated_gif") => XPictureKind::Gif,
+                _ => XPictureKind::Photo,
+            };
+            let url = card_sized(media["media_url_https"].as_str()?)?;
+            Some(XPicture { kind, url })
+        })
+        .take(MAX_PICTURES)
+        .collect()
+}
+
+/// The first of the copies of a quoted post that has the most pictures.
+fn fullest(copies: impl Iterator<Item = XQuote>) -> Option<XQuote> {
+    copies.reduce(|kept, next| {
+        if next.pictures.len() > kept.pictures.len() {
+            next
+        } else {
+            kept
+        }
+    })
 }
 
 /// X keeps a quoted post in either of two places, with a stub in the other.
 fn quote(post: &Value) -> Option<XQuote> {
-    ["quoted_tweet_results", "nested_quoted_tweet_results"]
+    let places = ["quoted_tweet_results", "nested_quoted_tweet_results"]
         .into_iter()
         .map(|place| &post[place]["result"])
-        .find_map(|quoted| {
+        .filter_map(|quoted| {
             let text = words(quoted);
             let user = &quoted["core"]["user_results"]["result"]["core"];
             let named = |key: &str| user[key].as_str().map(decoded).filter(|v| !v.is_empty());
@@ -126,8 +185,10 @@ fn quote(post: &Value) -> Option<XQuote> {
                 author_name: named("name"),
                 author_handle: named("screen_name"),
                 text,
+                pictures: pictures(quoted),
             })
-        })
+        });
+    fullest(places)
 }
 
 /// A post's words as X shows them: its short links written out, and without a last one that
@@ -250,7 +311,7 @@ mod tests {
     }
 
     #[test]
-    fn a_post_gives_its_own_first_picture_at_card_size() {
+    fn a_post_gives_its_own_pictures_at_card_size() {
         let html = page(&json!({ "data": [
             tweet("9", &["https://pbs.twimg.com/media/other.jpg"]),
             tweet("101", &[]),
@@ -259,10 +320,42 @@ mod tests {
                 "https://pbs.twimg.com/media/second.jpg",
             ]),
         ]}));
+        let photo = |name: &str| XPicture {
+            kind: XPictureKind::Photo,
+            url: format!("https://pbs.twimg.com/media/{name}?format=jpg&name=small"),
+        };
         assert_eq!(
-            read_x_post_page(&html, "101").picture.as_deref(),
-            Some("https://pbs.twimg.com/media/heron?format=jpg&name=small")
+            read_x_post_page(&html, "101").pictures,
+            [photo("heron"), photo("second")]
         );
+    }
+
+    #[test]
+    fn a_quoted_post_gives_its_pictures_and_says_which_are_videos() {
+        let mut post = tweet("101", &[]);
+        let media = |kind: &str, name: &str| json!({ "type": kind, "media_url_https": format!("https://pbs.twimg.com/{name}.jpg") });
+        let quoted = |pictures: Vec<Value>| {
+            json!({ "result": {
+                "rest_id": "7",
+                "details": { "full_text": "Weir" },
+                "media_entities2": pictures,
+            } })
+        };
+        // One copy of the quoted post comes without its pictures.
+        post["quoted_tweet_results"] = quoted(Vec::new());
+        post["nested_quoted_tweet_results"] = quoted(vec![
+            media("video", "clip"),
+            media("animated_gif", "loop"),
+            media("photo", "a"),
+            media("photo", "b"),
+            media("photo", "fifth"),
+        ]);
+        let pictures = read_x_post_page(&page(&post), "101")
+            .quote
+            .expect("quote")
+            .pictures;
+        let kinds: Vec<&str> = pictures.iter().map(|p| p.kind.as_str()).collect();
+        assert_eq!(kinds, ["video", "gif", "photo", "photo"]);
     }
 
     #[test]
@@ -304,6 +397,7 @@ mod tests {
                 author_name: Some("Tomas Rey".to_owned()),
                 author_handle: Some("tomas_rey".to_owned()),
                 text: "Tides & mist example.org/tides".to_owned(),
+                pictures: Vec::new(),
             })
         );
     }

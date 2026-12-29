@@ -207,15 +207,78 @@ async fn keep_x_post(
         return Ok(false);
     };
     let page = read_post_page(ctx, post).await;
-    keep_post_words(ctx, item, post, read, &page).await?;
-    // The card does without a picture that cannot be kept.
-    if item.detail.thumbnail_path.is_none()
-        && let Some(url) = &page.picture
-        && let Err(error) = keep_lead_image(ctx, &item.detail.id, url).await
-    {
-        tracing::debug!(item_id = %item.detail.id, %error, "post picture could not be kept");
-    }
+    let social = keep_post_words(ctx, item, post, read, &page).await?;
+    keep_post_pictures(ctx, item, social, &page).await?;
     Ok(true)
+}
+
+/// Copies the pictures of the post and of the one it quotes into the library, and records
+/// them in `social` for the card. The first also stands for the post. The card does without a
+/// picture that cannot be kept.
+async fn keep_post_pictures(
+    ctx: &JobContext,
+    item: &ItemRecord,
+    mut social: Map<String, Value>,
+    page: &inkling_ingest::XPostPage,
+) -> Result<(), JobExecError> {
+    let id = &item.detail.id;
+    let quoted = page.quote.as_ref().map_or(&[][..], |quote| &quote.pictures);
+    let mut own = Vec::new();
+    let mut theirs = Vec::new();
+    let mut stands = item.detail.thumbnail_path.is_some();
+    for (name, pictures, kept) in [
+        ("x-media", page.pictures.as_slice(), &mut own),
+        ("x-quote-media", quoted, &mut theirs),
+    ] {
+        for (at, picture) in pictures.iter().enumerate() {
+            let copy = async {
+                let bytes = fetch_picture(ctx, &picture.url).await?;
+                if !stands && name == "x-media" {
+                    keep_picture(ctx, id, bytes.clone()).await?;
+                    stands = true;
+                }
+                let drawn = blocking(move || {
+                    inkling_media::generate_thumbnail(
+                        &bytes,
+                        inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE,
+                    )
+                })
+                .await??;
+                let file = format!("{name}-{at}.png");
+                Ok::<_, JobExecError>(
+                    files::write_asset(&ctx.paths, id, &file, &drawn.bytes).await?,
+                )
+            };
+            match copy.await {
+                Ok(path) => {
+                    kept.push(serde_json::json!({ "kind": picture.kind.as_str(), "path": path }));
+                }
+                Err(error) => {
+                    tracing::debug!(item_id = %id, %error, "post picture could not be kept");
+                }
+            }
+        }
+    }
+    if own.is_empty() && theirs.is_empty() {
+        return Ok(());
+    }
+    if !own.is_empty() {
+        social.insert("media".to_owned(), own.into());
+    }
+    if !theirs.is_empty()
+        && let Some(quote) = social.get_mut("quote")
+    {
+        quote["media"] = theirs.into();
+    }
+    let mut metadata = Map::new();
+    metadata.insert("social".to_owned(), social.into());
+    ctx.db
+        .update_item(UpdateItemInput {
+            metadata_patch: Some(metadata),
+            ..no_changes(id)
+        })
+        .await?;
+    Ok(())
 }
 
 /// What the post's own page shows that its embed does not. X does not always serve that
@@ -269,14 +332,16 @@ fn post_text(words: &str, page: &inkling_ingest::XPostPage) -> String {
 /// What the card draws of the quoted post and the poll.
 fn add_post_extras(social: &mut Map<String, Value>, page: &inkling_ingest::XPostPage) {
     if let Some(quote) = &page.quote {
-        social.insert(
-            "quote".to_owned(),
-            serde_json::json!({
-                "authorName": quote.author_name,
-                "authorHandle": quote.author_handle,
-                "text": quote.text,
-            }),
-        );
+        let pictures = social.get("quote").and_then(|q| q.get("media")).cloned();
+        let mut kept = serde_json::json!({
+            "authorName": quote.author_name,
+            "authorHandle": quote.author_handle,
+            "text": quote.text,
+        });
+        if let Some(pictures) = pictures {
+            kept["media"] = pictures;
+        }
+        social.insert("quote".to_owned(), kept);
     }
     if !page.poll.is_empty() {
         let choices: Vec<Value> = page
@@ -294,13 +359,21 @@ async fn keep_post_words(
     post: &inkling_ingest::XPostLink,
     read: inkling_ingest::XPost,
     page: &inkling_ingest::XPostPage,
-) -> Result<(), JobExecError> {
+) -> Result<Map<String, Value>, JobExecError> {
     let title = title_is_empty(item.detail.title.as_deref()).then(|| {
         read.author_name
             .as_ref()
             .map_or_else(|| "X post".to_owned(), |name| format!("{name}'s post"))
     });
-    let mut social = Map::new();
+    // What an earlier read or an import kept of this post stays, as X may not show it again.
+    let mut social = item
+        .detail
+        .metadata
+        .get("social")
+        .and_then(Value::as_object)
+        .filter(|kept| kept.get("postId").and_then(Value::as_str) == Some(post.id.as_str()))
+        .cloned()
+        .unwrap_or_default();
     social.insert("provider".to_owned(), "x".into());
     social.insert("postUrl".to_owned(), post.url.clone().into());
     social.insert("postId".to_owned(), post.id.clone().into());
@@ -317,7 +390,7 @@ async fn keep_post_words(
         }
     }
     add_post_extras(&mut social, page);
-    metadata.insert("social".to_owned(), social.into());
+    metadata.insert("social".to_owned(), social.clone().into());
     if let Some(author) = read.author_name {
         metadata.insert("author".to_owned(), author.into());
     }
@@ -335,7 +408,7 @@ async fn keep_post_words(
             ..no_changes(&item.detail.id)
         })
         .await?;
-    Ok(())
+    Ok(social)
 }
 
 /// A link to a picture or a PDF is kept as that file, so it is read like an added one.
@@ -722,6 +795,7 @@ mod tests {
                 author_name: Some("Tomas Rey".to_owned()),
                 author_handle: Some("tomas_rey".to_owned()),
                 text: "Herons at the weir".to_owned(),
+                pictures: Vec::new(),
             }),
             poll: vec![inkling_ingest::XPollChoice {
                 label: "Neap".to_owned(),
@@ -745,6 +819,126 @@ mod tests {
             let found = db.search_text(words, 10, false).await.expect("search");
             assert_eq!(found.len(), 1, "{words}");
         }
+    }
+
+    #[tokio::test]
+    async fn a_posts_pictures_and_its_quotes_are_copied_into_the_library() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open(paths.database()).await.expect("database"));
+        let ctx = JobContext {
+            db: Arc::clone(&db),
+            paths: Arc::clone(&paths),
+            embedder: Arc::new(inkling_ai::HashingEmbedder::default()),
+            ocr: Arc::new(NoWords),
+            fetch_options: FetchOptions {
+                allow_private_ips: true,
+                ..FetchOptions::default()
+            },
+        };
+        let server = serve_picture().await;
+        let link = "https://x.com/i/status/302";
+        let saved = db
+            .capture_url(CaptureUrlInput {
+                source_url: link.to_owned(),
+                capture_source: None,
+                title: None,
+            })
+            .await
+            .expect("capture");
+        let item = load_item(&db, &saved.detail.id).await.expect("item");
+        let post = inkling_ingest::parse_x_post(link).expect("post");
+        let picture = |kind, path: &str| inkling_ingest::XPicture {
+            kind,
+            url: format!("{server}/{path}"),
+        };
+        let page = inkling_ingest::XPostPage {
+            pictures: vec![
+                picture(inkling_ingest::XPictureKind::Photo, "a.png"),
+                picture(inkling_ingest::XPictureKind::Video, "missing.png"),
+                picture(inkling_ingest::XPictureKind::Gif, "c.png"),
+            ],
+            quote: Some(inkling_ingest::XQuote {
+                author_name: None,
+                author_handle: None,
+                text: "Weir".to_owned(),
+                pictures: vec![picture(inkling_ingest::XPictureKind::Photo, "d.png")],
+            }),
+            ..Default::default()
+        };
+        let read = inkling_ingest::XPost::default;
+
+        let social = keep_post_words(&ctx, &item, &post, read(), &page)
+            .await
+            .expect("words");
+        keep_post_pictures(&ctx, &item, social, &page)
+            .await
+            .expect("pictures");
+
+        let item = load_item(&db, &saved.detail.id).await.expect("item");
+        let id = &item.detail.id;
+        let social = &item.detail.metadata["social"];
+        assert_eq!(
+            social["media"],
+            serde_json::json!([
+                { "kind": "photo", "path": format!("assets/items/{id}/x-media-0.png") },
+                { "kind": "gif", "path": format!("assets/items/{id}/x-media-2.png") },
+            ])
+        );
+        let quoted = format!("assets/items/{id}/x-quote-media-0.png");
+        assert_eq!(social["quote"]["media"][0]["path"], quoted.as_str());
+        assert!(paths.root().join(&quoted).is_file());
+        assert!(item.detail.thumbnail_path.is_some());
+
+        // X does not always serve the page again: what was kept stays.
+        keep_post_words(
+            &ctx,
+            &item,
+            &post,
+            read(),
+            &inkling_ingest::XPostPage::default(),
+        )
+        .await
+        .expect("read again");
+        let again = load_item(&db, id).await.expect("item");
+        assert_eq!(again.detail.metadata["social"]["media"], social["media"]);
+        assert_eq!(again.detail.metadata["social"]["quote"], social["quote"]);
+    }
+
+    /// Answers every request with a small picture, but for `missing.png`.
+    async fn serve_picture() -> String {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbImage::new(8, 6)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .expect("png");
+        let png = png.into_inner();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("listen");
+        let address = listener.local_addr().expect("address");
+        tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let mut request = [0; 2048];
+                let read = stream.read(&mut request).await.unwrap_or(0);
+                let missing = String::from_utf8_lossy(&request[..read]).contains("/missing.png");
+                let (status, body): (_, &[u8]) = if missing {
+                    ("404 Not Found", &[])
+                } else {
+                    ("200 OK", &png)
+                };
+                let head = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: image/png\r\ncontent-length: {}\r\n\
+                     connection: close\r\n\r\n",
+                    body.len()
+                );
+                let _ = stream.write_all(head.as_bytes()).await;
+                let _ = stream.write_all(body).await;
+            }
+        });
+        format!("http://{address}")
     }
 
     #[tokio::test]

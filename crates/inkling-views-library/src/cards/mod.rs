@@ -4,13 +4,15 @@ mod editorial;
 mod media;
 mod picture;
 
-pub(crate) use picture::book_cover_size;
+pub(crate) use picture::{CARD_WIDTH, book_cover_size, post_picture_grid};
 pub use picture::{picture_frame, picture_frame_rounded};
 
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, card_shell, icons};
+use picture::has_post_pictures;
 use rune::{DragPayload, El, col, el, icon, row, text};
 use rune_kit::Kit;
+use serde_json::Value;
 
 use inkling_app_state::{CaptureTab, CardDrag, InklingApp, Pictures, picture_path};
 
@@ -57,15 +59,18 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
         }
         ItemKind::Post => {
             let social = card.metadata.social.as_ref();
-            let quote = social.and_then(|s| s.get("quote")).map_or(0.0, |_| 90.0);
-            let choices = social
-                .and_then(|s| s.get("poll")?.as_array())
-                .map_or(0, |choices| choices.len().min(4));
+            let quote = social.and_then(|s| s.get("quote")).map_or(0.0, |quote| {
+                let pictured = has_post_pictures(card, quote.get("media"));
+                90.0 + if pictured { QUOTE_PICTURE_HEIGHT } else { 0.0 }
+            });
+            let choices = editorial::poll_choices(social).map_or(0, |choices| choices.len().min(4));
             176.0 + quote + 30.0 * f32::from(u8::try_from(choices).unwrap_or(4))
         }
         ItemKind::File => 172.0,
     };
-    let banner = if draws_its_picture(kind) || picture_path(card).is_none() {
+    let drawn_above = picture_path(card).is_some()
+        || (kind == ItemKind::Post && has_post_pictures(card, post_media(card)));
+    let banner = if draws_its_picture(kind) || !drawn_above {
         0.0
     } else {
         BANNER_HEIGHT
@@ -118,7 +123,7 @@ pub fn library_card_el(
         }
         ItemKind::Book => editorial::book_card_body(card, pictures, title, &t, k),
         ItemKind::Note => editorial::note_card_body(title, desc, words, &t, k),
-        ItemKind::Post => editorial::post_card_body(card, title, desc, source, &t, k),
+        ItemKind::Post => editorial::post_card_body(card, pictures, title, desc, source, &t, k),
         ItemKind::Article => editorial::article_card_body(card, title, desc, source, &t, k),
         ItemKind::Image => media::image_card_body(card, pictures, title, source, &t, k),
         ItemKind::Video => media::video_card_body(card, pictures, title, desc, source, &t, k),
@@ -161,7 +166,7 @@ pub fn library_card_el(
         );
     }
 
-    shell.children(banner(card, kind, pictures)).child(body)
+    shell.children(banner(card, kind, pictures, k)).child(body)
 }
 
 /// The kinds whose body draws the picture, so no banner goes above it.
@@ -169,11 +174,30 @@ const fn draws_its_picture(kind: ItemKind) -> bool {
     matches!(kind, ItemKind::Image | ItemKind::Video | ItemKind::Book)
 }
 
+/// The pictures a post keeps of its own.
+fn post_media(card: &LibraryCard) -> Option<&Value> {
+    card.metadata.social.as_ref()?.get("media")
+}
+
+/// The height of the pictures of a quoted post.
+const QUOTE_PICTURE_HEIGHT: f32 = 90.0;
+
 /// The height of the picture above the words of a saved page, post, PDF or file.
 const BANNER_HEIGHT: f32 = 140.0;
 
 /// A picture above the words, for the kinds whose body draws none itself.
-fn banner(card: &LibraryCard, kind: ItemKind, pictures: &Pictures) -> Option<El> {
+fn banner(card: &LibraryCard, kind: ItemKind, pictures: &Pictures, k: &Kit) -> Option<El> {
+    if kind == ItemKind::Post
+        && let Some(grid) = post_picture_grid(
+            card,
+            post_media(card),
+            pictures,
+            [CARD_WIDTH, BANNER_HEIGHT],
+            k,
+        )
+    {
+        return Some(grid);
+    }
     if draws_its_picture(kind) || picture_path(card).is_none() {
         return None;
     }
