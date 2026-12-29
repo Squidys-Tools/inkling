@@ -61,10 +61,12 @@ fn match_color_family(token: &str) -> Option<&'static str> {
         .find(|&family| token.eq_ignore_ascii_case(family))
 }
 
+/// Sanitizes untrusted search input into a safe FTS5 query string.
+///
 /// Strips FTS5 column-filter prefixes (`col:term`, `{col1 col2}:term`), boolean/proximity
 /// injection operators (`AND`, `OR`, `NOT`, `NEAR`, `NEAR/N`), and FTS5 metacharacters
-/// (`"`, `*`, `^`, `:`, `(`, `)`, `{`, `}`, `+`) from untrusted query input while preserving
-/// normal search terms and enforcing [`MAX_FTS_QUERY_BYTES`] and [`MAX_FTS_QUERY_TOKENS`].
+/// (`"`, `*`, `^`, `:`, `(`, `)`, `{`, `}`, `+`) while enforcing [`MAX_FTS_QUERY_BYTES`]
+/// and [`MAX_FTS_QUERY_TOKENS`].
 #[must_use]
 pub fn sanitize_fts5_query(raw: &str) -> String {
     let bounded = truncate_query_bytes(raw.trim(), MAX_FTS_QUERY_BYTES);
