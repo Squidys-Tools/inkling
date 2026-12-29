@@ -26,7 +26,7 @@ use inkling_core::LibraryPaths;
 use inkling_core::logging::LOG_FILE;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_protocol::{CAPTURE_RECEIVER_PORTS, SpaceKind};
-use rune::{AppHandle, QuitCleanup, Tx, Waker};
+use rune::{AppHandle, QuitCleanup, Tx, Waker, WindowPlacement};
 
 use crate::folders;
 use crate::live;
@@ -83,9 +83,17 @@ pub struct LiveDesktopSession {
     pub(super) host: Option<RunningDesktopHost>,
     /// Set when a screenshot overlay could not be put on screen.
     no_overlay: Arc<AtomicBool>,
+    /// Where the window was last left.
+    window: Option<WindowPlacement>,
 }
 
 impl LiveDesktopSession {
+    /// Where to open the window, if it has been open before.
+    #[must_use]
+    pub fn window_placement(&self) -> Option<WindowPlacement> {
+        self.window
+    }
+
     /// Gives screenshots the window to hide and the app to draw their overlays with. Without
     /// this they report that the screen can't be captured.
     pub fn attach_window(&self, window: AppHandle<InklingApp>) {
@@ -147,7 +155,8 @@ pub fn shutdown_kept_session() {
 }
 
 /// Rune's quit hook: runs [`shutdown_kept_session`] off the UI thread while the app waits.
-pub fn on_quit_cleanup(_: &mut InklingApp, cleanup: QuitCleanup, _: &mut Tx) {
+pub fn on_quit_cleanup(app: &mut InklingApp, cleanup: QuitCleanup, _: &mut Tx) {
+    app.save_window();
     std::thread::spawn(move || {
         shutdown_kept_session();
         cleanup.finish();
@@ -175,6 +184,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
             runtime,
             host: None,
             no_overlay: Arc::default(),
+            window: None,
         });
     }
 
@@ -270,11 +280,13 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         feed_sender,
     ));
 
+    let window = app.settings.window;
     stage_initial_app(app);
     Ok(LiveDesktopSession {
         runtime,
         host: Some(host),
         no_overlay,
+        window,
     })
 }
 

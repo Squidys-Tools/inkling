@@ -10,6 +10,7 @@ pub mod scenes;
 mod screen;
 
 use std::sync::Arc;
+use std::time::Instant;
 
 pub use inkling_app_state::{
     CaptureTab, CardSize, InklingApp, KindFilter, LibraryStore, ModalKind, Route, SettingsTab,
@@ -19,7 +20,7 @@ pub use inkling_views_shell::{
     MENU_DESCRIPTORS, MenuDescriptor, build_native_menu_items, on_key, root_view,
 };
 
-use rune::{AppSpec, Tx, Waker};
+use rune::{AppSpec, Tx, Waker, WindowPlacement};
 
 /// Default initial app state seeded with the curated demo library when no DB is attached yet.
 #[must_use]
@@ -47,11 +48,22 @@ fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
     let asked = s.pairing_request.clone();
     s.sync_screenshot_import();
     let changed = s.apply_backend_events() | s.sync_library();
+    if let Some(wait) = s.save_window_if_settled(Instant::now()) {
+        tx.wake_after(wait);
+    }
     // The person just pressed Connect in the browser; bring the question to them.
     if s.pairing_request.is_some() && s.pairing_request != asked {
         tx.focus_window("main");
     }
     changed
+}
+
+/// Remembers where the window is, to open it there next time. Wayland never says.
+pub fn on_placement(s: &mut InklingApp, place: WindowPlacement, tx: &mut Tx) -> bool {
+    if let Some(wait) = s.window_placed(place, Instant::now()) {
+        tx.wake_after(wait);
+    }
+    false
 }
 
 /// Builds the complete [`AppSpec<InklingApp>`] used by both the desktop binary and `inkling-qa`.

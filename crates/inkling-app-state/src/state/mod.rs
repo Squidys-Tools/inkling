@@ -16,6 +16,7 @@ pub mod navigation;
 mod paste;
 pub mod pictures;
 pub mod settings;
+pub mod window;
 
 pub use app::{InklingApp, ToastNotice};
 pub use capture::{CaptureForm, NewSpaceForm, kind_name};
@@ -30,5 +31,6 @@ pub use pictures::{Pictures, picture_path};
 pub use settings::{
     ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
 };
+pub use window::{WINDOW_SETTING, decode_window};
 
 use app::now_epoch_ms;

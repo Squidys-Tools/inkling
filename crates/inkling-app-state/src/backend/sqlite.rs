@@ -17,7 +17,10 @@ use inkling_protocol::{
 use inkling_rune_kit::InklingThemeMode;
 
 use super::sink::PersistenceSink;
-use crate::state::{CardSize, LibraryStore, ReaderWidth, SettingsState, UpdateChannel};
+use crate::state::{
+    CardSize, LibraryStore, ReaderWidth, SettingsState, UpdateChannel, WINDOW_SETTING,
+    decode_window,
+};
 
 /// Loads the persisted appearance theme from `appearance.theme` if set in SQLite.
 pub async fn load_saved_theme(db: &LibraryDb) -> Option<InklingThemeMode> {
@@ -64,6 +67,9 @@ pub async fn apply_saved_preferences(
     }
     if let Ok(Some(raw)) = db.get_setting("general.reduced_motion").await {
         settings.reduced_motion_override = raw.trim() == "true";
+    }
+    if let Ok(Some(raw)) = db.get_setting(WINDOW_SETTING).await {
+        settings.window = decode_window(&raw);
     }
     if let Ok(Some(raw)) = db.get_setting("mcp.enabled").await {
         settings.mcp_enabled = raw.trim() != "false";
