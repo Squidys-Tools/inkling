@@ -1,17 +1,44 @@
 //! A saved article's sanitized HTML as Markdown, which the reader draws with its paragraphs,
-//! headings, lists, quotes, code, tables and links.
+//! headings, lists, quotes, code, tables, links and the pictures the library keeps.
 
-use scraper::{ElementRef, Html};
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use scraper::{ElementRef, Html, Selector};
 
 /// Past this depth a page's markup is read as words alone.
 const MAX_DEPTH: usize = 48;
 /// Lists and quotes are not indented further than this.
 const MAX_NESTING: usize = 6;
 
-/// `html` as Markdown, if `body` still holds the words it was saved with. A body that has
-/// since been rewritten is what the reader should show.
+/// Where each of a page's pictures is kept, by the address the page gives it.
+type Pictures = HashMap<String, String>;
+
+/// For words that show no picture, such as a heading's.
+static NO_PICTURES: LazyLock<Pictures> = LazyLock::new(Pictures::new);
+
+/// The addresses of the pictures `html` shows, in its order and without repeats.
 #[must_use]
-pub fn formatted_article(html: &str, body: &str) -> Option<String> {
+pub fn article_image_urls(html: &str) -> Vec<String> {
+    let Ok(images) = Selector::parse("img[src]") else {
+        return Vec::new();
+    };
+    let mut urls: Vec<String> = Vec::new();
+    for image in Html::parse_fragment(html).select(&images) {
+        if let Some(url) = image.value().attr("src").and_then(web_address)
+            && !urls.contains(&url)
+        {
+            urls.push(url);
+        }
+    }
+    urls
+}
+
+/// `html` as Markdown, if `body` still holds the words it was saved with. A body that has
+/// since been rewritten is what the reader should show. `pictures` holds where the library
+/// keeps a picture, by its address; the others are left out.
+#[must_use]
+pub fn formatted_article(html: &str, body: &str, pictures: &Pictures) -> Option<String> {
     let fragment = Html::parse_fragment(html);
     let letters = |text: &str| {
         text.chars()
@@ -22,14 +49,23 @@ pub fn formatted_article(html: &str, body: &str) -> Option<String> {
     if letters(&saved) != letters(body) {
         return None;
     }
-    let markdown = blocks(fragment.root_element(), 0, 0).join("\n\n");
+    let pictures: Pictures = pictures
+        .iter()
+        .filter_map(|(url, path)| Some((web_address(url)?, path.clone())))
+        .collect();
+    let markdown = blocks(fragment.root_element(), 0, 0, &pictures).join("\n\n");
     (!markdown.is_empty()).then_some(markdown)
 }
 
 /// The blocks `element` holds. Words and inline elements between blocks make paragraphs.
-fn blocks(element: ElementRef<'_>, depth: usize, nesting: usize) -> Vec<String> {
+fn blocks(
+    element: ElementRef<'_>,
+    depth: usize,
+    nesting: usize,
+    pictures: &Pictures,
+) -> Vec<String> {
     let mut out = Vec::new();
-    let mut line = Line::default();
+    let mut line = Line::new(pictures);
     gather(element, depth, nesting, &mut line, &mut out);
     line.end(&mut out);
     out
@@ -66,11 +102,11 @@ fn gather(
             }
             "ul" | "ol" if nesting < MAX_NESTING => {
                 line.end(out);
-                out.extend(list(child, depth, nesting, name == "ol"));
+                out.extend(list(child, depth, nesting, name == "ol", line.pictures));
             }
             "blockquote" if nesting < MAX_NESTING => {
                 line.end(out);
-                let quoted = blocks(child, depth + 1, nesting + 1).join("\n\n");
+                let quoted = blocks(child, depth + 1, nesting + 1, line.pictures).join("\n\n");
                 if !quoted.is_empty() {
                     out.push(prefixed(&quoted, "> ", "> "));
                 }
@@ -84,7 +120,7 @@ fn gather(
                 match table(child, depth) {
                     Some(table) => out.push(table),
                     // A table used only to lay the page out.
-                    None => out.extend(blocks(child, depth + 1, nesting)),
+                    None => out.extend(blocks(child, depth + 1, nesting, line.pictures)),
                 }
             }
             "hr" => {
@@ -105,11 +141,24 @@ fn gather(
             "a" => {
                 let target = child.value().attr("href").and_then(web_address);
                 let label = one_line(child, depth);
+                let pictured = child
+                    .descendants()
+                    .filter_map(ElementRef::wrap)
+                    .any(|inner| line.kept(inner).is_some());
                 match target {
-                    Some(target) if !label.is_empty() => {
+                    // A picture in a link is shown as a picture.
+                    Some(target) if !label.is_empty() && !pictured => {
                         line.markup(&format!("[{label}](<{target}>)"), child);
                     }
                     _ => gather(child, depth + 1, nesting, line, out),
+                }
+            }
+            "img" => {
+                if let Some(path) = line.kept(child) {
+                    let mut alt = Line::new(&NO_PICTURES);
+                    alt.words(child.value().attr("alt").unwrap_or_default());
+                    line.end(out);
+                    out.push(format!("![{}](<{path}>)", alt.text));
                 }
             }
             "script" | "style" | "template" | "noscript" => {}
@@ -120,7 +169,7 @@ fn gather(
 
 /// The words of `element` as one line of Markdown, for a heading, a link or a table cell.
 fn one_line(element: ElementRef<'_>, depth: usize) -> String {
-    let parts = blocks(element, depth + 1, MAX_NESTING);
+    let parts = blocks(element, depth + 1, MAX_NESTING, &NO_PICTURES);
     parts.join(" ").replace("\\\n", " ").replace('\n', " ")
 }
 
@@ -140,7 +189,7 @@ fn wrapped(
         .any(|inner| {
             matches!(
                 inner.value().name(),
-                "p" | "div" | "ul" | "ol" | "pre" | "table" | "blockquote" | "br" | "a"
+                "p" | "div" | "ul" | "ol" | "pre" | "table" | "blockquote" | "br" | "a" | "img"
             )
         });
     let words: String = element.text().collect();
@@ -189,7 +238,13 @@ fn next_character(element: ElementRef<'_>) -> Option<char> {
     })
 }
 
-fn list(element: ElementRef<'_>, depth: usize, nesting: usize, ordered: bool) -> Option<String> {
+fn list(
+    element: ElementRef<'_>,
+    depth: usize,
+    nesting: usize,
+    ordered: bool,
+    pictures: &Pictures,
+) -> Option<String> {
     let start: u64 = element
         .value()
         .attr("start")
@@ -199,7 +254,7 @@ fn list(element: ElementRef<'_>, depth: usize, nesting: usize, ordered: bool) ->
     let items: Vec<String> = element
         .children()
         .filter_map(ElementRef::wrap)
-        .map(|item| blocks(item, depth + 1, nesting + 1).join("\n\n"))
+        .map(|item| blocks(item, depth + 1, nesting + 1, pictures).join("\n\n"))
         .filter(|item| !item.is_empty())
         .zip(start..)
         .map(|(item, number)| {
@@ -274,8 +329,8 @@ fn web_address(href: &str) -> Option<String> {
 }
 
 /// The paragraph being written.
-#[derive(Default)]
-struct Line {
+struct Line<'a> {
+    pictures: &'a Pictures,
     text: String,
     /// White space seen since the last word.
     space: bool,
@@ -285,7 +340,23 @@ struct Line {
     marks: Vec<usize>,
 }
 
-impl Line {
+impl<'a> Line<'a> {
+    fn new(pictures: &'a Pictures) -> Self {
+        Self {
+            pictures,
+            text: String::new(),
+            space: false,
+            pending: String::new(),
+            marks: Vec::new(),
+        }
+    }
+
+    /// Where the library keeps the picture `element` shows.
+    fn kept(&self, element: ElementRef<'_>) -> Option<String> {
+        let source = element.value().attr("src")?;
+        self.pictures.get(&web_address(source)?).cloned()
+    }
+
     fn words(&mut self, raw: &str) {
         if raw.starts_with(char::is_whitespace) {
             self.space = true;
@@ -387,7 +458,7 @@ mod tests {
 
     fn markdown(html: &str) -> String {
         let body: String = Html::parse_fragment(html).root_element().text().collect();
-        formatted_article(html, &body).expect("markdown")
+        formatted_article(html, &body, &Pictures::new()).expect("markdown")
     }
 
     #[test]
@@ -446,9 +517,38 @@ let high = 3.1;</pre>
 
     #[test]
     fn words_that_were_rewritten_are_not_replaced() {
-        assert_eq!(formatted_article("<p>Old words</p>", "New words"), None);
-        assert!(formatted_article("<p>Old</p><p>words</p>", "Old words").is_some());
-        assert_eq!(formatted_article("", ""), None);
+        let none = Pictures::new();
+        assert_eq!(
+            formatted_article("<p>Old words</p>", "New words", &none),
+            None
+        );
+        assert!(formatted_article("<p>Old</p><p>words</p>", "Old words", &none).is_some());
+        assert_eq!(formatted_article("", "", &none), None);
+    }
+
+    #[test]
+    fn shows_the_pictures_the_library_keeps_where_the_page_has_them() {
+        let html = r#"<p>Weir</p>
+            <a href="https://example.org/full"><img src="https://example.org/a.jpg" alt="A [heron]"></a>
+            <ul><li><img src="https://example.org/b.png"></li></ul>
+            <p>Lock <img src="https://example.org/gone.jpg" alt="gone"> gate</p>"#;
+        assert_eq!(
+            article_image_urls(html),
+            [
+                "https://example.org/a.jpg",
+                "https://example.org/b.png",
+                "https://example.org/gone.jpg",
+            ]
+        );
+        let kept = Pictures::from([
+            ("https://example.org/a.jpg".to_owned(), "a.jpg".to_owned()),
+            ("https://EXAMPLE.org/b.png".to_owned(), "b.png".to_owned()),
+        ]);
+        let body: String = Html::parse_fragment(html).root_element().text().collect();
+        assert_eq!(
+            formatted_article(html, &body, &kept).as_deref(),
+            Some("Weir\n\n![A \\[heron\\]](<a.jpg>)\n\n- ![](<b.png>)\n\nLock gate")
+        );
     }
 
     #[test]

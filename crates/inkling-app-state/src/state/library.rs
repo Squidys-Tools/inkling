@@ -134,6 +134,8 @@ pub enum LibraryAnswer {
     Article {
         id: String,
         markdown: Option<String>,
+        /// The files of the pictures the Markdown shows.
+        pictures: Vec<String>,
     },
     /// Something asked for could not be done; says what in words for the person.
     Failed(String),
@@ -198,7 +200,7 @@ impl LibraryStore {
                 self.trails.insert(space_id, ids);
             }
             LibraryAnswer::Similar { id, ids } => self.similar = Some((id, ids)),
-            LibraryAnswer::Article { id, markdown } => match markdown {
+            LibraryAnswer::Article { id, markdown, .. } => match markdown {
                 Some(markdown) => self.formatted = Some((id, markdown)),
                 None => {
                     self.formatted.take_if(|(held, _)| *held == id);

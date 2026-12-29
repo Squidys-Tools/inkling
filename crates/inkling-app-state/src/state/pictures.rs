@@ -37,6 +37,9 @@ fn embedded_sample_bytes(path: &str) -> Option<&'static [u8]> {
         .find_map(|(key, bytes)| (*key == path).then_some(*bytes))
 }
 
+/// The most room a picture inside an article is given, in points.
+const ARTICLE_BOX: [f32; 2] = [920.0, 920.0];
+
 /// The path, inside the library, of the picture that stands for `card`.
 #[must_use]
 pub fn picture_path(card: &LibraryCard) -> Option<&str> {
@@ -56,6 +59,8 @@ pub struct Pictures {
     cache: Option<ImageCache>,
     shown: HashMap<String, Image>,
     opened: Option<Opened>,
+    /// The pictures inside the article being read.
+    held: HashMap<String, Image>,
 }
 
 /// The one picture being looked at on its own.
@@ -146,6 +151,25 @@ impl Pictures {
             return;
         }
         self.shown.remove(path);
+    }
+
+    /// Loads the pictures at `paths` for the article being read, and lets go of the others.
+    pub fn hold(&mut self, paths: &[String]) {
+        self.held.retain(|path, _| paths.contains(path));
+        let (Some(root), Some(cache)) = (&self.root, &self.cache) else {
+            return;
+        };
+        for path in paths {
+            self.held.entry(path.clone()).or_insert_with(|| {
+                cache.file_resized(root.join(path), ARTICLE_BOX, SCALE, SurfaceFit::Fit)
+            });
+        }
+    }
+
+    /// The article's pictures by path, decoded or still decoding.
+    #[must_use]
+    pub fn held(&self) -> HashMap<String, Image> {
+        self.held.clone()
     }
 
     /// Loads the picture at `path` at its own size, to look at it closely, with `thumbnail`

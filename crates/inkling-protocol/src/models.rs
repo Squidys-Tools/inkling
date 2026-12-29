@@ -369,6 +369,7 @@ pub mod job_kind {
     pub const EXTRACT_EPUB: &str = "extract-epub";
     pub const OCR_IMAGE: &str = "ocr-image";
     pub const OCR_PDF: &str = "ocr-pdf";
+    pub const ARTICLE_IMAGES: &str = "article-images";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
