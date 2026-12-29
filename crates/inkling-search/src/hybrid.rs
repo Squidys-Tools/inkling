@@ -1,3 +1,4 @@
+use crate::photos;
 use crate::query::{INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, parse_query, truncate_query_bytes};
 use inkling_ai::{Embedder, rrf_fuse};
 use inkling_db::{DbError, LibraryDb};
@@ -34,11 +35,39 @@ impl Default for SearchOptions {
 /// Runs Inkling's unified search pipeline:
 /// - `instant: true` -> fast FTS5 BM25 only, capped at `INSTANT_SEARCH_LIMIT` (48), zero embeddings.
 /// - Color keyword -> dominant color family lookup + FTS5 fusion.
-/// - Full semantic -> FTS5 BM25 + dense vector similarity merged via Reciprocal Rank Fusion (RRF).
+/// - Full semantic -> FTS5 BM25 + dense vector similarity merged via Reciprocal Rank Fusion (RRF),
+///   then photos that show what was asked for, after the matches by their words.
 ///
 /// # Errors
 /// Returns [`SearchError`] on database or embedder failure.
 pub async fn search_library(
+    db: &LibraryDb,
+    embedder: Option<&Arc<dyn Embedder>>,
+    raw_query: &str,
+    opts: &SearchOptions,
+) -> Result<Vec<LibraryCard>, SearchError> {
+    let mut found = search_words(db, embedder, raw_query, opts).await?;
+    let Some(model) = embedder.filter(|_| opts.semantic && !opts.instant) else {
+        return Ok(found);
+    };
+    let cap = usize::try_from(opts.limit.clamp(1, 200)).unwrap_or(200);
+    if found.len() >= cap || parse_query(raw_query, false).normalized.is_empty() {
+        return Ok(found);
+    }
+    let shown: HashSet<&str> = found.iter().map(|card| card.id.as_str()).collect();
+    let query = truncate_query_bytes(raw_query.trim(), MAX_FTS_QUERY_BYTES);
+    let photos: Vec<String> = photos::showing(db, model, query)
+        .await?
+        .into_iter()
+        .filter(|id| !shown.contains(id.as_str()))
+        .take(cap - found.len())
+        .collect();
+    found.extend(db.cards_in_order(&photos).await?);
+    Ok(found)
+}
+
+/// [`search_library`] by what items say, without looking at photos.
+pub(crate) async fn search_words(
     db: &LibraryDb,
     embedder: Option<&Arc<dyn Embedder>>,
     raw_query: &str,

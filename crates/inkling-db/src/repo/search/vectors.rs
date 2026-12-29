@@ -338,6 +338,11 @@ impl LibraryDb {
         select_top_k(&mut scored, k);
 
         let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
+        self.cards_in_order(&ids).await
+    }
+
+    /// The active cards among `ids`, in that order.
+    pub async fn cards_in_order(&self, ids: &[String]) -> Result<Vec<LibraryCard>, DbError> {
         if ids.is_empty() {
             return Ok(Vec::new());
         }
@@ -351,13 +356,24 @@ impl LibraryDb {
             let card = model_to_card(row);
             by_id.insert(card.id.clone(), card);
         }
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(card) = by_id.remove(&id) {
-                out.push(card);
-            }
-        }
-        Ok(out)
+        Ok(ids.iter().filter_map(|id| by_id.remove(id)).collect())
+    }
+
+    /// Every picture's vector from `model`.
+    pub async fn picture_vectors(&self, model: &str) -> Result<Vec<(String, Vec<f32>)>, DbError> {
+        let rows = embedding::Entity::find()
+            .filter(embedding::Column::Kind.eq("image"))
+            .filter(embedding::Column::Model.eq(model))
+            .all(self.conn())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                let dimension = usize::try_from(row.dimension).ok()?;
+                let vector = decode_vector_checked(&row.vector, row.dimension, dimension)?;
+                Some((row.item_id, vector))
+            })
+            .collect())
     }
 
     /// Ranks active items by cosine similarity against a query embedding vector from
@@ -399,25 +415,6 @@ impl LibraryDb {
         select_top_k(&mut scored, k);
 
         let ids: Vec<String> = scored.into_iter().map(|(id, _)| id).collect();
-        if ids.is_empty() {
-            return Ok(Vec::new());
-        }
-        let active_rows = item::Entity::find()
-            .filter(item::Column::Archived.eq(0))
-            .filter(item::Column::Id.is_in(ids.iter().map(String::as_str)))
-            .all(self.conn())
-            .await?;
-        let mut by_id: HashMap<String, LibraryCard> = HashMap::with_capacity(active_rows.len());
-        for row in active_rows {
-            let card = model_to_card(row);
-            by_id.insert(card.id.clone(), card);
-        }
-        let mut out = Vec::with_capacity(ids.len());
-        for id in ids {
-            if let Some(card) = by_id.remove(&id) {
-                out.push(card);
-            }
-        }
-        Ok(out)
+        self.cards_in_order(&ids).await
     }
 }

@@ -2,7 +2,7 @@
 //! `packages/inkling-library-core/src/web/photo-subjects.ts`, so a Space means the
 //! same thing in the app and in the web preview.
 
-const SUBJECT_WORDS: [(&str, &[&str]); 10] = [
+pub(crate) const SUBJECT_WORDS: [(&str, &[&str]); 10] = [
     (
         "cat",
         &[
