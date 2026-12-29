@@ -1,5 +1,6 @@
-//! The picture of a post on X, which its embed does not carry. It is read from the data X
-//! puts in the post's own page. The page is untrusted and nothing of it is kept.
+//! What a post on X shows that its embed does not carry: its picture, the post it quotes and
+//! its poll. They are read from the data X puts in the post's own page, which is untrusted and
+//! only read for these.
 //!
 //! The reading of that data is adapted from xeet (<https://github.com/rauchg/xeet>), Apache-2.0.
 
@@ -28,15 +29,52 @@ pub fn x_post_page_urls(post: &XPostLink) -> Vec<String> {
         .collect()
 }
 
-/// The first picture of the post `id`, or the poster of its video, from its page. A card
-/// sized copy, and only from X's own picture host.
+/// What the post's page says beside its words.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct XPostPage {
+    /// A card sized copy of its first picture, or of its video's poster, from X's own host.
+    pub picture: Option<String>,
+    pub quote: Option<XQuote>,
+    /// The poll's choices, in X's order. Empty without a poll.
+    pub poll: Vec<XPollChoice>,
+}
+
+/// The post another one quotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XQuote {
+    pub author_name: Option<String>,
+    pub author_handle: Option<String>,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XPollChoice {
+    pub label: String,
+    pub votes: u64,
+}
+
+/// Reads what the page says of the post `id`. All empty when the page has no such post.
 #[must_use]
-pub fn x_post_picture(html: &str, id: &str) -> Option<String> {
+pub fn read_x_post_page(html: &str, id: &str) -> XPostPage {
     // The data is JSON written inside a script's string.
-    strings_containing(html, "media_entities2")
+    let data: Vec<Value> = strings_containing(html, "full_text")
         .filter_map(|text| serde_json::from_str::<String>(&format!("\"{text}\"")).ok())
         .filter_map(|data| serde_json::from_str::<Value>(&data).ok())
-        .find_map(|data| picture_in(&data, id))
+        .collect();
+    // A page repeats a post, some copies without its pictures or its quote.
+    let mut copies = Vec::new();
+    for data in &data {
+        find_copies(data, id, &mut copies);
+    }
+    XPostPage {
+        picture: copies.iter().find_map(|post| picture(post)),
+        quote: copies.iter().find_map(|post| quote(post)),
+        poll: copies
+            .iter()
+            .map(|post| poll(post))
+            .find(|choices| !choices.is_empty())
+            .unwrap_or_default(),
+    }
 }
 
 /// The contents of the quoted strings of `html` that hold `needle`.
@@ -54,19 +92,118 @@ fn strings_containing<'a>(html: &'a str, needle: &'a str) -> impl Iterator<Item 
     .filter(move |text| text.contains(needle))
 }
 
-/// A page repeats a post, some copies without its pictures, and holds other posts too.
-fn picture_in(value: &Value, id: &str) -> Option<String> {
+fn find_copies<'a>(value: &'a Value, id: &str, copies: &mut Vec<&'a Value>) {
     match value {
-        Value::Array(values) => values.iter().find_map(|value| picture_in(value, id)),
+        Value::Array(values) => values
+            .iter()
+            .for_each(|value| find_copies(value, id, copies)),
         Value::Object(fields) => {
-            let own = (value["__typename"] == "Tweet" && value["rest_id"] == id)
-                .then(|| value["media_entities2"][0]["media_url_https"].as_str())
-                .flatten()
-                .and_then(card_sized);
-            own.or_else(|| fields.values().find_map(|value| picture_in(value, id)))
+            if value["__typename"] == "Tweet" && value["rest_id"] == id {
+                copies.push(value);
+            }
+            fields
+                .values()
+                .for_each(|value| find_copies(value, id, copies));
         }
-        _ => None,
+        _ => {}
     }
+}
+
+fn picture(post: &Value) -> Option<String> {
+    card_sized(post["media_entities2"][0]["media_url_https"].as_str()?)
+}
+
+/// X keeps a quoted post in either of two places, with a stub in the other.
+fn quote(post: &Value) -> Option<XQuote> {
+    ["quoted_tweet_results", "nested_quoted_tweet_results"]
+        .into_iter()
+        .map(|place| &post[place]["result"])
+        .find_map(|quoted| {
+            let text = words(quoted);
+            let user = &quoted["core"]["user_results"]["result"]["core"];
+            let named = |key: &str| user[key].as_str().map(decoded).filter(|v| !v.is_empty());
+            (!text.is_empty()).then(|| XQuote {
+                author_name: named("name"),
+                author_handle: named("screen_name"),
+                text,
+            })
+        })
+}
+
+/// A post's words as X shows them: its short links written out, and without a last one that
+/// only leads to its own picture or the post it quotes.
+fn words(post: &Value) -> String {
+    let note = &post["note_tweet"]["note_tweet_results"]["result"];
+    let whole = &post["details"]["full_text"];
+    let Some(raw) = note["text"].as_str().or_else(|| whole.as_str()) else {
+        return String::new();
+    };
+    let links: Vec<&Value> = [
+        &post["url_entities"],
+        &note["entity_set"]["urls"],
+        &note["entity_set"]["url_entities"],
+    ]
+    .into_iter()
+    .filter_map(Value::as_array)
+    .flatten()
+    .collect();
+    let mut text = raw.to_owned();
+    for link in &links {
+        let shown = link["display_url"]
+            .as_str()
+            .or_else(|| link["expanded_url"].as_str());
+        if let (Some(short), Some(shown)) = (link["url"].as_str(), shown) {
+            text = text.replace(short, shown);
+        }
+    }
+    let kept = text.trim_end();
+    let kept = kept
+        .rsplit_once(char::is_whitespace)
+        .filter(|(_, last)| last.starts_with("https://t.co/"))
+        .map_or(kept, |(before, _)| before);
+    decoded(kept.trim())
+}
+
+/// The data's texts are written as markup.
+fn decoded(text: &str) -> String {
+    text.replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&amp;", "&")
+}
+
+/// A poll is a card whose values are a list of keys and values here, and a map elsewhere.
+fn poll(post: &Value) -> Vec<XPollChoice> {
+    let card = &post["card"];
+    let card = if card["legacy"].is_object() {
+        &card["legacy"]
+    } else {
+        card
+    };
+    if !card["name"]
+        .as_str()
+        .is_some_and(|name| name.starts_with("poll"))
+    {
+        return Vec::new();
+    }
+    let bound = |name: String| {
+        let values = &card["binding_values"];
+        let value = match values.as_array() {
+            Some(list) => &list.iter().find(|value| value["key"] == name.as_str())?["value"],
+            None => &values[name.as_str()],
+        };
+        value["string_value"].as_str()
+    };
+    (1..=4)
+        .map_while(|at| {
+            let label = decoded(bound(format!("choice{at}_label"))?.trim());
+            let votes = bound(format!("choice{at}_count"))
+                .and_then(|votes| votes.parse().ok())
+                .unwrap_or(0);
+            (!label.is_empty()).then_some(XPollChoice { label, votes })
+        })
+        .collect()
 }
 
 /// `small` is wide enough for a card, and an original can be 8192 pixels wide.
@@ -95,7 +232,7 @@ mod tests {
         let data = serde_json::to_string(&data.to_string()).expect("script string");
         format!(
             r#"<html><head><script>self.__a = {data};</script></head>
-            <body>"media_entities2" is not data here</body></html>"#
+            <body>"full_text" is not data here</body></html>"#
         )
     }
 
@@ -104,7 +241,12 @@ mod tests {
             .iter()
             .map(|url| json!({ "type": "photo", "media_url_https": url }))
             .collect();
-        json!({ "__typename": "Tweet", "rest_id": id, "media_entities2": pictures })
+        json!({
+            "__typename": "Tweet",
+            "rest_id": id,
+            "details": { "full_text": "Heron" },
+            "media_entities2": pictures,
+        })
     }
 
     #[test]
@@ -118,7 +260,7 @@ mod tests {
             ]),
         ]}));
         assert_eq!(
-            x_post_picture(&html, "101").as_deref(),
+            read_x_post_page(&html, "101").picture.as_deref(),
             Some("https://pbs.twimg.com/media/heron?format=jpg&name=small")
         );
     }
@@ -131,9 +273,62 @@ mod tests {
             tweet("101", &["http://pbs.twimg.com/media/a.jpg"]),
             tweet("9", &["https://pbs.twimg.com/media/other.jpg"]),
         ] {
-            assert_eq!(x_post_picture(&page(&data), "101"), None, "{data}");
+            let read = read_x_post_page(&page(&data), "101");
+            assert_eq!(read, XPostPage::default(), "{data}");
         }
-        assert_eq!(x_post_picture("<html>\"media_entities2", "101"), None);
+        assert_eq!(
+            read_x_post_page("<html>\"full_text", "101"),
+            XPostPage::default()
+        );
+    }
+
+    #[test]
+    fn a_post_gives_the_words_of_the_post_it_quotes() {
+        let mut post = tweet("101", &[]);
+        post["quoted_tweet_results"] = json!({ "result": { "rest_id": "7" } });
+        post["nested_quoted_tweet_results"] = json!({ "result": {
+            "rest_id": "7",
+            "details": {
+                "full_text": "Tides &amp; mist https://t.co/aB1 https://t.co/pic",
+            },
+            "url_entities": [
+                { "url": "https://t.co/aB1", "display_url": "example.org/tides" },
+            ],
+            "core": { "user_results": { "result": {
+                "core": { "name": "Tomas Rey", "screen_name": "tomas_rey" },
+            } } },
+        } });
+        assert_eq!(
+            read_x_post_page(&page(&post), "101").quote,
+            Some(XQuote {
+                author_name: Some("Tomas Rey".to_owned()),
+                author_handle: Some("tomas_rey".to_owned()),
+                text: "Tides & mist example.org/tides".to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_post_gives_its_polls_choices() {
+        let value =
+            |key: &str, value: &str| json!({ "key": key, "value": { "string_value": value } });
+        let mut post = tweet("101", &[]);
+        post["card"] = json!({ "legacy": {
+            "name": "poll2choice_text_only",
+            "binding_values": [
+                value("choice1_label", "Spring"),
+                value("choice1_count", "30"),
+                value("choice2_label", "Neap"),
+            ],
+        } });
+        let choice = |label: &str, votes| XPollChoice {
+            label: label.to_owned(),
+            votes,
+        };
+        assert_eq!(
+            read_x_post_page(&page(&post), "101").poll,
+            [choice("Spring", 30), choice("Neap", 0)]
+        );
     }
 
     #[test]

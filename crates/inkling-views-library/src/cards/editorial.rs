@@ -5,7 +5,9 @@ use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, kind_label};
 use rune::{El, col, el, row, text};
 use rune_kit::Kit;
+use serde_json::Value;
 
+use super::excerpt;
 use super::picture::{book_cover_size, picture_frame_rounded};
 
 /// Paper sheet rising out of a dark pocket backdrop (Note, Article, PDF, File, Video-without-poster).
@@ -317,6 +319,7 @@ pub(super) fn post_card_body(
         .next()
         .map_or_else(|| "P".to_owned(), |c| c.to_uppercase().to_string());
 
+    let card_social = card.metadata.social.as_ref();
     let mut card = col()
         .w_full()
         .px(16.0)
@@ -383,7 +386,70 @@ pub(super) fn post_card_body(
                 .wrap(),
         );
     }
-    card
+    card.children(quoted(card_social, t, k))
+        .children(poll(card_social, t, k))
+}
+
+/// The post a post quotes, in a box of its own.
+fn quoted(social: Option<&Value>, t: &InklingTokens, k: &Kit) -> Option<El> {
+    let quote = social?.get("quote")?;
+    let said = |key: &str| quote[key].as_str().filter(|value| !value.is_empty());
+    let who = said("authorName")
+        .map(ToOwned::to_owned)
+        .or_else(|| said("authorHandle").map(|handle| format!("@{handle}")));
+    Some(
+        col()
+            .w_full()
+            .px(10.0)
+            .py(8.0)
+            .gap(3.0)
+            .radius(8.0)
+            .border(1.0, t.border)
+            .children(who.map(|who| {
+                text(who)
+                    .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.0))
+                    .color(t.ink_strong)
+            }))
+            .child(
+                text(excerpt(said("text")?))
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                    .color(t.ink_soft)
+                    .wrap(),
+            ),
+    )
+}
+
+/// A poll's choices, each with its share of the votes once anyone has voted.
+fn poll(social: Option<&Value>, t: &InklingTokens, k: &Kit) -> Option<El> {
+    let choices = social?.get("poll")?.as_array()?;
+    let votes = |choice: &Value| choice["votes"].as_u64().unwrap_or(0);
+    let all: u64 = choices.iter().map(votes).sum();
+    let rows = choices.iter().filter_map(|choice| {
+        let label = choice["label"].as_str()?.to_owned();
+        let share = (votes(choice) * 100 + all / 2).checked_div(all);
+        Some(
+            row()
+                .w_full()
+                .justify_between()
+                .gap(8.0)
+                .px(10.0)
+                .py(5.0)
+                .radius(6.0)
+                .fill(t.hover)
+                .child(
+                    text(label)
+                        .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                        .color(t.ink)
+                        .min_w(0.0),
+                )
+                .children(share.map(|share| {
+                    text(format!("{share}%"))
+                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                        .color(t.muted)
+                })),
+        )
+    });
+    Some(col().w_full().gap(4.0).children(rows))
 }
 
 pub(super) fn article_card_body(
