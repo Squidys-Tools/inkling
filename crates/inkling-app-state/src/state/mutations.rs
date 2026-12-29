@@ -486,6 +486,18 @@ impl InklingApp {
         self.detail_loaded = DetailText { title, body, note };
     }
 
+    /// Ticks or unticks the `nth` to-do in the open note's text, and keeps it.
+    pub fn set_note_task(&mut self, nth: usize, checked: bool) {
+        let mut body = self.detail_body.text.clone();
+        let Some(at) = task_markers(&body).nth(nth) else {
+            return;
+        };
+        body.replace_range(at + 1..at + 2, if checked { "x" } else { " " });
+        self.detail_body = TextEdit::new(body);
+        self.save_active_detail();
+        self.toast = None;
+    }
+
     pub(super) fn load_detail_buffers(&mut self, id: &str) {
         let title = self
             .library
@@ -506,12 +518,25 @@ impl InklingApp {
         self.reader_mode = self
             .library
             .card_by_id(id)
-            // A saved PDF opens on its pages, a video on its player and an article on its text.
+            // A saved PDF opens on its pages, a video on its player, an article on its text
+            // and a written note on its page.
             .is_some_and(|c| {
-                pdf_path(c).is_some()
+                (ItemKind::parse_or_default(&c.kind) == ItemKind::Note
+                    && !self.detail_body.text.trim().is_empty())
+                    || pdf_path(c).is_some()
                     || video_path(c).is_some()
                     || c.has_article_content
                     || self.library.articles.contains_key(id)
             });
     }
+}
+
+/// Where each to-do marker (`[ ]`, `[x]` or `[~]`) starts in Markdown.
+pub fn task_markers(markdown: &str) -> impl Iterator<Item = usize> + '_ {
+    markdown.match_indices('[').map(|(at, _)| at).filter(|&at| {
+        matches!(
+            markdown.get(at..at + 3),
+            Some("[ ]" | "[x]" | "[X]" | "[~]")
+        )
+    })
 }

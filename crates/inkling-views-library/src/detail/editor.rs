@@ -1,5 +1,6 @@
 //! Item Detail stage, minimal Editorial Article Reader, and Focus Note Editor (`Cmd+S` to save).
 
+use super::note_page::note_page;
 use super::source_actions::{open_link, source_actions};
 use crate::cards::{book_cover_size, picture_frame_rounded, post_picture_grid};
 use inkling_app_state::{
@@ -41,11 +42,12 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
     let pdf = pdf_path(card);
     let video = video_path(card);
     let has_stage = pdf.is_some() || video.is_some();
-    if s.reader_mode && has_article && !has_stage {
+    let kind = ItemKind::parse_or_default(&card.kind);
+    let written = kind == ItemKind::Note && !s.detail_body.text.trim().is_empty();
+    if s.reader_mode && has_article && !has_stage && !written {
         return detail_reader_view(s, card, k);
     }
 
-    let kind = ItemKind::parse_or_default(&card.kind);
     let stage = match kind {
         ItemKind::Image => detail_image_stage(s, card, k),
         ItemKind::Pdf if s.reader_mode && pdf.is_some() => {
@@ -55,6 +57,7 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
             detail_video_stage(s, card, video.unwrap_or_default(), k)
         }
         ItemKind::Quote => detail_quote_stage(s, card, k),
+        ItemKind::Note if s.reader_mode && written => note_page(s, card, k),
         _ => detail_editor_body(s, card, k),
     };
 
@@ -64,7 +67,12 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         .h_full()
         .min_h(0.0)
         .fill(t.item.stage)
-        .child(detail_quiet_bar(s, card, has_article || has_stage, k))
+        .child(detail_quiet_bar(
+            s,
+            card,
+            has_article || has_stage || written,
+            k,
+        ))
         .child(stage)
 }
 
