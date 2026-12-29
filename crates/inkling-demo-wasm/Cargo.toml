@@ -15,9 +15,9 @@ workspace = true
 [dependencies]
 inkling-app-state = { path = "../inkling-app-state" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
-inkling-views-shell = { path = "../inkling-views-shell" }
-rune.workspace = true
 serde_json.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
+inkling-views-shell = { path = "../inkling-views-shell" }
+rune.workspace = true
 wasm-bindgen.workspace = true

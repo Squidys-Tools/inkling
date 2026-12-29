@@ -131,6 +131,7 @@ pub fn library_card_el(
     let mut shell = card_shell(selected || focused, k)
         .key(format!("card-{id}"))
         .role("button")
+        .label(title.to_owned())
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
         .on_secondary_press(move |s: &mut InklingApp, press, _| s.open_card_menu(&menu_id, press))

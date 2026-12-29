@@ -16,5 +16,11 @@ describe("Rust/WASM Rune browser demo", () => {
 
     const header = readFileSync(wasmPath).subarray(0, 4);
     expect(Array.from(header)).toEqual([0x00, 0x61, 0x73, 0x6d]);
+
+    for (const face of ["Inter-Regular.ttf", "Inter-Medium.ttf", "Inter-SemiBold.ttf"]) {
+      const fontPath = resolve(demoDir, face);
+      expect(existsSync(fontPath)).toBe(true);
+      expect(readFileSync(fontPath).byteLength).toBeGreaterThan(10_000);
+    }
   });
 });

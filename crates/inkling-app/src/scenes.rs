@@ -149,12 +149,14 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("site-library", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
         s.route = Route::Everything;
         s.modal = None;
     }),
     ("site-kyotospace", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
         s.library.spaces.insert(
             0,
@@ -177,6 +179,7 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("site-searchkyoto", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
         s.route = Route::Everything;
         s.search = rune::TextEdit::new("kyoto");
@@ -205,6 +208,7 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("site-detail", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
         s.open_item("demo-image-1");
         if s.sidebar.is_open() {
@@ -227,6 +231,7 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("site-add", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
         s.navigate(Route::Space("space-design".to_owned()));
         s.open_capture(CaptureTab::Url);
