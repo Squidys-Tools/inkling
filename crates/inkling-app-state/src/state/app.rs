@@ -20,6 +20,7 @@ use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
 use super::pdf::PdfReader;
 use super::pictures::Pictures;
 use super::settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateNotice};
+use super::video::VideoStage;
 use crate::backend::PersistenceSink;
 use crate::platform::{PlatformKind, current_platform};
 
@@ -123,6 +124,7 @@ pub struct InklingApp {
     /// How far the open picture is zoomed in.
     pub zoom: StageZoom,
     pub pdf: PdfReader,
+    pub video: VideoStage,
     /// Changes made while the window is open; absent in the demo.
     pub feed: Option<BackendFeed>,
     /// A browser waiting to be allowed to save to this library.
@@ -195,6 +197,7 @@ impl InklingApp {
             pictures: Pictures::default(),
             zoom: StageZoom::new(),
             pdf: PdfReader::default(),
+            video: VideoStage::default(),
             feed: None,
             pairing_request: None,
             screenshot_import: None,

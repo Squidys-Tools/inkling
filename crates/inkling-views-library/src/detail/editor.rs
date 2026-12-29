@@ -2,11 +2,15 @@
 
 use super::source_actions::source_actions;
 use crate::cards::picture_frame_rounded;
-use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth, pdf_path, picture_path};
+use inkling_app_state::{
+    DeleteTarget, InklingApp, ReaderWidth, pdf_path, picture_path, video_path,
+};
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_label};
-use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, Stage, TextArea, TextInput};
+use rune::{Color, El, Player, PlayerState, SurfaceFit, Tx, col, el, icon, row, text};
+use rune_kit::{
+    Button, ButtonVariant, ControlSize, Kit, Markdown, Slider, Stage, TextArea, TextInput,
+};
 
 /// Renders the Item Detail stage, Editorial Reader, or Focus Note Editor.
 #[must_use]
@@ -34,7 +38,9 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
 
     let has_article = card.has_article_content || s.library.articles.contains_key(&card.id);
     let pdf = pdf_path(card);
-    if s.reader_mode && has_article && pdf.is_none() {
+    let video = video_path(card);
+    let has_stage = pdf.is_some() || video.is_some();
+    if s.reader_mode && has_article && !has_stage {
         return detail_reader_view(s, card, k);
     }
 
@@ -43,6 +49,9 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         ItemKind::Image => detail_image_stage(s, card, k),
         ItemKind::Pdf if s.reader_mode && pdf.is_some() => {
             detail_pdf_stage(s, card, pdf.unwrap_or_default(), k)
+        }
+        ItemKind::Video if s.reader_mode && video.is_some() => {
+            detail_video_stage(s, card, video.unwrap_or_default(), k)
         }
         ItemKind::Quote => detail_quote_stage(s, card, k),
         _ => detail_editor_body(s, card, k),
@@ -54,7 +63,7 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         .h_full()
         .min_h(0.0)
         .fill(t.item.stage)
-        .child(detail_quiet_bar(s, card, has_article || pdf.is_some(), k))
+        .child(detail_quiet_bar(s, card, has_article || has_stage, k))
         .child(stage)
 }
 
@@ -367,6 +376,170 @@ fn detail_image_stage(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
         .px(16.0)
         .py(16.0)
         .child(holder)
+}
+
+/// Minutes and seconds, with hours once there are any.
+fn clock(seconds: f64) -> String {
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a length is not negative and far below 2^63 seconds"
+    )]
+    let whole = seconds.max(0.0) as u64;
+    let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
+    if hours > 0 {
+        format!("{hours}:{minutes:02}:{seconds:02}")
+    } else {
+        format!("{minutes}:{seconds:02}")
+    }
+}
+
+/// Plays or pauses the video known as `path`.
+fn toggle_video(app: &mut InklingApp, path: &str, tx: &mut Tx) {
+    if let Some(player) = app.video.player(path) {
+        if player.is_playing() {
+            player.pause();
+        } else {
+            player.play();
+            // Starts the clock beside the video.
+            tx.wake_after(std::time::Duration::ZERO);
+        }
+    }
+}
+
+/// Play or pause, the position with a bar to move through it, and mute.
+fn video_controls(player: &Player, path: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let playing = player.is_playing();
+    let time = player.time();
+    let length = player.duration().filter(|length| *length > 0.0);
+    #[allow(clippy::cast_possible_truncation, reason = "a fraction of one")]
+    let through = length.map_or(0.0, |length| (time / length).clamp(0.0, 1.0) as f32);
+    let muted = player.muted();
+    let shown = length.map_or_else(
+        || clock(time),
+        |length| format!("{} / {}", clock(time), clock(length)),
+    );
+    let (to_play, to_seek, to_mute) = (path.to_owned(), path.to_owned(), path.to_owned());
+
+    row()
+        .w_full()
+        .items_center()
+        .gap(12.0)
+        .child(
+            Button::new(if playing { "Pause" } else { "Play" })
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp, tx: &mut Tx| {
+                    toggle_video(app, &to_play, tx);
+                })
+                .build(k)
+                .key("detail-video-play"),
+        )
+        .child(
+            el().grow(1.0).min_w(0.0).child(
+                Slider::new("detail-video-seek", through)
+                    .label("Position in the video")
+                    .hide_label()
+                    .value_text(shown.clone())
+                    .fill()
+                    .on_change(move |app: &mut InklingApp, to: f32, _| {
+                        if let Some(player) = app.video.player(&to_seek)
+                            && let Some(length) = player.duration()
+                        {
+                            player.seek(f64::from(to) * length);
+                        }
+                    })
+                    .build(k),
+            ),
+        )
+        .child(
+            text(shown)
+                .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
+                .color(t.muted),
+        )
+        .child(
+            Button::new(if muted { "Unmute" } else { "Mute" })
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp| {
+                    if let Some(player) = app.video.player(&to_mute) {
+                        player.set_muted(!muted);
+                    }
+                })
+                .build(k)
+                .key("detail-video-mute"),
+        )
+}
+
+/// A saved video with its controls under it.
+fn detail_video_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let title = card.title.as_deref().unwrap_or("Untitled video");
+    let mut content = col().w_full().grow(1.0).min_h(0.0).gap(12.0);
+
+    match s.video.player(path) {
+        Some(player) if !matches!(player.state(), PlayerState::Failed(_)) => {
+            let to_click = path.to_owned();
+            content = content
+                .child(
+                    el().key("detail-video")
+                        .role("img")
+                        .label(title.to_owned())
+                        .w_full()
+                        .grow(1.0)
+                        .min_h(0.0)
+                        .video(player, SurfaceFit::Fit)
+                        .on_press(move |app: &mut InklingApp, tx: &mut Tx| {
+                            toggle_video(app, &to_click, tx);
+                        }),
+                )
+                .child(video_controls(player, path, k));
+        }
+        Some(_) => {
+            content = content
+                .items_center()
+                .children(picture_path(card).map(|_| {
+                    col().w_full().max_w(620.0).child(picture_frame_rounded(
+                        card,
+                        &s.pictures,
+                        320.0,
+                        12.0,
+                        None,
+                        el().w_full().h(320.0),
+                    ))
+                }))
+                .child(
+                    text(if cfg!(target_os = "linux") {
+                        "This video can’t play here. Playing video needs GStreamer and its plugins."
+                    } else {
+                        "This video can’t play here."
+                    })
+                    .key("detail-video-failed")
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                    .color(t.muted)
+                    .wrap(),
+                );
+        }
+        None => {}
+    }
+
+    let path = path.to_owned();
+    col()
+        .key(format!("video-{path}"))
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .px(32.0)
+        .py(24.0)
+        .on_visible(move |app: &mut InklingApp, visible, _| {
+            if !visible {
+                app.video.close(&path);
+            } else if let Some(file) = app.pictures.file(&path) {
+                app.video.open(&path, file);
+            }
+        })
+        .child(content)
 }
 
 /// The widest a PDF's page shows.
