@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 clap.workspace = true
+inkling-ai = { path = "../inkling-ai" }
 inkling-app-state = { path = "../inkling-app-state" }
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }
@@ -18,6 +19,7 @@ inkling-jobs = { path = "../inkling-jobs" }
 inkling-protocol = { path = "../inkling-protocol" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
 inkling-screenshots = { path = "../inkling-screenshots" }
+inkling-search = { path = "../inkling-search" }
 inkling-server = { path = "../inkling-server" }
 inkling-sync = { path = "../inkling-sync" }
 inkling-updater = { path = "../inkling-updater" }

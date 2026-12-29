@@ -2339,6 +2339,7 @@ version = "0.2.1"
 dependencies = [
  "clap",
  "image",
+ "inkling-ai",
  "inkling-app-state",
  "inkling-core",
  "inkling-db",
@@ -2347,6 +2348,7 @@ dependencies = [
  "inkling-protocol",
  "inkling-rune-kit",
  "inkling-screenshots",
+ "inkling-search",
  "inkling-server",
  "inkling-sync",
  "inkling-updater",

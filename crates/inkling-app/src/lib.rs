@@ -7,6 +7,8 @@ mod live;
 pub mod scenes;
 mod screen;
 
+use std::sync::Arc;
+
 pub use inkling_app_state::{
     CaptureTab, CardSize, InklingApp, KindFilter, LibraryStore, ModalKind, Route, SettingsTab,
     backend, platform, state,
@@ -262,6 +264,7 @@ pub fn default_init() -> InklingApp {
 }
 
 fn connect_feed(s: &mut InklingApp, waker: Waker) {
+    host::set_waker(Arc::clone(&waker));
     if let Some(feed) = &s.feed {
         feed.set_waker(waker);
     }
@@ -269,7 +272,7 @@ fn connect_feed(s: &mut InklingApp, waker: Waker) {
 
 fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
     let asked = s.pairing_request.clone();
-    let changed = s.apply_backend_events();
+    let changed = s.apply_backend_events() | s.sync_library();
     // The person just pressed Connect in the browser; bring the question to them.
     if s.pairing_request.is_some() && s.pairing_request != asked {
         tx.focus_window("main");
