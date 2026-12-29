@@ -416,12 +416,11 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn channel_and_automatic_choice_survive_a_restart() {
+    async fn automatic_updates_choice_survives_a_restart() {
         let dir = tempdir().expect("tempdir");
         let path = dir.path().join("updates.json");
         let controller =
             UpdateController::new("1.0.0", dir.path().to_path_buf()).with_preferences(path.clone());
-        controller.set_channel(UpdateChannel::Nightly).await;
         controller.set_automatic_updates(true).await;
 
         let reopened = UpdateController::new("1.0.0", dir.path().to_path_buf())
@@ -429,7 +428,6 @@ mod tests {
             .state()
             .await;
 
-        assert_eq!(reopened.channel, UpdateChannel::Nightly);
         assert!(reopened.automatic_updates);
     }
 

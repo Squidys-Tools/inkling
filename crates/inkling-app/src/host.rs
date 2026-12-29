@@ -286,6 +286,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         .mcp_endpoint
         .clone_from(&host.info.mcp_http_url);
     app.settings.database_size_label = format_db_size(&LibraryPaths::new(&lib_dir).database());
+    let channel = app.settings.update_channel;
     show_update(&mut app, &runtime.block_on(host.state.updater.state()));
 
     let sink = LiveDesktopSink {
@@ -295,6 +296,11 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         updater: Arc::clone(&host.state.updater),
         handle: runtime.handle().clone(),
     };
+    // The updater starts on Stable and checks on its own, so hand it the app's channel.
+    if app.settings.update_channel != channel {
+        app.settings.update_channel = channel;
+        sink.check_updates(channel);
+    }
     app.set_persistence(Arc::new(sink));
 
     stage_initial_app(app);

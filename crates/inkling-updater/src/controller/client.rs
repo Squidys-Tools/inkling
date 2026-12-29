@@ -19,11 +19,10 @@ pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
 /// A whole feed request. A download has no overall limit, only one on silence.
 const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The choices in `updates.json` that outlive a launch.
+/// The choice in `updates.json` that outlives a launch.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
-    channel: UpdateChannel,
     automatic_updates: bool,
 }
 
@@ -168,7 +167,7 @@ impl UpdateController {
         }
     }
 
-    /// Keeps the channel and the automatic updates choice in the JSON file at `path`.
+    /// Keeps the automatic updates choice in the JSON file at `path`.
     #[must_use]
     pub fn with_preferences(mut self, path: PathBuf) -> Self {
         let saved: Preferences = std::fs::read(&path)
@@ -176,14 +175,10 @@ impl UpdateController {
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
         if let Some(state) = Arc::get_mut(&mut self.state) {
-            let state = state.get_mut();
-            state.channel = saved.channel;
-            state.automatic_updates = saved.automatic_updates;
+            state.get_mut().automatic_updates = saved.automatic_updates;
         }
-        self.tx.send_modify(|state| {
-            state.channel = saved.channel;
-            state.automatic_updates = saved.automatic_updates;
-        });
+        self.tx
+            .send_modify(|state| state.automatic_updates = saved.automatic_updates);
         self.preferences = Some(path);
         self
     }
@@ -224,7 +219,6 @@ impl UpdateController {
             guard.clone()
         };
         let _ = self.tx.send(next.clone());
-        self.save_preferences(&next).await;
         next
     }
 
@@ -244,7 +238,6 @@ impl UpdateController {
             return;
         };
         let preferences = Preferences {
-            channel: state.channel,
             automatic_updates: state.automatic_updates,
         };
         let temporary = path.with_extension("json.tmp");
