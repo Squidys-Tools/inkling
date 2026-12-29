@@ -46,28 +46,19 @@ fn authority_contains_userinfo(raw: &str) -> bool {
 /// or known cloud instance metadata endpoints.
 #[must_use]
 pub fn is_blocked_hostname(normalized_host: &str) -> bool {
-    const BLOCKED_EXACT: &[&str] = &[
-        "localhost",
-        "localhost.localdomain",
-        "metadata",
-        "metadata.goog",
-        "metadata.google.internal",
-        "metadata.azure.internal",
-        "instance-data",
-        "instance-data.ec2.internal",
-    ];
-    const BLOCKED_SUFFIXES: &[&str] = &[
-        ".localhost",
-        ".local",
-        ".internal",
-        ".localdomain",
-        ".home.arpa",
-    ];
-
-    BLOCKED_EXACT.contains(&normalized_host)
-        || BLOCKED_SUFFIXES
-            .iter()
-            .any(|suffix| normalized_host.ends_with(suffix))
+    // Every blocked exact host and suffix ends in one of {t, n, a, g, l}, so common
+    // public TLDs (.com, .org, .net, .dev, .io, .rs, etc.) reject in O(1) without scanning.
+    let bytes = normalized_host.as_bytes();
+    match bytes.last() {
+        Some(b't') => bytes == b"localhost" || bytes.ends_with(b".localhost"),
+        Some(b'n') => bytes == b"localhost.localdomain" || bytes.ends_with(b".localdomain"),
+        Some(b'a') => {
+            bytes == b"metadata" || bytes == b"instance-data" || bytes.ends_with(b".home.arpa")
+        }
+        Some(b'g') => bytes == b"metadata.goog",
+        Some(b'l') => bytes.ends_with(b".local") || bytes.ends_with(b".internal"),
+        _ => false,
+    }
 }
 
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
