@@ -327,7 +327,7 @@ fn demo_media_and_misc_cards() -> Vec<LibraryCard> {
         "demo-video-1",
         ItemKind::Video,
         "Aurora over the Southern Horizon — ISS Time-Lapse",
-        "Orbital night pass across the southern aurora captured from the International Space Station.",
+        "Orbital night pass across the southern aurora captured from the ISS.",
         Some("nasa.gov · 04:18"),
         Some("https://images.nasa.gov/details/iss-aurora"),
         false,
