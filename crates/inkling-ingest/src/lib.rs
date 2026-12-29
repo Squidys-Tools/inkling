@@ -18,6 +18,6 @@ pub use reader_markdown::{article_image_urls, formatted_article};
 pub use sanitize::{has_forbidden_uri_scheme, sanitize_article_html};
 pub use x_post::{XPost, XPostLink, parse_x_post, read_x_post, x_post_oembed_url};
 pub use x_post_page::{
-    X_PAGE_USER_AGENT, XPicture, XPictureKind, XPollChoice, XPostPage, XQuote, read_x_post_page,
-    x_post_page_urls,
+    X_PAGE_USER_AGENT, XLink, XPicture, XPictureKind, XPollChoice, XPostPage, XQuote,
+    read_x_post_page, x_post_page_urls,
 };

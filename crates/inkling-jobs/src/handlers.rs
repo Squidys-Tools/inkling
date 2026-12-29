@@ -213,9 +213,9 @@ async fn keep_x_post(
     Ok(true)
 }
 
-/// Copies the pictures of the post and of the one it quotes into the library, and records
-/// them in `social` for the card. The first also stands for the post. The card does without a
-/// picture that cannot be kept.
+/// Copies the pictures of the post, of the one it quotes, of its author and of its link
+/// preview into the library, and records them in `social` for the card. The first of the
+/// post's own also stands for it. The card does without a picture that cannot be kept.
 async fn keep_post_pictures(
     ctx: &JobContext,
     item: &ItemRecord,
@@ -232,37 +232,22 @@ async fn keep_post_pictures(
         ("x-quote-media", quoted, &mut theirs),
     ] {
         for (at, picture) in pictures.iter().enumerate() {
-            let copy = async {
-                let bytes = fetch_picture(ctx, &picture.url).await?;
-                if !stands && name == "x-media" {
-                    keep_picture(ctx, id, bytes.clone()).await?;
-                    stands = true;
-                }
-                let drawn = blocking(move || {
-                    inkling_media::generate_thumbnail(
-                        &bytes,
-                        inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE,
-                    )
-                })
-                .await??;
-                let file = format!("{name}-{at}.png");
-                Ok::<_, JobExecError>(
-                    files::write_asset(&ctx.paths, id, &file, &drawn.bytes).await?,
-                )
+            let file = format!("{name}-{at}.png");
+            let Some((path, bytes)) = copy_post_picture(ctx, id, &picture.url, &file).await else {
+                continue;
             };
-            match copy.await {
-                Ok(path) => {
-                    kept.push(serde_json::json!({ "kind": picture.kind.as_str(), "path": path }));
-                }
-                Err(error) => {
-                    tracing::debug!(item_id = %id, %error, "post picture could not be kept");
+            kept.push(serde_json::json!({ "kind": picture.kind.as_str(), "path": path }));
+            if !stands && name == "x-media" {
+                match keep_picture(ctx, id, bytes).await {
+                    Ok(()) => stands = true,
+                    Err(error) => {
+                        tracing::debug!(item_id = %id, %error, "post picture could not be drawn");
+                    }
                 }
             }
         }
     }
-    if own.is_empty() && theirs.is_empty() {
-        return Ok(());
-    }
+    let mut changed = !own.is_empty() || !theirs.is_empty();
     if !own.is_empty() {
         social.insert("media".to_owned(), own.into());
     }
@@ -270,6 +255,22 @@ async fn keep_post_pictures(
         && let Some(quote) = social.get_mut("quote")
     {
         quote["media"] = theirs.into();
+    }
+    if let Some(url) = &page.avatar
+        && let Some((path, _)) = copy_post_picture(ctx, id, url, "x-avatar.png").await
+    {
+        social.insert("avatarPath".to_owned(), path.into());
+        changed = true;
+    }
+    if let Some(url) = page.link.as_ref().and_then(|link| link.picture.as_ref())
+        && let Some((path, _)) = copy_post_picture(ctx, id, url, "x-card.png").await
+        && let Some(link) = social.get_mut("linkCard")
+    {
+        link["imagePath"] = path.into();
+        changed = true;
+    }
+    if !changed {
+        return Ok(());
     }
     let mut metadata = Map::new();
     metadata.insert("social".to_owned(), social.into());
@@ -280,6 +281,34 @@ async fn keep_post_pictures(
         })
         .await?;
     Ok(())
+}
+
+/// Copies the picture at `url` into the item's folder as `file`, and gives its path and the
+/// bytes it came as.
+async fn copy_post_picture(
+    ctx: &JobContext,
+    id: &str,
+    url: &str,
+    file: &str,
+) -> Option<(String, Vec<u8>)> {
+    let copy = async {
+        let bytes = fetch_picture(ctx, url).await?;
+        let (bytes, drawn) = blocking(move || {
+            let drawn = inkling_media::generate_thumbnail(
+                &bytes,
+                inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE,
+            );
+            (bytes, drawn)
+        })
+        .await?;
+        let path = files::write_asset(&ctx.paths, id, file, &drawn?.bytes).await?;
+        Ok::<_, JobExecError>((path, bytes))
+    };
+    copy.await
+        .inspect_err(|error| {
+            tracing::debug!(item_id = %id, %error, "post picture could not be kept");
+        })
+        .ok()
 }
 
 /// What the post's own page shows that its embed does not. X does not always serve that
@@ -318,6 +347,12 @@ fn post_text(words: &str, page: &inkling_ingest::XPostPage) -> String {
         };
         parts.push(format!("Quoting {who}:\n{}", quote.text));
     }
+    if let Some(link) = &page.link {
+        let said = [link.title.as_deref(), link.description.as_deref()];
+        let mut lines: Vec<&str> = said.into_iter().flatten().collect();
+        lines.push(&link.url);
+        parts.push(format!("Link:\n{}", lines.join("\n")));
+    }
     if !page.poll.is_empty() {
         let choices: Vec<String> = page
             .poll
@@ -330,7 +365,7 @@ fn post_text(words: &str, page: &inkling_ingest::XPostPage) -> String {
     parts.join("\n\n")
 }
 
-/// What the card draws of the quoted post and the poll.
+/// What the card draws beside the post's words and pictures.
 fn add_post_extras(social: &mut Map<String, Value>, page: &inkling_ingest::XPostPage) {
     if let Some(quote) = &page.quote {
         let pictures = social.get("quote").and_then(|q| q.get("media")).cloned();
@@ -343,6 +378,32 @@ fn add_post_extras(social: &mut Map<String, Value>, page: &inkling_ingest::XPost
             kept["media"] = pictures;
         }
         social.insert("quote".to_owned(), kept);
+    }
+    if page.square_avatar {
+        social.insert("squareAvatar".to_owned(), true.into());
+    }
+    if let Some(handle) = &page.reply_to {
+        social.insert(
+            "replyTo".to_owned(),
+            serde_json::json!({ "handle": handle }),
+        );
+    }
+    if let Some(link) = &page.link {
+        let picture = social
+            .get("linkCard")
+            .and_then(|l| l.get("imagePath"))
+            .cloned();
+        let mut kept = serde_json::json!({
+            "url": link.url,
+            "domain": link.domain,
+            "title": link.title,
+            "description": link.description,
+            "large": link.large,
+        });
+        if let Some(picture) = picture {
+            kept["imagePath"] = picture;
+        }
+        social.insert("linkCard".to_owned(), kept);
     }
     if !page.poll.is_empty() {
         let choices: Vec<Value> = page

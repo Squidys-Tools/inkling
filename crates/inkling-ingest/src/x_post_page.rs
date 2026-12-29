@@ -1,5 +1,5 @@
-//! What a post on X shows that its embed does not carry: its pictures, the post it quotes and
-//! its poll. They are read from the data X puts in the post's own page, which is untrusted and
+//! What a post on X shows that its embed does not carry: its pictures, its author's picture,
+//! who it replies to, the post it quotes, its link preview and its poll. They are read from the data X puts in the post's own page, which is untrusted and
 //! only read for these.
 //!
 //! The reading of that data is adapted from xeet (<https://github.com/rauchg/xeet>), Apache-2.0.
@@ -16,12 +16,7 @@ pub const X_PAGE_USER_AGENT: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_1
 /// Where `post`'s page is. Its own address comes first, which saves a redirect.
 #[must_use]
 pub fn x_post_page_urls(post: &XPostLink) -> Vec<String> {
-    let handle = post.handle.as_deref().filter(|handle| {
-        (1..=15).contains(&handle.len())
-            && handle
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    });
+    let handle = post.handle.as_deref().filter(|handle| is_handle(handle));
     handle
         .into_iter()
         .chain(["i"])
@@ -37,6 +32,25 @@ pub struct XPostPage {
     pub quote: Option<XQuote>,
     /// The poll's choices, in X's order. Empty without a poll.
     pub poll: Vec<XPollChoice>,
+    /// A small copy of the author's profile picture, from X's own host.
+    pub avatar: Option<String>,
+    /// Businesses have square profile pictures, and everyone else round ones.
+    pub square_avatar: bool,
+    /// The handle of the account the post replies to.
+    pub reply_to: Option<String>,
+    pub link: Option<XLink>,
+}
+
+/// The preview X draws of a page a post links to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct XLink {
+    pub url: String,
+    pub domain: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub picture: Option<String>,
+    /// The picture spans the preview rather than sitting beside its words.
+    pub large: bool,
 }
 
 /// The post another one quotes.
@@ -108,6 +122,10 @@ pub fn read_x_post_page(html: &str, id: &str) -> XPostPage {
             .map(|post| poll(post))
             .find(|choices| !choices.is_empty())
             .unwrap_or_default(),
+        avatar: copies.iter().find_map(|post| avatar(post)),
+        square_avatar: copies.iter().any(|post| square_avatar(post)),
+        reply_to: copies.iter().find_map(|post| reply_to(post)),
+        link: copies.iter().find_map(|post| link(post)),
     }
 }
 
@@ -159,6 +177,119 @@ fn pictures(post: &Value) -> Vec<XPicture> {
         })
         .take(MAX_PICTURES)
         .collect()
+}
+
+/// X serves profile pictures at sizes named after their address; `x96` is sharp on a card.
+fn avatar(post: &Value) -> Option<String> {
+    let user = &post["core"]["user_results"]["result"];
+    let mut url = Url::parse(user["avatar"]["image_url"].as_str()?).ok()?;
+    if url.scheme() != "https" || url.host_str() != Some("pbs.twimg.com") {
+        return None;
+    }
+    let path = url.path().replace("_normal.", "_x96.");
+    url.set_path(&path);
+    Some(url.into())
+}
+
+fn square_avatar(post: &Value) -> bool {
+    let user = &post["core"]["user_results"]["result"];
+    [user, post]
+        .iter()
+        .any(|holder| holder["profile_image_shape"] == "Square")
+}
+
+fn reply_to(post: &Value) -> Option<String> {
+    post["reply_to_user_results"]["result"]["core"]["screen_name"]
+        .as_str()
+        .or_else(|| post["details"]["in_reply_to_screen_name"].as_str())
+        .filter(|handle| is_handle(handle))
+        .map(ToOwned::to_owned)
+}
+
+fn is_handle(handle: &str) -> bool {
+    (1..=15).contains(&handle.len())
+        && handle
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// The post's card, which holds its poll or its link preview.
+fn card(post: &Value) -> &Value {
+    let card = &post["card"];
+    if card["legacy"].is_object() {
+        &card["legacy"]
+    } else {
+        card
+    }
+}
+
+/// A card's values are a list of keys and values here, and a map elsewhere.
+fn bound<'a>(card: &'a Value, name: &str) -> Option<&'a Value> {
+    let values = &card["binding_values"];
+    match values.as_array() {
+        Some(list) => Some(&list.iter().find(|value| value["key"] == name)?["value"]),
+        None => values.get(name),
+    }
+}
+
+fn bound_text<'a>(card: &'a Value, name: &str) -> Option<&'a str> {
+    bound(card, name)?["string_value"].as_str()
+}
+
+fn link(post: &Value) -> Option<XLink> {
+    let card = card(post);
+    let name = card["name"].as_str()?;
+    if !matches!(name, "summary" | "summary_large_image" | "player") {
+        return None;
+    }
+    // The card names the link by its short form.
+    let short = bound_text(card, "card_url").or_else(|| card["url"].as_str());
+    let links: Vec<&Value> = post["url_entities"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .collect();
+    let url = links
+        .iter()
+        .find(|link| link["url"].as_str() == short)
+        .or_else(|| links.last())
+        .and_then(|link| link["expanded_url"].as_str())
+        .or(short)?;
+    let url = Url::parse(url)
+        .ok()
+        .filter(|url| matches!(url.scheme(), "http" | "https"))?;
+    let large = name != "summary";
+    let keys: &[&str] = if large {
+        &[
+            "summary_photo_image_large",
+            "photo_image_full_size_large",
+            "player_image_large",
+            "thumbnail_image_large",
+        ]
+    } else {
+        &[
+            "thumbnail_image_large",
+            "thumbnail_image",
+            "summary_photo_image_large",
+        ]
+    };
+    let said = |name: &str| {
+        bound_text(card, name)
+            .map(|text| decoded(text.trim()))
+            .filter(|text| !text.is_empty())
+    };
+    Some(XLink {
+        domain: said("vanity_url")
+            .or_else(|| said("domain"))
+            .or_else(|| url.host_str().map(ToOwned::to_owned))?,
+        title: said("title"),
+        description: said("description"),
+        picture: keys
+            .iter()
+            .find_map(|key| card_sized(bound(card, key)?["image_value"]["url"].as_str()?)),
+        large,
+        url: url.into(),
+    })
 }
 
 /// The first of the copies of a quoted post that has the most pictures.
@@ -234,32 +365,18 @@ fn decoded(text: &str) -> String {
         .replace("&amp;", "&")
 }
 
-/// A poll is a card whose values are a list of keys and values here, and a map elsewhere.
 fn poll(post: &Value) -> Vec<XPollChoice> {
-    let card = &post["card"];
-    let card = if card["legacy"].is_object() {
-        &card["legacy"]
-    } else {
-        card
-    };
+    let card = card(post);
     if !card["name"]
         .as_str()
         .is_some_and(|name| name.starts_with("poll"))
     {
         return Vec::new();
     }
-    let bound = |name: String| {
-        let values = &card["binding_values"];
-        let value = match values.as_array() {
-            Some(list) => &list.iter().find(|value| value["key"] == name.as_str())?["value"],
-            None => &values[name.as_str()],
-        };
-        value["string_value"].as_str()
-    };
     (1..=4)
         .map_while(|at| {
-            let label = decoded(bound(format!("choice{at}_label"))?.trim());
-            let votes = bound(format!("choice{at}_count"))
+            let label = decoded(bound_text(card, &format!("choice{at}_label"))?.trim());
+            let votes = bound_text(card, &format!("choice{at}_count"))
                 .and_then(|votes| votes.parse().ok())
                 .unwrap_or(0);
             (!label.is_empty()).then_some(XPollChoice { label, votes })
@@ -423,6 +540,60 @@ mod tests {
             read_x_post_page(&page(&post), "101").poll,
             [choice("Spring", 30), choice("Neap", 0)]
         );
+    }
+
+    #[test]
+    fn a_post_gives_its_authors_picture_and_whom_it_answers() {
+        let mut post = tweet("101", &[]);
+        post["core"] = json!({ "user_results": { "result": {
+            "avatar": { "image_url": "https://pbs.twimg.com/profile_images/1/mara_normal.jpg" },
+            "profile_image_shape": "Square",
+        } } });
+        post["details"]["in_reply_to_screen_name"] = json!("tomas_rey");
+        let read = read_x_post_page(&page(&post), "101");
+        assert_eq!(
+            read.avatar.as_deref(),
+            Some("https://pbs.twimg.com/profile_images/1/mara_x96.jpg")
+        );
+        assert!(read.square_avatar);
+        assert_eq!(read.reply_to.as_deref(), Some("tomas_rey"));
+    }
+
+    #[test]
+    fn a_post_gives_the_preview_of_its_link() {
+        let text =
+            |key: &str, value: &str| json!({ "key": key, "value": { "string_value": value } });
+        let mut post = tweet("101", &[]);
+        post["url_entities"] = json!([
+            { "url": "https://t.co/aB1", "expanded_url": "https://example.org/tides" },
+        ]);
+        post["card"] = json!({ "legacy": {
+            "name": "summary_large_image",
+            "binding_values": [
+                text("card_url", "https://t.co/aB1"),
+                text("title", "Tides &amp; weirs"),
+                text("vanity_url", "example.org"),
+                { "key": "photo_image_full_size_large", "value": { "image_value": {
+                    "url": "https://pbs.twimg.com/card_img/1/a?format=png&name=orig",
+                } } },
+            ],
+        } });
+        assert_eq!(
+            read_x_post_page(&page(&post), "101").link,
+            Some(XLink {
+                url: "https://example.org/tides".to_owned(),
+                domain: "example.org".to_owned(),
+                title: Some("Tides & weirs".to_owned()),
+                description: None,
+                picture: Some(
+                    "https://pbs.twimg.com/card_img/1/a?format=jpg&name=small".to_owned()
+                ),
+                large: true,
+            })
+        );
+        // A link that does not lead to the web has no preview.
+        post["url_entities"][0]["expanded_url"] = json!("javascript:x()");
+        assert_eq!(read_x_post_page(&page(&post), "101").link, None);
     }
 
     #[test]
