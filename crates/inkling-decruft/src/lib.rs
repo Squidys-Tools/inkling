@@ -174,7 +174,87 @@ pub fn word_count_and_reading_minutes(text: &str) -> (usize, u32) {
 }
 
 #[must_use]
+fn clean_extracted_text_and_count_words_ascii(raw: &str) -> (String, usize) {
+    let bytes = raw.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut word_count = 0_usize;
+    let mut line_has_content = false;
+    let mut pending_space = false;
+    let mut pending_newlines = 0_u8;
+    let mut i = 0_usize;
+
+    while i < len {
+        let b = bytes[i];
+        if b == b'\r' {
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if !out.is_empty() {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            i += 1;
+            if i < len && bytes[i] == b'\n' {
+                i += 1;
+            }
+            continue;
+        }
+        if b == b'\n' {
+            if line_has_content {
+                pending_newlines = 1;
+                line_has_content = false;
+            } else if !out.is_empty() {
+                pending_newlines = 2;
+            }
+            pending_space = false;
+            i += 1;
+            continue;
+        }
+        if b.is_ascii_whitespace() || b == 0x0B {
+            if line_has_content {
+                pending_space = true;
+            }
+            i += 1;
+            while i < len && (bytes[i] == b' ' || bytes[i] == b'\t') {
+                i += 1;
+            }
+            continue;
+        }
+
+        let start = i;
+        i += 1;
+        while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != 0x0B {
+            i += 1;
+        }
+
+        if !line_has_content {
+            if !out.is_empty() {
+                if pending_newlines >= 2 {
+                    out.push_str("\n\n");
+                } else {
+                    out.push('\n');
+                }
+            }
+            pending_newlines = 0;
+            line_has_content = true;
+            word_count += 1;
+        } else if pending_space {
+            out.push(' ');
+            pending_space = false;
+            word_count += 1;
+        }
+        out.push_str(&raw[start..i]);
+    }
+
+    (out, word_count)
+}
+
+#[must_use]
 fn clean_extracted_text_and_count_words(raw: &str) -> (String, usize) {
+    if raw.is_ascii() {
+        return clean_extracted_text_and_count_words_ascii(raw);
+    }
     let mut out = String::with_capacity(raw.len());
     let mut word_count = 0_usize;
     let mut line_has_content = false;

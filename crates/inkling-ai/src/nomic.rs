@@ -286,6 +286,9 @@ fn embed_windows(model: &mut Model, text: &str) -> Result<Vec<f32>, AiError> {
         count += length;
     }
 
+    if count == 0 {
+        return Err(AiError::Inference("the text has no tokens".to_owned()));
+    }
     #[allow(clippy::cast_precision_loss)]
     let count = count as f32;
     for value in &mut sum {
@@ -312,10 +315,11 @@ fn layer_normalize(vector: &mut [f32]) {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, byte| {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
         let _ = write!(out, "{byte:02x}");
-        out
-    })
+    }
+    out
 }
 
 fn hash_file(path: &Path) -> std::io::Result<String> {

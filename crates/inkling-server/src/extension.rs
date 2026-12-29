@@ -62,7 +62,10 @@ fn token_looks_valid(token: &str) -> bool {
 
 /// Writes the token where only this user can read it, never leaving half a file.
 fn persist(path: &Path, token: &str) -> io::Result<()> {
-    let temporary = path.with_extension("tmp");
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let temporary = path.with_extension(format!("{}.tmp", std::process::id()));
     let _ = fs::remove_file(&temporary);
     let mut options = fs::OpenOptions::new();
     options.write(true).create_new(true);
@@ -71,10 +74,17 @@ fn persist(path: &Path, token: &str) -> io::Result<()> {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.mode(0o600);
     }
-    let mut file = options.open(&temporary)?;
-    file.write_all(token.as_bytes())?;
-    file.sync_all()?;
-    fs::rename(&temporary, path)
+    let outcome = (|| -> io::Result<()> {
+        let mut file = options.open(&temporary)?;
+        file.write_all(token.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temporary, path)
+    })();
+    if outcome.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
+    outcome
 }
 
 fn new_secret(len: usize) -> io::Result<String> {
@@ -120,12 +130,19 @@ impl ExtensionAccess {
 
     /// Drops a request the extension has stopped asking about, so the app stops asking too.
     pub fn expire_abandoned(&self) {
-        let mut state = self.state();
-        if state.request.as_ref().is_some_and(|request| {
-            request.decision == Decision::Pending
-                && request.last_polled.elapsed() >= ABANDONED_AFTER
-        }) {
-            state.request = None;
+        let expired = {
+            let mut state = self.state();
+            if state.request.as_ref().is_some_and(|request| {
+                request.decision == Decision::Pending
+                    && request.last_polled.elapsed() >= ABANDONED_AFTER
+            }) {
+                state.request = None;
+                true
+            } else {
+                false
+            }
+        };
+        if expired {
             self.pending.send_replace(None);
         }
     }
@@ -143,29 +160,36 @@ impl ExtensionAccess {
     /// # Errors
     /// Returns an error when the system has no randomness to give.
     pub fn request(&self) -> io::Result<Option<String>> {
-        let mut state = self.state();
-        if let Some(current) = state.request.as_mut()
-            && current.decision == Decision::Pending
-            && current.last_polled.elapsed() < ABANDONED_AFTER
-        {
-            current.decision = Decision::Denied;
-            self.pending.send_replace(None);
-            return Ok(None);
-        }
-        let id = new_secret(32)?;
-        state.request = Some(Request {
-            id: id.clone(),
-            decision: Decision::Pending,
-            last_polled: Instant::now(),
-        });
-        self.pending.send_replace(Some(id.clone()));
-        Ok(Some(id))
+        let pending_next = {
+            let mut state = self.state();
+            if let Some(current) = state.request.as_mut()
+                && current.decision == Decision::Pending
+                && current.last_polled.elapsed() < ABANDONED_AFTER
+            {
+                current.decision = Decision::Denied;
+                None
+            } else {
+                let id = new_secret(32)?;
+                state.request = Some(Request {
+                    id: id.clone(),
+                    decision: Decision::Pending,
+                    last_polled: Instant::now(),
+                });
+                Some(id)
+            }
+        };
+        self.pending.send_replace(pending_next.clone());
+        Ok(pending_next)
     }
 
     /// The answer to request `id`. An approval hands the token over a single time.
     pub fn poll(&self, id: &str) -> PairingAnswer {
         let mut state = self.state();
-        let Some(request) = state.request.as_mut().filter(|r| r.id == id) else {
+        let Some(request) = state
+            .request
+            .as_mut()
+            .filter(|r| constant_time_eq(&r.id, id))
+        else {
             return PairingAnswer::Expired;
         };
         request.last_polled = Instant::now();
@@ -185,29 +209,32 @@ impl ExtensionAccess {
     /// # Errors
     /// Returns an error when the token cannot be saved; the request keeps waiting.
     pub fn answer(&self, id: &str, allow: bool) -> io::Result<bool> {
-        let mut state = self.state();
-        let waiting = state
-            .request
-            .as_ref()
-            .is_some_and(|r| r.id == id && r.decision == Decision::Pending);
-        if !waiting {
-            return Ok(false);
-        }
-        // Browsers already connected keep the same token.
-        if allow && state.token.is_none() {
-            let token = new_secret(TOKEN_LEN)?;
-            persist(&self.token_path, &token)?;
-            state.token = Some(token);
-        }
-        if let Some(request) = state.request.as_mut() {
-            request.decision = if allow {
-                Decision::Approved
-            } else {
-                Decision::Denied
-            };
-        }
+        let answered = {
+            let mut state = self.state();
+            let waiting = state
+                .request
+                .as_ref()
+                .is_some_and(|r| constant_time_eq(&r.id, id) && r.decision == Decision::Pending);
+            if !waiting {
+                return Ok(false);
+            }
+            // Browsers already connected keep the same token.
+            if allow && state.token.is_none() {
+                let token = new_secret(TOKEN_LEN)?;
+                persist(&self.token_path, &token)?;
+                state.token = Some(token);
+            }
+            if let Some(request) = state.request.as_mut() {
+                request.decision = if allow {
+                    Decision::Approved
+                } else {
+                    Decision::Denied
+                };
+            }
+            true
+        };
         self.pending.send_replace(None);
-        Ok(true)
+        Ok(answered)
     }
 
     /// Forgets the token, so every browser has to be allowed again.
@@ -215,14 +242,16 @@ impl ExtensionAccess {
     /// # Errors
     /// Returns an error when the saved token cannot be removed; browsers stay connected.
     pub fn disconnect_all(&self) -> io::Result<()> {
-        let mut state = self.state();
-        match fs::remove_file(&self.token_path) {
-            Ok(()) => {}
-            Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-            Err(err) => return Err(err),
+        {
+            let mut state = self.state();
+            match fs::remove_file(&self.token_path) {
+                Ok(()) => {}
+                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+                Err(err) => return Err(err),
+            }
+            state.token = None;
+            state.request = None;
         }
-        state.token = None;
-        state.request = None;
         self.pending.send_replace(None);
         Ok(())
     }

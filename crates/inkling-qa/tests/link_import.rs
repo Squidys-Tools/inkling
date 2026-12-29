@@ -26,6 +26,7 @@ fn a_bookmarks_file_imports_with_its_details_and_undo_keeps_what_was_changed() {
             demo: false,
             port: 0,
             receiver_ports: vec![0],
+            links: Vec::new(),
         };
         let session = boot_desktop_session(&args).expect("boot");
         (session, QaDriver::new(take_staged_init(), (1440.0, 900.0)))

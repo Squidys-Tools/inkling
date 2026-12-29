@@ -298,7 +298,7 @@ async fn handle_process_image(ctx: &JobContext, item_id: &str) -> Result<(), Job
             &decoded,
             inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE,
         )?;
-        let (_swatches, coverages) = inkling_media::analyze_colors(&decoded, 4);
+        let (_swatches, coverages) = inkling_media::analyze_colors(&decoded, 0);
         Ok::<_, inkling_media::MediaError>((thumb, coverages))
     })
     .await?;

@@ -19,9 +19,10 @@ use std::path::Path;
 
 const NOT_AN_EXPORT: &str = "that folder is not an inkling export";
 
-/// Restores an export folder into `db`: one made by this app, one made by the earlier
-/// desktop app, or that app's own library folder. Items already here are left as they
-/// are, apart from any of their files that are missing.
+/// Restores an export folder or earlier Inkling library into `db`.
+///
+/// Supports exports made by this app, exports from the earlier desktop app, and the
+/// earlier app's library folder. Existing items are preserved apart from missing files.
 pub async fn import_library(
     db: &LibraryDb,
     paths: &LibraryPaths,

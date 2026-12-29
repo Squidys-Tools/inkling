@@ -63,6 +63,14 @@ pub async fn adopt_earlier_library(
     Ok(Some(report))
 }
 
+struct StageDirGuard(PathBuf);
+
+impl Drop for StageDirGuard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
 /// Reads an earlier database from a private copy, so the original is never opened
 /// for writing.
 pub(crate) async fn read_earlier_library(
@@ -77,16 +85,12 @@ pub(crate) async fn read_earlier_library(
     ));
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage)?;
+    let _guard = StageDirGuard(stage.clone());
     let copy = stage.join(EARLIER_DATABASE);
-    let manifest = async {
-        inkling_db::snapshot_database(database, &copy).await?;
-        let conn = inkling_db::open_read_only(&copy).await?;
-        let manifest = read(&conn).await;
-        conn.close().await?;
-        manifest
-    }
-    .await;
-    let _ = std::fs::remove_dir_all(&stage);
+    inkling_db::snapshot_database(database, &copy).await?;
+    let conn = inkling_db::open_read_only(&copy).await?;
+    let manifest = read(&conn).await;
+    conn.close().await?;
     manifest
 }
 
@@ -110,11 +114,14 @@ fn integer(row: &QueryResult, column: &str) -> i64 {
 
 /// The earlier app stored kinds in lowercase, and a saved link as `url`.
 fn current_kind(stored: &str) -> ItemKind {
-    match stored.to_ascii_lowercase().as_str() {
-        "url" => ItemKind::Article,
-        "embed" => ItemKind::Video,
-        "tweet" => ItemKind::Post,
-        other => ItemKind::parse(other).unwrap_or(ItemKind::Note),
+    if stored.eq_ignore_ascii_case("url") {
+        ItemKind::Article
+    } else if stored.eq_ignore_ascii_case("embed") {
+        ItemKind::Video
+    } else if stored.eq_ignore_ascii_case("tweet") {
+        ItemKind::Post
+    } else {
+        ItemKind::parse(stored).unwrap_or(ItemKind::Note)
     }
 }
 
