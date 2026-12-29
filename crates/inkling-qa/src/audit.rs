@@ -81,9 +81,11 @@ pub struct ImageDiff {
     pub rmse: f64,
 }
 
-/// Runs Rune's built-in `a11y_audit`, checks `key_warnings`, verifies every critical key is
-/// presented inside `viewport` with non-zero area and unoccluded (`drawn_above`), AND checks
-/// pairwise sibling overlap across `peer_groups` so interactive controls never collide or stick together.
+/// Audits a live Rune frame for accessibility, key hygiene, visibility, and occlusion.
+///
+/// Runs `a11y_audit`, checks `key_warnings`, verifies every critical key is presented inside
+/// `viewport` with non-zero area and unoccluded (`drawn_above`), and checks pairwise sibling
+/// overlap across `peer_groups` so interactive controls never collide or stick together.
 #[must_use]
 pub fn audit_runtime(
     rt: &Runtime<InklingApp>,
@@ -108,14 +110,12 @@ pub fn audit_runtime_with_peers(
     let a11y_issues = rt.a11y_audit();
     report.a11y_issue_count = a11y_issues.len();
     for issue in a11y_issues {
+        let role = issue.role;
         report.findings.push(AuditFinding {
             severity: Severity::Warning,
             rule: format!("a11y::{:?}", issue.rule),
-            target: issue
-                .key
-                .clone()
-                .unwrap_or_else(|| format!("role={}", issue.role)),
-            message: issue.detail.clone(),
+            target: issue.key.unwrap_or_else(|| format!("role={role}")),
+            message: issue.detail,
         });
     }
 
