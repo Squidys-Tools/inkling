@@ -542,9 +542,10 @@ impl InklingApp {
     }
 
     /// Updates the active kind filter tab and resets stale keyboard card focus.
-    pub const fn set_kind_filter(&mut self, filter: KindFilter) {
+    pub fn set_kind_filter(&mut self, filter: KindFilter) {
         self.library.kind_filter = filter;
         self.library.focused_card_index = None;
+        self.clear_selection();
     }
 
     /// Toggles granular MCP agent read access and persists it to SQLite.
@@ -803,13 +804,20 @@ impl InklingApp {
     /// Asks the library about new search text and takes in the answers that have arrived.
     /// True when what the grid shows may have changed.
     pub fn sync_library(&mut self) -> bool {
+        let query = self.search.text.trim().to_owned();
+        let searched = query != self.asked_query;
+        if searched {
+            // A new search starts with nothing picked. Typing a command is not a search.
+            if words_of(&query) != words_of(&self.asked_query) {
+                self.clear_selection();
+            }
+            self.asked_query.clone_from(&query);
+        }
         let Some(sink) = self.persistence.clone() else {
             return false;
         };
-        let query = self.search.text.trim();
-        if query != self.asked_query {
-            query.clone_into(&mut self.asked_query);
-            sink.request_search(query);
+        if searched {
+            sink.request_search(&query);
         }
         let answers = sink.take_answers();
         let changed = !answers.is_empty();
@@ -840,7 +848,28 @@ impl InklingApp {
                 self.open_item(id);
             }
         }
+        if changed {
+            self.drop_hidden_picks();
+        }
         changed
+    }
+
+    /// Unpicks the cards the grid no longer shows, so nothing acts on a card out of sight.
+    pub(super) fn drop_hidden_picks(&mut self) {
+        if self.library.selected_ids.is_empty()
+            || !matches!(
+                self.route,
+                Route::Everything | Route::Space(_) | Route::Trash
+            )
+        {
+            return;
+        }
+        let shown: HashSet<String> = self
+            .current_visible_cards()
+            .into_iter()
+            .map(|card| card.id.clone())
+            .collect();
+        self.library.selected_ids.retain(|id| shown.contains(id));
     }
 
     /// Saves dropped files; their cards arrive as the library takes them in.
@@ -986,6 +1015,11 @@ impl InklingApp {
             self.modal = Some(ModalKind::QuickPreview(id));
         }
     }
+}
+
+/// The words `query` looks for; a `>` command looks for none.
+fn words_of(query: &str) -> &str {
+    if query.starts_with('>') { "" } else { query }
 }
 
 pub(super) fn now_epoch_ms() -> i64 {

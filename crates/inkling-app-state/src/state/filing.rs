@@ -82,6 +82,7 @@ impl InklingApp {
                 changed.push(id.clone());
             }
         }
+        self.drop_hidden_picks();
         if let Some(name) = self.library.space_by_id(pile).map(|s| s.name.clone()) {
             let message = if member {
                 format!("Added to {name}")

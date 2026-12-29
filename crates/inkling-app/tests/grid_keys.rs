@@ -1,6 +1,6 @@
 //! The arrows move between cards by where they sit, and Shift picks along the way.
 
-use inkling_app::state::{InklingApp, ModalKind, Route};
+use inkling_app::state::{InklingApp, KindFilter, ModalKind, Route};
 use inkling_app::{default_init, on_key, root_view};
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
@@ -96,4 +96,21 @@ fn shift_with_an_arrow_picks_from_where_it_started() {
     let below = on(&rt);
     let picked = &rt.state.library.selected_ids;
     assert!(picked.contains(&first) && picked.contains(&below));
+}
+
+#[test]
+fn a_new_search_or_filter_starts_with_nothing_picked() {
+    let mut rt = window();
+    rt.state.select_all_visible();
+    assert!(!rt.state.library.selected_ids.is_empty());
+    rt.state.set_kind_filter(KindFilter::Note);
+    assert!(rt.state.library.selected_ids.is_empty());
+
+    rt.state.select_all_visible();
+    rt.state.search = rune::TextEdit::new(">select all");
+    rt.state.sync_library();
+    assert!(!rt.state.library.selected_ids.is_empty(), "a command");
+    rt.state.search = rune::TextEdit::new("paper");
+    rt.state.sync_library();
+    assert!(rt.state.library.selected_ids.is_empty(), "a search");
 }
