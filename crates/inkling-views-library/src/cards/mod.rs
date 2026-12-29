@@ -59,10 +59,17 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
 
 /// Renders one editorial library card tailored to its [`ItemKind`].
 ///
-/// `multi_selecting` (some card is selected) gives every unselected card's select
-/// control a visible ring instead of the resting hairline dot.
+/// `selected` drives the multi-select checkmark; `focused` highlights keyboard focus
+/// without falsely checking the selection box. `multi_selecting` (some card is selected)
+/// gives every unselected card's select control a visible ring instead of the resting hairline dot.
 #[must_use]
-pub fn library_card_el(card: &LibraryCard, selected: bool, multi_selecting: bool, k: &Kit) -> El {
+pub fn library_card_el(
+    card: &LibraryCard,
+    selected: bool,
+    focused: bool,
+    multi_selecting: bool,
+    k: &Kit,
+) -> El {
     let t = k.ext::<InklingTokens>();
     let id = card.id.clone();
     let title = card
@@ -103,7 +110,7 @@ pub fn library_card_el(card: &LibraryCard, selected: bool, multi_selecting: bool
         ));
 
     let open_id = id.clone();
-    card_shell(selected, k)
+    card_shell(selected || focused, k)
         .key(format!("card-{id}"))
         .role("button")
         .focusable(true)
