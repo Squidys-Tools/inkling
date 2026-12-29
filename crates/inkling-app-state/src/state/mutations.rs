@@ -6,6 +6,7 @@ use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKin
 use rune::TextEdit;
 use uuid::Uuid;
 
+use super::pdf::pdf_path;
 use super::{DeleteTarget, InklingApp, ModalKind, Route, ToastNotice, kind_name, now_epoch_ms};
 
 fn is_sample_card(card: &LibraryCard) -> bool {
@@ -541,6 +542,11 @@ impl InklingApp {
         self.reader_mode = self
             .library
             .card_by_id(id)
-            .is_some_and(|c| c.has_article_content || self.library.articles.contains_key(id));
+            // A saved PDF opens on its pages, and an article on its text.
+            .is_some_and(|c| {
+                pdf_path(c).is_some()
+                    || c.has_article_content
+                    || self.library.articles.contains_key(id)
+            });
     }
 }

@@ -16,7 +16,7 @@ pub use platform::{PlatformKind, current_platform, format_shortcut, window_chrom
 pub use state::{
     ALL_COMMANDS, CaptureForm, CaptureTab, CardDrag, CardMenu, CardSize, CommandEntry, CommandId,
     DeleteTarget, ImportPlan, InklingApp, KindFilter, LibraryAnswer, LibraryStore, ModalKind,
-    NewSpaceForm, Pictures, ReaderWidth, Route, SettingsState, SettingsTab, SpaceDrag, SpaceMenu,
-    ToastNotice, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage, count_links, kind_name,
-    matching_commands, picture_path,
+    NewSpaceForm, PdfReader, Pictures, ReaderWidth, Route, SettingsState, SettingsTab, SpaceDrag,
+    SpaceMenu, ToastNotice, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage, count_links,
+    kind_name, matching_commands, pdf_path, picture_path,
 };

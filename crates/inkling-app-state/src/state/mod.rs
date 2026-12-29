@@ -15,6 +15,7 @@ pub mod live;
 mod mutations;
 pub mod navigation;
 mod paste;
+pub mod pdf;
 pub mod pictures;
 pub mod settings;
 pub mod window;
@@ -29,6 +30,7 @@ pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use link_import::{ImportPlan, count_links};
 pub use live::{BackendEvent, BackendFeed, FeedSender, ItemUpdate, LinkTarget};
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
+pub use pdf::{PdfReader, pdf_path};
 pub use pictures::{Pictures, picture_path};
 pub use settings::{
     ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,

@@ -2,7 +2,7 @@
 
 use super::source_actions::source_actions;
 use crate::cards::picture_frame_rounded;
-use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth, picture_path};
+use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth, pdf_path, picture_path};
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_label};
 use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
@@ -33,13 +33,17 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
     };
 
     let has_article = card.has_article_content || s.library.articles.contains_key(&card.id);
-    if s.reader_mode && has_article {
+    let pdf = pdf_path(card);
+    if s.reader_mode && has_article && pdf.is_none() {
         return detail_reader_view(s, card, k);
     }
 
     let kind = ItemKind::parse_or_default(&card.kind);
     let stage = match kind {
         ItemKind::Image => detail_image_stage(s, card, k),
+        ItemKind::Pdf if s.reader_mode && pdf.is_some() => {
+            detail_pdf_stage(s, card, pdf.unwrap_or_default(), k)
+        }
         ItemKind::Quote => detail_quote_stage(s, card, k),
         _ => detail_editor_body(s, card, k),
     };
@@ -50,7 +54,7 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         .h_full()
         .min_h(0.0)
         .fill(t.item.stage)
-        .child(detail_quiet_bar(s, card, has_article, k))
+        .child(detail_quiet_bar(s, card, has_article || pdf.is_some(), k))
         .child(stage)
 }
 
@@ -363,6 +367,94 @@ fn detail_image_stage(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
         .px(16.0)
         .py(16.0)
         .child(holder)
+}
+
+/// The widest a PDF's page shows.
+const PDF_PAGE_WIDTH: f32 = 760.0;
+
+/// A saved PDF's pages in one scrolling column, each drawn as it comes on screen.
+fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let sizes = s.pdf.sizes(path);
+    let width = s.pdf.width;
+    let said = |words: String| {
+        text(words)
+            .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+            .color(t.muted)
+    };
+
+    let mut column = col()
+        .w_full()
+        .max_w(PDF_PAGE_WIDTH)
+        .min_w(0.0)
+        .gap(14.0)
+        .items_center()
+        .on_layout_tx(|app: &mut InklingApp, rect: [f32; 4], tx| {
+            if (app.pdf.width - rect[2]).abs() > 0.5 {
+                app.pdf.width = rect[2];
+            } else {
+                tx.live_only();
+            }
+        });
+    if s.pdf.unreadable(path) {
+        column = column
+            .children(picture_path(card).map(|_| {
+                picture_frame_rounded(card, &s.pictures, 320.0, 12.0, None, el().w_full().h(320.0))
+            }))
+            .child(said("This PDF can’t be shown here.".to_owned()));
+    } else if sizes.is_empty() || width <= 0.0 {
+        column = column.child(said("Opening…".to_owned()));
+    } else {
+        let count = sizes.len();
+        let pages = if count == 1 { "page" } else { "pages" };
+        column = column.child(said(format!("{count} {pages}")));
+        for (index, &[page_width, page_height]) in sizes.iter().enumerate() {
+            let mut page = el()
+                .key(format!("pdf-page-{index}-{path}"))
+                .role("img")
+                .label(format!("Page {} of {count}", index + 1))
+                .w(width)
+                .h((width * page_height / page_width).round())
+                .fill(Color::WHITE);
+            if let Some(pixels) = s.pdf.page(path, index) {
+                page = page.pixels_fit(pixels, SurfaceFit::Fill);
+            }
+            let path = path.to_owned();
+            column = column.child(page.on_visible(move |app: &mut InklingApp, visible, _| {
+                if visible {
+                    app.pdf.want(&path, index);
+                } else {
+                    app.pdf.leave(&path, index);
+                }
+            }));
+        }
+    }
+
+    let path = path.to_owned();
+    col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .key(format!("pdf-{path}"))
+        .on_visible(move |app: &mut InklingApp, visible, _| {
+            if !visible {
+                app.pdf.close(&path);
+            } else if let Some(file) = app.pictures.file(&path) {
+                app.pdf.open(&path, file);
+            }
+        })
+        .child(
+            col()
+                .key("detail-pdf-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec::default())
+                .items_center()
+                .px(32.0)
+                .py(24.0)
+                .child(column),
+        )
 }
 
 /// Centered warm quote artifact stage matching Inkling's classic quote presentation.
