@@ -10,7 +10,8 @@ use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant
 
 use inkling_app_state::{InklingApp, ModalKind, Route};
 use inkling_views_library::{
-    inspector_view, item_detail_view, library_grid_view, quick_preview_modal_view, shuffle_view,
+    card_menu_el, inspector_view, item_detail_view, library_grid_view, quick_preview_modal_view,
+    shuffle_view,
 };
 
 use crate::confirm_delete::confirm_delete_view;
@@ -53,6 +54,11 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .on_drop_files(|app: &mut InklingApp, files, _| app.add_files(files))
         .on_paste_content(|app: &mut InklingApp, content, _| app.paste(content))
         .child(shell_el);
+
+    let mut layer = Vec::new();
+    if let Some(menu) = card_menu_el(s, &k, &mut layer) {
+        root = root.child(menu).children(layer);
+    }
 
     if let Some(ref toast) = s.toast {
         root = root.child(build_toast_overlay(toast, viewport, &k));

@@ -131,11 +131,13 @@ pub fn library_card_el(
         ));
 
     let open_id = id.clone();
+    let menu_id = id.clone();
     card_shell(selected || focused, k)
         .key(format!("card-{id}"))
         .role("button")
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
+        .on_secondary_press(move |s: &mut InklingApp, press, _| s.open_card_menu(&menu_id, press))
         .child(header)
         .children(banner(card, kind, pictures))
         .child(body)
