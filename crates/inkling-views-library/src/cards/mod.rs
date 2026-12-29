@@ -10,7 +10,7 @@ pub use picture::{picture_frame, picture_frame_rounded};
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, card_shell, icons};
 use picture::has_post_pictures;
-use rune::{DragPayload, El, col, el, icon, row, text};
+use rune::{DragPayload, El, Mods, col, el, icon, row, text};
 use rune_kit::Kit;
 use serde_json::Value;
 
@@ -143,6 +143,8 @@ pub fn library_card_el(
     let menu_id = id.clone();
     let drag_id = id.clone();
     let drag_out_id = id.clone();
+    let pick_id = id.clone();
+    let through_id = id.clone();
     let drag_label = if selected && multi_selecting {
         "Selected items".to_owned()
     } else {
@@ -155,6 +157,12 @@ pub fn library_card_el(
         .label(title.to_owned())
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
+        .on_press_with(Mods::CMD, move |s: &mut InklingApp| {
+            s.toggle_select(&pick_id)
+        })
+        .on_press_with(Mods::SHIFT, move |s: &mut InklingApp| {
+            s.select_through(&through_id);
+        })
         .on_secondary_press(move |s: &mut InklingApp, press, _| s.open_card_menu(&menu_id, press))
         .on_drag_payload(move |s: &InklingApp| {
             (!trashed).then(|| DragPayload::new(CardDrag(s.acting_ids(&drag_id))))

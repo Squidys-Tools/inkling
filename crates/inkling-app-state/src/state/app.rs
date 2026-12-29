@@ -113,6 +113,8 @@ pub struct InklingApp {
     pub viewed_back: Vec<String>,
     /// Items gone back from, for going forward to again.
     pub viewed_ahead: Vec<String>,
+    /// The card last picked or dropped by hand, where a Shift-click picks from.
+    pub pick_anchor: Option<String>,
     pub modal: Option<ModalKind>,
     /// A chosen file's links, waiting for the person to agree to import them.
     pub pending_import: Option<ImportPlan>,
@@ -190,6 +192,7 @@ impl InklingApp {
             previous_route: Route::Everything,
             viewed_back: Vec::new(),
             viewed_ahead: Vec::new(),
+            pick_anchor: None,
             modal: None,
             pending_import: None,
             sidebar: PaneState::new(244.0).range(188.0, 340.0),
@@ -864,9 +867,31 @@ impl InklingApp {
 
     /// Toggles selection of a single card id.
     pub fn toggle_select(&mut self, id: &str) {
+        self.pick_anchor = Some(id.to_owned());
         if !self.library.selected_ids.remove(id) {
             self.library.selected_ids.insert(id.to_owned());
         }
+    }
+
+    /// Picks every card from the last one picked to `id`, in the grid's order.
+    pub fn select_through(&mut self, id: &str) {
+        let shown: Vec<String> = self
+            .current_visible_cards()
+            .into_iter()
+            .map(|card| card.id.clone())
+            .collect();
+        let at = |wanted: &str| shown.iter().position(|shown| shown == wanted);
+        let anchor = self
+            .pick_anchor
+            .as_deref()
+            .filter(|anchor| self.library.selected_ids.contains(*anchor))
+            .and_then(at);
+        let (Some(from), Some(to)) = (anchor, at(id)) else {
+            self.toggle_select(id);
+            return;
+        };
+        let range = shown[from.min(to)..=from.max(to)].iter().cloned();
+        self.library.selected_ids.extend(range);
     }
 
     /// Moves keyboard card focus by `delta` within the current visible grid.

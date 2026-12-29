@@ -2,7 +2,7 @@
 
 use inkling_app::state::{InklingApp, Route};
 use inkling_app::{default_init, on_key, root_view};
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 
 fn window(app: InklingApp) -> Runtime<InklingApp> {
     let env = Env {
@@ -112,4 +112,29 @@ fn arrows_step_between_items_and_alt_arrows_go_back_and_forward() {
     press(&mut rt, Key::Left, alt);
     press(&mut rt, Key::Left, alt);
     assert_eq!(rt.state.route, Route::Everything);
+}
+
+#[test]
+fn ctrl_click_picks_a_card_and_shift_click_picks_through_to_it() {
+    let mut app = default_init();
+    app.navigate(Route::Everything);
+    let ids = shown(&app);
+    let (first, third) = (format!("card-{}", ids[0]), format!("card-{}", ids[2]));
+    let mut rt = window(app);
+    let click = |rt: &mut Runtime<InklingApp>, key: &str, mods: Mods| {
+        let (x, y) = rt.find(key).expect("the card");
+        rt.physical_input(PhysicalInput::Modifiers(mods));
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        rt.physical_input(PhysicalInput::Modifiers(Mods::default()));
+        rt.frame(1.0 / 60.0);
+    };
+
+    click(&mut rt, &first, Mods::CMD);
+    assert_eq!(rt.state.library.selected_ids.len(), 1);
+    assert_eq!(rt.state.route, Route::Everything, "picking opens nothing");
+
+    click(&mut rt, &third, Mods::SHIFT);
+    assert_eq!(rt.state.library.selected_ids.len(), 3);
 }
