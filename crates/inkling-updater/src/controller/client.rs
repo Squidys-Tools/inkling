@@ -1,8 +1,10 @@
 use crate::controller::url_guard::{pick_newer_release, validate_update_url};
 use crate::github::{GithubRelease, ReleaseManifest, select_best_update, select_from_manifest};
+use crate::install::{AfterExit, InstallTarget};
 use crate::model::{ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState};
 use crate::platform::TargetPlatform;
 use reqwest::{Client, StatusCode, header, redirect};
+use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -14,6 +16,15 @@ pub const DEFAULT_DL_BASE: &str = "https://dl.getinkling.dev";
 pub const DEFAULT_GITHUB_REPO: &str = "getinkling/inkling";
 /// Default periodic check cadence (4 hours).
 pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
+/// A whole feed request. A download has no overall limit, only one on silence.
+const FEED_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// The choice in `updates.json` that outlives a launch.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Preferences {
+    automatic_updates: bool,
+}
 
 #[derive(Debug, Default)]
 pub(super) struct ManifestCache {
@@ -36,6 +47,12 @@ pub struct UpdateController {
     pub(super) tx: watch::Sender<UpdateState>,
     pub(super) cancel_download: Arc<Mutex<Option<watch::Sender<bool>>>>,
     pub(super) manifest_cache: Arc<Mutex<ManifestCache>>,
+    pub(super) install_target: Option<InstallTarget>,
+    preferences: Option<PathBuf>,
+    /// Held by whichever of check, download or install is running.
+    pub(super) operation: Mutex<()>,
+    pub(super) quit: watch::Sender<bool>,
+    pub(super) after_exit: std::sync::Mutex<Option<AfterExit>>,
 }
 
 impl UpdateController {
@@ -110,7 +127,7 @@ impl UpdateController {
         let initial = UpdateState {
             current_version,
             channel: UpdateChannel::Stable,
-            automatic_checks: true,
+            automatic_updates: false,
             phase: UpdatePhase::Idle,
         };
         let (tx, _) = watch::channel(initial.clone());
@@ -124,7 +141,8 @@ impl UpdateController {
             attempt.follow()
         });
         let client = Client::builder()
-            .timeout(Duration::from_secs(30))
+            .connect_timeout(Duration::from_secs(15))
+            .read_timeout(FEED_TIMEOUT)
             .redirect(policy)
             .user_agent(format!("Inkling-Updater/{}", env!("CARGO_PKG_VERSION")))
             .build()
@@ -141,7 +159,41 @@ impl UpdateController {
             tx,
             cancel_download: Arc::new(Mutex::new(None)),
             manifest_cache: Arc::new(Mutex::new(ManifestCache::default())),
+            install_target: None,
+            preferences: None,
+            operation: Mutex::new(()),
+            quit: watch::channel(false).0,
+            after_exit: std::sync::Mutex::new(None),
         }
+    }
+
+    /// Keeps the automatic updates choice in the JSON file at `path`.
+    #[must_use]
+    pub fn with_preferences(mut self, path: PathBuf) -> Self {
+        let saved: Preferences = std::fs::read(&path)
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default();
+        if let Some(state) = Arc::get_mut(&mut self.state) {
+            state.get_mut().automatic_updates = saved.automatic_updates;
+        }
+        self.tx
+            .send_modify(|state| state.automatic_updates = saved.automatic_updates);
+        self.preferences = Some(path);
+        self
+    }
+
+    /// Names the installed copy to replace. Without one, inkling still reports new
+    /// versions but neither downloads nor installs them.
+    pub fn set_install_target(&mut self, target: Option<InstallTarget>) {
+        self.platform.package = target.as_ref().map(InstallTarget::package);
+        self.install_target = target;
+    }
+
+    /// Turns `true` when an install needs the host to quit and call [`Self::finish_on_exit`].
+    #[must_use]
+    pub fn quit_requests(&self) -> watch::Receiver<bool> {
+        self.quit.subscribe()
     }
 
     #[must_use]
@@ -153,24 +205,52 @@ impl UpdateController {
         self.state.read().await.clone()
     }
 
+    /// Switches channel, dropping anything found or downloaded on the old one.
     pub async fn set_channel(&self, channel: UpdateChannel) -> UpdateState {
+        if self.state().await.channel == channel {
+            return self.state().await;
+        }
+        self.cancel_download().await;
+        let _running = self.operation.lock().await;
         let next = {
             let mut guard = self.state.write().await;
             guard.channel = channel;
+            guard.phase = UpdatePhase::Idle;
             guard.clone()
         };
         let _ = self.tx.send(next.clone());
         next
     }
 
-    pub async fn set_automatic_checks(&self, enabled: bool) -> UpdateState {
+    pub async fn set_automatic_updates(&self, enabled: bool) -> UpdateState {
         let next = {
             let mut guard = self.state.write().await;
-            guard.automatic_checks = enabled;
+            guard.automatic_updates = enabled;
             guard.clone()
         };
         let _ = self.tx.send(next.clone());
+        self.save_preferences(&next).await;
         next
+    }
+
+    async fn save_preferences(&self, state: &UpdateState) {
+        let Some(path) = &self.preferences else {
+            return;
+        };
+        let preferences = Preferences {
+            automatic_updates: state.automatic_updates,
+        };
+        let temporary = path.with_extension("json.tmp");
+        let written = match serde_json::to_vec(&preferences) {
+            Ok(bytes) => match tokio::fs::write(&temporary, bytes).await {
+                Ok(()) => tokio::fs::rename(&temporary, path).await,
+                Err(err) => Err(err),
+            },
+            Err(err) => Err(err.into()),
+        };
+        if let Err(err) = written {
+            tracing::warn!(error = %err, "update settings could not be saved");
+        }
     }
 
     pub(super) async fn set_phase(&self, phase: UpdatePhase) -> UpdateState {
@@ -184,7 +264,17 @@ impl UpdateController {
     }
 
     /// Checks `dl.getinkling.dev` `manifest.json` first, falling back to GitHub Releases on failure.
+    ///
+    /// A verified download of the release still on offer stays ready, also when the
+    /// check fails. A check while another update step runs changes nothing.
     pub async fn check_now(&self) -> UpdateState {
+        let Ok(_running) = self.operation.try_lock() else {
+            return self.state().await;
+        };
+        let previous = self.state().await.phase;
+        if matches!(previous, UpdatePhase::Installing { .. }) {
+            return self.state().await;
+        }
         self.set_phase(UpdatePhase::Checking).await;
         let snapshot = self.state().await;
 
@@ -200,17 +290,31 @@ impl UpdateController {
             self.check_github_releases(&snapshot).await
         };
 
-        match result {
-            Ok(Some(release)) => self.set_phase(UpdatePhase::Available { release }).await,
-            Ok(None) => self.set_phase(UpdatePhase::UpToDate).await,
+        let next = match result {
+            Ok(Some(release)) => match previous {
+                UpdatePhase::Ready {
+                    release: ref staged,
+                    ..
+                } if staged.version == release.version
+                    && staged.expected_sha256 == release.expected_sha256 =>
+                {
+                    previous
+                }
+                _ => UpdatePhase::Available { release },
+            },
+            Ok(None) => UpdatePhase::UpToDate,
             Err(err) => {
                 tracing::warn!(error = %err, "release check failed");
-                self.set_phase(UpdatePhase::Error {
-                    message: err.to_string(),
-                })
-                .await
+                match previous {
+                    UpdatePhase::Ready { .. } => previous,
+                    _ => UpdatePhase::Error {
+                        message: err.to_string(),
+                        release: None,
+                    },
+                }
             }
-        }
+        };
+        self.set_phase(next).await
     }
 
     async fn check_manifest_feed(
@@ -259,7 +363,7 @@ impl UpdateController {
             None
         };
 
-        let mut request = self.client.get(validated_url);
+        let mut request = self.client.get(validated_url).timeout(FEED_TIMEOUT);
         if let Some(etag) = cached_etag.as_deref() {
             request = request.header(header::IF_NONE_MATCH, etag);
         }
@@ -309,6 +413,7 @@ impl UpdateController {
         let resp = self
             .client
             .get(validated_url)
+            .timeout(FEED_TIMEOUT)
             .header("Accept", "application/vnd.github+json")
             .send()
             .await?;
@@ -337,14 +442,10 @@ impl UpdateController {
             loop {
                 tokio::select! {
                     _ = ticker.tick() => {
-                        let st = controller.state().await;
-                        if st.automatic_checks
-                            && !matches!(
-                                st.phase,
-                                UpdatePhase::Downloading { .. } | UpdatePhase::Ready { .. }
-                            )
-                        {
+                        let phase = controller.state().await.phase;
+                        if !matches!(phase, UpdatePhase::Ready { .. }) {
                             let _ = controller.check_now().await;
+                            controller.start_automatic_download().await;
                         }
                     }
                     _ = shutdown.changed() => {

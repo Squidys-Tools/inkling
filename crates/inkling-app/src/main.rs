@@ -3,10 +3,17 @@
 #![forbid(unsafe_code)]
 
 use clap::Parser;
-use inkling_app::host::{DesktopArgs, boot_desktop_session, stage_boot_error, take_staged_init};
+use inkling_app::host::{
+    DesktopArgs, boot_desktop_session, on_quit_cleanup, shutdown_kept_session, stage_boot_error,
+    take_staged_init,
+};
 use inkling_app::{app_spec, build_native_menu_items, default_init, platform};
 use inkling_core::logging::init_tracing;
 use rune::App;
+use std::time::Duration;
+
+/// The backend gets 5 s to stop; the rest is for unpacking an update.
+const QUIT_LIMIT: Duration = Duration::from_secs(20);
 
 /// Returns true when the process was invoked with Rune's built-in headless flags
 /// (`--snap`, `--scene`, `--tree`, `--script`, `--list-scenes`, etc.).
@@ -54,16 +61,15 @@ fn main() {
     };
 
     let mut app = App::new(app_spec(take_staged_init))
-        .chrome(platform::window_chrome(platform::current_platform()));
+        .chrome(platform::window_chrome(platform::current_platform()))
+        .on_quit_cleanup(QUIT_LIMIT, on_quit_cleanup);
     for item in build_native_menu_items() {
         app = app.menu_item(item);
     }
-    if let Some(session) = &session {
+    if let Some(session) = session {
         session.attach_window(app.handle());
+        session.keep_for(&app.handle());
     }
     app.run();
-
-    if let Some(session) = session {
-        session.shutdown();
-    }
+    shutdown_kept_session();
 }
