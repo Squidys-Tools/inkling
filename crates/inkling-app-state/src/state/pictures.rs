@@ -29,12 +29,51 @@ const SAMPLE_PICTURES: &[(&str, &[u8])] = &[
         "samples/earthrise.webp",
         include_bytes!("../../../../apps/site/src/media/things/earthrise.webp"),
     ),
+    (
+        "samples/sudden-shower.webp",
+        include_bytes!("../../../../apps/site/src/media/things/sudden-shower.webp"),
+    ),
+    (
+        "samples/aurora-iss.webp",
+        include_bytes!("../../../../apps/site/src/media/things/aurora-iss.webp"),
+    ),
+    (
+        "samples/wheat-field.webp",
+        include_bytes!("../../../../apps/site/src/media/things/wheat-field.webp"),
+    ),
+    (
+        "assets/items/demo-post-1/avatar.webp",
+        include_bytes!("../../../../apps/site/src/media/things/pale-blue-dot.webp"),
+    ),
+    (
+        "assets/items/demo-post-1/card.webp",
+        include_bytes!("../../../../apps/site/src/media/things/wheat-field.webp"),
+    ),
 ];
 
 fn embedded_sample_bytes(path: &str) -> Option<&'static [u8]> {
     SAMPLE_PICTURES
         .iter()
         .find_map(|(key, bytes)| (*key == path).then_some(*bytes))
+}
+
+/// Extracts bundled sample picture paths referenced as `](samples/...)` in Markdown.
+#[must_use]
+pub(crate) fn embedded_markdown_images(markdown: &str) -> Vec<String> {
+    let mut paths = Vec::new();
+    let mut rest = markdown;
+    while let Some(start) = rest.find("](samples/") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find(')') else {
+            break;
+        };
+        let path = &after[..end];
+        if embedded_sample_bytes(path).is_some() && !paths.iter().any(|p| p == path) {
+            paths.push(path.to_owned());
+        }
+        rest = &after[end + 1..];
+    }
+    paths
 }
 
 /// The most room a picture inside an article is given, in points.
@@ -88,7 +127,8 @@ impl Pictures {
     /// Where a path inside the library is on disk.
     #[must_use]
     pub fn file(&self, relative: &str) -> Option<PathBuf> {
-        if embedded_sample_bytes(relative).is_some() {
+        if embedded_sample_bytes(relative).is_some() || super::pdf::is_embedded_sample_pdf(relative)
+        {
             return None;
         }
         self.root.as_ref().map(|root| root.join(relative))
@@ -116,9 +156,9 @@ impl Pictures {
             let image = self.shown.entry(path.to_owned()).or_insert_with(|| {
                 cache.load_resized(
                     Arc::<[u8]>::from(bytes),
-                    [620.0, 420.0],
+                    [640.0, 640.0],
                     SCALE,
-                    SurfaceFit::Fill,
+                    SurfaceFit::Fit,
                 )
             });
             let _ = image.wait();
@@ -156,13 +196,29 @@ impl Pictures {
     /// Loads the pictures at `paths` for the article being read, and lets go of the others.
     pub fn hold(&mut self, paths: &[String]) {
         self.held.retain(|path, _| paths.contains(path));
-        let (Some(root), Some(cache)) = (&self.root, &self.cache) else {
+        let Some(cache) = &self.cache else {
             return;
         };
         for path in paths {
-            self.held.entry(path.clone()).or_insert_with(|| {
-                cache.file_resized(root.join(path), ARTICLE_BOX, SCALE, SurfaceFit::Fit)
-            });
+            if self.held.contains_key(path) {
+                continue;
+            }
+            if let Some(bytes) = embedded_sample_bytes(path) {
+                let image = cache.load_resized(
+                    Arc::<[u8]>::from(bytes),
+                    ARTICLE_BOX,
+                    SCALE,
+                    SurfaceFit::Fit,
+                );
+                #[cfg(not(target_arch = "wasm32"))]
+                let _ = image.wait();
+                self.held.insert(path.clone(), image);
+            } else if let Some(root) = &self.root {
+                self.held.insert(
+                    path.clone(),
+                    cache.file_resized(root.join(path), ARTICLE_BOX, SCALE, SurfaceFit::Fit),
+                );
+            }
         }
     }
 

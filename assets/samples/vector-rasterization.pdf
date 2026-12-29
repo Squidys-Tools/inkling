@@ -1,0 +1,246 @@
+%PDF-1.4
+%‚„œ”
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R /F2 10 0 R /F3 11 0 R /F4 12 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R /F2 10 0 R /F3 11 0 R /F4 12 0 R >> >> /Contents 7 0 R >>
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R /F2 10 0 R /F3 11 0 R /F4 12 0 R >> >> /Contents 8 0 R >>
+endobj
+6 0 obj
+<< /Length 6684 >>
+stream
+0.72 0.42 0.25 rg 54 748 504 2.2 re f
+BT 0.480 0.440 0.400 rg /F1 8.5 Tf 54.0 756.0 Td (SIGGRAPH TECHNICAL PAPER  /  VECTOR RENDERING) Tj ET
+BT 0.480 0.440 0.400 rg /F1 8.5 Tf 520.0 756.0 Td (PAGE 1) Tj ET
+BT 0.100 0.090 0.080 rg /F2 20 Tf 54.0 718.0 Td (GPU-Accelerated Vector Rasterization) Tj ET
+BT 0.100 0.090 0.080 rg /F2 20 Tf 54.0 694.0 Td (with Analytic Anti-Aliasing) Tj ET
+BT 0.380 0.350 0.320 rg /F3 10.5 Tf 54.0 672.0 Td (H. Takahashi, M. Lindholm, and R. Okafor  -  Graphics Systems Lab) Tj ET
+0.96 0.95 0.93 rg 54 576 504 82 re f
+0.85 0.82 0.78 RG 0.8 w 54 576 504 82 re S
+BT 0.580 0.320 0.180 rg /F2 9.5 Tf 68.0 642.0 Td (ABSTRACT) Tj ET
+BT 0.200 0.180 0.170 rg /F3 9.5 Tf 68.0 626.0 Td (Interactive desktop interfaces demand crisp curves, readable subpixel typography, and predictable) Tj ET
+BT 0.200 0.180 0.170 rg /F3 9.5 Tf 68.0 612.5 Td (frame pacing across 120 Hz displays without relying on heavy supersampling buffers. We present) Tj ET
+BT 0.200 0.180 0.170 rg /F3 9.5 Tf 68.0 599.0 Td (a tile-binned analytic coverage rasterizer that evaluates closed-form winding area for quadratic) Tj ET
+BT 0.200 0.180 0.170 rg /F3 9.5 Tf 68.0 585.5 Td (and cubic Bezier segments while tracking retained tile damage between consecutive frames.) Tj ET
+0.98 0.97 0.96 rg 54 378 504 180 re f
+0.86 0.84 0.81 RG 0.7 w 54 378 504 180 re S
+0.789 0.578 0.437 rg 84.0 412.0 28.0 28.0 re f
+0.779 0.558 0.411 rg 112.0 412.0 28.0 28.0 re f
+0.772 0.544 0.392 rg 140.0 412.0 28.0 28.0 re f
+0.772 0.544 0.392 rg 168.0 412.0 28.0 28.0 re f
+0.772 0.544 0.392 rg 196.0 412.0 28.0 28.0 re f
+0.772 0.544 0.392 rg 224.0 412.0 28.0 28.0 re f
+0.899 0.798 0.731 rg 84.0 440.0 28.0 28.0 re f
+0.822 0.645 0.526 rg 112.0 440.0 28.0 28.0 re f
+0.784 0.568 0.424 rg 140.0 440.0 28.0 28.0 re f
+0.774 0.549 0.398 rg 168.0 440.0 28.0 28.0 re f
+0.772 0.544 0.392 rg 196.0 440.0 28.0 28.0 re f
+0.772 0.544 0.392 rg 224.0 440.0 28.0 28.0 re f
+0.986 0.971 0.962 rg 84.0 468.0 28.0 28.0 re f
+0.947 0.894 0.859 rg 112.0 468.0 28.0 28.0 re f
+0.875 0.750 0.667 rg 140.0 468.0 28.0 28.0 re f
+0.813 0.626 0.501 rg 168.0 468.0 28.0 28.0 re f
+0.786 0.573 0.430 rg 196.0 468.0 28.0 28.0 re f
+0.777 0.554 0.405 rg 224.0 468.0 28.0 28.0 re f
+0.981 0.962 0.949 rg 140.0 496.0 28.0 28.0 re f
+0.933 0.866 0.821 rg 168.0 496.0 28.0 28.0 re f
+0.870 0.741 0.654 rg 196.0 496.0 28.0 28.0 re f
+0.827 0.654 0.539 rg 224.0 496.0 28.0 28.0 re f
+0.78 0.75 0.72 RG 0.6 w
+84.0 412.0 m 84.0 524.0 l S
+112.0 412.0 m 112.0 524.0 l S
+140.0 412.0 m 140.0 524.0 l S
+168.0 412.0 m 168.0 524.0 l S
+196.0 412.0 m 196.0 524.0 l S
+224.0 412.0 m 224.0 524.0 l S
+252.0 412.0 m 252.0 524.0 l S
+84.0 412.0 m 252.0 412.0 l S
+84.0 440.0 m 252.0 440.0 l S
+84.0 468.0 m 252.0 468.0 l S
+84.0 496.0 m 252.0 496.0 l S
+84.0 524.0 m 252.0 524.0 l S
+0.14 0.12 0.11 RG 2.2 w
+84.0 432.0 m 132.0 500.0 196.0 516.0 252.0 518.0 c S
+0.72 0.36 0.20 rg
+81.0 429.0 6 6 re f
+249.0 515.0 6 6 re f
+BT 0.140 0.120 0.110 rg /F2 10.5 Tf 286.0 526.0 Td (Analytic Tile Coverage) Tj ET
+BT 0.280 0.260 0.240 rg /F1 9.0 Tf 286.0 508.0 Td (Each 16x16 pixel tile receives only the path) Tj ET
+BT 0.280 0.260 0.240 rg /F1 9.0 Tf 286.0 494.5 Td (segments intersecting its bounding box. For a) Tj ET
+BT 0.280 0.260 0.240 rg /F1 9.0 Tf 286.0 481.0 Td (clipped segment from \(x0, y0\) to \(x1, y1\), the) Tj ET
+BT 0.280 0.260 0.240 rg /F1 9.0 Tf 286.0 467.5 Td (exact trapezoidal area contribution is:) Tj ET
+0.93 0.91 0.89 rg 286 436 250 26 re f
+BT 0.220 0.160 0.120 rg /F4 9.2 Tf 296.0 446.0 Td (dA = \(y1 - y0\) * \(1 - 0.5 * \(x0 + x1\)\)) Tj ET
+BT 0.450 0.410 0.380 rg /F1 8.5 Tf 286.0 416.0 Td (No MSAA sample buffer required; exact to 8-bit sRGB.) Tj ET
+BT 0.420 0.390 0.360 rg /F3 8.5 Tf 68.0 389.0 Td (Figure 1: Analytic subpixel coverage computed directly over tile cells without multi-sample resolve.) Tj ET
+BT 0.120 0.110 0.100 rg /F2 11.5 Tf 54.0 350.0 Td (1. Introduction) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 332.0 Td (Modern knowledge tools combine dense typography,) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 318.5 Td (rounded surfaces, translucent glass overlays, and) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 305.0 Td (high-resolution photography inside a single frame.) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 291.5 Td (Traditional raster pipelines force a tradeoff between) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 278.0 Td (aliasing on thin stems and expensive 8x MSAA passes) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 264.5 Td (that saturate memory bandwidth on integrated GPUs.) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 251.0 Td () Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 237.5 Td (Instead of sampling point coverage, we integrate the) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 224.0 Td (winding contribution of every clipped line and curve) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 210.5 Td (analytically across pixel rows. Because each tile is) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 197.0 Td (self-contained, unchanged regions skip rasterization) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 54.0 183.5 Td (altogether when scrolling or editing a margin note.) Tj ET
+BT 0.120 0.110 0.100 rg /F2 11.5 Tf 318.0 350.0 Td (2. Retained Tile Damage) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 332.0 Td (Every frame diffs the retained display list against) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 318.5 Td (the previous commit at the granularity of 64x64) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 305.0 Td (logical damage tiles. Cursor blinks, hover states,) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 291.5 Td (and animated ink-blot frames invalidate only the) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 278.0 Td (affected cells, cutting steady-state GPU work by) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 264.5 Td (over 92% on 4K desktop displays.) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 251.0 Td () Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 237.5 Td (Key contributions of this architecture include:) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 224.0 Td (  - Closed-form winding integration per tile) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 210.5 Td (  - Lock-free coarse binning on a single command pass) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 197.0 Td (  - Deterministic CPU fallback for headless CI audits) Tj ET
+BT 0.180 0.170 0.160 rg /F3 9.6 Tf 318.0 183.5 Td (  - Sub-millisecond partial redraw on 120 Hz panels) Tj ET
+0.86 0.84 0.81 RG 0.6 w 54 60 m 558 60 l S
+BT 0.500 0.470 0.440 rg /F1 8.0 Tf 54.0 46.0 Td (Inkling Sample Paper  -  GPU-Accelerated Vector Rasterization) Tj ET
+BT 0.500 0.470 0.440 rg /F1 8.0 Tf 526.0 46.0 Td (1 / 3) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Length 3838 >>
+stream
+0.72 0.42 0.25 rg 54 748 504 2.2 re f
+BT 0.480 0.440 0.400 rg /F1 8.5 Tf 54.0 756.0 Td (SIGGRAPH TECHNICAL PAPER  /  PIPELINE ARCHITECTURE) Tj ET
+BT 0.480 0.440 0.400 rg /F1 8.5 Tf 520.0 756.0 Td (PAGE 2) Tj ET
+BT 0.100 0.090 0.080 rg /F2 14 Tf 54.0 718.0 Td (3. Coarse Binning and Signed Distance Primitives) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 694.0 Td (Rounded rectangles, borders, and drop shadows make up more than 70% of UI draw calls. Rather than) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 679.5 Td (tessellating corner arcs into dozens of triangles, we evaluate an exact rounded-box signed distance) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 665.0 Td (function directly in the tile shader, pairing it with analytic curve coverage for glyphs and icons.) Tj ET
+0.97 0.96 0.94 rg 54 510 504 128 re f
+0.85 0.83 0.80 RG 0.7 w 54 510 504 128 re S
+1.0 1.0 1.0 rg 72 552 102 52 re f
+0.72 0.42 0.25 RG 1.1 w 72 552 102 52 re S
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 82.0 584.0 Td (1. Display List) Tj ET
+BT 0.450 0.420 0.390 rg /F1 8.0 Tf 82.0 568.0 Td (Retained UI tree) Tj ET
+0.55 0.50 0.46 RG 1.2 w 174 578 m 192 578 l S
+1.0 1.0 1.0 rg 192 552 102 52 re f
+0.72 0.42 0.25 RG 1.1 w 192 552 102 52 re S
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 202.0 584.0 Td (2. Damage Diff) Tj ET
+BT 0.450 0.420 0.390 rg /F1 8.0 Tf 202.0 568.0 Td (64x64 dirty tiles) Tj ET
+0.55 0.50 0.46 RG 1.2 w 294 578 m 312 578 l S
+1.0 1.0 1.0 rg 312 552 102 52 re f
+0.72 0.42 0.25 RG 1.1 w 312 552 102 52 re S
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 322.0 584.0 Td (3. Coarse Bin) Tj ET
+BT 0.450 0.420 0.390 rg /F1 8.0 Tf 322.0 568.0 Td (Segment lists) Tj ET
+0.55 0.50 0.46 RG 1.2 w 414 578 m 432 578 l S
+1.0 1.0 1.0 rg 432 552 102 52 re f
+0.72 0.42 0.25 RG 1.1 w 432 552 102 52 re S
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 442.0 584.0 Td (4. Tile Shade) Tj ET
+BT 0.450 0.420 0.390 rg /F1 8.0 Tf 442.0 568.0 Td (Analytic RGBA) Tj ET
+BT 0.420 0.390 0.360 rg /F3 8.5 Tf 72.0 524.0 Td (Figure 2: Four-stage retained raster pipeline with identical GPU and headless CPU backends.) Tj ET
+BT 0.120 0.110 0.100 rg /F2 12 Tf 54.0 476.0 Td (4. Signed Distance Rounded Box Kernel) Tj ET
+0.95 0.94 0.92 rg 54 326 504 138 re f
+0.84 0.81 0.78 RG 0.7 w 54 326 504 138 re S
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 444.0 Td (fn sd_rounded_box\(p: Vec2, half_extent: Vec2, radius: f32\) -> f32 {) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 431.2 Td (    let q = p.abs\(\) - half_extent + Vec2::splat\(radius\);) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 418.4 Td (    let outside = q.max\(Vec2::ZERO\).length\(\);) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 405.6 Td (    let inside = q.x.max\(q.y\).min\(0.0\);) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 392.8 Td (    outside + inside - radius) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 380.0 Td (}) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 367.2 Td () Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 354.4 Td (fn analytic_alpha\(dist_px: f32\) -> f32 {) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 341.6 Td (    \(0.5 - dist_px\).clamp\(0.0, 1.0\)) Tj ET
+BT 0.200 0.160 0.140 rg /F4 9.2 Tf 70.0 328.8 Td (}) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 294.0 Td (Because the distance gradient is unit length everywhere away from medial axes, clamping \(0.5 - d\)) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 279.5 Td (yields an exact 1-pixel smoothstep band with zero ringing on high-contrast dark surfaces. Borders) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 265.0 Td (follow from the band |d + 0.5 * stroke_width| - 0.5 * stroke_width in a single shader evaluation.) Tj ET
+0.86 0.84 0.81 RG 0.6 w 54 60 m 558 60 l S
+BT 0.500 0.470 0.440 rg /F1 8.0 Tf 54.0 46.0 Td (Inkling Sample Paper  -  GPU-Accelerated Vector Rasterization) Tj ET
+BT 0.500 0.470 0.440 rg /F1 8.0 Tf 526.0 46.0 Td (2 / 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Length 3213 >>
+stream
+0.72 0.42 0.25 rg 54 748 504 2.2 re f
+BT 0.480 0.440 0.400 rg /F1 8.5 Tf 54.0 756.0 Td (SIGGRAPH TECHNICAL PAPER  /  EVALUATION) Tj ET
+BT 0.480 0.440 0.400 rg /F1 8.5 Tf 520.0 756.0 Td (PAGE 3) Tj ET
+BT 0.100 0.090 0.080 rg /F2 14 Tf 54.0 718.0 Td (5. Frame-Time Evaluation) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 694.0 Td (We evaluated our rasterizer on a 2560x1600 library grid containing 2,400 cards, mixed photography,) Tj ET
+BT 0.180 0.170 0.160 rg /F3 10.0 Tf 54.0 679.5 Td (and live search filtering. Table 1 compares median frame CPU and GPU times against 4x MSAA.) Tj ET
+0.94 0.92 0.90 rg 54 636 504 24 re f
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 64.0 644.0 Td (Workload \(2560x1600\)) Tj ET
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 274.0 644.0 Td (4x MSAA) Tj ET
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 366.0 644.0 Td (Analytic Full) Tj ET
+BT 0.140 0.120 0.110 rg /F2 9.0 Tf 464.0 644.0 Td (Retained Tile) Tj ET
+0.88 0.86 0.83 RG 0.5 w 54 612 m 558 612 l S
+BT 0.200 0.180 0.170 rg /F1 9.0 Tf 64.0 620.0 Td (Masonry scroll \(120 Hz\)) Tj ET
+BT 0.350 0.320 0.300 rg /F4 9.0 Tf 274.0 620.0 Td (4.82 ms) Tj ET
+BT 0.240 0.220 0.200 rg /F4 9.0 Tf 366.0 620.0 Td (1.46 ms) Tj ET
+BT 0.580 0.300 0.160 rg /F4 9.0 Tf 464.0 620.0 Td (0.61 ms) Tj ET
+0.98 0.97 0.96 rg 54 588 504 24 re f
+0.88 0.86 0.83 RG 0.5 w 54 588 m 558 588 l S
+BT 0.200 0.180 0.170 rg /F1 9.0 Tf 64.0 596.0 Td (Live search keystroke) Tj ET
+BT 0.350 0.320 0.300 rg /F4 9.0 Tf 274.0 596.0 Td (3.94 ms) Tj ET
+BT 0.240 0.220 0.200 rg /F4 9.0 Tf 366.0 596.0 Td (1.12 ms) Tj ET
+BT 0.580 0.300 0.160 rg /F4 9.0 Tf 464.0 596.0 Td (0.28 ms) Tj ET
+0.88 0.86 0.83 RG 0.5 w 54 564 m 558 564 l S
+BT 0.200 0.180 0.170 rg /F1 9.0 Tf 64.0 572.0 Td (Image zoom & pan stage) Tj ET
+BT 0.350 0.320 0.300 rg /F4 9.0 Tf 274.0 572.0 Td (5.31 ms) Tj ET
+BT 0.240 0.220 0.200 rg /F4 9.0 Tf 366.0 572.0 Td (1.29 ms) Tj ET
+BT 0.580 0.300 0.160 rg /F4 9.0 Tf 464.0 572.0 Td (0.44 ms) Tj ET
+0.98 0.97 0.96 rg 54 540 504 24 re f
+0.88 0.86 0.83 RG 0.5 w 54 540 m 558 540 l S
+BT 0.200 0.180 0.170 rg /F1 9.0 Tf 64.0 548.0 Td (Idle cursor + blot pulse) Tj ET
+BT 0.350 0.320 0.300 rg /F4 9.0 Tf 274.0 548.0 Td (2.10 ms) Tj ET
+BT 0.240 0.220 0.200 rg /F4 9.0 Tf 366.0 548.0 Td (0.74 ms) Tj ET
+BT 0.580 0.300 0.160 rg /F4 9.0 Tf 464.0 548.0 Td (0.09 ms) Tj ET
+BT 0.120 0.110 0.100 rg /F2 12 Tf 54.0 488.0 Td (References) Tj ET
+BT 0.240 0.220 0.200 rg /F3 9.5 Tf 54.0 466.0 Td ([1] R. Levien. A Compute-Centric Approach to 2D Vector Graphics. Linebender Technical Note, 2023.) Tj ET
+BT 0.240 0.220 0.200 rg /F3 9.5 Tf 54.0 451.0 Td ([2] C. Loop and J. Blinn. Resolution Independent Curve Rendering using Programmable GPUs. SIGGRAPH, 2005.) Tj ET
+BT 0.240 0.220 0.200 rg /F3 9.5 Tf 54.0 436.0 Td ([3] T. Duff. Polygon Scan Conversion by Exact Convolution. International Conference on Raster Imaging, 1989.) Tj ET
+BT 0.240 0.220 0.200 rg /F3 9.5 Tf 54.0 421.0 Td ([4] M. Kilgard and J. Bolz. GPU-Accelerated Path Rendering. ACM Transactions on Graphics, 2012.) Tj ET
+0.86 0.84 0.81 RG 0.6 w 54 60 m 558 60 l S
+BT 0.500 0.470 0.440 rg /F1 8.0 Tf 54.0 46.0 Td (Inkling Sample Paper  -  GPU-Accelerated Vector Rasterization) Tj ET
+BT 0.500 0.470 0.440 rg /F1 8.0 Tf 526.0 46.0 Td (3 / 3) Tj ET
+endstream
+endobj
+9 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+10 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+11 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>
+endobj
+12 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+xref
+0 13
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000133 00000 n 
+0000000292 00000 n 
+0000000451 00000 n 
+0000000610 00000 n 
+0000007345 00000 n 
+0000011234 00000 n 
+0000014498 00000 n 
+0000014568 00000 n 
+0000014644 00000 n 
+0000014717 00000 n 
+trailer
+<< /Size 13 /Root 1 0 R >>
+startxref
+14786
+%%EOF

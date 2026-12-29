@@ -1,5 +1,6 @@
 //! Curated editorial demo library seed spanning all 9 card kinds, regular & Smart Spaces,
-//! a readable Markdown article, and Trash items.
+//! a readable Markdown article with an inline picture, a multi-page sample PDF, color palettes,
+//! a rich X post, a book with its own cover, and a note with tickable to-dos.
 
 use std::collections::HashMap;
 
@@ -14,7 +15,9 @@ const DEMO_BASE_TS: i64 = 1_765_000_000_000;
 
 /// Creates a rich, curated editorial demo library spanning all 9 Inkling card kinds.
 ///
-/// Includes regular and Smart Spaces, a readable Markdown article, and Trash items.
+/// Includes regular and Smart Spaces, a readable Markdown article with an inline illustration,
+/// a real 3-page sample PDF, image color palettes, a rich X post, a covered book, a note with
+/// tickable to-dos, and Trash items.
 #[must_use]
 pub fn demo_library_store() -> LibraryStore {
     let cards = demo_cards();
@@ -51,6 +54,7 @@ fn make_demo_card(
         src_label,
         src_url,
         None,
+        None,
         archived,
         has_article,
         meta,
@@ -66,6 +70,7 @@ fn make_demo_card_with_picture(
     src_label: Option<&str>,
     src_url: Option<&str>,
     sample_picture: Option<&str>,
+    palette: Option<&[&str]>,
     archived: bool,
     has_article: bool,
     meta: CardMetadata,
@@ -79,7 +84,7 @@ fn make_demo_card_with_picture(
         source_label: src_label.map(ToOwned::to_owned),
         local_asset_path: sample_picture.map(ToOwned::to_owned),
         thumbnail_path: sample_picture.map(ToOwned::to_owned),
-        palette: None,
+        palette: palette.map(|colors| colors.iter().map(|hex| (*hex).to_owned()).collect()),
         ocr_text: String::new(),
         created_at: DEMO_BASE_TS,
         updated_at: DEMO_BASE_TS,
@@ -97,6 +102,25 @@ fn demo_cards() -> Vec<LibraryCard> {
 }
 
 fn demo_reading_cards() -> Vec<LibraryCard> {
+    let mut kiyomizu = make_demo_card_with_picture(
+        "demo-image-1",
+        ItemKind::Image,
+        "Kiyomizu-dera wooden hall, Kyoto",
+        "Hand-tinted albumen print looking down the timber veranda at Kiyomizu-dera in Kyoto.",
+        Some("Archival print · WEBP"),
+        None,
+        Some("samples/kiyomizu.webp"),
+        Some(&["#6c5647", "#806c5b", "#99816b", "#483327", "#523b2f"]),
+        false,
+        false,
+        CardMetadata {
+            media_width: Some(json!(1440)),
+            media_height: Some(json!(1128)),
+            ..CardMetadata::default()
+        },
+    );
+    "KIYOMIZU AT KIOTO.".clone_into(&mut kiyomizu.ocr_text);
+
     vec![
         make_demo_card(
             "demo-article-1",
@@ -113,22 +137,7 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
                 ..CardMetadata::default()
             },
         ),
-        make_demo_card_with_picture(
-            "demo-image-1",
-            ItemKind::Image,
-            "Kiyomizu-dera wooden hall, Kyoto",
-            "Hand-tinted albumen print looking down the timber veranda at Kiyomizu-dera in Kyoto.",
-            Some("Archival print · WEBP"),
-            None,
-            Some("samples/kiyomizu.webp"),
-            false,
-            false,
-            CardMetadata {
-                media_width: Some(json!(1440)),
-                media_height: Some(json!(1128)),
-                ..CardMetadata::default()
-            },
-        ),
+        kiyomizu,
         make_demo_card(
             "demo-quote-1",
             ItemKind::Quote,
@@ -148,6 +157,7 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
             Some("Woodblock print · WEBP"),
             None,
             Some("samples/arashiyama.webp"),
+            Some(&["#5f767c", "#b6a691", "#d6c9b3", "#3e505a", "#5f5753"]),
             false,
             false,
             CardMetadata {
@@ -159,19 +169,78 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
     ]
 }
 
+fn demo_post_card() -> LibraryCard {
+    make_demo_card(
+        "demo-post-1",
+        ItemKind::Post,
+        "Mara Okafor's post",
+        "",
+        Some("x.com"),
+        Some("https://x.com/maraokafor/status/1"),
+        false,
+        false,
+        CardMetadata {
+            social: Some(json!({
+                "authorName": "Mara Okafor",
+                "authorHandle": "maraokafor",
+                "avatarPath": "assets/items/demo-post-1/avatar.webp",
+                "replyTo": { "handle": "designcraft" },
+                "text": "The best desktop software respects muscle memory — real OS menus, instant keyboard navigation, and zero webview jank.",
+                "quote": {
+                    "authorName": "Tomas Rey",
+                    "authorHandle": "tomas_rey",
+                    "text": "Once a library opens in a single frame and keeps everything in local SQLite, you stop hesitating before saving a reference."
+                },
+                "poll": [
+                    { "label": "Warm paper & ink", "votes": 148 },
+                    { "label": "High-contrast dark", "votes": 62 },
+                    { "label": "Follow system", "votes": 90 }
+                ],
+                "linkCard": {
+                    "domain": "localfirst.org",
+                    "title": "Field notes on fast native libraries",
+                    "description": "Why retained UI trees and SQLite outlast browser tabs.",
+                    "large": false,
+                    "imagePath": "assets/items/demo-post-1/card.webp"
+                }
+            })),
+            ..CardMetadata::default()
+        },
+    )
+}
+
 fn demo_collection_cards() -> Vec<LibraryCard> {
     vec![
         make_demo_card(
             "demo-note-1",
             ItemKind::Note,
             "Timber joinery notes & cedar finish tests",
-            "Kanawa-tsugi splice holds remarkably well under tension; try tung oil + citrus solvent 1:1 on the bookshelf stiles before final assembly.",
+            "Kanawa-tsugi splice holds remarkably well under tension; bench checklist for tung oil + citrus solvent finish on the bookshelf stiles.",
             Some("Quick note"),
             None,
             false,
             false,
             CardMetadata::default(),
         ),
+        make_demo_card_with_picture(
+            "demo-book-2",
+            ItemKind::Book,
+            "In Praise of Shadows",
+            "Jun'ichirō Tanizaki · On Kyoto temple eaves, lacquerware, and paper screens.",
+            Some("EPUB · 64 pp"),
+            None,
+            Some("samples/sudden-shower.webp"),
+            Some(&["#597081", "#aa9e88", "#d6cdaf", "#1d242d", "#46494c"]),
+            false,
+            false,
+            CardMetadata {
+                author: Some(json!("Jun'ichirō Tanizaki")),
+                media_width: Some(json!(594)),
+                media_height: Some(json!(900)),
+                ..CardMetadata::default()
+            },
+        ),
+        demo_post_card(),
         make_demo_card_with_picture(
             "demo-image-3",
             ItemKind::Image,
@@ -180,6 +249,7 @@ fn demo_collection_cards() -> Vec<LibraryCard> {
             Some("Woodblock print · WEBP"),
             None,
             Some("samples/great-wave.webp"),
+            Some(&["#385874", "#7a8a91", "#c0c4b8", "#efe0c0", "#f2edda"]),
             false,
             false,
             CardMetadata {
@@ -210,6 +280,7 @@ fn demo_collection_cards() -> Vec<LibraryCard> {
             Some("NASA · WEBP"),
             None,
             Some("samples/earthrise.webp"),
+            Some(&["#0d1016", "#2f5d90", "#63665f", "#a9b7c6", "#e4e7ea"]),
             false,
             false,
             CardMetadata {
@@ -233,47 +304,50 @@ fn demo_collection_cards() -> Vec<LibraryCard> {
 }
 
 fn demo_media_and_misc_cards() -> Vec<LibraryCard> {
+    let mut pdf = make_demo_card(
+        "demo-pdf-1",
+        ItemKind::Pdf,
+        "GPU-Accelerated Vector Rasterization with Analytic Anti-Aliasing",
+        "SIGGRAPH technical paper on subpixel coverage, signed distance fields, and retained tile damage.",
+        Some("PDF · 3 pages"),
+        None,
+        false,
+        false,
+        CardMetadata {
+            pdf_page_count: Some(json!(3)),
+            file_size_bytes: Some(json!(15_113)),
+            ..CardMetadata::default()
+        },
+    );
+    pdf.local_asset_path = Some("samples/vector-rasterization.pdf".to_owned());
+    "Interactive desktop interfaces demand crisp curves, readable subpixel typography, and predictable frame pacing across 120 Hz displays. Tile-binned analytic coverage evaluates closed-form winding area for quadratic and cubic Bezier segments while tracking retained tile damage between frames."
+        .clone_into(&mut pdf.ocr_text);
+
+    let mut video = make_demo_card(
+        "demo-video-1",
+        ItemKind::Video,
+        "Aurora over the Southern Horizon — ISS Time-Lapse",
+        "Orbital night pass across the southern aurora captured from the ISS.",
+        Some("nasa.gov · 04:18"),
+        Some("https://images.nasa.gov/details/iss-aurora"),
+        false,
+        false,
+        CardMetadata {
+            duration_seconds: Some(json!(258)),
+            ..CardMetadata::default()
+        },
+    );
+    video.thumbnail_path = Some("samples/aurora-iss.webp".to_owned());
+    video.palette = Some(
+        ["#3e3b29", "#4c5b2b", "#677448", "#0d0505", "#212011"]
+            .into_iter()
+            .map(ToOwned::to_owned)
+            .collect(),
+    );
+
     vec![
-        make_demo_card(
-            "demo-pdf-1",
-            ItemKind::Pdf,
-            "GPU-Accelerated Vector Rasterization with Analytic Anti-Aliasing",
-            "SIGGRAPH technical paper on subpixel coverage, signed distance fields, and retained tile damage.",
-            Some("PDF · 14 pages"),
-            None,
-            false,
-            false,
-            CardMetadata {
-                pdf_page_count: Some(json!(14)),
-                file_size_bytes: Some(json!(2_480_000)),
-                ..CardMetadata::default()
-            },
-        ),
-        make_demo_card(
-            "demo-video-1",
-            ItemKind::Video,
-            "Dieter Rams on Good Design & Longevity",
-            "Archival interview covering the ten principles of industrial design and quiet restraint.",
-            Some("vimeo.com · 18:42"),
-            Some("https://vimeo.com/example"),
-            false,
-            false,
-            CardMetadata {
-                duration_seconds: Some(json!(1122)),
-                ..CardMetadata::default()
-            },
-        ),
-        make_demo_card(
-            "demo-post-1",
-            ItemKind::Post,
-            "@designcraft: The best desktop software respects muscle memory — real OS menus, instant keyboard navigation, and zero webview jank.",
-            "Thread on native desktop ergonomics, frame pacing, and offline-first SQLite libraries.",
-            Some("x.com"),
-            Some("https://x.com/designcraft/status/1"),
-            false,
-            false,
-            CardMetadata::default(),
-        ),
+        pdf,
+        video,
         make_demo_card(
             "demo-file-1",
             ItemKind::File,
@@ -306,11 +380,11 @@ fn demo_bodies_and_articles() -> (HashMap<String, String>, HashMap<String, Strin
     let mut bodies = HashMap::new();
     bodies.insert(
         "demo-note-1".to_owned(),
-        "# Timber joinery notes & cedar finish tests\n\nKanawa-tsugi splice holds remarkably well under tension when cut with a 0.2mm kerf.\n\n- Test tung oil + citrus solvent (1:1) on offcuts\n- Check grain runout on both stiles\n- Label mortise depth stops at 22mm".to_owned(),
+        "# Timber joinery notes & cedar finish tests\n\nKanawa-tsugi splice holds remarkably well under tension when cut with a 0.2mm kerf.\n\n## Bench checklist\n\n- [x] Cut dry-fit test joint in red cedar offcuts\n- [x] Verify grain runout on both bookshelf stiles\n- [ ] Test tung oil + citrus solvent (1:1) on final face\n- [ ] Label mortise depth stops at 22mm".to_owned(),
     );
     bodies.insert(
         "demo-note-2".to_owned(),
-        "18.5g washed Ethiopian, 93°C, 38g yield in 29 seconds.\n\nBright bergamot finish; backing off one click on the burrs opened up honeyed sweetness.".to_owned(),
+        "18.5g washed Ethiopian, 93°C, 38g yield in 29 seconds.\n\nBright bergamot finish; backing off one click on the burrs opened up honeyed sweetness.\n\n- [x] Log dose and extraction ratio\n- [ ] Compare against natural-process lot tomorrow".to_owned(),
     );
     bodies.insert(
         "demo-quote-1".to_owned(),
@@ -320,7 +394,7 @@ fn demo_bodies_and_articles() -> (HashMap<String, String>, HashMap<String, Strin
     let mut articles = HashMap::new();
     articles.insert(
         "demo-article-1".to_owned(),
-        "# Tools for Quiet Thought\n\nGood reference tools feel like a quiet studio table. You set down a book, clip a paragraph, sketch a margin note, and return weeks later to find everything exactly where your eye expects it.\n\n## Three Qualities of Calm Software\n\n1. **Immediate response** — every keystroke, scroll, and search query lands on the very next frame.\n2. **Warm legibility** — ink and paper tones that remain restful across hours of reading.\n3. **Local ownership** — your library lives in a single inspectable SQLite file on your machine.\n\n> “The details are not the details. They make the design.” — Charles Eames\n\n```rust\nlet lanes = compute_lane_count(width, 268.0, 14.0);\nlet layout = solve_masonry(&heights, width, lanes, 14.0);\n```\n".to_owned(),
+        "Good reference tools feel like a quiet studio table. You set down a book, clip a paragraph, sketch a margin note, and return weeks later to find everything exactly where your eye expects it.\n\n![Wheat field in warm afternoon light](samples/wheat-field.webp)\n\n## Three Qualities of Calm Software\n\n1. **Immediate response** — every keystroke, scroll, and search query lands on the very next frame.\n2. **Warm legibility** — [typographic craft](https://example.org/typography) and ink-and-paper tones that remain restful across hours of reading.\n3. **Local ownership** — [local-first software](https://example.org/local-first) where your library lives in a single inspectable SQLite file on your machine.\n\n> “The details are not the details. They make the design.” — Charles Eames\n\n```rust\nlet lanes = compute_lane_count(width, 268.0, 14.0);\nlet layout = solve_masonry(&heights, width, lanes, 14.0);\n```\n".to_owned(),
     );
 
     (bodies, articles)
@@ -340,7 +414,7 @@ fn demo_spaces_and_members() -> (
             position: 1,
             created_at: DEMO_BASE_TS,
             updated_at: DEMO_BASE_TS,
-            item_count: Some(7),
+            item_count: Some(8),
         },
         Space {
             id: "space-reading".to_owned(),
@@ -393,10 +467,11 @@ fn demo_spaces_and_members() -> (
             "demo-article-1",
             "demo-quote-1",
             "demo-book-1",
+            "demo-book-2",
             "demo-image-1",
             "demo-image-2",
             "demo-image-3",
-            "demo-video-1",
+            "demo-pdf-1",
         ]
         .into_iter()
         .map(ToOwned::to_owned)

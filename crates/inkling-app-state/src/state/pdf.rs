@@ -48,6 +48,24 @@ enum Reply {
     Unreadable,
 }
 
+/// Bundled sample PDFs for the demo library so headless screenshots and the browser
+/// demo render real multi-page documents without filesystem I/O.
+const SAMPLE_PDFS: &[(&str, &[u8])] = &[(
+    "samples/vector-rasterization.pdf",
+    include_bytes!("../../../../assets/samples/vector-rasterization.pdf"),
+)];
+
+pub(crate) fn embedded_sample_pdf(path: &str) -> Option<&'static [u8]> {
+    SAMPLE_PDFS
+        .iter()
+        .find_map(|(key, bytes)| (*key == path).then_some(*bytes))
+}
+
+#[must_use]
+pub(crate) fn is_embedded_sample_pdf(path: &str) -> bool {
+    embedded_sample_pdf(path).is_some()
+}
+
 /// The saved file behind a PDF's card, inside the library.
 #[must_use]
 pub fn pdf_path(card: &LibraryCard) -> Option<&str> {
@@ -72,8 +90,14 @@ struct Open {
     drawn: HashMap<Drawing, Pixels>,
     /// What is on screen; the thread skips what has gone before its turn.
     wanted: Arc<Mutex<HashSet<Drawing>>>,
+    #[cfg_attr(
+        target_arch = "wasm32",
+        allow(dead_code, reason = "the browser demo draws bundled PDFs inline")
+    )]
     asks: mpsc::Sender<Ask>,
     replies: mpsc::Receiver<Reply>,
+    #[cfg(target_arch = "wasm32")]
+    inline: Option<inkling_pdf::Pages>,
 }
 
 impl std::fmt::Debug for PdfReader {
@@ -98,7 +122,13 @@ impl PdfReader {
         let (asks, asked) = mpsc::channel();
         let (answer, replies) = mpsc::channel();
         let wanted = Arc::default();
-        spawn(file, asked, Arc::clone(&wanted), answer, self.waker.clone());
+        spawn(
+            PdfSource::File(file),
+            asked,
+            Arc::clone(&wanted),
+            answer,
+            self.waker.clone(),
+        );
         self.open = Some(Open {
             path: path.to_owned(),
             sizes: Vec::new(),
@@ -106,6 +136,118 @@ impl PdfReader {
             zoom: FIT,
             drawn: HashMap::new(),
             wanted,
+            asks,
+            replies,
+            #[cfg(target_arch = "wasm32")]
+            inline: None,
+        });
+    }
+
+    /// Starts reading a bundled sample PDF at `path`, returning `false` if `path` is not bundled.
+    pub fn open_embedded(&mut self, path: &str) -> bool {
+        let Some(bytes) = embedded_sample_pdf(path) else {
+            return false;
+        };
+        if self.open.as_ref().is_some_and(|open| open.path == path) {
+            return true;
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let (asks, asked) = mpsc::channel();
+            let (answer, replies) = mpsc::channel();
+            let wanted = Arc::default();
+            spawn(
+                PdfSource::Bytes(bytes),
+                asked,
+                Arc::clone(&wanted),
+                answer,
+                self.waker.clone(),
+            );
+            self.open = Some(Open {
+                path: path.to_owned(),
+                sizes: Vec::new(),
+                unreadable: false,
+                zoom: FIT,
+                drawn: HashMap::new(),
+                wanted,
+                asks,
+                replies,
+            });
+        }
+        #[cfg(target_arch = "wasm32")]
+        {
+            let (asks, _asked) = mpsc::channel();
+            let (_answer, replies) = mpsc::channel();
+            let mut open = Open {
+                path: path.to_owned(),
+                sizes: Vec::new(),
+                unreadable: false,
+                zoom: FIT,
+                drawn: HashMap::new(),
+                wanted: Arc::default(),
+                asks,
+                replies,
+                inline: inkling_pdf::Pages::open(bytes.to_vec()),
+            };
+            if let Some(pages) = &open.inline {
+                let mut sizes = pages.sizes();
+                sizes.truncate(inkling_pdf::MAX_PDF_PAGES);
+                open.sizes = sizes;
+            } else {
+                open.unreadable = true;
+            }
+            self.open = Some(open);
+        }
+        true
+    }
+
+    /// Synchronously opens a bundled sample PDF and renders its first page and page-rail
+    /// thumbnails so single-frame headless captures (`--snap`) draw the PDF immediately.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn preload_sample(&mut self, path: &str, viewport_width: f32) {
+        let Some(bytes) = embedded_sample_pdf(path) else {
+            return;
+        };
+        let Some(pages) = inkling_pdf::Pages::open(bytes.to_vec()) else {
+            return;
+        };
+        let mut sizes = pages.sizes();
+        sizes.truncate(inkling_pdf::MAX_PDF_PAGES);
+        let mut drawn = HashMap::new();
+        let wanted_set: Arc<Mutex<HashSet<Drawing>>> = Arc::default();
+        if let Some(first) = pages.draw(0, DRAWN_WIDTH) {
+            drawn.insert(
+                (0, false),
+                Pixels::from_rgba(first.width, first.height, first.rgba),
+            );
+            lock(&wanted_set).insert((0, false));
+        }
+        for index in 0..sizes.len() {
+            if let Some(thumb) = pages.draw(index, THUMB_DRAWN_WIDTH) {
+                drawn.insert(
+                    (index, true),
+                    Pixels::from_rgba(thumb.width, thumb.height, thumb.rgba),
+                );
+                lock(&wanted_set).insert((index, true));
+            }
+        }
+        let (asks, asked) = mpsc::channel();
+        let (answer, replies) = mpsc::channel();
+        spawn(
+            PdfSource::Bytes(bytes),
+            asked,
+            Arc::clone(&wanted_set),
+            answer,
+            self.waker.clone(),
+        );
+        self.width = viewport_width;
+        self.open = Some(Open {
+            path: path.to_owned(),
+            sizes,
+            unreadable: false,
+            zoom: FIT,
+            drawn,
+            wanted: wanted_set,
             asks,
             replies,
         });
@@ -159,10 +301,18 @@ impl PdfReader {
 
     /// Page `index`, or its thumbnail, came on screen.
     pub fn want(&mut self, path: &str, index: usize, thumb: bool) {
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(open) = self.of(path)
             && lock(&open.wanted).insert((index, thumb))
         {
             open.ask((index, thumb));
+        }
+        #[cfg(target_arch = "wasm32")]
+        if let Some(open) = &mut self.open
+            && open.path == path
+            && lock(&open.wanted).insert((index, thumb))
+        {
+            open.draw_inline((index, thumb));
         }
     }
 
@@ -227,7 +377,10 @@ impl PdfReader {
                     .copied()
                     .collect();
                 for drawing in showing {
+                    #[cfg(not(target_arch = "wasm32"))]
                     open.ask(drawing);
+                    #[cfg(target_arch = "wasm32")]
+                    open.draw_inline(drawing);
                 }
             }
         }
@@ -240,6 +393,7 @@ impl PdfReader {
 }
 
 impl Open {
+    #[cfg(not(target_arch = "wasm32"))]
     fn ask(&self, drawing: Drawing) {
         let width = if drawing.1 {
             THUMB_DRAWN_WIDTH
@@ -249,6 +403,31 @@ impl Open {
         // The thread only stops listening when the file was unreadable.
         let _ = self.asks.send(Ask { drawing, width });
     }
+
+    #[cfg(target_arch = "wasm32")]
+    fn draw_inline(&mut self, drawing: Drawing) {
+        let Some(pages) = &self.inline else {
+            return;
+        };
+        let width = if drawing.1 {
+            THUMB_DRAWN_WIDTH
+        } else {
+            drawn_width(self.zoom)
+        };
+        if let Some(page) = pages.draw(drawing.0, width) {
+            self.drawn.insert(
+                drawing,
+                Pixels::from_rgba(page.width, page.height, page.rgba),
+            );
+        }
+    }
+}
+
+enum PdfSource {
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    File(PathBuf),
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Bytes(&'static [u8]),
 }
 
 fn drawn_width(zoom: u16) -> u32 {
@@ -261,7 +440,7 @@ fn lock(wanted: &Mutex<HashSet<Drawing>>) -> std::sync::MutexGuard<'_, HashSet<D
 
 #[cfg(not(target_arch = "wasm32"))]
 fn spawn(
-    file: PathBuf,
+    source: PdfSource,
     asked: mpsc::Receiver<Ask>,
     wanted: Arc<Mutex<HashSet<Drawing>>>,
     answer: mpsc::Sender<Reply>,
@@ -278,11 +457,14 @@ fn spawn(
     };
     let failed = say.clone();
     let draw = move || {
-        let read = || {
-            // Longer files are refused before they are read into memory.
-            let length = std::fs::metadata(&file).ok()?.len();
-            (length <= inkling_pdf::MAX_PDF_BYTES as u64).then_some(())?;
-            inkling_pdf::Pages::open(std::fs::read(&file).ok()?)
+        let read = || match &source {
+            PdfSource::File(file) => {
+                // Longer files are refused before they are read into memory.
+                let length = std::fs::metadata(file).ok()?.len();
+                (length <= inkling_pdf::MAX_PDF_BYTES as u64).then_some(())?;
+                inkling_pdf::Pages::open(std::fs::read(file).ok()?)
+            }
+            PdfSource::Bytes(bytes) => inkling_pdf::Pages::open(bytes.to_vec()),
         };
         let Some(pdf) = catch_unwind(read).ok().flatten() else {
             say(Reply::Unreadable);
@@ -318,14 +500,35 @@ fn spawn(
     }
 }
 
-/// The browser demo has no files to read.
+/// The browser demo has no filesystem files to read.
 #[cfg(target_arch = "wasm32")]
 fn spawn(
-    _: PathBuf,
+    _: PdfSource,
     _: mpsc::Receiver<Ask>,
     _: Arc<Mutex<HashSet<Drawing>>>,
     answer: mpsc::Sender<Reply>,
     _: Option<Waker>,
 ) {
     let _ = answer.send(Reply::Unreadable);
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_sample_pdf_preloads_pages_and_thumbnails() {
+        let mut reader = PdfReader::default();
+        reader.preload_sample("samples/vector-rasterization.pdf", 600.0);
+        assert_eq!(reader.sizes("samples/vector-rasterization.pdf").len(), 3);
+        assert!(reader.page("samples/vector-rasterization.pdf", 0).is_some());
+        for idx in 0..3 {
+            assert!(
+                reader
+                    .thumbnail("samples/vector-rasterization.pdf", idx)
+                    .is_some(),
+                "expected thumbnail {idx}"
+            );
+        }
+    }
 }
