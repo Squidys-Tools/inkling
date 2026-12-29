@@ -14,6 +14,9 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if handle_command_shortcuts(s, ev, tx) {
         return true;
     }
+    if handle_preview_keys(s, ev) {
+        return true;
+    }
     if handle_detail_navigation(s, ev, tx) {
         return true;
     }
@@ -203,6 +206,28 @@ fn handle_detail_navigation(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool 
         return true;
     }
     false
+}
+
+/// Left and Right step through the grid under an open quick preview, Enter opens what it
+/// shows and Space closes it.
+fn handle_preview_keys(s: &mut InklingApp, ev: &KeyEvent) -> bool {
+    let Some(ModalKind::QuickPreview(shown)) = &s.modal else {
+        return false;
+    };
+    if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt {
+        return false;
+    }
+    match &ev.key {
+        Key::Left => s.step_quick_preview(-1),
+        Key::Right => s.step_quick_preview(1),
+        Key::Enter => {
+            let id = shown.clone();
+            s.open_item(id);
+        }
+        Key::Text(ch) if ch == " " => s.close_modal(),
+        _ => return false,
+    }
+    true
 }
 
 /// Delete and Select All, where no text field would take the key.

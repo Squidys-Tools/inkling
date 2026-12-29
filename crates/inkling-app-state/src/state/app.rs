@@ -972,6 +972,25 @@ impl InklingApp {
         self.modal = Some(ModalKind::QuickPreview(id));
         true
     }
+
+    /// Moves the quick preview `delta` cards along the grid, stopping at its ends.
+    pub fn step_quick_preview(&mut self, delta: isize) {
+        let Some(ModalKind::QuickPreview(shown)) = &self.modal else {
+            return;
+        };
+        let cards = self.current_visible_cards();
+        let next = cards
+            .iter()
+            .position(|card| &card.id == shown)
+            .and_then(|at| at.checked_add_signed(delta))
+            .and_then(|at| cards.get(at).map(|card| (at, card.id.clone())));
+        if let Some((at, id)) = next {
+            // Closing leaves the keyboard on the card last looked at.
+            self.library.focused_card_index = Some(at);
+            self.load_detail_buffers(&id);
+            self.modal = Some(ModalKind::QuickPreview(id));
+        }
+    }
 }
 
 pub(super) fn now_epoch_ms() -> i64 {
