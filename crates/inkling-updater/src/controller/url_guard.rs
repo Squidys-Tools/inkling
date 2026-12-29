@@ -7,9 +7,10 @@ use reqwest::Url;
 use std::fmt::Write as _;
 use std::path::Path;
 
-/// Enforces HTTPS-only update manifest and release download URLs, allowing plaintext HTTP
-/// strictly for explicit loopback hosts (`127.0.0.1`, `localhost`, `[::1]`) when
-/// `allow_loopback_http` is enabled (test environments only).
+/// Enforces HTTPS-only update manifest and release download URLs.
+///
+/// Plaintext HTTP is allowed strictly for explicit loopback hosts (`127.0.0.1`, `localhost`,
+/// `[::1]`) when `allow_loopback_http` is enabled (test environments only).
 pub fn validate_update_url(raw: &str, allow_loopback_http: bool) -> Result<Url, UpdateError> {
     let trimmed = raw.trim();
     let parsed = Url::parse(trimmed).map_err(|_| UpdateError::InsecureUrl(trimmed.to_owned()))?;
@@ -62,7 +63,7 @@ pub(super) fn safe_filename(raw: &str) -> String {
 
 /// Picks the release with the higher semantic version between two optional candidates.
 #[must_use]
-pub(crate) fn pick_newer_release(
+pub(super) fn pick_newer_release(
     first: Option<ReleaseInfo>,
     second: Option<ReleaseInfo>,
 ) -> Option<ReleaseInfo> {
@@ -91,7 +92,7 @@ pub(crate) fn hex_lower(bytes: &[u8]) -> String {
 
 /// Validates that `raw` is a well-formed 64-character hexadecimal SHA-256 digest
 /// (accepting an optional `sha256:` prefix) and returns it lowercased.
-pub(crate) fn validate_sha256_hex(raw: &str) -> Result<String, UpdateError> {
+pub(super) fn validate_sha256_hex(raw: &str) -> Result<String, UpdateError> {
     let trimmed = raw.trim();
     let stripped = trimmed
         .strip_prefix("sha256:")
