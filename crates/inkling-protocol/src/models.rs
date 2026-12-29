@@ -45,27 +45,9 @@ impl ItemKind {
 
     pub fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
-        if trimmed.eq_ignore_ascii_case("article") {
-            Some(Self::Article)
-        } else if trimmed.eq_ignore_ascii_case("image") {
-            Some(Self::Image)
-        } else if trimmed.eq_ignore_ascii_case("note") {
-            Some(Self::Note)
-        } else if trimmed.eq_ignore_ascii_case("pdf") {
-            Some(Self::Pdf)
-        } else if trimmed.eq_ignore_ascii_case("quote") {
-            Some(Self::Quote)
-        } else if trimmed.eq_ignore_ascii_case("video") {
-            Some(Self::Video)
-        } else if trimmed.eq_ignore_ascii_case("post") {
-            Some(Self::Post)
-        } else if trimmed.eq_ignore_ascii_case("book") {
-            Some(Self::Book)
-        } else if trimmed.eq_ignore_ascii_case("file") {
-            Some(Self::File)
-        } else {
-            None
-        }
+        Self::ALL
+            .into_iter()
+            .find(|kind| trimmed.eq_ignore_ascii_case(kind.as_str()))
     }
 
     /// Parses an `ItemKind` case-insensitively, falling back to `ItemKind::File`
@@ -193,7 +175,7 @@ pub struct ItemContent {
     pub body_format: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardPage {
     pub cards: Vec<LibraryCard>,
