@@ -7,7 +7,7 @@
 use clap::Parser;
 use inkling_app::host::{
     DesktopArgs, LiveDesktopSession, boot_desktop_session, on_quit_cleanup, resolve_library_dir,
-    shutdown_kept_session, stage_boot_error, take_staged_init,
+    run_mcp_bridge, shutdown_kept_session, stage_boot_error, take_staged_init,
 };
 use inkling_app::{
     app_spec, build_native_menu_items, default_init, links, on_link, on_placement, platform, tray,
@@ -15,6 +15,7 @@ use inkling_app::{
 use inkling_core::LibraryPaths;
 use inkling_core::logging::{init_file_tracing, init_tracing};
 use rune::App;
+use std::process::ExitCode;
 use std::time::Duration;
 
 /// The backend gets 5 s to stop; the rest is for unpacking an update.
@@ -43,7 +44,7 @@ fn is_rune_headless_invocation() -> bool {
     })
 }
 
-fn main() {
+fn main() -> ExitCode {
     if is_rune_headless_invocation() {
         let mut app = App::new(app_spec(default_init))
             .chrome(platform::window_chrome(platform::current_platform()));
@@ -51,7 +52,13 @@ fn main() {
             app = app.menu_item(item);
         }
         app.run();
-        return;
+        return ExitCode::SUCCESS;
+    }
+
+    // Before anything that writes to standard output, which belongs to the AI app here.
+    let mut given = std::env::args_os().skip(1);
+    if given.next().is_some_and(|first| first == "--mcp") {
+        return run_mcp_bridge(given);
     }
 
     rune::set_app_id(links::APP_ID);
@@ -60,7 +67,7 @@ fn main() {
     // One running app for the person's own library: a later launch hands it its links.
     let own_library = args.library.is_none() && !args.demo;
     if own_library && !rune::single_instance(links::APP_ID) {
-        return;
+        return ExitCode::SUCCESS;
     }
     // After the hand-off above, so a second launch never rotates the running app's log.
     if args.demo {
@@ -103,4 +110,5 @@ fn main() {
     }
     app.run();
     shutdown_kept_session();
+    ExitCode::SUCCESS
 }

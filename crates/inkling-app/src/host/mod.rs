@@ -4,9 +4,12 @@
 //! multi-lane background jobs, and scheduled updater off the Rune render thread, then
 //! bridges UI mutations directly through [`LiveDesktopSink`].
 
+mod agent;
 mod login;
 mod sink;
 mod updates;
+
+pub use agent::run_mcp_bridge;
 
 #[cfg(test)]
 mod tests;
@@ -230,6 +233,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         &mut app.library,
     ));
     populate_desktop_settings(&mut app, &lib_dir, &host);
+    app.settings.mcp_config = agent::mcp_config(args.library.as_deref());
     let login = login::for_library(args.library.is_none(), &mut app.settings);
     let channel = app.settings.update_channel;
     show_update(&mut app, &runtime.block_on(host.state.updater.state()));

@@ -1,10 +1,12 @@
 //! Extension, AI & MCP, Updates, Open Source (BOM), and About Settings tabs.
 
-use inkling_app_state::{InklingApp, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage};
+use inkling_app_state::{
+    InklingApp, ToastNotice, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
+};
 use inkling_rune_kit::{
     BlotTone, InklingTokens, blot_figure_el, goo_progress_el, section_eyebrow, status_chip,
 };
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
 
 use super::setting_toggle_row;
@@ -74,7 +76,7 @@ pub(super) fn extension_tab(s: &InklingApp, k: &Kit) -> El {
 
 pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    col()
+    let mut tab = col()
         .w_full()
         .gap(14.0)
         .child(section_eyebrow("Local MCP Server", k))
@@ -120,6 +122,57 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
                         .font(inkling_rune_kit::sized(k.ty.mono, 12.0))
                         .color(t.ink),
                 ),
+        );
+    if !s.settings.mcp_config.is_empty() {
+        tab = tab.child(connect_box(s, k));
+    }
+    tab
+}
+
+/// The settings that let another app start inkling's MCP server, ready to copy.
+fn connect_box(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let config = s.settings.mcp_config.clone();
+    col()
+        .key("setting-mcp-connect")
+        .w_full()
+        .padding(14.0)
+        .gap(10.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .border(1.0, t.border)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    text("Connect an AI app by adding this to its MCP settings.")
+                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+                        .color(t.ink_soft)
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(
+                    Button::new("Copy config")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |app: &mut InklingApp, tx: &mut Tx| {
+                            tx.copy(config.clone());
+                            app.toast = Some(ToastNotice::info("Config copied"));
+                        })
+                        .build(k)
+                        .key("setting-mcp-copy"),
+                ),
+        )
+        .child(
+            text(s.settings.mcp_config.clone())
+                .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
+                .color(t.muted)
+                .wrap()
+                .selectable(true),
         )
 }
 
