@@ -4,7 +4,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use inkling_mascot_wasm::figure::{FigureEngine, FigureExpressionId, FigureStateId};
-use inkling_protocol::LibraryCard;
+use inkling_protocol::{ItemKind, LibraryCard, Space};
 use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
 use rune_kit::shell::{PaneState, Reorder};
@@ -21,9 +21,47 @@ use crate::platform::{PlatformKind, current_platform};
 pub struct ToastNotice {
     pub message: String,
     pub is_error: bool,
+    pub action_label: Option<String>,
+    pub undo_space_delete: bool,
+}
+
+impl ToastNotice {
+    /// Creates an informational toast with no action button.
+    #[must_use]
+    pub fn info(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            is_error: false,
+            action_label: None,
+            undo_space_delete: false,
+        }
+    }
+
+    /// Creates an error toast with no action button.
+    #[must_use]
+    pub fn error(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            is_error: true,
+            action_label: None,
+            undo_space_delete: false,
+        }
+    }
+
+    /// Creates a toast offering an inline Undo action to restore the last deleted Space.
+    #[must_use]
+    pub fn with_undo_space(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            is_error: false,
+            action_label: Some("Undo".to_owned()),
+            undo_space_delete: true,
+        }
+    }
 }
 
 /// Live root state owned by Rune's `App<InklingApp>` and `Runtime<InklingApp>`.
+#[allow(clippy::struct_excessive_bools)]
 pub struct InklingApp {
     pub platform: PlatformKind,
     pub route: Route,
@@ -41,6 +79,9 @@ pub struct InklingApp {
     pub reader_mode: bool,
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
+    pub space_smart_query: TextEdit,
+    pub last_deleted_space: Option<(Space, HashSet<String>)>,
+    pub samples_banner_dismissed: bool,
     pub capture: CaptureForm,
     pub new_space: NewSpaceForm,
     pub library: LibraryStore,
@@ -91,6 +132,9 @@ impl InklingApp {
             reader_mode: false,
             bom_search: TextEdit::new(""),
             space_rename: TextEdit::new(""),
+            space_smart_query: TextEdit::new(""),
+            last_deleted_space: None,
+            samples_banner_dismissed: false,
             capture: CaptureForm::default(),
             new_space: NewSpaceForm::default(),
             library: LibraryStore::default(),
@@ -121,11 +165,12 @@ impl InklingApp {
         match &route {
             Route::Item(id) => self.load_detail_buffers(id),
             Route::Space(id) => {
-                let name = self
-                    .library
-                    .space_by_id(id)
-                    .map_or_default(|sp| sp.name.clone());
+                let (name, query_text) = self.library.space_by_id(id).map_or_else(
+                    || (String::new(), String::new()),
+                    |sp| (sp.name.clone(), sp.query.text.clone().unwrap_or_default()),
+                );
                 self.space_rename = TextEdit::new(name);
+                self.space_smart_query = TextEdit::new(query_text);
             }
             _ => {}
         }
@@ -188,26 +233,168 @@ impl InklingApp {
     /// Triggers a portable library backup export through the active persistence sink.
     pub fn export_library_backup(&mut self) {
         let Some(ref sink) = self.persistence else {
-            self.toast = Some(ToastNotice {
-                message: "No local library database attached.".to_owned(),
-                is_error: true,
-            });
+            self.toast = Some(ToastNotice::error("No local library database attached."));
             return;
         };
         match sink.export_backup() {
             Ok(summary) => {
-                self.toast = Some(ToastNotice {
-                    message: summary,
-                    is_error: false,
-                });
+                self.toast = Some(ToastNotice::info(summary));
             }
             Err(err) => {
-                self.toast = Some(ToastNotice {
-                    message: err,
-                    is_error: true,
-                });
+                self.toast = Some(ToastNotice::error(err));
             }
         }
+    }
+
+    /// Toggles granular MCP agent read access and persists it to SQLite.
+    pub fn toggle_agent_read(&mut self) {
+        self.settings.agent_read_enabled = !self.settings.agent_read_enabled;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "agent_access_read",
+                if self.settings.agent_read_enabled {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
+    /// Toggles granular MCP agent save access and persists it to SQLite.
+    pub fn toggle_agent_save(&mut self) {
+        self.settings.agent_save_enabled = !self.settings.agent_save_enabled;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "agent_access_save",
+                if self.settings.agent_save_enabled {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
+    /// Returns `(previous_item_id, next_item_id)` relative to `item_id` within the active list.
+    #[must_use]
+    pub fn adjacent_item_ids(&self, item_id: &str) -> (Option<String>, Option<String>) {
+        let query = if self.search.text.trim_start().starts_with('>') {
+            ""
+        } else {
+            self.search.text.as_str()
+        };
+        let list = match &self.previous_route {
+            Route::Space(sid) => self.library.visible_cards(false, Some(sid.as_str()), query),
+            Route::Trash => self.library.visible_cards(true, None, query),
+            _ => self.library.visible_cards(false, None, query),
+        };
+        let Some(idx) = list.iter().position(|c| c.id == item_id) else {
+            return (None, None);
+        };
+        let prev = idx
+            .checked_sub(1)
+            .and_then(|i| list.get(i))
+            .map(|c| c.id.clone());
+        let next = list.get(idx + 1).map(|c| c.id.clone());
+        (prev, next)
+    }
+
+    /// Returns up to `limit` related active cards ranked by shared Space, matching kind, and token overlap.
+    #[must_use]
+    pub fn similar_cards(&self, item_id: &str, limit: usize) -> Vec<&LibraryCard> {
+        let Some(target) = self.library.card_by_id(item_id) else {
+            return Vec::new();
+        };
+        let target_words: HashSet<String> = target
+            .title
+            .as_deref()
+            .unwrap_or("")
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() >= 4)
+            .map(str::to_ascii_lowercase)
+            .collect();
+        let target_spaces: Vec<&String> = self
+            .library
+            .space_members
+            .iter()
+            .filter(|(_, members)| members.contains(item_id))
+            .map(|(sid, _)| sid)
+            .collect();
+
+        let mut scored: Vec<(usize, &LibraryCard)> = self
+            .library
+            .cards
+            .iter()
+            .filter(|c| !c.archived && c.id != item_id)
+            .filter_map(|cand| {
+                let mut score = 0_usize;
+                if cand.kind == target.kind {
+                    score += 2;
+                }
+                for sid in &target_spaces {
+                    if self
+                        .library
+                        .space_members
+                        .get(*sid)
+                        .is_some_and(|m| m.contains(&cand.id))
+                    {
+                        score += 3;
+                    }
+                }
+                if !target_words.is_empty() {
+                    let text = format!(
+                        "{} {}",
+                        cand.title.as_deref().unwrap_or(""),
+                        cand.description.as_deref().unwrap_or("")
+                    )
+                    .to_ascii_lowercase();
+                    for w in &target_words {
+                        if text.contains(w.as_str()) {
+                            score += 2;
+                        }
+                    }
+                }
+                (score > 0).then_some((score, cand))
+            })
+            .collect();
+
+        scored.sort_by(|a, b| {
+            b.0.cmp(&a.0)
+                .then_with(|| b.1.updated_at.cmp(&a.1.updated_at))
+        });
+        scored.into_iter().take(limit).map(|(_, c)| c).collect()
+    }
+
+    /// Returns active item counts grouped by [`ItemKind`] in descending order for Settings → Library.
+    #[must_use]
+    pub fn kind_breakdown(&self) -> Vec<(ItemKind, usize)> {
+        let kinds = [
+            ItemKind::Article,
+            ItemKind::Note,
+            ItemKind::Quote,
+            ItemKind::Image,
+            ItemKind::Pdf,
+            ItemKind::Book,
+            ItemKind::Video,
+            ItemKind::Post,
+            ItemKind::File,
+        ];
+        let mut counts: Vec<(ItemKind, usize)> = kinds
+            .into_iter()
+            .map(|kind| {
+                let n = self
+                    .library
+                    .cards
+                    .iter()
+                    .filter(|c| !c.archived && ItemKind::parse_or_default(&c.kind) == kind)
+                    .count();
+                (kind, n)
+            })
+            .filter(|(_, n)| *n > 0)
+            .collect();
+        counts.sort_by_key(|a| std::cmp::Reverse(a.1));
+        counts
     }
 
     /// Runs a live software update check if wired to a host updater, otherwise reports local status.
@@ -253,7 +440,11 @@ impl InklingApp {
     /// Returns the cards visible in the current scope (`Everything`, `Space`, or `Trash`).
     #[must_use]
     pub fn current_visible_cards(&self) -> Vec<&LibraryCard> {
-        let query = self.search.text.as_str();
+        let query = if self.search.text.trim_start().starts_with('>') {
+            ""
+        } else {
+            self.search.text.as_str()
+        };
         match &self.route {
             Route::Everything => self.library.visible_cards(false, None, query),
             Route::Space(id) => self.library.visible_cards(false, Some(id.as_str()), query),
