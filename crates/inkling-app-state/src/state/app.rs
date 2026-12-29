@@ -173,6 +173,8 @@ pub struct InklingApp {
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
     pub pictures: Pictures,
+    /// Where the grid last put each card it shows, for the arrow keys.
+    pub grid_places: std::cell::RefCell<Vec<super::CardPlace>>,
     /// How far the open picture is zoomed in.
     pub zoom: StageZoom,
     pub pdf: PdfReader,
@@ -253,6 +255,7 @@ impl InklingApp {
             toast: None,
             persistence: None,
             pictures: Pictures::default(),
+            grid_places: std::cell::RefCell::default(),
             zoom: StageZoom::new(),
             pdf: PdfReader::default(),
             video: VideoStage::default(),
@@ -539,9 +542,10 @@ impl InklingApp {
     }
 
     /// Updates the active kind filter tab and resets stale keyboard card focus.
-    pub const fn set_kind_filter(&mut self, filter: KindFilter) {
+    pub fn set_kind_filter(&mut self, filter: KindFilter) {
         self.library.kind_filter = filter;
         self.library.focused_card_index = None;
+        self.clear_selection();
     }
 
     /// Toggles granular MCP agent read access and persists it to SQLite.
@@ -800,13 +804,20 @@ impl InklingApp {
     /// Asks the library about new search text and takes in the answers that have arrived.
     /// True when what the grid shows may have changed.
     pub fn sync_library(&mut self) -> bool {
+        let query = self.search.text.trim().to_owned();
+        let searched = query != self.asked_query;
+        if searched {
+            // A new search starts with nothing picked. Typing a command is not a search.
+            if words_of(&query) != words_of(&self.asked_query) {
+                self.clear_selection();
+            }
+            self.asked_query.clone_from(&query);
+        }
         let Some(sink) = self.persistence.clone() else {
             return false;
         };
-        let query = self.search.text.trim();
-        if query != self.asked_query {
-            query.clone_into(&mut self.asked_query);
-            sink.request_search(query);
+        if searched {
+            sink.request_search(&query);
         }
         let answers = sink.take_answers();
         let changed = !answers.is_empty();
@@ -837,7 +848,28 @@ impl InklingApp {
                 self.open_item(id);
             }
         }
+        if changed {
+            self.drop_hidden_picks();
+        }
         changed
+    }
+
+    /// Unpicks the cards the grid no longer shows, so nothing acts on a card out of sight.
+    pub(super) fn drop_hidden_picks(&mut self) {
+        if self.library.selected_ids.is_empty()
+            || !matches!(
+                self.route,
+                Route::Everything | Route::Space(_) | Route::Trash
+            )
+        {
+            return;
+        }
+        let shown: HashSet<String> = self
+            .current_visible_cards()
+            .into_iter()
+            .map(|card| card.id.clone())
+            .collect();
+        self.library.selected_ids.retain(|id| shown.contains(id));
     }
 
     /// Saves dropped files; their cards arrive as the library takes them in.
@@ -923,23 +955,6 @@ impl InklingApp {
         self.library.selected_ids.extend(range);
     }
 
-    /// Moves keyboard card focus by `delta` within the current visible grid.
-    pub fn move_card_focus(&mut self, delta: isize) {
-        let len = self.current_visible_cards().len();
-        if len == 0 {
-            self.library.focused_card_index = None;
-            return;
-        }
-        let next = match self.library.focused_card_index {
-            None => 0,
-            Some(cur) => {
-                let signed = cur.cast_signed() + delta;
-                signed.rem_euclid(len.cast_signed()).cast_unsigned()
-            }
-        };
-        self.library.focused_card_index = Some(next);
-    }
-
     /// The card the arrow keys are on.
     #[must_use]
     pub fn focused_card_id(&self) -> Option<String> {
@@ -968,9 +983,18 @@ impl InklingApp {
         let Some(id) = self.current_visible_cards().get(idx).map(|c| c.id.clone()) else {
             return false;
         };
-        self.load_detail_buffers(&id);
-        self.modal = Some(ModalKind::QuickPreview(id));
+        self.open_quick_preview(&id);
         true
+    }
+
+    /// Previews the card `id` over the grid, leaving the arrows on it.
+    pub fn open_quick_preview(&mut self, id: &str) {
+        self.library.focused_card_index = self
+            .current_visible_cards()
+            .iter()
+            .position(|card| card.id == id);
+        self.load_detail_buffers(id);
+        self.modal = Some(ModalKind::QuickPreview(id.to_owned()));
     }
 
     /// Moves the quick preview `delta` cards along the grid, stopping at its ends.
@@ -991,6 +1015,11 @@ impl InklingApp {
             self.modal = Some(ModalKind::QuickPreview(id));
         }
     }
+}
+
+/// The words `query` looks for; a `>` command looks for none.
+fn words_of(query: &str) -> &str {
+    if query.starts_with('>') { "" } else { query }
 }
 
 pub(super) fn now_epoch_ms() -> i64 {

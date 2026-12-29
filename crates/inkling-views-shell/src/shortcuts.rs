@@ -31,6 +31,8 @@ const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Next item", "right"),
             ("Back to the last item", "alt+left"),
             ("Forward again", "alt+right"),
+            ("First card", "home"),
+            ("Last card", "end"),
         ],
     ),
     (

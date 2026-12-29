@@ -10,7 +10,7 @@ pub use picture::{picture_frame, picture_frame_rounded};
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, card_shell, icons};
 use picture::has_post_pictures;
-use rune::{DragPayload, El, Mods, col, el, icon, row, text};
+use rune::{DragPayload, El, Key, Mods, col, el, icon, row, text};
 use rune_kit::Kit;
 use serde_json::Value;
 
@@ -145,6 +145,7 @@ pub fn library_card_el(
     let drag_out_id = id.clone();
     let pick_id = id.clone();
     let through_id = id.clone();
+    let preview_id = id.clone();
     let drag_label = if selected && multi_selecting {
         "Selected items".to_owned()
     } else {
@@ -157,6 +158,16 @@ pub fn library_card_el(
         .label(title.to_owned())
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
+        // Space looks at a card rather than pressing it. The preview's own keys take over.
+        .on_key(move |s: &mut InklingApp, ev, tx| {
+            let space = matches!(&ev.key, Key::Text(ch) if ch == " ");
+            if !space || ev.mods != Mods::default() || s.modal.is_some() {
+                return false;
+            }
+            s.open_quick_preview(&preview_id);
+            tx.blur();
+            true
+        })
         .on_press_with(Mods::CMD, move |s: &mut InklingApp| {
             s.toggle_select(&pick_id);
         })

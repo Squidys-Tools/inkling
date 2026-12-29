@@ -1,7 +1,7 @@
 //! Global keyboard shortcut handler shared by the desktop app and browser WASM demo.
 
 use inkling_app_state::{
-    CaptureTab, InklingApp, ModalKind, Route, SettingsTab, matching_commands, pdf_path,
+    CaptureTab, GridMove, InklingApp, ModalKind, Route, SettingsTab, matching_commands, pdf_path,
 };
 use rune::{Key, KeyEvent, Tx};
 use rune_kit::shell;
@@ -314,7 +314,7 @@ fn handle_shuffle_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
     }
 }
 
-fn handle_grid_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
+fn handle_grid_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
     let on_grid = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
     if !on_grid
         || s.modal.is_some()
@@ -326,17 +326,38 @@ fn handle_grid_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
     {
         return false;
     }
-    match &ev.key {
-        Key::Right | Key::Down => {
-            s.move_card_focus(1);
-            true
+    let step = match &ev.key {
+        Key::Right => GridMove::Right,
+        Key::Left => GridMove::Left,
+        Key::Down => GridMove::Down,
+        Key::Up => GridMove::Up,
+        Key::Home => GridMove::First,
+        Key::End => GridMove::Last,
+        Key::Enter => return s.open_focused_card(),
+        Key::Text(ch) if ch == " " => return s.toggle_quick_preview_focused(),
+        _ => return false,
+    };
+    let from = focused_card(s, tx);
+    let Some(to) = s.move_card_focus(from.as_deref(), step) else {
+        return true;
+    };
+    // Shift picks from where it started to where it has got to, as Shift-click does.
+    if ev.mods.shift {
+        let anchored = s
+            .pick_anchor
+            .as_ref()
+            .is_some_and(|anchor| s.library.selected_ids.contains(anchor));
+        if !anchored {
+            let start = from.as_deref().unwrap_or(&to);
+            if !s.library.selected_ids.contains(start) {
+                s.toggle_select(start);
+            }
+            s.pick_anchor = Some(start.to_owned());
         }
-        Key::Left | Key::Up => {
-            s.move_card_focus(-1);
-            true
-        }
-        Key::Enter => s.open_focused_card(),
-        Key::Text(ch) if ch == " " => s.toggle_quick_preview_focused(),
-        _ => false,
+        s.select_through(&to);
     }
+    let key = format!("card-{to}");
+    tx.focus(key.clone(), true);
+    tx.scroll_into_view(key);
+    true
 }
