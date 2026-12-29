@@ -26,6 +26,7 @@ const columns: { title: string; entries: Entry[] }[] = [
       { label: "Inkling Cloud", href: "/cloud" },
       { label: "Pricing", href: "/pricing" },
       { label: "What’s new", href: "/changelog" },
+      { label: "Live demo", href: "/#try" },
     ],
   },
   {

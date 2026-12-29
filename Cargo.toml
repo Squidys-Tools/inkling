@@ -44,6 +44,7 @@ members = [
   "crates/inkling-views-shell",
   "crates/inkling-app",
   "crates/inkling-qa",
+  "crates/inkling-xtask",
 ]
 
 [workspace.package]
@@ -106,6 +107,30 @@ xcap = "0.11.0"
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGWindow"] }
 
 [profile.dev.package."*"]
+opt-level = 2
+
+[profile.ci]
+inherits = "dev"
+debug = "line-tables-only"
+incremental = false
+
+[profile.ci.package."*"]
+opt-level = 0
+
+# Keep optimization on CPU-heavy image, compression, and hashing crates so tests and QA stay fast.
+[profile.ci.package.fast_image_resize]
+opt-level = 2
+[profile.ci.package.flate2]
+opt-level = 2
+[profile.ci.package.image]
+opt-level = 2
+[profile.ci.package.miniz_oxide]
+opt-level = 2
+[profile.ci.package.png]
+opt-level = 2
+[profile.ci.package.sha2]
+opt-level = 2
+[profile.ci.package.zune-jpeg]
 opt-level = 2
 
 [profile.release]

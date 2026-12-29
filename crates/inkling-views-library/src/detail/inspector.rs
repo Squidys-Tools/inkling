@@ -192,44 +192,38 @@ fn inspector_spaces_section(s: &InklingApp, card: &inkling_protocol::LibraryCard
 }
 
 fn inspector_margin_note_section(s: &InklingApp, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
     col()
         .key("inspector-margin-note-section")
         .w_full()
-        .gap(10.0)
-        .child(section_eyebrow("Margin Note", k))
+        .gap(8.0)
         .child(
-            col()
+            row()
                 .w_full()
-                .gap(10.0)
-                .padding(10.0)
-                .radius(10.0)
-                .fill(t.card.paper)
-                .border(1.0, t.card.paper_edge)
+                .items_center()
+                .justify_between()
+                .child(section_eyebrow("Margin Note", k))
                 .child(
-                    TextArea::new(&s.detail_note)
-                        .label("Margin note")
-                        .placeholder("Add a personal annotation…")
-                        .rows(4)
-                        .width(None)
-                        .return_inserts_newline(true)
-                        .on_edit(|app: &mut InklingApp| {
-                            app.detail_dirty = true;
-                            &mut app.detail_note
-                        })
+                    Button::new("Save")
+                        .variant(ButtonVariant::Ghost)
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::save_active_detail)
                         .build(k)
-                        .key("inspector-margin-note"),
-                )
-                .child(
-                    row().w_full().justify_end().child(
-                        Button::new("Save note")
-                            .variant(ButtonVariant::Neutral)
-                            .control_size(ControlSize::Regular)
-                            .on_press(InklingApp::save_active_detail)
-                            .build(k)
-                            .key("inspector-save-note-btn"),
-                    ),
+                        .key("inspector-save-note-btn"),
                 ),
+        )
+        .child(
+            TextArea::new(&s.detail_note)
+                .label("Margin note")
+                .placeholder("Add a note…")
+                .rows(4)
+                .width(None)
+                .return_inserts_newline(true)
+                .on_edit(|app: &mut InklingApp| {
+                    app.detail_dirty = true;
+                    &mut app.detail_note
+                })
+                .build(k)
+                .key("inspector-margin-note"),
         )
 }
 
@@ -239,49 +233,47 @@ fn inspector_related_section(s: &InklingApp, card_id: &str, k: &Kit) -> Option<E
     if related.is_empty() {
         return None;
     }
-    let mut related_list = col().key("inspector-similar-list").w_full().gap(4.0);
+    let mut related_list = col().key("inspector-similar-list").w_full().gap(2.0);
     for rel in related {
         let rel_id = rel.id.clone();
         let rel_title = card_title(rel);
-        let rel_kind = ItemKind::parse_or_default(&rel.kind).as_str();
-        let short_title = if rel_title.chars().count() > 38 {
-            let mut truncated: String = rel_title.chars().take(37).collect();
+        let rel_kind = ItemKind::parse_or_default(&rel.kind);
+        let short_title = if rel_title.chars().count() > 36 {
+            let mut truncated: String = rel_title.chars().take(35).collect();
             truncated.push('…');
             truncated
         } else {
             rel_title.to_owned()
         };
         related_list = related_list.child(
-            col()
+            row()
                 .key(format!("inspector-similar-{rel_id}"))
                 .role("button")
                 .focusable(true)
                 .w_full()
-                .min_h(36.0)
-                .gap(2.0)
-                .px(10.0)
-                .py(7.0)
-                .radius(8.0)
-                .fill(t.sunken)
-                .border(1.0, t.border)
+                .min_h(30.0)
+                .items_center()
+                .gap(9.0)
+                .px(8.0)
+                .py(6.0)
+                .radius(7.0)
                 .on_press(move |app: &mut InklingApp| app.open_item(rel_id.clone()))
                 .child(
-                    text(short_title)
-                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
-                        .color(t.ink_strong)
-                        .wrap(),
+                    el().size(6.0, 6.0)
+                        .radius(3.0)
+                        .fill(t.kind.for_kind(rel_kind)),
                 )
                 .child(
-                    text(rel_kind)
-                        .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
-                        .color(t.faint),
+                    text(short_title)
+                        .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                        .color(t.ink_soft),
                 ),
         );
     }
     Some(
         col()
             .w_full()
-            .gap(8.0)
+            .gap(6.0)
             .child(section_eyebrow("Related", k))
             .child(related_list),
     )
