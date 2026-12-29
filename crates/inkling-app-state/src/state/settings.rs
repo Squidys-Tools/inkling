@@ -143,7 +143,7 @@ impl Default for SettingsState {
             receiver_port: inkling_protocol::CAPTURE_RECEIVER_PORTS[0],
             pairing_token_preview: "ink_local_••••••••".to_owned(),
             mcp_enabled: true,
-            agent_read_enabled: true,
+            agent_read_enabled: false,
             agent_save_enabled: false,
             mcp_endpoint: "http://127.0.0.1:47291/mcp".to_owned(),
             update_channel: UpdateChannel::Stable,

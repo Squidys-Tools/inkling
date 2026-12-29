@@ -16,14 +16,7 @@ struct Args {
 }
 
 fn resolve_library_dir(override_dir: Option<PathBuf>) -> PathBuf {
-    override_dir.unwrap_or_else(|| {
-        std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map_or_else(
-                || PathBuf::from(".inkling"),
-                |h| PathBuf::from(h).join(".inkling"),
-            )
-    })
+    override_dir.unwrap_or_else(inkling_core::default_library_dir)
 }
 
 /// The earlier app's own folder is looked in only for the default library: someone

@@ -139,7 +139,7 @@ async fn enforces_agent_read_and_save_gates_independently_across_tools() {
 
     // Both gates are off by default.
     let read_err = server.list_spaces().await.expect_err("read denied");
-    assert!(format!("{read_err:?}").contains("turned off in Settings"));
+    assert!(format!("{read_err:?}").contains("access is turned off"));
     let save_err = server
         .save_note(Parameters(SaveNoteParams {
             title: Some("Blocked".to_owned()),
@@ -147,7 +147,7 @@ async fn enforces_agent_read_and_save_gates_independently_across_tools() {
         }))
         .await
         .expect_err("save denied");
-    assert!(format!("{save_err:?}").contains("turned off in Settings"));
+    assert!(format!("{save_err:?}").contains("access is turned off"));
 
     // Enable read only (including trimmed/case-insensitive setting values): reads work, saves stay blocked.
     db.set_setting(SETTING_AGENT_READ, " TRUE ")

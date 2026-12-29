@@ -69,10 +69,10 @@ pub async fn apply_saved_preferences(
         settings.mcp_enabled = raw.trim() != "false";
     }
     if let Ok(Some(raw)) = db.get_setting("agent_access_read").await {
-        settings.agent_read_enabled = raw.trim() != "false";
+        settings.agent_read_enabled = raw.trim().eq_ignore_ascii_case("true") || raw.trim() == "1";
     }
     if let Ok(Some(raw)) = db.get_setting("agent_access_save").await {
-        settings.agent_save_enabled = raw.trim() == "true";
+        settings.agent_save_enabled = raw.trim().eq_ignore_ascii_case("true") || raw.trim() == "1";
     }
 }
 

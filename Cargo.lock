@@ -2420,11 +2420,14 @@ dependencies = [
  "inkling-ai",
  "inkling-core",
  "inkling-db",
+ "inkling-jobs",
  "inkling-mcp",
  "inkling-protocol",
  "inkling-search",
  "rmcp",
+ "serde",
  "serde_json",
+ "tempfile",
  "tokio",
 ]
 

@@ -4,6 +4,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
+/// The library the app opens when no folder is named.
+#[must_use]
+pub fn default_library_dir() -> PathBuf {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map_or_else(
+            || PathBuf::from(".inkling"),
+            |home| PathBuf::from(home).join(".inkling"),
+        )
+}
+
 /// Where the Electron app (0.1.x) kept the library on this computer, if it can be told.
 #[must_use]
 pub fn earlier_app_library() -> Option<PathBuf> {

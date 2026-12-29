@@ -15,12 +15,13 @@ use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
 use inkling_jobs::files::{FileError, NewFile, save_file};
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, SpaceKind};
+use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, ItemRecord, SpaceKind};
 use inkling_search::{SearchOptions, search_library};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{ServerCapabilities, ServerConfig};
 use rmcp::{ErrorData as McpError, ServerHandler, tool, tool_handler, tool_router};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 pub(super) const SETTING_AGENT_READ: &str = "agent_access_read";
@@ -65,20 +66,47 @@ impl InklingMcpServer {
             }))
     }
 
-    async fn require_read(&self) -> Result<(), McpError> {
+    /// Fails unless Settings lets tools read the library.
+    pub async fn require_read(&self) -> Result<(), McpError> {
         if !self.is_setting_enabled(SETTING_AGENT_READ).await? {
             return Err(McpError::invalid_request(
-                "agent read access is turned off in Settings",
+                "agent read access is turned off. Turn on \"Allow AI agents to read library\" in inkling's Settings, under AI & MCP",
                 None,
             ));
         }
         Ok(())
     }
 
-    async fn require_save(&self) -> Result<(), McpError> {
+    /// The item with `id`, unless there is none or it is in the Trash.
+    async fn visible_item(&self, id: &str) -> Result<ItemRecord, McpError> {
+        self.db
+            .get_item(id)
+            .await
+            .map_err(|e| sanitized_internal_error(&e))?
+            .filter(|item| !item.detail.archived)
+            .ok_or_else(|| McpError::invalid_params("item not found", None))
+    }
+
+    /// Where an item's saved file is, for a caller allowed to read the library.
+    pub async fn item_file(&self, id: &str) -> Result<PathBuf, McpError> {
+        self.require_read().await?;
+        validate_tool_input_bytes("id", id, MAX_MCP_ID_BYTES)?;
+        let Some(rel) = self.visible_item(id).await?.detail.local_asset_path else {
+            return Err(McpError::invalid_params(
+                "item has no local asset file",
+                None,
+            ));
+        };
+        self.paths
+            .resolve_existing_asset(&rel)
+            .map_err(|e| sanitized_invalid_params(&e))
+    }
+
+    /// Fails unless Settings lets tools save to the library.
+    pub async fn require_save(&self) -> Result<(), McpError> {
         if !self.is_setting_enabled(SETTING_AGENT_SAVE).await? {
             return Err(McpError::invalid_request(
-                "agent save access is turned off in Settings",
+                "agent save access is turned off. Turn on \"Allow AI agents to save items\" in inkling's Settings, under AI & MCP",
                 None,
             ));
         }
@@ -116,7 +144,7 @@ impl InklingMcpServer {
     }
 
     #[tool(description = "List recent items in the Inkling library (newest first)")]
-    pub(super) async fn list(
+    pub async fn list(
         &self,
         Parameters(params): Parameters<ListParams>,
     ) -> Result<String, McpError> {
@@ -138,20 +166,13 @@ impl InklingMcpServer {
     }
 
     #[tool(description = "Read a full item record and a bounded page of its text")]
-    pub(super) async fn get_item(
+    pub async fn get_item(
         &self,
         Parameters(params): Parameters<GetItemParams>,
     ) -> Result<String, McpError> {
         self.require_read().await?;
         validate_tool_input_bytes("id", &params.id, MAX_MCP_ID_BYTES)?;
-        let Some(item) = self
-            .db
-            .get_item(&params.id)
-            .await
-            .map_err(|e| sanitized_internal_error(&e))?
-        else {
-            return Err(McpError::invalid_params("item not found", None));
-        };
+        let item = self.visible_item(&params.id).await?;
         let spaces = self
             .db
             .item_spaces(&params.id)
@@ -185,14 +206,7 @@ impl InklingMcpServer {
     ) -> Result<String, McpError> {
         self.require_read().await?;
         validate_tool_input_bytes("id", &params.id, MAX_MCP_ID_BYTES)?;
-        let Some(item) = self
-            .db
-            .get_item(&params.id)
-            .await
-            .map_err(|e| sanitized_internal_error(&e))?
-        else {
-            return Err(McpError::invalid_params("item not found", None));
-        };
+        let item = self.visible_item(&params.id).await?;
         let Some(rel) = item.detail.thumbnail_path else {
             return Err(McpError::invalid_params(
                 "item has no thumbnail image",
@@ -223,14 +237,7 @@ impl InklingMcpServer {
     ) -> Result<String, McpError> {
         self.require_read().await?;
         validate_tool_input_bytes("id", &params.id, MAX_MCP_ID_BYTES)?;
-        let Some(item) = self
-            .db
-            .get_item(&params.id)
-            .await
-            .map_err(|e| sanitized_internal_error(&e))?
-        else {
-            return Err(McpError::invalid_params("item not found", None));
-        };
+        let item = self.visible_item(&params.id).await?;
         let Some(rel) = item.detail.local_asset_path else {
             return Err(McpError::invalid_params(
                 "item has no local asset file",
