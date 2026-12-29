@@ -169,6 +169,46 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
     ]
 }
 
+fn demo_post_card() -> LibraryCard {
+    make_demo_card(
+        "demo-post-1",
+        ItemKind::Post,
+        "Mara Okafor's post",
+        "",
+        Some("x.com"),
+        Some("https://x.com/maraokafor/status/1"),
+        false,
+        false,
+        CardMetadata {
+            social: Some(json!({
+                "authorName": "Mara Okafor",
+                "authorHandle": "maraokafor",
+                "avatarPath": "assets/items/demo-post-1/avatar.webp",
+                "replyTo": { "handle": "designcraft" },
+                "text": "The best desktop software respects muscle memory — real OS menus, instant keyboard navigation, and zero webview jank.",
+                "quote": {
+                    "authorName": "Tomas Rey",
+                    "authorHandle": "tomas_rey",
+                    "text": "Once a library opens in a single frame and keeps everything in local SQLite, you stop hesitating before saving a reference."
+                },
+                "poll": [
+                    { "label": "Warm paper & ink", "votes": 148 },
+                    { "label": "High-contrast dark", "votes": 62 },
+                    { "label": "Follow system", "votes": 90 }
+                ],
+                "linkCard": {
+                    "domain": "localfirst.org",
+                    "title": "Field notes on fast native libraries",
+                    "description": "Why retained UI trees and SQLite outlast browser tabs.",
+                    "large": false,
+                    "imagePath": "assets/items/demo-post-1/card.webp"
+                }
+            })),
+            ..CardMetadata::default()
+        },
+    )
+}
+
 fn demo_collection_cards() -> Vec<LibraryCard> {
     vec![
         make_demo_card(
@@ -200,43 +240,7 @@ fn demo_collection_cards() -> Vec<LibraryCard> {
                 ..CardMetadata::default()
             },
         ),
-        make_demo_card(
-            "demo-post-1",
-            ItemKind::Post,
-            "Mara Okafor's post",
-            "",
-            Some("x.com"),
-            Some("https://x.com/maraokafor/status/1"),
-            false,
-            false,
-            CardMetadata {
-                social: Some(json!({
-                    "authorName": "Mara Okafor",
-                    "authorHandle": "maraokafor",
-                    "avatarPath": "assets/items/demo-post-1/avatar.webp",
-                    "replyTo": { "handle": "designcraft" },
-                    "text": "The best desktop software respects muscle memory — real OS menus, instant keyboard navigation, and zero webview jank.",
-                    "quote": {
-                        "authorName": "Tomas Rey",
-                        "authorHandle": "tomas_rey",
-                        "text": "Once a library opens in a single frame and keeps everything in local SQLite, you stop hesitating before saving a reference."
-                    },
-                    "poll": [
-                        { "label": "Warm paper & ink", "votes": 148 },
-                        { "label": "High-contrast dark", "votes": 62 },
-                        { "label": "Follow system", "votes": 90 }
-                    ],
-                    "linkCard": {
-                        "domain": "localfirst.org",
-                        "title": "Field notes on fast native libraries",
-                        "description": "Why retained UI trees and SQLite outlast browser tabs.",
-                        "large": false,
-                        "imagePath": "assets/items/demo-post-1/card.webp"
-                    }
-                })),
-                ..CardMetadata::default()
-            },
-        ),
+        demo_post_card(),
         make_demo_card_with_picture(
             "demo-image-3",
             ItemKind::Image,

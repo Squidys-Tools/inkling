@@ -127,8 +127,7 @@ impl Pictures {
     /// Where a path inside the library is on disk.
     #[must_use]
     pub fn file(&self, relative: &str) -> Option<PathBuf> {
-        if embedded_sample_bytes(relative).is_some()
-            || super::pdf::is_embedded_sample_pdf(relative)
+        if embedded_sample_bytes(relative).is_some() || super::pdf::is_embedded_sample_pdf(relative)
         {
             return None;
         }
