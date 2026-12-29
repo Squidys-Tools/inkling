@@ -3,6 +3,7 @@
 use inkling_app_state::{
     CaptureTab, InklingApp, ModalKind, Route, SettingsTab, demo_library_store,
 };
+use inkling_protocol::{Space, SpaceColor, SpaceKind, SpaceQuery};
 use inkling_rune_kit::InklingThemeMode;
 
 /// A named headless scene hook (`scene_name`, `setup_fn`).
@@ -133,5 +134,89 @@ pub const SCENES: &[SceneEntry] = &[
     ("shortcuts", |s| {
         s.library = demo_library_store();
         s.open_modal(ModalKind::Shortcuts);
+    }),
+    ("site-library", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.route = Route::Everything;
+        s.modal = None;
+    }),
+    ("site-kyotospace", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.library.spaces.insert(
+            0,
+            Space {
+                id: "trail-kyoto".to_owned(),
+                name: "Kyoto".to_owned(),
+                color: SpaceColor::Green,
+                kind: SpaceKind::Smart,
+                query: SpaceQuery {
+                    text: Some("kyoto".to_owned()),
+                    ..SpaceQuery::default()
+                },
+                position: 0,
+                created_at: 1_765_000_000_000,
+                updated_at: 1_765_000_000_000,
+                item_count: None,
+            },
+        );
+        s.navigate(Route::Space("trail-kyoto".to_owned()));
+    }),
+    ("site-searchkyoto", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.route = Route::Everything;
+        s.search = rune::TextEdit::new("kyoto");
+        s.search_focused = true;
+        s.sync_mascot_mood();
+    }),
+    ("site-reader", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.open_item("demo-article-1");
+        s.reader_mode = true;
+        if s.inspector.is_open() {
+            s.inspector.toggle();
+        }
+    }),
+    ("site-pdf", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.open_item("demo-pdf-1");
+        if s.sidebar.is_open() {
+            s.sidebar.toggle();
+        }
+        if !s.inspector.is_open() {
+            s.inspector.toggle();
+        }
+    }),
+    ("site-detail", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.open_item("demo-image-1");
+        if s.sidebar.is_open() {
+            s.sidebar.toggle();
+        }
+        if !s.inspector.is_open() {
+            s.inspector.toggle();
+        }
+    }),
+    ("site-quote", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.open_item("demo-quote-1");
+        if s.sidebar.is_open() {
+            s.sidebar.toggle();
+        }
+        if !s.inspector.is_open() {
+            s.inspector.toggle();
+        }
+    }),
+    ("site-add", |s| {
+        s.library = demo_library_store();
+        s.set_theme(InklingThemeMode::Dark);
+        s.navigate(Route::Space("space-design".to_owned()));
+        s.open_capture(CaptureTab::Url);
     }),
 ];

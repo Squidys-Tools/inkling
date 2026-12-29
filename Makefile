@@ -48,7 +48,7 @@ ts-typecheck: ## Run TypeScript typechecking across remaining packages
 	$(BUN) run --cwd apps/site typecheck
 
 ts-test: ## Run Bun tests across remaining packages, extension, and site
-	$(BUN) test packages apps/extension apps/site tools/repo/version.test.ts tools/repo/vocabulary.test.ts
+	$(BUN) test packages apps/extension apps/site tools/repo/vocabulary.test.ts
 
 fmt: ## Format Rust and TypeScript sources
 	$(CARGO) fmt --all
@@ -73,10 +73,13 @@ build-desktop: ## Build native Rust desktop binary (Anomaly Rune)
 build: build-extension build-desktop ## Build extension and native Rust binaries
 
 version-check: ## Verify all manifests match root VERSION
-	$(BUN) tools/repo/version.ts --check
+	$(CARGO) run -p inkling-xtask -- version --check
 
 version-sync: ## Sync all manifests from root VERSION
-	$(BUN) tools/repo/version.ts --sync
+	$(CARGO) run -p inkling-xtask -- version --sync
+
+site-shots: ## Capture native Linux Rune screenshots into assets/screenshots/
+	$(CARGO) run -p inkling-xtask -- site-shots
 
 check: version-check rust-fmt rust-lint rust-test rust-qa ts-typecheck ts-test build-extension ## Run full verification suite
 
