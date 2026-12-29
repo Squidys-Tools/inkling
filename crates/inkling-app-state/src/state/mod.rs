@@ -10,6 +10,7 @@ pub mod library;
 pub mod live;
 mod mutations;
 pub mod navigation;
+pub mod pictures;
 pub mod settings;
 
 pub use app::{InklingApp, ToastNotice};
@@ -18,6 +19,7 @@ pub use commands::{ALL_COMMANDS, CommandEntry, CommandId, matching_commands};
 pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use live::{BackendEvent, BackendFeed, FeedSender, ItemUpdate, LinkTarget};
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
+pub use pictures::{Pictures, picture_path};
 pub use settings::{
     ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
 };
