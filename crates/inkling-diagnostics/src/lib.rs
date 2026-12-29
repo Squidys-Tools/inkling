@@ -82,8 +82,9 @@ impl DiagnosticsBuffer {
         )
     }
 
-    /// Formats a clean plain-text diagnostic report safe to copy or attach to an issue,
-    /// preallocating the output `String` directly from the locked ring buffer without cloning entries.
+    /// Formats a clean plain-text diagnostic report safe to attach to an issue.
+    ///
+    /// Preallocates the output `String` directly from the locked ring buffer without cloning entries.
     #[must_use]
     pub fn format_report(&self, app_version: &str) -> String {
         const HEADER_OVERHEAD: usize = 128;
@@ -124,6 +125,14 @@ fn format_report_header(app_version: &str, capacity: usize) -> String {
     out
 }
 
+#[must_use]
+fn floor_utf8_boundary(input: &str, mut end: usize) -> usize {
+    while end > 0 && !input.is_char_boundary(end) {
+        end -= 1;
+    }
+    end
+}
+
 /// Truncates a diagnostic message to at most `max_bytes` UTF-8 bytes on a valid char boundary.
 #[must_use]
 pub fn truncate_message(input: &str, max_bytes: usize) -> String {
@@ -132,16 +141,10 @@ pub fn truncate_message(input: &str, max_bytes: usize) -> String {
         return input.to_owned();
     }
     if max_bytes <= SUFFIX.len() {
-        let mut end = max_bytes;
-        while end > 0 && !input.is_char_boundary(end) {
-            end -= 1;
-        }
+        let end = floor_utf8_boundary(input, max_bytes);
         return input[..end].to_owned();
     }
-    let mut end = max_bytes - SUFFIX.len();
-    while end > 0 && !input.is_char_boundary(end) {
-        end -= 1;
-    }
+    let end = floor_utf8_boundary(input, max_bytes - SUFFIX.len());
     format!("{}{SUFFIX}", &input[..end])
 }
 
