@@ -342,6 +342,21 @@ impl InklingApp {
         }
     }
 
+    /// Toggles whether closing the window leaves the app in the tray.
+    pub fn toggle_keep_in_tray(&mut self) {
+        self.settings.keep_in_tray = !self.settings.keep_in_tray;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "general.keep_in_tray",
+                if self.settings.keep_in_tray {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
     /// Toggles automatic desktop screenshot import and persists it to SQLite.
     pub fn toggle_auto_screenshots(&mut self) {
         self.settings.auto_capture_screenshots = !self.settings.auto_capture_screenshots;

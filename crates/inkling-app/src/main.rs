@@ -10,7 +10,7 @@ use inkling_app::host::{
     shutdown_kept_session, stage_boot_error, take_staged_init,
 };
 use inkling_app::{
-    app_spec, build_native_menu_items, default_init, links, on_link, on_placement, platform,
+    app_spec, build_native_menu_items, default_init, links, on_link, on_placement, platform, tray,
 };
 use inkling_core::LibraryPaths;
 use inkling_core::logging::{init_file_tracing, init_tracing};
@@ -82,6 +82,7 @@ fn main() {
         .chrome(platform::window_chrome(platform::current_platform()))
         .on_open_url(on_link)
         .on_placement(on_placement)
+        .on_close_request(tray::on_close_request)
         .on_quit_cleanup(QUIT_LIMIT, on_quit_cleanup);
     for item in build_native_menu_items() {
         app = app.menu_item(item);
@@ -96,6 +97,7 @@ fn main() {
         session.attach_window(app.handle());
         session.keep_for(&app.handle());
     }
+    tray::attach(app.handle());
     if own_library {
         links::register(&app.handle());
     }

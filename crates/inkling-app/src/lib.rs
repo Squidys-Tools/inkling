@@ -8,6 +8,7 @@ pub mod links;
 mod live;
 pub mod scenes;
 mod screen;
+pub mod tray;
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -33,6 +34,7 @@ pub fn default_init() -> InklingApp {
 /// A link the system handed the app: at launch, or while it was running.
 pub fn on_link(app: &mut InklingApp, url: &str, tx: &mut Tx) {
     app.open_link(url);
+    tray::show_window();
     tx.focus_window("main");
 }
 
@@ -53,8 +55,10 @@ fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
     }
     // The person just pressed Connect in the browser; bring the question to them.
     if s.pairing_request.is_some() && s.pairing_request != asked {
+        tray::show_window();
         tx.focus_window("main");
     }
+    tray::tidy(s);
     changed
 }
 

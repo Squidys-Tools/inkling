@@ -23,6 +23,14 @@ pub(super) fn general_tab(s: &InklingApp, k: &Kit) -> El {
             k,
         ))
         .child(setting_toggle_row(
+            "setting-keep-in-tray",
+            "Keep running in the tray",
+            "Closing the window leaves Inkling running, so browser saves still arrive.",
+            s.settings.keep_in_tray,
+            InklingApp::toggle_keep_in_tray,
+            k,
+        ))
+        .child(setting_toggle_row(
             "setting-auto-screenshots",
             "Auto-import desktop screenshots",
             "Watch your screenshots folder and index new captures with offline OCR.",
