@@ -1,8 +1,10 @@
+use crate::entities::space_item;
 use crate::repo::{MAX_TITLE_BYTES, MAX_URL_BYTES};
 use crate::{DbError, LibraryDb};
+use inkling_core::LibraryPaths;
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput, UpdateItemInput};
 use inkling_protocol::{CardScope, ItemKind, KindCount};
-use sea_orm::{ConnectionTrait, DbBackend, Statement};
+use sea_orm::{ConnectionTrait, DbBackend, EntityTrait, Statement};
 use serde_json::{Map, Value};
 
 #[tokio::test]
@@ -672,4 +674,71 @@ async fn rejects_oversized_metadata_json_and_field_lengths_before_persisting() {
         .await
         .expect_err("must reject oversized metadata patch");
     assert!(matches!(patch_err, DbError::InvalidArgument(_)));
+}
+
+#[tokio::test]
+async fn a_permanent_delete_takes_files_and_memberships_with_it() {
+    let root = tempfile::tempdir().expect("root");
+    let paths = LibraryPaths::new(root.path());
+    paths.ensure_dirs().expect("dirs");
+    let db = LibraryDb::open(paths.database()).await.expect("open");
+
+    // One item deleted alone, one with the Trash, one sample, and one whose
+    // folder another item still points into.
+    let mut ids = Vec::new();
+    for title in ["alone", "trashed", "sample", "shared"] {
+        let id = db
+            .create_note(CreateNoteInput {
+                title: Some(title.to_owned()),
+                body: title.to_owned(),
+                metadata: None,
+                sample: Some(title == "sample"),
+            })
+            .await
+            .expect("note")
+            .detail
+            .id;
+        let folder = paths.item_assets_dir(&id).expect("folder");
+        std::fs::create_dir_all(&folder).expect("mkdir");
+        std::fs::write(folder.join("file"), title).expect("write");
+        ids.push(id);
+    }
+    let folder = |id: &str| paths.item_assets_dir(id).expect("folder");
+    let keeper = db
+        .create_note(CreateNoteInput {
+            title: Some("keeper".to_owned()),
+            body: "keeper".to_owned(),
+            metadata: None,
+            sample: None,
+        })
+        .await
+        .expect("keeper")
+        .detail
+        .id;
+    db.conn()
+        .execute_unprepared(&format!(
+            "UPDATE items SET local_asset_path = 'assets/items/{}/file' WHERE id = '{keeper}'; \
+             INSERT INTO space_items (space_id, item_id, added_at) VALUES ('pile', '{}', 1)",
+            ids[3], ids[0]
+        ))
+        .await
+        .expect("arrange");
+
+    db.delete_item(&ids[0]).await.expect("delete");
+    assert!(!folder(&ids[0]).exists());
+    assert!(folder(&ids[1]).exists());
+    let members = space_item::Entity::find()
+        .all(db.conn())
+        .await
+        .expect("members");
+    assert_eq!(members.len(), 0);
+
+    db.set_archived(&ids[1], true).await.expect("trash");
+    db.set_archived(&ids[3], true).await.expect("trash");
+    assert_eq!(db.delete_archived().await.expect("empty").len(), 2);
+    assert!(!folder(&ids[1]).exists());
+    assert!(folder(&ids[3]).join("file").is_file());
+
+    assert_eq!(db.remove_samples().await.expect("samples").len(), 1);
+    assert!(!folder(&ids[2]).exists());
 }

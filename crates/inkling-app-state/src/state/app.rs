@@ -346,22 +346,6 @@ impl InklingApp {
         self.library.focused_card_index = None;
     }
 
-    /// Triggers a portable library backup export through the active persistence sink.
-    pub fn export_library_backup(&mut self) {
-        let Some(ref sink) = self.persistence else {
-            self.toast = Some(ToastNotice::error("No local library database attached."));
-            return;
-        };
-        match sink.export_backup() {
-            Ok(summary) => {
-                self.toast = Some(ToastNotice::info(summary));
-            }
-            Err(err) => {
-                self.toast = Some(ToastNotice::error(err));
-            }
-        }
-    }
-
     /// Toggles granular MCP agent read access and persists it to SQLite.
     pub fn toggle_agent_read(&mut self) {
         self.settings.agent_read_enabled = !self.settings.agent_read_enabled;
@@ -419,73 +403,84 @@ impl InklingApp {
     /// Returns up to `limit` related active cards ranked by shared Space, matching kind, and token overlap.
     #[must_use]
     pub fn similar_cards(&self, item_id: &str, limit: usize) -> Vec<&LibraryCard> {
+        if limit == 0 {
+            return Vec::new();
+        }
         let Some(target) = self.library.card_by_id(item_id) else {
             return Vec::new();
         };
-        let target_words: HashSet<String> = target
+        let mut target_words: Vec<String> = Vec::new();
+        for raw in target
             .title
             .as_deref()
             .unwrap_or("")
             .split(|c: char| !c.is_alphanumeric())
             .filter(|w| w.len() >= 4)
-            .map(str::to_ascii_lowercase)
-            .collect();
-        let target_spaces: Vec<&String> = self
+        {
+            let lower = raw.to_ascii_lowercase();
+            if !target_words.contains(&lower) {
+                target_words.push(lower);
+            }
+        }
+        let target_spaces: Vec<&HashSet<String>> = self
             .library
             .space_members
-            .iter()
-            .filter(|(_, members)| members.contains(item_id))
-            .map(|(sid, _)| sid)
+            .values()
+            .filter(|members| members.contains(item_id))
             .collect();
 
-        let mut scored: Vec<(usize, &LibraryCard)> = self
-            .library
-            .cards
-            .iter()
-            .filter(|c| !c.archived && c.id != item_id)
-            .filter_map(|cand| {
-                let mut score = 0_usize;
-                if cand.kind == target.kind {
-                    score += 2;
+        let mut cand_buf = String::with_capacity(if target_words.is_empty() { 0 } else { 256 });
+        let mut scored: Vec<(usize, &LibraryCard)> = Vec::new();
+        for cand in &self.library.cards {
+            if cand.archived || cand.id == item_id {
+                continue;
+            }
+            let mut score = 0_usize;
+            if cand.kind == target.kind {
+                score += 2;
+            }
+            for members in &target_spaces {
+                if members.contains(&cand.id) {
+                    score += 3;
                 }
-                for sid in &target_spaces {
-                    if self
-                        .library
-                        .space_members
-                        .get(*sid)
-                        .is_some_and(|m| m.contains(&cand.id))
-                    {
-                        score += 3;
+            }
+            if !target_words.is_empty() {
+                cand_buf.clear();
+                if let Some(title) = cand.title.as_deref() {
+                    cand_buf.push_str(title);
+                }
+                cand_buf.push(' ');
+                if let Some(desc) = cand.description.as_deref() {
+                    cand_buf.push_str(desc);
+                }
+                cand_buf.make_ascii_lowercase();
+                for w in &target_words {
+                    if cand_buf.contains(w.as_str()) {
+                        score += 2;
                     }
                 }
-                if !target_words.is_empty() {
-                    let text = format!(
-                        "{} {}",
-                        cand.title.as_deref().unwrap_or(""),
-                        cand.description.as_deref().unwrap_or("")
-                    )
-                    .to_ascii_lowercase();
-                    for w in &target_words {
-                        if text.contains(w.as_str()) {
-                            score += 2;
-                        }
-                    }
-                }
-                (score > 0).then_some((score, cand))
-            })
-            .collect();
+            }
+            if score > 0 {
+                scored.push((score, cand));
+            }
+        }
 
-        scored.sort_by(|a, b| {
+        let cmp = |a: &(usize, &LibraryCard), b: &(usize, &LibraryCard)| {
             b.0.cmp(&a.0)
                 .then_with(|| b.1.updated_at.cmp(&a.1.updated_at))
-        });
-        scored.into_iter().take(limit).map(|(_, c)| c).collect()
+        };
+        if scored.len() > limit {
+            scored.select_nth_unstable_by(limit, cmp);
+            scored.truncate(limit);
+        }
+        scored.sort_by(cmp);
+        scored.into_iter().map(|(_, c)| c).collect()
     }
 
     /// Returns active item counts grouped by [`ItemKind`] in descending order for Settings → Library.
     #[must_use]
     pub fn kind_breakdown(&self) -> Vec<(ItemKind, usize)> {
-        let kinds = [
+        const KINDS: [ItemKind; 9] = [
             ItemKind::Article,
             ItemKind::Note,
             ItemKind::Quote,
@@ -496,17 +491,27 @@ impl InklingApp {
             ItemKind::Post,
             ItemKind::File,
         ];
-        let mut counts: Vec<(ItemKind, usize)> = kinds
+        let mut buckets = [0_usize; 9];
+        for card in &self.library.cards {
+            if card.archived {
+                continue;
+            }
+            let idx = match ItemKind::parse_or_default(&card.kind) {
+                ItemKind::Article => 0,
+                ItemKind::Note => 1,
+                ItemKind::Quote => 2,
+                ItemKind::Image => 3,
+                ItemKind::Pdf => 4,
+                ItemKind::Book => 5,
+                ItemKind::Video => 6,
+                ItemKind::Post => 7,
+                ItemKind::File => 8,
+            };
+            buckets[idx] += 1;
+        }
+        let mut counts: Vec<(ItemKind, usize)> = KINDS
             .into_iter()
-            .map(|kind| {
-                let n = self
-                    .library
-                    .cards
-                    .iter()
-                    .filter(|c| !c.archived && ItemKind::parse_or_default(&c.kind) == kind)
-                    .count();
-                (kind, n)
-            })
+            .zip(buckets)
             .filter(|(_, n)| *n > 0)
             .collect();
         counts.sort_by_key(|a| std::cmp::Reverse(a.1));
@@ -591,7 +596,7 @@ impl InklingApp {
     }
 
     /// Asks again what a Trail holds; a Pile's members are already loaded.
-    fn request_trail(&self, space_id: &str) {
+    pub(super) fn request_trail(&self, space_id: &str) {
         if let Some(ref sink) = self.persistence
             && self
                 .library

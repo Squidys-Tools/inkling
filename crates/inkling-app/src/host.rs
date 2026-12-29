@@ -15,7 +15,7 @@ use inkling_ai::Embedder;
 use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, apply_saved_preferences, snapshot_from_db,
 };
-use inkling_app_state::{InklingApp, LibraryAnswer, UpdateChannel};
+use inkling_app_state::{InklingApp, LibraryAnswer, LibraryStore, UpdateChannel};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
@@ -108,8 +108,13 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     let lib_dir = resolve_library_dir(args.library.clone());
     let mut cfg = DesktopConfig::for_library(lib_dir.clone());
     cfg.bind_addr = SocketAddr::from(([127, 0, 0, 1], args.port));
+    // Only for the default library: naming a folder asks for that one.
+    if args.library.is_none() {
+        cfg.earlier_libraries
+            .extend(inkling_core::earlier_app_library());
+    }
 
-    let host = match runtime.block_on(RunningDesktopHost::start(cfg.clone())) {
+    let mut host = match runtime.block_on(RunningDesktopHost::start(cfg.clone())) {
         Ok(host) => host,
         Err(DesktopError::Io(_)) if args.port != 0 => {
             cfg.bind_addr = SocketAddr::from(([127, 0, 0, 1], 0));
@@ -117,6 +122,9 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         }
         Err(err) => return Err(err),
     };
+
+    // The cards are read once, so an earlier library has to be in first.
+    runtime.block_on(host.earlier_library_brought_over());
 
     let mut app = InklingApp::new_empty();
     app.library = runtime
@@ -146,6 +154,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         updater: Arc::clone(&host.state.updater),
         handle: runtime.handle().clone(),
     };
+    app.settings.last_backup_label = sink.last_backup();
     // The sidebar counts each Trail by what its search finds, not by its words alone.
     for trail in &trails {
         sink.request_trail(trail);
@@ -213,6 +222,16 @@ fn format_db_size(db_path: &Path) -> String {
         let kb = (bytes / 1024).max(1);
         format!("{kb} KB · SQLite WAL + FTS5")
     }
+}
+
+fn backup_age(millis: i64, items: u64) -> String {
+    let when = match millis / 86_400_000 {
+        ..=0 => "in the last day".to_owned(),
+        1 => "1 day ago".to_owned(),
+        days => format!("{days} days ago"),
+    };
+    let noun = if items == 1 { "item" } else { "items" };
+    format!("Last backup {when} · {items} {noun}")
 }
 
 struct LiveDesktopSink {
@@ -326,9 +345,9 @@ impl PersistenceSink for LiveDesktopSink {
         let answers = Arc::clone(&self.answers);
         let space_id = space_id.to_owned();
         // A Trail just made or edited may still be on its way to the database.
-        let written = self.inner.written();
+        let written = self.inner.flushed();
         self.handle.spawn(async move {
-            let _ = written.await;
+            written.await;
             answer_trail(&db, &embedder, &answers, space_id).await;
         });
     }
@@ -338,9 +357,9 @@ impl PersistenceSink for LiveDesktopSink {
         let answers = Arc::clone(&self.answers);
         let files = files.to_vec();
         // The Pile may have been made a moment ago.
-        let written = self.inner.written();
+        let written = self.inner.flushed();
         self.handle.spawn(async move {
-            let _ = written.await;
+            written.await;
             for file in files {
                 deliver(
                     &answers,
@@ -417,23 +436,45 @@ impl PersistenceSink for LiveDesktopSink {
         self.inner.set_space_membership(space_id, item_id, member);
     }
 
-    fn export_backup(&self) -> Result<String, String> {
-        let dest = self
-            .paths
-            .root()
-            .join("backups")
-            .join(format!("inkling-backup-{}", now_millis()));
-        let db = self.db.clone();
-        let paths = self.paths.clone();
+    fn export_backup(&self, destination: &Path) -> Result<String, String> {
+        // What was just typed or saved goes into the copy too.
+        self.handle.block_on(self.inner.flushed());
         let summary = self
             .handle
-            .block_on(inkling_sync::export_library(&db, &paths, &dest))
+            // The folder's name is stamped in UTC.
+            .block_on(inkling_sync::export_library(
+                &self.db,
+                &self.paths,
+                destination,
+                0,
+            ))
             .map_err(|err| format!("Backup failed: {err}"))?;
         Ok(format!(
             "Exported {} items to {}",
-            summary.items,
-            dest.display()
+            summary.items, summary.directory
         ))
+    }
+
+    fn last_backup(&self) -> Option<String> {
+        let last = self
+            .handle
+            .block_on(inkling_sync::last_export(&self.db))
+            .ok()??;
+        Some(backup_age(now_millis() - last.exported_at, last.items))
+    }
+
+    fn restore_backup(&self, folder: &Path) -> Result<(String, LibraryStore), String> {
+        self.handle.block_on(self.inner.flushed());
+        self.handle.block_on(async {
+            let report = inkling_sync::import_library(&self.db, &self.paths, folder)
+                .await
+                .map_err(|err| format!("Restore failed: {err}"))?;
+            let summary = format!(
+                "Restored {} items and {} Piles and Trails. {} items were already here.",
+                report.imported_items, report.imported_spaces, report.skipped_duplicate_items
+            );
+            Ok((summary, snapshot_from_db(&self.db).await?))
+        })
     }
 
     fn check_updates(&self, channel: UpdateChannel) -> Option<String> {
@@ -463,6 +504,7 @@ impl PersistenceSink for LiveDesktopSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use inkling_core::now_millis;
     use inkling_protocol::ItemKind;
 
     #[test]
@@ -484,7 +526,7 @@ mod tests {
         assert_eq!(app.library.cards.len(), 0);
 
         app.create_untitled_note_and_open();
-        app.export_library_backup();
+        app.export_library_backup(&dir.join("backups"));
         assert!(
             app.toast
                 .as_ref()

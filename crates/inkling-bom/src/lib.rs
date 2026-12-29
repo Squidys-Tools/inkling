@@ -2,7 +2,7 @@
 //! parsing `Cargo.lock` and workspace `Cargo.toml` metadata with zero extra runtime dependencies.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use thiserror::Error;
@@ -83,63 +83,76 @@ impl BomDocument {
     /// Builds a normalized, deduplicated, deterministically sorted [`BomDocument`]
     /// from an arbitrary list of [`BomComponent`] entries.
     #[must_use]
-    pub fn from_components(app_version: impl Into<String>, raw: Vec<BomComponent>) -> Self {
-        let mut deduped: BTreeMap<(String, String, String), BomComponent> = BTreeMap::new();
-        for raw_comp in raw {
-            let ecosystem = raw_comp.ecosystem.trim().to_ascii_lowercase();
-            let name = raw_comp.name.trim().to_owned();
-            let version = raw_comp.version.trim().to_owned();
-            let license = normalize_spdx_license(&raw_comp.license);
-            let purl = if raw_comp.purl.trim().is_empty() {
-                format_purl(&ecosystem, &name, &version)
+    pub fn from_components(app_version: impl Into<String>, mut raw: Vec<BomComponent>) -> Self {
+        for comp in &mut raw {
+            let eco_trimmed = comp.ecosystem.trim();
+            if eco_trimmed.len() == comp.ecosystem.len() {
+                comp.ecosystem.make_ascii_lowercase();
             } else {
-                raw_comp.purl
-            };
-            let comp = BomComponent {
-                name,
-                version,
-                ecosystem,
-                license,
-                source: raw_comp.source,
-                checksum: raw_comp.checksum,
-                purl,
-            };
-            let key = (
-                comp.ecosystem.clone(),
-                comp.name.clone(),
-                comp.version.clone(),
-            );
-            match deduped.get_mut(&key) {
-                Some(existing) => {
-                    if existing.license == UNKNOWN_LICENSE && comp.license != UNKNOWN_LICENSE {
-                        existing.license = comp.license;
-                    }
-                    if existing.source.is_none() && comp.source.is_some() {
-                        existing.source = comp.source;
-                    }
-                    if existing.checksum.is_none() && comp.checksum.is_some() {
-                        existing.checksum = comp.checksum;
-                    }
-                }
-                None => {
-                    deduped.insert(key, comp);
-                }
+                comp.ecosystem = eco_trimmed.to_ascii_lowercase();
+            }
+            let name_trimmed = comp.name.trim();
+            if name_trimmed.len() != comp.name.len() {
+                comp.name = name_trimmed.to_owned();
+            }
+            let ver_trimmed = comp.version.trim();
+            if ver_trimmed.len() != comp.version.len() {
+                comp.version = ver_trimmed.to_owned();
+            }
+            comp.license = normalize_spdx_license(&comp.license);
+            if comp.purl.trim().is_empty() {
+                comp.purl = format_purl(&comp.ecosystem, &comp.name, &comp.version);
             }
         }
 
-        let mut ecosystems_set: BTreeSet<String> = BTreeSet::new();
+        // Preserve input order on identical (ecosystem, name, version) keys so earlier
+        // records win when coalescing duplicate components.
+        raw.sort_by(|a, b| {
+            a.ecosystem
+                .cmp(&b.ecosystem)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.version.cmp(&b.version))
+        });
+
+        let mut components: Vec<BomComponent> = Vec::with_capacity(raw.len());
+        let mut ecosystems: Vec<String> = Vec::with_capacity(4);
         let mut license_summary: BTreeMap<String, usize> = BTreeMap::new();
-        let mut components = Vec::with_capacity(deduped.len());
-        for (_, comp) in deduped {
-            ecosystems_set.insert(comp.ecosystem.clone());
-            *license_summary.entry(comp.license.clone()).or_insert(0) += 1;
+
+        for comp in raw {
+            if let Some(prev) = components.last_mut()
+                && prev.ecosystem == comp.ecosystem
+                && prev.name == comp.name
+                && prev.version == comp.version
+            {
+                if prev.license == UNKNOWN_LICENSE && comp.license != UNKNOWN_LICENSE {
+                    prev.license = comp.license;
+                }
+                if prev.source.is_none() && comp.source.is_some() {
+                    prev.source = comp.source;
+                }
+                if prev.checksum.is_none() && comp.checksum.is_some() {
+                    prev.checksum = comp.checksum;
+                }
+                continue;
+            }
+            if ecosystems.last().map(String::as_str) != Some(comp.ecosystem.as_str()) {
+                ecosystems.push(comp.ecosystem.clone());
+            }
             components.push(comp);
+        }
+
+        for comp in &components {
+            if let Some(count) = license_summary.get_mut(comp.license.as_str()) {
+                *count += 1;
+            } else {
+                license_summary.insert(comp.license.clone(), 1);
+            }
         }
 
         Self {
             schema_version: BOM_SCHEMA_VERSION,
             app_version: app_version.into(),
-            ecosystems: ecosystems_set.into_iter().collect(),
+            ecosystems,
             license_summary,
             components,
         }
@@ -162,15 +175,44 @@ pub fn normalize_spdx_license(raw: &str) -> String {
     if trimmed.is_empty() {
         return UNKNOWN_LICENSE.to_owned();
     }
+    // O(1) fast path for the most frequent already-canonical Cargo/npm SPDX expressions.
+    match trimmed {
+        "MIT"
+        | "Apache-2.0"
+        | "MIT OR Apache-2.0"
+        | "Apache-2.0 OR MIT"
+        | "BSD-3-Clause"
+        | "BSD-2-Clause"
+        | "ISC"
+        | "MPL-2.0"
+        | "Unlicense"
+        | "Zlib"
+        | "0BSD"
+        | "CC0-1.0"
+        | "Unicode-3.0"
+        | "Apache-2.0 WITH LLVM-exception"
+        | "MIT OR Apache-2.0 OR Zlib"
+        | "Unlicense OR MIT" => return trimmed.to_owned(),
+        _ => {}
+    }
 
-    // Split legacy `/` disjunctions while preserving explicit `OR` / `AND` operators.
-    let expanded = trimmed.replace('/', " OR ");
-    let mut out = String::with_capacity(expanded.len());
-    for (idx, token) in expanded.split_whitespace().enumerate() {
-        if idx > 0 {
-            out.push(' ');
+    let mut out = String::with_capacity(trimmed.len() + 8);
+    let mut wrote_any = false;
+    for (part_idx, slash_part) in trimmed.split('/').enumerate() {
+        if part_idx > 0 {
+            if wrote_any {
+                out.push(' ');
+            }
+            out.push_str("OR");
+            wrote_any = true;
         }
-        out.push_str(canonical_spdx_token(token));
+        for token in slash_part.split_whitespace() {
+            if wrote_any {
+                out.push(' ');
+            }
+            out.push_str(canonical_spdx_token(token));
+            wrote_any = true;
+        }
     }
     if out.is_empty() {
         UNKNOWN_LICENSE.to_owned()
@@ -181,49 +223,64 @@ pub fn normalize_spdx_license(raw: &str) -> String {
 
 #[must_use]
 const fn canonical_spdx_token(token: &str) -> &str {
-    if token.eq_ignore_ascii_case("or") {
-        return "OR";
+    match token.len() {
+        2 if token.eq_ignore_ascii_case("or") => "OR",
+        3 => {
+            if token.eq_ignore_ascii_case("mit") {
+                "MIT"
+            } else if token.eq_ignore_ascii_case("and") {
+                "AND"
+            } else if token.eq_ignore_ascii_case("isc") {
+                "ISC"
+            } else {
+                token
+            }
+        }
+        4 => {
+            if token.eq_ignore_ascii_case("with") {
+                "WITH"
+            } else if token.eq_ignore_ascii_case("zlib") {
+                "Zlib"
+            } else if token.eq_ignore_ascii_case("0bsd") {
+                "0BSD"
+            } else {
+                token
+            }
+        }
+        5 => {
+            if token.eq_ignore_ascii_case("bsd-2") {
+                "BSD-2-Clause"
+            } else if token.eq_ignore_ascii_case("bsd-3") {
+                "BSD-3-Clause"
+            } else {
+                token
+            }
+        }
+        7 => {
+            if token.eq_ignore_ascii_case("mpl-2.0") {
+                "MPL-2.0"
+            } else if token.eq_ignore_ascii_case("cc0-1.0") {
+                "CC0-1.0"
+            } else if token.eq_ignore_ascii_case("apache2") {
+                "Apache-2.0"
+            } else {
+                token
+            }
+        }
+        8 if token.eq_ignore_ascii_case("apache-2") => "Apache-2.0",
+        9 if token.eq_ignore_ascii_case("unlicense") => "Unlicense",
+        10 if token.eq_ignore_ascii_case("apache-2.0") => "Apache-2.0",
+        12 => {
+            if token.eq_ignore_ascii_case("bsd-2-clause") {
+                "BSD-2-Clause"
+            } else if token.eq_ignore_ascii_case("bsd-3-clause") {
+                "BSD-3-Clause"
+            } else {
+                token
+            }
+        }
+        _ => token,
     }
-    if token.eq_ignore_ascii_case("and") {
-        return "AND";
-    }
-    if token.eq_ignore_ascii_case("with") {
-        return "WITH";
-    }
-    if token.eq_ignore_ascii_case("mit") {
-        return "MIT";
-    }
-    if token.eq_ignore_ascii_case("apache-2.0")
-        || token.eq_ignore_ascii_case("apache2")
-        || token.eq_ignore_ascii_case("apache-2")
-    {
-        return "Apache-2.0";
-    }
-    if token.eq_ignore_ascii_case("bsd-2-clause") || token.eq_ignore_ascii_case("bsd-2") {
-        return "BSD-2-Clause";
-    }
-    if token.eq_ignore_ascii_case("bsd-3-clause") || token.eq_ignore_ascii_case("bsd-3") {
-        return "BSD-3-Clause";
-    }
-    if token.eq_ignore_ascii_case("isc") {
-        return "ISC";
-    }
-    if token.eq_ignore_ascii_case("mpl-2.0") {
-        return "MPL-2.0";
-    }
-    if token.eq_ignore_ascii_case("unlicense") {
-        return "Unlicense";
-    }
-    if token.eq_ignore_ascii_case("zlib") {
-        return "Zlib";
-    }
-    if token.eq_ignore_ascii_case("0bsd") {
-        return "0BSD";
-    }
-    if token.eq_ignore_ascii_case("cc0-1.0") {
-        return "CC0-1.0";
-    }
-    token
 }
 
 mod lockfile;
