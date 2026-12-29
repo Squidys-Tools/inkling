@@ -38,6 +38,11 @@ pub trait PersistenceSink: Send + Sync {
         Err("Backup export requires a connected local library.".to_owned())
     }
 
+    /// When the last backup was made and what it held, in words.
+    fn last_backup(&self) -> Option<String> {
+        None
+    }
+
     /// Restores the backup in `folder`, and returns a status summary with the library
     /// as it then is.
     fn restore_backup(&self, _folder: &Path) -> Result<(String, LibraryStore), String> {

@@ -36,6 +36,14 @@ fn a_backup_exported_from_settings_restores_into_another_library() {
     choose(&mut drv, "settings-export-backup-btn", &backups);
     let toast = drv.rt.state.toast.clone().expect("export toast");
     assert!(!toast.is_error, "{toast:?}");
+    assert_eq!(
+        drv.rt.state.settings.last_backup_label.as_deref(),
+        Some("Last backup in the last day · 1 item")
+    );
+    drv.click_key("settings-show-library-btn").expect("show");
+    drv.settle(2);
+    let shown = drv.rt.take_path_requests();
+    assert_eq!(shown.len(), 1, "{shown:?}");
     first.shutdown();
     let exported = std::fs::read_dir(&backups)
         .expect("backups")

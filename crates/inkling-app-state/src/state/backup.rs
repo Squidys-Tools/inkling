@@ -13,6 +13,10 @@ impl InklingApp {
             Some(ref sink) => sink.export_backup(destination),
             None => Err(NO_LIBRARY.to_owned()),
         };
+        self.settings.last_backup_label = self
+            .persistence
+            .as_ref()
+            .and_then(|sink| sink.last_backup());
         self.report(outcome);
     }
 

@@ -13,7 +13,7 @@ use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
 };
 use inkling_app_state::{InklingApp, LibraryStore, UpdateChannel};
-use inkling_core::LibraryPaths;
+use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceQuery};
@@ -157,6 +157,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         updater: Arc::clone(&host.state.updater),
         handle: runtime.handle().clone(),
     };
+    app.settings.last_backup_label = sink.last_backup();
     app.set_persistence(Arc::new(sink));
 
     stage_initial_app(app);
@@ -209,6 +210,16 @@ fn format_db_size(db_path: &Path) -> String {
         let kb = (bytes / 1024).max(1);
         format!("{kb} KB · SQLite WAL + FTS5")
     }
+}
+
+fn backup_age(millis: i64, items: u64) -> String {
+    let when = match millis / 86_400_000 {
+        ..=0 => "in the last day".to_owned(),
+        1 => "1 day ago".to_owned(),
+        days => format!("{days} days ago"),
+    };
+    let noun = if items == 1 { "item" } else { "items" };
+    format!("Last backup {when} · {items} {noun}")
 }
 
 struct LiveDesktopSink {
@@ -281,6 +292,14 @@ impl PersistenceSink for LiveDesktopSink {
             "Exported {} items to {}",
             summary.items, summary.directory
         ))
+    }
+
+    fn last_backup(&self) -> Option<String> {
+        let last = self
+            .handle
+            .block_on(inkling_sync::last_export(&self.db))
+            .ok()??;
+        Some(backup_age(now_millis() - last.exported_at, last.items))
     }
 
     fn restore_backup(&self, folder: &Path) -> Result<(String, LibraryStore), String> {

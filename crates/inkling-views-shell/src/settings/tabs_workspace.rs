@@ -201,7 +201,7 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                     .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                     .color(t.muted),
                 )
-                .child(backup_buttons(k)),
+                .child(backup_buttons(s, k)),
         );
 
     if !breakdown.is_empty() {
@@ -224,8 +224,9 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
     content
 }
 
-fn backup_buttons(k: &Kit) -> El {
-    row()
+fn backup_buttons(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut buttons = row()
         .items_center()
         .pt(6.0)
         .gap(8.0)
@@ -252,7 +253,32 @@ fn backup_buttons(k: &Kit) -> El {
                 })
                 .build(k)
                 .key("settings-restore-backup-btn"),
-        )
+        );
+    // The demo has no folder to show.
+    if s.persistence.is_some() {
+        buttons = buttons.child(
+            Button::new("Show in Folder")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|app: &mut InklingApp, tx: &mut Tx| {
+                    if let Err(error) = tx.reveal_path(&app.settings.library_path_display) {
+                        app.toast = Some(ToastNotice::error(error.to_string()));
+                    }
+                })
+                .build(k)
+                .key("settings-show-library-btn"),
+        );
+    }
+
+    let mut actions = col().w_full().gap(6.0).child(buttons);
+    if let Some(label) = &s.settings.last_backup_label {
+        actions = actions.child(
+            text(label.clone())
+                .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                .color(t.muted),
+        );
+    }
+    actions
 }
 
 /// Asks where to save a backup, then writes it.
