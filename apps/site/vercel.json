@@ -9,13 +9,15 @@
     {
       "source": "/assets/:file([^/]+-[A-Za-z0-9_-]{8}\\.[a-z0-9]+)",
       "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+    },
+    {
+      "source": "/demo/assets/:file([^/]+-[A-Za-z0-9_-]{8}\\.[a-z0-9]+)",
+      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
     }
   ],
   "rewrites": [{ "source": "/og.jpg", "destination": "/og-meadow.jpg" }],
   "redirects": [
     { "source": "/features", "destination": "/", "permanent": true },
-    { "source": "/demo", "destination": "/", "permanent": false },
-    { "source": "/demo/:path*", "destination": "/", "permanent": false },
     { "source": "/privacy", "destination": "/legal/privacy", "permanent": true },
     { "source": "/credits", "destination": "/legal/open-source", "permanent": true },
     { "source": "/waitlist", "destination": "/cloud", "permanent": true },
