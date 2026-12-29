@@ -27,7 +27,7 @@ pub struct ThumbnailOutput {
 }
 
 /// Validates that raw image bytes are non-empty and within `MAX_IMAGE_INPUT_BYTES`.
-pub(crate) fn validate_input_bytes(raw_bytes: &[u8]) -> Result<(), MediaError> {
+pub(crate) const fn validate_input_bytes(raw_bytes: &[u8]) -> Result<(), MediaError> {
     if raw_bytes.is_empty() {
         return Err(MediaError::EmptyInput);
     }
