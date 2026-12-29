@@ -43,6 +43,12 @@ impl Pictures {
         self.root = Some(root);
     }
 
+    /// Where a path inside the library is on disk.
+    #[must_use]
+    pub fn file(&self, relative: &str) -> Option<PathBuf> {
+        self.root.as_ref().map(|root| root.join(relative))
+    }
+
     /// Starts loading; `waker` redraws the window when a picture is ready.
     pub fn start(&mut self, waker: Waker) {
         let limits = ImageLimits::new()

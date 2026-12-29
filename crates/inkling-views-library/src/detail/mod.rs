@@ -4,6 +4,7 @@
 mod editor;
 mod inspector;
 mod quick_preview;
+mod source_actions;
 
 pub use editor::item_detail_view;
 pub use inspector::inspector_view;
