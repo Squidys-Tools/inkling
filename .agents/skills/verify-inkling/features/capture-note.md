@@ -1,37 +1,32 @@
 # Capture a note
 
-Capture a note saves typed text as a note card in Everything immediately, with a stored `note` row. Status: **driven** on Linux and Windows, repeats and the archived restore included.
+Quick Capture's Note tab saves typed text immediately as a note card. An empty body stays in the modal with a validation error. Saving while a regular Pile is open also files the note there. A blank untitled note opens directly in the editor. Cancel or close leaves the unsaved capture draft in memory in current source; only a successful save resets it.
 
-## Sub-features
+## User path
 
-- `note-open` opens the note editor from the Add menu.
-- `note-save` saves the text and steps back to the view under the editor (usually Everything) with a new card.
-- `note-store` persists the body in the library.
-- `note-repeat` saving exactly the same note body resolves the existing row instead of duplicating it; an archived repeat is restored.
+- Click the add tile or `sidebar-add-btn`, or press Ctrl/Cmd+N.
+- Optional title: `capture-note-title`. Body: `capture-note-body`. Save: `capture-submit-btn`.
+- Ctrl/Cmd+Shift+N or `capture-untitled-btn` creates a blank untitled note and opens it.
 
-## How to get to it (user POV)
+## Prove it live
 
-- Choose **Add** in the top bar, then **Note**. The `n` / Ctrl+N shortcut opens the same editor. Ctrl+Enter also saves.
-- Paste, drag and drop, and the extension create other kinds; not this feature — except text: pasted or dropped plain text while the library grid is shown creates a `note` row straight to the library with no editor (`captureSource` `clipboard` / `drag and drop`; a URL alone becomes a `url` item instead). Non-URL text entered in the grid's `Add a note or a link` tile saves a `note` row the same way, `captureSource` `add tile` — the tile's URL branch is [capture-link](./capture-link.md).
+Use fixture `empty`.
 
-## Driving it through the app
+1. `qa_press_key` `key: "n"`, `cmd: true`; inspect that the modal is `Capture(Note)`.
+2. Click `capture-submit-btn`; inspect that the modal is still open and `capture-validation-error` is present.
+3. Click `capture-note-title`, type `QA note title`; click `capture-note-body`, type a Markdown body; click `capture-submit-btn`.
+4. Inspect: modal closed, route Everything, one active and visible item, SQLite active count 1, toast `Saved note to library.` Snapshot and audit.
+5. Press Ctrl/Cmd+Shift+N. Inspect: a second active item, route `Item(<new id>)`, and the detail editor. Click `detail-body-editor`, type text, click `detail-save-btn`, and inspect SQLite count 2.
 
-Preconditions: seeded library, `doctor` shows no FAIL, sidebar reads `Everything 99`.
+For active-Pile capture, first create or enter a regular Pile, then repeat step 3. The new card must be visible inside that Pile and in Everything.
 
-- **Before.** `$I snap 01-before`; `$I db "SELECT count(*) FROM items WHERE archived=0"` → 99.
-- **Open the editor.** `$I command addNote`, then read `state` until route is `/add/note` and focus `{textbox, Note}` (text typed before that is lost). The editor shows no save or close control while empty; once dirty, `Discard` and `Save to library` appear beside an `Edited` status.
-- **Enter text.** `$I command type 'text=verify probe alpha'`; `$I snap 02-typed`.
-- **Save.** `$I command press key=Enter mod=true` (Ctrl+Enter, Cmd+Enter on macOS) → route back to `/`, toasts include `Saved to your library`.
-- **Proof.** `$I snap 03-saved`; `$I db "SELECT kind,title,body,body_format,archived,metadata,length(content_fingerprint) fp FROM items ORDER BY created_at DESC LIMIT 1"` returns kind `note`, title `null`, body `verify probe alpha`, body_format `md`, archived `0`, metadata `{"captureSource":"quick note"}`, fp `64`; a `generate_embedding` job is queued for it. Driven on the Linux box on 2026-12-04 and again on 2026-12-14.
-- **Repeat.** Open the note editor again, type exactly `verify probe alpha`, and save. The app opens the existing item in the editor's place, toasts include `Already in your library`, the count of rows with that body stays 1, and no second `generate_embedding` job is queued. Archiving that note and saving the same body again restores it (`archived` back to `0`) instead of creating another row. Note dedupe compares the exact markdown body, including leading and trailing whitespace; a note's title is not part of its identity.
-- **The Add menu path.** `$I command click control=add` opens the `Add` menu (it opens on mousedown, which `click` sends first); `state.controls` then lists `add-note`, `add-quote`, `add-file` and `add-screenshot`, and `click control=add-note` opens the same editor. The menu is Base UI's, not `showContextMenu`, so `state.menu` stays null and `choose` does not apply. Driven with `add-quote` on the Linux box on 2026-12-05.
+## Automated coverage
 
-## Gotchas
+- `inkling-qa run`: `capture_validation_and_sqlite_persistence` proves validation, note and quote saves, import saves, and SQLite rows.
+- `inkling-qa run`: `untitled_note_live_typing_save_and_reload` proves blank-note creation, live typing, save, and reload.
+- `inkling-qa run`: `adversarial_unicode_and_guards` proves Unicode, RTL, long text, and HTML-like input survive as text without execution.
+- Static scene `capture` proves the modal layout and copy.
 
-- A fresh quick note stores a null title; the card is `Note: <title>` after a rename, and without a title `Note: Untitled note`. Don't search the grid for the body text.
-- The `Everything` count includes only active items; the seed also has archived rows.
-- Empty text is refused; text that is only a URL is saved as a `url` item (an `Article:` card — a recognized YouTube/Vimeo link renders `Video:`), not a note.
-- A draft restored into the editor (leaving `/add/note` and coming back) opens already dirty: `Discard`/`Save to library` are visible at once, not only after typing. The `Format selection` bubble also stays up while its link field is open, not only while text is selected.
-- Every save posts a `Saved to your library` toast whose description is the card title; Escape on a dirty note asks `Discard your changes to this note?` in an `alertdialog` (`Cancel`/`Discard`), while `Back` leaves without asking and keeps the draft. Saving while a Regular Space is shown files the note into it (`space_items` gains a row — the card is not only in Everything).
-- In the web preview `createNote` titles the note from the body's first line (`Note: verify probe alpha`, not `Note: Untitled note`) and queues no `generate_embedding` job — the null-title and job proofs are full-app only. The preview repeats the same dedupe shape (exact body, archived repeats restored), but its fingerprint rows are not real SQLite rows.
-- After ONE fresh capture there are two `Note: Untitled note` cards — the seed already carries an untitled note (`seed-note-landlord`, title `""`). The harness backfills seed note/quote fingerprints before launch, so a repeat of a seeded note is deduped like a real migrated row; use the capture you made as the fingerprint proof either way. A repeat of your capture must not add a third card. Find the new one by body in `db`, not by card name.
+## Left out
+
+The interactive fixture cannot reopen the same temporary SQLite library inside one MCP session. Reload proof is the Rust scenario above, not a second free-form session. Draft persistence across cancel/reopen has no dedicated automated scenario; if changing that lifecycle, prove it interactively or add one.

@@ -1,37 +1,27 @@
 # AI tools
 
-Settings > AI tools lets the user's own AI apps and a terminal use this library. **Let AI tools read your library** and **Let AI tools save to your library** are both off at first. `inkling search`, `list`, `get`, `file`, `spaces`, `add` and `mcp` ask the run's library service. Status: **driven** through this skill on Windows: the panel and both switches, terminal `list`/`spaces`/`search`/`get`/`add`/`file`, MCP initialize, tools list and `get_item`, and Codex connect/disconnect in the run's fake home. The commands and MCP server also run from a packaged Linux app in `tools/smoke/agent.ts`. macOS is not driven.
+Inkling exposes a local MCP endpoint and a separate `inkling-command` CLI. Read access and save access are independent user settings. When read is off, search/list/get/file/spaces refuse. When save is off, add refuses. When enabled, agents can search, list, read items and Spaces, copy out files, and save notes, quotes, links, or local files. Trash rows are not normal read results. In current source the `mcp.enabled` preference is persisted, but the embedded `/mcp` router is mounted whenever the backend runs; there is no dedicated test that the endpoint toggle rejects MCP traffic. Treat endpoint-enable behavior as unverified unless that changes.
 
-## Sub-features
+## User path
 
-- `ai-tools-panel` the Settings rail has an **AI tools** section with the two switches, then **Connect** with a switch for each AI app, then **MCP config** with a Copy button. Turning either access switch off applies at once; there is no confirm.
-- `ai-tools-off` with a switch off, its commands fail and name the setting; nothing is read or saved.
-- `ai-tools-commands` `add` shows the new card in the open window without a reload; `search` and `get` find it. `file` copies the item's stored file without overwriting. The Trash is never listed.
-- `ai-tools-mcp` `inkling mcp` lists six tools and answers over standard input and output.
+- Settings, AI & MCP: `setting-mcp-enabled`, `setting-agent-read`, `setting-agent-save`.
+- CLI: `inkling-command --library <path> status|search|list|get|file|add|spaces|mcp`.
 
-## How to get to it (user POV)
+## Prove it live
 
-- Choose **Settings**, then **AI tools**. Turn a switch on, then turn on an AI app's switch, or copy the config into any other app.
+Free-form MCP can prove the Settings controls, not a real MCP client. Use temporary libraries for CLI tests.
 
-## Driving it through the app
+1. Open Settings, AI & MCP and inspect the endpoint and three toggles. Snapshot and audit.
+2. Toggle read/save and inspect state. Do not connect the user's real AI client.
+3. Run `cargo test -p inkling-cli --test command` for boundary behavior. The CLI opens the SQLite library directly; it does not prove the running app's HTTP endpoint.
+4. Run `cargo test -p inkling-mcp` and relevant `inkling-server` tests when changing MCP tools or HTTP behavior.
 
-Preconditions: seeded desktop run, `doctor` all PASS.
+## Automated coverage
 
-- **Open.** `$I command openSettings`, then `$I command click control=settings-ai`. `state.controls` lists `agent-read`, `agent-save`, `copy-mcp-config` and one switch for each AI app: `connect-claude`, `connect-claude-code`, `connect-codex`, `connect-antigravity`, `connect-grok`, `connect-cursor`, `connect-vscode` and `connect-lmstudio`.
-- **Stage the terminal.** `bun tools/repo/companion.ts` builds `.artifacts/electron-resources/library-service/inkling-command` (`inkling-command.exe` on Windows). Run it with `--library-directory <the run's library>` before the subcommand.
-- **Off first.** With both switches off, `list --limit 1 --json` exits 1 with `Reading is switched off. The user can turn on “Let AI tools read your library” in inkling’s Settings, under AI tools.` `add --note …` exits 1 with the matching `Saving is switched off` sentence.
-- **Switches.** `$I command select control=agent-read value=on`, and the same for `agent-save`. `$I snap <name>`.
-- **Commands.** `list --limit 2 --json` answers items; `spaces --json` answers the Spaces; `search kyoto --limit 5 --json` finds a seed; `get <id> --json` returns that id. `add --note … --json` answers `status` `created`; read the stored row, then read `state.cards` without reloading and `$I snap <name>`.
-- **A file round trip.** Add a small local file with `add <path> --json`; its row has `local_asset_path`. `file <id> --out <copy> --json` writes byte-identical content, and repeating the same output path exits 1 with `is already there` rather than overwriting.
-- **MCP.** Pipe an `initialize` request and a `tools/list` request to the same `inkling mcp` process. The tool names are `get_item`, `get_item_image`, `list_items`, `list_spaces`, `save_to_library` and `search_library`. A `tools/call` for `get_item` answers `structuredContent` for the requested id.
-- **MCP config.** `click control=copy-mcp-config` puts JSON containing `mcpServers` and `inkling` in `state.desktop.clipboard`; assert those facts without copying the path-bearing config into evidence.
-- **Connect safely.** Make a `.codex` folder in `<library>/home` first, then `click control=connect-codex`: the run's fake-home `config.toml` gains an `mcp_servers` inkling entry. Click the switch again, expect confirm label `Remove`, and `$I command answer confirm=true`; the entry is gone. Record that the file changed, not its path-bearing contents.
-- **Off last.** Select both access switches `off`; `list` exits 1 and names the setting again.
+- `cargo test -p inkling-cli --test command`: read/save refusals, note/quote/file adds, positive list/get behavior, file copy-out, existing-file protection, Trash exclusion, and argument errors. Positive search output and `spaces` output have no dedicated current CLI test; say so when changing them.
+- `cargo test -p inkling-mcp`: rmcp tool schema and server behavior.
+- `cargo test -p inkling-server`: agent service gates and local endpoint behavior.
 
-## Gotchas
+## Left out
 
-- Both switches live in `agent-access.json` beside the database. The service reads it at start and writes it from Settings, so editing it by hand under a running service does nothing.
-- A `connect-…` switch edits that AI app's settings. A run gives it `<library>/home` in place of the person's home folder: make the app's own folder there first, such as `.codex`, or the switch finds no app. A program or link it would open goes to `state.desktop.opened`. Under `launch --show` it edits the person's real settings: leave it alone there.
-- The config and the copied command hold paths under the user's home folder: keep them out of evidence.
-- Saving a link through the agent API writes `metadata.captureSource` `agent`; saving a note, quote or file writes no capture source.
-- On Windows the Rust build needs CMake and GNU make on `PATH`. If the leptonica compiler probe fails under a long worktree path, build the same crate with `CARGO_TARGET_DIR` in a short scratch path and copy `inkling-command.exe` and `inkling-library.exe` into `.artifacts/electron-resources/library-service/`; do not edit product code for that local build failure.
+Real MCP client compatibility, long-running stdio client lifecycles, and network namespace/firewall behavior need client-specific integration tests. Never point tests at the user's real library.
