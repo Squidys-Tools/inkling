@@ -1,3 +1,4 @@
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::{SystemTime, UNIX_EPOCH};
 use uuid::Uuid;
 
@@ -10,10 +11,20 @@ pub fn new_id() -> String {
 
 /// Returns current wall-clock Unix epoch timestamp in milliseconds.
 pub fn now_millis() -> i64 {
-    let millis = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis());
-    i64::try_from(millis).unwrap_or(i64::MAX)
+    #[cfg(target_arch = "wasm32")]
+    {
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            js_sys::Date::now() as i64
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let millis = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis());
+        i64::try_from(millis).unwrap_or(i64::MAX)
+    }
 }
 
 /// Generates a cryptographically secure alphanumeric token of `len` characters

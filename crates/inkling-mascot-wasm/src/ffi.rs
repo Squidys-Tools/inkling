@@ -10,6 +10,7 @@ use std::slice;
 
 use crate::figure::{FigureEngine, FigureExpressionId, FigureLook, FigureStateId};
 
+#[cfg(feature = "wasm-exports")]
 inkling_wasm_abi::export_wasm_allocator!();
 
 #[unsafe(no_mangle)]

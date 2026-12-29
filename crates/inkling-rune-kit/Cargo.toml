@@ -9,8 +9,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-inkling-goo-wasm = { path = "../inkling-goo-wasm" }
-inkling-mascot-wasm = { path = "../inkling-mascot-wasm" }
+inkling-goo-wasm = { path = "../inkling-goo-wasm", default-features = false }
+inkling-mascot-wasm = { path = "../inkling-mascot-wasm", default-features = false }
 inkling-protocol = { path = "../inkling-protocol" }
 rune.workspace = true
 rune-kit.workspace = true

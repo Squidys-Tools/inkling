@@ -1,44 +1,20 @@
 import { describe, expect, test } from "bun:test";
-import {
-  computeLaneCountWasm,
-  initLayoutWasm,
-  initSearchWasm,
-  solveMasonryWasm,
-  WasmDemoSearchIndex,
-} from "inkling-wasm";
-import { INITIAL_COLLECTIONS, INITIAL_ITEMS } from "./demoData.ts";
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 
-describe("browser live demo", () => {
-  test("indexes sample library with WASM search and finds Kyoto items", async () => {
-    await initSearchWasm();
-    const index = WasmDemoSearchIndex.create();
-    INITIAL_ITEMS.forEach((item, slot) => {
-      index.upsert(
-        slot,
-        INITIAL_ITEMS.length - slot,
-        item.title,
-        [item.description, item.body ?? "", item.note, ...item.tags].join(" "),
-      );
-    });
-    const slots = index.search("kyoto", INITIAL_ITEMS.length);
-    const titles = Array.from(slots, (slot) => INITIAL_ITEMS[slot]?.title);
-    expect(titles.length).toBeGreaterThanOrEqual(4);
-    expect(titles).toContain("Kyoto, three days");
-    expect(titles).toContain("Kiyomizu-dera wooden stage");
-  });
+const demoDir = resolve(import.meta.dir, "../../../../packages/inkling-wasm/demo");
 
-  test("computes masonry lanes and placements for all sample items", async () => {
-    await initLayoutWasm();
-    const lanes = computeLaneCountWasm(960, 220, 14);
-    expect(lanes).toBeGreaterThanOrEqual(3);
-    const heights = new Float32Array(INITIAL_ITEMS.length).fill(220);
-    const { totalHeight, placements } = solveMasonryWasm(heights, 960, lanes, 14);
-    expect(totalHeight).toBeGreaterThan(220);
-    expect(placements.length).toBe(INITIAL_ITEMS.length * 6);
-  });
+describe("Rust/WASM Rune browser demo", () => {
+  test("ships generated wasm-bindgen JS bindings and valid WebAssembly binary", () => {
+    const jsPath = resolve(demoDir, "inkling_demo_wasm.js");
+    const wasmPath = resolve(demoDir, "inkling_demo_wasm_bg.wasm");
+    expect(existsSync(jsPath)).toBe(true);
+    expect(existsSync(wasmPath)).toBe(true);
 
-  test("defines both Piles and Trails", () => {
-    expect(INITIAL_COLLECTIONS.some((c) => c.kind === "pile")).toBe(true);
-    expect(INITIAL_COLLECTIONS.some((c) => c.kind === "trail")).toBe(true);
+    const js = readFileSync(jsPath, "utf8");
+    expect(js).toContain("export function mount_rune_island");
+
+    const header = readFileSync(wasmPath).subarray(0, 4);
+    expect(Array.from(header)).toEqual([0x00, 0x61, 0x73, 0x6d]);
   });
 });

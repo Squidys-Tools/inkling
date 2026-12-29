@@ -46,6 +46,8 @@ jobs:
             -p inkling-goo-wasm \
             -p inkling-layout-wasm \
             -p inkling-search-wasm
+          cargo check --target wasm32-unknown-unknown --profile wasm-release \
+            -p inkling-demo-wasm
 
   clippy:
     name: "Rust: clippy"

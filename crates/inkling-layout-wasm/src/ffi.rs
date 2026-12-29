@@ -10,6 +10,7 @@ use std::slice;
 
 use crate::masonry::{CardPlacement, compute_lane_count, solve_masonry, visible_indices};
 
+#[cfg(feature = "wasm-exports")]
 inkling_wasm_abi::export_wasm_allocator!();
 
 #[unsafe(no_mangle)]

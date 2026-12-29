@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import { createFileRoute } from "@tanstack/react-router";
-import { DemoApp } from "../demo/DemoApp.tsx";
+import { RuneDemoIsland } from "../demo/RuneDemoIsland.tsx";
 import { seo } from "../layout/seo.ts";
 import { paintColor } from "../tokens.stylex.ts";
 
@@ -17,7 +17,7 @@ export const Route = createFileRoute("/demo")({
 function DemoPage() {
   return (
     <main id="main" tabIndex={-1} {...stylex.props(s.page)}>
-      <DemoApp fullScreen />
+      <RuneDemoIsland fullScreen />
     </main>
   );
 }
