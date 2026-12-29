@@ -128,6 +128,7 @@ impl InklingApp {
                     self.library.cards.retain(|card| &card.id != id);
                     self.library.bodies.remove(id);
                     self.library.notes.remove(id);
+                    self.library.articles.remove(id);
                     self.library.selected_ids.remove(id);
                 }
                 if matches!(&self.route, Route::Item(open) if ids.contains(open)) {
@@ -142,6 +143,7 @@ impl InklingApp {
                 self.library.cards = store.cards;
                 self.library.bodies = store.bodies;
                 self.library.notes = store.notes;
+                self.library.articles = store.articles;
                 self.library.spaces = store.spaces;
                 self.library.space_members = store.space_members;
                 self.library.selected_ids.clear();
@@ -165,6 +167,11 @@ impl InklingApp {
     fn apply_item(&mut self, update: ItemUpdate) {
         let ItemUpdate { card, body, note } = update;
         let id = card.id.clone();
+        if card.has_article_content && !body.is_empty() {
+            self.library.articles.insert(id.clone(), body.clone());
+        } else {
+            self.library.articles.remove(&id);
+        }
         self.library.bodies.insert(id.clone(), body);
         self.library.notes.insert(id.clone(), note);
         match self.library.cards.iter_mut().find(|held| held.id == id) {
