@@ -2,12 +2,40 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use inkling_protocol::{ItemKind, LibraryCard};
 use rune::{Image, ImageCache, ImageLimits, Pixels, SurfaceFit, Waker};
 
 /// Device pixels per point that a picture is decoded at.
 const SCALE: f32 = 2.0;
+
+/// Sample photographs & artworks bundled for the demo library so headless screenshots
+/// and the browser WASM demo render real images without filesystem I/O.
+const SAMPLE_PICTURES: &[(&str, &[u8])] = &[
+    (
+        "samples/kiyomizu.webp",
+        include_bytes!("../../../../apps/site/src/media/things/kiyomizu.webp"),
+    ),
+    (
+        "samples/arashiyama.webp",
+        include_bytes!("../../../../apps/site/src/media/things/arashiyama.webp"),
+    ),
+    (
+        "samples/great-wave.webp",
+        include_bytes!("../../../../apps/site/src/media/things/great-wave.webp"),
+    ),
+    (
+        "samples/earthrise.webp",
+        include_bytes!("../../../../apps/site/src/media/things/earthrise.webp"),
+    ),
+];
+
+fn embedded_sample_bytes(path: &str) -> Option<&'static [u8]> {
+    SAMPLE_PICTURES
+        .iter()
+        .find_map(|(key, bytes)| (*key == path).then_some(*bytes))
+}
 
 /// The path, inside the library, of the picture that stands for `card`.
 #[must_use]
@@ -46,6 +74,9 @@ impl Pictures {
     /// Where a path inside the library is on disk.
     #[must_use]
     pub fn file(&self, relative: &str) -> Option<PathBuf> {
+        if embedded_sample_bytes(relative).is_some() {
+            return None;
+        }
         self.root.as_ref().map(|root| root.join(relative))
     }
 
@@ -57,9 +88,43 @@ impl Pictures {
         self.cache = Some(ImageCache::new(waker).with_default_limits(limits));
     }
 
+    /// Synchronously decodes all bundled sample images so single-frame headless captures
+    /// (`--snap`) draw crisp demo photography on the first frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn preload_samples(&mut self) {
+        if self.cache.is_none() {
+            self.start(Arc::new(|| {}));
+        }
+        let Some(cache) = &self.cache else {
+            return;
+        };
+        for &(path, bytes) in SAMPLE_PICTURES {
+            let image = self.shown.entry(path.to_owned()).or_insert_with(|| {
+                cache.load_resized(
+                    Arc::<[u8]>::from(bytes),
+                    [620.0, 420.0],
+                    SCALE,
+                    SurfaceFit::Fill,
+                )
+            });
+            let _ = image.wait();
+        }
+    }
+
     /// Loads the picture at `path`, to be drawn in a box of `size` points.
     pub fn show(&mut self, path: &str, size: [f32; 2]) {
-        let (Some(root), Some(cache)) = (&self.root, &self.cache) else {
+        let Some(cache) = &self.cache else {
+            return;
+        };
+        if let Some(bytes) = embedded_sample_bytes(path) {
+            if self.shown.contains_key(path) {
+                return;
+            }
+            let image = cache.load_resized(Arc::<[u8]>::from(bytes), size, SCALE, SurfaceFit::Fill);
+            self.shown.insert(path.to_owned(), image);
+            return;
+        }
+        let Some(root) = &self.root else {
             return;
         };
         let image = cache.file_resized(root.join(path), size, SCALE, SurfaceFit::Fill);
@@ -68,6 +133,9 @@ impl Pictures {
 
     /// Lets go of a picture that has left the screen.
     pub fn hide(&mut self, path: &str) {
+        if embedded_sample_bytes(path).is_some() {
+            return;
+        }
         self.shown.remove(path);
     }
 
@@ -122,5 +190,17 @@ mod tests {
         pictures.hide("dot.png");
         assert!(pictures.get("dot.png").is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn embedded_sample_pictures_decode_without_library_root() {
+        let mut pictures = Pictures::default();
+        pictures.preload_samples();
+        for &(path, _) in SAMPLE_PICTURES {
+            assert!(
+                pictures.get(path).is_some(),
+                "expected bundled sample image {path} to decode"
+            );
+        }
     }
 }

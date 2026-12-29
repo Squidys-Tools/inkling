@@ -49,20 +49,39 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: .bun-version
+      - name: Cache Bun packages and site media transforms
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.bun/install/cache
+            node_modules/.cache/inkling-site-media
+          key: v1-web-${{ runner.os }}-${{ hashFiles('bun.lock', '.bun-version', 'apps/site/src/media/**', 'assets/screenshots/**') }}
+          restore-keys: |
+            v1-web-${{ runner.os }}-
+      - name: Cache prebuilt Rust/WASM artifacts
+        id: wasm-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            packages/inkling-wasm/wasm
+            packages/inkling-wasm/demo
+          key: v1-wasm-out-${{ runner.os }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/inkling-*-wasm/**', 'crates/inkling-wasm-abi/**', 'crates/inkling-app-state/**', 'crates/inkling-rune-kit/**', 'crates/inkling-views-library/**', 'crates/inkling-views-shell/**', 'crates/inkling-core/**', 'crates/inkling-protocol/**', 'crates/inkling-bookmarks/**', 'crates/inkling-bom/**', 'apps/site/src/media/things/**') }}
       - uses: ./.github/actions/setup-rust
         with:
           targets: wasm32-unknown-unknown
           shared-key: ci-wasm
           save-if: "false"
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
       - name: Install wasm-bindgen-cli
+        if: steps.wasm-cache.outputs.cache-hit != 'true'
         uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
         with:
           tool: wasm-bindgen-cli@0.2.131
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: cargo run --profile ci -p inkling-xtask -- build-wasm
+      - if: steps.wasm-cache.outputs.cache-hit != 'true'
+        run: cargo run --profile ci -p inkling-xtask -- build-wasm
       - run: bun run build:site
         env:
           VERCEL_PROJECT_PRODUCTION_URL: getinkling.dev

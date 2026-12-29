@@ -14,7 +14,11 @@ import { NotFound } from "../layout/NotFound.tsx";
 import { shareImage, shareImageAlt } from "../layout/seo.ts";
 import { site, media } from "../landing/site.stylex.ts";
 import { stylesFor } from "../allStyles.ts";
-import { isGatedCloudPath, registerCloudPagesConsoleApi, useCloudPagesEnabled } from "../cloudGate.ts";
+import {
+  isGatedCloudPath,
+  registerCloudPagesConsoleApi,
+  useCloudPagesEnabled,
+} from "../cloudGate.ts";
 import dmSans from "@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2?url";
 import lora from "@fontsource/lora/files/lora-latin-500-italic.woff2?url";
 import mono from "@fontsource/dm-mono/files/dm-mono-latin-400-normal.woff2?url";

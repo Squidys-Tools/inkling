@@ -499,10 +499,7 @@ function Pricing() {
             </p>
           </div>
 
-          <div
-            ref={sheetRef}
-            {...stylex.props(s.sheet, reveal.hidden, sheetShown && reveal.shown)}
-          >
+          <div ref={sheetRef} {...stylex.props(s.sheet, reveal.hidden, sheetShown && reveal.shown)}>
             <Plan
               number="01"
               name="Local"

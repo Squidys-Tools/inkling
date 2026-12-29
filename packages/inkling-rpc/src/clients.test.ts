@@ -31,7 +31,8 @@ describe("inkling-rpc Connect-RPC clients", () => {
     };
 
     const mockFetch: typeof globalThis.fetch = (async (input, init) => {
-      captured.url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      captured.url =
+        typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
       const headers = new Headers(init?.headers);
       captured.auth = headers.get("authorization");
       captured.client = headers.get("x-inkling-client");
@@ -180,7 +181,10 @@ describe("inkling-rpc baseUrl caching and transport reuse", () => {
 
   test("creates clients with static options cleanly while isolating custom fetch instances", async () => {
     const a = createInklingClients({ baseUrl: "http://127.0.0.1:41930/", token: "shared" });
-    const b = createExtensionCaptureClient({ baseUrl: "http://127.0.0.1:41930", token: " shared " });
+    const b = createExtensionCaptureClient({
+      baseUrl: "http://127.0.0.1:41930",
+      token: " shared ",
+    });
     expect(typeof a.capture.capturePage).toBe("function");
     expect(typeof b.capturePage).toBe("function");
 
@@ -209,11 +213,12 @@ describe("inkling-rpc baseUrl caching and transport reuse", () => {
 
 describe("inkling-rpc transport URL and header injection hardening", () => {
   test("rejects non-http(s) base URLs and strips CRLF characters from authorization tokens", async () => {
-    const { createInklingTransport, normalizeAuthToken, validateHttpBaseUrl } = await import(
-      "./transport.ts"
-    );
+    const { createInklingTransport, normalizeAuthToken, validateHttpBaseUrl } =
+      await import("./transport.ts");
 
-    expect(validateHttpBaseUrl("https://sync.getinkling.dev///")).toBe("https://sync.getinkling.dev");
+    expect(validateHttpBaseUrl("https://sync.getinkling.dev///")).toBe(
+      "https://sync.getinkling.dev",
+    );
     expect(validateHttpBaseUrl("http://127.0.0.1:41930/")).toBe("http://127.0.0.1:41930");
 
     for (const badBase of [

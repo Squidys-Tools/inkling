@@ -82,7 +82,8 @@ jobs:
           git config user.name "$GIT_NAME"
           git config user.email "$GIT_EMAIL"
           git checkout -b "$branch"
-          git add VERSION Cargo.toml package.json packages apps
+          cargo update --workspace --offline || true
+          git add VERSION Cargo.toml Cargo.lock package.json packages apps
           git commit -m "chore(release): bump version to ${NEXT_VER} [skip ci]"
           git -c "http.https://github.com/.extraheader=${auth_header}" push -u origin "$branch"
           pr_url=$(gh pr create \

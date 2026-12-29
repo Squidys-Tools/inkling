@@ -87,9 +87,13 @@ function withHttpsScheme(value: string) {
 export function parseHttpUrl(input: string, options: HttpUrlOptions = {}): URL {
   const trimmed = input.trim();
   if (hasUnsafeUrlInput(trimmed)) {
-    throw new UrlIngestionError("invalid-url", "Unsafe or protocol-relative URLs are not allowed.", {
-      url: input,
-    });
+    throw new UrlIngestionError(
+      "invalid-url",
+      "Unsafe or protocol-relative URLs are not allowed.",
+      {
+        url: input,
+      },
+    );
   }
   const value = withHttpsScheme(trimmed);
 

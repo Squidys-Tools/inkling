@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useRef, useState } from "react";
 import type { DemoThemeMode, JsIslandHandle } from "inkling-wasm/demo";
+import { useEffect, useRef, useState } from "react";
 import { paintColor } from "../tokens.stylex.ts";
 
 export interface RuneDemoIslandProps {
@@ -8,37 +8,27 @@ export interface RuneDemoIslandProps {
   theme?: DemoThemeMode;
 }
 
-/**
- * Mounts the real Rust Anomaly Rune desktop app compiled to WebAssembly (`inkling-demo-wasm`)
- * inside a DOM host container. Client-side dynamic import keeps TanStack Start SSR prerendering
- * completely clean while code-splitting the WASM bundle away from the initial landing payload.
- */
+type LoadState = "loading" | "ready" | { error: string };
+
 export function RuneDemoIsland({ fullScreen = false, theme = "dark" }: RuneDemoIslandProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const handleRef = useRef<JsIslandHandle | null>(null);
-  const [shouldLoad, setShouldLoad] = useState(fullScreen);
-  const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">(
-    fullScreen ? "loading" : "idle",
+  const [shouldLoad, setShouldLoad] = useState(
+    () => fullScreen || typeof IntersectionObserver === "undefined",
   );
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loadState, setLoadState] = useState<LoadState>("loading");
 
   const propsJson = JSON.stringify({ theme });
   const propsJsonRef = useRef(propsJson);
-  propsJsonRef.current = propsJson;
 
   useEffect(() => {
-    if (fullScreen || shouldLoad) return;
+    if (shouldLoad) return;
     const el = hostRef.current;
-    if (!el || typeof IntersectionObserver === "undefined") {
-      setShouldLoad(true);
-      setStatus("loading");
-      return;
-    }
+    if (!el || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting)) {
           setShouldLoad(true);
-          setStatus("loading");
           observer.disconnect();
         }
       },
@@ -46,15 +36,13 @@ export function RuneDemoIsland({ fullScreen = false, theme = "dark" }: RuneDemoI
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [fullScreen, shouldLoad]);
+  }, [shouldLoad]);
 
   useEffect(() => {
     if (!shouldLoad) return;
     const el = hostRef.current;
     if (!el) return;
     let cancelled = false;
-    setStatus("loading");
-    setErrorMessage(null);
 
     void import("inkling-wasm/demo")
       .then((mod) => mod.mountDemoIsland(el, JSON.parse(propsJsonRef.current)))
@@ -64,13 +52,12 @@ export function RuneDemoIsland({ fullScreen = false, theme = "dark" }: RuneDemoI
           return;
         }
         handleRef.current = handle;
-        setStatus("ready");
+        setLoadState("ready");
       })
       .catch((err: unknown) => {
         if (cancelled) return;
         const message = err instanceof Error ? err.message : String(err);
-        setErrorMessage(message);
-        setStatus("error");
+        setLoadState({ error: message });
       });
 
     return () => {
@@ -81,24 +68,19 @@ export function RuneDemoIsland({ fullScreen = false, theme = "dark" }: RuneDemoI
   }, [shouldLoad]);
 
   useEffect(() => {
+    propsJsonRef.current = propsJson;
     handleRef.current?.update(propsJson);
   }, [propsJson]);
 
   return (
     <div {...stylex.props(s.shell, fullScreen ? s.shellFull : s.shellEmbedded)}>
-      <div
-        ref={hostRef}
-        aria-label="Inkling live demo"
-        {...stylex.props(s.canvasHost)}
-      />
-      {status !== "ready" ? (
+      <div ref={hostRef} aria-label="Inkling live demo" {...stylex.props(s.canvasHost)} />
+      {loadState !== "ready" ? (
         <div {...stylex.props(s.overlay)} aria-live="polite">
-          {status === "error" ? (
+          {typeof loadState === "object" ? (
             <div {...stylex.props(s.messageBox)}>
               <p {...stylex.props(s.messageTitle)}>Could not start the browser demo</p>
-              <p {...stylex.props(s.messageDetail)}>
-                {errorMessage ?? "WebAssembly failed to initialize."}
-              </p>
+              <p {...stylex.props(s.messageDetail)}>{loadState.error}</p>
             </div>
           ) : (
             <p {...stylex.props(s.loadingLabel)}>Loading Inkling…</p>
@@ -113,7 +95,7 @@ const s = stylex.create({
   shell: {
     position: "relative",
     width: "100%",
-    backgroundColor: "#0a0a09",
+    backgroundColor: paintColor.frame,
     color: paintColor.cream,
     overflow: "hidden",
   },
@@ -134,7 +116,7 @@ const s = stylex.create({
     inset: 0,
     display: "grid",
     placeItems: "center",
-    backgroundColor: "#0a0a09",
+    backgroundColor: paintColor.frame,
     pointerEvents: "none",
   },
   loadingLabel: {

@@ -264,7 +264,6 @@ function Credits() {
   );
 }
 
-
 const INITIAL_BOM_ROWS = 20;
 
 function BomInventory() {
@@ -327,10 +326,18 @@ function BomInventory() {
       <table {...stylex.props(s.bomTable)}>
         <thead>
           <tr>
-            <th scope="col" {...stylex.props(s.bomTh)}>Component</th>
-            <th scope="col" {...stylex.props(s.bomTh)}>Version</th>
-            <th scope="col" {...stylex.props(s.bomTh)}>License</th>
-            <th scope="col" {...stylex.props(s.bomTh)}>Ecosystem</th>
+            <th scope="col" {...stylex.props(s.bomTh)}>
+              Component
+            </th>
+            <th scope="col" {...stylex.props(s.bomTh)}>
+              Version
+            </th>
+            <th scope="col" {...stylex.props(s.bomTh)}>
+              License
+            </th>
+            <th scope="col" {...stylex.props(s.bomTh)}>
+              Ecosystem
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -354,11 +361,7 @@ function BomInventory() {
       </table>
 
       {!expanded && query.trim() === "" && filtered.length > INITIAL_BOM_ROWS && (
-        <button
-          type="button"
-          onClick={() => setExpanded(true)}
-          {...stylex.props(s.bomMore)}
-        >
+        <button type="button" onClick={() => setExpanded(true)} {...stylex.props(s.bomMore)}>
           Show all {filtered.length} components
         </button>
       )}

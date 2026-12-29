@@ -1,11 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { CheckIcon, Icon, SearchIcon } from "inkling-ui/icons";
-import { paintColor as c, siteCardColor as card } from "../tokens.stylex.ts";
 import { useReducedMotion } from "inkling-ui/mascot/motion";
 import type { MascotPose } from "inkling-ui/mascot/player";
 import { LiveBlot } from "../pages/LiveBlot.tsx";
-import { site, media } from "./site.stylex.ts";
 import { base } from "./shared.ts";
 import { column, type } from "./type.ts";
 import { reveal, useReveal } from "./scrollMotion.ts";
@@ -423,7 +421,13 @@ export function Find({
                 <>
                   <b {...stylex.props(s.bold, item.kind === "quote" && s.italic)}>
                     {item.kind === "shot" && (
-                      <Icon icon={CheckIcon} size={12} strokeWidth={2.8} aria-hidden="true" {...stylex.props(s.check)} />
+                      <Icon
+                        icon={CheckIcon}
+                        size={12}
+                        strokeWidth={2.8}
+                        aria-hidden="true"
+                        {...stylex.props(s.check)}
+                      />
                     )}
                     {item.title}
                   </b>
