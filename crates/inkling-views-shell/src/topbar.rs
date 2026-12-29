@@ -10,20 +10,79 @@ use inkling_app_state::{CaptureTab, InklingApp, KindFilter, Route, matching_comm
 
 /// Renders the top command/search header bar inside the main framed pane.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let title = scope_title(s);
+
+    let top_row = row()
+        .key("workspace-topbar")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(16.0)
+        .px(24.0)
+        .pt(14.0)
+        .pb(10.0)
+        .child(
+            row()
+                .items_center()
+                .gap(10.0)
+                .child(
+                    text(title.clone())
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 18.0))
+                        .color(t.ink_strong),
+                )
+                .child(
+                    text(item_count_label(s.current_visible_cards().len()))
+                        .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                        .color(t.muted),
+                ),
+        )
+        .child(search_bar_field(s, &title, k))
+        .child(topbar_actions(s, k));
+
+    let command_panel = s
+        .search
+        .text
+        .trim_start()
+        .starts_with('>')
+        .then(|| command_palette_panel(s, k));
+
+    let show_filters = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
+    if !show_filters {
+        return if let Some(panel) = command_panel {
+            col()
+                .w_full()
+                .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
+                .child(top_row)
+                .child(panel)
+        } else {
+            top_row
+        };
+    }
+
+    let mut header = col()
+        .w_full()
+        .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
+        .child(top_row)
+        .child(kind_filter_tabs(s, k));
+    if let Some(panel) = command_panel {
+        header = header.child(panel);
+    }
+    header
+}
+
+fn search_bar_field(s: &InklingApp, title: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
     let search_shortcut = format_shortcut(s.platform, "cmd+k");
     let query_active = s.search_focused || !s.search.text.is_empty();
-
     let search_leading = if query_active {
         blot_eyes_el(&s.mascot, s.clock_secs, 22.0, &t)
     } else {
         icon(&icons::SEARCH, 14.0).color(t.muted)
     };
 
-    let search_field = row()
+    row()
         .key("search-bar-pill")
         .on_focus_within_change(|app: &mut InklingApp, focused, _| {
             app.search_focused = focused;
@@ -66,15 +125,17 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                 })
                 .build(k)
                 .key("search-clear-btn")
-        });
+        })
+}
 
+fn topbar_actions(s: &InklingApp, k: &Kit) -> El {
     let theme_icon = if s.settings.theme.is_dark() {
         &icons::SUN
     } else {
         &icons::MOON
     };
 
-    let controls = row()
+    row()
         .items_center()
         .gap(8.0)
         .child(
@@ -96,109 +157,69 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                 .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
                 .build(k)
                 .key("topbar-add-btn"),
-        );
-
-    let top_row = row()
-        .key("workspace-topbar")
-        .w_full()
-        .items_center()
-        .justify_between()
-        .gap(16.0)
-        .px(24.0)
-        .pt(14.0)
-        .pb(10.0)
-        .child(
-            row()
-                .items_center()
-                .gap(10.0)
-                .child(
-                    text(title)
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 18.0))
-                        .color(t.ink_strong),
-                )
-                .child(
-                    text(item_count_label(s.current_visible_cards().len()))
-                        .font(inkling_rune_kit::sized(k.ty.small, 12.0))
-                        .color(t.muted),
-                ),
         )
-        .child(search_field)
-        .child(controls);
+}
 
-    let command_mode = s.search.text.trim_start().starts_with('>');
-    let command_panel = if command_mode {
-        let cmds = matching_commands(&s.search.text);
-        let mut list = col()
-            .key("command-palette-list")
-            .w_full()
-            .px(24.0)
-            .py(10.0)
-            .gap(4.0)
-            .fill(t.sunken)
-            .border_sides([1.0, 0.0, 0.0, 0.0], t.border);
-        if cmds.is_empty() {
-            list = list.child(
-                text("No matching commands. Try “theme”, “note”, “pile”, or “backup”.")
-                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
-                    .color(t.muted),
-            );
-        } else {
-            for cmd in cmds {
-                let cmd_id = cmd.id;
-                let mut entry = row()
-                    .key(format!("command-item-{cmd_id:?}"))
-                    .role("button")
-                    .focusable(true)
-                    .w_full()
-                    .min_h(32.0)
-                    .items_center()
-                    .justify_between()
-                    .gap(12.0)
-                    .px(12.0)
-                    .py(6.0)
-                    .radius(8.0)
-                    .fill(t.surface)
-                    .border(1.0, t.border)
-                    .on_press(move |app: &mut InklingApp| app.execute_command(cmd_id))
-                    .child(
-                        row()
-                            .items_center()
-                            .gap(10.0)
-                            .child(
-                                text(cmd.category)
-                                    .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
-                                    .color(t.faint),
-                            )
-                            .child(
-                                text(cmd.label)
-                                    .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
-                                    .color(t.ink_strong),
-                            ),
-                    );
-                if let Some(shortcut) = cmd.shortcut {
-                    entry = entry.child(kbd_pill(format_shortcut(s.platform, shortcut), k));
-                }
-                list = list.child(entry);
-            }
-        }
-        Some(list)
-    } else {
-        None
-    };
-
-    let show_filters = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
-    if !show_filters {
-        return if let Some(panel) = command_panel {
-            col()
-                .w_full()
-                .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-                .child(top_row)
-                .child(panel)
-        } else {
-            top_row
-        };
+fn command_palette_panel(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let cmds = matching_commands(&s.search.text);
+    let mut list = col()
+        .key("command-palette-list")
+        .w_full()
+        .px(24.0)
+        .py(10.0)
+        .gap(4.0)
+        .fill(t.sunken)
+        .border_sides([1.0, 0.0, 0.0, 0.0], t.border);
+    if cmds.is_empty() {
+        return list.child(
+            text("No matching commands. Try “theme”, “note”, “pile”, or “backup”.")
+                .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                .color(t.muted),
+        );
     }
+    for cmd in cmds {
+        let cmd_id = cmd.id;
+        let mut entry = row()
+            .key(format!("command-item-{cmd_id:?}"))
+            .role("button")
+            .focusable(true)
+            .w_full()
+            .min_h(32.0)
+            .items_center()
+            .justify_between()
+            .gap(12.0)
+            .px(12.0)
+            .py(6.0)
+            .radius(8.0)
+            .fill(t.surface)
+            .border(1.0, t.border)
+            .on_press(move |app: &mut InklingApp| app.execute_command(cmd_id))
+            .child(
+                row()
+                    .items_center()
+                    .gap(10.0)
+                    .child(
+                        text(cmd.category)
+                            .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
+                            .color(t.faint),
+                    )
+                    .child(
+                        text(cmd.label)
+                            .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
+                            .color(t.ink_strong),
+                    ),
+            );
+        if let Some(shortcut) = cmd.shortcut {
+            entry = entry.child(kbd_pill(format_shortcut(s.platform, shortcut), k));
+        }
+        list = list.child(entry);
+    }
+    list
+}
 
+fn kind_filter_tabs(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
     // Underline tabs sit flush on the topbar's bottom hairline. Tab padding (10pt) is
     // subtracted from the bar's inset so the first label lines up with the title above.
     let mut tabs = row()
@@ -244,16 +265,7 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                 ),
         );
     }
-
-    let mut header = col()
-        .w_full()
-        .border_sides([0.0, 0.0, 1.0, 0.0], t.border)
-        .child(top_row)
-        .child(tabs);
-    if let Some(panel) = command_panel {
-        header = header.child(panel);
-    }
-    header
+    tabs
 }
 
 fn item_count_label(n: usize) -> String {
