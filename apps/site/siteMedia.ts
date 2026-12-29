@@ -8,17 +8,18 @@ import { normalizePath, type Plugin } from "vite";
 
 const id = "virtual:site-media";
 const source = fileURLToPath(new URL("./src/media/", import.meta.url));
+const sharedScreenshots = fileURLToPath(new URL("../../assets/screenshots/", import.meta.url));
 const cache = fileURLToPath(
   new URL("../../node_modules/.cache/inkling-site-media/", import.meta.url),
 );
 
 // The narrower copies each folder gets. A width at or above the original's is skipped, and the
 // original is always the widest choice, byte for byte, so no screen gets a softer picture.
-const widths: Record<string, number[]> = {
-  art: [480, 960, 1440, 1920],
-  app: [640, 1088, 1600],
-  things: [120, 240, 480],
-  nav: [],
+const folders: Record<string, { dir: string; widths: number[] }> = {
+  art: { dir: join(source, "art"), widths: [480, 960, 1440, 1920] },
+  app: { dir: sharedScreenshots, widths: [640, 1088, 1600] },
+  things: { dir: join(source, "things"), widths: [120, 240, 480] },
+  nav: { dir: join(source, "nav"), widths: [] },
 };
 
 // The hero's meadow fills a screen taller than it is wide by its height, so a phone draws only its
@@ -53,10 +54,10 @@ async function write(file: string, image: Sharp, quality: number) {
 async function build() {
   const entries: Record<string, Entry> = {};
   const work: Promise<void>[] = [];
-  for (const folder of Object.keys(widths)) {
-    for (const name of (await readdir(join(source, folder))).sort()) {
+  for (const [folder, spec] of Object.entries(folders)) {
+    for (const name of (await readdir(spec.dir)).sort()) {
       if (!name.endsWith(".webp")) continue;
-      const file = join(source, folder, name);
+      const file = join(spec.dir, name);
       const bytes = await readFile(file);
       const { width = 0, height = 0 } = await sharp(bytes).metadata();
       const key = `${folder}/${basename(name, ".webp")}`;
@@ -66,7 +67,7 @@ async function build() {
         .digest("hex")
         .slice(0, 12);
       const sources: Source[] = [];
-      for (const w of widths[folder]!.filter((w) => w < width)) {
+      for (const w of spec.widths.filter((w) => w < width)) {
         const out = join(cache, stamp, `${basename(name, ".webp")}-${w}.webp`);
         work.push(write(out, sharp(bytes).resize({ width: w }), QUALITY));
         sources.push({ width: w, file: out });

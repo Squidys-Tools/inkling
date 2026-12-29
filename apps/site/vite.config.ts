@@ -23,6 +23,7 @@ const siteUrl = production ? `https://${production}` : "";
 
 export default defineConfig(({ command }) => ({
   root: fileURLToPath(new URL(".", import.meta.url)),
+  server: { fs: { allow: [fileURLToPath(new URL("../..", import.meta.url))] } },
   define: { "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl) },
   plugins: [
     siteMedia(),
@@ -36,6 +37,7 @@ export default defineConfig(({ command }) => ({
       prerender: { enabled: true, crawlLinks: false },
       pages: [
         { path: "/" },
+        { path: "/demo" },
         { path: "/download" },
         { path: "/changelog" },
         ...changelogPages,
