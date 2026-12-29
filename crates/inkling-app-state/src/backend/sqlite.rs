@@ -13,7 +13,7 @@ use inkling_protocol::rpc::{
 use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
 use inkling_rune_kit::InklingThemeMode;
 
-use crate::state::{LibraryStore, UpdateChannel};
+use crate::state::{CardSize, LibraryStore, ReaderWidth, SettingsState, UpdateChannel};
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
 pub trait PersistenceSink: Send + Sync {
@@ -52,18 +52,175 @@ pub async fn load_saved_theme(db: &LibraryDb) -> Option<InklingThemeMode> {
         .find(|mode| mode.label().eq_ignore_ascii_case(raw.trim()))
 }
 
-/// Live `inkling-db` persistence sink dispatching writes onto a background Tokio runtime.
+/// Applies all persisted desktop preferences stored in SQLite `settings` onto `settings` and `store`.
+pub async fn apply_saved_preferences(
+    db: &LibraryDb,
+    settings: &mut SettingsState,
+    store: &mut LibraryStore,
+) {
+    if let Some(theme) = load_saved_theme(db).await {
+        settings.theme = theme;
+    }
+    if let Ok(Some(raw)) = db.get_setting("appearance.card_size").await {
+        store.card_size = match raw.trim() {
+            "small" => CardSize::Small,
+            "large" => CardSize::Large,
+            _ => CardSize::Medium,
+        };
+    }
+    if let Ok(Some(raw)) = db.get_setting("reader.width").await {
+        settings.reader_width = match raw.trim() {
+            "narrow" => ReaderWidth::Narrow,
+            "wide" => ReaderWidth::Wide,
+            _ => ReaderWidth::Comfortable,
+        };
+    }
+    if let Ok(Some(raw)) = db.get_setting("updates.channel").await {
+        settings.update_channel = match raw.trim() {
+            "beta" => UpdateChannel::Beta,
+            _ => UpdateChannel::Stable,
+        };
+    }
+    if let Ok(Some(raw)) = db.get_setting("general.launch_at_login").await {
+        settings.launch_at_login = raw.trim() == "true";
+    }
+    if let Ok(Some(raw)) = db.get_setting("general.auto_capture_screenshots").await {
+        settings.auto_capture_screenshots = raw.trim() == "true";
+    }
+    if let Ok(Some(raw)) = db.get_setting("general.reduced_motion").await {
+        settings.reduced_motion_override = raw.trim() == "true";
+    }
+    if let Ok(Some(raw)) = db.get_setting("mcp.enabled").await {
+        settings.mcp_enabled = raw.trim() != "false";
+    }
+    if let Ok(Some(raw)) = db.get_setting("agent_access_read").await {
+        settings.agent_read_enabled = raw.trim() != "false";
+    }
+    if let Ok(Some(raw)) = db.get_setting("agent_access_save").await {
+        settings.agent_save_enabled = raw.trim() == "true";
+    }
+}
+
+/// Live `inkling-db` persistence sink dispatching writes in strict FIFO order onto a single
+/// background Tokio task so dependent operations (`create_note` -> `add_to_space` -> `update_item`)
+/// never race on SQLite foreign keys.
 #[derive(Debug, Clone)]
 pub struct SqlitePersistenceSink {
-    db: LibraryDb,
-    handle: tokio::runtime::Handle,
+    tx: tokio::sync::mpsc::UnboundedSender<DbOp>,
+}
+
+enum DbOp {
+    SaveSetting {
+        key: String,
+        value: String,
+    },
+    CreateNote {
+        id: String,
+        input: CreateNoteInput,
+    },
+    CreateQuote {
+        id: String,
+        input: CreateQuoteInput,
+    },
+    CaptureUrl {
+        id: String,
+        input: CaptureUrlInput,
+    },
+    UpdateItem {
+        input: Box<UpdateItemInput>,
+    },
+    SetArchived {
+        id: String,
+        archived: bool,
+    },
+    DeleteItem {
+        id: String,
+    },
+    EmptyTrash,
+    RemoveSamples,
+    CreateSpace {
+        id: String,
+        input: CreateSpaceInput,
+    },
+    UpdateSpace {
+        input: UpdateSpaceInput,
+    },
+    DeleteSpace {
+        id: String,
+    },
+    SwapSpaces {
+        a: String,
+        b: String,
+    },
+    SetSpaceMembership {
+        space_id: String,
+        item_id: String,
+        member: bool,
+    },
 }
 
 impl SqlitePersistenceSink {
-    /// Creates a new sink bound to an already-opened [`LibraryDb`] and Tokio runtime handle.
+    /// Creates a new ordered persistence sink bound to an opened [`LibraryDb`] and Tokio handle.
     #[must_use]
-    pub fn new(db: LibraryDb, handle: tokio::runtime::Handle) -> Self {
-        Self { db, handle }
+    pub fn new(db: LibraryDb, handle: &tokio::runtime::Handle) -> Self {
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<DbOp>();
+        handle.spawn(async move {
+            while let Some(op) = rx.recv().await {
+                match op {
+                    DbOp::SaveSetting { key, value } => {
+                        let _ = db.set_setting(&key, &value).await;
+                    }
+                    DbOp::CreateNote { id, input } => {
+                        let _ = db.create_note_with_id(id, input).await;
+                    }
+                    DbOp::CreateQuote { id, input } => {
+                        let _ = db.create_quote_with_id(id, input).await;
+                    }
+                    DbOp::CaptureUrl { id, input } => {
+                        let _ = db.capture_url_with_id(id, input).await;
+                    }
+                    DbOp::UpdateItem { input } => {
+                        let _ = db.update_item(*input).await;
+                    }
+                    DbOp::SetArchived { id, archived } => {
+                        let _ = db.set_archived(&id, archived).await;
+                    }
+                    DbOp::DeleteItem { id } => {
+                        let _ = db.delete_item(&id).await;
+                    }
+                    DbOp::EmptyTrash => {
+                        let _ = db.delete_archived().await;
+                    }
+                    DbOp::RemoveSamples => {
+                        let _ = db.remove_samples().await;
+                    }
+                    DbOp::CreateSpace { id, input } => {
+                        let _ = db.create_space_with_id(id, input).await;
+                    }
+                    DbOp::UpdateSpace { input } => {
+                        let _ = db.update_space(input).await;
+                    }
+                    DbOp::DeleteSpace { id } => {
+                        let _ = db.delete_space(&id).await;
+                    }
+                    DbOp::SwapSpaces { a, b } => {
+                        let _ = db.swap_spaces(&a, &b).await;
+                    }
+                    DbOp::SetSpaceMembership {
+                        space_id,
+                        item_id,
+                        member,
+                    } => {
+                        if member {
+                            let _ = db.add_to_space(&space_id, &item_id).await;
+                        } else {
+                            let _ = db.remove_from_space(&space_id, &item_id).await;
+                        }
+                    }
+                }
+            }
+        });
+        Self { tx }
     }
 
     /// Opens a library directory on disk, runs migrations, and loads a complete [`LibraryStore`] snapshot.
@@ -78,26 +235,21 @@ impl SqlitePersistenceSink {
     }
 }
 
-/// Reads all active cards, archived cards, spaces, bodies, and memberships from [`LibraryDb`].
+/// Reads all active cards, archived cards, spaces, bodies, articles, notes, and memberships from [`LibraryDb`].
 pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
-    let active = db
-        .list_cards(&CardScope::Active {}, None, 500)
-        .await
-        .map_err(|e| e.to_string())?;
-    let archived = db
-        .list_cards(&CardScope::Archived {}, None, 500)
-        .await
-        .map_err(|e| e.to_string())?;
+    let mut cards = list_all_cards_in_scope(db, &CardScope::Active {}).await?;
+    cards.extend(list_all_cards_in_scope(db, &CardScope::Archived {}).await?);
     let spaces = db.list_spaces().await.map_err(|e| e.to_string())?;
-
-    let mut cards = active.cards;
-    cards.extend(archived.cards);
 
     let mut bodies = HashMap::new();
     let mut notes = HashMap::new();
+    let mut articles = HashMap::new();
     for card in &cards {
         if let Ok(Some(record)) = db.get_item(&card.id).await {
             if !record.detail.body.is_empty() {
+                if card.has_article_content {
+                    articles.insert(card.id.clone(), record.detail.body.clone());
+                }
                 bodies.insert(card.id.clone(), record.detail.body);
             }
             if !record.detail.note.is_empty() {
@@ -109,17 +261,15 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
     let mut space_members: HashMap<String, HashSet<String>> = HashMap::new();
     for space in &spaces {
         if space.kind == SpaceKind::Regular
-            && let Ok(page) = db
-                .list_cards(
-                    &CardScope::Space {
-                        space_id: space.id.clone(),
-                    },
-                    None,
-                    500,
-                )
-                .await
+            && let Ok(space_cards) = list_all_cards_in_scope(
+                db,
+                &CardScope::Space {
+                    space_id: space.id.clone(),
+                },
+            )
+            .await
         {
-            let set = page.cards.into_iter().map(|c| c.id).collect();
+            let set = space_cards.into_iter().map(|c| c.id).collect();
             space_members.insert(space.id.clone(), set);
         }
     }
@@ -128,194 +278,177 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
         cards,
         bodies,
         notes,
-        articles: HashMap::new(),
+        articles,
         spaces,
         space_members,
         ..LibraryStore::default()
     })
 }
 
+async fn list_all_cards_in_scope(
+    db: &LibraryDb,
+    scope: &CardScope,
+) -> Result<Vec<LibraryCard>, String> {
+    let mut out = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let page = db
+            .list_cards(scope, cursor.as_deref(), 500)
+            .await
+            .map_err(|e| e.to_string())?;
+        let next = page.next;
+        out.extend(page.cards);
+        match next {
+            Some(c) if !c.is_empty() => cursor = Some(c),
+            _ => break,
+        }
+    }
+    Ok(out)
+}
+
 impl PersistenceSink for SqlitePersistenceSink {
     fn save_setting(&self, key: &str, value: &str) {
-        let db = self.db.clone();
-        let k = key.to_owned();
-        let v = value.to_owned();
-        self.handle.spawn(async move {
-            let _ = db.set_setting(&k, &v).await;
+        let _ = self.tx.send(DbOp::SaveSetting {
+            key: key.to_owned(),
+            value: value.to_owned(),
         });
     }
 
     fn create_note(&self, card: &LibraryCard, body: &str) {
-        let db = self.db.clone();
-        let id = card.id.clone();
-        let input = CreateNoteInput {
-            title: card.title.clone(),
-            body: body.to_owned(),
-            metadata: None,
-            sample: None,
-        };
-        self.handle.spawn(async move {
-            let _ = db.create_note_with_id(id, input).await;
+        let _ = self.tx.send(DbOp::CreateNote {
+            id: card.id.clone(),
+            input: CreateNoteInput {
+                title: card.title.clone(),
+                body: body.to_owned(),
+                metadata: None,
+                sample: card.metadata.sample,
+            },
         });
     }
 
     fn create_quote(&self, card: &LibraryCard, body: &str) {
-        let db = self.db.clone();
-        let id = card.id.clone();
-        let input = CreateQuoteInput {
-            body: body.to_owned(),
-            attribution: card.description.clone(),
-            source_url: card.source_url.clone(),
-            metadata: None,
-            sample: None,
-        };
-        self.handle.spawn(async move {
-            let _ = db.create_quote_with_id(id, input).await;
+        let _ = self.tx.send(DbOp::CreateQuote {
+            id: card.id.clone(),
+            input: CreateQuoteInput {
+                body: body.to_owned(),
+                attribution: card.description.clone(),
+                source_url: card.source_url.clone(),
+                metadata: None,
+                sample: card.metadata.sample,
+            },
         });
     }
 
     fn capture_url(&self, card: &LibraryCard) {
-        let db = self.db.clone();
-        let id = card.id.clone();
         let Some(url) = card.source_url.clone() else {
             return;
         };
-        let input = CaptureUrlInput {
-            source_url: url,
-            capture_source: Some("desktop".to_owned()),
-            title: card.title.clone(),
-        };
-        self.handle.spawn(async move {
-            let _ = db.capture_url_with_id(id, input).await;
+        let _ = self.tx.send(DbOp::CaptureUrl {
+            id: card.id.clone(),
+            input: CaptureUrlInput {
+                source_url: url,
+                capture_source: Some("desktop".to_owned()),
+                title: card.title.clone(),
+            },
         });
     }
 
     fn update_item(&self, id: &str, title: Option<String>, body: String, note: String) {
-        let db = self.db.clone();
-        let input = UpdateItemInput {
-            id: id.to_owned(),
-            title,
-            description: None,
-            body: Some(body),
-            body_format: None,
-            note: Some(note),
-            source_url: None,
-            source_label: None,
-            local_asset_path: None,
-            thumbnail_path: None,
-            metadata: None,
-            metadata_patch: None,
-        };
-        self.handle.spawn(async move {
-            let _ = db.update_item(input).await;
+        let _ = self.tx.send(DbOp::UpdateItem {
+            input: Box::new(UpdateItemInput {
+                id: id.to_owned(),
+                title,
+                description: None,
+                body: Some(body),
+                body_format: None,
+                note: Some(note),
+                source_url: None,
+                source_label: None,
+                local_asset_path: None,
+                thumbnail_path: None,
+                metadata: None,
+                metadata_patch: None,
+            }),
         });
     }
 
     fn set_archived(&self, id: &str, archived: bool) {
-        let db = self.db.clone();
-        let item_id = id.to_owned();
-        self.handle.spawn(async move {
-            let _ = db.set_archived(&item_id, archived).await;
+        let _ = self.tx.send(DbOp::SetArchived {
+            id: id.to_owned(),
+            archived,
         });
     }
 
     fn delete_item(&self, id: &str) {
-        let db = self.db.clone();
-        let item_id = id.to_owned();
-        self.handle.spawn(async move {
-            let _ = db.delete_item(&item_id).await;
-        });
+        let _ = self.tx.send(DbOp::DeleteItem { id: id.to_owned() });
     }
 
     fn empty_trash(&self) {
-        let db = self.db.clone();
-        self.handle.spawn(async move {
-            let _ = db.delete_archived().await;
-        });
+        let _ = self.tx.send(DbOp::EmptyTrash);
     }
 
     fn remove_samples(&self) {
-        let db = self.db.clone();
-        self.handle.spawn(async move {
-            let _ = db.remove_samples().await;
-        });
+        let _ = self.tx.send(DbOp::RemoveSamples);
     }
 
     fn create_space(&self, space: &Space) {
-        let db = self.db.clone();
-        let id = space.id.clone();
-        let input = CreateSpaceInput {
-            name: space.name.clone(),
-            color: Some(space.color),
-            query: Some(space.query.clone()),
-            kind: Some(space.kind),
-        };
-        self.handle.spawn(async move {
-            let _ = db.create_space_with_id(id, input).await;
+        let _ = self.tx.send(DbOp::CreateSpace {
+            id: space.id.clone(),
+            input: CreateSpaceInput {
+                name: space.name.clone(),
+                color: Some(space.color),
+                query: Some(space.query.clone()),
+                kind: Some(space.kind),
+            },
         });
     }
 
     fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>) {
-        let db = self.db.clone();
-        let input = UpdateSpaceInput {
-            id: id.to_owned(),
-            name,
-            color,
-            query: None,
-            position: None,
-        };
-        self.handle.spawn(async move {
-            let _ = db.update_space(input).await;
+        let _ = self.tx.send(DbOp::UpdateSpace {
+            input: UpdateSpaceInput {
+                id: id.to_owned(),
+                name,
+                color,
+                query: None,
+                position: None,
+            },
         });
     }
 
     fn update_space_query(&self, id: &str, query: &SpaceQuery) {
-        let db = self.db.clone();
-        let input = UpdateSpaceInput {
-            id: id.to_owned(),
-            name: None,
-            color: None,
-            query: Some(query.clone()),
-            position: None,
-        };
-        self.handle.spawn(async move {
-            let _ = db.update_space(input).await;
+        let _ = self.tx.send(DbOp::UpdateSpace {
+            input: UpdateSpaceInput {
+                id: id.to_owned(),
+                name: None,
+                color: None,
+                query: Some(query.clone()),
+                position: None,
+            },
         });
     }
 
     fn delete_space(&self, id: &str) {
-        let db = self.db.clone();
-        let space_id = id.to_owned();
-        self.handle.spawn(async move {
-            let _ = db.delete_space(&space_id).await;
-        });
+        let _ = self.tx.send(DbOp::DeleteSpace { id: id.to_owned() });
     }
 
     fn swap_spaces(&self, a: &str, b: &str) {
-        let db = self.db.clone();
-        let first = a.to_owned();
-        let second = b.to_owned();
-        self.handle.spawn(async move {
-            let _ = db.swap_spaces(&first, &second).await;
+        let _ = self.tx.send(DbOp::SwapSpaces {
+            a: a.to_owned(),
+            b: b.to_owned(),
         });
     }
 
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool) {
-        let db = self.db.clone();
-        let sid = space_id.to_owned();
-        let iid = item_id.to_owned();
-        self.handle.spawn(async move {
-            if member {
-                let _ = db.add_to_space(&sid, &iid).await;
-            } else {
-                let _ = db.remove_from_space(&sid, &iid).await;
-            }
+        let _ = self.tx.send(DbOp::SetSpaceMembership {
+            space_id: space_id.to_owned(),
+            item_id: item_id.to_owned(),
+            member,
         });
     }
 }
 
 /// Wraps a real [`SqlitePersistenceSink`] in an `Arc<dyn PersistenceSink>`.
 #[must_use]
-pub fn arc_sqlite_sink(db: LibraryDb, handle: tokio::runtime::Handle) -> Arc<dyn PersistenceSink> {
+pub fn arc_sqlite_sink(db: LibraryDb, handle: &tokio::runtime::Handle) -> Arc<dyn PersistenceSink> {
     Arc::new(SqlitePersistenceSink::new(db, handle))
 }
