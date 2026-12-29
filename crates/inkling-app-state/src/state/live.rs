@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 use inkling_protocol::{LibraryCard, Space, SpaceKind};
 use rune::{TextEdit, Waker};
 
-use super::{InklingApp, LibraryStore, Route, ToastNotice};
+use super::{AiApp, AiApps, InklingApp, LibraryStore, Route, ToastNotice};
 
 /// A saved item as the backend now holds it.
 #[derive(Debug, Clone)]
@@ -42,6 +42,12 @@ pub enum BackendEvent {
     Problem(String),
     /// Whether the system will really open the app at login.
     LoginItem(bool),
+    /// Which AI apps have inkling, and what to say about the last change.
+    AiApps {
+        connected: Vec<AiApp>,
+        command: Option<String>,
+        said: Option<Result<String, String>>,
+    },
 }
 
 /// What the window shows for a link.
@@ -206,6 +212,18 @@ impl InklingApp {
                 self.toast = Some(ToastNotice::error(message));
             }
             BackendEvent::LoginItem(on) => self.settings.launch_at_login = on,
+            BackendEvent::AiApps {
+                connected,
+                command,
+                said,
+            } => {
+                self.settings.ai_apps = Some(AiApps { connected, command });
+                match said {
+                    Some(Ok(message)) => self.toast = Some(ToastNotice::info(message)),
+                    Some(Err(message)) => self.toast = Some(ToastNotice::error(message)),
+                    None => {}
+                }
+            }
         }
     }
 

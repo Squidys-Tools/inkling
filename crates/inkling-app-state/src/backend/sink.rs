@@ -8,7 +8,7 @@ use inkling_protocol::{
     LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor, SpaceQuery,
 };
 
-use crate::state::{LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
+use crate::state::{AiApp, LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
 pub trait PersistenceSink: Send + Sync {
@@ -64,6 +64,12 @@ pub trait PersistenceSink: Send + Sync {
 
     /// Starts or stops saving new pictures from the screenshots folder.
     fn set_screenshot_import(&self, _enabled: bool) {}
+
+    /// Adds inkling to an AI app, or takes it out.
+    fn set_ai_app(&self, _app: AiApp, _on: bool) {}
+
+    /// Looks again at which AI apps have inkling.
+    fn refresh_ai_apps(&self) {}
 
     /// Takes in an `inkling://` link; what to show for it arrives through the feed.
     fn open_link(&self, _url: &str) {}

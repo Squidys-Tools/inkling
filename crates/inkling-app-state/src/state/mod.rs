@@ -1,6 +1,7 @@
 //! Root state machine for Inkling's native Anomaly Rune desktop client,
 //! split into core app state, mutations, capture forms, library store, navigation, and settings.
 
+mod ai_apps;
 mod app;
 mod backup;
 pub mod capture;
@@ -18,6 +19,7 @@ pub mod pictures;
 pub mod settings;
 pub mod window;
 
+pub use ai_apps::{AiApp, AiApps};
 pub use app::{InklingApp, ToastNotice};
 pub use capture::{CaptureForm, NewSpaceForm, kind_name};
 pub use card_menu::{CardMenu, SpaceMenu};

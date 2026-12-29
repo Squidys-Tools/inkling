@@ -114,6 +114,8 @@ pub struct SettingsState {
     pub mcp_endpoint: String,
     /// What to paste into an AI app so that it can use this library.
     pub mcp_config: String,
+    /// The AI apps Settings can connect, on the person's own library.
+    pub ai_apps: Option<super::AiApps>,
     pub update_channel: UpdateChannel,
     pub update_status: String,
     /// The new version the sidebar and the Updates tab are showing.
@@ -155,6 +157,7 @@ impl Default for SettingsState {
             agent_save_enabled: false,
             mcp_endpoint: "http://127.0.0.1:47291/mcp".to_owned(),
             mcp_config: String::new(),
+            ai_apps: None,
             update_channel: UpdateChannel::Stable,
             update_status: format!("Up to date (v{})", env!("CARGO_PKG_VERSION")),
             update: None,

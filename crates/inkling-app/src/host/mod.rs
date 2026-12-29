@@ -5,6 +5,7 @@
 //! bridges UI mutations directly through [`LiveDesktopSink`].
 
 mod agent;
+mod ai_apps;
 mod login;
 mod sink;
 mod updates;
@@ -25,6 +26,7 @@ use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, apply_saved_preferences, snapshot_from_db,
 };
 use inkling_app_state::state::BackendFeed;
+use inkling_app_state::state::{AiApps, SettingsState};
 use inkling_core::LibraryPaths;
 use inkling_core::logging::LOG_FILE;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
@@ -232,8 +234,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         &mut app.settings,
         &mut app.library,
     ));
-    populate_desktop_settings(&mut app, &lib_dir, &host);
-    app.settings.mcp_config = agent::mcp_config(args.library.as_deref());
+    let connector = populate_desktop_settings(&mut app, &lib_dir, &host, args.library.as_deref());
     let login = login::for_library(args.library.is_none(), &mut app.settings);
     let channel = app.settings.update_channel;
     show_update(&mut app, &runtime.block_on(host.state.updater.state()));
@@ -259,7 +260,8 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         Arc::clone(&no_overlay),
         Arc::clone(&host.state.embedder),
     )
-    .with_login_switch(login);
+    .with_login_switch(login)
+    .with_connector(connector);
     app.settings.last_backup_label = sink.last_backup();
     // The sidebar counts each Trail by what its search finds, not by its words alone.
     for trail in &trails {
@@ -294,7 +296,29 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     })
 }
 
-fn populate_desktop_settings(app: &mut InklingApp, lib_dir: &Path, host: &RunningDesktopHost) {
+/// Puts the AI app config in Settings, and offers one-press connecting for the person's
+/// own library. A scratch run must never leave itself in another app's settings.
+fn offer_ai_apps(
+    settings: &mut SettingsState,
+    named_library: Option<&Path>,
+) -> Option<Arc<ai_apps::Connector>> {
+    let launch = agent::this_launch(named_library)?;
+    settings.mcp_config = agent::mcp_config(&launch);
+    let own = named_library.is_none().then_some(launch)?;
+    let connector = Arc::new(ai_apps::Connector::for_this_computer(own)?);
+    settings.ai_apps = Some(AiApps {
+        connected: connector.connected(),
+        command: None,
+    });
+    Some(connector)
+}
+
+fn populate_desktop_settings(
+    app: &mut InklingApp,
+    lib_dir: &Path,
+    host: &RunningDesktopHost,
+    named_library: Option<&Path>,
+) -> Option<Arc<ai_apps::Connector>> {
     app.pictures.set_library(lib_dir.to_path_buf());
     app.settings.library_path_display = lib_dir.display().to_string();
     app.settings.log_file = Some(LibraryPaths::new(lib_dir).logs_dir().join(LOG_FILE));
@@ -305,6 +329,7 @@ fn populate_desktop_settings(app: &mut InklingApp, lib_dir: &Path, host: &Runnin
         .mcp_endpoint
         .clone_from(&host.info.mcp_http_url);
     app.settings.database_size_label = format_db_size(&LibraryPaths::new(lib_dir).database());
+    offer_ai_apps(&mut app.settings, named_library)
 }
 
 /// Takes the staged [`InklingApp`] prepared by [`boot_desktop_session`].

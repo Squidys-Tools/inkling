@@ -29,12 +29,17 @@ pub fn earlier_app_library() -> Option<PathBuf> {
 
 /// Electron's `appData` folder for `os`, with the name that app used inside it.
 fn earlier_app_data(os: &str, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    Some(app_data_dir(os, var)?.join("com.inkling.library"))
+}
+
+/// Where desktop apps keep their settings on `os`.
+pub fn app_data_dir(os: &str, var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
     let home = || {
         var("HOME")
             .or_else(|| var("USERPROFILE"))
             .map(PathBuf::from)
     };
-    let app_data = match os {
+    match os {
         "windows" => var("APPDATA")
             .map(PathBuf::from)
             .or_else(|| Some(home()?.join("AppData").join("Roaming"))),
@@ -42,8 +47,7 @@ fn earlier_app_data(os: &str, var: impl Fn(&str) -> Option<OsString>) -> Option<
         _ => var("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| Some(home()?.join(".config"))),
-    }?;
-    Some(app_data.join("com.inkling.library"))
+    }
 }
 
 /// Canonical directory layout for a single local inkling library.
