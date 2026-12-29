@@ -111,41 +111,48 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
         );
 
     if s.new_space.kind == SpaceKind::Smart {
-        let mut kind_row = row().items_center().gap(6.0);
-        for (label, opt) in [
-            ("Any", None),
-            ("Article", Some(ItemKind::Article)),
-            ("Note", Some(ItemKind::Note)),
-            ("Quote", Some(ItemKind::Quote)),
-            ("Image", Some(ItemKind::Image)),
-        ] {
+        let smart_chip = |label: &'static str, opt: Option<ItemKind>| {
             let active = s.new_space.smart_kind == opt;
-            kind_row = kind_row.child(
-                row()
-                    .key(format!("smart-kind-{label}"))
-                    .role("button")
-                    .label(format!("Match {label}"))
-                    .focusable(true)
-                    .h(28.0)
-                    .px(12.0)
-                    .center()
-                    .radius(999.0)
-                    .fill(if active { t.accent_soft } else { t.sunken })
-                    .border(1.0, if active { t.accent } else { t.border })
-                    .on_press(move |app: &mut InklingApp| app.new_space.smart_kind = opt)
-                    .child(
-                        text(label)
-                            .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
-                            .color(if active { t.accent_strong } else { t.muted }),
-                    ),
-            );
-        }
+            row()
+                .key(format!("smart-kind-{label}"))
+                .role("button")
+                .label(format!("Match {label}"))
+                .focusable(true)
+                .h(28.0)
+                .px(11.0)
+                .center()
+                .radius(999.0)
+                .fill(if active { t.accent_soft } else { t.sunken })
+                .border(1.0, if active { t.accent } else { t.border })
+                .on_press(move |app: &mut InklingApp| app.new_space.smart_kind = opt)
+                .child(
+                    text(label)
+                        .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
+                        .color(if active { t.accent_strong } else { t.muted }),
+                )
+        };
+
+        let kind_row_top = row()
+            .items_center()
+            .gap(6.0)
+            .child(smart_chip("Any", None))
+            .child(smart_chip("Article", Some(ItemKind::Article)))
+            .child(smart_chip("Note", Some(ItemKind::Note)))
+            .child(smart_chip("Quote", Some(ItemKind::Quote)))
+            .child(smart_chip("Image", Some(ItemKind::Image)));
+        let kind_row_bottom = row()
+            .items_center()
+            .gap(6.0)
+            .child(smart_chip("PDF", Some(ItemKind::Pdf)))
+            .child(smart_chip("Book", Some(ItemKind::Book)))
+            .child(smart_chip("Video", Some(ItemKind::Video)))
+            .child(smart_chip("File", Some(ItemKind::File)));
 
         card = card.child(
             col()
                 .key("new-space-smart-fields")
                 .w_full()
-                .gap(12.0)
+                .gap(10.0)
                 .child(
                     TextInput::new(&s.new_space.smart_text)
                         .label("Trail filter query")
@@ -155,7 +162,8 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                         .build(k)
                         .key("new-space-smart-text"),
                 )
-                .child(kind_row),
+                .child(kind_row_top)
+                .child(kind_row_bottom),
         );
     }
 

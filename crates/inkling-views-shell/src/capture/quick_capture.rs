@@ -163,8 +163,9 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
     let mut card = col()
         .key("capture-modal")
         .w(540.0)
+        .h(520.0)
         .padding(24.0)
-        .gap(18.0)
+        .gap(16.0)
         .radius(18.0)
         .fill(t.surface)
         .border(1.0, t.border_strong)
@@ -189,7 +190,15 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                 ),
         )
         .child(tabs)
-        .child(body);
+        .child(
+            col()
+                .key("capture-body-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec::default())
+                .child(body),
+        );
 
     if let Some(ref err) = s.capture.validation_error {
         card = card.child(
