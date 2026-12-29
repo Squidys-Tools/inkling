@@ -278,6 +278,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         &mut app.settings,
         &mut app.library,
     ));
+    app.pictures.set_library(lib_dir.clone());
     populate_desktop_settings(&mut app, &lib_dir, &host);
     let channel = app.settings.update_channel;
     show_update(&mut app, &runtime.block_on(host.state.updater.state()));

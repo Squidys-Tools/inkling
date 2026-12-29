@@ -13,6 +13,7 @@ use super::capture::{CaptureForm, NewSpaceForm};
 use super::library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 use super::mutations::DetailText;
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
+use super::pictures::Pictures;
 use super::settings::{ReaderWidth, SettingsState, UpdateChannel};
 use crate::backend::PersistenceSink;
 use crate::platform::{PlatformKind, current_platform};
@@ -94,6 +95,7 @@ pub struct InklingApp {
     pub clock_secs: f64,
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
+    pub pictures: Pictures,
 }
 
 impl std::fmt::Debug for InklingApp {
@@ -152,6 +154,7 @@ impl InklingApp {
             clock_secs: 0.4,
             toast: None,
             persistence: None,
+            pictures: Pictures::default(),
         }
     }
 

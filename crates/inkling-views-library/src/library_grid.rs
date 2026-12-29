@@ -206,6 +206,7 @@ fn build_masonry_grid(
                 let is_focused = s.library.focused_card_index == Some(card_idx);
                 columns[lane].push(library_card_el(
                     card,
+                    &s.pictures,
                     is_selected,
                     is_focused,
                     multi_selecting,
