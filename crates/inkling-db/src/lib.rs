@@ -6,6 +6,7 @@ pub mod entities;
 pub mod error;
 pub mod migration;
 pub mod repo;
+mod search_index;
 
 pub use error::DbError;
 pub use migration::Migrator;
@@ -131,6 +132,7 @@ impl LibraryDb {
 
     async fn initialize(path: PathBuf, conn: DatabaseConnection) -> Result<Self, DbError> {
         Migrator::up(&conn, None).await?;
+        search_index::ensure(&conn).await?;
         conn.execute_raw(Statement::from_string(
             DbBackend::Sqlite,
             "PRAGMA optimize;".to_owned(),

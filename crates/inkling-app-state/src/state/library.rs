@@ -378,8 +378,8 @@ impl LibraryStore {
                 let Some(first) = first_term else {
                     return true;
                 };
-                // The library's answer also holds cards that match by meaning only. It does
-                // not look at what a link was imported with, so those are matched here too.
+                // The library's answer also holds cards that match by meaning only, but it is
+                // one page long, so a link's imported tags, folder and note are matched here too.
                 if let Some(ref ranks) = ranks {
                     if ranks.contains_key(card.id.as_str()) {
                         return true;
