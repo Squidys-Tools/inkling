@@ -46,7 +46,8 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
     };
     let main_width = (viewport.0 - sidebar_w - inspector_w - 24.0).max(320.0);
 
-    let main_content = build_main_content(s, main_width, &k);
+    let mut layer = Vec::new();
+    let main_content = build_main_content(s, main_width, &k, &mut layer);
     let shell_el = build_split_shell(s, cx, main_content, &k);
 
     let mut root = el()
@@ -56,7 +57,8 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .fill(t.window)
         .on_drop_files(|app: &mut InklingApp, files, _| app.add_files(files))
         .on_paste_content(|app: &mut InklingApp, content, _| app.paste(content))
-        .child(shell_el);
+        .child(shell_el)
+        .children(layer);
 
     let mut layer = Vec::new();
     if let Some(menu) = card_menu_el(s, &k, &mut layer) {
@@ -93,7 +95,7 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
     root
 }
 
-fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit) -> El {
+fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit, layer: &mut Vec<El>) -> El {
     match &s.route {
         Route::Onboarding => onboarding_view(s, k),
         Route::Item(id) => item_detail_view(s, id, k),
@@ -103,7 +105,7 @@ fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit) -> El {
             .h_full()
             .min_h(0.0)
             .child(workspace_topbar_view(s, k))
-            .child(library_grid_view(s, main_width, k)),
+            .child(library_grid_view(s, main_width, k, layer)),
     }
 }
 
@@ -213,6 +215,8 @@ fn build_toast_overlay(
         Some(InklingApp::ask_to_undo_import)
     } else if !toast.restorable.is_empty() {
         Some(InklingApp::undo_trash)
+    } else if toast.refile.is_some() {
+        Some(InklingApp::undo_filing)
     } else {
         None
     };

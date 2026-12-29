@@ -1,19 +1,22 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
-use inkling_app_state::{CaptureTab, DeleteTarget, InklingApp, KindFilter, Route, kind_name};
+use crate::detail::web_link;
+use inkling_app_state::{
+    CaptureTab, DeleteTarget, InklingApp, KindFilter, Route, ToastNotice, kind_name,
+};
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
 use inkling_protocol::{SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
-use rune::{El, col, el, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
+use rune::{El, Tx, col, el, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Menu, MenuItem, TextInput};
 
 const GRID_GAP: f32 = 14.0;
 const GRID_PADDING: f32 = 24.0;
 
 /// Renders the active library scope (`Everything`, `Space`, or `Trash`) in a balanced masonry grid.
 #[must_use]
-pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
+pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit, layer: &mut Vec<El>) -> El {
     let t = k.ext::<InklingTokens>();
     let visible = s.current_visible_cards();
     let is_trash = matches!(s.route, Route::Trash);
@@ -69,7 +72,7 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
                 .py(10.0)
                 .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
                 .fill(t.surface)
-                .child(selection_bar(s, is_trash, k)),
+                .child(selection_bar(s, is_trash, k, layer)),
         )
 }
 
@@ -439,9 +442,37 @@ fn smart_space_query_row(s: &InklingApp, k: &Kit) -> El {
         )
 }
 
-fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
+fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit, layer: &mut Vec<El>) -> El {
     let t = k.ext::<InklingTokens>();
     let count = s.library.selected_ids.len();
+    let mut actions = row().items_center().gap(8.0);
+    if !is_trash {
+        actions = actions.children(pile_actions(s, k, layer));
+    }
+    actions = actions
+        .children(copy_links_button(s, k))
+        .child(
+            Button::new(if is_trash { "Restore" } else { "Move to Trash" })
+                .variant(if is_trash {
+                    ButtonVariant::Submit
+                } else {
+                    ButtonVariant::Danger
+                })
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp| {
+                    app.archive_or_restore_selected(!is_trash);
+                })
+                .build(k)
+                .key("selection-archive-btn"),
+        )
+        .child(
+            Button::new("Clear")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(InklingApp::clear_selection)
+                .build(k)
+                .key("selection-clear-btn"),
+        );
     row()
         .key("selection-bar")
         .w_full()
@@ -457,31 +488,99 @@ fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
                 .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
                 .color(t.ink_strong),
         )
-        .child(
-            row()
-                .items_center()
-                .gap(8.0)
-                .child(
-                    Button::new(if is_trash { "Restore" } else { "Move to Trash" })
-                        .variant(if is_trash {
-                            ButtonVariant::Submit
-                        } else {
-                            ButtonVariant::Danger
-                        })
-                        .control_size(ControlSize::Regular)
-                        .on_press(move |app: &mut InklingApp| {
-                            app.archive_or_restore_selected(!is_trash);
-                        })
-                        .build(k)
-                        .key("selection-archive-btn"),
-                )
-                .child(
-                    Button::new("Clear")
-                        .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Regular)
-                        .on_press(|app: &mut InklingApp| app.clear_selection())
-                        .build(k)
-                        .key("selection-clear-btn"),
-                ),
-        )
+        .child(actions)
+}
+
+/// The picked cards, in the library's order.
+fn picked(s: &InklingApp) -> Vec<String> {
+    s.library
+        .cards
+        .iter()
+        .filter(|card| s.library.selected_ids.contains(&card.id))
+        .map(|card| card.id.clone())
+        .collect()
+}
+
+/// Add to Pile, and inside a Pile, Remove from Pile.
+fn pile_actions(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Vec<El> {
+    let piles = s
+        .library
+        .spaces
+        .iter()
+        .filter(|space| space.kind == SpaceKind::Regular)
+        .collect::<Vec<_>>();
+    let mut actions = Vec::new();
+    if !piles.is_empty() {
+        let trigger = Button::new("Add to Pile")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(|app: &mut InklingApp| app.pile_picker_open = !app.pile_picker_open)
+            .build(k)
+            .key("selection-pile-btn");
+        let mut menu = Menu::new("selection-piles")
+            .label("Add to Pile")
+            .trigger(trigger)
+            .open(s.pile_picker_open)
+            .on_close(|app: &mut InklingApp| app.pile_picker_open = false);
+        for pile in &piles {
+            let pile_id = pile.id.clone();
+            menu = menu.item(
+                MenuItem::new(pile.name.clone())
+                    .key(format!("selection-pile-{}", pile.id))
+                    .on_select(move |app: &mut InklingApp| {
+                        app.pile_picker_open = false;
+                        let ids = picked(app);
+                        app.add_to_pile(&pile_id, &ids);
+                    }),
+            );
+        }
+        actions.push(menu.build(k, layer));
+    }
+    if let Route::Space(open) = &s.route
+        && piles.iter().any(|pile| &pile.id == open)
+    {
+        let pile_id = open.clone();
+        actions.push(
+            Button::new("Remove from Pile")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp| {
+                    let ids = picked(app);
+                    app.remove_from_pile(&pile_id, &ids);
+                })
+                .build(k)
+                .key("selection-unpile-btn"),
+        );
+    }
+    actions
+}
+
+/// Copies the web address of each picked card that has one, a line apiece.
+fn copy_links_button(s: &InklingApp, k: &Kit) -> Option<El> {
+    let links: Vec<String> = picked(s)
+        .iter()
+        .filter_map(|id| s.library.card_by_id(id))
+        .filter_map(web_link)
+        .collect();
+    if links.is_empty() {
+        return None;
+    }
+    let label = match links.len() {
+        1 => "Copy 1 link".to_owned(),
+        count => format!("Copy {count} links"),
+    };
+    Some(
+        Button::new(label)
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(move |app: &mut InklingApp, tx: &mut Tx| {
+                tx.copy(links.join("\n"));
+                app.toast = Some(ToastNotice::info(match links.len() {
+                    1 => "Link copied".to_owned(),
+                    count => format!("{count} links copied"),
+                }));
+            })
+            .build(k)
+            .key("selection-copy-btn"),
+    )
 }

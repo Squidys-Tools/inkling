@@ -2,7 +2,7 @@
 
 use inkling_protocol::{Space, SpaceKind};
 
-use super::app::{InklingApp, ToastNotice};
+use super::app::{InklingApp, Refile, ToastNotice};
 
 /// Cards being dragged: one, or the whole selection.
 #[derive(Debug, Clone)]
@@ -52,7 +52,25 @@ impl InklingApp {
         self.set_in_pile(pile, ids, true);
     }
 
+    /// Takes these items out of the Pile.
+    pub fn remove_from_pile(&mut self, pile: &str, ids: &[String]) {
+        self.set_in_pile(pile, ids, false);
+    }
+
+    /// Reverses the filing the notice tells of, and only that.
+    pub fn undo_filing(&mut self) {
+        let Some(refile) = self.toast.take().and_then(|toast| toast.refile) else {
+            return;
+        };
+        self.set_in_pile(&refile.pile, &refile.ids, !refile.added);
+        if let Some(toast) = &mut self.toast {
+            toast.action_label = None;
+            toast.refile = None;
+        }
+    }
+
     fn set_in_pile(&mut self, pile: &str, ids: &[String], member: bool) {
+        let mut changed = Vec::new();
         for id in ids {
             let is_member = self
                 .library
@@ -61,14 +79,27 @@ impl InklingApp {
                 .is_some_and(|members| members.contains(id));
             if is_member != member {
                 self.toggle_item_space(pile, id);
+                changed.push(id.clone());
             }
         }
         if let Some(name) = self.library.space_by_id(pile).map(|s| s.name.clone()) {
-            self.toast = Some(ToastNotice::info(if member {
+            let message = if member {
                 format!("Added to {name}")
             } else {
                 format!("Removed from {name}")
-            }));
+            };
+            self.toast = Some(if changed.is_empty() {
+                ToastNotice::info(message)
+            } else {
+                ToastNotice::with_undo_filing(
+                    message,
+                    Refile {
+                        pile: pile.to_owned(),
+                        ids: changed,
+                        added: member,
+                    },
+                )
+            });
         }
     }
 
