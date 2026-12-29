@@ -32,8 +32,32 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
     };
 
     let id_for_archive = card.id.clone();
+    let id_for_delete = card.id.clone();
     let archived = card.archived;
     let has_article = card.has_article_content || s.library.articles.contains_key(&card.id);
+    let (prev_id, next_id) = s.adjacent_item_ids(&card.id);
+
+    let prev_btn = if let Some(pid) = prev_id {
+        Button::new("Prev")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(move |app: &mut InklingApp| app.open_item(pid.clone()))
+            .build(k)
+            .key("detail-prev-btn")
+    } else {
+        el().size(0.0, 0.0)
+    };
+
+    let next_btn = if let Some(nid) = next_id {
+        Button::new("Next")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(move |app: &mut InklingApp| app.open_item(nid.clone()))
+            .build(k)
+            .key("detail-next-btn")
+    } else {
+        el().size(0.0, 0.0)
+    };
 
     let header = row()
         .key("detail-header")
@@ -46,7 +70,7 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         .child(
             row()
                 .items_center()
-                .gap(12.0)
+                .gap(10.0)
                 .child(
                     Button::new("Back")
                         .variant(ButtonVariant::Ghost)
@@ -55,6 +79,8 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                         .build(k)
                         .key("detail-back-btn"),
                 )
+                .child(prev_btn)
+                .child(next_btn)
                 .child(el().w(1.0).h(14.0).fill(t.border))
                 .child(kind_eyebrow(ItemKind::parse_or_default(&card.kind), k)),
         )
@@ -97,7 +123,19 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                         })
                         .build(k)
                         .key("detail-archive-btn"),
-                ),
+                )
+                .child(if archived {
+                    Button::new("Delete forever")
+                        .variant(ButtonVariant::Danger)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |app: &mut InklingApp| {
+                            app.delete_item_permanently(&id_for_delete);
+                        })
+                        .build(k)
+                        .key("detail-delete-forever-btn")
+                } else {
+                    el().size(0.0, 0.0)
+                }),
         );
 
     let main_body = if s.reader_mode && has_article {

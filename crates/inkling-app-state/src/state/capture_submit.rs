@@ -71,10 +71,7 @@ impl InklingApp {
         self.library.cards.insert(0, card);
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: "Saved note to library.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved note to library."));
     }
 
     fn submit_quote_capture(&mut self, now: i64) {
@@ -110,10 +107,7 @@ impl InklingApp {
         self.library.cards.insert(0, card);
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: "Saved quote to library.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved quote to library."));
     }
 
     fn submit_url_capture(&mut self, now: i64) {
@@ -157,10 +151,7 @@ impl InklingApp {
         self.library.cards.insert(0, card);
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: "Saved web link to library.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved web link to library."));
     }
 
     fn submit_import_capture(&mut self, now: i64) {
@@ -204,10 +195,9 @@ impl InklingApp {
         }
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: format!("Imported {count} bookmark(s) ({source_name})."),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!(
+            "Imported {count} bookmark(s) ({source_name})."
+        )));
     }
 
     /// Creates a new Space from `self.new_space`.
@@ -248,9 +238,6 @@ impl InklingApp {
         self.new_space.reset();
         self.modal = None;
         self.navigate(Route::Space(id));
-        self.toast = Some(ToastNotice {
-            message: format!("Created Space “{name}”."),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!("Created Space “{name}”.")));
     }
 }

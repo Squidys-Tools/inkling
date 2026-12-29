@@ -16,7 +16,7 @@ use inkling_app_state::{InklingApp, UpdateChannel, UpdateOffer};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
-use inkling_protocol::{LibraryCard, Space, SpaceColor};
+use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceQuery};
 use inkling_updater::{
     InstallTarget, Package, UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase,
     UpdateState,
@@ -245,16 +245,38 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         Err(err) => return Err(err),
     };
 
-    let (store, saved_theme) = runtime.block_on(async {
+    let (store, saved_theme, agent_read, agent_save) = runtime.block_on(async {
         let store = snapshot_from_db(&host.state.db).await.unwrap_or_default();
         let theme = load_saved_theme(&host.state.db).await;
-        (store, theme)
+        let read = host
+            .state
+            .db
+            .get_setting("agent_access_read")
+            .await
+            .ok()
+            .flatten()
+            .map(|v| v != "false");
+        let save = host
+            .state
+            .db
+            .get_setting("agent_access_save")
+            .await
+            .ok()
+            .flatten()
+            .map(|v| v == "true");
+        (store, theme, read, save)
     });
 
     let mut app = InklingApp::new_empty();
     app.library = store;
     if let Some(theme) = saved_theme {
         app.settings.theme = theme;
+    }
+    if let Some(read) = agent_read {
+        app.settings.agent_read_enabled = read;
+    }
+    if let Some(save) = agent_save {
+        app.settings.agent_save_enabled = save;
     }
     app.settings.library_path_display = lib_dir.display().to_string();
     app.settings.receiver_port = host.bound_addr.port();
@@ -354,14 +376,23 @@ impl PersistenceSink for LiveDesktopSink {
     fn set_archived(&self, id: &str, archived: bool) {
         self.inner.set_archived(id, archived);
     }
+    fn delete_item(&self, id: &str) {
+        self.inner.delete_item(id);
+    }
     fn empty_trash(&self) {
         self.inner.empty_trash();
+    }
+    fn remove_samples(&self) {
+        self.inner.remove_samples();
     }
     fn create_space(&self, space: &Space) {
         self.inner.create_space(space);
     }
     fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>) {
         self.inner.update_space(id, name, color);
+    }
+    fn update_space_query(&self, id: &str, query: &SpaceQuery) {
+        self.inner.update_space_query(id, query);
     }
     fn delete_space(&self, id: &str) {
         self.inner.delete_space(id);

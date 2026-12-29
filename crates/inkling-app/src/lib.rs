@@ -46,6 +46,10 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
         s.inspector.toggle();
         return true;
     }
+    if ev.is_command('p') && ev.mods.shift {
+        s.open_command_mode();
+        return true;
+    }
     if ev.is_command('k') {
         s.focus_search();
         return true;
@@ -101,6 +105,29 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
     if ev.is_command('0') {
         s.reset_card_size();
         return true;
+    }
+
+    // Previous / Next item navigation in Item Detail when no modal owns focus.
+    if let Route::Item(ref current_id) = s.route
+        && s.modal.is_none()
+        && !ev.mods.cmd
+        && !ev.mods.ctrl
+        && !ev.mods.alt
+        && let Key::Text(ch) = &ev.key
+    {
+        let (prev_id, next_id) = s.adjacent_item_ids(current_id);
+        if ch == "["
+            && let Some(pid) = prev_id
+        {
+            s.open_item(pid);
+            return true;
+        }
+        if ch == "]"
+            && let Some(nid) = next_id
+        {
+            s.open_item(nid);
+            return true;
+        }
     }
 
     // Grid keyboard navigation when no modal or text input owns focus.

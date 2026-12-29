@@ -131,7 +131,48 @@ pub(super) fn appearance_tab(s: &InklingApp, k: &Kit) -> El {
 
 pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    col()
+    let breakdown = s.kind_breakdown();
+    let total = s.library.active_count().max(1);
+
+    let mut bar = row()
+        .key("library-kind-bar")
+        .w_full()
+        .h(8.0)
+        .radius(4.0)
+        .clip_rounded(4.0)
+        .gap(2.0)
+        .fill(t.border);
+    let mut legend = col().key("library-kind-legend").w_full().gap(6.0);
+    for (kind, count) in &breakdown {
+        let color = t.kind.for_kind(*kind);
+        #[allow(clippy::cast_precision_loss)]
+        let weight = (*count as f32 / total as f32).max(0.05);
+        bar = bar.child(el().h(8.0).grow(weight).fill(color));
+        legend = legend.child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    row()
+                        .items_center()
+                        .gap(8.0)
+                        .child(el().size(8.0, 8.0).radius(4.0).fill(color))
+                        .child(
+                            text(kind.as_str())
+                                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                                .color(t.ink_soft),
+                        ),
+                )
+                .child(
+                    text(format!("{count}"))
+                        .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
+                        .color(t.muted),
+                ),
+        );
+    }
+
+    let mut content = col()
         .w_full()
         .gap(14.0)
         .child(section_eyebrow("Local Library", k))
@@ -168,5 +209,24 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                             .key("settings-export-backup-btn"),
                     ),
                 ),
-        )
+        );
+
+    if !breakdown.is_empty() {
+        content = content
+            .child(hairline(k))
+            .child(section_eyebrow("Content Breakdown", k))
+            .child(
+                col()
+                    .w_full()
+                    .padding(16.0)
+                    .gap(12.0)
+                    .radius(12.0)
+                    .fill(t.sunken)
+                    .border(1.0, t.border)
+                    .child(bar)
+                    .child(legend),
+            );
+    }
+
+    content
 }
