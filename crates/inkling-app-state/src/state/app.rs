@@ -259,6 +259,10 @@ impl InklingApp {
 
     /// Opens the Settings sheet on `tab`.
     pub fn open_settings(&mut self, tab: SettingsTab) {
+        // An app may have been set up or changed since Settings was last open.
+        if let Some(sink) = &self.persistence {
+            sink.refresh_ai_apps();
+        }
         self.modal = Some(ModalKind::Settings(tab));
     }
 

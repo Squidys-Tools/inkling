@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 /// The program an AI app is told to run, and its arguments.
-#[derive(Debug, PartialEq, Eq)]
-struct Launch {
-    command: PathBuf,
-    args: Vec<String>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Launch {
+    pub(super) command: PathBuf,
+    pub(super) args: Vec<String>,
 }
 
 fn command_line(exe: &Path) -> PathBuf {
@@ -42,18 +42,21 @@ fn launch(
     Launch { command, args }
 }
 
-/// The settings to paste into an AI app, for this copy of inkling.
-pub(super) fn mcp_config(library: Option<&Path>) -> String {
-    let Ok(exe) = std::env::current_exe() else {
-        return String::new();
-    };
+/// How to start the server for this copy of inkling.
+pub(super) fn this_launch(library: Option<&Path>) -> Option<Launch> {
+    let exe = std::env::current_exe().ok()?;
     let env_path = |name| std::env::var_os(name).map(PathBuf::from);
-    let Launch { command, args } = launch(
+    Some(launch(
         &exe,
         env_path("APPIMAGE").as_deref(),
         env_path("APPDIR").as_deref(),
         library,
-    );
+    ))
+}
+
+/// The settings to paste into an AI app.
+pub(super) fn mcp_config(launch: &Launch) -> String {
+    let Launch { command, args } = launch;
     let config = json!({ "mcpServers": { "inkling": { "command": command, "args": args } } });
     serde_json::to_string_pretty(&config).unwrap_or_default()
 }

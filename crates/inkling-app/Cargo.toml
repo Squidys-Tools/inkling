@@ -33,6 +33,7 @@ rune = { workspace = true, features = ["native-file-dialog"] }
 rune-kit.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
+toml_edit.workspace = true
 tracing.workspace = true
 xcap = { workspace = true, optional = true }
 

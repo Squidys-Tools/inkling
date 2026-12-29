@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use inkling_ai::Embedder;
 use inkling_app_state::backend::{PersistenceSink, SqlitePersistenceSink, snapshot_from_db};
-use inkling_app_state::state::FeedSender;
+use inkling_app_state::state::{AiApp, BackendEvent, FeedSender};
 use inkling_app_state::{LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
@@ -23,6 +23,7 @@ use inkling_updater::UpdateController;
 use tokio::io::AsyncReadExt as _;
 
 use super::WAKER;
+use super::ai_apps::Connector;
 use super::login::LoginSwitch;
 use super::updates::updater_channel;
 use crate::{folders, links, screen};
@@ -48,6 +49,8 @@ pub(super) struct LiveDesktopSink {
     answers: Arc<Mutex<Vec<LibraryAnswer>>>,
     /// Set when this session may add or remove the system's login entry.
     login: Option<Arc<LoginSwitch>>,
+    /// Set when this session may write other apps' MCP settings.
+    connector: Option<Arc<Connector>>,
 }
 
 impl LiveDesktopSink {
@@ -78,7 +81,13 @@ impl LiveDesktopSink {
             typed: Arc::default(),
             answers: Arc::default(),
             login: None,
+            connector: None,
         }
+    }
+
+    pub(super) fn with_connector(mut self, connector: Option<Arc<Connector>>) -> Self {
+        self.connector = connector;
+        self
     }
 
     pub(super) fn with_login_switch(mut self, login: Option<Arc<LoginSwitch>>) -> Self {
@@ -389,6 +398,27 @@ impl PersistenceSink for LiveDesktopSink {
             "Exported {} items to {}",
             summary.items, summary.directory
         ))
+    }
+
+    fn set_ai_app(&self, app: AiApp, on: bool) {
+        if let Some(connector) = self.connector.clone() {
+            let feed = self.feed.clone();
+            self.handle
+                .spawn_blocking(move || feed.send(connector.set(app, on)));
+        }
+    }
+
+    fn refresh_ai_apps(&self) {
+        if let Some(connector) = self.connector.clone() {
+            let feed = self.feed.clone();
+            self.handle.spawn_blocking(move || {
+                feed.send(BackendEvent::AiApps {
+                    connected: connector.connected(),
+                    command: None,
+                    said: None,
+                })
+            });
+        }
     }
 
     fn open_link(&self, url: &str) {

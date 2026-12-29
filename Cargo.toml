@@ -98,6 +98,7 @@ tempfile = "3.27.0"
 thiserror = "2.0.24"
 tokio-stream = { version = "0.1.19", features = ["sync"] }
 tokenizers = { version = "1.0.1", default-features = false, features = ["convert", "normalizers", "wordpiece"] }
+toml_edit = "0.25"
 tokio = { version = "1.55.1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
 tower = { version = "0.5.3", features = ["util"] }
 tower-http = { version = "0.7.1", features = ["limit", "trace"] }

@@ -1,5 +1,6 @@
 //! Extension, AI & MCP, Updates, Open Source (BOM), and About Settings tabs.
 
+use inkling_app_state::state::{AiApp, AiApps};
 use inkling_app_state::{
     InklingApp, ToastNotice, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
 };
@@ -123,10 +124,78 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
                         .color(t.ink),
                 ),
         );
+    if let Some(apps) = &s.settings.ai_apps {
+        tab = tab.child(apps_box(apps, k));
+    }
     if !s.settings.mcp_config.is_empty() {
         tab = tab.child(connect_box(s, k));
     }
     tab
+}
+
+/// The AI apps inkling can add itself to, each with its own button.
+fn apps_box(apps: &AiApps, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut list = col()
+        .key("setting-ai-apps")
+        .w_full()
+        .padding(14.0)
+        .gap(8.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .border(1.0, t.border);
+    for app in AiApp::ALL {
+        let on = apps.connected.contains(&app);
+        list = list.child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    text(app.name())
+                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+                        .color(t.ink),
+                )
+                .child(
+                    Button::new(if on { "Remove" } else { "Connect" })
+                        .variant(if on {
+                            ButtonVariant::Ghost
+                        } else {
+                            ButtonVariant::Neutral
+                        })
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |state: &mut InklingApp| state.set_ai_app(app, !on))
+                        .build(k)
+                        .key(format!("setting-ai-{}", app.key())),
+                ),
+        );
+    }
+    if let Some(command) = apps.command.clone() {
+        let copied = command.clone();
+        list = list
+            .child(
+                text(command)
+                    .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
+                    .color(t.muted)
+                    .wrap()
+                    .selectable(true),
+            )
+            .child(
+                row().w_full().justify_end().child(
+                    Button::new("Copy command")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(move |state: &mut InklingApp, tx: &mut Tx| {
+                            tx.copy(copied.clone());
+                            state.toast = Some(ToastNotice::info("Command copied"));
+                        })
+                        .build(k)
+                        .key("setting-ai-copy-command"),
+                ),
+            );
+    }
+    list
 }
 
 /// The settings that let another app start inkling's MCP server, ready to copy.
@@ -148,7 +217,7 @@ fn connect_box(s: &InklingApp, k: &Kit) -> El {
                 .justify_between()
                 .gap(12.0)
                 .child(
-                    text("Connect an AI app by adding this to its MCP settings.")
+                    text("Any other app: add this to its MCP settings.")
                         .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
                         .color(t.ink_soft)
                         .wrap()
