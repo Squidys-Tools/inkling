@@ -6,6 +6,7 @@ pub mod extract;
 pub mod providers;
 pub mod sanitize;
 pub mod x_post;
+pub mod x_post_page;
 
 pub use book::{PageBook, is_cover_shape, isbn_in_link, normalize_isbn, open_library_cover_url};
 pub use extract::{
@@ -14,3 +15,4 @@ pub use extract::{
 pub use providers::{classify_url, is_allowed_embed_url};
 pub use sanitize::{has_forbidden_uri_scheme, sanitize_article_html};
 pub use x_post::{XPost, XPostLink, parse_x_post, read_x_post, x_post_oembed_url};
+pub use x_post_page::{X_PAGE_USER_AGENT, x_post_page_urls, x_post_picture};
