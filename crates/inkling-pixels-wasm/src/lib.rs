@@ -32,8 +32,8 @@ pub fn fill_thresholds(
         5.0
     };
     let h_minus_1 = f64::from(height - 1);
-    let denom = h_minus_1 + safe_noise;
-    let inv_mod = 1.0 / (LCG_MOD as f64);
+    let inv_denom = 1.0 / (h_minus_1 + safe_noise);
+    let noise_scale = safe_noise * (1.0 / (LCG_MOD as f64)) * inv_denom;
     let w = width as usize;
 
     let mut seed = u64::from(if initial_seed == 0 { 89 } else { initial_seed }) % LCG_MOD;
@@ -41,11 +41,25 @@ pub fn fill_thresholds(
         seed = 89;
     }
 
-    for (i, slot) in out[..count].iter_mut().enumerate() {
-        seed = (seed * LCG_MULT) % LCG_MOD;
-        let row = (i / w) as f64;
-        let val = (h_minus_1 - row + safe_noise * (seed as f64) * inv_mod) / denom;
-        *slot = val as f32;
+    let mut written = 0_usize;
+    for y in 0..height {
+        let row_base = (h_minus_1 - f64::from(y)) * inv_denom;
+        let end = (written + w).min(count);
+        for slot in &mut out[written..end] {
+            // Mersenne-prime bit-shift reduction for `(seed * 16807) % (2^31 - 1)`.
+            let prod = seed * LCG_MULT;
+            let folded = (prod & LCG_MOD) + (prod >> 31);
+            seed = if folded >= LCG_MOD {
+                folded - LCG_MOD
+            } else {
+                folded
+            };
+            *slot = ((seed as f64) * noise_scale + row_base) as f32;
+        }
+        written = end;
+        if written >= count {
+            break;
+        }
     }
     count
 }
