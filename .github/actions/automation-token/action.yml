@@ -1,0 +1,54 @@
+name: Inkling Automation Bot Token (OIDC)
+description: Exchanges a GitHub Actions OIDC token for a downscoped, repo-scoped inkling-automation[bot] installation token (no static private key).
+
+inputs:
+  client-id:
+    description: GitHub App Client ID for inkling-automation (vars.INKLING_AUTOMATION_CLIENT_ID)
+    required: false
+    default: ""
+  fallback-token:
+    description: Fallback GITHUB_TOKEN when OIDC client-id is not configured yet
+    required: true
+  repositories:
+    description: Comma-separated repository names to scope the token to (defaults to current repository)
+    required: false
+    default: ""
+  permission-contents:
+    required: false
+    default: ""
+  permission-pull-requests:
+    required: false
+    default: ""
+  permission-issues:
+    required: false
+    default: ""
+  permission-actions:
+    required: false
+    default: ""
+
+outputs:
+  token:
+    description: Token to authenticate git and GitHub API calls
+    value: ${{ steps.app-token.outputs.token || inputs.fallback-token }}
+  git-name:
+    description: Git author/committer name
+    value: inkling-automation[bot]
+  git-email:
+    description: Git author/committer email
+    value: 374991521+inkling-automation[bot]@users.noreply.github.com
+
+runs:
+  using: composite
+  steps:
+    - name: Exchange OIDC token for inkling-automation[bot] installation token
+      id: app-token
+      if: inputs.client-id != ''
+      uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+      with:
+        client-id: ${{ inputs.client-id }}
+        owner: ${{ github.repository_owner }}
+        repositories: ${{ inputs.repositories || github.event.repository.name }}
+        permission-contents: ${{ inputs.permission-contents }}
+        permission-pull-requests: ${{ inputs.permission-pull-requests }}
+        permission-issues: ${{ inputs.permission-issues }}
+        permission-actions: ${{ inputs.permission-actions }}

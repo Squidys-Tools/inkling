@@ -20,6 +20,8 @@ pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use live::{BackendEvent, BackendFeed, FeedSender, ItemUpdate, LinkTarget};
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
 pub use pictures::{Pictures, picture_path};
-pub use settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateOffer};
+pub use settings::{
+    ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
+};
 
 use app::now_epoch_ms;

@@ -40,6 +40,12 @@ const links: Record<Group, Entry[]> = {
       detail: "Collections that can fill themselves.",
       image: "app/kyotospace",
     },
+    {
+      name: "Live demo",
+      href: "/#try",
+      detail: "Try the sample library right in your browser.",
+      image: "app/library",
+    },
   ],
   Resources: [
     { name: "What’s new", href: "/changelog" },

@@ -1,6 +1,6 @@
 <p align="center">
   <a href="https://getinkling.dev">
-    <img src="packaging/icons/icon.png" width="96" height="96" alt="inkling">
+    <img src="assets/icons/icon.png" width="96" height="96" alt="inkling">
   </a>
 </p>
 
@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="https://getinkling.dev">
-    <img src="docs/assets/screenshots/library.png" width="100%" alt="An inkling library: a grid of saved images, notes, quotes, posts and PDFs">
+    <img src="assets/screenshots/library.webp" width="100%" alt="An inkling library: a grid of saved images, notes, quotes, posts and PDFs">
   </a>
 </p>
 
@@ -32,7 +32,7 @@ inkling is a private visual library for your desktop. Save articles, images, scr
 
 **Everything looks like what it is.** Your library is a grid of thumbnails, not a list of details. Articles open in a clean reader, PDFs have page navigation, YouTube and Vimeo links play in place, and quotes keep where they came from. inkling also saves posts from X, local video files and plain files.
 
-![Opening a saved video — the detail view with preview and source](docs/assets/screenshots/detail.png)
+![Opening a saved item — the detail view with preview and inspector](assets/screenshots/detail.webp)
 
 **Piles and Trails gather related things.** A Trail is a saved search that updates as you save. Make one for `essay` and every new item that matches shows up in it. A Pile holds the things you pick by hand.
 
@@ -43,10 +43,10 @@ inkling is a private visual library for your desktop. Save articles, images, scr
 A small ink blot lives in the sidebar and pops into the search bar when you search. It drifts when idle, perks up when there's background work, and looks sad when a save fails. It's also the app icon.
 
 <p>
-  <img src="docs/assets/mascots/inkling-splash-idle.svg" alt="inkling mascot idling" width="120">
-  <img src="docs/assets/mascots/inkling-splash-wink.svg" alt="inkling mascot winking" width="120">
-  <img src="docs/assets/mascots/inkling-splash-wide.svg" alt="inkling mascot surprised" width="120">
-  <img src="docs/assets/mascots/inkling-splash-notify.svg" alt="inkling mascot with a notification dot" width="120">
+  <img src="assets/mascots/inkling-splash-idle.svg" alt="inkling mascot idling" width="120">
+  <img src="assets/mascots/inkling-splash-wink.svg" alt="inkling mascot winking" width="120">
+  <img src="assets/mascots/inkling-splash-wide.svg" alt="inkling mascot surprised" width="120">
+  <img src="assets/mascots/inkling-splash-notify.svg" alt="inkling mascot with a notification dot" width="120">
 </p>
 
 ## Status

@@ -250,8 +250,8 @@ impl PersistenceSink for LiveDesktopSink {
     fn create_quote(&self, card: &LibraryCard, body: &str) {
         self.inner.create_quote(card, body);
     }
-    fn capture_url(&self, card: &LibraryCard) {
-        self.inner.capture_url(card);
+    fn capture_url(&self, card: &LibraryCard, title: Option<String>) {
+        self.inner.capture_url(card, title);
     }
     fn update_item(
         &self,
@@ -391,6 +391,13 @@ impl PersistenceSink for LiveDesktopSink {
         self.handle.spawn(async move {
             updater.set_automatic_updates(enabled).await;
             updater.start_automatic_download().await;
+        });
+    }
+
+    fn cancel_update(&self) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.cancel_download().await;
         });
     }
 

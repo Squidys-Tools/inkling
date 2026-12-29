@@ -47,7 +47,8 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
     }
 
     if is_trash {
-        page = page.child(trash_banner(visible.len(), k));
+        // Restore all and Empty Trash act on everything in it, whatever the filter shows.
+        page = page.child(trash_banner(s.library.trash_count(), k));
     }
 
     page = page.child(grid_row);
