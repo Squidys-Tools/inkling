@@ -232,20 +232,34 @@ fn starts_with_ascii_ignore_case(haystack: &str, prefix_lower: &str) -> bool {
 use inkling_core::text::contains_ascii_ci as contains_ascii_ignore_case;
 
 fn contains_sensitive_path_or_param(token: &str) -> bool {
-    contains_ascii_ignore_case(token, "/users/")
-        || contains_ascii_ignore_case(token, "/home/")
-        || contains_ascii_ignore_case(token, "\\users\\")
-        || contains_ascii_ignore_case(token, "token=")
-        || contains_ascii_ignore_case(token, "key=")
-        || contains_ascii_ignore_case(token, "api_key=")
-        || contains_ascii_ignore_case(token, "apikey=")
-        || contains_ascii_ignore_case(token, "api-key=")
-        || contains_ascii_ignore_case(token, "access_token=")
-        || contains_ascii_ignore_case(token, "refresh_token=")
-        || contains_ascii_ignore_case(token, "secret=")
-        || contains_ascii_ignore_case(token, "password=")
-        || contains_ascii_ignore_case(token, "pair=")
-        || contains_ascii_ignore_case(token, "jwt=")
+    let bytes = token.as_bytes();
+    let has_slash = bytes.contains(&b'/');
+    let has_backslash = bytes.contains(&b'\\');
+    let has_eq = bytes.contains(&b'=');
+    if !(has_slash || has_backslash || has_eq) {
+        return false;
+    }
+    if has_slash
+        && (contains_ascii_ignore_case(token, "/users/")
+            || contains_ascii_ignore_case(token, "/home/"))
+    {
+        return true;
+    }
+    if has_backslash && contains_ascii_ignore_case(token, "\\users\\") {
+        return true;
+    }
+    has_eq
+        && (contains_ascii_ignore_case(token, "token=")
+            || contains_ascii_ignore_case(token, "key=")
+            || contains_ascii_ignore_case(token, "api_key=")
+            || contains_ascii_ignore_case(token, "apikey=")
+            || contains_ascii_ignore_case(token, "api-key=")
+            || contains_ascii_ignore_case(token, "access_token=")
+            || contains_ascii_ignore_case(token, "refresh_token=")
+            || contains_ascii_ignore_case(token, "secret=")
+            || contains_ascii_ignore_case(token, "password=")
+            || contains_ascii_ignore_case(token, "pair=")
+            || contains_ascii_ignore_case(token, "jwt="))
 }
 
 #[must_use]
