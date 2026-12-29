@@ -15,7 +15,7 @@ pub use bom::workspace_bom;
 pub use platform::{PlatformKind, current_platform, format_shortcut, window_chrome};
 pub use state::{
     ALL_COMMANDS, CaptureForm, CaptureTab, CardSize, CommandEntry, CommandId, DeleteTarget,
-    ImportPlan, InklingApp, KindFilter, LibraryStore, ModalKind, NewSpaceForm, ReaderWidth, Route,
-    SettingsState, SettingsTab, ToastNotice, UpdateChannel, UpdateOffer, count_links, kind_name,
-    matching_commands,
+    ImportPlan, InklingApp, KindFilter, LibraryAnswer, LibraryStore, ModalKind, NewSpaceForm,
+    ReaderWidth, Route, SettingsState, SettingsTab, ToastNotice, UpdateChannel, UpdateOffer,
+    count_links, kind_name, matching_commands,
 };

@@ -9,6 +9,7 @@ pub mod confirm_delete;
 pub mod confirm_import;
 pub mod menu;
 pub mod onboarding;
+pub mod screenshot;
 pub mod settings;
 pub mod shell;
 pub mod shortcuts;

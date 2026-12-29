@@ -25,6 +25,7 @@ fn a_bookmarks_file_imports_with_its_details_and_undo_keeps_what_was_changed() {
             library: Some(root.path().join("library")),
             demo: false,
             port: 0,
+            receiver_ports: vec![0],
         };
         let session = boot_desktop_session(&args).expect("boot");
         (session, QaDriver::new(take_staged_init(), (1440.0, 900.0)))
@@ -73,6 +74,23 @@ fn a_bookmarks_file_imports_with_its_details_and_undo_keeps_what_was_changed() {
     assert_eq!(library.notes.len(), 0);
     assert_eq!(library.visible_cards(false, None, "friend").len(), 1);
     assert_eq!(library.visible_cards(false, None, "craft").len(), 1);
+
+    // The library's own search does not know these words; they still find the link.
+    drv.act(|app| {
+        app.library
+            .take_answer(inkling_app::state::LibraryAnswer::Query {
+                query: "friend".to_owned(),
+                ids: Vec::new(),
+            });
+    });
+    assert_eq!(
+        drv.rt
+            .state
+            .library
+            .visible_cards(false, None, "friend")
+            .len(),
+        1
+    );
 
     // One is renamed; Undo leaves that one.
     let id = one.id.clone();

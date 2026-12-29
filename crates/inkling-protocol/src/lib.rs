@@ -8,9 +8,9 @@ pub mod rpc;
 pub mod wire;
 
 pub use capture::{
-    CAPTURE_COMPANION_PORT, CAPTURE_RECEIVER_PORTS, CaptureIntent, CaptureIntentPayloadV1,
-    CaptureIntentV1, CapturePayloadV1, ImageCapturePayloadV1, PageCapturePayloadV1,
-    QuoteCapturePayloadV1, TextNoteCapturePayloadV1, cut_attribution, cut_quote, cut_title,
+    CAPTURE_RECEIVER_PORTS, CaptureIntent, CaptureIntentPayloadV1, CaptureIntentV1,
+    CapturePayloadV1, ImageCapturePayloadV1, PageCapturePayloadV1, QuoteCapturePayloadV1,
+    TextNoteCapturePayloadV1, cut_attribution, cut_quote, cut_title,
 };
 pub use error::{AgentError, AgentErrorReason, LibraryError, UNSUPPORTED_IMAGE_ERROR};
 pub use models::{

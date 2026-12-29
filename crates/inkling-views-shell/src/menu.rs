@@ -76,6 +76,11 @@ fn file_menu_items() -> Vec<MenuItem<InklingApp>> {
         .id("file.capture-url")
         .menu("File")
         .key_equivalent(parse_eq("cmd+l")),
+        MenuItem::new("Take Screenshot…", |s: &mut InklingApp, _: &mut Tx| {
+            s.take_screenshot();
+        })
+        .id("file.screenshot")
+        .menu("File"),
         MenuItem::new("New Pile…", |s: &mut InklingApp, _: &mut Tx| {
             s.open_new_space();
         })
@@ -275,6 +280,12 @@ pub const MENU_DESCRIPTORS: &[MenuDescriptor] = &[
         id: "file.new-note",
         label: "New Note",
         shortcut: Some("cmd+n"),
+    },
+    MenuDescriptor {
+        menu: "File",
+        id: "file.screenshot",
+        label: "Take Screenshot…",
+        shortcut: None,
     },
     MenuDescriptor {
         menu: "File",

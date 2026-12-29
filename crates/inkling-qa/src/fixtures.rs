@@ -84,6 +84,11 @@ impl QaWorkspace {
     /// Loads a fresh [`InklingApp`] from this workspace's SQLite database and attaches a live
     /// [`inkling_app::backend::SqlitePersistenceSink`] so UI mutations write through to SQLite.
     pub async fn load_app(&self, rt_handle: tokio::runtime::Handle) -> Result<InklingApp, String> {
+        // The app's state is large, so its future is kept on the heap.
+        Box::pin(self.build_app(rt_handle)).await
+    }
+
+    async fn build_app(&self, rt_handle: tokio::runtime::Handle) -> Result<InklingApp, String> {
         let mut app = InklingApp::new_empty();
         app.library = snapshot_from_db(&self.db).await?;
         apply_saved_preferences(&self.db, &mut app.settings, &mut app.library).await;
