@@ -11,7 +11,7 @@ const BM25_K1: f64 = 1.2;
 const BM25_B: f64 = 0.75;
 
 #[must_use]
-fn fold_char(ch: char) -> char {
+const fn fold_char(ch: char) -> char {
     match ch {
         'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' => 'a',
         'ç' => 'c',
@@ -290,12 +290,11 @@ impl DemoSearchIndex {
         let exact_groups: Vec<Vec<String>> = words.iter().map(|w| vec![w.clone()]).collect();
         let mut matched = self.filter_docs(&exact_groups);
         let active_groups = if matched.is_empty() {
-            if let Some(corrected) = self.correct_typos(&words) {
-                matched = self.filter_docs(&corrected);
-                corrected
-            } else {
-                exact_groups
-            }
+            self.correct_typos(&words)
+                .map_or(exact_groups, |corrected| {
+                    matched = self.filter_docs(&corrected);
+                    corrected
+                })
         } else {
             exact_groups
         };
@@ -378,7 +377,7 @@ impl DemoSearchIndex {
                 let tf = f64::from(*doc.term_freqs.get(term).unwrap_or(&0));
                 if tf > 0.0 {
                     let df = f64::from(*self.doc_freq.get(term).unwrap_or(&1));
-                    let idf = ((doc_count - df + 0.5) / (df + 0.5) + 1.0).ln();
+                    let idf = ((doc_count - df + 0.5) / (df + 0.5)).ln_1p();
                     let s = idf * ((tf * (BM25_K1 + 1.0)) / (tf + norm));
                     if s > best_group_score {
                         best_group_score = s;
