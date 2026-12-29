@@ -2,6 +2,7 @@
 //! `inkling_mascot_wasm::figure::FigureEngine` into `rune::Shape`.
 
 use std::f64::consts::TAU;
+use std::sync::LazyLock;
 
 use inkling_mascot_wasm::figure::{
     FIGURE_FRAME_FLOATS, FIGURE_SAMPLES, FigureEngine, FigureExpressionId, FigureStateId,
@@ -15,6 +16,27 @@ const VIEW_HALF: f32 = 112.0;
 const VIEW_SIZE: f32 = VIEW_HALF * 2.0;
 const CAPSULE_SEGMENTS: usize = 20;
 const DISC_SEGMENTS: usize = 24;
+
+static CAPSULE_UNIT_CIRCLE: LazyLock<[(f32, f32, f32, f32); CAPSULE_SEGMENTS]> =
+    LazyLock::new(|| {
+        std::array::from_fn(|idx| {
+            #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+            let angle = (idx as f64 / CAPSULE_SEGMENTS as f64) * TAU;
+            let (sa, ca) = angle.sin_cos();
+            #[allow(clippy::cast_possible_truncation)]
+            (sa as f32, ca as f32, sa.signum() as f32, ca.signum() as f32)
+        })
+    });
+
+static DISC_UNIT_CIRCLE: LazyLock<[(f32, f32); DISC_SEGMENTS]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        #[allow(clippy::cast_precision_loss)]
+        let a = (i as f64 / DISC_SEGMENTS as f64) * TAU;
+        let (sa, ca) = a.sin_cos();
+        #[allow(clippy::cast_possible_truncation)]
+        (sa as f32, ca as f32)
+    })
+});
 
 /// Paint tone for a Blot mascot instance.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -40,34 +62,34 @@ fn capsule_polygon(
     offset_y: f32,
     scale: f32,
 ) -> Vec<[f32; 2]> {
-    let hw = (width * 0.5).max(0.5);
-    let hh = (height * 0.5).max(0.5);
+    let hw = (width as f32 * 0.5).max(0.5);
+    let hh = (height as f32 * 0.5).max(0.5);
     let radius = hw.min(hh);
+    let dx = hw - radius;
+    let dy = hh - radius;
+    let m0 = matrix[0] as f32 * scale;
+    let m1 = matrix[1] as f32 * scale;
+    let m2 = matrix[2] as f32 * scale;
+    let m3 = matrix[3] as f32 * scale;
+    let tx = (matrix[4] as f32 + offset_x) * scale;
+    let ty = (matrix[5] as f32 + offset_y) * scale;
     let mut pts = Vec::with_capacity(CAPSULE_SEGMENTS);
-    for idx in 0..CAPSULE_SEGMENTS {
-        #[allow(clippy::cast_precision_loss)]
-        let angle = (idx as f64 / CAPSULE_SEGMENTS as f64) * TAU;
-        let (sa, ca) = angle.sin_cos();
-        let px = ca.signum() * (hw - radius) + radius * ca;
-        let py = sa.signum() * (hh - radius) + radius * sa;
-        let gx = matrix[0] * px + matrix[2] * py + matrix[4];
-        let gy = matrix[1] * px + matrix[3] * py + matrix[5];
-        pts.push([
-            (gx as f32 + offset_x) * scale,
-            (gy as f32 + offset_y) * scale,
-        ]);
+    for &(sa, ca, sign_s, sign_c) in CAPSULE_UNIT_CIRCLE.iter() {
+        let px = sign_c * dx + radius * ca;
+        let py = sign_s * dy + radius * sa;
+        pts.push([m0 * px + m2 * py + tx, m1 * px + m3 * py + ty]);
     }
     pts
 }
 
 #[allow(clippy::cast_possible_truncation)]
 fn disc_polygon(cx: f64, cy: f64, r: f64) -> Vec<[f32; 2]> {
+    let origin_x = cx as f32 + VIEW_HALF;
+    let origin_y = cy as f32 + VIEW_HALF;
+    let rf = r as f32;
     let mut pts = Vec::with_capacity(DISC_SEGMENTS);
-    for i in 0..DISC_SEGMENTS {
-        #[allow(clippy::cast_precision_loss)]
-        let a = (i as f64 / DISC_SEGMENTS as f64) * TAU;
-        let (sa, ca) = a.sin_cos();
-        pts.push(to_view(cx + r * ca, cy + r * sa));
+    for &(sa, ca) in DISC_UNIT_CIRCLE.iter() {
+        pts.push([origin_x + rf * ca, origin_y + rf * sa]);
     }
     pts
 }
