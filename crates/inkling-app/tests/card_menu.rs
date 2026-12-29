@@ -78,7 +78,9 @@ fn a_picture_can_be_copied_and_dragged_out_as_its_file() {
             "image".clone_into(&mut card.kind);
             card.local_asset_path = Some("assets/items/one/photo.png".to_owned());
         } else if card.id == ids[1] {
-            "link".clone_into(&mut card.kind);
+            // A saved link keeps a copy of its page, which is not what gets carried.
+            "article".clone_into(&mut card.kind);
+            card.local_asset_path = Some("assets/items/two/page.html".to_owned());
             card.source_url = Some("https://example.com/page".to_owned());
         }
     }
