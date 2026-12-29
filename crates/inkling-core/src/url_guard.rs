@@ -1,7 +1,7 @@
 use std::borrow::Cow;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use thiserror::Error;
-use url::Url;
+use url::{Host, Url};
 
 #[derive(Debug, Error, PartialEq, Eq)]
 pub enum UrlError {
@@ -74,29 +74,50 @@ pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
     {
         return Err(UrlError::EmbeddedCredentials);
     }
-    let Some(raw_host) = parsed.host_str() else {
-        return Err(UrlError::Invalid("missing host".to_owned()));
-    };
-    let normalized = normalize_host(raw_host);
-    if normalized.is_empty() {
-        return Err(UrlError::Invalid("empty host".to_owned()));
-    }
-    if is_blocked_hostname(&normalized) {
-        return Err(UrlError::BlockedHost(raw_host.to_owned()));
-    }
-    if let Ok(ip) = normalized
-        .trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse::<IpAddr>()
-        && !is_safe_fetch_ip(ip)
-    {
-        return Err(UrlError::BlockedHost(raw_host.to_owned()));
-    }
-    if normalized.as_ref() != raw_host {
-        let updated = normalized.into_owned();
-        parsed
-            .set_host(Some(&updated))
-            .map_err(|err| UrlError::Invalid(err.to_string()))?;
+    match parsed.host() {
+        None => return Err(UrlError::Invalid("missing host".to_owned())),
+        Some(Host::Ipv4(v4)) => {
+            if !is_safe_ipv4(v4) {
+                return Err(UrlError::BlockedHost(v4.to_string()));
+            }
+        }
+        Some(Host::Ipv6(v6)) => {
+            if !is_safe_ipv6(v6) {
+                return Err(UrlError::BlockedHost(format!("[{v6}]")));
+            }
+        }
+        Some(Host::Domain(raw_host)) => {
+            if !raw_host.ends_with('.') {
+                // `url::Url` already lowercases ASCII domain labels on parse.
+                if raw_host.is_empty() {
+                    return Err(UrlError::Invalid("empty host".to_owned()));
+                }
+                if is_blocked_hostname(raw_host) {
+                    return Err(UrlError::BlockedHost(raw_host.to_owned()));
+                }
+                return Ok(parsed);
+            }
+            let normalized = normalize_host(raw_host);
+            if normalized.is_empty() {
+                return Err(UrlError::Invalid("empty host".to_owned()));
+            }
+            if is_blocked_hostname(&normalized) {
+                return Err(UrlError::BlockedHost(raw_host.to_owned()));
+            }
+            if normalized
+                .as_bytes()
+                .first()
+                .is_some_and(u8::is_ascii_digit)
+                && let Ok(ip) = normalized.parse::<IpAddr>()
+                && !is_safe_fetch_ip(ip)
+            {
+                return Err(UrlError::BlockedHost(raw_host.to_owned()));
+            }
+            let updated = normalized.into_owned();
+            parsed
+                .set_host(Some(&updated))
+                .map_err(|err| UrlError::Invalid(err.to_string()))?;
+        }
     }
     Ok(parsed)
 }
