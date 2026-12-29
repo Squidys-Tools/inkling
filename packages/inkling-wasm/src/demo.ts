@@ -1,7 +1,4 @@
-import initDemoWasm, {
-  mount_rune_island,
-  type JsIslandHandle,
-} from "../demo/inkling_demo_wasm.js";
+import initDemoWasm, { mount_rune_island, type JsIslandHandle } from "../demo/inkling_demo_wasm.js";
 import demoWasmUrl from "../demo/inkling_demo_wasm_bg.wasm?url";
 
 export const DEMO_ISLAND_NAME = "inkling-demo";

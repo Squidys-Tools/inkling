@@ -17,14 +17,14 @@
     "./connect-library": "./src/connect-library.ts",
     "./web/*": "./src/web/*.ts"
   },
+  "scripts": {
+    "typecheck": "tsrs --noEmit -p tsconfig.json"
+  },
   "dependencies": {
     "@bufbuild/protobuf": "^2.2.5",
     "entities": "^9.0.0",
     "inkling-rpc": "workspace:*",
     "inkling-ui": "workspace:*",
     "ipaddr.js": "^2.5.0"
-  },
-  "scripts": {
-    "typecheck": "tsrs --noEmit -p tsconfig.json"
   }
 }

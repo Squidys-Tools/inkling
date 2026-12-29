@@ -71,9 +71,7 @@ describe("web/video-links and provider path sets", () => {
     expect(
       embedCandidate("https://www.loom.com/share/abcdef123456", "iframe", page)?.embedUrl,
     ).toBe("https://www.loom.com/embed/abcdef123456");
-    expect(
-      embedCandidate("https://www.loom.com/unknown/abcdef123456", "iframe", page),
-    ).toBeNull();
+    expect(embedCandidate("https://www.loom.com/unknown/abcdef123456", "iframe", page)).toBeNull();
 
     const yt = videoLinkFromSourceUrl("https://m.youtube.com/live/dQw4w9WgXcQ");
     expect(yt?.provider).toBe("youtube");

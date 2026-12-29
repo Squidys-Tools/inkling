@@ -119,7 +119,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
       }),
     );
 
-    const cargoCache = join(root, ".cargo-test", "registry", "src", "index.crates.io-test", "tokio-1.55.1");
+    const cargoCache = join(
+      root,
+      ".cargo-test",
+      "registry",
+      "src",
+      "index.crates.io-test",
+      "tokio-1.55.1",
+    );
     mkdirSync(cargoCache, { recursive: true });
     writeFileSync(
       join(cargoCache, "Cargo.toml"),

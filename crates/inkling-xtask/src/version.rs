@@ -202,15 +202,19 @@ pub(crate) fn check_or_sync_versions(root: &Path, sync: bool) -> Result<Vec<Stri
         let actual = data.get("version").and_then(serde_json::Value::as_str);
         if actual != Some(want) {
             if sync {
-                if let Some(obj) = data.as_object_mut() {
-                    obj.insert(
-                        "version".to_owned(),
-                        serde_json::Value::String(want.to_owned()),
-                    );
-                }
-                let mut formatted = serde_json::to_string_pretty(&data)?;
-                formatted.push('\n');
-                fs::write(&file, formatted)?;
+                let updated =
+                    replace_json_version_in_place(&raw, actual, want).unwrap_or_else(|| {
+                        if let Some(obj) = data.as_object_mut() {
+                            obj.insert(
+                                "version".to_owned(),
+                                serde_json::Value::String(want.to_owned()),
+                            );
+                        }
+                        let mut formatted = serde_json::to_string_pretty(&data).unwrap_or_default();
+                        formatted.push('\n');
+                        formatted
+                    });
+                fs::write(&file, updated)?;
             } else {
                 mismatches.push(format!(
                     "{}: found {}, expected {want}",
@@ -222,6 +226,21 @@ pub(crate) fn check_or_sync_versions(root: &Path, sync: bool) -> Result<Vec<Stri
     }
 
     Ok(mismatches)
+}
+
+/// Replaces the `"version": "<actual>"` JSON field in place so `oxfmt` formatting
+/// of surrounding arrays and keys is preserved verbatim.
+fn replace_json_version_in_place(raw: &str, actual: Option<&str>, want: &str) -> Option<String> {
+    let old = actual?;
+    let needle = format!("\"version\": \"{old}\"");
+    let replacement = format!("\"version\": \"{want}\"");
+    let idx = raw.find(&needle)?;
+    let mut out = String::with_capacity(raw.len() + want.len());
+    out.push_str(&raw[..idx]);
+    out.push_str(&replacement);
+    out.push_str(&raw[idx + needle.len()..]);
+    serde_json::from_str::<serde_json::Value>(&out).ok()?;
+    Some(out)
 }
 
 pub(crate) fn run_check(root: &Path) -> Result<(), TaskError> {

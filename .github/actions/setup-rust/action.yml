@@ -26,6 +26,10 @@ inputs:
     description: Configure clang + mold linker via RUSTFLAGS on Linux
     required: false
     default: "false"
+  cache-ort:
+    description: Cache prebuilt ONNX Runtime static binaries downloaded by ort
+    required: false
+    default: "false"
 
 runs:
   using: composite
@@ -58,3 +62,15 @@ runs:
         prefix-key: v1-rust
         shared-key: ${{ inputs.shared-key }}
         save-if: ${{ inputs.save-if }}
+
+    - name: Cache prebuilt ONNX Runtime binaries
+      if: inputs.cache-ort == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cache/ort.pyke.io
+          ~/Library/Caches/ort.pyke.io
+          ~/AppData/Local/ort.pyke.io
+        key: v1-ort-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Cargo.toml', 'Cargo.lock') }}
+        restore-keys: |
+          v1-ort-${{ runner.os }}-${{ runner.arch }}-

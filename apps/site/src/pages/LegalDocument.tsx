@@ -156,23 +156,29 @@ function BlockView({ block }: { block: Block }) {
           <table {...stylex.props(read.table)}>
             <thead>
               <tr>
-                {block.head.map((cell, i) => (
-                  <th key={i} scope="col" {...stylex.props(read.th)}>
+                {block.head.map((cell) => (
+                  <th key={cell} scope="col" {...stylex.props(read.th)}>
                     <Inline text={cell.replace(/\*\*/g, "")} />
                   </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {block.rows.map((row, r) => (
-                <tr key={r}>
-                  {block.head.map((_, i) => (
-                    <td key={i} {...stylex.props(read.td, i === 0 && read.firstCell)}>
-                      <Inline text={row[i] ?? ""} />
-                    </td>
-                  ))}
-                </tr>
-              ))}
+              {block.rows.map((row) => {
+                const rowKey = row.join("|");
+                return (
+                  <tr key={rowKey}>
+                    {block.head.map((header, i) => (
+                      <td
+                        key={`${rowKey}-${header}`}
+                        {...stylex.props(read.td, i === 0 && read.firstCell)}
+                      >
+                        <Inline text={row[i] ?? ""} />
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -180,8 +186,8 @@ function BlockView({ block }: { block: Block }) {
     case "quote":
       return (
         <blockquote {...stylex.props(read.quote)}>
-          {block.paragraphs.map((text, i) => (
-            <p key={i} {...stylex.props(read.quoteParagraph)}>
+          {block.paragraphs.map((text) => (
+            <p key={text} {...stylex.props(read.quoteParagraph)}>
               <Inline text={text} />
             </p>
           ))}
@@ -237,6 +243,25 @@ function Contents({
   );
 }
 
+function blockKey(block: Block): string {
+  switch (block.kind) {
+    case "paragraph":
+      return `p:${block.clause ?? ""}:${block.text}`;
+    case "subheading":
+      return `h:${block.id}`;
+    case "letters":
+      return `let:${block.items.map((item) => item.mark).join("|")}`;
+    case "bullets":
+      return `bul:${block.items.join("|")}`;
+    case "numbers":
+      return `num:${block.items.join("|")}`;
+    case "table":
+      return `t:${block.head.join("|")}:${block.rows.length}`;
+    case "quote":
+      return `q:${block.paragraphs.join("|")}`;
+  }
+}
+
 export function LegalDocument({
   slug,
   extras,
@@ -262,7 +287,10 @@ export function LegalDocument({
   const currentTitle = doc.sections.find((section) => section.id === current)?.title;
 
   useEffect(() => {
-    keepInRail(aside.current, wide.current?.querySelector<HTMLElement>("[aria-current]") ?? null);
+    const active = current
+      ? (wide.current?.querySelector<HTMLElement>(`a[href="#${CSS.escape(current)}"]`) ?? null)
+      : null;
+    keepInRail(aside.current, active);
   }, [current]);
 
   return (
@@ -349,8 +377,8 @@ export function LegalDocument({
                 <h2 id={`${summary.id}-title`} {...stylex.props(read.keyTitle)}>
                   {summary.title}
                 </h2>
-                {summary.blocks.map((block, i) => (
-                  <BlockView key={i} block={block} />
+                {summary.blocks.map((block) => (
+                  <BlockView key={blockKey(block)} block={block} />
                 ))}
               </section>
             )}
@@ -362,10 +390,7 @@ export function LegalDocument({
                 {...stylex.props(read.section)}
               >
                 <h2 id={`${section.id}-title`} {...stylex.props(read.heading)}>
-                  <a
-                    href={`#${section.id}`}
-                    {...stylex.props(stylex.defaultMarker(), read.anchor)}
-                  >
+                  <a href={`#${section.id}`} {...stylex.props(stylex.defaultMarker(), read.anchor)}>
                     {section.number && (
                       <span {...stylex.props(read.headingNumber)}>{section.number}</span>
                     )}
@@ -379,8 +404,8 @@ export function LegalDocument({
                     />
                   </a>
                 </h2>
-                {section.blocks.map((block, i) => (
-                  <BlockView key={i} block={block} />
+                {section.blocks.map((block) => (
+                  <BlockView key={blockKey(block)} block={block} />
                 ))}
                 {extras?.[section.number]}
               </section>

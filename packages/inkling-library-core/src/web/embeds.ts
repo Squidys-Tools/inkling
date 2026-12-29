@@ -113,11 +113,7 @@ function providerEmbedUrl(url: URL, provider: SafeEmbedProvider): string | null 
 
   if (provider === "spotify") {
     const [type, id] = pathParts;
-    return type &&
-      id &&
-      pathParts.length === 2 &&
-      SPOTIFY_TYPES.has(type) &&
-      SPOTIFY_ID_RE.test(id)
+    return type && id && pathParts.length === 2 && SPOTIFY_TYPES.has(type) && SPOTIFY_ID_RE.test(id)
       ? `${FRAME_ORIGINS.spotify}/embed/${encodeURIComponent(type)}/${encodeURIComponent(id)}`
       : null;
   }

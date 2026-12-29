@@ -1,5 +1,9 @@
 import type { LibraryCard } from "inkling-library-core/models";
-import { hasUnsafeUrlInput, isWebUrl, safePublicImageUrl as coreSafePublicImageUrl } from "inkling-library-core/web/url";
+import {
+  hasUnsafeUrlInput,
+  isWebUrl,
+  safePublicImageUrl as coreSafePublicImageUrl,
+} from "inkling-library-core/web/url";
 import {
   buildImageCapturePayload,
   buildQuoteCapturePayload,

@@ -83,15 +83,18 @@ export const INLINE_ASSET_CREDITS: readonly Omit<BomComponent, "id" | "ecosystem
     license: "MIT",
     sourceUrl: "https://github.com/devicons/devicon",
     description: "Editor icon artwork shown in Settings -> AI tools.",
-    noticeText: "MIT License — Copyright (c) Devicon contributors. Trademarks belong to their owners.",
+    noticeText:
+      "MIT License — Copyright (c) Devicon contributors. Trademarks belong to their owners.",
   },
   {
     name: "Fontsource & SIL OFL Typefaces",
     version: null,
     license: "OFL-1.1",
     sourceUrl: "https://fontsource.org",
-    description: "Self-hosted reading and interface fonts (DM Sans, DM Mono, Inter, Newsreader, Lora, Literata, and companion serif/sans families).",
-    noticeText: "SIL Open Font License 1.1 — Bundled locally via @fontsource packages for offline rendering.",
+    description:
+      "Self-hosted reading and interface fonts (DM Sans, DM Mono, Inter, Newsreader, Lora, Literata, and companion serif/sans families).",
+    noticeText:
+      "SIL Open Font License 1.1 — Bundled locally via @fontsource packages for offline rendering.",
   },
 ];
 
@@ -140,11 +143,11 @@ function normalizeHttpSourceUrl(raw: string): string | null {
 }
 
 /** Extracts a safe external `http(s)` repository or homepage URL from a package manifest. */
-export function sourceUrlOf(manifest: Pick<PackageManifest, "repository" | "homepage">): string | null {
+export function sourceUrlOf(
+  manifest: Pick<PackageManifest, "repository" | "homepage">,
+): string | null {
   const repoRaw =
-    typeof manifest.repository === "string"
-      ? manifest.repository
-      : manifest.repository?.url;
+    typeof manifest.repository === "string" ? manifest.repository : manifest.repository?.url;
   const repoUrl = repoRaw ? normalizeHttpSourceUrl(repoRaw) : null;
   if (repoUrl) return repoUrl;
   return manifest.homepage ? normalizeHttpSourceUrl(manifest.homepage) : null;
@@ -159,7 +162,7 @@ function licenseOf(manifest: PackageManifest): string {
   }
   if (Array.isArray(manifest.licenses)) {
     const parts = manifest.licenses
-      .map((item) => (typeof item === "string" ? item.trim() : item?.type?.trim() ?? ""))
+      .map((item) => (typeof item === "string" ? item.trim() : (item?.type?.trim() ?? "")))
       .filter(Boolean);
     if (parts.length > 0) return parts.join(" OR ");
   }
@@ -445,10 +448,7 @@ function collectAssetComponents(): BomComponent[] {
  * (`Cargo.lock`), JavaScript production dependencies (`node_modules`), and bundled
  * font/icon/UI asset credits. Runs purely offline at build time.
  */
-export function collectBom(
-  workspaceRoot: string,
-  options: CollectBomOptions = {},
-): BomDocument {
+export function collectBom(workspaceRoot: string, options: CollectBomOptions = {}): BomDocument {
   const root = resolve(workspaceRoot);
   const appVersion = safeReadFile(join(root, "VERSION"))?.trim() || "0.0.0";
   const rust = collectRustComponents(root, options.cargoHome);

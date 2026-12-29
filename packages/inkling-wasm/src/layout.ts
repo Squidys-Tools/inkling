@@ -99,7 +99,9 @@ export function visibleIndicesWasm(
   const inPtr = exports.wasm_alloc(inBytes);
   const outPtr = exports.wasm_alloc(outBytes);
   try {
-    new Float32Array(exports.memory.buffer, inPtr, count * 6).set(placements.subarray(0, count * 6));
+    new Float32Array(exports.memory.buffer, inPtr, count * 6).set(
+      placements.subarray(0, count * 6),
+    );
     const visibleCount = exports.layout_visible_indices(
       inPtr,
       count,

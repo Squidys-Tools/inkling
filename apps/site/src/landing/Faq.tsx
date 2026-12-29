@@ -99,7 +99,10 @@ const styles = stylex.create({
   },
   content: {
     display: "grid",
-    gridTemplateColumns: { default: "minmax(0, 1fr) minmax(0, 1.55fr)", [narrow]: "minmax(0, 1fr)" },
+    gridTemplateColumns: {
+      default: "minmax(0, 1fr) minmax(0, 1.55fr)",
+      [narrow]: "minmax(0, 1fr)",
+    },
     columnGap: { default: "64px", [wide]: "40px" },
     rowGap: { default: "32px", [narrow]: "28px" },
     alignItems: "start",

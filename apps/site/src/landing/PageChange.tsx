@@ -39,14 +39,16 @@ export function PageChange() {
       event.stopPropagation();
       // The next page may need rules this one left out; fetch them while the change covers it.
       void loadAllStyles();
-      void import("./pixelPage.ts").then(({ pixelPage }) => pixelPage(() => {
-        const root = document.documentElement;
-        root.style.scrollBehavior = "auto";
-        router.history.push(`${url.pathname}${url.search}${url.hash}`);
-        requestAnimationFrame(() => {
-          root.style.scrollBehavior = "";
-        });
-      }));
+      void import("./pixelPage.ts").then(({ pixelPage }) =>
+        pixelPage(() => {
+          const root = document.documentElement;
+          root.style.scrollBehavior = "auto";
+          router.history.push(`${url.pathname}${url.search}${url.hash}`);
+          requestAnimationFrame(() => {
+            root.style.scrollBehavior = "";
+          });
+        }),
+      );
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
