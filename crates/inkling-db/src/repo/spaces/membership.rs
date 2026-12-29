@@ -166,6 +166,101 @@ impl LibraryDb {
         Ok(changed)
     }
 
+    async fn exclude_many_from_smart_space(
+        txn: &sea_orm::DatabaseTransaction,
+        space_id: &str,
+        ordered_unique: &[&str],
+    ) -> Result<Vec<String>, DbError> {
+        let mut existing_items: HashSet<String> = HashSet::with_capacity(ordered_unique.len());
+        let mut existing_exclusions: HashSet<String> = HashSet::new();
+        for chunk in ordered_unique.chunks(SPACE_BATCH_CHUNK) {
+            let items_found: Vec<String> = item::Entity::find()
+                .select_only()
+                .column(item::Column::Id)
+                .filter(item::Column::Id.is_in(chunk.iter().copied()))
+                .into_tuple::<String>()
+                .all(txn)
+                .await?;
+            existing_items.extend(items_found);
+
+            let excl_found: Vec<String> = space_exclusion::Entity::find()
+                .select_only()
+                .column(space_exclusion::Column::ItemId)
+                .filter(space_exclusion::Column::SpaceId.eq(space_id))
+                .filter(space_exclusion::Column::ItemId.is_in(chunk.iter().copied()))
+                .into_tuple::<String>()
+                .all(txn)
+                .await?;
+            existing_exclusions.extend(excl_found);
+        }
+
+        let changed: Vec<String> = ordered_unique
+            .iter()
+            .copied()
+            .filter(|id| existing_items.contains(*id) && !existing_exclusions.contains(*id))
+            .map(str::to_owned)
+            .collect();
+
+        let now = now_millis();
+        for chunk in changed.chunks(SPACE_BATCH_CHUNK) {
+            let models: Vec<space_exclusion::ActiveModel> = chunk
+                .iter()
+                .map(|id| space_exclusion::ActiveModel {
+                    space_id: Set(space_id.to_owned()),
+                    item_id: Set(id.clone()),
+                    excluded_at: Set(now),
+                })
+                .collect();
+            space_exclusion::Entity::insert_many(models)
+                .on_conflict(
+                    OnConflict::columns([
+                        space_exclusion::Column::SpaceId,
+                        space_exclusion::Column::ItemId,
+                    ])
+                    .do_nothing()
+                    .to_owned(),
+                )
+                .exec_without_returning(txn)
+                .await?;
+        }
+        Ok(changed)
+    }
+
+    async fn delete_many_from_regular_space(
+        txn: &sea_orm::DatabaseTransaction,
+        space_id: &str,
+        ordered_unique: &[&str],
+    ) -> Result<Vec<String>, DbError> {
+        let mut existing_members: HashSet<String> = HashSet::with_capacity(ordered_unique.len());
+        for chunk in ordered_unique.chunks(SPACE_BATCH_CHUNK) {
+            let found: Vec<String> = space_item::Entity::find()
+                .select_only()
+                .column(space_item::Column::ItemId)
+                .filter(space_item::Column::SpaceId.eq(space_id))
+                .filter(space_item::Column::ItemId.is_in(chunk.iter().copied()))
+                .into_tuple::<String>()
+                .all(txn)
+                .await?;
+            existing_members.extend(found);
+        }
+
+        let changed: Vec<String> = ordered_unique
+            .iter()
+            .copied()
+            .filter(|id| existing_members.contains(*id))
+            .map(str::to_owned)
+            .collect();
+
+        for chunk in changed.chunks(SPACE_BATCH_CHUNK) {
+            space_item::Entity::delete_many()
+                .filter(space_item::Column::SpaceId.eq(space_id))
+                .filter(space_item::Column::ItemId.is_in(chunk.iter().map(String::as_str)))
+                .exec(txn)
+                .await?;
+        }
+        Ok(changed)
+    }
+
     pub async fn remove_many_from_space(
         &self,
         space_id: &str,
@@ -182,94 +277,18 @@ impl LibraryDb {
         };
 
         let mut seen: HashSet<&str> = HashSet::with_capacity(item_ids.len());
-        let mut ordered_unique: Vec<&str> = Vec::with_capacity(item_ids.len());
-        for id in item_ids {
-            if seen.insert(id.as_str()) {
-                ordered_unique.push(id.as_str());
-            }
-        }
+        let ordered_unique: Vec<&str> = item_ids
+            .iter()
+            .map(String::as_str)
+            .filter(|id| seen.insert(*id))
+            .collect();
 
         let txn = self.conn().begin().await?;
-        let mut changed: Vec<String> = Vec::with_capacity(ordered_unique.len());
-
-        if sp.kind == "smart" {
-            let mut existing_items: HashSet<String> = HashSet::with_capacity(ordered_unique.len());
-            let mut existing_exclusions: HashSet<String> = HashSet::new();
-            for chunk in ordered_unique.chunks(SPACE_BATCH_CHUNK) {
-                let items_found: Vec<String> = item::Entity::find()
-                    .select_only()
-                    .column(item::Column::Id)
-                    .filter(item::Column::Id.is_in(chunk.iter().copied()))
-                    .into_tuple::<String>()
-                    .all(&txn)
-                    .await?;
-                existing_items.extend(items_found);
-
-                let excl_found: Vec<String> = space_exclusion::Entity::find()
-                    .select_only()
-                    .column(space_exclusion::Column::ItemId)
-                    .filter(space_exclusion::Column::SpaceId.eq(space_id))
-                    .filter(space_exclusion::Column::ItemId.is_in(chunk.iter().copied()))
-                    .into_tuple::<String>()
-                    .all(&txn)
-                    .await?;
-                existing_exclusions.extend(excl_found);
-            }
-            for id in ordered_unique {
-                if existing_items.contains(id) && !existing_exclusions.contains(id) {
-                    changed.push(id.to_owned());
-                }
-            }
-            let now = now_millis();
-            for chunk in changed.chunks(SPACE_BATCH_CHUNK) {
-                let models: Vec<space_exclusion::ActiveModel> = chunk
-                    .iter()
-                    .map(|id| space_exclusion::ActiveModel {
-                        space_id: Set(space_id.to_owned()),
-                        item_id: Set(id.clone()),
-                        excluded_at: Set(now),
-                    })
-                    .collect();
-                space_exclusion::Entity::insert_many(models)
-                    .on_conflict(
-                        OnConflict::columns([
-                            space_exclusion::Column::SpaceId,
-                            space_exclusion::Column::ItemId,
-                        ])
-                        .do_nothing()
-                        .to_owned(),
-                    )
-                    .exec_without_returning(&txn)
-                    .await?;
-            }
+        let changed = if sp.kind == "smart" {
+            Self::exclude_many_from_smart_space(&txn, space_id, &ordered_unique).await?
         } else {
-            let mut existing_members: HashSet<String> =
-                HashSet::with_capacity(ordered_unique.len());
-            for chunk in ordered_unique.chunks(SPACE_BATCH_CHUNK) {
-                let found: Vec<String> = space_item::Entity::find()
-                    .select_only()
-                    .column(space_item::Column::ItemId)
-                    .filter(space_item::Column::SpaceId.eq(space_id))
-                    .filter(space_item::Column::ItemId.is_in(chunk.iter().copied()))
-                    .into_tuple::<String>()
-                    .all(&txn)
-                    .await?;
-                existing_members.extend(found);
-            }
-            for id in ordered_unique {
-                if existing_members.contains(id) {
-                    changed.push(id.to_owned());
-                }
-            }
-            for chunk in changed.chunks(SPACE_BATCH_CHUNK) {
-                space_item::Entity::delete_many()
-                    .filter(space_item::Column::SpaceId.eq(space_id))
-                    .filter(space_item::Column::ItemId.is_in(chunk.iter().map(String::as_str)))
-                    .exec(&txn)
-                    .await?;
-            }
-        }
-
+            Self::delete_many_from_regular_space(&txn, space_id, &ordered_unique).await?
+        };
         txn.commit().await?;
         Ok(changed)
     }
