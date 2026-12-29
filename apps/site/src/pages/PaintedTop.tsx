@@ -1,6 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import type { MascotPose } from "../../../renderer/src/mascot/player.ts";
+import type { MascotPose } from "inkling-ui/mascot/player";
 import { downloadColor as d, paintColor as c } from "../tokens.stylex.ts";
 import { media, site } from "../landing/site.stylex.ts";
 import { type } from "../landing/type.ts";

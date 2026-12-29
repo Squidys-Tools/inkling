@@ -131,15 +131,6 @@ What the agent does is in `.github/triage/PLAYBOOK.md`, which ships
 with the app and is read again from `main`, so a change there reaches older versions too. Its issues
 follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and the guide in step.
 
-The web preview serves the demo seed in `apps/renderer/src/library/preview/` from
-memory, only in `dev` and in `build:web`'s preview mode, which writes `dist/web`.
-The site's interactive library at `/demo/` is the same preview built in `site`
-mode: the site's `dev` and `build` scripts build it into `apps/site/public/demo`
-first. It swaps in the seed in `preview/site/`: Unsplash photos whose credits the
-site's `/credits` page lists, which the dev seed's photos do not have, resized to
-480px WebP. It also swaps `library/connection.ts` for `preview/site/connection.ts`,
-which reaches only the in-memory library, so the demo ships no RPC client. The
-build fails if a dev seed file or Effect still reaches it.
 `dev:app` runs the app on `.dev-library/` in the worktree, which
 `tools/dev/seeded-library.ts` fills with the same seed on first run, so both dev
 modes show the same library and a dev run can never touch or stamp the real one.
@@ -162,10 +153,10 @@ latest GitHub release, looked up once per build. Build it with
 production media-query parser fails.
 
 Iterate on the site with `bun run dev:site` (hot reload; read the port from its
-output). At start it rebuilds `/demo/` only if something the demo is built from changed, so restart it to see renderer changes there. To open it from another machine, press `t + enter` in its terminal, or start it with `bun run dev:site:tunnel`: it prints a trycloudflare.com address served through `cloudflared`. The first use downloads a pinned `cloudflared` into `node_modules/.cache/cloudflared/`, checks its checksum, and reuses it until the worktree's settle action deletes `node_modules`; the version and checksums are in `apps/site/tunnel.ts`. The address is public and a dev server hands out the worktree's source, so close the tunnel (`t + enter` again) when done. Vercel's automatic Git deployments are disabled in
+output). To open it from another machine, press `t + enter` in its terminal, or start it with `bun run dev:site:tunnel`: it prints a trycloudflare.com address served through `cloudflared`. The first use downloads a pinned `cloudflared` into `node_modules/.cache/cloudflared/`, checks its checksum, and reuses it until the worktree's settle action deletes `node_modules`; the version and checksums are in `apps/site/tunnel.ts`. The address is public and a dev server hands out the worktree's source, so close the tunnel (`t + enter` again) when done. Vercel's automatic Git deployments are disabled in
 `apps/site/vercel.json`. The `Site preview` workflow invokes Vercel only for a
 same-repository PR targeting `main` that changes `apps/site`,
-`apps/renderer`, the site's imported `packages/contracts`, `packages/ingestion`,
+the site's imported `packages/contracts`, `packages/ingestion`,
 `packages/rpc-electron` or `packages/ui`, or a shared dependency or toolchain file. It runs
 `tools/ci/site-deploy.ts preview`, which deploys with the Vercel CLI and updates
 one PR comment with the preview URL. Fork and Dependabot PRs do not get Vercel secrets or
