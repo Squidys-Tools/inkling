@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file dev/getinkling/v1/capture.proto.
  */
 export const file_dev_getinkling_v1_capture: GenFile = /*@__PURE__*/
-  fileDesc("Ch9kZXYvZ2V0aW5rbGluZy92MS9jYXB0dXJlLnByb3RvEhFkZXYuZ2V0aW5rbGluZy52MSJ5ChBFeHRlbnNpb25GYWlsdXJlEgoKAmF0GAEgASgDEjkKBnJlYXNvbhgCIAEoDjIpLmRldi5nZXRpbmtsaW5nLnYxLkV4dGVuc2lvbkZhaWx1cmVSZWFzb24SEwoGc3RhdHVzGAMgASgNSACIAQFCCQoHX3N0YXR1cyItCg1DYXB0dXJlUmVzdWx0EgoKAmlkGAEgASgJEhAKCGV4aXN0aW5nGAIgASgIIroBChJDYXB0dXJlUGFnZVJlcXVlc3QSCwoDdXJsGAEgASgJEg0KBXRpdGxlGAIgASgJEhYKDmRlZnVkZGxlZF9odG1sGAMgASgJEgwKBHRleHQYBCABKAkSEwoGYXV0aG9yGAUgASgJSACIAQESGwoOcHVibGlzaGVkX2RhdGUYBiABKAlIAYgBARISCgppbWFnZV91cmxzGAcgAygJQgkKB19hdXRob3JCEQoPX3B1Ymxpc2hlZF9kYXRlIkcKE0NhcHR1cmVQYWdlUmVzcG9uc2USMAoGcmVzdWx0GAEgASgLMiAuZGV2LmdldGlua2xpbmcudjEuQ2FwdHVyZVJlc3VsdCJKChNDYXB0dXJlUXVvdGVSZXF1ZXN0EgsKA3VybBgBIAEoCRIRCglzZWxlY3Rpb24YAiABKAkSEwoLYXR0cmlidXRpb24YAyABKAkiSAoUQ2FwdHVyZVF1b3RlUmVzcG9uc2USMAoGcmVzdWx0GAEgASgLMiAuZGV2LmdldGlua2xpbmcudjEuQ2FwdHVyZVJlc3VsdCJCChNDYXB0dXJlSW1hZ2VSZXF1ZXN0EgsKA3VybBgBIAEoCRIRCglpbWFnZV91cmwYAiABKAkSCwoDYWx0GAMgASgJIkgKFENhcHR1cmVJbWFnZVJlc3BvbnNlEjAKBnJlc3VsdBgBIAEoCzIgLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVSZXN1bHQiIgoSQ2FwdHVyZU5vdGVSZXF1ZXN0EgwKBHRleHQYASABKAkiRwoTQ2FwdHVyZU5vdGVSZXNwb25zZRIwCgZyZXN1bHQYASABKAsyIC5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlUmVzdWx0IlcKHlJlcG9ydEV4dGVuc2lvbkZhaWx1cmVzUmVxdWVzdBI1CghmYWlsdXJlcxgBIAMoCzIjLmRldi5nZXRpbmtsaW5nLnYxLkV4dGVuc2lvbkZhaWx1cmUiMwofUmVwb3J0RXh0ZW5zaW9uRmFpbHVyZXNSZXNwb25zZRIQCghyZWNvcmRlZBgBIAEoDSqIAgoWRXh0ZW5zaW9uRmFpbHVyZVJlYXNvbhIoCiRFWFRFTlNJT05fRkFJTFVSRV9SRUFTT05fVU5TUEVDSUZJRUQQABIkCiBFWFRFTlNJT05fRkFJTFVSRV9SRUFTT05fUkVGVVNFRBABEiUKIUVYVEVOU0lPTl9GQUlMVVJFX1JFQVNPTl9SRUpFQ1RFRBACEiEKHUVYVEVOU0lPTl9GQUlMVVJFX1JFQVNPTl9MT1NUEAMSKgomRVhURU5TSU9OX0ZBSUxVUkVfUkVBU09OX05PVF9DT05ORUNURUQQBBIoCiRFWFRFTlNJT05fRkFJTFVSRV9SRUFTT05fTElOS19GQUlMRUQQBTKRBAoOQ2FwdHVyZVNlcnZpY2USXAoLQ2FwdHVyZVBhZ2USJS5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlUGFnZVJlcXVlc3QaJi5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlUGFnZVJlc3BvbnNlEl8KDENhcHR1cmVRdW90ZRImLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVRdW90ZVJlcXVlc3QaJy5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlUXVvdGVSZXNwb25zZRJfCgxDYXB0dXJlSW1hZ2USJi5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlSW1hZ2VSZXF1ZXN0GicuZGV2LmdldGlua2xpbmcudjEuQ2FwdHVyZUltYWdlUmVzcG9uc2USXAoLQ2FwdHVyZU5vdGUSJS5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlTm90ZVJlcXVlc3QaJi5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlTm90ZVJlc3BvbnNlEoABChdSZXBvcnRFeHRlbnNpb25GYWlsdXJlcxIxLmRldi5nZXRpbmtsaW5nLnYxLlJlcG9ydEV4dGVuc2lvbkZhaWx1cmVzUmVxdWVzdBoyLmRldi5nZXRpbmtsaW5nLnYxLlJlcG9ydEV4dGVuc2lvbkZhaWx1cmVzUmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("Ch9kZXYvZ2V0aW5rbGluZy92MS9jYXB0dXJlLnByb3RvEhFkZXYuZ2V0aW5rbGluZy52MSJ5ChBFeHRlbnNpb25GYWlsdXJlEgoKAmF0GAEgASgDEjkKBnJlYXNvbhgCIAEoDjIpLmRldi5nZXRpbmtsaW5nLnYxLkV4dGVuc2lvbkZhaWx1cmVSZWFzb24SEwoGc3RhdHVzGAMgASgNSACIAQFCCQoHX3N0YXR1cyItCg1DYXB0dXJlUmVzdWx0EgoKAmlkGAEgASgJEhAKCGV4aXN0aW5nGAIgASgIIroBChJDYXB0dXJlUGFnZVJlcXVlc3QSCwoDdXJsGAEgASgJEg0KBXRpdGxlGAIgASgJEhYKDmRlZnVkZGxlZF9odG1sGAMgASgJEgwKBHRleHQYBCABKAkSEwoGYXV0aG9yGAUgASgJSACIAQESGwoOcHVibGlzaGVkX2RhdGUYBiABKAlIAYgBARISCgppbWFnZV91cmxzGAcgAygJQgkKB19hdXRob3JCEQoPX3B1Ymxpc2hlZF9kYXRlIkcKE0NhcHR1cmVQYWdlUmVzcG9uc2USMAoGcmVzdWx0GAEgASgLMiAuZGV2LmdldGlua2xpbmcudjEuQ2FwdHVyZVJlc3VsdCJKChNDYXB0dXJlUXVvdGVSZXF1ZXN0EgsKA3VybBgBIAEoCRIRCglzZWxlY3Rpb24YAiABKAkSEwoLYXR0cmlidXRpb24YAyABKAkiSAoUQ2FwdHVyZVF1b3RlUmVzcG9uc2USMAoGcmVzdWx0GAEgASgLMiAuZGV2LmdldGlua2xpbmcudjEuQ2FwdHVyZVJlc3VsdCJCChNDYXB0dXJlSW1hZ2VSZXF1ZXN0EgsKA3VybBgBIAEoCRIRCglpbWFnZV91cmwYAiABKAkSCwoDYWx0GAMgASgJIkgKFENhcHR1cmVJbWFnZVJlc3BvbnNlEjAKBnJlc3VsdBgBIAEoCzIgLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVSZXN1bHQiIgoSQ2FwdHVyZU5vdGVSZXF1ZXN0EgwKBHRleHQYASABKAkiRwoTQ2FwdHVyZU5vdGVSZXNwb25zZRIwCgZyZXN1bHQYASABKAsyIC5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlUmVzdWx0IlcKHlJlcG9ydEV4dGVuc2lvbkZhaWx1cmVzUmVxdWVzdBI1CghmYWlsdXJlcxgBIAMoCzIjLmRldi5nZXRpbmtsaW5nLnYxLkV4dGVuc2lvbkZhaWx1cmUiMwofUmVwb3J0RXh0ZW5zaW9uRmFpbHVyZXNSZXNwb25zZRIQCghyZWNvcmRlZBgBIAEoDSIXChVSZXF1ZXN0UGFpcmluZ1JlcXVlc3QiJAoWUmVxdWVzdFBhaXJpbmdSZXNwb25zZRIKCgJpZBgBIAEoCSIoChJQb2xsUGFpcmluZ1JlcXVlc3QSEgoKcmVxdWVzdF9pZBgBIAEoCSJDChNQb2xsUGFpcmluZ1Jlc3BvbnNlEg4KBnN0YXR1cxgBIAEoCRISCgV0b2tlbhgCIAEoCUgAiAEBQggKBl90b2tlbiqIAgoWRXh0ZW5zaW9uRmFpbHVyZVJlYXNvbhIoCiRFWFRFTlNJT05fRkFJTFVSRV9SRUFTT05fVU5TUEVDSUZJRUQQABIkCiBFWFRFTlNJT05fRkFJTFVSRV9SRUFTT05fUkVGVVNFRBABEiUKIUVYVEVOU0lPTl9GQUlMVVJFX1JFQVNPTl9SRUpFQ1RFRBACEiEKHUVYVEVOU0lPTl9GQUlMVVJFX1JFQVNPTl9MT1NUEAMSKgomRVhURU5TSU9OX0ZBSUxVUkVfUkVBU09OX05PVF9DT05ORUNURUQQBBIoCiRFWFRFTlNJT05fRkFJTFVSRV9SRUFTT05fTElOS19GQUlMRUQQBTLWBQoOQ2FwdHVyZVNlcnZpY2USZQoOUmVxdWVzdFBhaXJpbmcSKC5kZXYuZ2V0aW5rbGluZy52MS5SZXF1ZXN0UGFpcmluZ1JlcXVlc3QaKS5kZXYuZ2V0aW5rbGluZy52MS5SZXF1ZXN0UGFpcmluZ1Jlc3BvbnNlElwKC1BvbGxQYWlyaW5nEiUuZGV2LmdldGlua2xpbmcudjEuUG9sbFBhaXJpbmdSZXF1ZXN0GiYuZGV2LmdldGlua2xpbmcudjEuUG9sbFBhaXJpbmdSZXNwb25zZRJcCgtDYXB0dXJlUGFnZRIlLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVQYWdlUmVxdWVzdBomLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVQYWdlUmVzcG9uc2USXwoMQ2FwdHVyZVF1b3RlEiYuZGV2LmdldGlua2xpbmcudjEuQ2FwdHVyZVF1b3RlUmVxdWVzdBonLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVRdW90ZVJlc3BvbnNlEl8KDENhcHR1cmVJbWFnZRImLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVJbWFnZVJlcXVlc3QaJy5kZXYuZ2V0aW5rbGluZy52MS5DYXB0dXJlSW1hZ2VSZXNwb25zZRJcCgtDYXB0dXJlTm90ZRIlLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVOb3RlUmVxdWVzdBomLmRldi5nZXRpbmtsaW5nLnYxLkNhcHR1cmVOb3RlUmVzcG9uc2USgAEKF1JlcG9ydEV4dGVuc2lvbkZhaWx1cmVzEjEuZGV2LmdldGlua2xpbmcudjEuUmVwb3J0RXh0ZW5zaW9uRmFpbHVyZXNSZXF1ZXN0GjIuZGV2LmdldGlua2xpbmcudjEuUmVwb3J0RXh0ZW5zaW9uRmFpbHVyZXNSZXNwb25zZWIGcHJvdG8z");
 
 /**
  * @generated from message dev.getinkling.v1.ExtensionFailure
@@ -282,6 +282,82 @@ export const ReportExtensionFailuresResponseSchema: GenMessage<ReportExtensionFa
   messageDesc(file_dev_getinkling_v1_capture, 11);
 
 /**
+ * An extension asks to be connected, and the person allows it in the app. These two need no
+ * token: the person's answer is the gate, and the request id is the secret that reads it.
+ *
+ * @generated from message dev.getinkling.v1.RequestPairingRequest
+ */
+export type RequestPairingRequest = Message<"dev.getinkling.v1.RequestPairingRequest"> & {
+};
+
+/**
+ * Describes the message dev.getinkling.v1.RequestPairingRequest.
+ * Use `create(RequestPairingRequestSchema)` to create a new message.
+ */
+export const RequestPairingRequestSchema: GenMessage<RequestPairingRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_capture, 12);
+
+/**
+ * @generated from message dev.getinkling.v1.RequestPairingResponse
+ */
+export type RequestPairingResponse = Message<"dev.getinkling.v1.RequestPairingResponse"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.RequestPairingResponse.
+ * Use `create(RequestPairingResponseSchema)` to create a new message.
+ */
+export const RequestPairingResponseSchema: GenMessage<RequestPairingResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_capture, 13);
+
+/**
+ * @generated from message dev.getinkling.v1.PollPairingRequest
+ */
+export type PollPairingRequest = Message<"dev.getinkling.v1.PollPairingRequest"> & {
+  /**
+   * @generated from field: string request_id = 1;
+   */
+  requestId: string;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.PollPairingRequest.
+ * Use `create(PollPairingRequestSchema)` to create a new message.
+ */
+export const PollPairingRequestSchema: GenMessage<PollPairingRequest> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_capture, 14);
+
+/**
+ * @generated from message dev.getinkling.v1.PollPairingResponse
+ */
+export type PollPairingResponse = Message<"dev.getinkling.v1.PollPairingResponse"> & {
+  /**
+   * "pending", "approved", "denied" or "expired".
+   *
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * Set once, with "approved". It lets the extension save and nothing else.
+   *
+   * @generated from field: optional string token = 2;
+   */
+  token?: string | undefined;
+};
+
+/**
+ * Describes the message dev.getinkling.v1.PollPairingResponse.
+ * Use `create(PollPairingResponseSchema)` to create a new message.
+ */
+export const PollPairingResponseSchema: GenMessage<PollPairingResponse> = /*@__PURE__*/
+  messageDesc(file_dev_getinkling_v1_capture, 15);
+
+/**
  * @generated from enum dev.getinkling.v1.ExtensionFailureReason
  */
 export enum ExtensionFailureReason {
@@ -326,6 +402,22 @@ export const ExtensionFailureReasonSchema: GenEnum<ExtensionFailureReason> = /*@
  * @generated from service dev.getinkling.v1.CaptureService
  */
 export const CaptureService: GenService<{
+  /**
+   * @generated from rpc dev.getinkling.v1.CaptureService.RequestPairing
+   */
+  requestPairing: {
+    methodKind: "unary";
+    input: typeof RequestPairingRequestSchema;
+    output: typeof RequestPairingResponseSchema;
+  },
+  /**
+   * @generated from rpc dev.getinkling.v1.CaptureService.PollPairing
+   */
+  pollPairing: {
+    methodKind: "unary";
+    input: typeof PollPairingRequestSchema;
+    output: typeof PollPairingResponseSchema;
+  },
   /**
    * @generated from rpc dev.getinkling.v1.CaptureService.CapturePage
    */

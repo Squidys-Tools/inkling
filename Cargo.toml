@@ -102,6 +102,8 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
 url = "2.5.9"
 uuid = { version = "1.23.0", features = ["v7"] }
+xcap = "0.11.0"
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGWindow"] }
 
 [profile.dev.package."*"]
 opt-level = 2

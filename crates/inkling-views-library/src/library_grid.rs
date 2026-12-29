@@ -204,9 +204,11 @@ fn build_masonry_grid(
             if let Some(card) = visible.get(card_idx) {
                 let is_selected = s.library.selected_ids.contains(&card.id);
                 let is_focused = s.library.focused_card_index == Some(card_idx);
+                let words = s.library.bodies.get(&card.id).map(String::as_str);
                 columns[lane].push(library_card_el(
                     card,
                     &s.pictures,
+                    words,
                     is_selected,
                     is_focused,
                     multi_selecting,

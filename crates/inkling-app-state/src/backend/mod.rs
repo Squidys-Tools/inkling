@@ -6,5 +6,5 @@ mod sqlite;
 pub use demo_seed::demo_library_store;
 pub use sqlite::{
     PersistenceSink, SqlitePersistenceSink, apply_saved_preferences, arc_sqlite_sink,
-    load_saved_theme, snapshot_from_db,
+    load_saved_theme, snapshot_from_db, snapshot_spaces,
 };

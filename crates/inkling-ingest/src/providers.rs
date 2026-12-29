@@ -3,24 +3,6 @@
 use inkling_protocol::ItemKind;
 use url::Url;
 
-const ALLOWED_EMBED_HOSTS: &[&str] = &[
-    "youtube.com",
-    "www.youtube.com",
-    "youtube-nocookie.com",
-    "www.youtube-nocookie.com",
-    "player.vimeo.com",
-    "open.spotify.com",
-    "bandcamp.com",
-    "www.loom.com",
-    "loom.com",
-    "w.soundcloud.com",
-    "codepen.io",
-    "www.figma.com",
-    "embed.bsky.app",
-    "gist.github.com",
-    "substack.com",
-];
-
 const VIDEO_HOSTS: &[&str] = &[
     "youtube.com",
     "youtu.be",
@@ -42,10 +24,80 @@ const IMAGE_HOSTS: &[&str] = &["pbs.twimg.com", "i.redd.it", "i.imgur.com"];
 const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "avif", "svg", "bmp"];
 const FILE_EXTENSIONS: &[&str] = &["epub", "zip", "tar", "gz", "dmg", "exe", "deb", "appimage"];
 
+#[inline]
+#[must_use]
+fn is_allowed_embed_host(host: &str) -> bool {
+    let exact = match host.len() {
+        8 => host.eq_ignore_ascii_case("loom.com"),
+        10 => host.eq_ignore_ascii_case("codepen.io"),
+        11 => host.eq_ignore_ascii_case("youtube.com"),
+        12 => {
+            host.eq_ignore_ascii_case("www.loom.com")
+                || host.eq_ignore_ascii_case("substack.com")
+                || host.eq_ignore_ascii_case("bandcamp.com")
+        }
+        13 => host.eq_ignore_ascii_case("www.figma.com"),
+        14 => host.eq_ignore_ascii_case("embed.bsky.app"),
+        15 => {
+            host.eq_ignore_ascii_case("www.youtube.com")
+                || host.eq_ignore_ascii_case("gist.github.com")
+        }
+        16 => {
+            host.eq_ignore_ascii_case("player.vimeo.com")
+                || host.eq_ignore_ascii_case("open.spotify.com")
+                || host.eq_ignore_ascii_case("w.soundcloud.com")
+        }
+        20 => host.eq_ignore_ascii_case("youtube-nocookie.com"),
+        24 => host.eq_ignore_ascii_case("www.youtube-nocookie.com"),
+        _ => false,
+    };
+    exact || ends_with_ascii_ci(host, ".substack.com")
+}
+
 /// Returns true only when `raw_url` is an HTTPS URL targeting an allowlisted embed host.
 #[must_use]
 pub fn is_allowed_embed_url(raw_url: &str) -> bool {
-    let Ok(parsed) = Url::parse(raw_url.trim()) else {
+    let trimmed = raw_url.trim();
+    if !starts_with_ascii_ci(trimmed, "https://") {
+        return false;
+    }
+    let after_scheme = &trimmed[8..];
+    let bytes = after_scheme.as_bytes();
+    let mut auth_end = bytes.len();
+    let mut needs_full_parse = false;
+    for (idx, &b) in bytes.iter().enumerate() {
+        match b {
+            b'/' | b'?' | b'#' => {
+                auth_end = idx;
+                break;
+            }
+            b'@' | b':' | b'\\' | b'%' | 0..=0x20 | 0x7F..=0xFF => {
+                needs_full_parse = true;
+                break;
+            }
+            _ => {}
+        }
+    }
+    if !needs_full_parse {
+        let host = &after_scheme[..auth_end];
+        if host.is_empty() || !is_allowed_embed_host(host) {
+            return false;
+        }
+        // Check that host has only valid ASCII domain label chars (no double dots/leading hyphen)
+        // and no control bytes in the remainder; otherwise fall back to `Url::parse`.
+        let clean_host = host
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'.')
+            && !host.starts_with('.')
+            && !host.ends_with('.');
+        let clean_rest = bytes[auth_end..]
+            .iter()
+            .all(|&b| (0x21..=0x7E).contains(&b));
+        if clean_host && clean_rest {
+            return true;
+        }
+    }
+    let Ok(parsed) = Url::parse(trimmed) else {
         return false;
     };
     if parsed.scheme() != "https" {
@@ -54,10 +106,7 @@ pub fn is_allowed_embed_url(raw_url: &str) -> bool {
     let Some(host) = parsed.host_str() else {
         return false;
     };
-    ALLOWED_EMBED_HOSTS
-        .iter()
-        .any(|allowed| host.eq_ignore_ascii_case(allowed))
-        || ends_with_ascii_ci(host, ".substack.com")
+    is_allowed_embed_host(host)
 }
 
 /// Classifies a URL into an `ItemKind` across social posts, video platforms,

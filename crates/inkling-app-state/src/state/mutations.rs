@@ -508,6 +508,29 @@ impl InklingApp {
         }
     }
 
+    /// Shows in the open editor what arrived from elsewhere. It counts as loaded, so saving
+    /// does not write it back.
+    pub(super) fn refresh_detail_buffers(&mut self, id: &str) {
+        let title = self
+            .library
+            .card_by_id(id)
+            .and_then(|c| c.title.clone())
+            .unwrap_or_default();
+        let body = self.library.bodies.get(id).cloned().unwrap_or_default();
+        let note = self.library.notes.get(id).cloned().unwrap_or_default();
+        // A field that did not change keeps its cursor.
+        if self.detail_title.text != title {
+            self.detail_title = TextEdit::new(title.clone());
+        }
+        if self.detail_body.text != body {
+            self.detail_body = TextEdit::new(body.clone());
+        }
+        if self.detail_note.text != note {
+            self.detail_note = TextEdit::new(note.clone());
+        }
+        self.detail_loaded = DetailText { title, body, note };
+    }
+
     pub(super) fn load_detail_buffers(&mut self, id: &str) {
         let title = self
             .library

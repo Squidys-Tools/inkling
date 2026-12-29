@@ -11,6 +11,7 @@ use rune_kit::shell::{PaneState, Reorder};
 
 use super::capture::{CaptureForm, NewSpaceForm};
 use super::library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
+use super::live::BackendFeed;
 use super::mutations::DetailText;
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
 use super::pictures::Pictures;
@@ -96,6 +97,10 @@ pub struct InklingApp {
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
     pub pictures: Pictures,
+    /// Changes made while the window is open; absent in the demo.
+    pub feed: Option<BackendFeed>,
+    /// A browser waiting to be allowed to save to this library.
+    pub pairing_request: Option<String>,
 }
 
 impl std::fmt::Debug for InklingApp {
@@ -155,6 +160,8 @@ impl InklingApp {
             toast: None,
             persistence: None,
             pictures: Pictures::default(),
+            feed: None,
+            pairing_request: None,
         }
     }
 

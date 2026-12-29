@@ -3,7 +3,11 @@
 #![forbid(unsafe_code)]
 
 pub mod host;
+mod live;
 pub mod scenes;
+mod screen;
+
+use std::sync::Arc;
 
 pub use inkling_app_state::{
     CaptureTab, CardSize, InklingApp, KindFilter, LibraryStore, ModalKind, Route, SettingsTab,
@@ -13,7 +17,7 @@ pub use inkling_views_shell::{
     MENU_DESCRIPTORS, MenuDescriptor, build_native_menu_items, root_view,
 };
 
-use rune::{AppSpec, Key, KeyEvent, Tx};
+use rune::{AppSpec, Key, KeyEvent, Tx, Waker};
 use rune_kit::shell;
 
 /// Global keyboard shortcut handler for Inkling (platform-aware `Cmd` on macOS, `Ctrl` on Windows/Linux).
@@ -259,6 +263,24 @@ pub fn default_init() -> InklingApp {
     app
 }
 
+fn connect_feed(s: &mut InklingApp, waker: Waker) {
+    s.pictures.start(Arc::clone(&waker));
+    host::set_waker(Arc::clone(&waker));
+    if let Some(feed) = &s.feed {
+        feed.set_waker(waker);
+    }
+}
+
+fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
+    let asked = s.pairing_request.clone();
+    let changed = s.apply_backend_events() | s.sync_library();
+    // The person just pressed Connect in the browser; bring the question to them.
+    if s.pairing_request.is_some() && s.pairing_request != asked {
+        tx.focus_window("main");
+    }
+    changed
+}
+
 /// Builds the complete [`AppSpec<InklingApp>`] used by both the desktop binary and `inkling-qa`.
 #[must_use]
 pub fn app_spec(init: fn() -> InklingApp) -> AppSpec<InklingApp> {
@@ -266,11 +288,8 @@ pub fn app_spec(init: fn() -> InklingApp) -> AppSpec<InklingApp> {
         min_size: Some((720.0, 520.0)),
         scenes: scenes::SCENES,
         on_key: Some(on_key),
-        setup: Some(|app, waker| {
-            app.pictures.start(waker.clone());
-            host::set_waker(waker);
-        }),
-        poll: Some(|app, _, _| app.sync_library()),
+        setup: Some(connect_feed),
+        poll: Some(apply_backend_changes),
         ..AppSpec::new("Inkling", (1440.0, 900.0), init, root_view)
     }
 }
