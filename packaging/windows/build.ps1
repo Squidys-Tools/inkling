@@ -7,42 +7,60 @@ $Version = (Get-Content -Raw (Join-Path $RootDir "VERSION")).Trim()
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 
 Set-Location $RootDir
-bun run --cwd apps/renderer build
-cargo build --release -p inkling-service -p inkling-cli
-
-Push-Location (Join-Path $RootDir "crates\inkling-desktop")
-try {
-  if (Get-Command cargo-tauri -ErrorAction SilentlyContinue) {
-    cargo tauri build --bundles nsis,msi --features tauri-gui
-  } else {
-    bun x @tauri-apps/cli@2 build --bundles nsis,msi --features tauri-gui
-  }
-} finally {
-  Pop-Location
-}
-
-$BundleRoot = Join-Path $TargetDir "release\bundle"
-$NsisExe = Get-ChildItem -Path (Join-Path $BundleRoot "nsis") -Filter "*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $NsisExe) {
-  throw "Expected NSIS installer .exe in $BundleRoot\nsis"
-}
-Copy-Item -Force -Path $NsisExe.FullName -Destination (Join-Path $OutDir "inkling-setup-$Version-windows-x86_64.exe")
-Copy-Item -Force -Path $NsisExe.FullName -Destination (Join-Path $OutDir "inkling-windows-x86_64-setup.exe")
-
-$MsiPkg = Get-ChildItem -Path (Join-Path $BundleRoot "msi") -Filter "*.msi" -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($MsiPkg) {
-  Copy-Item -Force -Path $MsiPkg.FullName -Destination (Join-Path $OutDir "inkling-$Version-windows-x86_64.msi")
-  Copy-Item -Force -Path $MsiPkg.FullName -Destination (Join-Path $OutDir "inkling-windows-x86_64.msi")
-}
+cargo build --release -p inkling-app -p inkling-service -p inkling-cli
 
 $BinDir = Join-Path $TargetDir "release"
-$Versioned = Join-Path $OutDir "inkling-$Version-windows-x86_64.zip"
-$Canonical = Join-Path $OutDir "inkling-windows-x86_64.zip"
-Compress-Archive -Force -Path `
-  (Join-Path $BinDir "inkling-desktop.exe"), `
-  (Join-Path $BinDir "inkling-library.exe"), `
-  (Join-Path $BinDir "inkling-command.exe") `
-  -DestinationPath $Versioned
-Copy-Item -Force -Path $Versioned -Destination $Canonical
+$AppExe = Join-Path $BinDir "inkling-app.exe"
+$LibExe = Join-Path $BinDir "inkling-library.exe"
+$CliExe = Join-Path $BinDir "inkling-command.exe"
+$IconPath = Join-Path $RootDir "packaging\icons\icon.ico"
 
-Write-Host "Windows unsigned packages (NSIS .exe, .msi, portable .zip) ready in $OutDir"
+$VersionedZip = Join-Path $OutDir "inkling-$Version-windows-x86_64.zip"
+$CanonicalZip = Join-Path $OutDir "inkling-windows-x86_64.zip"
+Compress-Archive -Force -Path $AppExe, $LibExe, $CliExe -DestinationPath $VersionedZip
+Copy-Item -Force -Path $VersionedZip -Destination $CanonicalZip
+
+$Makensis = Get-Command makensis -ErrorAction SilentlyContinue
+if (-not $Makensis -and (Test-Path "C:\Program Files (x86)\NSIS\makensis.exe")) {
+  $Makensis = Get-Item "C:\Program Files (x86)\NSIS\makensis.exe"
+}
+if ($Makensis) {
+  $NsisScript = Join-Path ([System.IO.Path]::GetTempPath()) "inkling-installer-$Version.nsi"
+  $InstallerOut = Join-Path $OutDir "inkling-setup-$Version-windows-x86_64.exe"
+  $IconLine = if (Test-Path $IconPath) { "Icon `"$IconPath`"" } else { "" }
+  @"
+Unicode True
+Name "Inkling $Version"
+OutFile "$InstallerOut"
+$IconLine
+InstallDir "`$LOCALAPPDATA\Programs\Inkling"
+RequestExecutionLevel user
+
+Section "Install"
+  SetOutPath "`$INSTDIR"
+  File "$AppExe"
+  File "$LibExe"
+  File "$CliExe"
+  CreateDirectory "`$SMPROGRAMS\Inkling"
+  CreateShortcut "`$SMPROGRAMS\Inkling\Inkling.lnk" "`$INSTDIR\inkling-app.exe"
+  WriteUninstaller "`$INSTDIR\Uninstall.exe"
+SectionEnd
+
+Section "Uninstall"
+  Delete "`$SMPROGRAMS\Inkling\Inkling.lnk"
+  RMDir "`$SMPROGRAMS\Inkling"
+  Delete "`$INSTDIR\inkling-app.exe"
+  Delete "`$INSTDIR\inkling-library.exe"
+  Delete "`$INSTDIR\inkling-command.exe"
+  Delete "`$INSTDIR\Uninstall.exe"
+  RMDir "`$INSTDIR"
+SectionEnd
+"@ | Set-Content -Encoding UTF8 -Path $NsisScript
+  & $Makensis.FullName $NsisScript
+  Remove-Item -Force $NsisScript -ErrorAction SilentlyContinue
+  Copy-Item -Force -Path $InstallerOut -Destination (Join-Path $OutDir "inkling-windows-x86_64-setup.exe")
+} else {
+  Write-Warning "makensis not found; skipping NSIS installer generation"
+}
+
+Write-Host "Windows native Rune packages (NSIS .exe, portable .zip) ready in $OutDir"
