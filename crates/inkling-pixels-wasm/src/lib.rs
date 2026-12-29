@@ -32,8 +32,8 @@ pub fn fill_thresholds(
         5.0
     };
     let h_minus_1 = f64::from(height - 1);
-    let denom = h_minus_1 + safe_noise;
-    let inv_mod = 1.0 / (LCG_MOD as f64);
+    let inv_denom = 1.0 / (h_minus_1 + safe_noise);
+    let noise_scale = safe_noise * (1.0 / (LCG_MOD as f64)) * inv_denom;
     let w = width as usize;
 
     let mut seed = u64::from(if initial_seed == 0 { 89 } else { initial_seed }) % LCG_MOD;
@@ -41,11 +41,25 @@ pub fn fill_thresholds(
         seed = 89;
     }
 
-    for (i, slot) in out[..count].iter_mut().enumerate() {
-        seed = (seed * LCG_MULT) % LCG_MOD;
-        let row = (i / w) as f64;
-        let val = (h_minus_1 - row + safe_noise * (seed as f64) * inv_mod) / denom;
-        *slot = val as f32;
+    let mut written = 0_usize;
+    for y in 0..height {
+        let row_base = (h_minus_1 - f64::from(y)) * inv_denom;
+        let end = (written + w).min(count);
+        for slot in &mut out[written..end] {
+            // Mersenne-prime bit-shift reduction for `(seed * 16807) % (2^31 - 1)`.
+            let prod = seed * LCG_MULT;
+            let folded = (prod & LCG_MOD) + (prod >> 31);
+            seed = if folded >= LCG_MOD {
+                folded - LCG_MOD
+            } else {
+                folded
+            };
+            *slot = ((seed as f64) * noise_scale + row_base) as f32;
+        }
+        written = end;
+        if written >= count {
+            break;
+        }
     }
     count
 }
@@ -62,19 +76,24 @@ pub fn rasterize_dissolve_rgba(
 ) -> usize {
     let pixel_count = thresholds.len().min(out_rgba.len() / 4);
     let safe_amount = if amount.is_finite() { amount } else { 0.0 };
-    for (i, &threshold) in thresholds[..pixel_count].iter().enumerate() {
-        let base = i * 4;
-        if threshold < safe_amount {
-            out_rgba[base] = rgba_fill[0];
-            out_rgba[base + 1] = rgba_fill[1];
-            out_rgba[base + 2] = rgba_fill[2];
-            out_rgba[base + 3] = rgba_fill[3];
-        } else {
-            out_rgba[base] = 0;
-            out_rgba[base + 1] = 0;
-            out_rgba[base + 2] = 0;
-            out_rgba[base + 3] = 0;
+    let (pixels, _) = out_rgba[..pixel_count * 4].as_chunks_mut::<4>();
+    let (t_quads, t_rem) = thresholds[..pixel_count].as_chunks::<4>();
+    let (p_quads, p_rem) = pixels.as_chunks_mut::<4>();
+    for (tq, pq) in t_quads.iter().zip(p_quads.iter_mut()) {
+        for lane in 0..4 {
+            pq[lane] = if tq[lane] < safe_amount {
+                rgba_fill
+            } else {
+                [0; 4]
+            };
         }
+    }
+    for (&threshold, px) in t_rem.iter().zip(p_rem.iter_mut()) {
+        *px = if threshold < safe_amount {
+            rgba_fill
+        } else {
+            [0; 4]
+        };
     }
     pixel_count * 4
 }
@@ -91,14 +110,24 @@ pub fn fill_page_wave(columns: u32, rows: u32, out: &mut [f32]) -> usize {
     let count = total.min(out.len());
     let cols = columns as usize;
     let r_minus_1 = f64::from(rows - 1);
-    let denom = f64::from(rows) + 3.0;
+    let inv_denom = 1.0 / (f64::from(rows) + 3.0);
+    let jitter_scale = 4.0 * INV_U32_RANGE * inv_denom;
 
-    for (index, slot) in out[..count].iter_mut().enumerate() {
-        let mixed = (index as u32).wrapping_add(1).wrapping_mul(KNUTH_PRIME);
-        let jitter = f64::from(mixed ^ (mixed >> 16)) * INV_U32_RANGE;
-        let row = (index / cols) as f64;
-        let wave = (r_minus_1 - row + jitter * 4.0) / denom;
-        *slot = wave as f32;
+    let mut written = 0_usize;
+    let mut seq = 1_u32;
+    for r in 0..rows {
+        let row_base = (r_minus_1 - f64::from(r)) * inv_denom;
+        let end = (written + cols).min(count);
+        for slot in &mut out[written..end] {
+            let mixed = seq.wrapping_mul(KNUTH_PRIME);
+            seq = seq.wrapping_add(1);
+            let jitter_u32 = f64::from(mixed ^ (mixed >> 16));
+            *slot = (jitter_u32 * jitter_scale + row_base) as f32;
+        }
+        written = end;
+        if written >= count {
+            break;
+        }
     }
     count
 }

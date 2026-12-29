@@ -1,5 +1,6 @@
 //! Backup manifest structures, path safety checks, and normalization helpers.
 
+use super::assets::recorded_assets;
 use super::zip_guard::validate_archive_entry_path;
 use crate::SyncError;
 use serde::{Deserialize, Serialize};
@@ -7,49 +8,75 @@ use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::{Path, PathBuf};
 
-/// Maximum manifest JSON size accepted during library import (64 MiB).
-pub const MAX_IMPORT_MANIFEST_BYTES: u64 = 64 * 1024 * 1024;
+/// Maximum manifest JSON size accepted during library import (512 MiB). An export holds
+/// every item's text, so a large library's manifest runs to hundreds of megabytes.
+pub const MAX_IMPORT_MANIFEST_BYTES: u64 = 512 * 1024 * 1024;
 /// Maximum combined items + spaces accepted in a single import manifest.
 pub const MAX_IMPORT_ENTRIES: usize = 50_000;
 
-#[derive(Debug, Serialize, Deserialize)]
-pub(super) struct ExportManifest {
-    pub(super) version: u32,
-    pub(super) items: Vec<ExportedItem>,
-    pub(super) spaces: Vec<ExportedSpace>,
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub(crate) struct ExportManifest {
+    pub(crate) version: u32,
+    pub(crate) items: Vec<ExportedItem>,
+    pub(crate) spaces: Vec<ExportedSpace>,
+    /// Which items each Space holds. Exports made by 0.2.0 and 0.2.1 lack these three.
+    #[serde(default)]
+    pub(crate) space_items: Vec<ExportedMember>,
+    #[serde(default)]
+    pub(crate) space_exclusions: Vec<ExportedMember>,
+    #[serde(default)]
+    pub(crate) colors: Vec<ExportedColor>,
+    /// `(item_id, job kind)` of work an earlier inkling had not finished.
+    #[serde(skip)]
+    pub(crate) unfinished: Vec<(String, &'static str)>,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub(super) struct ExportedItem {
-    pub(super) id: String,
-    pub(super) kind: String,
-    pub(super) title: Option<String>,
-    pub(super) description: Option<String>,
-    pub(super) body: String,
-    pub(super) body_format: String,
-    pub(super) note: String,
-    pub(super) source_url: Option<String>,
-    pub(super) source_label: Option<String>,
-    pub(super) local_asset_path: Option<String>,
-    pub(super) thumbnail_path: Option<String>,
-    pub(super) ocr_text: String,
-    pub(super) metadata: String,
-    pub(super) created_at: i64,
-    pub(super) updated_at: i64,
-    pub(super) archived: i32,
-    pub(super) favorite: i32,
+pub(crate) struct ExportedItem {
+    pub(crate) id: String,
+    pub(crate) kind: String,
+    pub(crate) title: Option<String>,
+    pub(crate) description: Option<String>,
+    pub(crate) body: String,
+    pub(crate) body_format: String,
+    pub(crate) note: String,
+    pub(crate) source_url: Option<String>,
+    pub(crate) source_label: Option<String>,
+    pub(crate) local_asset_path: Option<String>,
+    pub(crate) thumbnail_path: Option<String>,
+    pub(crate) ocr_text: String,
+    pub(crate) metadata: String,
+    pub(crate) created_at: i64,
+    pub(crate) updated_at: i64,
+    pub(crate) archived: i32,
+    pub(crate) favorite: i32,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub(super) struct ExportedSpace {
-    pub(super) id: String,
-    pub(super) name: String,
-    pub(super) color: String,
-    pub(super) query: String,
-    pub(super) kind: String,
-    pub(super) position: i64,
-    pub(super) created_at: i64,
-    pub(super) updated_at: i64,
+pub(crate) struct ExportedSpace {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) color: String,
+    pub(crate) query: String,
+    pub(crate) kind: String,
+    pub(crate) position: i64,
+    pub(crate) created_at: i64,
+    pub(crate) updated_at: i64,
+}
+
+/// An item in a Space, or one kept out of a Smart Space.
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct ExportedMember {
+    pub(crate) space_id: String,
+    pub(crate) item_id: String,
+    pub(crate) at: i64,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub(crate) struct ExportedColor {
+    pub(crate) item_id: String,
+    pub(crate) family: String,
+    pub(crate) coverage: f64,
 }
 
 struct CountingWriter<W> {
@@ -127,7 +154,7 @@ pub fn validate_restore_asset_path(library_root: &Path, rel: &str) -> Result<Pat
     ensure_no_symlink_components_under(library_root, rel)
 }
 
-pub(super) fn read_manifest_file(export_directory: &Path) -> Result<ExportManifest, SyncError> {
+pub(super) fn read_manifest_file(export_directory: &Path) -> Result<serde_json::Value, SyncError> {
     let manifest_path = ensure_no_symlink_components_under(export_directory, "manifest.json")?;
     let manifest_file = fs::File::open(manifest_path)?;
     let mut bytes = Vec::new();
@@ -150,22 +177,13 @@ pub(super) fn validate_manifest_safety(manifest: &ExportManifest) -> Result<(), 
         )));
     }
     for row in &manifest.items {
-        if let Some(rel) = row.local_asset_path.as_deref()
-            && !rel.trim().is_empty()
-        {
-            let _ = validate_archive_entry_path(rel)?;
-        }
-        if let Some(rel) = row.thumbnail_path.as_deref()
-            && !rel.trim().is_empty()
-        {
-            let _ = validate_archive_entry_path(rel)?;
-        }
+        recorded_assets(row)?;
     }
     Ok(())
 }
 
 #[must_use]
-pub(super) fn normalize_space_color_str(raw: &str) -> &'static str {
+pub(crate) fn normalize_space_color_str(raw: &str) -> &'static str {
     let trimmed = raw.trim();
     if trimmed.eq_ignore_ascii_case("orange") {
         "orange"

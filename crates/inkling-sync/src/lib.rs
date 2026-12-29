@@ -2,13 +2,15 @@
 //! and companion inbox capture draining.
 
 pub mod backup;
+pub mod earlier;
 pub mod inbox;
 pub mod links;
 
 pub use backup::{
-    ZipArchiveSummary, export_library, import_library, validate_archive_entry_path,
-    validate_zip_import_bytes,
+    LastExport, ZipArchiveSummary, export_library, import_library, last_export,
+    validate_archive_entry_path, validate_zip_import_bytes,
 };
+pub use earlier::{adopt_earlier_library, has_earlier_library};
 pub use inbox::drain_inbox;
 pub use links::{import_links, undo_link_import};
 
@@ -49,6 +51,7 @@ mod tests {
     use inkling_protocol::rpc::{CreateNoteInput, ImportLinksInput, ImportedLink};
     use inkling_protocol::{CaptureIntentPayloadV1, CaptureIntentV1, TextNoteCapturePayloadV1};
     use std::fs;
+    use std::path::Path;
     use tempfile::tempdir;
 
     #[tokio::test]
@@ -69,19 +72,22 @@ mod tests {
             .await
             .expect("note");
 
-        let exported = export_library(&db1, &paths, export_dir.path())
+        let exported = export_library(&db1, &paths, export_dir.path(), 0)
             .await
             .expect("export");
         assert_eq!(exported.items, 1);
 
+        let dst_dir = tempdir().expect("dst");
+        let paths2 = LibraryPaths::new(dst_dir.path());
+        paths2.ensure_dirs().expect("dirs");
         let db2 = LibraryDb::open_in_memory().await.expect("db2");
-        let first = import_library(&db2, export_dir.path())
+        let first = import_library(&db2, &paths2, Path::new(&exported.directory))
             .await
             .expect("import 1");
         assert_eq!(first.imported_items, 1);
         assert_eq!(first.skipped_duplicate_items, 0);
 
-        let second = import_library(&db2, export_dir.path())
+        let second = import_library(&db2, &paths2, Path::new(&exported.directory))
             .await
             .expect("import 2");
         assert_eq!(second.imported_items, 0);

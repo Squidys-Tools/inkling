@@ -19,6 +19,6 @@ inkling-rune-kit = { path = "../inkling-rune-kit" }
 inkling-sync = { path = "../inkling-sync" }
 inkling-updater = { path = "../inkling-updater" }
 inkling-views-shell = { path = "../inkling-views-shell" }
-rune.workspace = true
+rune = { workspace = true, features = ["native-file-dialog"] }
 rune-kit.workspace = true
 tokio.workspace = true

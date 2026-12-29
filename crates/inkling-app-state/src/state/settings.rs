@@ -81,6 +81,8 @@ pub struct SettingsState {
     pub automatic_updates: bool,
     pub library_path_display: String,
     pub database_size_label: String,
+    /// When the library was last backed up, and how much that copy held.
+    pub last_backup_label: Option<String>,
     pub reader_width: ReaderWidth,
     pub reader_font_size: f32,
 }
@@ -105,6 +107,7 @@ impl Default for SettingsState {
             automatic_updates: false,
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
+            last_backup_label: None,
             reader_width: ReaderWidth::Comfortable,
             reader_font_size: 16.0,
         }

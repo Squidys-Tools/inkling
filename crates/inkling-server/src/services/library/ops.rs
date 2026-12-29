@@ -2,7 +2,7 @@
 
 use super::LibraryServiceImpl;
 use crate::services::convert::{
-    authorize_state, db_err, file_err, pb_job, pb_web_access, require_desktop,
+    authorize_state, db_err, file_err, pb_job, pb_web_access, require_desktop, sync_err,
 };
 use buffa::MessageField;
 use connectrpc::{
@@ -266,14 +266,18 @@ impl LibraryServiceImpl {
             &self.state.db,
             &self.state.paths,
             std::path::Path::new(&req.destination),
+            req.timezone_offset_minutes,
         )
         .await
-        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        .map_err(sync_err)?;
         Response::ok(pb::ExportLibraryResponse {
             items: report.items,
             spaces: report.spaces,
             directory: report.directory,
             exported_at: inkling_core::now_millis(),
+            asset_files: report.asset_files,
+            asset_bytes: report.assets_bytes,
+            skipped_assets: report.skipped_assets,
             ..Default::default()
         })
     }
@@ -288,15 +292,17 @@ impl LibraryServiceImpl {
         let req = request.to_owned_message();
         let report = inkling_sync::import_library(
             &self.state.db,
+            &self.state.paths,
             std::path::Path::new(&req.export_directory),
         )
         .await
-        .map_err(|e| ConnectError::new(ErrorCode::Internal, e.to_string()))?;
+        .map_err(sync_err)?;
         self.state.emit(LibraryChange::LibraryReplaced {});
         Response::ok(pb::ImportLibraryResponse {
             imported: report.imported_items,
             skipped: report.skipped_duplicate_items,
             spaces: report.imported_spaces,
+            asset_files: report.asset_files,
             ..Default::default()
         })
     }
@@ -329,6 +335,21 @@ impl LibraryServiceImpl {
         Response::ok(pb::UndoLinkImportResponse {
             deleted: u64::try_from(undo.removed.len()).unwrap_or(u64::MAX),
             kept: undo.kept,
+            ..Default::default()
+        })
+    }
+
+    pub(super) async fn handle_get_last_export(
+        &self,
+        ctx: RequestContext,
+    ) -> ServiceResult<pb::GetLastExportResponse> {
+        let _ = authorize_state(&self.state, &ctx)?;
+        let last = inkling_sync::last_export(&self.state.db)
+            .await
+            .map_err(sync_err)?;
+        Response::ok(pb::GetLastExportResponse {
+            exported_at: last.as_ref().map(|l| l.exported_at),
+            items: last.as_ref().map(|l| l.items),
             ..Default::default()
         })
     }

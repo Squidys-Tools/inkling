@@ -1,8 +1,10 @@
 //! General, Appearance, and Local Library Settings tabs.
 
-use inkling_app_state::{CardSize, InklingApp};
+use std::path::Path;
+
+use inkling_app_state::{CardSize, InklingApp, ToastNotice};
 use inkling_rune_kit::{InklingThemeMode, InklingTokens, hairline, section_eyebrow, status_chip};
-use rune::{El, col, el, row, text};
+use rune::{El, FileDialogOptions, Tx, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
 use super::setting_toggle_row;
@@ -199,16 +201,7 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                     .font(inkling_rune_kit::sized(k.ty.small, 12.0))
                     .color(t.muted),
                 )
-                .child(
-                    row().items_center().pt(6.0).gap(8.0).child(
-                        Button::new("Export Backup")
-                            .variant(ButtonVariant::Neutral)
-                            .control_size(ControlSize::Regular)
-                            .on_press(InklingApp::export_library_backup)
-                            .build(k)
-                            .key("settings-export-backup-btn"),
-                    ),
-                ),
+                .child(backup_buttons(s, k)),
         );
 
     if !breakdown.is_empty() {
@@ -229,4 +222,86 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
     }
 
     content
+}
+
+fn backup_buttons(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut buttons = row()
+        .items_center()
+        .pt(6.0)
+        .gap(8.0)
+        .child(
+            Button::new("Export Backup…")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|_: &mut InklingApp, tx: &mut Tx| {
+                    choose_export_folder(tx);
+                })
+                .build(k)
+                .key("settings-export-backup-btn"),
+        )
+        .child(
+            Button::new("Restore Backup…")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|_: &mut InklingApp, tx: &mut Tx| {
+                    choose_folder(
+                        tx,
+                        "Choose the backup folder to restore",
+                        InklingApp::restore_library_backup,
+                    );
+                })
+                .build(k)
+                .key("settings-restore-backup-btn"),
+        );
+    // The demo has no folder to show.
+    if s.persistence.is_some() {
+        buttons = buttons.child(
+            Button::new("Show in Folder")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|app: &mut InklingApp, tx: &mut Tx| {
+                    if let Err(error) = tx.reveal_path(&app.settings.library_path_display) {
+                        app.toast = Some(ToastNotice::error(error.to_string()));
+                    }
+                })
+                .build(k)
+                .key("settings-show-library-btn"),
+        );
+    }
+
+    let mut actions = col().w_full().gap(6.0).child(buttons);
+    if let Some(label) = &s.settings.last_backup_label {
+        actions = actions.child(
+            text(label.clone())
+                .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                .color(t.muted),
+        );
+    }
+    actions
+}
+
+/// Asks where to save a backup, then writes it.
+pub(crate) fn choose_export_folder(tx: &mut Tx) {
+    choose_folder(
+        tx,
+        "Choose where to save the backup",
+        InklingApp::export_library_backup,
+    );
+}
+
+/// Asks for a folder with the system's picker, then hands it to `then`.
+fn choose_folder(tx: &mut Tx, title: &str, then: fn(&mut InklingApp, &Path)) {
+    let options = FileDialogOptions {
+        title: title.to_owned(),
+        ..FileDialogOptions::default()
+    };
+    tx.open_folder(
+        options,
+        move |app: &mut InklingApp, answer, _| match answer {
+            Ok(Some(folder)) => then(app, &folder),
+            Ok(None) => {}
+            Err(error) => app.toast = Some(ToastNotice::error(error.to_string())),
+        },
+    );
 }

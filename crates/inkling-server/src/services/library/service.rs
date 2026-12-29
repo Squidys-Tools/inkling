@@ -378,8 +378,7 @@ impl pb::LibraryService for LibraryServiceImpl {
         ctx: RequestContext,
         _request: ServiceRequest<'_, pb::GetLastExportRequest>,
     ) -> ServiceResult<pb::GetLastExportResponse> {
-        let _ = authorize_state(&self.state, &ctx)?;
-        Response::ok(pb::GetLastExportResponse::default())
+        self.handle_get_last_export(ctx).await
     }
 
     async fn get_library_size(
