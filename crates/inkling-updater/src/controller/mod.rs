@@ -1,5 +1,6 @@
 //! Scheduled update controller split into feed client, streaming downloader, and URL guardrails.
 
+mod apply;
 mod client;
 mod download;
 mod url_guard;

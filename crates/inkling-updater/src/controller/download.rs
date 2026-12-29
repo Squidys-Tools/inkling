@@ -7,57 +7,100 @@ use crate::github::validate_asset_name;
 use crate::model::{MAX_ASSET_BYTES, ReleaseInfo, UpdateError, UpdatePhase};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use tokio::fs::File;
 use tokio::io::{AsyncWriteExt, BufWriter};
 use tokio::sync::watch;
 
-const DOWNLOAD_WRITE_BUFFER_BYTES: usize = 64 * 1024;
+pub(super) const DOWNLOAD_WRITE_BUFFER_BYTES: usize = 64 * 1024;
 pub(super) const PROGRESS_REPORT_STEP_BYTES: u64 = 256 * 1024;
 
 impl UpdateController {
-    /// Downloads the currently `Available` release into `staging_dir` and verifies SHA-256.
+    /// Downloads the release on offer into `staging_dir` and verifies its SHA-256.
     pub async fn download_available(&self) -> Result<PathBuf, UpdateError> {
+        let _running = self.operation.lock().await;
         let current = self.state().await;
         let release = match current.phase {
-            UpdatePhase::Available { release } => release,
+            UpdatePhase::Available { release }
+            | UpdatePhase::Error {
+                release: Some(release),
+                ..
+            } => release,
             UpdatePhase::Ready { staged_path, .. } => return Ok(staged_path),
             _ => return Err(UpdateError::NoMatchingAsset(current.current_version)),
         };
 
-        if release.asset_size > MAX_ASSET_BYTES {
-            return Err(UpdateError::AssetTooLarge);
-        }
-
         let (cancel_tx, cancel_rx) = watch::channel(false);
         *self.cancel_download.lock().await = Some(cancel_tx);
-
-        tokio::fs::create_dir_all(&self.staging_dir).await?;
-        validate_asset_name(&release.asset_name)?;
-        let dest = self.staging_dir.join(safe_filename(&release.asset_name));
-        let download_result = self.stream_and_verify(&release, &dest, cancel_rx).await;
+        let download_result = self.stage(&release, cancel_rx).await;
         *self.cancel_download.lock().await = None;
 
         match download_result {
-            Ok(()) => {
+            Ok(dest) => {
                 self.set_phase(UpdatePhase::Ready {
                     release,
                     staged_path: dest.clone(),
+                    install_error: None,
                 })
                 .await;
                 Ok(dest)
             }
             Err(err) => {
-                let _ = tokio::fs::remove_file(&dest).await;
                 if matches!(err, UpdateError::Cancelled) {
                     self.set_phase(UpdatePhase::Available { release }).await;
                 } else {
+                    tracing::warn!(error = %err, "update download failed");
                     self.set_phase(UpdatePhase::Error {
                         message: err.to_string(),
+                        release: Some(release),
                     })
                     .await;
                 }
                 Err(err)
             }
+        }
+    }
+
+    async fn stage(
+        &self,
+        release: &ReleaseInfo,
+        cancel_rx: watch::Receiver<bool>,
+    ) -> Result<PathBuf, UpdateError> {
+        if self.install_target.is_none() {
+            return Err(UpdateError::CannotSelfUpdate);
+        }
+        if release.expected_sha256.is_none() {
+            return Err(UpdateError::Unverified);
+        }
+        if release.asset_size > MAX_ASSET_BYTES {
+            return Err(UpdateError::AssetTooLarge);
+        }
+        validate_asset_name(&release.asset_name)?;
+        tokio::fs::create_dir_all(&self.staging_dir).await?;
+        // Earlier installers are dead weight; one still open on Windows stays put.
+        let mut old = tokio::fs::read_dir(&self.staging_dir).await?;
+        while let Some(entry) = old.next_entry().await? {
+            let _ = tokio::fs::remove_file(entry.path()).await;
+        }
+        let dest = self.staging_dir.join(safe_filename(&release.asset_name));
+        if let Err(err) = self.stream_and_verify(release, &dest, cancel_rx).await {
+            let _ = tokio::fs::remove_file(&dest).await;
+            return Err(err);
+        }
+        Ok(dest)
+    }
+
+    /// Starts a download in the background when automatic updates ask for one.
+    pub async fn start_automatic_download(self: &Arc<Self>) {
+        let state = self.state().await;
+        if state.automatic_updates
+            && self.install_target.is_some()
+            && matches!(state.phase, UpdatePhase::Available { .. })
+        {
+            let controller = Arc::clone(self);
+            tokio::spawn(async move {
+                let _ = controller.download_available().await;
+            });
         }
     }
 
