@@ -45,35 +45,49 @@ pub fn fold_text(input: &str) -> String {
 }
 
 fn extract_letter_terms(text: &str) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut current = String::new();
-    for ch in text.chars() {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut start: Option<usize> = None;
+    for (idx, ch) in text.char_indices() {
         if ch.is_alphabetic() {
-            current.push(ch);
-        } else if !current.is_empty() {
-            seen.insert(std::mem::take(&mut current));
+            if start.is_none() {
+                start = Some(idx);
+            }
+        } else if let Some(s) = start.take() {
+            seen.insert(&text[s..idx]);
         }
     }
-    if !current.is_empty() {
-        seen.insert(current);
+    if let Some(s) = start {
+        seen.insert(&text[s..]);
     }
-    seen.into_iter().collect()
+    seen.into_iter().map(str::to_owned).collect()
 }
 
 fn count_term_freqs(text: &str) -> (HashMap<String, u32>, u32) {
     let mut freqs: HashMap<String, u32> = HashMap::new();
     let mut total = 0_u32;
-    let mut current = String::new();
-    for ch in text.chars() {
+    let mut start: Option<usize> = None;
+    for (idx, ch) in text.char_indices() {
         if ch.is_alphanumeric() {
-            current.push(ch);
-        } else if !current.is_empty() {
-            *freqs.entry(std::mem::take(&mut current)).or_insert(0) += 1;
+            if start.is_none() {
+                start = Some(idx);
+            }
+        } else if let Some(s) = start.take() {
+            let tok = &text[s..idx];
+            if let Some(count) = freqs.get_mut(tok) {
+                *count += 1;
+            } else {
+                freqs.insert(tok.to_owned(), 1);
+            }
             total += 1;
         }
     }
-    if !current.is_empty() {
-        *freqs.entry(current).or_insert(0) += 1;
+    if let Some(s) = start {
+        let tok = &text[s..];
+        if let Some(count) = freqs.get_mut(tok) {
+            *count += 1;
+        } else {
+            freqs.insert(tok.to_owned(), 1);
+        }
         total += 1;
     }
     (freqs, total)
@@ -283,10 +297,18 @@ impl DemoSearchIndex {
         let letter_terms = extract_letter_terms(&text_folded);
 
         for term in term_freqs.keys() {
-            *self.doc_freq.entry(term.clone()).or_insert(0) += 1;
+            if let Some(count) = self.doc_freq.get_mut(term.as_str()) {
+                *count += 1;
+            } else {
+                self.doc_freq.insert(term.clone(), 1);
+            }
         }
         for term in &letter_terms {
-            *self.letter_vocab.entry(term.clone()).or_insert(0) += 1;
+            if let Some(count) = self.letter_vocab.get_mut(term.as_str()) {
+                *count += 1;
+            } else {
+                self.letter_vocab.insert(term.clone(), 1);
+            }
         }
         self.total_tokens += u64::from(doc_len);
 
