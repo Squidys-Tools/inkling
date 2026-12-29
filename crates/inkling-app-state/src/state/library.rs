@@ -59,11 +59,12 @@ pub enum KindFilter {
     Pdf,
     Book,
     Video,
+    File,
 }
 
 impl KindFilter {
     /// Filter chips shown beneath the search bar.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::All,
         Self::Article,
         Self::Note,
@@ -72,6 +73,7 @@ impl KindFilter {
         Self::Pdf,
         Self::Book,
         Self::Video,
+        Self::File,
     ];
 
     /// Short editorial chip label.
@@ -86,6 +88,7 @@ impl KindFilter {
             Self::Pdf => "PDFs",
             Self::Book => "Books",
             Self::Video => "Videos",
+            Self::File => "Files",
         }
     }
 
@@ -101,6 +104,7 @@ impl KindFilter {
             Self::Pdf => matches!(kind, ItemKind::Pdf),
             Self::Book => matches!(kind, ItemKind::Book),
             Self::Video => matches!(kind, ItemKind::Video),
+            Self::File => matches!(kind, ItemKind::File),
         }
     }
 }
@@ -209,6 +213,14 @@ impl LibraryStore {
         }
         if let Some(body) = self.bodies.get(&card.id) {
             s.push_str(body);
+            s.push(' ');
+        }
+        if let Some(note) = self.notes.get(&card.id) {
+            s.push_str(note);
+            s.push(' ');
+        }
+        if let Some(article) = self.articles.get(&card.id) {
+            s.push_str(article);
         }
         s.to_ascii_lowercase()
     }
