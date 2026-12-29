@@ -23,7 +23,7 @@ pub enum DesktopError {
     Db(#[from] inkling_db::DbError),
 }
 
-/// Connection bootstrap handoff injected into the Tauri v2 `WebView` window on startup.
+/// Connection bootstrap handoff exposed by the embedded desktop host on startup.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesktopBootstrapInfo {
     pub rpc_base_url: String,
@@ -32,8 +32,9 @@ pub struct DesktopBootstrapInfo {
     pub version: String,
 }
 
-/// Running in-process Rust backend owned by the Tauri v2 desktop host.
-/// Eliminates Node.js/Electron and sidecar IPC completely.
+/// Running in-process Rust backend owned by the native desktop host.
+///
+/// Eliminates sidecar IPC by running `ConnectRPC`, `/mcp`, and background workers in-process.
 pub struct RunningDesktopHost {
     pub info: DesktopBootstrapInfo,
     pub bound_addr: SocketAddr,
@@ -54,8 +55,9 @@ impl std::fmt::Debug for RunningDesktopHost {
 }
 
 impl RunningDesktopHost {
-    /// Boots the in-process `ConnectRPC` + `/mcp` Axum server, multi-lane background jobs,
-    /// and scheduled GitHub Releases update checker on loopback.
+    /// Boots the embedded loopback server, job workers, and scheduled update checker.
+    ///
+    /// Serves `ConnectRPC` and `/mcp` over Axum on loopback.
     ///
     /// # Errors
     /// Returns [`DesktopError`] if library directory creation, SQLite migration, or bind fails.
