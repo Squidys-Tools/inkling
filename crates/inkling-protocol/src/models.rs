@@ -43,11 +43,35 @@ impl ItemKind {
         }
     }
 
+    #[inline]
     pub fn parse(raw: &str) -> Option<Self> {
-        let trimmed = raw.trim();
-        Self::ALL
-            .into_iter()
-            .find(|kind| trimmed.eq_ignore_ascii_case(kind.as_str()))
+        let raw_bytes = raw.as_bytes();
+        let bytes = match (raw_bytes.first(), raw_bytes.last()) {
+            (Some(&first), Some(&last))
+                if first.is_ascii_alphabetic() && last.is_ascii_alphabetic() =>
+            {
+                raw_bytes
+            }
+            _ => raw.trim().as_bytes(),
+        };
+        match bytes.len() {
+            3 if bytes.eq_ignore_ascii_case(b"pdf") => Some(Self::Pdf),
+            4 => match bytes[0] | 0x20 {
+                b'n' if bytes.eq_ignore_ascii_case(b"note") => Some(Self::Note),
+                b'p' if bytes.eq_ignore_ascii_case(b"post") => Some(Self::Post),
+                b'b' if bytes.eq_ignore_ascii_case(b"book") => Some(Self::Book),
+                b'f' if bytes.eq_ignore_ascii_case(b"file") => Some(Self::File),
+                _ => None,
+            },
+            5 => match bytes[0] | 0x20 {
+                b'i' if bytes.eq_ignore_ascii_case(b"image") => Some(Self::Image),
+                b'q' if bytes.eq_ignore_ascii_case(b"quote") => Some(Self::Quote),
+                b'v' if bytes.eq_ignore_ascii_case(b"video") => Some(Self::Video),
+                _ => None,
+            },
+            7 if bytes.eq_ignore_ascii_case(b"article") => Some(Self::Article),
+            _ => None,
+        }
     }
 
     /// Parses an `ItemKind` case-insensitively, falling back to `ItemKind::File`

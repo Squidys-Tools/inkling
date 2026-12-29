@@ -32,6 +32,55 @@ const MAX_FTS_TOKENS: usize = 32;
 /// Maximum input byte length scanned when building an FTS5 MATCH expression.
 const MAX_FTS_INPUT_BYTES: usize = 512;
 
+fn build_fts_query_ascii(bounded: &str) -> Option<String> {
+    let bytes = bounded.as_bytes();
+    let len = bytes.len();
+    let mut out = String::new();
+    let mut count = 0usize;
+    let mut i = 0usize;
+
+    while i < len {
+        while i < len && !(bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b'-')
+        {
+            i += 1;
+        }
+        let start = i;
+        let mut has_alnum = false;
+        while i < len && (bytes[i].is_ascii_alphanumeric() || bytes[i] == b'_' || bytes[i] == b'-')
+        {
+            has_alnum |= bytes[i].is_ascii_alphanumeric();
+            i += 1;
+        }
+        if !has_alnum {
+            continue;
+        }
+        let mut tok_start = start;
+        let mut tok_end = i;
+        while tok_start < tok_end && bytes[tok_start] == b'-' {
+            tok_start += 1;
+        }
+        while tok_end > tok_start && bytes[tok_end - 1] == b'-' {
+            tok_end -= 1;
+        }
+        if tok_start >= tok_end {
+            continue;
+        }
+        if count == 0 {
+            out.reserve(len.saturating_add(16));
+        } else {
+            out.push_str(" AND ");
+        }
+        out.push('"');
+        out.push_str(&bounded[tok_start..tok_end]);
+        out.push_str("\"*");
+        count += 1;
+        if count == MAX_FTS_TOKENS {
+            break;
+        }
+    }
+    if count == 0 { None } else { Some(out) }
+}
+
 /// Converts raw user input into a safe FTS5 prefix MATCH expression.
 ///
 /// Enforces [`MAX_FTS_INPUT_BYTES`] and [`MAX_FTS_TOKENS`], strips stray leading/trailing
@@ -43,10 +92,13 @@ pub fn build_fts_query(raw: &str) -> Option<String> {
     } else {
         &raw[..raw.floor_char_boundary(MAX_FTS_INPUT_BYTES)]
     };
+    if bounded.is_ascii() {
+        return build_fts_query_ascii(bounded);
+    }
     let mut out = String::new();
     let mut count = 0usize;
     for part in bounded.split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-') {
-        let token = part.trim().trim_matches('-');
+        let token = part.trim_matches('-');
         if token.is_empty() || !token.chars().any(char::is_alphanumeric) {
             continue;
         }
@@ -56,11 +108,7 @@ pub fn build_fts_query(raw: &str) -> Option<String> {
             out.push_str(" AND ");
         }
         out.push('"');
-        for ch in token.chars() {
-            if ch != '"' {
-                out.push(ch);
-            }
-        }
+        out.push_str(token);
         out.push_str("\"*");
         count += 1;
         if count == MAX_FTS_TOKENS {

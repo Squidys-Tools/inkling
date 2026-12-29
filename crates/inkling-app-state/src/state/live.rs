@@ -126,7 +126,10 @@ impl InklingApp {
         while let Some(event) = self.feed.as_ref().and_then(BackendFeed::next) {
             library_changed |= matches!(
                 event,
-                BackendEvent::Items(_) | BackendEvent::Spaces { .. } | BackendEvent::Replaced(_)
+                BackendEvent::Items(_)
+                    | BackendEvent::Removed(_)
+                    | BackendEvent::Spaces { .. }
+                    | BackendEvent::Replaced(_)
             );
             self.apply_backend_event(event);
             changed = true;
@@ -154,14 +157,20 @@ impl InklingApp {
                 }
             }
             BackendEvent::Removed(ids) => {
+                if ids.is_empty() {
+                    return;
+                }
+                let removed: HashSet<&str> = ids.iter().map(String::as_str).collect();
+                self.library
+                    .cards
+                    .retain(|card| !removed.contains(card.id.as_str()));
                 for id in &ids {
-                    self.library.cards.retain(|card| &card.id != id);
                     self.library.bodies.remove(id);
                     self.library.notes.remove(id);
                     self.library.articles.remove(id);
                     self.library.selected_ids.remove(id);
                 }
-                if matches!(&self.route, Route::Item(open) if ids.contains(open)) {
+                if matches!(&self.route, Route::Item(open) if removed.contains(open.as_str())) {
                     self.close_item();
                 }
             }

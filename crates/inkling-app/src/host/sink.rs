@@ -1,0 +1,400 @@
+//! Live desktop persistence sink bridging Rune UI mutations to SQLite, search, files, and updates.
+
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use inkling_ai::Embedder;
+use inkling_app_state::backend::{PersistenceSink, SqlitePersistenceSink, snapshot_from_db};
+use inkling_app_state::state::FeedSender;
+use inkling_app_state::{LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
+use inkling_core::{LibraryPaths, now_millis};
+use inkling_db::LibraryDb;
+use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
+use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceQuery};
+use inkling_search::{SearchOptions, search_library, space_page};
+use inkling_server::extension::ExtensionAccess;
+use inkling_server::state::AppState;
+use inkling_updater::UpdateController;
+use tokio::io::AsyncReadExt as _;
+
+use super::WAKER;
+use super::updates::updater_channel;
+use crate::screen;
+
+/// How long typing must rest before a search also looks by meaning.
+const SEARCH_PAUSE: Duration = Duration::from_millis(250);
+/// The most matches one search or Trail shows.
+const SEARCH_LIMIT: u32 = 200;
+
+pub(super) struct LiveDesktopSink {
+    inner: SqlitePersistenceSink,
+    db: LibraryDb,
+    paths: LibraryPaths,
+    updater: Arc<UpdateController>,
+    extension: Arc<ExtensionAccess>,
+    handle: tokio::runtime::Handle,
+    state: AppState,
+    feed: FeedSender,
+    no_overlay: Arc<AtomicBool>,
+    embedder: Arc<dyn Embedder>,
+    /// Counts search requests, so a search that typing has passed by is dropped.
+    typed: Arc<AtomicU64>,
+    answers: Arc<Mutex<Vec<LibraryAnswer>>>,
+}
+
+impl LiveDesktopSink {
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn new(
+        inner: SqlitePersistenceSink,
+        db: LibraryDb,
+        paths: LibraryPaths,
+        updater: Arc<UpdateController>,
+        extension: Arc<ExtensionAccess>,
+        handle: tokio::runtime::Handle,
+        state: AppState,
+        feed: FeedSender,
+        no_overlay: Arc<AtomicBool>,
+        embedder: Arc<dyn Embedder>,
+    ) -> Self {
+        Self {
+            inner,
+            db,
+            paths,
+            updater,
+            extension,
+            handle,
+            state,
+            feed,
+            no_overlay,
+            embedder,
+            typed: Arc::default(),
+            answers: Arc::default(),
+        }
+    }
+}
+
+fn backup_age(millis: i64, items: u64) -> String {
+    let when = match millis / 86_400_000 {
+        ..=0 => "in the last day".to_owned(),
+        1 => "1 day ago".to_owned(),
+        days => format!("{days} days ago"),
+    };
+    let noun = if items == 1 { "item" } else { "items" };
+    format!("Last backup {when} · {items} {noun}")
+}
+
+/// Reads what a Trail holds now and queues it for the window.
+async fn answer_trail(
+    db: &LibraryDb,
+    embedder: &Arc<dyn Embedder>,
+    answers: &Mutex<Vec<LibraryAnswer>>,
+    space_id: String,
+) {
+    let scope = CardScope::Space {
+        space_id: space_id.clone(),
+    };
+    if let Ok(page) = space_page(db, Some(embedder), &scope, None, SEARCH_LIMIT).await {
+        let ids = page.cards.into_iter().map(|card| card.id).collect();
+        deliver(answers, LibraryAnswer::Trail { space_id, ids });
+    }
+}
+
+/// Saves one dropped file and returns its card.
+async fn add_file(
+    db: &LibraryDb,
+    paths: &LibraryPaths,
+    path: &Path,
+) -> Result<LibraryCard, String> {
+    let name = path
+        .file_name()
+        .map_or_default(|name| name.to_string_lossy().into_owned());
+    let failed = |why: String| format!("Couldn’t add {name}: {why}");
+    let too_large = || {
+        failed(format!(
+            "it is larger than the {} MB limit",
+            MAX_FILE_BYTES / (1024 * 1024)
+        ))
+    };
+    let handle = tokio::fs::File::open(path)
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    let found = handle
+        .metadata()
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    if !found.is_file() {
+        return Err(failed("it is not a file".to_owned()));
+    }
+    if found.len() > MAX_FILE_BYTES as u64 {
+        return Err(too_large());
+    }
+    // Bound the read itself so a file growing after `metadata()` cannot exhaust memory.
+    let mut bytes = Vec::with_capacity(usize::try_from(found.len()).unwrap_or(0));
+    handle
+        .take(MAX_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    if bytes.len() > MAX_FILE_BYTES {
+        return Err(too_large());
+    }
+    let file = NewFile {
+        name: &name,
+        bytes: &bytes,
+        ..NewFile::default()
+    };
+    let saved = save_file(db, paths, file)
+        .await
+        .map_err(|err| failed(err.to_string()))?;
+    db.cards_by_id(&[saved.detail.id])
+        .await
+        .map_err(|err| failed(err.to_string()))?
+        .pop()
+        .ok_or_else(|| failed("it was not saved".to_owned()))
+}
+
+/// Queues an answer for the window and wakes it.
+fn deliver(answers: &Mutex<Vec<LibraryAnswer>>, answer: LibraryAnswer) {
+    if let Ok(mut queue) = answers.lock() {
+        queue.push(answer);
+    }
+    if let Some(wake) = WAKER.get() {
+        wake();
+    }
+}
+
+impl PersistenceSink for LiveDesktopSink {
+    fn request_search(&self, query: &str) {
+        let turn = self.typed.fetch_add(1, Ordering::SeqCst) + 1;
+        if query.is_empty() {
+            return;
+        }
+        let query = query.to_owned();
+        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
+        let (typed, answers) = (Arc::clone(&self.typed), Arc::clone(&self.answers));
+        self.handle.spawn(async move {
+            tokio::time::sleep(SEARCH_PAUSE).await;
+            if typed.load(Ordering::SeqCst) != turn {
+                return;
+            }
+            let options = SearchOptions {
+                limit: SEARCH_LIMIT,
+                semantic: true,
+                instant: false,
+            };
+            // On failure the grid keeps the cards its own word filter shows.
+            if let Ok(cards) = search_library(&db, Some(&embedder), &query, &options).await {
+                let ids = cards.into_iter().map(|card| card.id).collect();
+                deliver(&answers, LibraryAnswer::Query { query, ids });
+            }
+        });
+    }
+
+    fn request_trail(&self, space_id: &str) {
+        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
+        let answers = Arc::clone(&self.answers);
+        let space_id = space_id.to_owned();
+        // A Trail just made or edited may still be on its way to the database.
+        let written = self.inner.flushed();
+        self.handle.spawn(async move {
+            written.await;
+            answer_trail(&db, &embedder, &answers, space_id).await;
+        });
+    }
+
+    fn add_files(&self, files: &[PathBuf], pile: Option<String>) {
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let answers = Arc::clone(&self.answers);
+        let files = files.to_vec();
+        // The Pile may have been made a moment ago.
+        let written = self.inner.flushed();
+        self.handle.spawn(async move {
+            written.await;
+            for file in files {
+                deliver(
+                    &answers,
+                    match add_file(&db, &paths, &file).await {
+                        Ok(card) => {
+                            let pile = match &pile {
+                                Some(id) if db.add_to_space(id, &card.id).await.is_ok() => {
+                                    pile.clone()
+                                }
+                                _ => None,
+                            };
+                            LibraryAnswer::Added {
+                                card: Box::new(card),
+                                pile,
+                            }
+                        }
+                        Err(message) => LibraryAnswer::Failed(message),
+                    },
+                );
+            }
+        });
+    }
+
+    fn take_answers(&self) -> Vec<LibraryAnswer> {
+        self.answers
+            .lock()
+            .map_or_default(|mut queue| std::mem::take(&mut *queue))
+    }
+
+    fn save_setting(&self, key: &str, value: &str) {
+        self.inner.save_setting(key, value);
+    }
+    fn create_note(&self, card: &LibraryCard, body: &str) {
+        self.inner.create_note(card, body);
+    }
+    fn create_quote(&self, card: &LibraryCard, body: &str) {
+        self.inner.create_quote(card, body);
+    }
+    fn capture_url(&self, card: &LibraryCard) {
+        self.inner.capture_url(card);
+    }
+    fn update_item(
+        &self,
+        id: &str,
+        title: Option<String>,
+        body: Option<String>,
+        note: Option<String>,
+    ) {
+        self.inner.update_item(id, title, body, note);
+    }
+    fn set_archived(&self, id: &str, archived: bool) {
+        self.inner.set_archived(id, archived);
+    }
+    fn delete_item(&self, id: &str) {
+        self.inner.delete_item(id);
+    }
+    fn empty_trash(&self) {
+        self.inner.empty_trash();
+    }
+    fn remove_samples(&self) {
+        self.inner.remove_samples();
+    }
+    fn create_space(&self, space: &Space) {
+        self.inner.create_space(space);
+    }
+    fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>) {
+        self.inner.update_space(id, name, color);
+    }
+    fn update_space_query(&self, id: &str, query: &SpaceQuery) {
+        self.inner.update_space_query(id, query);
+        self.request_trail(id);
+    }
+    fn delete_space(&self, id: &str) {
+        self.inner.delete_space(id);
+    }
+    fn swap_spaces(&self, a: &str, b: &str) {
+        self.inner.swap_spaces(a, b);
+    }
+    fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool) {
+        self.inner.set_space_membership(space_id, item_id, member);
+    }
+
+    fn export_backup(&self, destination: &Path) -> Result<String, String> {
+        // What was just typed or saved goes into the copy too.
+        self.handle.block_on(self.inner.flushed());
+        let summary = self
+            .handle
+            // The folder's name is stamped in UTC.
+            .block_on(inkling_sync::export_library(
+                &self.db,
+                &self.paths,
+                destination,
+                0,
+            ))
+            .map_err(|err| format!("Backup failed: {err}"))?;
+        Ok(format!(
+            "Exported {} items to {}",
+            summary.items, summary.directory
+        ))
+    }
+
+    fn take_screenshot(&self, space: Option<&str>) -> Result<(), String> {
+        self.handle.spawn(screen::take(
+            self.state.clone(),
+            space.map(ToOwned::to_owned),
+            Arc::clone(&self.no_overlay),
+            self.feed.clone(),
+        ));
+        Ok(())
+    }
+
+    fn answer_pairing(&self, request: &str, allow: bool) -> Result<bool, String> {
+        self.extension
+            .answer(request, allow)
+            .map_err(|err| format!("Couldn't connect the browser: {err}"))
+    }
+
+    fn disconnect_browsers(&self) -> Result<(), String> {
+        self.extension
+            .disconnect_all()
+            .map_err(|err| format!("Couldn't disconnect browsers: {err}"))
+    }
+
+    fn last_backup(&self) -> Option<String> {
+        let last = self
+            .handle
+            .block_on(inkling_sync::last_export(&self.db))
+            .ok()??;
+        Some(backup_age(now_millis() - last.exported_at, last.items))
+    }
+
+    fn restore_backup(&self, folder: &Path) -> Result<(String, LibraryStore), String> {
+        self.handle.block_on(self.inner.flushed());
+        self.handle.block_on(async {
+            let report = inkling_sync::import_library(&self.db, &self.paths, folder)
+                .await
+                .map_err(|err| format!("Restore failed: {err}"))?;
+            let summary = format!(
+                "Restored {} items and {} Piles and Trails. {} items were already here.",
+                report.imported_items, report.imported_spaces, report.skipped_duplicate_items
+            );
+            Ok((summary, snapshot_from_db(&self.db).await?))
+        })
+    }
+
+    fn check_updates(&self, channel: UpdateChannel) -> Option<String> {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.set_channel(updater_channel(channel)).await;
+            updater.check_now().await;
+            updater.start_automatic_download().await;
+        });
+        Some("Checking for updates…".to_owned())
+    }
+
+    fn set_update_channel(&self, channel: UpdateChannel) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.set_channel(updater_channel(channel)).await;
+        });
+    }
+
+    fn set_automatic_updates(&self, enabled: bool) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.set_automatic_updates(enabled).await;
+            updater.start_automatic_download().await;
+        });
+    }
+
+    fn start_update(&self, offer: &UpdateOffer) {
+        let updater = Arc::clone(&self.updater);
+        let offer = offer.clone();
+        self.handle.spawn(async move {
+            match offer {
+                // A failure lands in the updater's state, which the tab shows.
+                UpdateOffer::Download { .. } => {
+                    let _ = updater.download_available().await;
+                }
+                UpdateOffer::Install { version } => {
+                    updater.install(&version).await;
+                }
+            }
+        });
+    }
+}

@@ -3,6 +3,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
+#[cfg(feature = "screen-capture")]
 use std::time::Duration;
 
 use inkling_app_state::InklingApp;
@@ -22,6 +23,7 @@ use rune::{
 };
 
 /// Nothing says when the compositor has drawn the frame without our window.
+#[cfg(feature = "screen-capture")]
 const HIDE_WAIT: Duration = if cfg!(target_os = "linux") {
     Duration::from_millis(300)
 } else {
@@ -60,7 +62,7 @@ fn unavailable(error: impl std::fmt::Display) -> GrabError {
 
 /// macOS asks for screen recording the first time; until it is granted a grab shows only the
 /// wallpaper.
-#[cfg(target_os = "macos")]
+#[cfg(all(feature = "screen-capture", target_os = "macos"))]
 fn require_permission() -> Result<(), GrabError> {
     use objc2_core_graphics::{CGPreflightScreenCaptureAccess, CGRequestScreenCaptureAccess};
     if CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() {
@@ -70,12 +72,13 @@ fn require_permission() -> Result<(), GrabError> {
     }
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(feature = "screen-capture", not(target_os = "macos")))]
 #[allow(clippy::unnecessary_wraps)]
 fn require_permission() -> Result<(), GrabError> {
     Ok(())
 }
 
+#[cfg(feature = "screen-capture")]
 fn grab_monitor(monitor: &xcap::Monitor) -> xcap::XCapResult<Frame> {
     Ok(Frame {
         display: Display {
@@ -164,6 +167,7 @@ impl RuneScreenHost {
 }
 
 impl ScreenHost for RuneScreenHost {
+    #[cfg(feature = "screen-capture")]
     fn grab(&self) -> Result<Vec<Frame>, GrabError> {
         require_permission()?;
         if self.window.is_visible() && self.window.is_minimized() != Some(true) {
@@ -181,6 +185,13 @@ impl ScreenHost for RuneScreenHost {
             .map(|f| Pixels::from_rgba(f.image.width(), f.image.height(), f.image.as_raw().clone()))
             .collect();
         Ok(frames)
+    }
+
+    #[cfg(not(feature = "screen-capture"))]
+    fn grab(&self) -> Result<Vec<Frame>, GrabError> {
+        Err(GrabError::Unavailable(
+            "screen capture is not enabled in this build".to_owned(),
+        ))
     }
 
     fn open_overlays(&self, displays: &[Display]) -> Result<(), GrabError> {
