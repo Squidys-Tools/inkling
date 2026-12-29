@@ -10,7 +10,7 @@ use rune::{Color, El, Shape, canvas};
 
 use crate::palette::InklingTokens;
 
-/// Coordinate space half-extent matching `apps/renderer/src/mascot/figure/model.ts`.
+/// Coordinate space half-extent matching `inkling_mascot_wasm::figure` model space.
 const VIEW_HALF: f32 = 112.0;
 const VIEW_SIZE: f32 = VIEW_HALF * 2.0;
 const CAPSULE_SEGMENTS: usize = 20;
@@ -106,7 +106,25 @@ pub fn blot_shape(
         .fill(body_pts, body_color);
 
     let eye_base = FIGURE_SAMPLES * 2;
-    #[allow(clippy::cast_sign_loss)]
+    shape = draw_blot_eyes(shape, &buf, eye_base, eye_color);
+
+    let disc_base = eye_base + 1 + 2 * 13;
+    draw_blot_discs(
+        shape,
+        &buf,
+        disc_base,
+        eye_color,
+        tokens.mascot.notification,
+    )
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn draw_blot_eyes(
+    mut shape: Shape,
+    buf: &[f64; FIGURE_FRAME_FLOATS],
+    eye_base: usize,
+    eye_color: Color,
+) -> Shape {
     let eye_count = (buf[eye_base].max(0.0).round() as usize).min(2);
     for i in 0..eye_count {
         let s = eye_base + 1 + i * 13;
@@ -130,21 +148,28 @@ pub fn blot_shape(
         };
         shape = shape.fill(capsule_polygon(m, w, h, VIEW_HALF, VIEW_HALF, 1.0), color);
     }
+    shape
+}
 
-    let disc_base = eye_base + 1 + 2 * 13;
+fn draw_blot_discs(
+    mut shape: Shape,
+    buf: &[f64; FIGURE_FRAME_FLOATS],
+    disc_base: usize,
+    eye_color: Color,
+    notification_color: Color,
+) -> Shape {
     if buf[disc_base + 4] > 0.5 {
-        let nx = buf[disc_base + 5];
-        let ny = buf[disc_base + 6];
-        let nr = buf[disc_base + 7];
-        shape = shape.fill(disc_polygon(nx, ny, nr), eye_color);
+        shape = shape.fill(
+            disc_polygon(buf[disc_base + 5], buf[disc_base + 6], buf[disc_base + 7]),
+            eye_color,
+        );
     }
     if buf[disc_base] > 0.5 {
-        let x = buf[disc_base + 1];
-        let y = buf[disc_base + 2];
-        let r = buf[disc_base + 3];
-        shape = shape.fill(disc_polygon(x, y, r), tokens.mascot.notification);
+        shape = shape.fill(
+            disc_polygon(buf[disc_base + 1], buf[disc_base + 2], buf[disc_base + 3]),
+            notification_color,
+        );
     }
-
     shape
 }
 
