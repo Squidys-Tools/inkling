@@ -2,11 +2,15 @@
 //! Shuffle stepping, and Blot mascot expression reconciliation.
 
 use inkling_mascot_wasm::figure::{FigureExpressionId, FigureStateId};
-use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor};
+use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKind};
 use rune::TextEdit;
 use uuid::Uuid;
 
 use super::{InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
+
+fn is_sample_card(card: &LibraryCard) -> bool {
+    card.metadata.sample == Some(true) || card.id.starts_with("sample-")
+}
 
 impl InklingApp {
     /// Moves all selected cards to Trash (or restores them when in Trash).
@@ -136,7 +140,7 @@ impl InklingApp {
         self.library
             .cards
             .iter()
-            .filter(|c| !c.archived && c.id.starts_with("sample-"))
+            .filter(|c| !c.archived && is_sample_card(c))
             .count()
     }
 
@@ -146,14 +150,14 @@ impl InklingApp {
             .library
             .cards
             .iter()
-            .filter(|c| c.id.starts_with("sample-"))
+            .filter(|c| is_sample_card(c))
             .map(|c| c.id.clone())
             .collect();
         if removed_ids.is_empty() {
             self.samples_banner_dismissed = true;
             return;
         }
-        self.library.cards.retain(|c| !c.id.starts_with("sample-"));
+        self.library.cards.retain(|c| !is_sample_card(c));
         for id in &removed_ids {
             self.library.bodies.remove(id);
             self.library.articles.remove(id);
@@ -161,6 +165,10 @@ impl InklingApp {
             self.library.selected_ids.remove(id);
             for members in self.library.space_members.values_mut() {
                 members.remove(id);
+            }
+            if self.route == Route::Item(id.clone()) {
+                self.detail_dirty = false;
+                self.route = Route::Everything;
             }
         }
         if let Some(ref sink) = self.persistence {
@@ -198,20 +206,48 @@ impl InklingApp {
             card.updated_at = now_epoch_ms();
         }
         self.library.bodies.insert(id.clone(), body.clone());
+        if self.library.articles.contains_key(&id) {
+            self.library.articles.insert(id.clone(), body.clone());
+        }
         if note.trim().is_empty() {
             self.library.notes.remove(&id);
         } else {
             self.library.notes.insert(id.clone(), note.clone());
         }
+        let persisted_title = (!title.is_empty()).then_some(title);
         if let Some(ref sink) = self.persistence {
-            sink.update_item(&id, Some(title), body, note);
+            sink.update_item(&id, persisted_title, body, note);
         }
         self.detail_dirty = false;
         self.toast = Some(ToastNotice::info("Saved changes."));
     }
 
+    /// Returns the active regular Space ID when currently browsing a manual Space.
+    pub(super) fn active_regular_space_id(&self) -> Option<String> {
+        let Route::Space(ref sid) = self.route else {
+            return None;
+        };
+        self.library
+            .space_by_id(sid)
+            .filter(|sp| sp.kind == SpaceKind::Regular)
+            .map(|sp| sp.id.clone())
+    }
+
+    /// Assigns `item_id` to `space_id` in both in-memory state and SQLite persistence.
+    pub(super) fn assign_item_to_space(&mut self, space_id: &str, item_id: &str) {
+        self.library
+            .space_members
+            .entry(space_id.to_owned())
+            .or_default()
+            .insert(item_id.to_owned());
+        if let Some(ref sink) = self.persistence {
+            sink.set_space_membership(space_id, item_id, true);
+        }
+    }
+
     /// Creates a brand-new untitled note immediately and opens it in the Focus Note Editor.
     pub fn create_untitled_note_and_open(&mut self) {
+        let active_space = self.active_regular_space_id();
         let now = now_epoch_ms();
         let id = Uuid::now_v7().to_string();
         let card = LibraryCard {
@@ -236,6 +272,9 @@ impl InklingApp {
         }
         self.library.bodies.insert(id.clone(), String::new());
         self.library.cards.insert(0, card);
+        if let Some(sid) = active_space {
+            self.assign_item_to_space(&sid, &id);
+        }
         self.open_item(id);
     }
 
@@ -252,6 +291,17 @@ impl InklingApp {
         let trimmed = self.space_rename.text.trim().to_owned();
         if trimmed.is_empty() {
             self.toast = Some(ToastNotice::error(format!("{kind} name cannot be empty.")));
+            return;
+        }
+        let duplicate = self
+            .library
+            .spaces
+            .iter()
+            .any(|sp| sp.id != id && sp.name.eq_ignore_ascii_case(&trimmed));
+        if duplicate {
+            self.toast = Some(ToastNotice::error(format!(
+                "A {kind} named “{trimmed}” already exists."
+            )));
             return;
         }
         if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
