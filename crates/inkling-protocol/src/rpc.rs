@@ -407,7 +407,7 @@ pub struct SetEnabledParams {
 }
 
 /// Complete typed enumeration of every library RPC method.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "method", content = "params", rename_all = "camelCase")]
 pub enum LibraryMethod {
     Status,
