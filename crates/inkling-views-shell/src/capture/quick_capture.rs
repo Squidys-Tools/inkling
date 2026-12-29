@@ -1,9 +1,9 @@
 //! Quick Capture modal dialog (Note, Quote, Web Link, Import).
 
 use crate::settings::choose_bookmarks_file;
-use inkling_app_state::{CaptureTab, InklingApp};
+use inkling_app_state::{CaptureTab, InklingApp, ToastNotice};
 use inkling_rune_kit::{InklingTokens, hairline, icons};
-use rune::{El, Tx, col, row, text};
+use rune::{El, FileDialogOptions, Tx, col, row, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea, TextInput,
 };
@@ -62,7 +62,34 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
         );
     }
 
-    card.child(hairline(k)).child(capture_modal_footer(tab, k))
+    card.child(from_this_computer(tab, k))
+        .child(hairline(k))
+        .child(capture_modal_footer(tab, k))
+}
+
+/// The ways to add something that is already on this computer.
+fn from_this_computer(tab: CaptureTab, k: &Kit) -> El {
+    row()
+        .w_full()
+        .items_center()
+        .gap(8.0)
+        // The Import tab has its own file button, for bookmark exports.
+        .children((tab != CaptureTab::Import).then(|| {
+            Button::new("Choose files\u{2026}")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(choose_files)
+                .build(k)
+                .key("capture-files-btn")
+        }))
+        .child(
+            Button::new("Screenshot")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(InklingApp::take_screenshot)
+                .build(k)
+                .key("capture-screenshot-btn"),
+        )
 }
 
 fn capture_tab_strip(tab: CaptureTab, k: &Kit) -> El {
@@ -233,6 +260,22 @@ fn import_form(s: &InklingApp, k: &Kit) -> El {
             )
 }
 
+/// Asks for files with the system's picker and saves each one, as dropping them does.
+fn choose_files(_: &mut InklingApp, tx: &mut Tx) {
+    let options = FileDialogOptions {
+        title: "Add files to inkling".to_owned(),
+        ..FileDialogOptions::default()
+    };
+    tx.open_files(options, |app: &mut InklingApp, answer, _| match answer {
+        Ok(Some(files)) => {
+            app.close_modal();
+            app.add_files(&files);
+        }
+        Ok(None) => {}
+        Err(error) => app.toast = Some(ToastNotice::error(error.to_string())),
+    });
+}
+
 fn capture_modal_footer(tab: CaptureTab, k: &Kit) -> El {
     row()
         .key("capture-footer")
@@ -241,25 +284,14 @@ fn capture_modal_footer(tab: CaptureTab, k: &Kit) -> El {
         .justify_between()
         .gap(8.0)
         .child(
-            row()
-                .items_center()
-                .gap(8.0)
-                .child(
-                    Button::new("Blank untitled note")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Regular)
-                        .on_press(InklingApp::create_untitled_note_and_open)
-                        .build(k)
-                        .key("capture-untitled-btn"),
-                )
-                .child(
-                    Button::new("Screenshot")
-                        .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Regular)
-                        .on_press(InklingApp::take_screenshot)
-                        .build(k)
-                        .key("capture-screenshot-btn"),
-                ),
+            row().items_center().gap(8.0).child(
+                Button::new("Blank untitled note")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Regular)
+                    .on_press(InklingApp::create_untitled_note_and_open)
+                    .build(k)
+                    .key("capture-untitled-btn"),
+            ),
         )
         .child(
             row()
