@@ -1,7 +1,7 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
-use inkling_app_state::{CaptureTab, DeleteTarget, InklingApp, Route, kind_name};
+use inkling_app_state::{CaptureTab, DeleteTarget, InklingApp, KindFilter, Route, kind_name};
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
 use inkling_protocol::{SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
@@ -13,86 +13,167 @@ const GRID_PADDING: f32 = 24.0;
 
 /// Renders the active library scope (`Everything`, `Space`, or `Trash`) in a balanced masonry grid.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let visible = s.current_visible_cards();
     let is_trash = matches!(s.route, Route::Trash);
 
     if visible.is_empty() {
-        let query = s.search.text.trim();
-        if !query.is_empty() {
-            return empty_state(
-                &icons::SEARCH,
-                "No matches found",
-                format!("Nothing in this view matches “{query}”."),
-                Some(
-                    Button::new("Clear search")
-                        .variant(ButtonVariant::Neutral)
-                        .control_size(ControlSize::Regular)
-                        .on_press(|app: &mut InklingApp| app.clear_search())
-                        .build(k)
-                        .key("empty-clear-search"),
-                ),
-                k,
-            );
+        return empty_library_view(s, is_trash, k);
+    }
+
+    let grid_row = build_masonry_grid(s, &visible, viewport_width, is_trash, k);
+
+    let mut page = col()
+        .key("library-scroll")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .padding(GRID_PADDING)
+        .gap(16.0);
+
+    if let Route::Space(ref sid) = s.route
+        && let Some(space) = s.library.space_by_id(sid)
+    {
+        page = page.child(space_header_bar(s, space, k));
+    }
+
+    if matches!(s.route, Route::Everything) && !s.samples_banner_dismissed {
+        let sample_count = s.sample_item_count();
+        if sample_count > 0 {
+            page = page.child(samples_banner(sample_count, k));
         }
-        if is_trash {
-            return empty_state(
-                &icons::TRASH,
-                "Trash is empty",
-                "Archived items stay here until you restore them or empty Trash.",
-                None,
-                k,
-            );
-        }
-        let empty_cta = row()
-            .items_center()
-            .gap(10.0)
-            .child(
-                Button::new("New Untitled Note")
-                    .variant(ButtonVariant::Submit)
-                    .control_size(ControlSize::Regular)
-                    .on_press(InklingApp::create_untitled_note_and_open)
-                    .build(k)
-                    .key("empty-untitled-note-btn"),
-            )
-            .child(
-                Button::new("Add link or quote")
+    }
+
+    if is_trash {
+        page = page.child(trash_banner(visible.len(), k));
+    }
+
+    page = page.child(grid_row);
+
+    if s.library.selected_ids.is_empty() {
+        return page;
+    }
+
+    col()
+        .key("library-grid-container")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(page)
+        .child(
+            el().w_full()
+                .px(GRID_PADDING)
+                .py(10.0)
+                .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
+                .fill(t.surface)
+                .child(selection_bar(s, is_trash, k)),
+        )
+}
+
+fn empty_library_view(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
+    let query = s.search.text.trim();
+    if !query.is_empty() && !query.starts_with('>') {
+        return empty_state(
+            &icons::SEARCH,
+            "No matches found",
+            format!("Nothing in this view matches “{query}”."),
+            Some(
+                Button::new("Clear search")
                     .variant(ButtonVariant::Neutral)
                     .control_size(ControlSize::Regular)
-                    .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
+                    .on_press(|app: &mut InklingApp| app.clear_search())
                     .build(k)
-                    .key("empty-new-note"),
-            );
-        if let Route::Space(ref sid) = s.route
-            && let Some(space) = s.library.space_by_id(sid)
-        {
-            return col()
-                .key("space-empty-root")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .padding(GRID_PADDING)
-                .gap(16.0)
-                .child(space_header_bar(s, space, k))
-                .child(empty_state(
-                    &icons::EVERYTHING,
-                    format!("“{}” is empty", space.name),
-                    "Assign items from the Inspector or capture something new.",
-                    Some(empty_cta),
-                    k,
-                ));
-        }
-        return empty_state(
-            &icons::EVERYTHING,
-            "Your studio table is clear",
-            "Save a note, paste a quote, or capture a web article to begin building your library.",
-            Some(empty_cta),
+                    .key("empty-clear-search"),
+            ),
             k,
         );
     }
+    if s.library.kind_filter != KindFilter::All {
+        return empty_state(
+            &icons::EVERYTHING,
+            format!("No {} in this view", s.library.kind_filter.label()),
+            "Try switching back to All or capture a new item of this type.",
+            Some(
+                Button::new("Show all types")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Regular)
+                    .on_press(|app: &mut InklingApp| app.set_kind_filter(KindFilter::All))
+                    .build(k)
+                    .key("empty-clear-filter"),
+            ),
+            k,
+        );
+    }
+    if is_trash {
+        return empty_state(
+            &icons::TRASH,
+            "Trash is empty",
+            "Archived items stay here until you restore them or empty Trash.",
+            None,
+            k,
+        );
+    }
+    let empty_cta = row()
+        .items_center()
+        .gap(10.0)
+        .child(
+            Button::new("New Untitled Note")
+                .variant(ButtonVariant::Submit)
+                .control_size(ControlSize::Regular)
+                .on_press(InklingApp::create_untitled_note_and_open)
+                .build(k)
+                .key("empty-untitled-note-btn"),
+        )
+        .child(
+            Button::new("Add link or quote")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
+                .build(k)
+                .key("empty-new-note"),
+        );
+    if let Route::Space(ref sid) = s.route
+        && let Some(space) = s.library.space_by_id(sid)
+    {
+        let empty_subtitle = if space.kind == SpaceKind::Smart {
+            "No items match this Trail filter yet. Adjust the filter above or capture new items."
+        } else {
+            "Assign items from the Inspector or capture something new."
+        };
+        return col()
+            .key("space-empty-root")
+            .w_full()
+            .grow(1.0)
+            .min_h(0.0)
+            .padding(GRID_PADDING)
+            .gap(16.0)
+            .child(space_header_bar(s, space, k))
+            .child(empty_state(
+                &icons::EVERYTHING,
+                format!("“{}” is empty", space.name),
+                empty_subtitle,
+                Some(empty_cta),
+                k,
+            ));
+    }
+    empty_state(
+        &icons::EVERYTHING,
+        "Your studio table is clear",
+        "Save a note, paste a quote, or capture a web article to begin building your library.",
+        Some(empty_cta),
+        k,
+    )
+}
 
+fn build_masonry_grid(
+    s: &InklingApp,
+    visible: &[&inkling_protocol::LibraryCard],
+    viewport_width: f32,
+    is_trash: bool,
+    k: &Kit,
+) -> El {
     let content_width = (viewport_width - GRID_PADDING * 2.0).max(260.0);
     let lanes =
         compute_lane_count(content_width, s.library.card_size.target_width(), GRID_GAP).clamp(1, 6);
@@ -105,7 +186,7 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
     if include_add_tile {
         heights.push(148.0);
     }
-    for card in &visible {
+    for card in visible {
         heights.push(estimate_card_height(card, lane_width));
     }
 
@@ -121,9 +202,15 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         } else {
             let card_idx = idx.saturating_sub(usize::from(include_add_tile));
             if let Some(card) = visible.get(card_idx) {
-                let selected = s.library.selected_ids.contains(&card.id)
-                    || s.library.focused_card_index == Some(card_idx);
-                columns[lane].push(library_card_el(card, selected, multi_selecting, k));
+                let is_selected = s.library.selected_ids.contains(&card.id);
+                let is_focused = s.library.focused_card_index == Some(card_idx);
+                columns[lane].push(library_card_el(
+                    card,
+                    is_selected,
+                    is_focused,
+                    multi_selecting,
+                    k,
+                ));
             }
         }
     }
@@ -144,121 +231,94 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         }
         grid_row = grid_row.child(lane_col);
     }
+    grid_row
+}
 
-    let mut page = col()
-        .key("library-scroll")
+fn samples_banner(sample_count: usize, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
+        .key("samples-banner")
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec::default())
-        .padding(GRID_PADDING)
-        .gap(16.0);
-
-    if let Route::Space(ref sid) = s.route
-        && let Some(space) = s.library.space_by_id(sid)
-    {
-        page = page.child(space_header_bar(s, space, k));
-    }
-
-    if matches!(s.route, Route::Everything) && !s.samples_banner_dismissed {
-        let sample_count = s.sample_item_count();
-        if sample_count > 0 {
-            page = page.child(
-                row()
-                    .key("samples-banner")
-                    .w_full()
-                    .items_center()
-                    .justify_between()
-                    .gap(12.0)
-                    .px(16.0)
-                    .py(10.0)
-                    .radius(12.0)
-                    .fill(t.surface)
-                    .border(1.0, t.border)
-                    .child(
-                        text(format!(
-                            "Showing {sample_count} starter sample item(s) to explore Inkling."
-                        ))
-                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
-                        .color(t.ink_soft),
-                    )
-                    .child(
-                        row()
-                            .items_center()
-                            .gap(8.0)
-                            .child(
-                                Button::new("Remove samples")
-                                    .variant(ButtonVariant::Neutral)
-                                    .control_size(ControlSize::Regular)
-                                    .on_press(InklingApp::remove_sample_items)
-                                    .build(k)
-                                    .key("samples-remove-btn"),
-                            )
-                            .child(
-                                Button::new("Dismiss")
-                                    .variant(ButtonVariant::Ghost)
-                                    .control_size(ControlSize::Regular)
-                                    .on_press(|app: &mut InklingApp| {
-                                        app.samples_banner_dismissed = true;
-                                    })
-                                    .build(k)
-                                    .key("samples-dismiss-btn"),
-                            ),
-                    ),
-            );
-        }
-    }
-
-    if is_trash {
-        page = page.child(
+        .items_center()
+        .justify_between()
+        .gap(12.0)
+        .px(16.0)
+        .py(10.0)
+        .radius(12.0)
+        .fill(t.surface)
+        .border(1.0, t.border)
+        .child(
+            text(format!(
+                "Showing {sample_count} starter sample item(s) to explore Inkling."
+            ))
+            .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
+            .color(t.ink_soft),
+        )
+        .child(
             row()
-                .key("trash-banner")
-                .w_full()
                 .items_center()
-                .justify_between()
-                .px(16.0)
-                .py(12.0)
-                .radius(12.0)
-                .fill(t.surface)
-                .border(1.0, t.border)
+                .gap(8.0)
                 .child(
-                    text(format!("{} item(s) in Trash", visible.len()))
-                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
-                        .color(t.ink_soft),
+                    Button::new("Remove samples")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::remove_sample_items)
+                        .build(k)
+                        .key("samples-remove-btn"),
                 )
                 .child(
-                    row()
-                        .items_center()
-                        .gap(8.0)
-                        .child(
-                            Button::new("Restore all")
-                                .variant(ButtonVariant::Neutral)
-                                .control_size(ControlSize::Regular)
-                                .on_press(InklingApp::restore_all_trash)
-                                .build(k)
-                                .key("trash-restore-all-btn"),
-                        )
-                        .child(
-                            Button::new("Empty Trash")
-                                .variant(ButtonVariant::Danger)
-                                .control_size(ControlSize::Regular)
-                                .on_press(|app: &mut InklingApp| {
-                                    app.ask_to_delete(DeleteTarget::Trash);
-                                })
-                                .build(k)
-                                .key("trash-empty-btn"),
-                        ),
+                    Button::new("Dismiss")
+                        .variant(ButtonVariant::Ghost)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|app: &mut InklingApp| {
+                            app.samples_banner_dismissed = true;
+                        })
+                        .build(k)
+                        .key("samples-dismiss-btn"),
                 ),
-        );
-    }
+        )
+}
 
-    page = page.child(grid_row);
-
-    if !s.library.selected_ids.is_empty() {
-        page = page.child(selection_bar(s, is_trash, k));
-    }
-
-    page
+fn trash_banner(visible_count: usize, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
+        .key("trash-banner")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .px(16.0)
+        .py(12.0)
+        .radius(12.0)
+        .fill(t.surface)
+        .border(1.0, t.border)
+        .child(
+            text(format!("{visible_count} item(s) in Trash"))
+                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                .color(t.ink_soft),
+        )
+        .child(
+            row()
+                .items_center()
+                .gap(8.0)
+                .child(
+                    Button::new("Restore all")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::restore_all_trash)
+                        .build(k)
+                        .key("trash-restore-all-btn"),
+                )
+                .child(
+                    Button::new("Empty Trash")
+                        .variant(ButtonVariant::Danger)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|app: &mut InklingApp| {
+                            app.ask_to_delete(DeleteTarget::Trash);
+                        })
+                        .build(k)
+                        .key("trash-empty-btn"),
+                ),
+        )
 }
 
 fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
@@ -404,7 +464,7 @@ fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
                         } else {
                             ButtonVariant::Danger
                         })
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(move |app: &mut InklingApp| {
                             app.archive_or_restore_selected(!is_trash);
                         })
@@ -414,7 +474,7 @@ fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
                 .child(
                     Button::new("Clear")
                         .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(|app: &mut InklingApp| app.clear_selection())
                         .build(k)
                         .key("selection-clear-btn"),

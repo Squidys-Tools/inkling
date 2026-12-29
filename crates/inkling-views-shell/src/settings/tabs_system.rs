@@ -59,7 +59,7 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
             "Enable local MCP endpoint",
             "Expose the loopback Model Context Protocol endpoint for local AI clients.",
             s.settings.mcp_enabled,
-            |app| app.settings.mcp_enabled = !app.settings.mcp_enabled,
+            InklingApp::toggle_mcp_enabled,
             k,
         ))
         .child(setting_toggle_row(
@@ -135,7 +135,7 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                         rune::Color::TRANSPARENT
                     },
                 )
-                .on_press(move |app: &mut InklingApp| app.settings.update_channel = ch)
+                .on_press(move |app: &mut InklingApp| app.set_update_channel(ch))
                 .child(
                     text(ch.label())
                         .font(if active {
@@ -178,31 +178,11 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
         )
 }
 
-#[allow(clippy::too_many_lines)]
 pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let bom = inkling_app_state::workspace_bom();
     let query = s.bom_search.text.trim().to_ascii_lowercase();
-
-    let mut summary_chips = row().items_center().gap(6.0);
-    summary_chips = summary_chips.child(status_chip(
-        format!("{} packages", bom.components.len()),
-        t.accent_strong,
-        t.accent_soft,
-        t.accent,
-        k,
-    ));
-    let mut top_licenses: Vec<(&String, &usize)> = bom.license_summary.iter().collect();
-    top_licenses.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
-    for (license, count) in top_licenses.into_iter().take(3) {
-        summary_chips = summary_chips.child(status_chip(
-            format!("{license} ({count})"),
-            t.ink_soft,
-            t.sunken,
-            t.border,
-            k,
-        ));
-    }
+    let summary_chips = bom_summary_chips(bom.components.len(), bom.license_summary.iter(), k);
 
     let mut matched = 0_usize;
     let mut list = col().key("bom-component-list").w_full().gap(4.0);
@@ -216,42 +196,15 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
             continue;
         }
         matched += 1;
-        if matched > 60 {
-            continue;
+        if matched <= 60 {
+            list = list.child(bom_component_row(
+                &comp.name,
+                &comp.version,
+                &comp.purl,
+                &comp.license,
+                k,
+            ));
         }
-        list = list.child(
-            row()
-                .key(format!("bom-{}-{}", comp.name, comp.version))
-                .w_full()
-                .items_center()
-                .justify_between()
-                .gap(12.0)
-                .px(14.0)
-                .py(10.0)
-                .radius(10.0)
-                .fill(t.sunken)
-                .child(
-                    col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .gap(2.0)
-                        .child(
-                            text(format!("{} v{}", comp.name, comp.version))
-                                .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
-                                .color(t.ink_strong),
-                        )
-                        .child(
-                            text(comp.purl.clone())
-                                .font(inkling_rune_kit::sized(k.ty.mono, 10.5))
-                                .color(t.muted),
-                        ),
-                )
-                .child(
-                    text(comp.license.clone())
-                        .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
-                        .color(t.ink_soft),
-                ),
-        );
     }
 
     if matched == 0 {
@@ -287,6 +240,69 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
                 .key("bom-search-input"),
         )
         .child(list)
+}
+
+fn bom_summary_chips<'a>(
+    total_packages: usize,
+    licenses: impl Iterator<Item = (&'a String, &'a usize)>,
+    k: &Kit,
+) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut summary_chips = row().items_center().gap(6.0);
+    summary_chips = summary_chips.child(status_chip(
+        format!("{total_packages} packages"),
+        t.accent_strong,
+        t.accent_soft,
+        t.accent,
+        k,
+    ));
+    let mut top_licenses: Vec<(&String, &usize)> = licenses.collect();
+    top_licenses.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for (license, count) in top_licenses.into_iter().take(3) {
+        summary_chips = summary_chips.child(status_chip(
+            format!("{license} ({count})"),
+            t.ink_soft,
+            t.sunken,
+            t.border,
+            k,
+        ));
+    }
+    summary_chips
+}
+
+fn bom_component_row(name: &str, version: &str, purl: &str, license: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
+        .key(format!("bom-{name}-{version}"))
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(12.0)
+        .px(14.0)
+        .py(10.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .gap(2.0)
+                .child(
+                    text(format!("{name} v{version}"))
+                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
+                        .color(t.ink_strong),
+                )
+                .child(
+                    text(purl)
+                        .font(inkling_rune_kit::sized(k.ty.mono, 10.5))
+                        .color(t.muted),
+                ),
+        )
+        .child(
+            text(license)
+                .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
+                .color(t.ink_soft),
+        )
 }
 
 pub(super) fn about_tab(s: &InklingApp, k: &Kit) -> El {

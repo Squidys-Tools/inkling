@@ -96,18 +96,21 @@ pub struct AgentMcpTarget {
 impl AgentMcpTarget {
     #[must_use]
     pub fn to_server_entry(&self) -> Value {
-        if let Some(url) = &self.http_url {
-            json!({
-                "type": "http",
-                "url": url,
-            })
-        } else {
-            json!({
-                "command": self.command,
-                "args": self.args,
-                "env": self.env,
-            })
-        }
+        self.http_url.as_ref().map_or_else(
+            || {
+                json!({
+                    "command": self.command,
+                    "args": self.args,
+                    "env": self.env,
+                })
+            },
+            |url| {
+                json!({
+                    "type": "http",
+                    "url": url,
+                })
+            },
+        )
     }
 }
 
@@ -183,6 +186,7 @@ pub fn connected_apps(home_dir: &Path) -> Vec<AiApp> {
 }
 
 /// Atomically adds or removes Inkling's MCP entry in `app`'s JSON config.
+///
 /// Existing unrelated entries and existing `env` keys are preserved, output ends with
 /// a single trailing newline, and unreadable/malformed JSON files are left untouched.
 ///

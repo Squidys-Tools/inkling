@@ -221,24 +221,55 @@ fn solve_into_buffers(
     }
 
     let lane_stride = lane_width + safe_gap;
-    for (idx, &raw_h) in heights.iter().enumerate() {
-        let h = if raw_h.is_finite() {
-            raw_h.max(1.0)
-        } else {
-            1.0
-        };
-        let (best_lane, y) = shortest_lane(lane_heights);
-        #[allow(clippy::cast_precision_loss)]
-        let x = (best_lane as f32) * lane_stride;
-        lane_heights[best_lane] = y + h + safe_gap;
-        placements.push(CardPlacement {
-            index: u32::try_from(idx).unwrap_or(u32::MAX),
-            lane: u16::try_from(best_lane).unwrap_or(0),
-            x,
-            y,
-            width: lane_width,
-            height: h,
-        });
+    let lane_count = lane_heights.len();
+    placements.reserve(heights.len());
+    if lane_count <= MAX_STACK_LANES {
+        let mut lane_x_stack = [0.0_f32; MAX_STACK_LANES];
+        for (lane, slot) in lane_x_stack[..lane_count].iter_mut().enumerate() {
+            #[allow(clippy::cast_precision_loss)]
+            {
+                *slot = (lane as f32) * lane_stride;
+            }
+        }
+        let lane_x = &lane_x_stack[..lane_count];
+        placements.extend(heights.iter().enumerate().map(|(idx, &raw_h)| {
+            let h = if raw_h.is_finite() {
+                raw_h.max(1.0)
+            } else {
+                1.0
+            };
+            let (best_lane, y) = shortest_lane(lane_heights);
+            lane_heights[best_lane] = y + h + safe_gap;
+            #[allow(clippy::cast_possible_truncation)]
+            CardPlacement {
+                index: idx.min(u32::MAX as usize) as u32,
+                lane: best_lane as u16,
+                x: lane_x[best_lane],
+                y,
+                width: lane_width,
+                height: h,
+            }
+        }));
+    } else {
+        placements.extend(heights.iter().enumerate().map(|(idx, &raw_h)| {
+            let h = if raw_h.is_finite() {
+                raw_h.max(1.0)
+            } else {
+                1.0
+            };
+            let (best_lane, y) = shortest_lane(lane_heights);
+            #[allow(clippy::cast_precision_loss)]
+            let x = (best_lane as f32) * lane_stride;
+            lane_heights[best_lane] = y + h + safe_gap;
+            CardPlacement {
+                index: u32::try_from(idx).unwrap_or(u32::MAX),
+                lane: u16::try_from(best_lane).unwrap_or(0),
+                x,
+                y,
+                width: lane_width,
+                height: h,
+            }
+        }));
     }
 
     lane_heights

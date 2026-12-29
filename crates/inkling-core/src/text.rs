@@ -5,20 +5,32 @@
 /// without allocating lowercase copies.
 #[must_use]
 pub fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
-    if needle.is_empty() {
+    let n = needle.as_bytes();
+    if n.is_empty() {
         return true;
     }
     let h = haystack.as_bytes();
-    let n = needle.as_bytes();
     if n.len() > h.len() {
         return false;
     }
-    h.windows(n.len()).any(|w| w.eq_ignore_ascii_case(n))
+    let first_lo = n[0].to_ascii_lowercase();
+    let first_hi = n[0].to_ascii_uppercase();
+    let tail = &n[1..];
+    let limit = h.len() - n.len() + 1;
+    let mut i = 0;
+    while i < limit {
+        let b = h[i];
+        if (b == first_lo || b == first_hi) && h[i + 1..i + n.len()].eq_ignore_ascii_case(tail) {
+            return true;
+        }
+        i += 1;
+    }
+    false
 }
 
 /// Returns `true` if `path` starts with a Windows drive prefix such as `C:` or `d:`.
 #[must_use]
-pub fn has_windows_drive_prefix(path: &str) -> bool {
+pub const fn has_windows_drive_prefix(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }

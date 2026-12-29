@@ -13,11 +13,37 @@ use inkling_app_state::{CaptureTab, InklingApp, Route, SettingsTab};
 
 /// Builds the full sidebar panel shown on the left of `SplitView`.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
+    let mut mid = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .gap(20.0)
+        .child(sidebar_primary_nav(s, k))
+        .child(space_group(s, SpaceKind::Regular, k))
+        .child(space_group(s, SpaceKind::Smart, k));
 
-    let header = row()
+    if s.library.active_jobs > 0 {
+        mid = mid.child(sidebar_jobs_card(s, k));
+    }
+    if let Some(ref err) = s.library.error_banner {
+        mid = mid.child(sidebar_error_banner(err, k));
+    }
+
+    col()
+        .key("inkling-sidebar")
+        .w_full()
+        .h_full()
+        .gap(12.0)
+        .child(sidebar_header(s, k))
+        .child(mid)
+        .child(sidebar_footer(s, k))
+}
+
+fn sidebar_header(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
         .key("sidebar-header")
         .w_full()
         .items_center()
@@ -50,9 +76,11 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
                 .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
                 .build(k)
                 .key("sidebar-add-btn"),
-        );
+        )
+}
 
-    let nav_primary = col()
+fn sidebar_primary_nav(s: &InklingApp, k: &Kit) -> El {
+    col()
         .w_full()
         .gap(2.0)
         .child(nav_row(
@@ -72,75 +100,65 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
             matches!(s.route, Route::Shuffle),
             |app: &mut InklingApp| app.navigate(Route::Shuffle),
             k,
-        ));
+        ))
+}
 
-    let mut mid = col()
+fn sidebar_jobs_card(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
+        .key("sidebar-goo-jobs")
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec::default())
-        .gap(20.0)
-        .child(nav_primary)
-        .child(space_group(s, SpaceKind::Regular, k))
-        .child(space_group(s, SpaceKind::Smart, k));
+        .px(10.0)
+        .py(8.0)
+        .radius(10.0)
+        .fill(t.surface)
+        .border(1.0, t.border)
+        .gap(6.0)
+        .child(
+            text(format!("Indexing {} item(s)…", s.library.active_jobs))
+                .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+                .color(t.ink_soft),
+        )
+        .child(goo_progress_el(180.0, 14.0, s.clock_secs, 0.65, t.accent))
+}
 
-    if s.library.active_jobs > 0 {
-        mid = mid.child(
-            col()
-                .key("sidebar-goo-jobs")
-                .w_full()
-                .px(10.0)
-                .py(8.0)
-                .radius(10.0)
-                .fill(t.surface)
-                .border(1.0, t.border)
-                .gap(6.0)
-                .child(
-                    text(format!("Indexing {} item(s)…", s.library.active_jobs))
-                        .font(inkling_rune_kit::sized(k.ty.small, 11.5))
-                        .color(t.ink_soft),
-                )
-                .child(goo_progress_el(180.0, 14.0, s.clock_secs, 0.65, t.accent)),
-        );
-    }
+fn sidebar_error_banner(err: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
+        .key("sidebar-error-banner")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(8.0)
+        .px(10.0)
+        .py(8.0)
+        .radius(10.0)
+        .fill(t.danger_soft)
+        .border(1.0, t.danger)
+        .child(
+            text(err)
+                .font(inkling_rune_kit::sized(k.ty.small, 11.5))
+                .color(t.danger)
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        )
+        .child(
+            IconButton::new(&icons::CLOSE)
+                .variant(IconButtonVariant::GhostMuted)
+                .control_size(ControlSize::Regular)
+                .label("Dismiss error")
+                .on_press(|app: &mut InklingApp| {
+                    app.library.error_banner = None;
+                    app.sync_mascot_mood();
+                })
+                .build(k)
+                .key("sidebar-error-dismiss"),
+        )
+}
 
-    if let Some(ref err) = s.library.error_banner {
-        mid = mid.child(
-            row()
-                .key("sidebar-error-banner")
-                .w_full()
-                .items_center()
-                .justify_between()
-                .gap(8.0)
-                .px(10.0)
-                .py(8.0)
-                .radius(10.0)
-                .fill(t.danger_soft)
-                .border(1.0, t.danger)
-                .child(
-                    text(err.clone())
-                        .font(inkling_rune_kit::sized(k.ty.small, 11.5))
-                        .color(t.danger)
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(
-                    IconButton::new(&icons::CLOSE)
-                        .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Regular)
-                        .label("Dismiss error")
-                        .on_press(|app: &mut InklingApp| {
-                            app.library.error_banner = None;
-                            app.sync_mascot_mood();
-                        })
-                        .build(k)
-                        .key("sidebar-error-dismiss"),
-                ),
-        );
-    }
-
-    let footer = col()
+fn sidebar_footer(s: &InklingApp, k: &Kit) -> El {
+    col()
         .w_full()
         .gap(2.0)
         .pt(8.0)
@@ -163,16 +181,7 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
             matches!(s.modal, Some(inkling_app_state::ModalKind::Settings(_))),
             |app: &mut InklingApp| app.open_settings(SettingsTab::General),
             k,
-        ));
-
-    col()
-        .key("inkling-sidebar")
-        .w_full()
-        .h_full()
-        .gap(12.0)
-        .child(header)
-        .child(mid)
-        .child(footer)
+        ))
 }
 
 /// One sidebar heading and its rows: Piles are Regular Spaces, Trails are Smart Spaces.
@@ -236,6 +245,7 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         let active = matches!(&s.route, Route::Space(id) if id == &sid);
         let count = s.library.space_count(space);
         let press_id = sid.clone();
+        let display_name = truncate_sidebar_label(&space.name, 20);
 
         list = list.child(
             row()
@@ -262,10 +272,11 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
                     row()
                         .items_center()
                         .gap(10.0)
+                        .grow(1.0)
                         .min_w(0.0)
                         .child(space_dot(space.color, 7.0, k))
                         .child(
-                            text(space.name.clone())
+                            text(display_name)
                                 .font(if active {
                                     inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
                                 } else {
@@ -279,6 +290,16 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
     }
 
     col().w_full().gap(6.0).child(header).child(list)
+}
+
+fn truncate_sidebar_label(name: &str, max_chars: usize) -> String {
+    if name.chars().count() > max_chars {
+        let mut out: String = name.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    } else {
+        name.to_owned()
+    }
 }
 
 fn nav_row(

@@ -19,7 +19,7 @@ pub(super) fn general_tab(s: &InklingApp, k: &Kit) -> El {
             "Launch Inkling at login",
             "Keep your local capture receiver ready in the background.",
             s.settings.launch_at_login,
-            |app| app.settings.launch_at_login = !app.settings.launch_at_login,
+            InklingApp::toggle_launch_at_login,
             k,
         ))
         .child(setting_toggle_row(
@@ -27,7 +27,7 @@ pub(super) fn general_tab(s: &InklingApp, k: &Kit) -> El {
             "Auto-import desktop screenshots",
             "Watch your screenshots folder and index new captures with offline OCR.",
             s.settings.auto_capture_screenshots,
-            |app| app.settings.auto_capture_screenshots = !app.settings.auto_capture_screenshots,
+            InklingApp::toggle_auto_screenshots,
             k,
         ))
         .child(setting_toggle_row(
@@ -35,7 +35,7 @@ pub(super) fn general_tab(s: &InklingApp, k: &Kit) -> El {
             "Reduce motion",
             "Turn off springy transitions and keep the mascot still.",
             s.settings.reduced_motion_override,
-            |app| app.settings.reduced_motion_override = !app.settings.reduced_motion_override,
+            InklingApp::toggle_reduced_motion,
             k,
         ))
 }
@@ -108,7 +108,7 @@ pub(super) fn appearance_tab(s: &InklingApp, k: &Kit) -> El {
                         rune::Color::TRANSPARENT
                     },
                 )
-                .on_press(move |app: &mut InklingApp| app.library.card_size = size)
+                .on_press(move |app: &mut InklingApp| app.set_card_size(size))
                 .child(
                     text(size.label())
                         .font(if active {

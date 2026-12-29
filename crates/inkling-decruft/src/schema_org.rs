@@ -95,9 +95,10 @@ pub struct SchemaOrgMeta {
     pub isbn: Option<String>,
 }
 
-/// Extracts structured fields from `<script type="application/ld+json">` blocks,
-/// unwrapping nested `@graph` arrays, prioritizing article/content nodes over site-level
-/// `Organization`/`WebSite` nodes, and resolving `@id` references.
+/// Extracts structured metadata from `<script type="application/ld+json">` blocks.
+///
+/// Unwraps nested `@graph` arrays, prioritizes article/content nodes over site-level
+/// `Organization`/`WebSite` nodes, and resolves `@id` references.
 #[must_use]
 pub fn extract_schema_org(doc: &Html) -> SchemaOrgMeta {
     let mut out = SchemaOrgMeta::default();

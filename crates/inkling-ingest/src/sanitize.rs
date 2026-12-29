@@ -127,12 +127,13 @@ pub fn sanitize_article_html(html: &str, base_url: Option<&Url>) -> String {
     if html.len() > crate::extract::MAX_HTML_BYTES {
         return String::new();
     }
-    if let Some(base) = base_url {
-        let _guard = BaseUrlGuard::set(base);
-        REWRITE_RELATIVE_SANITIZER.clean(html).to_string()
-    } else {
-        DENY_RELATIVE_SANITIZER.clean(html).to_string()
-    }
+    base_url.map_or_else(
+        || DENY_RELATIVE_SANITIZER.clean(html).to_string(),
+        |base| {
+            let _guard = BaseUrlGuard::set(base);
+            REWRITE_RELATIVE_SANITIZER.clean(html).to_string()
+        },
+    )
 }
 
 #[cfg(test)]

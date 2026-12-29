@@ -46,28 +46,19 @@ fn authority_contains_userinfo(raw: &str) -> bool {
 /// or known cloud instance metadata endpoints.
 #[must_use]
 pub fn is_blocked_hostname(normalized_host: &str) -> bool {
-    const BLOCKED_EXACT: &[&str] = &[
-        "localhost",
-        "localhost.localdomain",
-        "metadata",
-        "metadata.goog",
-        "metadata.google.internal",
-        "metadata.azure.internal",
-        "instance-data",
-        "instance-data.ec2.internal",
-    ];
-    const BLOCKED_SUFFIXES: &[&str] = &[
-        ".localhost",
-        ".local",
-        ".internal",
-        ".localdomain",
-        ".home.arpa",
-    ];
-
-    BLOCKED_EXACT.contains(&normalized_host)
-        || BLOCKED_SUFFIXES
-            .iter()
-            .any(|suffix| normalized_host.ends_with(suffix))
+    // Every blocked exact host and suffix ends in one of {t, n, a, g, l}, so common
+    // public TLDs (.com, .org, .net, .dev, .io, .rs, etc.) reject in O(1) without scanning.
+    let bytes = normalized_host.as_bytes();
+    match bytes.last() {
+        Some(b't') => bytes == b"localhost" || bytes.ends_with(b".localhost"),
+        Some(b'n') => bytes == b"localhost.localdomain" || bytes.ends_with(b".localdomain"),
+        Some(b'a') => {
+            bytes == b"metadata" || bytes == b"instance-data" || bytes.ends_with(b".home.arpa")
+        }
+        Some(b'g') => bytes == b"metadata.goog",
+        Some(b'l') => bytes.ends_with(b".local") || bytes.ends_with(b".internal"),
+        _ => false,
+    }
 }
 
 pub fn parse_safe_http_url(raw: &str) -> Result<Url, UrlError> {
@@ -118,7 +109,7 @@ pub fn is_safe_fetch_ip(ip: IpAddr) -> bool {
     }
 }
 
-fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
+const fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
     let octets = ip.octets();
     let is_this_network = octets[0] == 0;
     let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
@@ -190,7 +181,7 @@ pub fn extract_embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
 }
 
 #[must_use]
-fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
+const fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
     let [a, b] = hi.to_be_bytes();
     let [c, d] = lo.to_be_bytes();
     Ipv4Addr::new(a, b, c, d)

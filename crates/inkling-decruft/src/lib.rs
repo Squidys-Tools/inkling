@@ -244,6 +244,8 @@ fn clean_extracted_text_and_count_words(raw: &str) -> (String, usize) {
     (out, word_count)
 }
 
+/// Cleans extracted article text into normalized paragraphs.
+///
 /// Strips zero-width invisible characters (`\u{200B}`, `\u{200C}`, `\u{200D}`,
 /// `\u{FEFF}`, `\u{00AD}`, `\u{2060}`), normalizes horizontal whitespace and line
 /// endings, and collapses excessive blank lines to at most a single empty line.

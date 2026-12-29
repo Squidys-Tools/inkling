@@ -2,8 +2,11 @@ use crate::model::ParsedBookmark;
 use inkling_core::parse_safe_http_url;
 use scraper::{Html, Selector};
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 const MAX_INITIAL_CAPACITY: usize = 65_536;
+static ANCHOR_HREF_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a[href]").expect("static CSS selector a[href] is valid"));
 
 /// Estimates the number of anchor `href=` attributes in a Netscape HTML export
 /// using a single zero-allocation byte scan so output buffers can be preallocated.
@@ -34,13 +37,10 @@ pub fn parse_netscape_html_with_limit(
         return Vec::new();
     }
     let doc = Html::parse_document(html);
-    let Ok(sel) = Selector::parse("a[href]") else {
-        return Vec::new();
-    };
     let estimated = estimate_netscape_anchor_count(html).min(max_entries);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
-    for el in doc.select(&sel) {
+    for el in doc.select(&ANCHOR_HREF_SELECTOR) {
         if out.len() >= max_entries {
             break;
         }
@@ -96,21 +96,61 @@ pub fn parse_netscape_html_with_limit(
     out
 }
 
-/// Decodes common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&apos;`, `&#x27;`),
-/// including double-encoded titles produced by legacy bookmark exporters.
+/// Decodes common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&apos;`, `&#x27;`)
+/// in a single linear pass, including double-encoded titles produced by legacy bookmark exporters.
 #[must_use]
 pub fn decode_html_entities(raw: &str) -> String {
-    if !raw.contains('&') {
+    let bytes = raw.as_bytes();
+    let Some(first_amp) = bytes.iter().position(|&b| b == b'&') else {
         return raw.to_owned();
+    };
+    let mut out = String::with_capacity(raw.len());
+    out.push_str(&raw[..first_amp]);
+    let mut i = first_amp;
+    while i < bytes.len() {
+        if bytes[i] == b'&' {
+            let rest = &raw[i..];
+            if let Some((ch, consumed)) = decode_entity_prefix(rest) {
+                out.push(ch);
+                i += consumed;
+                continue;
+            }
+            if let Some(next_amp) = bytes[i + 1..].iter().position(|&b| b == b'&') {
+                out.push_str(&raw[i..=i + next_amp]);
+                i += 1 + next_amp;
+            } else {
+                out.push_str(rest);
+                break;
+            }
+        } else if let Some(next_amp) = bytes[i..].iter().position(|&b| b == b'&') {
+            out.push_str(&raw[i..i + next_amp]);
+            i += next_amp;
+        } else {
+            out.push_str(&raw[i..]);
+            break;
+        }
     }
-    raw.replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'")
-        .replace("&#X27;", "'")
-        .replace("&apos;", "'")
-        .replace("&amp;", "&")
+    out
+}
+
+#[inline]
+fn decode_entity_prefix(rest: &str) -> Option<(char, usize)> {
+    if rest.starts_with("&amp;") {
+        Some(('&', 5))
+    } else if rest.starts_with("&lt;") {
+        Some(('<', 4))
+    } else if rest.starts_with("&gt;") {
+        Some(('>', 4))
+    } else if rest.starts_with("&quot;") {
+        Some(('"', 6))
+    } else if rest.starts_with("&#39;") {
+        Some(('\'', 5))
+    } else if rest.starts_with("&apos;") || rest.starts_with("&#x27;") || rest.starts_with("&#X27;")
+    {
+        Some(('\'', 6))
+    } else {
+        None
+    }
 }
 
 fn clean_opt(raw: &str) -> Option<String> {

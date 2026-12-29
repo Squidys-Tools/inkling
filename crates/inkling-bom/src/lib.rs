@@ -162,15 +162,44 @@ pub fn normalize_spdx_license(raw: &str) -> String {
     if trimmed.is_empty() {
         return UNKNOWN_LICENSE.to_owned();
     }
+    // O(1) fast path for the most frequent already-canonical Cargo/npm SPDX expressions.
+    match trimmed {
+        "MIT"
+        | "Apache-2.0"
+        | "MIT OR Apache-2.0"
+        | "Apache-2.0 OR MIT"
+        | "BSD-3-Clause"
+        | "BSD-2-Clause"
+        | "ISC"
+        | "MPL-2.0"
+        | "Unlicense"
+        | "Zlib"
+        | "0BSD"
+        | "CC0-1.0"
+        | "Unicode-3.0"
+        | "Apache-2.0 WITH LLVM-exception"
+        | "MIT OR Apache-2.0 OR Zlib"
+        | "Unlicense OR MIT" => return trimmed.to_owned(),
+        _ => {}
+    }
 
-    // Split legacy `/` disjunctions while preserving explicit `OR` / `AND` operators.
-    let expanded = trimmed.replace('/', " OR ");
-    let mut out = String::with_capacity(expanded.len());
-    for (idx, token) in expanded.split_whitespace().enumerate() {
-        if idx > 0 {
-            out.push(' ');
+    let mut out = String::with_capacity(trimmed.len() + 8);
+    let mut wrote_any = false;
+    for (part_idx, slash_part) in trimmed.split('/').enumerate() {
+        if part_idx > 0 {
+            if wrote_any {
+                out.push(' ');
+            }
+            out.push_str("OR");
+            wrote_any = true;
         }
-        out.push_str(canonical_spdx_token(token));
+        for token in slash_part.split_whitespace() {
+            if wrote_any {
+                out.push(' ');
+            }
+            out.push_str(canonical_spdx_token(token));
+            wrote_any = true;
+        }
     }
     if out.is_empty() {
         UNKNOWN_LICENSE.to_owned()
@@ -180,50 +209,65 @@ pub fn normalize_spdx_license(raw: &str) -> String {
 }
 
 #[must_use]
-fn canonical_spdx_token(token: &str) -> &str {
-    if token.eq_ignore_ascii_case("or") {
-        return "OR";
+const fn canonical_spdx_token(token: &str) -> &str {
+    match token.len() {
+        2 if token.eq_ignore_ascii_case("or") => "OR",
+        3 => {
+            if token.eq_ignore_ascii_case("mit") {
+                "MIT"
+            } else if token.eq_ignore_ascii_case("and") {
+                "AND"
+            } else if token.eq_ignore_ascii_case("isc") {
+                "ISC"
+            } else {
+                token
+            }
+        }
+        4 => {
+            if token.eq_ignore_ascii_case("with") {
+                "WITH"
+            } else if token.eq_ignore_ascii_case("zlib") {
+                "Zlib"
+            } else if token.eq_ignore_ascii_case("0bsd") {
+                "0BSD"
+            } else {
+                token
+            }
+        }
+        5 => {
+            if token.eq_ignore_ascii_case("bsd-2") {
+                "BSD-2-Clause"
+            } else if token.eq_ignore_ascii_case("bsd-3") {
+                "BSD-3-Clause"
+            } else {
+                token
+            }
+        }
+        7 => {
+            if token.eq_ignore_ascii_case("mpl-2.0") {
+                "MPL-2.0"
+            } else if token.eq_ignore_ascii_case("cc0-1.0") {
+                "CC0-1.0"
+            } else if token.eq_ignore_ascii_case("apache2") {
+                "Apache-2.0"
+            } else {
+                token
+            }
+        }
+        8 if token.eq_ignore_ascii_case("apache-2") => "Apache-2.0",
+        9 if token.eq_ignore_ascii_case("unlicense") => "Unlicense",
+        10 if token.eq_ignore_ascii_case("apache-2.0") => "Apache-2.0",
+        12 => {
+            if token.eq_ignore_ascii_case("bsd-2-clause") {
+                "BSD-2-Clause"
+            } else if token.eq_ignore_ascii_case("bsd-3-clause") {
+                "BSD-3-Clause"
+            } else {
+                token
+            }
+        }
+        _ => token,
     }
-    if token.eq_ignore_ascii_case("and") {
-        return "AND";
-    }
-    if token.eq_ignore_ascii_case("with") {
-        return "WITH";
-    }
-    if token.eq_ignore_ascii_case("mit") {
-        return "MIT";
-    }
-    if token.eq_ignore_ascii_case("apache-2.0")
-        || token.eq_ignore_ascii_case("apache2")
-        || token.eq_ignore_ascii_case("apache-2")
-    {
-        return "Apache-2.0";
-    }
-    if token.eq_ignore_ascii_case("bsd-2-clause") || token.eq_ignore_ascii_case("bsd-2") {
-        return "BSD-2-Clause";
-    }
-    if token.eq_ignore_ascii_case("bsd-3-clause") || token.eq_ignore_ascii_case("bsd-3") {
-        return "BSD-3-Clause";
-    }
-    if token.eq_ignore_ascii_case("isc") {
-        return "ISC";
-    }
-    if token.eq_ignore_ascii_case("mpl-2.0") {
-        return "MPL-2.0";
-    }
-    if token.eq_ignore_ascii_case("unlicense") {
-        return "Unlicense";
-    }
-    if token.eq_ignore_ascii_case("zlib") {
-        return "Zlib";
-    }
-    if token.eq_ignore_ascii_case("0bsd") {
-        return "0BSD";
-    }
-    if token.eq_ignore_ascii_case("cc0-1.0") {
-        return "CC0-1.0";
-    }
-    token
 }
 
 mod lockfile;
@@ -331,9 +375,10 @@ fn extract_workspace_license(toml_raw: &str) -> Option<String> {
     extract_section_license(toml_raw, "[workspace.package]")
 }
 
-/// Generates a deterministic [`BomDocument`] from `<workspace_root>/Cargo.toml` and
-/// `<workspace_root>/Cargo.lock`, filtering out internal workspace crates and resolving
-/// real SPDX licenses from Cargo's unpacked registry and git manifests when present.
+/// Generates a deterministic [`BomDocument`] from `<workspace_root>/Cargo.toml` and `Cargo.lock`.
+///
+/// Filters out internal workspace crates and resolves SPDX licenses from Cargo's unpacked
+/// registry and git manifests when present.
 pub fn generate_workspace_bom(workspace_root: &Path) -> Result<BomDocument, BomError> {
     let manifest_path = workspace_root.join("Cargo.toml");
     let manifest_raw = fs::read_to_string(&manifest_path).map_err(|source| BomError::Io {

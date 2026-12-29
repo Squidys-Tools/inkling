@@ -73,7 +73,7 @@ enum DeepLinkRoute {
 }
 
 #[must_use]
-fn classify_route(host: &str) -> Option<DeepLinkRoute> {
+const fn classify_route(host: &str) -> Option<DeepLinkRoute> {
     if host.eq_ignore_ascii_case("save") || host.eq_ignore_ascii_case("capture") {
         Some(DeepLinkRoute::Save)
     } else if host.eq_ignore_ascii_case("note") {
@@ -91,10 +91,6 @@ fn classify_route(host: &str) -> Option<DeepLinkRoute> {
     }
 }
 
-/// Parses and validates an `inkling://` deep link into a typed [`DeepLinkIntent`].
-///
-/// # Errors
-/// Returns [`DeepLinkError`] for non-`inkling://` URLs, missing required fields, or unsafe HTTP URLs.
 #[must_use]
 fn contains_disallowed_control_char(input: &str) -> bool {
     input

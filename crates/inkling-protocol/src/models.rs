@@ -45,27 +45,9 @@ impl ItemKind {
 
     pub fn parse(raw: &str) -> Option<Self> {
         let trimmed = raw.trim();
-        if trimmed.eq_ignore_ascii_case("article") {
-            Some(Self::Article)
-        } else if trimmed.eq_ignore_ascii_case("image") {
-            Some(Self::Image)
-        } else if trimmed.eq_ignore_ascii_case("note") {
-            Some(Self::Note)
-        } else if trimmed.eq_ignore_ascii_case("pdf") {
-            Some(Self::Pdf)
-        } else if trimmed.eq_ignore_ascii_case("quote") {
-            Some(Self::Quote)
-        } else if trimmed.eq_ignore_ascii_case("video") {
-            Some(Self::Video)
-        } else if trimmed.eq_ignore_ascii_case("post") {
-            Some(Self::Post)
-        } else if trimmed.eq_ignore_ascii_case("book") {
-            Some(Self::Book)
-        } else if trimmed.eq_ignore_ascii_case("file") {
-            Some(Self::File)
-        } else {
-            None
-        }
+        Self::ALL
+            .into_iter()
+            .find(|kind| trimmed.eq_ignore_ascii_case(kind.as_str()))
     }
 
     /// Parses an `ItemKind` case-insensitively, falling back to `ItemKind::File`
@@ -76,7 +58,7 @@ impl ItemKind {
 }
 
 /// Subset of item metadata sent over IPC for card rendering.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -105,10 +87,12 @@ pub struct CardMetadata {
     pub author: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub book: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<bool>,
 }
 
 /// Summary card record sent over IPC for grid virtualization.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryCard {
     pub id: String,
@@ -130,7 +114,7 @@ pub struct LibraryCard {
 }
 
 /// Full item record returned when viewing an individual item.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemDetail {
     pub id: String,
@@ -166,7 +150,7 @@ impl ItemDetail {
 }
 
 /// Item detail with article availability indicator.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRecord {
     #[serde(flatten)]
@@ -175,7 +159,7 @@ pub struct ItemRecord {
 }
 
 /// Item returned from capture/create operations with deduplication status.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapturedItem {
     #[serde(flatten)]
@@ -191,7 +175,7 @@ pub struct ItemContent {
     pub body_format: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardPage {
     pub cards: Vec<LibraryCard>,

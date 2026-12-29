@@ -5,6 +5,46 @@ use uuid::Uuid;
 
 use super::{CaptureTab, InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
+fn validate_http_url(raw: &str) -> Option<(String, String)> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    let normalized = if lower.starts_with("http://") || lower.starts_with("https://") {
+        trimmed.to_owned()
+    } else if lower.contains("://")
+        || lower.starts_with("javascript:")
+        || lower.starts_with("data:")
+        || lower.starts_with("file:")
+    {
+        return None;
+    } else if trimmed.contains('.') {
+        format!("https://{trimmed}")
+    } else {
+        return None;
+    };
+
+    let after_scheme = normalized.split("://").nth(1)?;
+    let authority = after_scheme.split(['/', '?', '#']).next()?;
+    let host_only = authority.split('@').next_back()?;
+    let host = host_only.split(':').next()?;
+    if host.is_empty()
+        || host.starts_with('.')
+        || host.ends_with('.')
+        || host.contains("..")
+        || (!host.contains('.') && !host.eq_ignore_ascii_case("localhost"))
+    {
+        return None;
+    }
+    let label = host.trim_start_matches("www.").to_owned();
+    Some((normalized, label))
+}
+
+fn normalize_url_for_dedupe(url: &str) -> String {
+    url.trim().trim_end_matches('/').to_ascii_lowercase()
+}
+
 fn url_host(url: &str) -> String {
     url.split("://")
         .nth(1)
@@ -67,8 +107,12 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.create_note(&card, &body);
         }
-        self.library.bodies.insert(id, body);
+        let active_space = self.active_regular_space_id();
+        self.library.bodies.insert(id.clone(), body);
         self.library.cards.insert(0, card);
+        if let Some(sid) = active_space {
+            self.assign_item_to_space(&sid, &id);
+        }
         self.capture.reset();
         self.modal = None;
         self.toast = Some(ToastNotice::info("Saved note to library."));
@@ -103,8 +147,12 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.create_quote(&card, &quote);
         }
-        self.library.bodies.insert(id, quote);
+        let active_space = self.active_regular_space_id();
+        self.library.bodies.insert(id.clone(), quote);
         self.library.cards.insert(0, card);
+        if let Some(sid) = active_space {
+            self.assign_item_to_space(&sid, &id);
+        }
         self.capture.reset();
         self.modal = None;
         self.toast = Some(ToastNotice::info("Saved quote to library."));
@@ -112,24 +160,20 @@ impl InklingApp {
 
     fn submit_url_capture(&mut self, now: i64) {
         let raw_url = self.capture.url_input.text.trim().to_owned();
-        let normalized = if raw_url.starts_with("http://") || raw_url.starts_with("https://") {
-            raw_url
-        } else if !raw_url.is_empty() && raw_url.contains('.') {
-            format!("https://{raw_url}")
-        } else {
+        let Some((normalized, host)) = validate_http_url(&raw_url) else {
             self.capture.validation_error =
-                Some("Enter a valid http:// or https:// URL.".to_owned());
+                Some("Enter a valid http:// or https:// URL with a hostname.".to_owned());
             return;
         };
-        let host = url_host(&normalized);
         let raw_title = self.capture.url_title.text.trim().to_owned();
         let title = if raw_title.is_empty() {
             host.clone()
         } else {
             raw_title
         };
+        let id = Uuid::now_v7().to_string();
         let card = LibraryCard {
-            id: Uuid::now_v7().to_string(),
+            id: id.clone(),
             kind: ItemKind::Article.as_str().to_owned(),
             title: Some(title),
             description: Some(format!("Saved from {host}")),
@@ -148,7 +192,11 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.capture_url(&card);
         }
+        let active_space = self.active_regular_space_id();
         self.library.cards.insert(0, card);
+        if let Some(sid) = active_space {
+            self.assign_item_to_space(&sid, &id);
+        }
         self.capture.reset();
         self.modal = None;
         self.toast = Some(ToastNotice::info("Saved web link to library."));
@@ -163,20 +211,38 @@ impl InklingApp {
             );
             return;
         }
-        let count = parsed.links.len();
+        let mut seen: std::collections::HashSet<String> = self
+            .library
+            .cards
+            .iter()
+            .filter_map(|c| c.source_url.as_deref())
+            .map(normalize_url_for_dedupe)
+            .collect();
+        let active_space = self.active_regular_space_id();
         let source_name = parsed.source.display_name();
+        let mut imported = 0_usize;
+        let mut skipped = 0_usize;
         for link in parsed.links {
-            let host = url_host(&link.url);
+            let Some((normalized, _)) = validate_http_url(&link.url) else {
+                skipped += 1;
+                continue;
+            };
+            if !seen.insert(normalize_url_for_dedupe(&normalized)) {
+                skipped += 1;
+                continue;
+            }
+            let host = url_host(&normalized);
             let title = link
                 .title
                 .filter(|t| !t.trim().is_empty())
                 .unwrap_or_else(|| host.clone());
+            let id = Uuid::now_v7().to_string();
             let card = LibraryCard {
-                id: Uuid::now_v7().to_string(),
+                id: id.clone(),
                 kind: ItemKind::Article.as_str().to_owned(),
                 title: Some(title),
                 description: Some(format!("Imported from {source_name}")),
-                source_url: Some(link.url),
+                source_url: Some(normalized),
                 source_label: Some(host),
                 local_asset_path: None,
                 thumbnail_path: None,
@@ -192,12 +258,27 @@ impl InklingApp {
                 sink.capture_url(&card);
             }
             self.library.cards.insert(0, card);
+            if let Some(ref sid) = active_space {
+                self.assign_item_to_space(sid, &id);
+            }
+            imported += 1;
+        }
+        if imported == 0 {
+            self.capture.validation_error = Some(
+                "All pasted bookmarks were already in your library or invalid URLs.".to_owned(),
+            );
+            return;
         }
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice::info(format!(
-            "Imported {count} bookmark(s) ({source_name})."
-        )));
+        let summary = if skipped > 0 {
+            format!(
+                "Imported {imported} bookmark(s) ({source_name}); skipped {skipped} duplicate/invalid."
+            )
+        } else {
+            format!("Imported {imported} bookmark(s) ({source_name}).")
+        };
+        self.toast = Some(ToastNotice::info(summary));
     }
 
     /// Creates a new Space from `self.new_space`.
@@ -208,8 +289,27 @@ impl InklingApp {
             self.new_space.validation_error = Some(format!("Give this {kind} a name."));
             return;
         }
+        let kind = super::kind_name(self.new_space.kind);
+        if self
+            .library
+            .spaces
+            .iter()
+            .any(|sp| sp.name.eq_ignore_ascii_case(&name))
+        {
+            self.new_space.validation_error =
+                Some(format!("A {kind} named “{name}” already exists."));
+            return;
+        }
         let now = now_epoch_ms();
         let query_text = self.new_space.smart_text.text.trim().to_owned();
+        if self.new_space.kind == SpaceKind::Smart
+            && self.new_space.smart_kind.is_none()
+            && query_text.is_empty()
+        {
+            self.new_space.validation_error =
+                Some("Trails need a keyword query or an item type filter.".to_owned());
+            return;
+        }
         let query = if self.new_space.kind == SpaceKind::Smart {
             SpaceQuery {
                 kind: self.new_space.smart_kind.map(|k| k.as_str().to_owned()),

@@ -93,8 +93,9 @@ pub fn write_payload<W: Write>(
     Ok(())
 }
 
-/// Streams `stub`, `html`, `nsis`, and the `INKSETUP` trailer into `output` using a
-/// buffered writer so large stub and installer binaries are never buffered whole in RAM.
+/// Streams `stub`, `html`, `nsis`, and the `INKSETUP` trailer into `output`.
+///
+/// Uses a buffered writer so large stub and installer binaries are never buffered whole in RAM.
 ///
 /// # Errors
 /// Returns [`SetupError`] on I/O failure or if `html` exceeds [`MAX_HTML_LEN`].
@@ -126,6 +127,19 @@ pub fn pack_bundle(
     Ok(())
 }
 
+fn decode_trailer(trailer: &[u8; 32]) -> Result<(u64, u64, u64), SetupError> {
+    if &trailer[24..32] != MAGIC {
+        return Err(SetupError::InvalidMagic);
+    }
+    let html_len = u64::from_le_bytes(trailer[0..8].try_into().unwrap_or([0; 8]));
+    let nsis_len = u64::from_le_bytes(trailer[8..16].try_into().unwrap_or([0; 8]));
+    let installed_bytes = u64::from_le_bytes(trailer[16..24].try_into().unwrap_or([0; 8]));
+    if html_len > MAX_HTML_LEN {
+        return Err(SetupError::HtmlTooLarge);
+    }
+    Ok((html_len, nsis_len, installed_bytes))
+}
+
 /// Parses and validates an `INKSETUP` payload trailer from a seekable reader.
 ///
 /// # Errors
@@ -139,16 +153,7 @@ pub fn read_payload<R: Read + Seek>(reader: &mut R) -> Result<SetupPayload, Setu
     let mut trailer = [0_u8; 32];
     reader.read_exact(&mut trailer)?;
 
-    if &trailer[24..32] != MAGIC {
-        return Err(SetupError::InvalidMagic);
-    }
-    let html_len = u64::from_le_bytes(trailer[0..8].try_into().unwrap_or([0; 8]));
-    let nsis_len = u64::from_le_bytes(trailer[8..16].try_into().unwrap_or([0; 8]));
-    let installed_bytes = u64::from_le_bytes(trailer[16..24].try_into().unwrap_or([0; 8]));
-
-    if html_len > MAX_HTML_LEN {
-        return Err(SetupError::HtmlTooLarge);
-    }
+    let (html_len, nsis_len, installed_bytes) = decode_trailer(&trailer)?;
     let payload_total = html_len
         .checked_add(nsis_len)
         .and_then(|v| v.checked_add(TRAILER_LEN))

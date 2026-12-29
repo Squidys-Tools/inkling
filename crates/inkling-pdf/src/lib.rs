@@ -47,8 +47,9 @@ pub struct ExtractedPdf {
     pub scanned_pages: Vec<Vec<u8>>,
 }
 
-/// Reads a PDF from any [`Read`] stream via a [`BufReader`] enforcing [`MAX_PDF_BYTES`],
-/// then extracts metadata, page count, and bounded searchable text.
+/// Reads a bounded PDF from any [`Read`] stream and extracts metadata and text.
+///
+/// Buffers through [`BufReader`] and enforces [`MAX_PDF_BYTES`] before parsing.
 ///
 /// # Errors
 /// Returns [`PdfError`] if reading fails, the PDF exceeds [`MAX_PDF_BYTES`], or parsing fails.
@@ -84,8 +85,9 @@ fn extract_pdf_with_budget(bytes: &[u8], max_chars: usize) -> Result<ExtractedPd
     extract_pdf_with_limits(bytes, MAX_PDF_BYTES, MAX_PDF_PAGES, max_chars)
 }
 
-/// Extracts PDF metadata and searchable text while enforcing explicit byte, page-count,
-/// and extracted-text limits against parser bombs.
+/// Extracts PDF metadata and searchable text while enforcing explicit safety limits.
+///
+/// Bounds input byte size, page count, object count, and extracted characters against parser bombs.
 ///
 /// # Errors
 /// Returns [`PdfError`] if the PDF exceeds any configured limit or fails to parse.
@@ -113,19 +115,7 @@ pub fn extract_pdf_with_limits(
         });
     }
     let page_count = u32::try_from(pages.len()).unwrap_or(u32::MAX);
-
-    let mut metadata = PdfMetadata {
-        page_count,
-        ..Default::default()
-    };
-
-    if let Ok(info_ref) = doc.trailer.get(b"Info")
-        && let Ok(info_dict) = doc.dereference(info_ref).and_then(|(_, obj)| obj.as_dict())
-    {
-        metadata.title = read_pdf_string(info_dict.get(b"Title").ok());
-        metadata.author = read_pdf_string(info_dict.get(b"Author").ok());
-        metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
-    }
+    let metadata = extract_pdf_metadata(&doc, page_count);
 
     let estimated_text_cap = pages.len().saturating_mul(2048).min(max_chars);
     let mut text = String::with_capacity(estimated_text_cap);
@@ -163,6 +153,21 @@ pub fn extract_pdf_with_limits(
         text,
         scanned_pages,
     })
+}
+
+fn extract_pdf_metadata(doc: &Document, page_count: u32) -> PdfMetadata {
+    let mut metadata = PdfMetadata {
+        page_count,
+        ..Default::default()
+    };
+    if let Ok(info_ref) = doc.trailer.get(b"Info")
+        && let Ok(info_dict) = doc.dereference(info_ref).and_then(|(_, obj)| obj.as_dict())
+    {
+        metadata.title = read_pdf_string(info_dict.get(b"Title").ok());
+        metadata.author = read_pdf_string(info_dict.get(b"Author").ok());
+        metadata.subject = read_pdf_string(info_dict.get(b"Subject").ok());
+    }
+    metadata
 }
 
 /// The largest JPEG drawn on a page, which on a scanned page is the page itself.

@@ -18,7 +18,7 @@ pub struct AgentServiceImpl {
 }
 
 impl AgentServiceImpl {
-    pub fn new(state: AppState) -> Self {
+    pub const fn new(state: AppState) -> Self {
         Self { state }
     }
 
@@ -136,10 +136,11 @@ impl pb::AgentService for AgentServiceImpl {
         self.require_read(&ctx)?;
         let req = request.to_owned_message();
         let limit = req.limit.unwrap_or(20).min(AGENT_PAGE_LIMIT);
-        let scope = match req.space_id {
-            Some(space_id) => CardScope::Space { space_id },
-            None => CardScope::Active {},
-        };
+        let scope = req
+            .space_id
+            .map_or(CardScope::Active {}, |space_id| CardScope::Space {
+                space_id,
+            });
         let page = space_page(
             &self.state.db,
             Some(&self.state.embedder),

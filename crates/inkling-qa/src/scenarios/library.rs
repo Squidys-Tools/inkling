@@ -227,6 +227,8 @@ pub(super) async fn scenario_multiselect_shuffle_and_trash_lifecycle(
     let before_trash = drv.rt.state.library.trash_count();
     drv.click_key("trash-empty-btn")
         .map_err(|e| e.to_string())?;
+    drv.click_key("confirm-delete-btn")
+        .map_err(|e| e.to_string())?;
     tokio::time::sleep(Duration::from_millis(100)).await;
     let db_archived = ws
         .db
