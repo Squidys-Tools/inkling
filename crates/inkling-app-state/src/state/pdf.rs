@@ -1,4 +1,5 @@
-//! The pages of the open PDF, drawn one at a time on a thread of their own.
+//! The pages of the open PDF and their thumbnails, drawn one at a time on a thread of
+//! their own.
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
@@ -8,8 +9,28 @@ use inkling_protocol::{ItemKind, LibraryCard};
 use rune::{Pixels, Waker};
 
 /// Pixels across that a page is drawn at, enough for the widest it shows on a dense screen.
-#[cfg(not(target_arch = "wasm32"))]
 const DRAWN_WIDTH: u32 = 1520;
+/// Zoomed in, a page is drawn finer, up to this: past it each page costs too much memory.
+const MAX_DRAWN_WIDTH: u32 = 3040;
+/// Pixels across a thumbnail is drawn at.
+const THUMB_DRAWN_WIDTH: u32 = 128;
+/// The zoom a PDF opens at, in percent of the width that fits, and how far it goes.
+const FIT: u16 = 100;
+const MIN_ZOOM: u16 = 50;
+const MAX_ZOOM: u16 = 300;
+const ZOOM_STEP: u16 = 25;
+
+/// A picture of page `index`: the page itself, or its thumbnail.
+type Drawing = (usize, bool);
+
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "the browser demo draws no pages")
+)]
+struct Ask {
+    drawing: Drawing,
+    width: u32,
+}
 
 /// What the thread sends back.
 #[cfg_attr(
@@ -19,7 +40,7 @@ const DRAWN_WIDTH: u32 = 1520;
 enum Reply {
     Sizes(Vec<[f32; 2]>),
     Page {
-        index: usize,
+        drawing: Drawing,
         width: u32,
         height: u32,
         rgba: Vec<u8>,
@@ -47,10 +68,11 @@ struct Open {
     path: String,
     sizes: Vec<[f32; 2]>,
     unreadable: bool,
-    pages: HashMap<usize, Pixels>,
-    /// The pages on screen; the thread skips one that has gone before its turn.
-    wanted: Arc<Mutex<HashSet<usize>>>,
-    asks: mpsc::Sender<usize>,
+    zoom: u16,
+    drawn: HashMap<Drawing, Pixels>,
+    /// What is on screen; the thread skips what has gone before its turn.
+    wanted: Arc<Mutex<HashSet<Drawing>>>,
+    asks: mpsc::Sender<Ask>,
     replies: mpsc::Receiver<Reply>,
 }
 
@@ -81,7 +103,8 @@ impl PdfReader {
             path: path.to_owned(),
             sizes: Vec::new(),
             unreadable: false,
-            pages: HashMap::new(),
+            zoom: FIT,
+            drawn: HashMap::new(),
             wanted,
             asks,
             replies,
@@ -106,14 +129,14 @@ impl PdfReader {
             match reply {
                 Reply::Sizes(sizes) => open.sizes = sizes,
                 Reply::Page {
-                    index,
+                    drawing,
                     width,
                     height,
                     rgba,
                 } => {
-                    if lock(&open.wanted).contains(&index) {
-                        open.pages
-                            .insert(index, Pixels::from_rgba(width, height, rgba));
+                    if lock(&open.wanted).contains(&drawing) {
+                        open.drawn
+                            .insert(drawing, Pixels::from_rgba(width, height, rgba));
                     }
                 }
                 Reply::Unreadable => open.unreadable = true,
@@ -134,29 +157,81 @@ impl PdfReader {
         self.of(path).is_some_and(|open| open.unreadable)
     }
 
-    /// Page `index` came on screen.
-    pub fn want(&mut self, path: &str, index: usize) {
+    /// Page `index`, or its thumbnail, came on screen.
+    pub fn want(&mut self, path: &str, index: usize, thumb: bool) {
         if let Some(open) = self.of(path)
-            && lock(&open.wanted).insert(index)
+            && lock(&open.wanted).insert((index, thumb))
         {
-            // The thread only stops listening when the file was unreadable.
-            let _ = open.asks.send(index);
+            open.ask((index, thumb));
         }
     }
 
-    /// Page `index` left the screen.
-    pub fn leave(&mut self, path: &str, index: usize) {
+    /// Page `index`, or its thumbnail, left the screen.
+    pub fn leave(&mut self, path: &str, index: usize, thumb: bool) {
         if let Some(open) = &mut self.open
             && open.path == path
         {
-            lock(&open.wanted).remove(&index);
-            open.pages.remove(&index);
+            lock(&open.wanted).remove(&(index, thumb));
+            open.drawn.remove(&(index, thumb));
         }
     }
 
     #[must_use]
     pub fn page(&self, path: &str, index: usize) -> Option<&Pixels> {
-        self.of(path)?.pages.get(&index)
+        self.of(path)?.drawn.get(&(index, false))
+    }
+
+    #[must_use]
+    pub fn thumbnail(&self, path: &str, index: usize) -> Option<&Pixels> {
+        self.of(path)?.drawn.get(&(index, true))
+    }
+
+    /// The first page on screen, counted from 0.
+    #[must_use]
+    pub fn current(&self, path: &str) -> usize {
+        self.of(path).map_or(0, |open| {
+            lock(&open.wanted)
+                .iter()
+                .filter(|(_, thumb)| !thumb)
+                .map(|(index, _)| *index)
+                .min()
+                .unwrap_or(0)
+        })
+    }
+
+    /// The zoom in percent of the width that fits.
+    #[must_use]
+    pub fn zoom(&self) -> u16 {
+        self.open.as_ref().map_or(FIT, |open| open.zoom)
+    }
+
+    /// Zooms the open PDF a step in or out, or back to fitting with 0. `false` with none
+    /// open.
+    pub fn zoom_by(&mut self, steps: i8) -> bool {
+        let Some(open) = &mut self.open else {
+            return false;
+        };
+        let zoom = match steps {
+            0 => FIT,
+            1.. => open.zoom.saturating_add(ZOOM_STEP).min(MAX_ZOOM),
+            _ => open.zoom.saturating_sub(ZOOM_STEP).max(MIN_ZOOM),
+        };
+        if zoom != open.zoom {
+            let before = drawn_width(open.zoom);
+            open.zoom = zoom;
+            // Pages on screen are drawn again; what they show now stays until then.
+            if drawn_width(zoom) != before {
+                let showing: Vec<Drawing> = lock(&open.wanted)
+                    .iter()
+                    .filter(|(_, thumb)| !thumb)
+                    .copied()
+                    .collect();
+                for drawing in showing {
+                    open.ask(drawing);
+                }
+            }
+        }
+        true
     }
 
     fn of(&self, path: &str) -> Option<&Open> {
@@ -164,15 +239,31 @@ impl PdfReader {
     }
 }
 
-fn lock(wanted: &Mutex<HashSet<usize>>) -> std::sync::MutexGuard<'_, HashSet<usize>> {
+impl Open {
+    fn ask(&self, drawing: Drawing) {
+        let width = if drawing.1 {
+            THUMB_DRAWN_WIDTH
+        } else {
+            drawn_width(self.zoom)
+        };
+        // The thread only stops listening when the file was unreadable.
+        let _ = self.asks.send(Ask { drawing, width });
+    }
+}
+
+fn drawn_width(zoom: u16) -> u32 {
+    (DRAWN_WIDTH * u32::from(zoom) / u32::from(FIT)).clamp(DRAWN_WIDTH, MAX_DRAWN_WIDTH)
+}
+
+fn lock(wanted: &Mutex<HashSet<Drawing>>) -> std::sync::MutexGuard<'_, HashSet<Drawing>> {
     wanted.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 #[cfg(not(target_arch = "wasm32"))]
 fn spawn(
     file: PathBuf,
-    asked: mpsc::Receiver<usize>,
-    wanted: Arc<Mutex<HashSet<usize>>>,
+    asked: mpsc::Receiver<Ask>,
+    wanted: Arc<Mutex<HashSet<Drawing>>>,
     answer: mpsc::Sender<Reply>,
     waker: Option<Waker>,
 ) {
@@ -200,15 +291,15 @@ fn spawn(
         let mut sizes = pdf.sizes();
         sizes.truncate(inkling_pdf::MAX_PDF_PAGES);
         say(Reply::Sizes(sizes));
-        for index in asked {
-            if !lock(&wanted).contains(&index) {
+        for Ask { drawing, width } in asked {
+            if !lock(&wanted).contains(&drawing) {
                 continue;
             }
             // A page that cannot be drawn stays blank.
-            let drawn = catch_unwind(AssertUnwindSafe(|| pdf.draw(index, DRAWN_WIDTH)));
+            let drawn = catch_unwind(AssertUnwindSafe(|| pdf.draw(drawing.0, width)));
             if let Ok(Some(page)) = drawn
                 && !say(Reply::Page {
-                    index,
+                    drawing,
                     width: page.width,
                     height: page.height,
                     rgba: page.rgba,
@@ -231,8 +322,8 @@ fn spawn(
 #[cfg(target_arch = "wasm32")]
 fn spawn(
     _: PathBuf,
-    _: mpsc::Receiver<usize>,
-    _: Arc<Mutex<HashSet<usize>>>,
+    _: mpsc::Receiver<Ask>,
+    _: Arc<Mutex<HashSet<Drawing>>>,
     answer: mpsc::Sender<Reply>,
     _: Option<Waker>,
 ) {

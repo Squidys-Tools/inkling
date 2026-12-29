@@ -124,6 +124,19 @@ fn handle_capture_and_nav_shortcuts(s: &mut InklingApp, ev: &KeyEvent) -> bool {
         s.navigate(Route::Trash);
         return true;
     }
+    // On an open PDF these zoom its pages, not the cards.
+    if matches!(s.route, Route::Item(_)) {
+        let steps = if ev.is_command('=') || ev.is_command('+') {
+            Some(1)
+        } else if ev.is_command('-') {
+            Some(-1)
+        } else {
+            ev.is_command('0').then_some(0)
+        };
+        if steps.is_some_and(|steps| s.pdf.zoom_by(steps)) {
+            return true;
+        }
+    }
     if ev.is_command('=') || ev.is_command('+') {
         s.step_card_size(1);
         return true;

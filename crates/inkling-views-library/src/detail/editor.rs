@@ -548,33 +548,28 @@ fn detail_video_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -
 
 /// The widest a PDF's page shows.
 const PDF_PAGE_WIDTH: f32 = 760.0;
+const PDF_PAGE_GAP: f32 = 14.0;
+const PDF_MARGIN_X: f32 = 32.0;
+const PDF_MARGIN_TOP: f32 = 24.0;
+const PDF_THUMB_WIDTH: f32 = 48.0;
 
 /// A saved PDF's pages in one scrolling column, each drawn as it comes on screen.
 fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let sizes = s.pdf.sizes(path);
-    let width = s.pdf.width;
+    let zoom = s.pdf.zoom();
+    let width = (s.pdf.width * f32::from(zoom) / 100.0).round();
     let said = |words: String| {
         text(words)
             .font(inkling_rune_kit::sized(k.ty.small, 12.5))
             .color(t.muted)
     };
 
-    let mut column = col()
-        .w_full()
-        .max_w(PDF_PAGE_WIDTH)
-        .min_w(0.0)
-        .gap(14.0)
-        .items_center()
-        .on_layout_tx(|app: &mut InklingApp, rect: [f32; 4], tx| {
-            if (app.pdf.width - rect[2]).abs() > 0.5 {
-                app.pdf.width = rect[2];
-            } else {
-                tx.live_only();
-            }
-        });
+    let mut column = col().gap(PDF_PAGE_GAP).items_center().shrink_by(0.0);
     if s.pdf.unreadable(path) {
         column = column
+            .w_full()
+            .max_w(PDF_PAGE_WIDTH)
             .children(picture_path(card).map(|_| {
                 picture_frame_rounded(card, &s.pictures, 320.0, 12.0, None, el().w_full().h(320.0))
             }))
@@ -582,9 +577,8 @@ fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> 
     } else if sizes.is_empty() || width <= 0.0 {
         column = column.child(said("Opening…".to_owned()));
     } else {
+        column = column.w(width);
         let count = sizes.len();
-        let pages = if count == 1 { "page" } else { "pages" };
-        column = column.child(said(format!("{count} {pages}")));
         for (index, &[page_width, page_height]) in sizes.iter().enumerate() {
             let mut page = el()
                 .key(format!("pdf-page-{index}-{path}"))
@@ -592,6 +586,7 @@ fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> 
                 .label(format!("Page {} of {count}", index + 1))
                 .w(width)
                 .h((width * page_height / page_width).round())
+                .shrink_by(0.0)
                 .fill(Color::WHITE);
             if let Some(pixels) = s.pdf.page(path, index) {
                 page = page.pixels_fit(pixels, SurfaceFit::Fill);
@@ -599,14 +594,44 @@ fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> 
             let path = path.to_owned();
             column = column.child(page.on_visible(move |app: &mut InklingApp, visible, _| {
                 if visible {
-                    app.pdf.want(&path, index);
+                    app.pdf.want(&path, index, false);
                 } else {
-                    app.pdf.leave(&path, index);
+                    app.pdf.leave(&path, index, false);
                 }
             }));
         }
     }
 
+    let mut scroll = col()
+        .key("detail-pdf-scroll")
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(0.0)
+        .h_full()
+        .px(PDF_MARGIN_X)
+        .py(PDF_MARGIN_TOP)
+        .on_layout_tx(|app: &mut InklingApp, rect: [f32; 4], tx| {
+            let fit = (rect[2] - 2.0 * PDF_MARGIN_X).clamp(0.0, PDF_PAGE_WIDTH);
+            if (app.pdf.width - fit).abs() > 0.5 {
+                app.pdf.width = fit;
+            } else {
+                tx.live_only();
+            }
+        })
+        .child(column);
+    // Pages wider than the room start at its edge, so that both sides can be scrolled to.
+    scroll = if width > s.pdf.width {
+        scroll.scroll_xy().items_start()
+    } else {
+        scroll.scroll(rune::ScrollSpec::default()).items_center()
+    };
+
+    let mut stage = row().w_full().grow(1.0).min_h(0.0);
+    if sizes.len() > 1 {
+        stage = stage.child(pdf_rail(s, path, sizes, width, k));
+    }
+
+    let bar = (!sizes.is_empty()).then(|| pdf_bar(s.pdf.current(path), sizes.len(), zoom, k));
     let path = path.to_owned();
     col()
         .w_full()
@@ -620,18 +645,96 @@ fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> 
                 app.pdf.open(&path, file);
             }
         })
+        .children(bar)
+        .child(stage.child(scroll))
+}
+
+/// The page on screen out of how many, and the zoom.
+fn pdf_bar(current: usize, count: usize, zoom: u16, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let step = |shown: String, name: &'static str, steps: i8| {
+        Button::new(shown)
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Small)
+            .on_press(move |app: &mut InklingApp| {
+                app.pdf.zoom_by(steps);
+            })
+            .build(k)
+            .label(name)
+            .key(format!("pdf-zoom-{steps}"))
+    };
+    let pages = if count == 1 {
+        "1 page".to_owned()
+    } else {
+        format!("Page {} of {count}", current + 1)
+    };
+    row()
+        .w_full()
+        .shrink_by(0.0)
+        .items_center()
+        .justify_center()
+        .gap(8.0)
+        .py(6.0)
         .child(
-            col()
-                .key("detail-pdf-scroll")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(rune::ScrollSpec::default())
-                .items_center()
-                .px(32.0)
-                .py(24.0)
-                .child(column),
+            text(pages)
+                .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                .color(t.muted),
         )
+        .child(step("−".to_owned(), "Zoom out", -1))
+        .child(step(format!("{zoom}%"), "Fit to width", 0))
+        .child(step("+".to_owned(), "Zoom in", 1))
+}
+
+/// A thumbnail of every page; pressing one goes to it.
+fn pdf_rail(s: &InklingApp, path: &str, sizes: &[[f32; 2]], width: f32, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let current = s.pdf.current(path);
+    let mut rail = col()
+        .key("detail-pdf-rail")
+        .w(PDF_THUMB_WIDTH + 24.0)
+        .shrink_by(0.0)
+        .h_full()
+        .min_h(0.0)
+        .items_center()
+        .gap(10.0)
+        .py(PDF_MARGIN_TOP)
+        .scroll(rune::ScrollSpec::default());
+    let mut top = 0.0;
+    for (index, &[page_width, page_height]) in sizes.iter().enumerate() {
+        let to = top;
+        top += (width * page_height / page_width).round() + PDF_PAGE_GAP;
+        let mut thumb = el()
+            .key(format!("pdf-thumb-{index}"))
+            .role("button")
+            .label(format!("Go to page {}", index + 1))
+            .w(PDF_THUMB_WIDTH)
+            .h((PDF_THUMB_WIDTH * page_height / page_width).round())
+            .shrink_by(0.0)
+            .fill(Color::WHITE)
+            .border(
+                if index == current { 2.0 } else { 1.0 },
+                if index == current {
+                    t.ink_soft
+                } else {
+                    t.border
+                },
+            )
+            .on_press(move |_: &mut InklingApp, tx: &mut rune::Tx| {
+                tx.scroll_to_y("detail-pdf-scroll", to);
+            });
+        if let Some(pixels) = s.pdf.thumbnail(path, index) {
+            thumb = thumb.pixels_fit(pixels, SurfaceFit::Fill);
+        }
+        let path = path.to_owned();
+        rail = rail.child(thumb.on_visible(move |app: &mut InklingApp, visible, _| {
+            if visible {
+                app.pdf.want(&path, index, true);
+            } else {
+                app.pdf.leave(&path, index, true);
+            }
+        }));
+    }
+    rail
 }
 
 /// Centered warm quote artifact stage matching Inkling's classic quote presentation.
