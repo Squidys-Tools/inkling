@@ -205,6 +205,9 @@ impl UpdateController {
     /// Names the installed copy to replace. Without one, inkling still reports new
     /// versions but neither downloads nor installs them.
     pub fn set_install_target(&mut self, target: Option<InstallTarget>) {
+        if let Some(InstallTarget::Nsis(exe)) = &target {
+            crate::nsis::remove_leftovers(exe);
+        }
         self.platform.package = target.as_ref().map(InstallTarget::package);
         let can_install = target.is_some();
         if let Some(state) = Arc::get_mut(&mut self.state) {
