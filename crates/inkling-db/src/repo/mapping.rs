@@ -1,6 +1,7 @@
 use crate::DbError;
 use crate::entities::item;
-use inkling_protocol::{CardMetadata, ItemDetail, ItemRecord, LibraryCard};
+use inkling_core::display_source_label;
+use inkling_protocol::{CardMetadata, ItemDetail, ItemKind, ItemRecord, LibraryCard};
 use serde_json::{Map, Value};
 
 /// Maximum serialized byte size allowed for an item's `metadata` JSON column (2 MiB).
@@ -107,7 +108,41 @@ fn take_card_metadata(meta: &mut Map<String, Value>) -> CardMetadata {
     }
 }
 
+/// How much of a note or quote its card carries.
+const CARD_NOTE_CHARS: usize = 200;
+const CARD_QUOTE_CHARS: usize = 2_000;
+
+fn clip(text: &str, max: usize) -> Option<String> {
+    (!text.is_empty()).then(|| text.chars().take(max).collect())
+}
+
+/// The title and description a card shows. Quotes and notes keep their words in
+/// `body`, and a link saved without a title has none until its page is read.
+fn card_words(model: &item::Model) -> (Option<String>, Option<String>) {
+    let title = model.title.clone();
+    let description = model.description.clone();
+    let body = model.body.trim();
+    match ItemKind::parse_or_default(&model.kind) {
+        ItemKind::Quote => {
+            // The label says who said it, unless it only names the site it came from.
+            let site = model.source_url.as_deref().and_then(display_source_label);
+            let said_by = model
+                .source_label
+                .clone()
+                .filter(|label| Some(label) != site.as_ref());
+            (
+                title.or_else(|| clip(body, CARD_QUOTE_CHARS)),
+                description.or(said_by),
+            )
+        }
+        ItemKind::Note => (title, clip(body, CARD_NOTE_CHARS).or(description)),
+        ItemKind::Article => (title.or_else(|| model.source_label.clone()), description),
+        _ => (title, description),
+    }
+}
+
 pub(super) fn model_to_card(model: item::Model) -> LibraryCard {
+    let (title, description) = card_words(&model);
     let mut meta = parse_metadata(&model.metadata);
     let has_article = has_article_content(&meta);
     let palette = take_palette(&mut meta);
@@ -115,8 +150,8 @@ pub(super) fn model_to_card(model: item::Model) -> LibraryCard {
     LibraryCard {
         id: model.id,
         kind: model.kind,
-        title: model.title,
-        description: model.description,
+        title,
+        description,
         source_url: model.source_url,
         source_label: model.source_label,
         local_asset_path: model.local_asset_path,
