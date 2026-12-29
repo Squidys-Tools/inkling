@@ -59,7 +59,7 @@ fn page_read(id: &str, title: Option<&str>, body: Option<&str>) -> UpdateItemInp
 
 #[tokio::test(flavor = "multi_thread")]
 async fn saving_a_note_keeps_what_was_read_from_the_page_meanwhile() {
-    let (db, mut app, id) = app_with_saved_link().await;
+    let (db, mut app, id) = Box::pin(app_with_saved_link()).await;
     app.open_item(id.clone());
     // The background reader finishes after the app loaded the item.
     db.update_item(page_read(&id, Some("The essay"), Some("Its full text.")))
@@ -77,7 +77,7 @@ async fn saving_a_note_keeps_what_was_read_from_the_page_meanwhile() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_cleared_title_stays_cleared() {
-    let (db, mut app, id) = app_with_saved_link().await;
+    let (db, mut app, id) = Box::pin(app_with_saved_link()).await;
     db.update_item(page_read(&id, Some("The essay"), None))
         .await
         .expect("title");

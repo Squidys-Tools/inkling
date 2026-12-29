@@ -2186,12 +2186,15 @@ name = "inkling-app"
 version = "0.2.1"
 dependencies = [
  "clap",
+ "inkling-ai",
  "inkling-app-state",
  "inkling-core",
  "inkling-db",
  "inkling-desktop",
+ "inkling-jobs",
  "inkling-protocol",
  "inkling-rune-kit",
+ "inkling-search",
  "inkling-sync",
  "inkling-updater",
  "inkling-views-shell",

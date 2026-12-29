@@ -14,7 +14,7 @@ use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, Spa
 use inkling_rune_kit::InklingThemeMode;
 
 use crate::state::{
-    CardSize, LibraryStore, ReaderWidth, SettingsState, UpdateChannel, UpdateOffer,
+    CardSize, LibraryAnswer, LibraryStore, ReaderWidth, SettingsState, UpdateChannel, UpdateOffer,
 };
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
@@ -57,6 +57,20 @@ pub trait PersistenceSink: Send + Sync {
     /// as it then is.
     fn restore_backup(&self, _folder: &Path) -> Result<(String, LibraryStore), String> {
         Err("Restore requires a connected local library.".to_owned())
+    }
+
+    /// Asks for `query` by words and by meaning. The answer arrives in [`Self::take_answers`].
+    fn request_search(&self, _query: &str) {}
+
+    /// Asks what the Trail `space_id` holds now. The answer arrives in [`Self::take_answers`].
+    fn request_trail(&self, _space_id: &str) {}
+
+    /// Saves each file as the kind it is and queues the jobs that read it.
+    fn add_files(&self, _files: &[std::path::PathBuf], _pile: Option<String>) {}
+
+    /// The answers that arrived since the last call.
+    fn take_answers(&self) -> Vec<LibraryAnswer> {
+        Vec::new()
     }
 
     /// Runs an asynchronous or blocking software update check for `channel`.
@@ -257,10 +271,13 @@ impl SqlitePersistenceSink {
     }
 
     /// Resolves once every write queued before this call has been made.
-    pub async fn flushed(&self) {
+    pub fn flushed(&self) -> impl Future<Output = ()> + use<> {
         let (done, waiting) = tokio::sync::oneshot::channel();
-        if self.tx.send(DbOp::Flush(done)).is_ok() {
-            let _ = waiting.await;
+        let sent = self.tx.send(DbOp::Flush(done)).is_ok();
+        async move {
+            if sent {
+                let _ = waiting.await;
+            }
         }
     }
 
