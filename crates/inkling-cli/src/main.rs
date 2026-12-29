@@ -29,6 +29,14 @@ where
     Ok(())
 }
 
+fn write_stdout_pretty_json<F>(serialize: F) -> Result<(), Box<dyn std::error::Error>>
+where
+    F: FnOnce(&mut BufWriter<io::StdoutLock<'_>>) -> Result<(), serde_json::Error>,
+{
+    let stdout = io::stdout().lock();
+    write_pretty_json_buffered(stdout, serialize)
+}
+
 fn validate_server_url(raw: &str) -> Result<String, String> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -130,9 +138,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     match cli.command {
         Command::Status => {
             let status = db.status().await?;
-            write_pretty_json_buffered(io::stdout().lock(), |w| {
-                serde_json::to_writer_pretty(w, &status)
-            })?;
+            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &status))?;
         }
         Command::Search { query, limit } => {
             // Uses the search model when the app has already downloaded it.
@@ -143,9 +149,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 instant: false,
             };
             let hits = search_library(&db, Some(&embedder), &query, &options).await?;
-            write_pretty_json_buffered(io::stdout().lock(), |w| {
-                serde_json::to_writer_pretty(w, &hits)
-            })?;
+            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &hits))?;
         }
         Command::Add { url, title, text } => {
             let saved = if let Some(source_url) = url {
@@ -164,15 +168,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .await?
             };
-            write_pretty_json_buffered(io::stdout().lock(), |w| {
-                serde_json::to_writer_pretty(w, &saved)
-            })?;
+            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &saved))?;
         }
         Command::Spaces => {
             let spaces = db.list_spaces().await?;
-            write_pretty_json_buffered(io::stdout().lock(), |w| {
-                serde_json::to_writer_pretty(w, &spaces)
-            })?;
+            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &spaces))?;
         }
         Command::Mcp => {
             let server = InklingMcpServer::new(
