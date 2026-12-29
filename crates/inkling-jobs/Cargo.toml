@@ -30,3 +30,4 @@ url.workspace = true
 [dev-dependencies]
 inkling-ai = { path = "../inkling-ai", features = ["test-support"] }
 tempfile.workspace = true
+zip = { version = "9.10", default-features = false, features = ["deflate"] }

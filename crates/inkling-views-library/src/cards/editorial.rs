@@ -1,9 +1,12 @@
 //! Text-first editorial card bodies matching Inkling's paper-in-pocket, quote, book, and post craft.
 
+use inkling_app_state::Pictures;
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, kind_label};
 use rune::{El, col, el, row, text};
 use rune_kit::Kit;
+
+use super::picture::{book_cover_size, picture_frame_rounded};
 
 /// Paper sheet rising out of a dark pocket backdrop (Note, Article, PDF, File, Video-without-poster).
 pub(super) fn paper_pocket_card(
@@ -134,7 +137,45 @@ pub(super) fn quote_card_body(quote: &str, attribution: &str, t: &InklingTokens,
     card
 }
 
-pub(super) fn book_card_body(title: &str, author: &str, t: &InklingTokens, k: &Kit) -> El {
+/// How tall a book stands on its card.
+const BOOK_HEIGHT: f32 = 216.0;
+
+/// The book's own cover, or a cloth one with its title and author.
+pub(super) fn book_card_body(
+    card: &LibraryCard,
+    pictures: &Pictures,
+    title: &str,
+    t: &InklingTokens,
+    k: &Kit,
+) -> El {
+    let cover = match book_cover_size(card, BOOK_HEIGHT) {
+        Some([width, height]) => el().w(width).h(height).child(picture_frame_rounded(
+            card,
+            pictures,
+            height,
+            6.0,
+            None,
+            cloth_cover(card, title, t, k),
+        )),
+        None => cloth_cover(card, title, t, k),
+    };
+
+    col()
+        .w_full()
+        .fill(t.card.paper_back)
+        .px(24.0)
+        .py(22.0)
+        .items_center()
+        .child(cover)
+}
+
+fn cloth_cover(card: &LibraryCard, title: &str, t: &InklingTokens, k: &Kit) -> El {
+    let author = card
+        .metadata
+        .author
+        .as_ref()
+        .and_then(serde_json::Value::as_str)
+        .unwrap_or_default();
     let cloth = match title.len() % 5 {
         0 => t.book.cloth_rust,
         1 => t.book.cloth_teal,
@@ -142,9 +183,9 @@ pub(super) fn book_card_body(title: &str, author: &str, t: &InklingTokens, k: &K
         3 => t.book.cloth_olive,
         _ => t.book.cloth_plum,
     };
-    let cover = row()
+    row()
         .w(158.0)
-        .h(216.0)
+        .h(BOOK_HEIGHT)
         .radius(6.0)
         .fill(cloth)
         .border(1.0, t.card.paper_edge)
@@ -182,15 +223,7 @@ pub(super) fn book_card_body(title: &str, author: &str, t: &InklingTokens, k: &K
                 ),
         )
         // Cream page block fore-edge.
-        .child(el().w(4.0).h_full().fill(t.book.page));
-
-    col()
-        .w_full()
-        .fill(t.card.paper_back)
-        .px(24.0)
-        .py(22.0)
-        .items_center()
-        .child(cover)
+        .child(el().w(4.0).h_full().fill(t.book.page))
 }
 
 pub(super) fn note_card_body(

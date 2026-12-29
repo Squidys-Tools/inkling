@@ -4,6 +4,7 @@ mod editorial;
 mod media;
 mod picture;
 
+pub(crate) use picture::book_cover_size;
 pub use picture::{picture_frame, picture_frame_rounded};
 
 use inkling_protocol::{ItemKind, LibraryCard};
@@ -57,12 +58,11 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
         ItemKind::Post => 176.0,
         ItemKind::File => 172.0,
     };
-    let banner =
-        if matches!(kind, ItemKind::Image | ItemKind::Video) || picture_path(card).is_none() {
-            0.0
-        } else {
-            BANNER_HEIGHT
-        };
+    let banner = if draws_its_picture(kind) || picture_path(card).is_none() {
+        0.0
+    } else {
+        BANNER_HEIGHT
+    };
     (base + banner).clamp(132.0, 500.0)
 }
 
@@ -109,7 +109,7 @@ pub fn library_card_el(
             let quote = card.title.as_deref().or(words).unwrap_or_default();
             editorial::quote_card_body(&excerpt(quote), desc, &t, k)
         }
-        ItemKind::Book => editorial::book_card_body(title, desc, &t, k),
+        ItemKind::Book => editorial::book_card_body(card, pictures, title, &t, k),
         ItemKind::Note => editorial::note_card_body(title, desc, words, &t, k),
         ItemKind::Post => editorial::post_card_body(title, desc, source, &t, k),
         ItemKind::Article => editorial::article_card_body(card, title, desc, source, &t, k),
@@ -157,12 +157,17 @@ pub fn library_card_el(
     shell.children(banner(card, kind, pictures)).child(body)
 }
 
+/// The kinds whose body draws the picture, so no banner goes above it.
+const fn draws_its_picture(kind: ItemKind) -> bool {
+    matches!(kind, ItemKind::Image | ItemKind::Video | ItemKind::Book)
+}
+
 /// The height of the picture above the words of a saved page, post, PDF or file.
 const BANNER_HEIGHT: f32 = 140.0;
 
 /// A picture above the words, for the kinds whose body draws none itself.
 fn banner(card: &LibraryCard, kind: ItemKind, pictures: &Pictures) -> Option<El> {
-    if matches!(kind, ItemKind::Image | ItemKind::Video) || picture_path(card).is_none() {
+    if draws_its_picture(kind) || picture_path(card).is_none() {
         return None;
     }
     let frame = picture_frame_rounded(

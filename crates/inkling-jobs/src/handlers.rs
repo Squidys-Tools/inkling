@@ -269,8 +269,13 @@ async fn keep_lead_image(ctx: &JobContext, item_id: &str, url: &str) -> Result<(
         .with_allowed_content_types(vec!["image/*".to_owned()])
         .fetch(url)
         .await?;
+    keep_picture(ctx, item_id, picture.bytes).await
+}
+
+/// Draws `bytes` as the item's thumbnail and keeps the picture's shape with it.
+async fn keep_picture(ctx: &JobContext, item_id: &str, bytes: Vec<u8>) -> Result<(), JobExecError> {
     let thumb = blocking(move || {
-        inkling_media::generate_thumbnail(&picture.bytes, inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE)
+        inkling_media::generate_thumbnail(&bytes, inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE)
     })
     .await??;
     let rel = files::write_asset(&ctx.paths, item_id, THUMBNAIL_NAME, &thumb.bytes).await?;
@@ -420,20 +425,30 @@ async fn handle_extract_epub(ctx: &JobContext, item_id: &str) -> Result<(), JobE
         return Ok(());
     };
     let extracted = blocking(move || inkling_epub::extract_epub(&bytes)).await??;
-    if !extracted.text.is_empty() {
-        let title = if title_is_empty(item.detail.title.as_deref()) {
-            extracted.metadata.title
-        } else {
-            None
-        };
-        ctx.db
-            .update_item(UpdateItemInput {
-                title,
-                description: extracted.metadata.description,
-                body: Some(extracted.text),
-                ..no_changes(item_id)
-            })
-            .await?;
+    let title = if title_is_empty(item.detail.title.as_deref()) {
+        extracted.metadata.title
+    } else {
+        None
+    };
+    let mut metadata = Map::new();
+    if let Some(author) = extracted.metadata.author {
+        metadata.insert("author".to_owned(), author.into());
+    }
+    ctx.db
+        .update_item(UpdateItemInput {
+            title,
+            description: extracted.metadata.description,
+            body: (!extracted.text.is_empty()).then_some(extracted.text),
+            metadata_patch: Some(metadata),
+            ..no_changes(item_id)
+        })
+        .await?;
+    // A cover that cannot be drawn leaves the book its words and the drawn cover.
+    if item.detail.thumbnail_path.is_none()
+        && let Some(cover) = extracted.cover
+        && let Err(error) = keep_picture(ctx, item_id, cover.bytes).await
+    {
+        tracing::debug!(item_id, %error, "book cover could not be kept");
     }
     Ok(())
 }
