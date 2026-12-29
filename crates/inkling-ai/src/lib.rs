@@ -44,6 +44,11 @@ pub trait Embedder: Send + Sync {
     /// Returns [`AiError`] if the model is not here or fails.
     fn embed(&self, text: &str) -> Result<Vec<f32>, AiError>;
 
+    /// The picture model whose vectors this model's queries can be compared with.
+    fn picture_model(&self) -> Option<&str> {
+        None
+    }
+
     /// Embed a search query. Blocks while it computes.
     ///
     /// # Errors

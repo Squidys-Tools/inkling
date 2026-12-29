@@ -2,6 +2,7 @@
 //! visual color-family lookup, and dense vector Reciprocal Rank Fusion (RRF).
 
 pub mod hybrid;
+mod photos;
 pub mod query;
 pub mod spaces;
 pub mod subjects;

@@ -168,6 +168,10 @@ impl Embedder for NomicEmbedder {
         self.run(&self.documents, 2, "search_document", text)
     }
 
+    fn picture_model(&self) -> Option<&str> {
+        Some(crate::PICTURE_MODEL)
+    }
+
     fn embed_query(&self, text: &str) -> Result<Vec<f32>, AiError> {
         self.run(&self.queries, 4, "search_query", text)
     }
