@@ -1,7 +1,7 @@
 //! Item Detail stage, minimal Editorial Article Reader, and Focus Note Editor (`Cmd+S` to save).
 
 use super::source_actions::source_actions;
-use crate::cards::picture_frame_rounded;
+use crate::cards::{book_cover_size, picture_frame_rounded};
 use inkling_app_state::{
     DeleteTarget, InklingApp, ReaderWidth, pdf_path, picture_path, video_path,
 };
@@ -710,8 +710,26 @@ fn detail_editor_body(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let word_count = s.detail_body.text.split_whitespace().count();
     let word_label = if word_count == 1 { "word" } else { "words" };
+    let placeholder = || el().w_full().h(320.0);
     let picture = picture_path(card).map(|_| {
-        picture_frame_rounded(card, &s.pictures, 320.0, 12.0, None, el().w_full().h(320.0))
+        // A book's cover is shown whole, not cropped to the width of the page.
+        let book = ItemKind::parse_or_default(&card.kind) == ItemKind::Book;
+        match book.then(|| book_cover_size(card, 320.0)).flatten() {
+            Some([width, height]) => {
+                col()
+                    .w_full()
+                    .items_center()
+                    .child(el().w(width).child(picture_frame_rounded(
+                        card,
+                        &s.pictures,
+                        height,
+                        8.0,
+                        None,
+                        placeholder(),
+                    )))
+            }
+            None => picture_frame_rounded(card, &s.pictures, 320.0, 12.0, None, placeholder()),
+        }
     });
 
     col()

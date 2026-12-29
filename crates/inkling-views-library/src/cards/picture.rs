@@ -7,6 +7,26 @@ use rune::{El, SurfaceFit, col, el};
 /// The widest a card gets, so a picture is decoded sharp at any column width.
 const CARD_WIDTH: f32 = 360.0;
 
+/// The size a book's own cover is drawn at, `height` points tall. `None` when the book has no
+/// picture, or has one too wide to be a cover, such as a shop's banner.
+pub(crate) fn book_cover_size(card: &LibraryCard, height: f32) -> Option<[f32; 2]> {
+    picture_path(card)?;
+    let side = |value: &Option<serde_json::Value>| value.as_ref()?.as_u64();
+    let shape = match (
+        side(&card.metadata.media_width),
+        side(&card.metadata.media_height),
+    ) {
+        (Some(width), Some(tall)) if width > 0 && tall > 0 => {
+            #[allow(clippy::cast_precision_loss)]
+            let shape = width as f32 / tall as f32;
+            shape
+        }
+        // Covers kept without their size are drawn as most books are shaped.
+        _ => 2.0 / 3.0,
+    };
+    (shape < 1.0).then(|| [height * shape.max(0.55), height])
+}
+
 /// `card`'s picture, `height` points tall, or `placeholder` while there is none to draw.
 /// Draw `over` on top of it, such as a play button.
 pub fn picture_frame(
