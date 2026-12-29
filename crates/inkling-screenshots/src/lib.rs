@@ -38,6 +38,8 @@ pub struct DiscoveredScreenshot {
     pub byte_len: u64,
 }
 
+const SCREENSHOT_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
+
 #[must_use]
 fn is_screenshot_file_name(file_name: &OsStr) -> bool {
     let Some(name) = file_name.to_str() else {
@@ -47,21 +49,22 @@ fn is_screenshot_file_name(file_name: &OsStr) -> bool {
         return false;
     }
     Path::new(file_name).extension().is_some_and(|ext| {
-        ext.eq_ignore_ascii_case("png")
-            || ext.eq_ignore_ascii_case("jpg")
-            || ext.eq_ignore_ascii_case("jpeg")
-            || ext.eq_ignore_ascii_case("webp")
+        SCREENSHOT_EXTENSIONS
+            .iter()
+            .any(|allowed| ext.eq_ignore_ascii_case(allowed))
     })
 }
 
-/// Returns true if a filename looks like a supported raster screenshot image,
-/// rejecting hidden dotfiles and in-progress download/temp files.
+/// Returns `true` if a filename looks like a supported raster screenshot image.
+///
+/// Rejects hidden dotfiles and in-progress download or temporary files.
 #[must_use]
 pub fn is_screenshot_candidate(path: &Path) -> bool {
     path.file_name().is_some_and(is_screenshot_file_name)
 }
 
 /// Scans configured directories for new, non-duplicate screenshots.
+///
 /// Skips empty directory lists, non-existent folders, hidden dotfiles, temp files, and symlinks.
 ///
 /// # Errors

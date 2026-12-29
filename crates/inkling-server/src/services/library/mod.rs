@@ -31,7 +31,7 @@ pub struct LibraryServiceImpl {
 
 impl LibraryServiceImpl {
     #[must_use]
-    pub fn new(state: AppState) -> Self {
+    pub const fn new(state: AppState) -> Self {
         Self { state }
     }
 }

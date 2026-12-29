@@ -59,7 +59,7 @@ pub enum OcrError {
 impl OcrError {
     /// True for a picture that can never be read, so trying again is pointless.
     #[must_use]
-    pub fn is_unreadable(&self) -> bool {
+    pub const fn is_unreadable(&self) -> bool {
         !matches!(self, Self::Unavailable(_) | Self::Failed(_))
     }
 }
@@ -129,7 +129,9 @@ impl OcrEngine for PaddleEngine {
         let Some(models) = loaded.as_mut() else {
             return Err(OcrError::Unavailable("not loaded".to_owned()));
         };
-        read(models, &image)
+        let result = read(models, &image);
+        drop(loaded);
+        result
     }
 }
 

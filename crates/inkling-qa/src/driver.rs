@@ -251,9 +251,10 @@ impl QaDriver {
         self.rt.a11y_json()
     }
 
-    /// Renders the **LIVE CURRENT interactive state** of `self.rt` directly into an antialiased
-    /// PNG file in-process via Rune's `CpuPainter` — works on ANY state the AI navigated, typed,
-    /// resized, or mutated into, with zero display server and zero subprocesses!
+    /// Renders the live interactive state of `self.rt` into an antialiased PNG via `CpuPainter`.
+    ///
+    /// Works on any state reached by navigation, typing, resizing, or mutation with no display
+    /// server or subprocesses.
     #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
     pub fn render_live_png(&mut self, png_out: &Path) -> Result<PathBuf, QaError> {
         self.rt.settle_all();

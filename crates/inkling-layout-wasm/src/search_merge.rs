@@ -11,7 +11,7 @@ pub struct ScoredSearchHit {
 
 #[inline]
 #[must_use]
-fn sanitize_score(score: f32) -> f32 {
+const fn sanitize_score(score: f32) -> f32 {
     if score.is_finite() {
         score
     } else {
@@ -27,9 +27,9 @@ pub(crate) fn cmp_scored_hits(left: &ScoredSearchHit, right: &ScoredSearchHit) -
         .then_with(|| left.id.cmp(&right.id))
 }
 
-/// Merges fresh semantic/full search hits onto already-visible instant matches
-/// without shifting the visual position of any card already on screen
-/// (100% parity with Inkling's `searchQuery.ts` stability invariant).
+/// Merges fresh search hits onto already-visible instant matches without shifting on-screen cards.
+///
+/// Preserves Inkling's `searchQuery.ts` stability invariant while filtering out `removed_ids`.
 #[must_use]
 pub fn merge_stable_search_ids<S: std::hash::BuildHasher>(
     shown_ids: &[String],
@@ -60,8 +60,9 @@ pub fn merge_stable_search_ids<S: std::hash::BuildHasher>(
     out
 }
 
-/// Deduplicates and merges instant and semantic scored search hits by card ID,
-/// retaining the higher score per ID with preallocated `HashMap` and output `Vec`
+/// Deduplicates and merges instant and semantic scored search hits by card ID.
+///
+/// Retains the higher score per ID with preallocated `HashMap` and output `Vec`
 /// capacities to eliminate rehashing and buffer growth.
 #[must_use]
 pub fn merge_scored_search_hits(

@@ -9,10 +9,63 @@ use rune_kit::{
 
 /// Renders the Quick Capture modal dialog for `tab`.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
 
+    let mut card = col()
+        .key("capture-modal")
+        .w(540.0)
+        .h(520.0)
+        .padding(24.0)
+        .gap(16.0)
+        .radius(18.0)
+        .fill(t.surface)
+        .border(1.0, t.border_strong)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .child(
+                    text("Add to library")
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
+                        .color(t.ink_strong),
+                )
+                .child(
+                    IconButton::new(&icons::CLOSE)
+                        .variant(IconButtonVariant::GhostMuted)
+                        .control_size(ControlSize::Regular)
+                        .label("Close capture dialog")
+                        .on_press(InklingApp::close_modal)
+                        .build(k)
+                        .key("capture-close-btn"),
+                ),
+        )
+        .child(capture_tab_strip(tab, k))
+        .child(
+            col()
+                .key("capture-body-scroll")
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .scroll(rune::ScrollSpec::default())
+                .child(capture_tab_body(s, tab, k)),
+        );
+
+    if let Some(ref err) = s.capture.validation_error {
+        card = card.child(
+            text(err)
+                .key("capture-validation-error")
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
+                .color(t.danger),
+        );
+    }
+
+    card.child(hairline(k)).child(capture_modal_footer(tab, k))
+}
+
+fn capture_tab_strip(tab: CaptureTab, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
     // Segmented strip: a sunken track holding equal-width tabs; the active tab is raised.
     let mut tabs = row()
         .w_full()
@@ -60,8 +113,12 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                 ),
         );
     }
+    tabs
+}
 
-    let body = match tab {
+fn capture_tab_body(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    match tab {
         CaptureTab::Note => col()
             .w_full()
             .gap(12.0)
@@ -158,108 +215,59 @@ pub fn capture_modal_view(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                     .build(k)
                     .key("capture-import-urls"),
             ),
-    };
+    }
+}
 
-    let mut card = col()
-        .key("capture-modal")
-        .w(540.0)
-        .h(520.0)
-        .padding(24.0)
-        .gap(16.0)
-        .radius(18.0)
-        .fill(t.surface)
-        .border(1.0, t.border_strong)
+fn capture_modal_footer(tab: CaptureTab, k: &Kit) -> El {
+    row()
+        .key("capture-footer")
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(8.0)
         .child(
             row()
-                .w_full()
                 .items_center()
-                .justify_between()
+                .gap(8.0)
                 .child(
-                    text("Add to library")
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
-                        .color(t.ink_strong),
+                    Button::new("Blank untitled note")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::create_untitled_note_and_open)
+                        .build(k)
+                        .key("capture-untitled-btn"),
                 )
                 .child(
-                    IconButton::new(&icons::CLOSE)
-                        .variant(IconButtonVariant::GhostMuted)
+                    Button::new("Screenshot")
+                        .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Regular)
-                        .label("Close capture dialog")
-                        .on_press(InklingApp::close_modal)
+                        .on_press(InklingApp::take_screenshot)
                         .build(k)
-                        .key("capture-close-btn"),
+                        .key("capture-screenshot-btn"),
                 ),
         )
-        .child(tabs)
         .child(
-            col()
-                .key("capture-body-scroll")
-                .w_full()
-                .grow(1.0)
-                .min_h(0.0)
-                .scroll(rune::ScrollSpec::default())
-                .child(body),
-        );
-
-    if let Some(ref err) = s.capture.validation_error {
-        card = card.child(
-            text(err.clone())
-                .key("capture-validation-error")
-                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
-                .color(t.danger),
-        );
-    }
-
-    card.child(hairline(k)).child(
-        row()
-            .key("capture-footer")
-            .w_full()
-            .items_center()
-            .justify_between()
-            .gap(8.0)
-            .child(
-                row()
-                    .items_center()
-                    .gap(8.0)
-                    .child(
-                        Button::new("Blank untitled note")
-                            .variant(ButtonVariant::Neutral)
-                            .control_size(ControlSize::Regular)
-                            .on_press(InklingApp::create_untitled_note_and_open)
-                            .build(k)
-                            .key("capture-untitled-btn"),
-                    )
-                    .child(
-                        Button::new("Screenshot")
-                            .variant(ButtonVariant::Ghost)
-                            .control_size(ControlSize::Regular)
-                            .on_press(InklingApp::take_screenshot)
-                            .build(k)
-                            .key("capture-screenshot-btn"),
-                    ),
-            )
-            .child(
-                row()
-                    .items_center()
-                    .gap(8.0)
-                    .child(
-                        Button::new("Cancel")
-                            .variant(ButtonVariant::Ghost)
-                            .control_size(ControlSize::Regular)
-                            .on_press(InklingApp::close_modal)
-                            .build(k)
-                            .key("capture-cancel-btn"),
-                    )
-                    .child(
-                        Button::new(match tab {
-                            CaptureTab::Import => "Import Bookmarks",
-                            _ => "Save to Library",
-                        })
-                        .variant(ButtonVariant::Submit)
+            row()
+                .items_center()
+                .gap(8.0)
+                .child(
+                    Button::new("Cancel")
+                        .variant(ButtonVariant::Ghost)
                         .control_size(ControlSize::Regular)
-                        .on_press(move |app: &mut InklingApp| app.submit_capture(tab))
+                        .on_press(InklingApp::close_modal)
                         .build(k)
-                        .key("capture-submit-btn"),
-                    ),
-            ),
-    )
+                        .key("capture-cancel-btn"),
+                )
+                .child(
+                    Button::new(match tab {
+                        CaptureTab::Import => "Import Bookmarks",
+                        _ => "Save to Library",
+                    })
+                    .variant(ButtonVariant::Submit)
+                    .control_size(ControlSize::Regular)
+                    .on_press(move |app: &mut InklingApp| app.submit_capture(tab))
+                    .build(k)
+                    .key("capture-submit-btn"),
+                ),
+        )
 }

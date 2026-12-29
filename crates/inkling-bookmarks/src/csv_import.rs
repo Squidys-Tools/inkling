@@ -7,6 +7,95 @@ pub fn parse_csv(input: &str) -> (BookmarkSource, Vec<ParsedBookmark>) {
     parse_csv_with_limit(input, crate::MAX_IMPORT_BYTES, crate::MAX_IMPORT_ENTRIES)
 }
 
+#[derive(Debug, Clone, Copy)]
+struct CsvColumns {
+    url: usize,
+    title: Option<usize>,
+    tags: Option<usize>,
+    folder: Option<usize>,
+    note: Option<usize>,
+    time: Option<usize>,
+}
+
+impl CsvColumns {
+    fn from_header(cols: &[String]) -> Option<Self> {
+        let url = cols
+            .iter()
+            .position(|c| matches!(c.as_str(), "url" | "link" | "href"))?;
+        Some(Self {
+            url,
+            title: cols
+                .iter()
+                .position(|c| matches!(c.as_str(), "title" | "name")),
+            tags: cols
+                .iter()
+                .position(|c| matches!(c.as_str(), "tags" | "tag")),
+            folder: cols
+                .iter()
+                .position(|c| matches!(c.as_str(), "folder" | "collection" | "category")),
+            note: cols.iter().position(|c| {
+                matches!(c.as_str(), "note" | "excerpt" | "description" | "selection")
+            }),
+            time: cols.iter().position(|c| {
+                matches!(
+                    c.as_str(),
+                    "time_added" | "timestamp" | "created" | "saved_at"
+                )
+            }),
+        })
+    }
+
+    fn parse_row(self, row: &[String]) -> Option<ParsedBookmark> {
+        let raw_url = row.get(self.url).map(String::as_str)?;
+        if !crate::is_safe_http_scheme_candidate(raw_url) {
+            return None;
+        }
+        let url = parse_safe_http_url(raw_url).ok()?;
+        let title = self
+            .title
+            .and_then(|i| row.get(i))
+            .and_then(|s| non_empty(s));
+        let note = self
+            .note
+            .and_then(|i| row.get(i))
+            .and_then(|s| non_empty(s));
+        let tags = self.tags.and_then(|i| row.get(i)).map_or_default(|raw| {
+            raw.split(['|', ','])
+                .map(str::trim)
+                .filter(|t| !t.is_empty())
+                .map(str::to_owned)
+                .collect()
+        });
+        let folder = self.folder.and_then(|i| row.get(i)).map_or_default(|raw| {
+            raw.split('/')
+                .map(str::trim)
+                .filter(|f| !f.is_empty())
+                .map(str::to_owned)
+                .collect()
+        });
+        let saved_at_ms = self
+            .time
+            .and_then(|i| row.get(i))
+            .and_then(|raw| raw.trim().parse::<i64>().ok())
+            .map(|n| {
+                if n > 1_000_000_000_000 {
+                    n
+                } else {
+                    n.saturating_mul(1_000)
+                }
+            });
+
+        Some(ParsedBookmark {
+            url: url.into(),
+            title,
+            saved_at_ms,
+            tags,
+            folder,
+            note,
+        })
+    }
+}
+
 /// Parses CSV bookmark exports while enforcing explicit byte-size and entry-count caps.
 #[must_use]
 pub fn parse_csv_with_limit(
@@ -30,85 +119,19 @@ pub fn parse_csv_with_limit(
         .iter()
         .map(|h| h.trim().trim_start_matches('\u{feff}').to_ascii_lowercase())
         .collect();
-
-    let url_col = cols
-        .iter()
-        .position(|c| matches!(c.as_str(), "url" | "link" | "href"));
-    let Some(url_idx) = url_col else {
+    let Some(schema) = CsvColumns::from_header(&cols) else {
         return (BookmarkSource::Csv, Vec::new());
     };
-    let title_idx = cols
-        .iter()
-        .position(|c| matches!(c.as_str(), "title" | "name"));
-    let tags_idx = cols
-        .iter()
-        .position(|c| matches!(c.as_str(), "tags" | "tag"));
-    let folder_idx = cols
-        .iter()
-        .position(|c| matches!(c.as_str(), "folder" | "collection" | "category"));
-    let note_idx = cols
-        .iter()
-        .position(|c| matches!(c.as_str(), "note" | "excerpt" | "description" | "selection"));
-    let time_idx = cols.iter().position(|c| {
-        matches!(
-            c.as_str(),
-            "time_added" | "timestamp" | "created" | "saved_at"
-        )
-    });
 
     let source = detect_csv_source(&cols);
-
     let mut out = Vec::new();
     for row in rows.iter().skip(1) {
         if out.len() >= max_entries {
             break;
         }
-        let Some(raw_url) = row.get(url_idx).map(String::as_str) else {
-            continue;
-        };
-        if !crate::is_safe_http_scheme_candidate(raw_url) {
-            continue;
+        if let Some(bookmark) = schema.parse_row(row) {
+            out.push(bookmark);
         }
-        let Ok(url) = parse_safe_http_url(raw_url) else {
-            continue;
-        };
-        let title = title_idx
-            .and_then(|i| row.get(i))
-            .and_then(|s| non_empty(s));
-        let note = note_idx.and_then(|i| row.get(i)).and_then(|s| non_empty(s));
-        let tags = tags_idx.and_then(|i| row.get(i)).map_or_default(|raw| {
-            raw.split(['|', ','])
-                .map(str::trim)
-                .filter(|t| !t.is_empty())
-                .map(str::to_owned)
-                .collect()
-        });
-        let folder = folder_idx.and_then(|i| row.get(i)).map_or_default(|raw| {
-            raw.split('/')
-                .map(str::trim)
-                .filter(|f| !f.is_empty())
-                .map(str::to_owned)
-                .collect()
-        });
-        let saved_at_ms = time_idx
-            .and_then(|i| row.get(i))
-            .and_then(|raw| raw.trim().parse::<i64>().ok())
-            .map(|n| {
-                if n > 1_000_000_000_000 {
-                    n
-                } else {
-                    n.saturating_mul(1_000)
-                }
-            });
-
-        out.push(ParsedBookmark {
-            url: url.into(),
-            title,
-            saved_at_ms,
-            tags,
-            folder,
-            note,
-        });
     }
     (source, out)
 }

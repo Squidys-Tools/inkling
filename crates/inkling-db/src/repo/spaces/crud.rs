@@ -30,7 +30,7 @@ pub struct DeletedSpaceSnapshot {
     pub exclusions: Vec<space_exclusion::Model>,
 }
 
-fn color_to_str(color: SpaceColor) -> &'static str {
+const fn color_to_str(color: SpaceColor) -> &'static str {
     match color {
         SpaceColor::Blue => "blue",
         SpaceColor::Orange => "orange",
@@ -52,7 +52,7 @@ fn parse_color(raw: &str) -> SpaceColor {
     }
 }
 
-fn kind_to_str(kind: SpaceKind) -> &'static str {
+const fn kind_to_str(kind: SpaceKind) -> &'static str {
     match kind {
         SpaceKind::Smart => "smart",
         SpaceKind::Regular => "regular",

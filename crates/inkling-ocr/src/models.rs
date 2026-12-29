@@ -9,7 +9,7 @@ use std::path::Path;
 use std::time::Duration;
 use tokio::io::AsyncWriteExt as _;
 
-pub(crate) const DIRECTORY: &str = "ppocr-v5-latin";
+pub(super) const DIRECTORY: &str = "ppocr-v5-latin";
 
 struct ModelFile {
     name: &'static str,
@@ -34,13 +34,13 @@ const READER: ModelFile = ModelFile {
 /// The characters the reader knows, in the order of its classes. It is the
 /// `character_dict` published with [`READER`] (`PaddleOCR`, Apache-2.0), so the
 /// two change together.
-pub(crate) fn alphabet() -> Vec<&'static str> {
+pub(super) fn alphabet() -> Vec<&'static str> {
     include_str!("latin.dict").lines().collect()
 }
 
-pub(crate) struct Models {
-    pub(crate) finder: Session,
-    pub(crate) reader: Session,
+pub(super) struct Models {
+    pub(super) finder: Session,
+    pub(super) reader: Session,
 }
 
 /// Reading runs beside search and the app, so it does not take every core.
@@ -58,7 +58,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Downloads whichever model files are missing.
-pub(crate) fn fetch(directory: &Path) -> PrepareFuture<'_> {
+pub(super) fn fetch(directory: &Path) -> PrepareFuture<'_> {
     Box::pin(async move {
         for file in [FINDER, READER] {
             let target = directory.join(file.name);
@@ -142,7 +142,7 @@ fn verified(directory: &Path, file: &ModelFile) -> Result<Session, OcrError> {
         .map_err(unavailable)
 }
 
-pub(crate) fn load(directory: &Path) -> Result<Models, OcrError> {
+pub(super) fn load(directory: &Path) -> Result<Models, OcrError> {
     Ok(Models {
         finder: verified(directory, &FINDER)?,
         reader: verified(directory, &READER)?,

@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 /// Recognized color family keywords for visual color search.
 pub const COLOR_FAMILIES: &[&str] = &[
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "white", "gray",
@@ -27,27 +29,6 @@ pub fn truncate_query_bytes(raw: &str, max_bytes: usize) -> &str {
     &raw[..raw.floor_char_boundary(max_bytes)]
 }
 
-/// Normalizes whitespace into a single preallocated buffer while enforcing
-/// [`MAX_FTS_QUERY_BYTES`] and [`MAX_FTS_QUERY_TOKENS`] to prevent FTS5 parser exhaustion.
-fn collapse_whitespace(trimmed: &str) -> String {
-    let bounded = truncate_query_bytes(trimmed, MAX_FTS_QUERY_BYTES);
-    if bounded.is_empty() {
-        return String::new();
-    }
-    let mut out = String::with_capacity(bounded.len());
-    for (idx, word) in bounded
-        .split_whitespace()
-        .take(MAX_FTS_QUERY_TOKENS)
-        .enumerate()
-    {
-        if idx > 0 {
-            out.push(' ');
-        }
-        out.push_str(word);
-    }
-    out
-}
-
 fn match_color_family(token: &str) -> Option<&'static str> {
     if token.len() < 3 || token.len() > 6 || !token.is_ascii() {
         return None;
@@ -61,10 +42,20 @@ fn match_color_family(token: &str) -> Option<&'static str> {
         .find(|&family| token.eq_ignore_ascii_case(family))
 }
 
+#[inline]
+const fn is_stripped_fts5_char(c: char) -> bool {
+    matches!(
+        c,
+        '"' | '*' | '^' | ':' | '(' | ')' | '{' | '}' | '+' | ';' | '\\'
+    ) || c.is_control()
+}
+
+/// Sanitizes untrusted search input into a safe FTS5 query string.
+///
 /// Strips FTS5 column-filter prefixes (`col:term`, `{col1 col2}:term`), boolean/proximity
 /// injection operators (`AND`, `OR`, `NOT`, `NEAR`, `NEAR/N`), and FTS5 metacharacters
-/// (`"`, `*`, `^`, `:`, `(`, `)`, `{`, `}`, `+`) from untrusted query input while preserving
-/// normal search terms and enforcing [`MAX_FTS_QUERY_BYTES`] and [`MAX_FTS_QUERY_TOKENS`].
+/// (`"`, `*`, `^`, `:`, `(`, `)`, `{`, `}`, `+`) while enforcing [`MAX_FTS_QUERY_BYTES`]
+/// and [`MAX_FTS_QUERY_TOKENS`].
 #[must_use]
 pub fn sanitize_fts5_query(raw: &str) -> String {
     let bounded = truncate_query_bytes(raw.trim(), MAX_FTS_QUERY_BYTES);
@@ -74,6 +65,7 @@ pub fn sanitize_fts5_query(raw: &str) -> String {
 
     let without_braces = strip_braced_column_filters(bounded);
     let mut out = String::with_capacity(without_braces.len());
+    let mut clean = String::new();
     let mut kept = 0_usize;
 
     for raw_token in without_braces.split_whitespace() {
@@ -81,16 +73,19 @@ pub fn sanitize_fts5_query(raw: &str) -> String {
         if is_fts5_boolean_operator(candidate) {
             continue;
         }
-        let clean: String = candidate
-            .chars()
-            .filter(|&c| {
-                !matches!(
-                    c,
-                    '"' | '*' | '^' | ':' | '(' | ')' | '{' | '}' | '+' | ';' | '\\'
-                ) && !c.is_control()
-            })
-            .collect();
-        let trimmed = clean.trim_matches(|c: char| matches!(c, '-' | '?' | '.' | ',' | '!'));
+        let cleaned_slice = if candidate.chars().any(is_stripped_fts5_char) {
+            clean.clear();
+            for ch in candidate.chars() {
+                if !is_stripped_fts5_char(ch) {
+                    clean.push(ch);
+                }
+            }
+            clean.as_str()
+        } else {
+            candidate
+        };
+        let trimmed =
+            cleaned_slice.trim_matches(|c: char| matches!(c, '-' | '?' | '.' | ',' | '!'));
         if trimmed.is_empty() || !trimmed.chars().any(char::is_alphanumeric) {
             continue;
         }
@@ -110,7 +105,10 @@ pub fn sanitize_fts5_query(raw: &str) -> String {
 }
 
 #[must_use]
-fn strip_braced_column_filters(input: &str) -> String {
+fn strip_braced_column_filters(input: &str) -> Cow<'_, str> {
+    if !input.as_bytes().contains(&b'{') {
+        return Cow::Borrowed(input);
+    }
     let mut out = String::with_capacity(input.len());
     let mut chars = input.chars().peekable();
     while let Some(ch) = chars.next() {
@@ -134,7 +132,7 @@ fn strip_braced_column_filters(input: &str) -> String {
             out.push(ch);
         }
     }
-    out
+    Cow::Owned(out)
 }
 
 #[must_use]
@@ -162,8 +160,8 @@ fn is_fts5_boolean_operator(token: &str) -> bool {
 /// Normalizes a user search string and detects single-word color queries.
 #[must_use]
 pub fn parse_query(raw: &str, instant: bool) -> ParsedQuery {
-    let sanitized = sanitize_fts5_query(raw);
-    let normalized = collapse_whitespace(&sanitized);
+    // `sanitize_fts5_query` already enforces MAX_FTS_QUERY_BYTES/TOKENS and single-space joins.
+    let normalized = sanitize_fts5_query(raw);
     let color_family = if instant {
         None
     } else {

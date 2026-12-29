@@ -25,7 +25,6 @@ use crate::{
 
 /// Top-level Rune view function for [`InklingApp`].
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
     let k = kit(s.settings.theme);
     let t = k.ext::<InklingTokens>();
@@ -42,23 +41,62 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
     };
     let main_width = (viewport.0 - sidebar_w - inspector_w - 24.0).max(320.0);
 
-    let main_content = match &s.route {
-        Route::Onboarding => onboarding_view(s, &k),
-        Route::Item(id) => item_detail_view(s, id, &k),
+    let main_content = build_main_content(s, main_width, &k);
+    let shell_el = build_split_shell(s, cx, main_content, &k);
+
+    let mut root = el()
+        .key("inkling-root")
+        .w_full()
+        .h_full()
+        .fill(t.window)
+        .child(shell_el);
+
+    if let Some(ref toast) = s.toast {
+        root = root.child(build_toast_overlay(toast, viewport, &k));
+    }
+
+    if let Some(ref modal) = s.modal {
+        let dialog = modal_content(s, modal, &k);
+        root = root.child(
+            col()
+                .key("modal-scrim")
+                .absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .center()
+                .fill(t.modal_scrim)
+                .child(dialog),
+        );
+    }
+
+    // Above any dialog, so a browser can be answered without losing what is open.
+    if s.pairing_request.is_some() {
+        root = root.child(pairing_prompt(&k).absolute((viewport.0 * 0.5 - 180.0).max(24.0), 56.0));
+    }
+
+    root
+}
+
+fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit) -> El {
+    match &s.route {
+        Route::Onboarding => onboarding_view(s, k),
+        Route::Item(id) => item_detail_view(s, id, k),
         Route::Shuffle => col()
             .w_full()
             .h_full()
             .min_h(0.0)
-            .child(workspace_topbar_view(s, &k))
-            .child(shuffle_view(s, &k)),
+            .child(workspace_topbar_view(s, k))
+            .child(shuffle_view(s, k)),
         Route::Everything | Route::Space(_) | Route::Trash => col()
             .w_full()
             .h_full()
             .min_h(0.0)
-            .child(workspace_topbar_view(s, &k))
-            .child(library_grid_view(s, main_width, &k)),
-    };
+            .child(workspace_topbar_view(s, k))
+            .child(library_grid_view(s, main_width, k)),
+    }
+}
 
+fn build_split_shell(s: &InklingApp, cx: &Cx<InklingApp>, main_content: El, k: &Kit) -> El {
     let toolbar = Toolbar::new().title(window_route_label(s)).trailing(
         IconButton::new(&shell::INSPECTOR)
             .variant(IconButtonVariant::GhostMuted)
@@ -69,20 +107,20 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
                 "Show inspector"
             })
             .on_press(|app: &mut InklingApp| app.inspector.toggle())
-            .build(&k)
+            .build(k)
             .key("inspector-toggle"),
     );
 
-    let shell_el = SplitView::new(main_content)
+    SplitView::new(main_content)
         .sidebar(
             &s.sidebar,
             |app: &mut InklingApp| &mut app.sidebar,
-            sidebar_view(s, &k),
+            sidebar_view(s, k),
         )
         .inspector(
             &s.inspector,
             |app: &mut InklingApp| &mut app.inspector,
-            inspector_view(s, &k),
+            inspector_view(s, k),
         )
         .toolbar(toolbar)
         .titlebar_inset(cx.titlebar_inset())
@@ -112,94 +150,70 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
                 .spring(Spring::new(0.18, 0.0)),
         )
         .reduced_motion(s.settings.reduced_motion_override || cx.is_reduced_motion())
-        .build(&k);
+        .build(k)
+}
 
-    let mut root = el()
-        .key("inkling-root")
-        .w_full()
-        .h_full()
-        .fill(t.window)
-        .child(shell_el);
-
-    if let Some(ref toast) = s.toast {
-        let mut toast_row = row()
-            .key("inkling-toast")
-            .absolute(
-                (viewport.0 * 0.5 - 180.0).max(24.0),
-                (viewport.1 - 56.0).max(24.0),
-            )
-            .w(360.0)
-            .items_center()
-            .justify_between()
-            .gap(8.0)
-            .px(14.0)
-            .py(6.0)
-            .radius(10.0)
-            .fill(t.raised)
-            .border(
-                1.0,
-                if toast.is_error {
+fn build_toast_overlay(
+    toast: &inkling_app_state::ToastNotice,
+    viewport: (f32, f32),
+    k: &Kit,
+) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut toast_row = row()
+        .key("inkling-toast")
+        .absolute(
+            (viewport.0 * 0.5 - 180.0).max(24.0),
+            (viewport.1 - 56.0).max(24.0),
+        )
+        .w(360.0)
+        .items_center()
+        .justify_between()
+        .gap(8.0)
+        .px(14.0)
+        .py(6.0)
+        .radius(10.0)
+        .fill(t.raised)
+        .border(
+            1.0,
+            if toast.is_error {
+                t.danger
+            } else {
+                t.border_strong
+            },
+        )
+        .child(
+            text(toast.message.clone())
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
+                .color(if toast.is_error {
                     t.danger
                 } else {
-                    t.border_strong
-                },
-            )
-            .child(
-                text(toast.message.clone())
-                    .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
-                    .color(if toast.is_error {
-                        t.danger
-                    } else {
-                        t.ink_strong
-                    })
-                    .wrap()
-                    .grow(1.0)
-                    .min_w(0.0),
-            );
-        if let Some(ref action_label) = toast.action_label
-            && toast.undo_space_delete
-        {
-            toast_row = toast_row.child(
-                Button::new(action_label.clone())
-                    .variant(ButtonVariant::Submit)
-                    .control_size(ControlSize::Regular)
-                    .on_press(InklingApp::undo_delete_space)
-                    .build(&k)
-                    .key("toast-action-btn"),
-            );
-        }
+                    t.ink_strong
+                })
+                .wrap()
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    if let Some(ref action_label) = toast.action_label
+        && toast.undo_space_delete
+    {
         toast_row = toast_row.child(
-            IconButton::new(&icons::CLOSE)
-                .variant(IconButtonVariant::GhostMuted)
+            Button::new(action_label.clone())
+                .variant(ButtonVariant::Submit)
                 .control_size(ControlSize::Regular)
-                .label("Dismiss notice")
-                .on_press(|app: &mut InklingApp| app.toast = None)
-                .build(&k)
-                .key("toast-dismiss-btn"),
-        );
-        root = root.child(toast_row);
-    }
-
-    if let Some(ref modal) = s.modal {
-        let dialog = modal_content(s, modal, &k);
-        root = root.child(
-            col()
-                .key("modal-scrim")
-                .absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .center()
-                .fill(t.modal_scrim)
-                .child(dialog),
+                .on_press(InklingApp::undo_delete_space)
+                .build(k)
+                .key("toast-action-btn"),
         );
     }
-
-    // Above any dialog, so a browser can be answered without losing what is open.
-    if s.pairing_request.is_some() {
-        root = root.child(pairing_prompt(&k).absolute((viewport.0 * 0.5 - 180.0).max(24.0), 56.0));
-    }
-
-    root
+    toast_row.child(
+        IconButton::new(&icons::CLOSE)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Regular)
+            .label("Dismiss notice")
+            .on_press(|app: &mut InklingApp| app.toast = None)
+            .build(k)
+            .key("toast-dismiss-btn"),
+    )
 }
 
 fn pairing_prompt(k: &Kit) -> El {

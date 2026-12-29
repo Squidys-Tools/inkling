@@ -5,10 +5,12 @@ use inkling_app_state::{
 };
 use inkling_rune_kit::InklingThemeMode;
 
+/// A named headless scene hook (`scene_name`, `setup_fn`).
+pub type SceneEntry = (&'static str, fn(&mut InklingApp));
+
 /// Named scene hooks wired into [`rune::AppSpec::scenes`] so every Inkling screen,
 /// theme, and modal state can be rendered and audited headlessly in CI.
-#[allow(clippy::type_complexity)]
-pub const SCENES: &[(&str, fn(&mut InklingApp))] = &[
+pub const SCENES: &[SceneEntry] = &[
     ("demo", |s| {
         s.library = demo_library_store();
         s.route = Route::Everything;

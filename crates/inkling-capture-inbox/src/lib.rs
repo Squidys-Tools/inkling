@@ -55,7 +55,12 @@ pub fn write_inbox_drop(
     Ok(final_path)
 }
 
+fn is_regular_non_symlink(file_type: fs::FileType) -> bool {
+    file_type.is_file() && !file_type.is_symlink()
+}
+
 /// Drains all valid `*.json` capture drops from `inbox_dir`, removing processed files.
+///
 /// Oversized or malformed JSON files are removed and skipped without aborting the drain.
 ///
 /// # Errors
@@ -76,14 +81,14 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
         let Ok(file_type) = entry.file_type() else {
             continue;
         };
-        if file_type.is_symlink() || !file_type.is_file() {
+        if !is_regular_non_symlink(file_type) {
             continue;
         }
         let path = entry.path();
         let Ok(meta) = fs::symlink_metadata(&path) else {
             continue;
         };
-        if meta.file_type().is_symlink() || !meta.file_type().is_file() {
+        if !is_regular_non_symlink(meta.file_type()) {
             continue;
         }
         if meta.len() > MAX_INBOX_FILE_BYTES {
@@ -108,7 +113,7 @@ pub fn drain_inbox(inbox_dir: &Path) -> Result<Vec<CaptureIntentPayloadV1>, Inbo
 
 fn read_bounded_inbox_file(path: &Path, expected_len: u64) -> Option<Vec<u8>> {
     let sym_meta = fs::symlink_metadata(path).ok()?;
-    if sym_meta.file_type().is_symlink() || !sym_meta.file_type().is_file() {
+    if !is_regular_non_symlink(sym_meta.file_type()) {
         return None;
     }
     let file = fs::File::open(path).ok()?;

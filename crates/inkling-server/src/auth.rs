@@ -10,7 +10,7 @@ const MAX_BEARER_TOKEN_BYTES: usize = 256;
 /// Matches the `Bearer` scheme ASCII case-insensitively and rejects missing schemes, empty tokens,
 /// oversized values, control characters, and tokens containing whitespace.
 #[must_use]
-pub(crate) fn extract_bearer_token(auth_header: &str) -> Option<&str> {
+pub(super) fn extract_bearer_token(auth_header: &str) -> Option<&str> {
     if auth_header.len() > MAX_AUTH_HEADER_BYTES {
         return None;
     }

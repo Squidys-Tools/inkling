@@ -65,9 +65,7 @@ fn recover_swap_with_paths(
     backup: &Path,
     staging_copy: &Path,
 ) -> Result<bool, InstallerError> {
-    let mut recovered = false;
-
-    if let Ok(backup_meta) = fs::symlink_metadata(backup) {
+    let mut recovered = if let Ok(backup_meta) = fs::symlink_metadata(backup) {
         if live_dir.exists() {
             remove_path_with_meta(backup, &backup_meta, "clean stale backup")?;
         } else {
@@ -76,8 +74,10 @@ fn recover_swap_with_paths(
                 source,
             })?;
         }
-        recovered = true;
-    }
+        true
+    } else {
+        false
+    };
 
     recovered |= remove_path_if_exists(staging_copy, "clean stale staging")?;
     Ok(recovered)

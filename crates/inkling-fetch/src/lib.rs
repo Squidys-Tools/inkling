@@ -93,8 +93,6 @@ impl FetchedDocument {
     }
 }
 
-/// Configurable SSRF-hardened async HTTP fetcher that enforces URL validation,
-/// DNS IP pinning, scheme-downgrade protection, and response size caps.
 /// Header names stripped automatically whenever a redirect crosses an origin boundary.
 pub const SENSITIVE_REDIRECT_HEADERS: [&str; 4] = [
     "authorization",
@@ -103,6 +101,9 @@ pub const SENSITIVE_REDIRECT_HEADERS: [&str; 4] = [
     "x-api-key",
 ];
 
+/// Configurable SSRF-hardened async HTTP fetcher.
+///
+/// Enforces URL validation, DNS IP pinning, scheme-downgrade protection, and response size caps.
 #[derive(Debug, Clone, Default)]
 pub struct SafeFetcher {
     options: FetchOptions,
@@ -123,7 +124,7 @@ impl SafeFetcher {
 
     /// Overrides the maximum response body byte cap.
     #[must_use]
-    pub fn with_max_bytes(mut self, max_bytes: usize) -> Self {
+    pub const fn with_max_bytes(mut self, max_bytes: usize) -> Self {
         self.options.max_bytes = max_bytes;
         self
     }
@@ -147,7 +148,7 @@ impl SafeFetcher {
 
     /// Returns a reference to the configured [`FetchOptions`].
     #[must_use]
-    pub fn options(&self) -> &FetchOptions {
+    pub const fn options(&self) -> &FetchOptions {
         &self.options
     }
 
@@ -178,13 +179,14 @@ pub fn validate_content_type_allowlist(
     };
     let matched = allowlist.iter().any(|allowed| {
         let pattern = allowed.trim();
-        if let Some(prefix) = pattern.strip_suffix("/*") {
-            actual.split_once('/').is_some_and(|(kind, subtype)| {
-                !subtype.is_empty() && kind.eq_ignore_ascii_case(prefix)
-            })
-        } else {
-            actual.eq_ignore_ascii_case(pattern)
-        }
+        pattern.strip_suffix("/*").map_or_else(
+            || actual.eq_ignore_ascii_case(pattern),
+            |prefix| {
+                actual.split_once('/').is_some_and(|(kind, subtype)| {
+                    !subtype.is_empty() && kind.eq_ignore_ascii_case(prefix)
+                })
+            },
+        )
     });
     if matched {
         Ok(())

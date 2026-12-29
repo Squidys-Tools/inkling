@@ -142,14 +142,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         &mut app.settings,
         &mut app.library,
     ));
-    app.settings.library_path_display = lib_dir.display().to_string();
-    app.settings.receiver_port = host.receiver_addr.map_or(0, |addr| addr.port());
-    app.settings.extension_connected = host.state.extension.is_connected();
-    app.settings.pairing_token_preview = mask_token(&host.info.pairing_token);
-    app.settings
-        .mcp_endpoint
-        .clone_from(&host.info.mcp_http_url);
-    app.settings.database_size_label = format_db_size(&LibraryPaths::new(&lib_dir).database());
+    populate_desktop_settings(&mut app, &lib_dir, &host);
 
     let (feed_sender, feed) = BackendFeed::channel();
     let no_overlay = Arc::new(AtomicBool::new(false));
@@ -182,6 +175,17 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         host: Some(host),
         no_overlay,
     })
+}
+
+fn populate_desktop_settings(app: &mut InklingApp, lib_dir: &Path, host: &RunningDesktopHost) {
+    app.settings.library_path_display = lib_dir.display().to_string();
+    app.settings.receiver_port = host.receiver_addr.map_or(0, |addr| addr.port());
+    app.settings.extension_connected = host.state.extension.is_connected();
+    app.settings.pairing_token_preview = mask_token(&host.info.pairing_token);
+    app.settings
+        .mcp_endpoint
+        .clone_from(&host.info.mcp_http_url);
+    app.settings.database_size_label = format_db_size(&LibraryPaths::new(lib_dir).database());
 }
 
 /// Takes the staged [`InklingApp`] prepared by [`boot_desktop_session`].
