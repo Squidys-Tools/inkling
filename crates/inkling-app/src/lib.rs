@@ -2,7 +2,9 @@
 
 #![forbid(unsafe_code)]
 
+mod folders;
 pub mod host;
+pub mod links;
 mod live;
 pub mod scenes;
 mod screen;
@@ -263,6 +265,12 @@ pub fn default_init() -> InklingApp {
     app
 }
 
+/// A link the system handed the app: at launch, or while it was running.
+pub fn on_link(app: &mut InklingApp, url: &str, tx: &mut Tx) {
+    app.open_link(url);
+    tx.focus_window("main");
+}
+
 fn connect_feed(s: &mut InklingApp, waker: Waker) {
     s.pictures.start(Arc::clone(&waker));
     host::set_waker(Arc::clone(&waker));
@@ -273,6 +281,7 @@ fn connect_feed(s: &mut InklingApp, waker: Waker) {
 
 fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
     let asked = s.pairing_request.clone();
+    s.sync_screenshot_import();
     let changed = s.apply_backend_events() | s.sync_library();
     // The person just pressed Connect in the browser; bring the question to them.
     if s.pairing_request.is_some() && s.pairing_request != asked {

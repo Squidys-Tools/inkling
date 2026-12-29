@@ -34,7 +34,7 @@ pub(super) struct ManifestItem {
 #[derive(Debug, Default)]
 pub(super) struct ParsedOpf {
     pub(super) metadata: EpubMetadata,
-    pub(super) manifest: std::collections::HashMap<String, ManifestItem>,
+    pub(super) manifest: HashMap<String, ManifestItem>,
     pub(super) spine: Vec<String>,
     cover_meta_id: Option<String>,
     cover_property_id: Option<String>,
@@ -141,6 +141,7 @@ pub(super) fn parse_opf(opf_xml: &str) -> ParsedOpf {
         first_image_id: None,
     };
     let mut reader = Reader::from_str(opf_xml);
+    reader.config_mut().check_end_names = false;
     let mut current_tag: Option<MetadataTag> = None;
 
     loop {
@@ -273,67 +274,193 @@ fn local_name(raw: &str) -> &str {
     raw.rsplit(':').next().unwrap_or(raw)
 }
 
+fn unescape_xml_entities(raw: &str) -> std::borrow::Cow<'_, str> {
+    if !raw.as_bytes().contains(&b'&') {
+        return std::borrow::Cow::Borrowed(raw);
+    }
+    let bytes = raw.as_bytes();
+    let mut out = String::with_capacity(raw.len());
+    let mut i = 0_usize;
+    while i < bytes.len() {
+        if bytes[i] == b'&'
+            && let Some(rel_semi) = bytes[i + 1..].iter().position(|&b| b == b';')
+            && rel_semi <= 10
+        {
+            let entity = &raw[i + 1..i + 1 + rel_semi];
+            let decoded = match entity {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                }
+                _ if entity.starts_with('#') => {
+                    entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                }
+                _ => None,
+            };
+            if let Some(ch) = decoded {
+                out.push(ch);
+                i += rel_semi + 2;
+                continue;
+            }
+        }
+        let next_amp = bytes[i + 1..]
+            .iter()
+            .position(|&b| b == b'&')
+            .map_or(bytes.len(), |pos| i + 1 + pos);
+        out.push_str(&raw[i..next_amp]);
+        i = next_amp;
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+#[inline]
+fn append_text_chunk(
+    chunk: &str,
+    out: &mut String,
+    max_bytes: usize,
+    chapter_has_text: &mut bool,
+) -> bool {
+    let trimmed = chunk.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    let sep = if *chapter_has_text {
+        " "
+    } else if out.is_empty() {
+        ""
+    } else {
+        "\n\n"
+    };
+    let Some(remaining) = max_bytes.checked_sub(out.len() + sep.len()) else {
+        return false;
+    };
+    if remaining == 0 {
+        return false;
+    }
+    if trimmed.len() <= remaining {
+        out.push_str(sep);
+        out.push_str(trimmed);
+        *chapter_has_text = true;
+        true
+    } else {
+        let mut end = remaining;
+        while end > 0 && !trimmed.is_char_boundary(end) {
+            end -= 1;
+        }
+        if end > 0 {
+            out.push_str(sep);
+            out.push_str(&trimmed[..end]);
+            *chapter_has_text = true;
+        }
+        false
+    }
+}
+
+#[inline]
+fn is_skip_tag_name(raw_tag: &[u8]) -> bool {
+    let local = raw_tag
+        .iter()
+        .rposition(|&b| b == b':')
+        .map_or(raw_tag, |idx| &raw_tag[idx + 1..]);
+    local.eq_ignore_ascii_case(b"script") || local.eq_ignore_ascii_case(b"style")
+}
+
 /// Strips XHTML/XML tags and streams visible text directly into `out` up to
 /// `max_bytes`, returning `true` when at least one non-empty token was emitted.
 pub(super) fn append_stripped_xml_text(xml: &str, out: &mut String, max_bytes: usize) -> bool {
-    let mut reader = Reader::from_str(xml);
+    let bytes = xml.as_bytes();
+    let len = bytes.len();
+    let mut i = 0_usize;
     let mut in_skip = false;
     let mut chapter_has_text = false;
 
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) => {
-                let qname = e.name();
-                let tag = local_name(qname.as_ref());
-                if tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style") {
-                    in_skip = true;
-                }
+    while i < len {
+        // Scan text up to next `<`.
+        let text_start = i;
+        while i < len && bytes[i] != b'<' {
+            i += 1;
+        }
+        if !in_skip && i > text_start {
+            let decoded = unescape_xml_entities(&xml[text_start..i]);
+            if !append_text_chunk(&decoded, out, max_bytes, &mut chapter_has_text) {
+                break;
             }
-            Ok(Event::End(e)) => {
-                let qname = e.name();
-                let tag = local_name(qname.as_ref());
-                if tag.eq_ignore_ascii_case("script") || tag.eq_ignore_ascii_case("style") {
-                    in_skip = false;
-                }
+        }
+        if i >= len {
+            break;
+        }
+
+        // Handle comments `<!-- ... -->` and CDATA `<![CDATA[ ... ]]>`.
+        if bytes[i..].starts_with(b"<!--") {
+            i += 4;
+            while i + 2 < len && !(bytes[i] == b'-' && bytes[i + 1] == b'-' && bytes[i + 2] == b'>')
+            {
+                i += 1;
             }
-            Ok(Event::Text(e)) if !in_skip => {
-                let text = e.xml_content(XmlVersion::default());
-                let trimmed = text.trim();
-                if trimmed.is_empty() {
-                    continue;
-                }
-                let sep = if chapter_has_text {
-                    " "
-                } else if out.is_empty() {
-                    ""
-                } else {
-                    "\n\n"
-                };
-                let Some(remaining) = max_bytes.checked_sub(out.len() + sep.len()) else {
-                    break;
-                };
-                if remaining == 0 {
-                    break;
-                }
-                if trimmed.len() <= remaining {
-                    out.push_str(sep);
-                    out.push_str(trimmed);
-                    chapter_has_text = true;
-                } else {
-                    let mut end = remaining;
-                    while end > 0 && !trimmed.is_char_boundary(end) {
-                        end -= 1;
-                    }
-                    if end > 0 {
-                        out.push_str(sep);
-                        out.push_str(&trimmed[..end]);
-                        chapter_has_text = true;
-                    }
-                    break;
-                }
+            i = (i + 3).min(len);
+            continue;
+        }
+        if bytes[i..].starts_with(b"<![CDATA[") {
+            let cdata_start = i + 9;
+            let mut j = cdata_start;
+            while j + 2 < len && !(bytes[j] == b']' && bytes[j + 1] == b']' && bytes[j + 2] == b'>')
+            {
+                j += 1;
             }
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
+            if !in_skip
+                && j > cdata_start
+                && !append_text_chunk(&xml[cdata_start..j], out, max_bytes, &mut chapter_has_text)
+            {
+                break;
+            }
+            i = (j + 3).min(len);
+            continue;
+        }
+
+        // Parse tag `<...>` (handling quoted attributes that might contain `>`).
+        let tag_open = i;
+        i += 1;
+        let is_end = i < len && bytes[i] == b'/';
+        if is_end {
+            i += 1;
+        }
+        let name_start = i;
+        while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+            i += 1;
+        }
+        let tag_name = &bytes[name_start..i];
+
+        let mut quote: u8 = 0;
+        while i < len {
+            let b = bytes[i];
+            if quote != 0 {
+                if b == quote {
+                    quote = 0;
+                }
+            } else if b == b'"' || b == b'\'' {
+                quote = b;
+            } else if b == b'>' {
+                break;
+            }
+            i += 1;
+        }
+        let self_closing = i > tag_open + 1 && bytes[i.saturating_sub(1)] == b'/';
+        if i < len {
+            i += 1;
+        }
+
+        if is_end {
+            if in_skip && is_skip_tag_name(tag_name) {
+                in_skip = false;
+            }
+        } else if !self_closing && is_skip_tag_name(tag_name) {
+            in_skip = true;
         }
     }
     chapter_has_text

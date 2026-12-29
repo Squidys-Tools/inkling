@@ -78,19 +78,77 @@ pub fn validate_asset_name(name: &str) -> Result<(), UpdateError> {
     Ok(())
 }
 
+/// 256-byte lookup table for branchless SHA-256 hex validation:
+/// `0` = invalid, `1` = lowercase hex (`0-9`, `a-f`), `3` = uppercase hex (`A-F`).
+const HEX_CLASS_LUT: [u8; 256] = {
+    let mut lut = [0u8; 256];
+    let mut i = b'0';
+    while i <= b'9' {
+        lut[i as usize] = 1;
+        i += 1;
+    }
+    let mut i = b'a';
+    while i <= b'f' {
+        lut[i as usize] = 1;
+        i += 1;
+    }
+    let mut i = b'A';
+    while i <= b'F' {
+        lut[i as usize] = 3;
+        i += 1;
+    }
+    lut
+};
+
 /// Validates that a manifest asset provides a non-empty, well-formed 64-character hex SHA-256 digest.
 pub fn validate_manifest_sha256(raw: &str) -> Result<String, UpdateError> {
-    let trimmed = raw.trim();
-    let stripped = trimmed
-        .strip_prefix("sha256:")
-        .or_else(|| trimmed.strip_prefix("SHA256:"))
-        .unwrap_or(trimmed);
-    if stripped.len() != 64 || !stripped.bytes().all(|b| b.is_ascii_hexdigit()) {
+    let raw_bytes = raw.as_bytes();
+    let trimmed = match (raw_bytes.first(), raw_bytes.last()) {
+        (Some(&first), Some(&last))
+            if first > b' ' && last > b' ' && first < 0x7F && last < 0x7F =>
+        {
+            raw
+        }
+        _ => raw.trim(),
+    };
+    let stripped = if trimmed.len() == 71 {
+        let pfx = &trimmed.as_bytes()[..7];
+        if pfx == b"sha256:" || pfx == b"SHA256:" {
+            &trimmed[7..]
+        } else {
+            trimmed
+        }
+    } else {
+        trimmed
+    };
+    let bytes = stripped.as_bytes();
+    if bytes.len() != 64 {
         return Err(UpdateError::InvalidManifest(
             "manifest asset is missing a valid 64-hex SHA-256 checksum".to_owned(),
         ));
     }
-    Ok(stripped.to_ascii_lowercase())
+    let mut valid_mask = 1u8;
+    let mut seen_bits = 0u8;
+    for &b in bytes {
+        let cls = HEX_CLASS_LUT[usize::from(b)];
+        valid_mask &= cls;
+        seen_bits |= cls;
+    }
+    if valid_mask == 0 {
+        return Err(UpdateError::InvalidManifest(
+            "manifest asset is missing a valid 64-hex SHA-256 checksum".to_owned(),
+        ));
+    }
+    if (seen_bits & 2) == 0 {
+        return Ok(stripped.to_owned());
+    }
+    let mut lower = [0u8; 64];
+    for (dst, &src) in lower.iter_mut().zip(bytes) {
+        *dst = src | (u8::from(src >= b'A') << 5);
+    }
+    Ok(std::str::from_utf8(&lower)
+        .expect("ascii lowercase hex")
+        .to_owned())
 }
 
 pub fn select_from_manifest(

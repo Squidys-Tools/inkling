@@ -1,0 +1,472 @@
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use inkling_ai::Embedder;
+use inkling_app_state::backend::{PersistenceSink, SqlitePersistenceSink};
+use inkling_app_state::state::BackendFeed;
+use inkling_app_state::{InklingApp, LibraryAnswer, Route, UpdateChannel, UpdateOffer};
+use inkling_core::LibraryPaths;
+use inkling_protocol::rpc::CreateSpaceInput;
+use inkling_protocol::{ItemKind, SpaceKind};
+use inkling_screenshots::capture::{Choice, Display, Frame, GrabError, ScreenHost};
+use inkling_server::extension::ExtensionAccess;
+use inkling_server::state::AppState;
+use inkling_updater::{
+    UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase, UpdateState,
+};
+
+use super::sink::LiveDesktopSink;
+use super::updates::show_update;
+use super::{DesktopArgs, boot_desktop_session, take_staged_init};
+
+#[test]
+fn boots_real_embedded_desktop_session_and_exports_backup() {
+    let dir = tempfile::tempdir().expect("tempdir");
+
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+
+    assert!(app.settings.receiver_port > 0);
+    assert!(!app.settings.extension_connected);
+    assert!(app.settings.mcp_endpoint.ends_with("/mcp"));
+    assert_eq!(app.library.cards.len(), 0);
+
+    app.create_untitled_note_and_open();
+    app.export_library_backup(&dir.path().join("backups"));
+    assert!(
+        app.toast
+            .as_ref()
+            .is_some_and(|t| !t.is_error && t.message.contains("Exported")),
+        "expected successful backup toast, got {:?}",
+        app.toast
+    );
+
+    session.shutdown();
+}
+
+/// Applies what the backend sends until `done` holds, as the window does on each wake.
+fn wait_for(app: &mut InklingApp, done: impl Fn(&InklingApp) -> bool) {
+    for _ in 0..250 {
+        app.apply_backend_events();
+        if done(app) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    panic!("the window never heard about it: {app:?}");
+}
+
+#[test]
+fn a_browser_connects_and_its_saves_show_in_the_open_window() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+    let state = &session.host.as_ref().expect("live").state;
+
+    let request = state.extension.request().expect("random").expect("request");
+    wait_for(&mut app, |app| app.pairing_request.is_some());
+    app.answer_pairing(true);
+    assert!(app.pairing_request.is_none());
+    wait_for(&mut app, |app| app.settings.extension_connected);
+    assert!(matches!(
+        state.extension.poll(&request),
+        inkling_server::extension::PairingAnswer::Approved(_)
+    ));
+
+    let saved = session
+        .runtime
+        .block_on(
+            state
+                .db
+                .create_note(inkling_protocol::rpc::CreateNoteInput {
+                    title: Some("From the browser".to_owned()),
+                    body: "A line worth keeping".to_owned(),
+                    metadata: None,
+                    sample: None,
+                }),
+        )
+        .expect("save");
+    state.emit_item_changed(&saved.detail.id);
+    wait_for(&mut app, |app| {
+        app.library.card_by_id(&saved.detail.id).is_some()
+    });
+    assert_eq!(app.library.bodies[&saved.detail.id], "A line worth keeping");
+
+    app.disconnect_browsers();
+    assert!(!app.settings.extension_connected);
+
+    session.shutdown();
+}
+
+#[test]
+fn a_link_saves_what_it_carries_and_then_points_at_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // What an earlier version left waiting on disk is picked up at start.
+    std::fs::create_dir_all(dir.path().join("inbox")).expect("inbox");
+    std::fs::write(
+        dir.path().join("inbox").join("left.json"),
+        r#"{"version":1,"receivedAt":"2026-12-01T00:00:00Z","source":"companion","payload":{"kind":"note","version":1,"text":"Left in the inbox"}}"#,
+    )
+    .expect("write");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+    assert_eq!(app.library.cards.len(), 1);
+
+    app.open_link("inkling://quote?body=Stay%20curious&author=Someone");
+    wait_for(&mut app, |app| app.library.cards.len() == 2);
+    assert_eq!(app.route, Route::Everything);
+
+    // A page the library already holds is opened instead of saved twice.
+    app.open_link("inkling://save?url=https%3A%2F%2Fexample.invalid%2Fpage");
+    wait_for(&mut app, |app| app.library.cards.len() == 3);
+    app.open_link("inkling://save?url=https%3A%2F%2Fexample.invalid%2Fpage");
+    wait_for(&mut app, |app| matches!(app.route, Route::Item(_)));
+    assert_eq!(app.library.cards.len(), 3);
+
+    app.open_link("inkling://search?q=curious");
+    wait_for(&mut app, |app| app.search.text == "curious");
+    assert_eq!(app.route, Route::Everything);
+
+    app.open_link("inkling://nonsense");
+    wait_for(&mut app, |app| {
+        app.toast.as_ref().is_some_and(|toast| toast.is_error)
+    });
+
+    session.shutdown();
+}
+
+#[test]
+fn auto_import_saves_what_arrives_in_the_watched_folder() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let shots = tempfile::tempdir().expect("shots");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+    let state = &session.host.as_ref().expect("live").state;
+    state.screenshots.lock().expect("lock").directories = vec![shots.path().to_path_buf()];
+
+    app.settings.auto_capture_screenshots = true;
+    app.sync_screenshot_import();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]))
+        .save(shots.path().join("Screenshot 1.png"))
+        .expect("write");
+    wait_for(&mut app, |app| !app.library.cards.is_empty());
+    assert_eq!(
+        app.library.cards[0].source_label.as_deref(),
+        Some("Screenshots")
+    );
+
+    session.shutdown();
+}
+
+/// A display of four white pixels, with no window system behind it.
+struct BlankScreen;
+
+impl ScreenHost for BlankScreen {
+    fn grab(&self) -> Result<Vec<Frame>, GrabError> {
+        Ok(vec![Frame {
+            display: Display {
+                x: 0,
+                y: 0,
+                width: 2,
+                height: 2,
+                primary: true,
+            },
+            image: image::RgbaImage::from_pixel(2, 2, image::Rgba([255; 4])),
+        }])
+    }
+    fn open_overlays(&self, _: &[Display]) -> Result<(), GrabError> {
+        Ok(())
+    }
+    fn show_overlays(&self) {}
+    fn finish(&self) {}
+}
+
+#[test]
+fn a_screenshot_lands_in_the_space_that_was_open() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+
+    // Without a window system, the person is told why nothing happened.
+    app.take_screenshot();
+    wait_for(&mut app, |app| {
+        app.toast.as_ref().is_some_and(|toast| toast.is_error)
+    });
+
+    let state = &session.host.as_ref().expect("live").state;
+    state.screen.set_host(Arc::new(BlankScreen));
+    let space = session
+        .runtime
+        .block_on(state.db.create_space(CreateSpaceInput {
+            name: "Shots".to_owned(),
+            color: None,
+            query: None,
+            kind: Some(SpaceKind::Regular),
+        }))
+        .expect("space");
+    app.toast = None;
+    app.route = Route::Space(space.id.clone());
+    app.take_screenshot();
+    for _ in 0..250 {
+        if state.screen.choose(Choice::Screen { overlay: None }) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    wait_for(&mut app, |app| {
+        app.library.cards.iter().any(|card| {
+            app.library
+                .space_members
+                .get(&space.id)
+                .is_some_and(|members| members.contains(&card.id))
+        })
+    });
+    assert_eq!(app.library.cards[0].kind, "Image");
+    assert!(app.toast.is_none());
+
+    session.shutdown();
+}
+
+/// Stands in for the real model: everything about baking means the same thing.
+struct Meanings;
+
+impl Embedder for Meanings {
+    fn model_id(&self) -> &'static str {
+        "meanings"
+    }
+
+    fn dimensions(&self) -> usize {
+        2
+    }
+
+    fn embed(&self, text: &str) -> Result<Vec<f32>, inkling_ai::AiError> {
+        let baking = ["sourdough", "loaf", "baking", "bread"]
+            .iter()
+            .any(|word| text.to_lowercase().contains(word));
+        Ok(if baking {
+            vec![1.0, 0.0]
+        } else {
+            vec![0.0, 1.0]
+        })
+    }
+
+    fn similarity_floor(&self) -> f32 {
+        0.5
+    }
+}
+
+#[test]
+fn searches_and_trails_find_a_note_by_meaning() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let embedder: Arc<dyn Embedder> = Arc::new(Meanings);
+    let db = runtime.block_on(async {
+        let (db, _) = SqlitePersistenceSink::load_library_store(dir.path())
+            .await
+            .expect("library");
+        let note = db
+            .create_note(inkling_protocol::rpc::CreateNoteInput {
+                title: Some("Starter".to_owned()),
+                body: "Feed it daily, then make a crusty loaf.".to_owned(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note");
+        let vector = embedder.embed("loaf").expect("embed");
+        db.upsert_embedding(
+            &note.detail.id,
+            inkling_protocol::rpc::SimilarityBy::Text,
+            embedder.model_id(),
+            &vector,
+        )
+        .await
+        .expect("vector");
+        db.create_space_with_id(
+            "kitchen".to_owned(),
+            inkling_protocol::rpc::CreateSpaceInput {
+                name: "Kitchen".to_owned(),
+                color: None,
+                query: Some(inkling_protocol::SpaceQuery {
+                    kind: None,
+                    text: Some("baking bread".to_owned()),
+                }),
+                kind: Some(SpaceKind::Smart),
+            },
+        )
+        .await
+        .expect("trail");
+        db
+    });
+    let db_for_state = db.clone();
+    let sink = LiveDesktopSink::new(
+        SqlitePersistenceSink::new(db.clone(), runtime.handle()),
+        db,
+        LibraryPaths::new(dir.path()),
+        Arc::new(UpdateController::new("0.0.0", dir.path().join("updates"))),
+        Arc::new(ExtensionAccess::open(dir.path())),
+        runtime.handle().clone(),
+        AppState::new(db_for_state, LibraryPaths::new(dir.path())),
+        BackendFeed::channel().0,
+        Arc::default(),
+        Arc::clone(&embedder),
+    );
+
+    sink.request_search("sourdough");
+    sink.request_search("baking bread");
+    sink.request_trail("kitchen");
+    let mut answers = Vec::new();
+    for _ in 0..100 {
+        answers.extend(sink.take_answers());
+        if answers.len() == 2 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    // Only the latest search is answered, and no word of it is in the note.
+    assert_eq!(answers.len(), 2, "{answers:?}");
+    for answer in answers {
+        match answer {
+            LibraryAnswer::Query { query, ids } => {
+                assert_eq!(query, "baking bread");
+                assert_eq!(ids.len(), 1);
+            }
+            LibraryAnswer::Trail { space_id, ids } => {
+                assert_eq!(space_id, "kitchen");
+                assert_eq!(ids.len(), 1);
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_dropped_file_becomes_a_card_of_its_kind() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let picture = dir.path().join("sketch.png");
+    std::fs::write(&picture, b"\x89PNG\r\n\x1a\n").expect("file");
+    let args = DesktopArgs {
+        library: Some(dir.path().join("library")),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+
+    app.open_new_space();
+    app.new_space.name = rune::TextEdit::new("Sketches");
+    app.submit_new_space();
+    let pile = app.library.spaces[0].id.clone();
+
+    app.add_files(&[picture, dir.path().join("missing.pdf")]);
+    for _ in 0..100 {
+        app.sync_library();
+        if app.toast.as_ref().is_some_and(|toast| toast.is_error) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    assert_eq!(app.library.cards.len(), 1);
+    assert_eq!(
+        ItemKind::parse_or_default(&app.library.cards[0].kind),
+        ItemKind::Image
+    );
+    assert_eq!(app.library.cards[0].title.as_deref(), Some("sketch.png"));
+    assert!(app.library.space_members[&pile].contains(&app.library.cards[0].id));
+    assert!(
+        app.toast
+            .as_ref()
+            .is_some_and(|toast| toast.is_error && toast.message.contains("missing.pdf"))
+    );
+
+    session.shutdown();
+}
+
+#[test]
+fn offers_download_then_install_and_a_retry_after_a_failure() {
+    let release = inkling_updater::ReleaseInfo {
+        version: "9.0.0".to_owned(),
+        tag_name: "v9.0.0".to_owned(),
+        notes: String::new(),
+        published_at: None,
+        asset_name: "Inkling.AppImage".to_owned(),
+        asset_url: "https://example.com/Inkling.AppImage".to_owned(),
+        asset_size: 1,
+        expected_sha256: None,
+    };
+    let mut app = InklingApp::new_empty();
+    let mut state = UpdateState {
+        current_version: "1.0.0".to_owned(),
+        channel: UpdaterChannel::Nightly,
+        automatic_updates: true,
+        phase: UpdatePhase::Error {
+            message: "no space left".to_owned(),
+            release: Some(release.clone()),
+        },
+    };
+
+    assert!(show_update(&mut app, &state));
+    assert!(!show_update(&mut app, &state));
+    assert_eq!(app.settings.update_channel, UpdateChannel::Beta);
+    assert!(app.settings.automatic_updates);
+    assert_eq!(
+        app.settings.update_offer,
+        Some(UpdateOffer::Download {
+            version: "9.0.0".to_owned()
+        })
+    );
+
+    state.phase = UpdatePhase::Ready {
+        release,
+        staged_path: PathBuf::from("staged"),
+        install_error: None,
+    };
+    show_update(&mut app, &state);
+    assert_eq!(
+        app.settings.update_offer,
+        Some(UpdateOffer::Install {
+            version: "9.0.0".to_owned()
+        })
+    );
+}

@@ -114,7 +114,7 @@ impl ScreenshotOverlay {
         (self.settle)(Choice::Cancel);
     }
 
-    fn save_region(&mut self, selection: Selection) {
+    fn save_region(&self, selection: Selection) {
         (self.settle)(Choice::Region {
             overlay: self.index,
             region: selection.region(),

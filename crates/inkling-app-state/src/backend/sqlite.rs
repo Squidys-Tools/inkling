@@ -53,6 +53,12 @@ pub trait PersistenceSink: Send + Sync {
         Err("Screenshots need the desktop app.".to_owned())
     }
 
+    /// Starts or stops saving new pictures from the screenshots folder.
+    fn set_screenshot_import(&self, _enabled: bool) {}
+
+    /// Takes in an `inkling://` link; what to show for it arrives through the feed.
+    fn open_link(&self, _url: &str) {}
+
     /// Answers a browser asking to connect. `Ok(false)` means it had stopped asking.
     fn answer_pairing(&self, _request: &str, _allow: bool) -> Result<bool, String> {
         Err("Connecting a browser requires a connected local library.".to_owned())

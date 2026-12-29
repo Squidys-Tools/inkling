@@ -101,6 +101,8 @@ pub struct InklingApp {
     pub feed: Option<BackendFeed>,
     /// A browser waiting to be allowed to save to this library.
     pub pairing_request: Option<String>,
+    /// What the backend was last told about screenshot auto-import.
+    pub screenshot_import: Option<bool>,
 }
 
 impl std::fmt::Debug for InklingApp {
@@ -162,6 +164,7 @@ impl InklingApp {
             pictures: Pictures::default(),
             feed: None,
             pairing_request: None,
+            screenshot_import: None,
         }
     }
 

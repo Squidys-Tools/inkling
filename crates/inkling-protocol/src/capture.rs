@@ -84,6 +84,9 @@ fn cut_utf16_units(value: &str, max_units: usize) -> String {
     if value.len() <= max_units {
         return value.to_owned();
     }
+    if value.as_bytes()[..max_units].is_ascii() {
+        return value[..max_units].to_owned();
+    }
     let mut used = 0usize;
     let mut end = 0usize;
     for (idx, ch) in value.char_indices() {
@@ -101,6 +104,9 @@ fn cut_utf16_units(value: &str, max_units: usize) -> String {
 pub fn cut_title(value: &str) -> String {
     if value.len() <= MAX_TITLE_CHARS {
         return value.to_owned();
+    }
+    if value.as_bytes()[..MAX_TITLE_CHARS].is_ascii() {
+        return value[..MAX_TITLE_CHARS].to_owned();
     }
     let end = value
         .char_indices()
