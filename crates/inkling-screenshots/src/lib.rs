@@ -1,4 +1,6 @@
-//! Automatic screenshot directory scanner and perceptual `dHash` deduplicator.
+//! Screenshots: capturing a region of the screen, and finding new ones in watched folders.
+
+pub mod capture;
 
 use inkling_media::{ImageHash, decode_image_checked};
 use serde::{Deserialize, Serialize};

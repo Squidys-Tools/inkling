@@ -34,15 +34,50 @@ pub struct DesktopBootstrapInfo {
     pub version: String,
 }
 
+/// A second listener on the first free receiver port. With all of them taken the app still
+/// runs, and the extension saves through `inkling://` links.
+async fn bind_receiver(config: &DesktopConfig) -> Option<TcpListener> {
+    for &port in &config.receiver_ports {
+        if let Ok(listener) = TcpListener::bind((config.bind_addr.ip(), port)).await {
+            return Some(listener);
+        }
+    }
+    None
+}
+
+fn serve(
+    listener: TcpListener,
+    state: &AppState,
+    mut stop: watch::Receiver<bool>,
+) -> JoinHandle<()> {
+    let app = build_router(state.clone());
+    let shutdown_token = state.shutdown.clone();
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, app)
+            .with_graceful_shutdown(async move {
+                while !*stop.borrow() {
+                    if stop.changed().await.is_err() {
+                        break;
+                    }
+                }
+                shutdown_token.cancel();
+            })
+            .await;
+    })
+}
+
 /// Running in-process Rust backend owned by the native desktop host.
 ///
 /// Eliminates sidecar IPC by running `ConnectRPC`, `/mcp`, and background workers in-process.
 pub struct RunningDesktopHost {
     pub info: DesktopBootstrapInfo,
     pub bound_addr: SocketAddr,
+    /// Where the browser extension finds this process, if one of its ports was free.
+    pub receiver_addr: Option<SocketAddr>,
     pub state: AppState,
     shutdown_tx: watch::Sender<bool>,
     server_handle: JoinHandle<()>,
+    receiver_handle: Option<JoinHandle<()>>,
     worker_handle: JoinHandle<()>,
     updater_handle: Option<JoinHandle<()>>,
     earlier_handle: JoinHandle<()>,
@@ -94,7 +129,7 @@ impl RunningDesktopHost {
         let mut state = AppState::new(db.clone(), paths.clone());
         state.mcp_http_url.clone_from(&mcp_http_url);
         if let Some(updater) = Arc::get_mut(&mut state.updater) {
-            updater.set_install_target(config.install_target);
+            updater.set_install_target(config.install_target.clone());
         }
         if let Some(embedder) = embedder {
             state.embedder = embedder;
@@ -102,7 +137,8 @@ impl RunningDesktopHost {
         let pairing_token = state.current_pairing_token();
         // Before the window can ask whether to welcome someone who has used inkling for months.
         let earlier_handle =
-            inkling_server::bring_over_earlier_libraries(&state, config.earlier_libraries).await;
+            inkling_server::bring_over_earlier_libraries(&state, config.earlier_libraries.clone())
+                .await;
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
@@ -125,21 +161,10 @@ impl RunningDesktopHost {
                 .spawn_scheduler(config.update_check_interval, shutdown_rx.clone())
         });
 
-        let app = build_router(state.clone());
-        let shutdown_token = state.shutdown.clone();
-        let mut server_shutdown = shutdown_rx;
-        let server_handle = tokio::spawn(async move {
-            let _ = axum::serve(listener, app)
-                .with_graceful_shutdown(async move {
-                    while !*server_shutdown.borrow() {
-                        if server_shutdown.changed().await.is_err() {
-                            break;
-                        }
-                    }
-                    shutdown_token.cancel();
-                })
-                .await;
-        });
+        let server_handle = serve(listener, &state, shutdown_rx.clone());
+        let receiver = bind_receiver(&config).await;
+        let receiver_addr = receiver.as_ref().and_then(|r| r.local_addr().ok());
+        let receiver_handle = receiver.map(|listener| serve(listener, &state, shutdown_rx.clone()));
 
         let info = DesktopBootstrapInfo {
             rpc_base_url,
@@ -151,9 +176,11 @@ impl RunningDesktopHost {
         Ok(Self {
             info,
             bound_addr,
+            receiver_addr,
             state,
             shutdown_tx,
             server_handle,
+            receiver_handle,
             worker_handle,
             updater_handle,
             earlier_handle,
@@ -186,6 +213,9 @@ impl RunningDesktopHost {
         self.state.updater.cancel_download().await;
         let _ = self.shutdown_tx.send(true);
         let _ = self.server_handle.await;
+        if let Some(handle) = self.receiver_handle {
+            let _ = handle.await;
+        }
         let _ = self.earlier_handle.await;
         let _ = self.worker_handle.await;
         if let Some(handle) = self.updater_handle {

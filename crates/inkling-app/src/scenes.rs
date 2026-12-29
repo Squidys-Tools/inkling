@@ -103,6 +103,7 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("settings-extension", |s| {
         s.library = demo_library_store();
+        s.settings.extension_connected = true;
         s.open_settings(SettingsTab::Extension);
     }),
     ("settings-ai-mcp", |s| {
@@ -112,6 +113,10 @@ pub const SCENES: &[SceneEntry] = &[
     ("settings-updates", |s| {
         s.library = demo_library_store();
         s.open_settings(SettingsTab::Updates);
+    }),
+    ("connect-browser", |s| {
+        s.library = demo_library_store();
+        s.pairing_request = Some("demo-request".to_owned());
     }),
     ("settings-bom", |s| {
         s.library = demo_library_store();

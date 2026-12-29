@@ -30,17 +30,20 @@ pub fn is_allowed_cors_origin(origin: &str) -> bool {
                 .strip_prefix(':')
                 .is_some_and(|port| !port.is_empty() && port.parse::<u16>().is_ok());
     }
-    if let Some(ext_id) = trimmed
+    is_extension_origin(trimmed)
+}
+
+/// Whether an `Origin` header names a browser extension.
+pub fn is_extension_origin(origin: &str) -> bool {
+    origin
         .strip_prefix("chrome-extension://")
-        .or_else(|| trimmed.strip_prefix("moz-extension://"))
-    {
-        return !ext_id.is_empty()
-            && !ext_id.contains('/')
-            && ext_id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    }
-    false
+        .or_else(|| origin.strip_prefix("moz-extension://"))
+        .is_some_and(|ext_id| {
+            !ext_id.is_empty()
+                && ext_id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        })
 }
 
 fn apply_cors_headers(headers: &mut HeaderMap, origin: &HeaderValue) {
