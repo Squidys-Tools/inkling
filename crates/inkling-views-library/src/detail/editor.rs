@@ -210,7 +210,9 @@ fn detail_reader_body(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &
         .pb(56.0)
         .child(
             col()
-                .w(current.max_width())
+                .w_full()
+                .max_w(current.max_width())
+                .min_w(0.0)
                 .gap(20.0)
                 .child(width_controls)
                 .child(hairline(k))
@@ -235,14 +237,16 @@ fn detail_editor_body(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &
         .pb(56.0)
         .child(
             col()
-                .w(680.0)
+                .w_full()
+                .max_w(680.0)
+                .min_w(0.0)
                 .gap(20.0)
                 .child(
                     TextInput::new(&s.detail_title)
                         .label("Item title")
                         .placeholder("Untitled")
                         .large()
-                        .width(Some(680.0))
+                        .width(None)
                         .on_edit(|app: &mut InklingApp| {
                             app.detail_dirty = true;
                             &mut app.detail_title
@@ -272,7 +276,7 @@ fn detail_editor_body(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &
                         .label("Item content")
                         .placeholder("Write thoughts, excerpts, or markdown notes…")
                         .rows(14)
-                        .width(Some(680.0))
+                        .width(None)
                         .return_inserts_newline(true)
                         .on_edit(|app: &mut InklingApp| {
                             app.detail_dirty = true;

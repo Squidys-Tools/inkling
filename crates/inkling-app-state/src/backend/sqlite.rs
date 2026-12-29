@@ -22,7 +22,9 @@ pub trait PersistenceSink: Send + Sync {
     fn save_setting(&self, key: &str, value: &str);
     fn create_note(&self, card: &LibraryCard, body: &str);
     fn create_quote(&self, card: &LibraryCard, body: &str);
-    fn capture_url(&self, card: &LibraryCard);
+    /// Saves a link. `title` is one the person or an import gave; without it the
+    /// page's own title is used once it has been read.
+    fn capture_url(&self, card: &LibraryCard, title: Option<String>);
     /// Writes the fields that are `Some` and leaves the rest as stored. An empty
     /// title clears it.
     fn update_item(
@@ -109,6 +111,8 @@ pub trait PersistenceSink: Send + Sync {
 
     /// Downloads or installs `offer` without blocking; progress arrives as state changes.
     fn start_update(&self, _offer: &UpdateOffer) {}
+
+    fn cancel_update(&self) {}
 }
 
 /// Loads the persisted appearance theme from `appearance.theme` if set in SQLite.
@@ -430,7 +434,7 @@ impl PersistenceSink for SqlitePersistenceSink {
         });
     }
 
-    fn capture_url(&self, card: &LibraryCard) {
+    fn capture_url(&self, card: &LibraryCard, title: Option<String>) {
         let Some(url) = card.source_url.clone() else {
             return;
         };
@@ -439,7 +443,7 @@ impl PersistenceSink for SqlitePersistenceSink {
             input: CaptureUrlInput {
                 source_url: url,
                 capture_source: Some("desktop".to_owned()),
-                title: card.title.clone(),
+                title,
             },
         });
     }

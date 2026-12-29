@@ -5,7 +5,9 @@ use std::time::Duration;
 use inkling_ai::Embedder;
 use inkling_app_state::backend::{PersistenceSink, SqlitePersistenceSink};
 use inkling_app_state::state::BackendFeed;
-use inkling_app_state::{InklingApp, LibraryAnswer, Route, UpdateChannel, UpdateOffer};
+use inkling_app_state::{
+    InklingApp, LibraryAnswer, Route, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
+};
 use inkling_core::LibraryPaths;
 use inkling_protocol::rpc::CreateSpaceInput;
 use inkling_protocol::{ItemKind, SpaceKind};
@@ -496,6 +498,8 @@ fn offers_download_then_install_and_a_retry_after_a_failure() {
         current_version: "1.0.0".to_owned(),
         channel: UpdaterChannel::Nightly,
         automatic_updates: true,
+        can_install: true,
+        missed_install: None,
         phase: UpdatePhase::Error {
             message: "no space left".to_owned(),
             release: Some(release.clone()),
@@ -506,21 +510,46 @@ fn offers_download_then_install_and_a_retry_after_a_failure() {
     assert!(!show_update(&mut app, &state));
     assert_eq!(app.settings.update_channel, UpdateChannel::Beta);
     assert!(app.settings.automatic_updates);
+    let offer = |app: &InklingApp| app.settings.update.as_ref().and_then(UpdateNotice::offer);
     assert_eq!(
-        app.settings.update_offer,
+        offer(&app),
         Some(UpdateOffer::Download {
             version: "9.0.0".to_owned()
         })
     );
 
+    state.phase = UpdatePhase::Downloading {
+        release: release.clone(),
+        downloaded_bytes: 1,
+        total_bytes: 4,
+    };
+    show_update(&mut app, &state);
+    assert_eq!(
+        app.settings.update.as_ref().map(|update| update.stage),
+        Some(UpdateStage::Downloading { percent: 25 })
+    );
+    assert_eq!(offer(&app), None);
+
+    // A copy that cannot replace itself is told where to go, not offered a button.
+    state.can_install = false;
+    state.phase = UpdatePhase::Available {
+        release: release.clone(),
+    };
+    show_update(&mut app, &state);
+    assert_eq!(app.settings.update, None);
+    assert!(app.settings.update_status.contains("getinkling.dev"));
+    state.can_install = true;
+
+    state.missed_install = Some("9.0.0".to_owned());
     state.phase = UpdatePhase::Ready {
         release,
         staged_path: PathBuf::from("staged"),
         install_error: None,
     };
     show_update(&mut app, &state);
+    assert_eq!(app.settings.update_missed.as_deref(), Some("9.0.0"));
     assert_eq!(
-        app.settings.update_offer,
+        offer(&app),
         Some(UpdateOffer::Install {
             version: "9.0.0".to_owned()
         })

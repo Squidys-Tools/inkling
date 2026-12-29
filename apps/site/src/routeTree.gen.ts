@@ -14,6 +14,7 @@ import { Route as R404RouteImport } from './routes/404'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as CloudRouteImport } from './routes/cloud'
 import { Route as CreditsRouteImport } from './routes/credits'
+import { Route as DemoRouteImport } from './routes/demo'
 import { Route as DownloadRouteImport } from './routes/download'
 import { Route as FeaturesRouteImport } from './routes/features'
 import { Route as PricingRouteImport } from './routes/pricing'
@@ -55,6 +56,11 @@ const CloudRoute = CloudRouteImport.update({
 const CreditsRoute = CreditsRouteImport.update({
   id: '/credits',
   path: '/credits',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DemoRoute = DemoRouteImport.update({
+  id: '/demo',
+  path: '/demo',
   getParentRoute: () => rootRouteImport,
 } as any)
 const DownloadRoute = DownloadRouteImport.update({
@@ -149,6 +155,7 @@ export interface FileRoutesByFullPath {
   '/about': typeof AboutRoute
   '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
+  '/demo': typeof DemoRoute
   '/download': typeof DownloadRoute
   '/features': typeof FeaturesRoute
   '/pricing': typeof PricingRoute
@@ -173,6 +180,7 @@ export interface FileRoutesByTo {
   '/about': typeof AboutRoute
   '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
+  '/demo': typeof DemoRoute
   '/download': typeof DownloadRoute
   '/features': typeof FeaturesRoute
   '/pricing': typeof PricingRoute
@@ -198,6 +206,7 @@ export interface FileRoutesById {
   '/about': typeof AboutRoute
   '/cloud': typeof CloudRoute
   '/credits': typeof CreditsRoute
+  '/demo': typeof DemoRoute
   '/download': typeof DownloadRoute
   '/features': typeof FeaturesRoute
   '/pricing': typeof PricingRoute
@@ -224,6 +233,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/cloud'
     | '/credits'
+    | '/demo'
     | '/download'
     | '/features'
     | '/pricing'
@@ -248,6 +258,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/cloud'
     | '/credits'
+    | '/demo'
     | '/download'
     | '/features'
     | '/pricing'
@@ -272,6 +283,7 @@ export interface FileRouteTypes {
     | '/about'
     | '/cloud'
     | '/credits'
+    | '/demo'
     | '/download'
     | '/features'
     | '/pricing'
@@ -297,6 +309,7 @@ export interface RootRouteChildren {
   AboutRoute: typeof AboutRoute
   CloudRoute: typeof CloudRoute
   CreditsRoute: typeof CreditsRoute
+  DemoRoute: typeof DemoRoute
   DownloadRoute: typeof DownloadRoute
   FeaturesRoute: typeof FeaturesRoute
   PricingRoute: typeof PricingRoute
@@ -351,6 +364,13 @@ declare module '@tanstack/react-router' {
       path: '/credits'
       fullPath: '/credits'
       preLoaderRoute: typeof CreditsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/demo': {
+      id: '/demo'
+      path: '/demo'
+      fullPath: '/demo'
+      preLoaderRoute: typeof DemoRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/download': {
@@ -481,6 +501,7 @@ const rootRouteChildren: RootRouteChildren = {
   AboutRoute: AboutRoute,
   CloudRoute: CloudRoute,
   CreditsRoute: CreditsRoute,
+  DemoRoute: DemoRoute,
   DownloadRoute: DownloadRoute,
   FeaturesRoute: FeaturesRoute,
   PricingRoute: PricingRoute,

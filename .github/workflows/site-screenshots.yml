@@ -1,0 +1,98 @@
+name: Update site screenshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "crates/inkling-app/**"
+      - "crates/inkling-app-state/**"
+      - "crates/inkling-views-library/**"
+      - "crates/inkling-views-shell/**"
+      - "crates/inkling-rune-kit/**"
+      - "crates/inkling-xtask/**"
+      - ".github/workflows/site-screenshots.yml"
+
+concurrency:
+  group: site-screenshots
+  cancel-in-progress: true
+
+permissions: {}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  capture:
+    name: Capture app screenshots
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      id-token: write
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install linker and headless Rune libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            mold clang \
+            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
+            libxi-dev libxrandr-dev libvulkan-dev libfontconfig1-dev \
+            pkg-config libssl-dev \
+            libpipewire-0.3-dev libclang-dev libegl-dev libgbm-dev libxcb-randr0-dev
+
+      - uses: ./.github/actions/setup-rust
+        with:
+          use-mold: "true"
+          shared-key: ci-test-app-qa
+          save-if: "false"
+
+      - name: Capture screenshots into assets/screenshots/
+        id: capture
+        run: |
+          cargo run --profile ci -p inkling-xtask -- site-shots --profile ci
+          if [[ -n "$(git status --porcelain assets/screenshots/)" ]]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Screenshots are already up to date."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mint inkling-automation[bot] token
+        id: bot
+        if: steps.capture.outputs.changed == 'true'
+        uses: ./.github/actions/automation-token
+        with:
+          client-id: ${{ vars.INKLING_AUTOMATION_CLIENT_ID }}
+          fallback-token: ${{ github.token }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Create and merge screenshot refresh PR
+        if: steps.capture.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
+          GIT_NAME: ${{ steps.bot.outputs.git-name }}
+          GIT_EMAIL: ${{ steps.bot.outputs.git-email }}
+        run: |
+          set -euo pipefail
+          branch="chore/site-screenshots-${GITHUB_RUN_ID}"
+          auth_header="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git config user.name "$GIT_NAME"
+          git config user.email "$GIT_EMAIL"
+          git checkout -b "$branch"
+          git add assets/screenshots/
+          git commit -m "chore(site): update screenshots [skip ci]"
+          git -c "http.https://github.com/.extraheader=${auth_header}" push -u origin "$branch"
+          pr_url=$(gh pr create \
+            --base main \
+            --head "$branch" \
+            --title "chore(site): update screenshots [skip ci]" \
+            --body "Refreshes app screenshots in \`assets/screenshots/\`.")
+          gh pr merge "$pr_url" --squash --delete-branch --admin || gh pr merge "$pr_url" --squash --delete-branch

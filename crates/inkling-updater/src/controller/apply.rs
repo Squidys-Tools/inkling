@@ -99,6 +99,7 @@ impl UpdateController {
         if actual != expected {
             return Err(UpdateError::ChecksumMismatch { expected, actual });
         }
+        self.remember_install(&release.version).await;
         let staged = staged.to_path_buf();
         tokio::task::spawn_blocking(move || target.apply(&staged, relaunch))
             .await

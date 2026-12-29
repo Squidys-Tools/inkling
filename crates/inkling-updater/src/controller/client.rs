@@ -1,5 +1,7 @@
 use crate::controller::url_guard::{pick_newer_release, validate_update_url};
-use crate::github::{GithubRelease, ReleaseManifest, select_best_update, select_from_manifest};
+use crate::github::{
+    GithubRelease, ReleaseManifest, parse_release_version, select_best_update, select_from_manifest,
+};
 use crate::install::{AfterExit, InstallTarget};
 use crate::model::{ReleaseInfo, UpdateChannel, UpdateError, UpdatePhase, UpdateState};
 use crate::platform::TargetPlatform;
@@ -19,11 +21,13 @@ pub const DEFAULT_CHECK_INTERVAL: Duration = Duration::from_hours(4);
 /// A whole feed request. A download has no overall limit, only one on silence.
 const FEED_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// The choice in `updates.json` that outlives a launch.
+/// What `updates.json` keeps from one launch to the next.
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 struct Preferences {
     automatic_updates: bool,
+    /// The version the last install set out to put in place.
+    installing: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -49,6 +53,7 @@ pub struct UpdateController {
     pub(super) manifest_cache: Arc<Mutex<ManifestCache>>,
     pub(super) install_target: Option<InstallTarget>,
     preferences: Option<PathBuf>,
+    installing: std::sync::Mutex<Option<String>>,
     /// Held by whichever of check, download or install is running.
     pub(super) operation: Mutex<()>,
     pub(super) quit: watch::Sender<bool>,
@@ -128,6 +133,8 @@ impl UpdateController {
             current_version,
             channel: UpdateChannel::Stable,
             automatic_updates: false,
+            can_install: false,
+            missed_install: None,
             phase: UpdatePhase::Idle,
         };
         let (tx, _) = watch::channel(initial.clone());
@@ -161,24 +168,36 @@ impl UpdateController {
             manifest_cache: Arc::new(Mutex::new(ManifestCache::default())),
             install_target: None,
             preferences: None,
+            installing: std::sync::Mutex::new(None),
             operation: Mutex::new(()),
             quit: watch::channel(false).0,
             after_exit: std::sync::Mutex::new(None),
         }
     }
 
-    /// Keeps the automatic updates choice in the JSON file at `path`.
+    /// Keeps the automatic updates choice, and the version last installed, in the JSON
+    /// file at `path`.
     #[must_use]
     pub fn with_preferences(mut self, path: PathBuf) -> Self {
         let saved: Preferences = std::fs::read(&path)
             .ok()
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
+        let version = |raw: &str| parse_release_version(raw).ok();
+        let current = version(&self.tx.borrow().current_version);
+        let missed = saved
+            .installing
+            .clone()
+            .filter(|wanted| version(wanted) > current);
+        let restore = |state: &mut UpdateState| {
+            state.automatic_updates = saved.automatic_updates;
+            state.missed_install.clone_from(&missed);
+        };
         if let Some(state) = Arc::get_mut(&mut self.state) {
-            state.get_mut().automatic_updates = saved.automatic_updates;
+            restore(state.get_mut());
         }
-        self.tx
-            .send_modify(|state| state.automatic_updates = saved.automatic_updates);
+        self.tx.send_modify(restore);
+        self.installing = std::sync::Mutex::new(saved.installing);
         self.preferences = Some(path);
         self
     }
@@ -187,6 +206,11 @@ impl UpdateController {
     /// versions but neither downloads nor installs them.
     pub fn set_install_target(&mut self, target: Option<InstallTarget>) {
         self.platform.package = target.as_ref().map(InstallTarget::package);
+        let can_install = target.is_some();
+        if let Some(state) = Arc::get_mut(&mut self.state) {
+            state.get_mut().can_install = can_install;
+        }
+        self.tx.send_modify(|state| state.can_install = can_install);
         self.install_target = target;
     }
 
@@ -233,6 +257,15 @@ impl UpdateController {
         next
     }
 
+    /// Notes that `version` is about to be installed, so a later launch can tell if
+    /// it never arrived.
+    pub(super) async fn remember_install(&self, version: &str) {
+        if let Ok(mut held) = self.installing.lock() {
+            *held = Some(version.to_owned());
+        }
+        self.save_preferences(&self.state().await).await;
+    }
+
     async fn save_preferences(&self, state: &UpdateState) {
         let Some(path) = &self.preferences else {
             return;
@@ -245,6 +278,7 @@ impl UpdateController {
         }
         let preferences = Preferences {
             automatic_updates: state.automatic_updates,
+            installing: self.installing.lock().map_or(None, |held| held.clone()),
         };
         let temporary = path.with_extension(format!("{}.json.tmp", std::process::id()));
         let written = match serde_json::to_vec(&preferences) {

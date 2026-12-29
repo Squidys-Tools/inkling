@@ -9,7 +9,7 @@ use inkling_rune_kit::{
 use rune::{El, Icon, col, el, icon, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
 
-use inkling_app_state::{CaptureTab, InklingApp, Route, SettingsTab};
+use inkling_app_state::{CaptureTab, InklingApp, Route, SettingsTab, UpdateNotice, UpdateStage};
 
 /// Builds the full sidebar panel shown on the left of `SplitView`.
 #[must_use]
@@ -31,14 +31,115 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         mid = mid.child(sidebar_error_banner(err, k));
     }
 
-    col()
+    let mut sidebar = col()
         .key("inkling-sidebar")
         .w_full()
         .h_full()
         .gap(12.0)
         .child(sidebar_header(s, k))
-        .child(mid)
-        .child(sidebar_footer(s, k))
+        .child(mid);
+    if let Some(ref update) = s.settings.update {
+        sidebar = sidebar.child(sidebar_update(s, update, k));
+    }
+    sidebar.child(sidebar_footer(s, k))
+}
+
+/// The new version on offer, its download, and the restart that installs it.
+fn sidebar_update(s: &InklingApp, update: &UpdateNotice, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let version = update.version.as_str();
+    let missed = s.settings.update_missed.is_some();
+    let (ic, label, detail) = match update.stage {
+        UpdateStage::Available if missed => {
+            (&icons::INFO, "Install failed", Some(version.to_owned()))
+        }
+        UpdateStage::Available => (
+            &icons::DOWNLOAD,
+            "Update available",
+            Some(version.to_owned()),
+        ),
+        UpdateStage::Downloading { percent: 100 } => (&icons::CHECK, "Verifying download", None),
+        UpdateStage::Downloading { percent } => {
+            (&icons::DOWNLOAD, "Downloading", Some(format!("{percent}%")))
+        }
+        UpdateStage::Ready { failed: false } => {
+            (&icons::CHECK, "Restart to update", Some(version.to_owned()))
+        }
+        UpdateStage::Ready { failed: true } => {
+            (&icons::INFO, "Install failed", Some(version.to_owned()))
+        }
+        UpdateStage::Installing => (&icons::REFRESH, "Installing…", None),
+        UpdateStage::Failed => (&icons::REFRESH, "Download failed", Some(version.to_owned())),
+    };
+
+    let mut main = row()
+        .key("sidebar-update")
+        .grow(1.0)
+        .min_w(0.0)
+        .items_center()
+        .gap(10.0)
+        .min_h(32.0)
+        .child(icon(ic, 15.0).color(t.accent_strong))
+        .child(
+            text(label)
+                .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                .color(t.ink_strong)
+                .grow(1.0)
+                .min_w(0.0),
+        );
+    if let Some(ref detail) = detail {
+        main = main.child(
+            text(detail.clone())
+                .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
+                .color(t.muted),
+        );
+    }
+    if update.offer().is_some() {
+        let name = detail.map_or_else(|| label.to_owned(), |detail| format!("{label}, {detail}"));
+        main = main
+            .role("button")
+            .label(name)
+            .focusable(true)
+            .on_press(InklingApp::take_update_offer);
+    }
+
+    let mut head = row().w_full().items_center().gap(8.0).child(main);
+    let downloading = match update.stage {
+        UpdateStage::Downloading { percent } => Some(percent),
+        _ => None,
+    };
+    if downloading.is_some_and(|percent| percent < 100) {
+        head = head.child(
+            IconButton::new(&icons::CLOSE)
+                .variant(IconButtonVariant::GhostMuted)
+                .control_size(ControlSize::Regular)
+                .label("Cancel download")
+                .on_press(InklingApp::cancel_update)
+                .build(k)
+                .key("sidebar-update-cancel"),
+        );
+    }
+
+    let mut card = col()
+        .key("sidebar-update-card")
+        .w_full()
+        .px(10.0)
+        .py(6.0)
+        .radius(10.0)
+        .fill(t.surface)
+        .border(1.0, t.border)
+        .gap(6.0)
+        .child(head);
+    if let Some(percent) = downloading {
+        card = card.child(goo_progress_el(
+            180.0,
+            14.0,
+            s.clock_secs,
+            f64::from(percent) / 100.0,
+            t.accent,
+        ));
+    }
+    card
 }
 
 fn sidebar_header(s: &InklingApp, k: &Kit) -> El {

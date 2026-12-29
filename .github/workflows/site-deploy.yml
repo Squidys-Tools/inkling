@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "apps/site/**"
+      - "assets/icons/**"
+      - "assets/screenshots/**"
       - "packages/inkling-ui/**"
       - "packages/inkling-library-core/**"
       - "packages/inkling-editor/**"
@@ -13,18 +15,16 @@ on:
       - "packages/inkling-bom/**"
       - "packages/inkling-wasm/**"
       - "crates/inkling-*-wasm/**"
+      - "crates/inkling-xtask/**"
       - "package.json"
       - "bun.lock"
       - "bunfig.toml"
       - "tsconfig.base.json"
       - ".bun-version"
-      - "tools/ci/**"
-      - "tools/repo/build-wasm.ts"
       - ".github/workflows/site-deploy.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: site-deploy
@@ -36,34 +36,29 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
     environment:
       name: site-production
       url: https://getinkling.dev
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Read Rust version from rust-toolchain.toml
-        id: rust-version
-        shell: bash
-        run: |
-          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
-          test -n "$channel"
-          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
-          toolchain: ${{ steps.rust-version.outputs.channel }}
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
           targets: wasm32-unknown-unknown
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: wasm
+          shared-key: ci-wasm
+          save-if: "false"
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
           bun-version-file: .bun-version
       - run: bun install --frozen-lockfile --ignore-scripts
-      - run: bun run build:wasm
+      - run: cargo run --profile ci -p inkling-xtask -- build-wasm
       - run: bun run build:site
         env:
           VERCEL_PROJECT_PRODUCTION_URL: getinkling.dev
-      - run: bun tools/ci/site-deploy.ts production
+      - run: cargo run --profile ci -p inkling-xtask -- site-deploy production
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}

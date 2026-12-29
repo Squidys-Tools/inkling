@@ -172,11 +172,8 @@ impl InklingApp {
             return;
         }
         let raw_title = self.capture.url_title.text.trim().to_owned();
-        let title = if raw_title.is_empty() {
-            host.clone()
-        } else {
-            raw_title
-        };
+        let typed_title = (!raw_title.is_empty()).then_some(raw_title);
+        let title = typed_title.clone().unwrap_or_else(|| host.clone());
         let id = Uuid::now_v7().to_string();
         let card = LibraryCard {
             id: id.clone(),
@@ -196,7 +193,7 @@ impl InklingApp {
             metadata: CardMetadata::default(),
         };
         if let Some(ref sink) = self.persistence {
-            sink.capture_url(&card);
+            sink.capture_url(&card, typed_title);
         }
         let active_space = self.active_regular_space_id();
         self.library.cards.insert(0, card);
@@ -271,10 +268,8 @@ impl InklingApp {
                 continue;
             }
             let host = url_host(&normalized);
-            let title = link
-                .title
-                .filter(|t| !t.trim().is_empty())
-                .unwrap_or_else(|| host.clone());
+            let given_title = link.title.filter(|t| !t.trim().is_empty());
+            let title = given_title.clone().unwrap_or_else(|| host.clone());
             let id = Uuid::now_v7().to_string();
             let card = LibraryCard {
                 id: id.clone(),
@@ -294,7 +289,7 @@ impl InklingApp {
                 metadata: CardMetadata::default(),
             };
             if let Some(ref sink) = self.persistence {
-                sink.capture_url(&card);
+                sink.capture_url(&card, given_title);
             }
             self.library.cards.insert(0, card);
             if let Some(ref sid) = active_space {
