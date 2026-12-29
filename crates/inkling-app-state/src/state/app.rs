@@ -481,7 +481,7 @@ impl InklingApp {
     /// Returns active item counts grouped by [`ItemKind`] in descending order for Settings → Library.
     #[must_use]
     pub fn kind_breakdown(&self) -> Vec<(ItemKind, usize)> {
-        let kinds = [
+        const KINDS: [ItemKind; 9] = [
             ItemKind::Article,
             ItemKind::Note,
             ItemKind::Quote,
@@ -492,17 +492,27 @@ impl InklingApp {
             ItemKind::Post,
             ItemKind::File,
         ];
-        let mut counts: Vec<(ItemKind, usize)> = kinds
+        let mut buckets = [0_usize; 9];
+        for card in &self.library.cards {
+            if card.archived {
+                continue;
+            }
+            let idx = match ItemKind::parse_or_default(&card.kind) {
+                ItemKind::Article => 0,
+                ItemKind::Note => 1,
+                ItemKind::Quote => 2,
+                ItemKind::Image => 3,
+                ItemKind::Pdf => 4,
+                ItemKind::Book => 5,
+                ItemKind::Video => 6,
+                ItemKind::Post => 7,
+                ItemKind::File => 8,
+            };
+            buckets[idx] += 1;
+        }
+        let mut counts: Vec<(ItemKind, usize)> = KINDS
             .into_iter()
-            .map(|kind| {
-                let n = self
-                    .library
-                    .cards
-                    .iter()
-                    .filter(|c| !c.archived && ItemKind::parse_or_default(&c.kind) == kind)
-                    .count();
-                (kind, n)
-            })
+            .zip(buckets)
             .filter(|(_, n)| *n > 0)
             .collect();
         counts.sort_by_key(|a| std::cmp::Reverse(a.1));
