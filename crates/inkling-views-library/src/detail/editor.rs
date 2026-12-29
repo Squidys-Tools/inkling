@@ -1,5 +1,6 @@
 //! Item Detail view with Editorial Markdown Reader and Focus Note Editor (`Cmd+S` to save).
 
+use super::source_actions::source_actions;
 use crate::cards::picture_frame;
 use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth, picture_path};
 use inkling_protocol::ItemKind;
@@ -122,6 +123,7 @@ fn detail_header_actions(
     row()
         .items_center()
         .gap(6.0)
+        .children(source_actions(s, card, k))
         .child(if has_article {
             Button::new(if s.reader_mode {
                 "Edit notes"
