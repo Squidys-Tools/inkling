@@ -272,6 +272,20 @@ fn backup_buttons(s: &InklingApp, k: &Kit) -> El {
                 .key("settings-show-library-btn"),
         );
     }
+    if let Some(log) = s.settings.log_file.clone() {
+        buttons = buttons.child(
+            Button::new("Show Log")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp, tx: &mut Tx| {
+                    if let Err(error) = tx.reveal_path(&log) {
+                        app.toast = Some(ToastNotice::error(error.to_string()));
+                    }
+                })
+                .build(k)
+                .key("settings-show-log-btn"),
+        );
+    }
 
     let mut actions = col().w_full().gap(6.0).child(buttons);
     if let Some(label) = &s.settings.last_backup_label {

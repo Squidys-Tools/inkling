@@ -6,11 +6,12 @@
 
 use clap::Parser;
 use inkling_app::host::{
-    DesktopArgs, boot_desktop_session, on_quit_cleanup, shutdown_kept_session, stage_boot_error,
-    take_staged_init,
+    DesktopArgs, boot_desktop_session, on_quit_cleanup, resolve_library_dir, shutdown_kept_session,
+    stage_boot_error, take_staged_init,
 };
 use inkling_app::{app_spec, build_native_menu_items, default_init, links, on_link, platform};
-use inkling_core::logging::init_tracing;
+use inkling_core::LibraryPaths;
+use inkling_core::logging::{init_file_tracing, init_tracing};
 use rune::App;
 use std::time::Duration;
 
@@ -51,7 +52,6 @@ fn main() {
         return;
     }
 
-    init_tracing(false);
     rune::set_app_id(links::APP_ID);
     rune::url_schemes([inkling_deeplink::DEEPLINK_SCHEME]);
     let args = DesktopArgs::parse();
@@ -59,6 +59,13 @@ fn main() {
     let own_library = args.library.is_none() && !args.demo;
     if own_library && !rune::single_instance(links::APP_ID) {
         return;
+    }
+    // After the hand-off above, so a second launch never rotates the running app's log.
+    if args.demo {
+        init_tracing(false);
+    } else {
+        let library = resolve_library_dir(args.library.clone());
+        init_file_tracing(&LibraryPaths::new(library).logs_dir());
     }
 
     let session = match boot_desktop_session(&args) {

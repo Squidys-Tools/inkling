@@ -23,6 +23,7 @@ use inkling_app_state::backend::{
 };
 use inkling_app_state::state::BackendFeed;
 use inkling_core::LibraryPaths;
+use inkling_core::logging::LOG_FILE;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_protocol::{CAPTURE_RECEIVER_PORTS, SpaceKind};
 use rune::{AppHandle, QuitCleanup, Tx, Waker};
@@ -287,6 +288,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
 fn populate_desktop_settings(app: &mut InklingApp, lib_dir: &Path, host: &RunningDesktopHost) {
     app.pictures.set_library(lib_dir.to_path_buf());
     app.settings.library_path_display = lib_dir.display().to_string();
+    app.settings.log_file = Some(LibraryPaths::new(lib_dir).logs_dir().join(LOG_FILE));
     app.settings.receiver_port = host.receiver_addr.map_or(0, |addr| addr.port());
     app.settings.extension_connected = host.state.extension.is_connected();
     app.settings.pairing_token_preview = mask_token(&host.info.pairing_token);

@@ -121,6 +121,8 @@ pub struct SettingsState {
     /// Download new versions unasked and install them as inkling quits.
     pub automatic_updates: bool,
     pub library_path_display: String,
+    /// The log this run is writing, once there is a library on disk.
+    pub log_file: Option<std::path::PathBuf>,
     pub database_size_label: String,
     /// When the library was last backed up, and how much that copy held.
     pub last_backup_label: Option<String>,
@@ -150,6 +152,7 @@ impl Default for SettingsState {
             update_missed: None,
             automatic_updates: false,
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
+            log_file: None,
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
             last_backup_label: None,
             last_import: None,
