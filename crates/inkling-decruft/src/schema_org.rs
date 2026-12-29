@@ -20,33 +20,42 @@ static LD_JSON_SELECTOR: LazyLock<Selector> = LazyLock::new(|| {
 /// (`{` or `[` outside string literals) exceeds `max_depth`.
 #[must_use]
 pub fn exceeds_json_depth(raw: &str, max_depth: usize) -> bool {
+    let bytes = raw.as_bytes();
+    let len = bytes.len();
     let mut depth = 0_usize;
-    let mut in_string = false;
-    let mut escaped = false;
+    let mut i = 0_usize;
 
-    for &byte in raw.as_bytes() {
-        if in_string {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                in_string = false;
+    while i < len {
+        match bytes[i] {
+            b'"' => {
+                i += 1;
+                while i < len {
+                    let b = bytes[i];
+                    if b == b'"' {
+                        i += 1;
+                        break;
+                    }
+                    if b == b'\\' {
+                        i += 2;
+                    } else {
+                        i += 1;
+                    }
+                }
             }
-            continue;
-        }
-        match byte {
-            b'"' => in_string = true,
             b'{' | b'[' => {
                 depth += 1;
                 if depth > max_depth {
                     return true;
                 }
+                i += 1;
             }
             b'}' | b']' => {
                 depth = depth.saturating_sub(1);
+                i += 1;
             }
-            _ => {}
+            _ => {
+                i += 1;
+            }
         }
     }
     false
