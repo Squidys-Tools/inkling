@@ -103,6 +103,8 @@ pub(super) async fn scenario_settings_persistence_roundtrip(
     drv.open_modal(ModalKind::Settings(SettingsTab::General));
     drv.click_key("setting-launch-login")
         .map_err(|e| e.to_string())?;
+    drv.click_key("setting-keep-in-tray")
+        .map_err(|e| e.to_string())?;
     drv.click_key("setting-auto-screenshots")
         .map_err(|e| e.to_string())?;
     drv.click_key("setting-reduced-motion")
@@ -141,6 +143,7 @@ pub(super) async fn scenario_settings_persistence_roundtrip(
 
     let reloaded = ws.load_app(rt_handle.clone()).await?;
     let all_persisted = reloaded.settings.launch_at_login
+        && reloaded.settings.keep_in_tray
         && reloaded.settings.auto_capture_screenshots
         && reloaded.settings.reduced_motion_override
         && reloaded.settings.theme == InklingThemeMode::LightHighContrast

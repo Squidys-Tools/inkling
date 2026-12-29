@@ -65,6 +65,9 @@ pub async fn apply_saved_preferences(
     if let Ok(Some(raw)) = db.get_setting("general.auto_capture_screenshots").await {
         settings.auto_capture_screenshots = raw.trim() == "true";
     }
+    if let Ok(Some(raw)) = db.get_setting("general.keep_in_tray").await {
+        settings.keep_in_tray = raw.trim() == "true";
+    }
     if let Ok(Some(raw)) = db.get_setting("general.reduced_motion").await {
         settings.reduced_motion_override = raw.trim() == "true";
     }

@@ -123,6 +123,8 @@ pub struct SettingsState {
     pub library_path_display: String,
     /// The log this run is writing, once there is a library on disk.
     pub log_file: Option<std::path::PathBuf>,
+    /// Closing the window leaves the app running behind a tray icon.
+    pub keep_in_tray: bool,
     /// Where the window was last left.
     pub window: Option<rune::WindowPlacement>,
     /// When it last moved, while that place is still to be written.
@@ -157,6 +159,7 @@ impl Default for SettingsState {
             automatic_updates: false,
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
             log_file: None,
+            keep_in_tray: false,
             window: None,
             window_moved: None,
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
