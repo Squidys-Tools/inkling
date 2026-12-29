@@ -2,7 +2,6 @@ import * as stylex from "@stylexjs/stylex";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import bom from "virtual:inkling-bom";
-import { seedItems } from "../../../renderer/src/library/preview/site/seed-data.ts";
 import { paintColor as c } from "../tokens.stylex.ts";
 import { site } from "../landing/site.stylex.ts";
 import { seo } from "../layout/seo.ts";
@@ -18,29 +17,6 @@ export const Route = createFileRoute("/legal/open-source")({
     seo({ title: `${entry.label} · inkling`, description: entry.summary, path: entry.path }),
   component: OpenSource,
 });
-
-const unsplashLicense = "https://unsplash.com/license";
-
-const files = import.meta.glob<string>("../../../renderer/src/library/preview/site/*.jpg", {
-  eager: true,
-  query: "?url",
-  import: "default",
-});
-
-// The demo library's photos, which the landing page also shows, with the credit each carries.
-const photos = seedItems.flatMap(({ title, description, file, credit }) =>
-  file && credit
-    ? [
-        {
-          title,
-          alt: description ?? "",
-          src: files[`../../../renderer/src/library/preview/site/${file}`],
-          author: credit.author,
-          source: credit.url,
-        },
-      ]
-    : [],
-);
 
 const s = stylex.create({
   credits: { display: "flex", flexDirection: "column", gap: "40px", marginTop: "12px" },
@@ -227,42 +203,6 @@ const s = stylex.create({
 function Credits() {
   return (
     <div {...stylex.props(s.credits)}>
-      <section aria-labelledby="credits-photographs" {...stylex.props(s.group)}>
-        <h3 id="credits-photographs" {...stylex.props(s.title)}>
-          Photographs
-        </h3>
-        <p {...stylex.props(s.intro)}>
-          These appear on the landing page and in the demo library. They are from Unsplash, used
-          under the{" "}
-          <a href={unsplashLicense} target="_blank" rel="noreferrer" {...stylex.props(s.link)}>
-            Unsplash License
-          </a>
-          . Thank you to the people who took them.
-        </p>
-        <ul {...stylex.props(s.grid)}>
-          {photos.map((photo) => (
-            <li key={photo.source} {...stylex.props(s.figure)}>
-              <img
-                src={photo.src}
-                alt={photo.alt}
-                width="720"
-                height="960"
-                loading="lazy"
-                {...stylex.props(s.image)}
-              />
-              <p {...stylex.props(s.name)}>{photo.title}</p>
-              <p {...stylex.props(s.by)}>
-                Photo by{" "}
-                <a href={photo.source} target="_blank" rel="noreferrer" {...stylex.props(s.link)}>
-                  {photo.author}
-                </a>
-                <span {...stylex.props(s.license)}>Unsplash License</span>
-              </p>
-            </li>
-          ))}
-        </ul>
-      </section>
-
       <section aria-labelledby="credits-art" {...stylex.props(s.group)}>
         <h3 id="credits-art" {...stylex.props(s.title)}>
           Art and space imagery

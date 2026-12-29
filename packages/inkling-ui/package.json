@@ -12,6 +12,7 @@
     "./root": "./src/root.ts",
     "./a11y": "./src/a11y.ts",
     "./controls": "./src/controls.ts",
+    "./mascot/*": "./src/mascot/*.ts",
     "./tokens.stylex": "./src/tokens.stylex.ts"
   },
   "dependencies": {
@@ -20,6 +21,11 @@
     "@fontsource/eb-garamond": "^5.2.6",
     "@fontsource/libre-baskerville": "^5.2.5",
     "@stylexjs/stylex": "0.19.2",
+    "inkling-wasm": "workspace:*",
     "react": "19.3.1"
+  },
+  "devDependencies": {
+    "@stylexjs/unplugin": "0.19.2",
+    "vite": "8.4.6"
   }
 }
