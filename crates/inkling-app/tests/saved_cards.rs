@@ -1,5 +1,6 @@
 //! What a card says after the app is closed and opened again.
 
+use std::pin::Pin;
 use std::time::Duration;
 
 use inkling_app::backend::{arc_sqlite_sink, snapshot_from_db};
@@ -9,14 +10,17 @@ use inkling_protocol::LibraryCard;
 use inkling_protocol::rpc::{CreateNoteInput, CreateQuoteInput};
 use rune::TextEdit;
 
-async fn app_on(db: &LibraryDb) -> InklingApp {
-    let mut app = InklingApp::new_empty();
-    app.library = snapshot_from_db(db).await.expect("snapshot");
-    app.set_persistence(arc_sqlite_sink(
-        db.clone(),
-        &tokio::runtime::Handle::current(),
-    ));
-    app
+// The app's state is large, so the future that builds it is kept on the heap.
+fn app_on(db: &LibraryDb) -> Pin<Box<dyn Future<Output = InklingApp> + '_>> {
+    Box::pin(async move {
+        let mut app = InklingApp::new_empty();
+        app.library = snapshot_from_db(db).await.expect("snapshot");
+        app.set_persistence(arc_sqlite_sink(
+            db.clone(),
+            &tokio::runtime::Handle::current(),
+        ));
+        app
+    })
 }
 
 /// Writes are queued, so wait until the library holds `count` cards that satisfy `done`.

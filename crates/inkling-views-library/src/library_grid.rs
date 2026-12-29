@@ -208,6 +208,7 @@ fn build_masonry_grid(
                 let words = s.library.bodies.get(&card.id).map(String::as_str);
                 columns[lane].push(library_card_el(
                     card,
+                    &s.pictures,
                     words,
                     is_selected,
                     is_focused,

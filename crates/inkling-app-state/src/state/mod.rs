@@ -11,6 +11,7 @@ mod link_import;
 pub mod live;
 mod mutations;
 pub mod navigation;
+pub mod pictures;
 pub mod settings;
 
 pub use app::{InklingApp, ToastNotice};
@@ -20,6 +21,9 @@ pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use link_import::{ImportPlan, count_links};
 pub use live::{BackendEvent, BackendFeed, FeedSender, ItemUpdate, LinkTarget};
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
-pub use settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateOffer};
+pub use pictures::{Pictures, picture_path};
+pub use settings::{
+    ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
+};
 
 use app::now_epoch_ms;

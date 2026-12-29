@@ -282,6 +282,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
 }
 
 fn populate_desktop_settings(app: &mut InklingApp, lib_dir: &Path, host: &RunningDesktopHost) {
+    app.pictures.set_library(lib_dir.to_path_buf());
     app.settings.library_path_display = lib_dir.display().to_string();
     app.settings.receiver_port = host.receiver_addr.map_or(0, |addr| addr.port());
     app.settings.extension_connected = host.state.extension.is_connected();

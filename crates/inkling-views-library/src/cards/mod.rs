@@ -2,13 +2,16 @@
 
 mod editorial;
 mod media;
+mod picture;
+
+pub use picture::picture_frame;
 
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, card_shell, icons, kind_eyebrow};
 use rune::{Color, El, col, el, icon, row, text};
 use rune_kit::Kit;
 
-use inkling_app_state::{CaptureTab, InklingApp};
+use inkling_app_state::{CaptureTab, InklingApp, Pictures, picture_path};
 
 /// Estimates a deterministic editorial card height (in points) for the masonry lane solver.
 #[must_use]
@@ -54,7 +57,13 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
         ItemKind::Post => 184.0,
         ItemKind::File => 136.0,
     };
-    base.clamp(128.0, 380.0)
+    let banner =
+        if matches!(kind, ItemKind::Image | ItemKind::Video) || picture_path(card).is_none() {
+            0.0
+        } else {
+            BANNER_HEIGHT + 8.0
+        };
+    (base + banner).clamp(128.0, 520.0)
 }
 
 /// As much of a long quote as a card shows.
@@ -82,6 +91,7 @@ pub(crate) fn card_title(card: &LibraryCard) -> &str {
 #[must_use]
 pub fn library_card_el(
     card: &LibraryCard,
+    pictures: &Pictures,
     words: Option<&str>,
     selected: bool,
     focused: bool,
@@ -105,8 +115,8 @@ pub fn library_card_el(
         ItemKind::Note => editorial::note_card_body(title, desc, &t, k),
         ItemKind::Post => editorial::post_card_body(title, desc, source, &t, k),
         ItemKind::Article => editorial::article_card_body(title, desc, &t, k),
-        ItemKind::Image => media::image_card_body(title, desc, source, &t, k),
-        ItemKind::Video => media::video_card_body(title, desc, source, &t, k),
+        ItemKind::Image => media::image_card_body(card, pictures, title, desc, source, &t, k),
+        ItemKind::Video => media::video_card_body(card, pictures, title, desc, source, &t, k),
         ItemKind::Pdf => media::pdf_card_body(title, desc, &t, k),
         ItemKind::File => media::file_card_body(kind, title, desc, &t, k),
     };
@@ -135,7 +145,26 @@ pub fn library_card_el(
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
         .child(header)
+        .children(banner(card, kind, pictures))
         .child(body)
+}
+
+/// The height of the picture above the words of a saved page, post, PDF or file.
+const BANNER_HEIGHT: f32 = 140.0;
+
+/// A picture above the words, for the kinds whose body draws none itself.
+fn banner(card: &LibraryCard, kind: ItemKind, pictures: &Pictures) -> Option<El> {
+    if matches!(kind, ItemKind::Image | ItemKind::Video) || picture_path(card).is_none() {
+        return None;
+    }
+    let frame = picture_frame(
+        card,
+        pictures,
+        BANNER_HEIGHT,
+        None,
+        el().w_full().h(BANNER_HEIGHT),
+    );
+    Some(col().w_full().px(14.0).pb(8.0).child(frame))
 }
 
 /// The quiet top-left marker. Quote and Book draw nothing: the artifact already reads

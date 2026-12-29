@@ -22,7 +22,43 @@ impl UpdateChannel {
     }
 }
 
-/// What the Updates tab offers to do about a new version.
+/// A newer version, and how far inkling has got with it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateNotice {
+    pub version: String,
+    pub stage: UpdateStage,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpdateStage {
+    Available,
+    /// 100 while the finished download is being checked.
+    Downloading {
+        percent: u8,
+    },
+    /// Downloaded and verified. `failed` after an install that did not work.
+    Ready {
+        failed: bool,
+    },
+    Installing,
+    /// The download failed and can be tried again.
+    Failed,
+}
+
+impl UpdateNotice {
+    /// What pressing the notice does, if anything.
+    #[must_use]
+    pub fn offer(&self) -> Option<UpdateOffer> {
+        let version = self.version.clone();
+        match self.stage {
+            UpdateStage::Available | UpdateStage::Failed => Some(UpdateOffer::Download { version }),
+            UpdateStage::Ready { .. } => Some(UpdateOffer::Install { version }),
+            UpdateStage::Downloading { .. } | UpdateStage::Installing => None,
+        }
+    }
+}
+
+/// What can be done about a new version.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateOffer {
     Download { version: String },
@@ -78,7 +114,10 @@ pub struct SettingsState {
     pub mcp_endpoint: String,
     pub update_channel: UpdateChannel,
     pub update_status: String,
-    pub update_offer: Option<UpdateOffer>,
+    /// The new version the sidebar and the Updates tab are showing.
+    pub update: Option<UpdateNotice>,
+    /// A version an earlier install set out to put in place and did not.
+    pub update_missed: Option<String>,
     /// Download new versions unasked and install them as inkling quits.
     pub automatic_updates: bool,
     pub library_path_display: String,
@@ -107,7 +146,8 @@ impl Default for SettingsState {
             mcp_endpoint: "http://127.0.0.1:47291/mcp".to_owned(),
             update_channel: UpdateChannel::Stable,
             update_status: format!("Up to date (v{})", env!("CARGO_PKG_VERSION")),
-            update_offer: None,
+            update: None,
+            update_missed: None,
             automatic_updates: false,
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),

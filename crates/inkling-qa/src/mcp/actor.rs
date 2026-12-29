@@ -104,7 +104,7 @@ async fn handle_actor_cmd(
     cmd: ActorCmd,
 ) -> Result<String, McpError> {
     match cmd {
-        ActorCmd::StartSession(params) => start_session_cmd(session, params).await,
+        ActorCmd::StartSession(params) => Box::pin(start_session_cmd(session, params)).await,
         ActorCmd::Hover(_)
         | ActorCmd::Click(_)
         | ActorCmd::RightClick(_)
