@@ -736,6 +736,9 @@ fn picture_ending(bytes: &[u8]) -> Option<&'static str> {
     (picture.width() > 2 && picture.height() > 2).then_some(ending)
 }
 
+/// The colors shown beside a picture.
+const PALETTE_SWATCHES: usize = 5;
+
 async fn handle_process_image(ctx: &JobContext, item_id: &str) -> Result<(), JobExecError> {
     let item = load_item(&ctx.db, item_id).await?;
     let Some(bytes) = item_file(&ctx.paths, &item).await? else {
@@ -747,11 +750,11 @@ async fn handle_process_image(ctx: &JobContext, item_id: &str) -> Result<(), Job
             &decoded,
             inkling_media::DEFAULT_THUMBNAIL_MAX_EDGE,
         )?;
-        let (_swatches, coverages) = inkling_media::analyze_colors(&decoded, 0);
-        Ok::<_, inkling_media::MediaError>((thumb, coverages))
+        let (palette, coverages) = inkling_media::analyze_colors(&decoded, PALETTE_SWATCHES);
+        Ok::<_, inkling_media::MediaError>((thumb, palette, coverages))
     })
     .await?;
-    let (thumb, coverages) = match drawn {
+    let (thumb, palette, coverages) = match drawn {
         Ok(drawn) => drawn,
         // A format we cannot draw (AVIF, HEIC) is still a saved file, not a failed one.
         Err(inkling_media::MediaError::Image(image::ImageError::Unsupported(_))) => return Ok(()),
@@ -766,6 +769,7 @@ async fn handle_process_image(ctx: &JobContext, item_id: &str) -> Result<(), Job
     ctx.db
         .update_item(UpdateItemInput {
             thumbnail_path: Some(rel),
+            metadata_patch: Some(Map::from_iter([("palette".to_owned(), palette.into())])),
             ..no_changes(item_id)
         })
         .await?;
@@ -1139,6 +1143,53 @@ mod tests {
             }
         });
         format!("http://{address}")
+    }
+
+    #[tokio::test]
+    async fn a_pictures_colors_are_kept_for_search_and_the_panel_beside_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open(paths.database()).await.expect("database"));
+        let ctx = JobContext {
+            db: Arc::clone(&db),
+            paths: Arc::clone(&paths),
+            embedder: Arc::new(inkling_ai::HashingEmbedder::default()),
+            ocr: Arc::new(NoWords),
+            fetch_options: FetchOptions::default(),
+        };
+        let mut picture = image::RgbImage::from_pixel(8, 8, image::Rgb([20, 60, 220]));
+        picture.put_pixel(0, 0, image::Rgb([240, 240, 240]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .expect("png");
+        let saved = db
+            .create_file_item(inkling_db::repo::items::NewFileItem {
+                id: "blue".to_owned(),
+                kind: ItemKind::Image,
+                title: "Blue".to_owned(),
+                source_label: None,
+                local_asset_path: "assets/items/blue/blue.png".to_owned(),
+                metadata: Map::new(),
+            })
+            .await
+            .expect("saved");
+        files::write_asset(&paths, "blue", "blue.png", bytes.get_ref())
+            .await
+            .expect("file");
+
+        handle_process_image(&ctx, &saved.detail.id)
+            .await
+            .expect("processed");
+
+        let item = load_item(&db, "blue").await.expect("item");
+        assert_eq!(
+            item.detail.palette.as_deref(),
+            Some(["#1030d0".to_owned(), "#f0f0f0".to_owned()].as_slice())
+        );
+        let shown = db.cards_showing_colors(&["blue"], 10).await.expect("blue");
+        assert_eq!(shown.len(), 1);
     }
 
     #[tokio::test]
