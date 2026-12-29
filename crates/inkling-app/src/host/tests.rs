@@ -29,6 +29,7 @@ fn boots_real_embedded_desktop_session_and_exports_backup() {
         demo: false,
         port: 0,
         receiver_ports: vec![0],
+        links: Vec::new(),
     };
     let session = boot_desktop_session(&args).expect("boot embedded session");
     let mut app = take_staged_init();
@@ -71,6 +72,7 @@ fn a_browser_connects_and_its_saves_show_in_the_open_window() {
         demo: false,
         port: 0,
         receiver_ports: vec![0],
+        links: Vec::new(),
     };
     let session = boot_desktop_session(&args).expect("boot embedded session");
     let mut app = take_staged_init();
@@ -111,6 +113,81 @@ fn a_browser_connects_and_its_saves_show_in_the_open_window() {
     session.shutdown();
 }
 
+#[test]
+fn a_link_saves_what_it_carries_and_then_points_at_it() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    // What an earlier version left waiting on disk is picked up at start.
+    std::fs::create_dir_all(dir.path().join("inbox")).expect("inbox");
+    std::fs::write(
+        dir.path().join("inbox").join("left.json"),
+        r#"{"version":1,"receivedAt":"2026-12-01T00:00:00Z","source":"companion","payload":{"kind":"note","version":1,"text":"Left in the inbox"}}"#,
+    )
+    .expect("write");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+    assert_eq!(app.library.cards.len(), 1);
+
+    app.open_link("inkling://quote?body=Stay%20curious&author=Someone");
+    wait_for(&mut app, |app| app.library.cards.len() == 2);
+    assert_eq!(app.route, Route::Everything);
+
+    // A page the library already holds is opened instead of saved twice.
+    app.open_link("inkling://save?url=https%3A%2F%2Fexample.invalid%2Fpage");
+    wait_for(&mut app, |app| app.library.cards.len() == 3);
+    app.open_link("inkling://save?url=https%3A%2F%2Fexample.invalid%2Fpage");
+    wait_for(&mut app, |app| matches!(app.route, Route::Item(_)));
+    assert_eq!(app.library.cards.len(), 3);
+
+    app.open_link("inkling://search?q=curious");
+    wait_for(&mut app, |app| app.search.text == "curious");
+    assert_eq!(app.route, Route::Everything);
+
+    app.open_link("inkling://nonsense");
+    wait_for(&mut app, |app| {
+        app.toast.as_ref().is_some_and(|toast| toast.is_error)
+    });
+
+    session.shutdown();
+}
+
+#[test]
+fn auto_import_saves_what_arrives_in_the_watched_folder() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let shots = tempfile::tempdir().expect("shots");
+    let args = DesktopArgs {
+        library: Some(dir.path().to_path_buf()),
+        demo: false,
+        port: 0,
+        receiver_ports: vec![0],
+        links: Vec::new(),
+    };
+    let session = boot_desktop_session(&args).expect("boot embedded session");
+    let mut app = take_staged_init();
+    let state = &session.host.as_ref().expect("live").state;
+    state.screenshots.lock().expect("lock").directories = vec![shots.path().to_path_buf()];
+
+    app.settings.auto_capture_screenshots = true;
+    app.sync_screenshot_import();
+    std::thread::sleep(std::time::Duration::from_millis(300));
+    image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]))
+        .save(shots.path().join("Screenshot 1.png"))
+        .expect("write");
+    wait_for(&mut app, |app| !app.library.cards.is_empty());
+    assert_eq!(
+        app.library.cards[0].source_label.as_deref(),
+        Some("Screenshots")
+    );
+
+    session.shutdown();
+}
+
 /// A display of four white pixels, with no window system behind it.
 struct BlankScreen;
 
@@ -142,6 +219,7 @@ fn a_screenshot_lands_in_the_space_that_was_open() {
         demo: false,
         port: 0,
         receiver_ports: vec![0],
+        links: Vec::new(),
     };
     let session = boot_desktop_session(&args).expect("boot embedded session");
     let mut app = take_staged_init();
@@ -310,6 +388,7 @@ fn a_dropped_file_becomes_a_card_of_its_kind() {
         demo: false,
         port: 0,
         receiver_ports: vec![0],
+        links: Vec::new(),
     };
     let session = boot_desktop_session(&args).expect("boot embedded session");
     let mut app = take_staged_init();

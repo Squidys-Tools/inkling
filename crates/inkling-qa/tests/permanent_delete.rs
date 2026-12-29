@@ -12,6 +12,7 @@ fn emptying_the_trash_asks_first() {
         demo: false,
         port: 0,
         receiver_ports: vec![0],
+        links: Vec::new(),
     };
     let session = boot_desktop_session(&args).expect("boot");
     let mut drv = QaDriver::new(take_staged_init(), (1440.0, 900.0));

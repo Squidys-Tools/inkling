@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use inkling_protocol::{LibraryCard, Space, SpaceKind};
-use rune::Waker;
+use rune::{TextEdit, Waker};
 
 use super::{InklingApp, LibraryStore, Route, ToastNotice};
 
@@ -36,8 +36,21 @@ pub enum BackendEvent {
         request: Option<String>,
         connected: bool,
     },
+    /// An `inkling://` link was taken in.
+    Link(LinkTarget),
     /// Something the person asked for could not be done.
     Problem(String),
+}
+
+/// What the window shows for a link.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// Something new was saved; the view stays where it is.
+    Saved,
+    /// An item the link names, or one it carried that the library already held.
+    Item(String),
+    Space(String),
+    Search(Option<String>),
 }
 
 /// The backend's end of the feed.
@@ -184,9 +197,39 @@ impl InklingApp {
                 self.pairing_request = request;
                 self.settings.extension_connected = connected;
             }
+            BackendEvent::Link(target) => self.show_link(target),
             BackendEvent::Problem(message) => {
                 self.toast = Some(ToastNotice::error(message));
             }
+        }
+    }
+
+    fn show_link(&mut self, target: LinkTarget) {
+        match target {
+            LinkTarget::Saved => self.toast = Some(ToastNotice::info("Saved.")),
+            LinkTarget::Item(id) if self.library.card_by_id(&id).is_some() => self.open_item(id),
+            LinkTarget::Space(id) if self.library.space_by_id(&id).is_some() => {
+                self.navigate(Route::Space(id));
+            }
+            LinkTarget::Item(_) | LinkTarget::Space(_) => {
+                self.toast = Some(ToastNotice::error(
+                    "What that link points to isn't in your library.",
+                ));
+            }
+            LinkTarget::Search(query) => {
+                self.navigate(Route::Everything);
+                if let Some(query) = query {
+                    self.search = TextEdit::new(query);
+                }
+                self.focus_search();
+            }
+        }
+    }
+
+    /// Takes in an `inkling://` link the system handed the app.
+    pub fn open_link(&mut self, url: &str) {
+        if let Some(sink) = &self.persistence {
+            sink.open_link(url);
         }
     }
 
@@ -207,6 +250,19 @@ impl InklingApp {
         // An open item shows what arrived, unless the person is in the middle of editing it.
         if !self.detail_dirty && matches!(&self.route, Route::Item(open) if *open == id) {
             self.refresh_detail_buffers(&id);
+        }
+    }
+
+    /// Tells the backend when the screenshot auto-import setting is on or off, once at start
+    /// and again on each change.
+    pub fn sync_screenshot_import(&mut self) {
+        let enabled = self.settings.auto_capture_screenshots;
+        if self.screenshot_import == Some(enabled) {
+            return;
+        }
+        if let Some(sink) = &self.persistence {
+            sink.set_screenshot_import(enabled);
+            self.screenshot_import = Some(enabled);
         }
     }
 
