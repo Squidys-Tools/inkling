@@ -37,27 +37,29 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
     let has_article = card.has_article_content || s.library.articles.contains_key(&card.id);
     let (prev_id, next_id) = s.adjacent_item_ids(&card.id);
 
-    let prev_btn = if let Some(pid) = prev_id {
-        Button::new("Prev")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Regular)
-            .on_press(move |app: &mut InklingApp| app.open_item(pid.clone()))
-            .build(k)
-            .key("detail-prev-btn")
-    } else {
-        el().size(0.0, 0.0)
-    };
+    let prev_btn = prev_id.map_or_else(
+        || el().size(0.0, 0.0),
+        |pid| {
+            Button::new("Prev")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp| app.open_item(pid.clone()))
+                .build(k)
+                .key("detail-prev-btn")
+        },
+    );
 
-    let next_btn = if let Some(nid) = next_id {
-        Button::new("Next")
-            .variant(ButtonVariant::Ghost)
-            .control_size(ControlSize::Regular)
-            .on_press(move |app: &mut InklingApp| app.open_item(nid.clone()))
-            .build(k)
-            .key("detail-next-btn")
-    } else {
-        el().size(0.0, 0.0)
-    };
+    let next_btn = next_id.map_or_else(
+        || el().size(0.0, 0.0),
+        |nid| {
+            Button::new("Next")
+                .variant(ButtonVariant::Ghost)
+                .control_size(ControlSize::Regular)
+                .on_press(move |app: &mut InklingApp| app.open_item(nid.clone()))
+                .build(k)
+                .key("detail-next-btn")
+        },
+    );
 
     let header = row()
         .key("detail-header")

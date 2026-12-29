@@ -192,17 +192,14 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
         let mut related_list = col().key("inspector-similar-list").w_full().gap(4.0);
         for rel in related {
             let rel_id = rel.id.clone();
-            let rel_title = rel
-                .title
-                .clone()
-                .unwrap_or_else(|| "Untitled item".to_owned());
-            let rel_kind = ItemKind::parse_or_default(&rel.kind).as_str().to_owned();
+            let rel_title = rel.title.as_deref().unwrap_or("Untitled item");
+            let rel_kind = ItemKind::parse_or_default(&rel.kind).as_str();
             let short_title = if rel_title.chars().count() > 38 {
                 let mut truncated: String = rel_title.chars().take(37).collect();
                 truncated.push('…');
                 truncated
             } else {
-                rel_title
+                rel_title.to_owned()
             };
             related_list = related_list.child(
                 col()
