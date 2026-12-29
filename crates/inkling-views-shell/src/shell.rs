@@ -95,12 +95,7 @@ fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit) -> El {
     match &s.route {
         Route::Onboarding => onboarding_view(s, k),
         Route::Item(id) => item_detail_view(s, id, k),
-        Route::Shuffle => col()
-            .w_full()
-            .h_full()
-            .min_h(0.0)
-            .child(workspace_topbar_view(s, k))
-            .child(shuffle_view(s, k)),
+        Route::Shuffle => shuffle_view(s, k),
         Route::Everything | Route::Space(_) | Route::Trash => col()
             .w_full()
             .h_full()
@@ -111,7 +106,7 @@ fn build_main_content(s: &InklingApp, main_width: f32, k: &Kit) -> El {
 }
 
 fn build_split_shell(s: &InklingApp, cx: &Cx<InklingApp>, main_content: El, k: &Kit) -> El {
-    let toolbar = Toolbar::new().title(window_route_label(s)).trailing(
+    let mut toolbar = Toolbar::new().trailing(
         IconButton::new(&shell::INSPECTOR)
             .variant(IconButtonVariant::GhostMuted)
             .expanded(s.inspector.is_open())
@@ -124,6 +119,9 @@ fn build_split_shell(s: &InklingApp, cx: &Cx<InklingApp>, main_content: El, k: &
             .build(k)
             .key("inspector-toggle"),
     );
+    if matches!(s.route, Route::Onboarding) {
+        toolbar = toolbar.title("Welcome to Inkling");
+    }
 
     SplitView::new(main_content)
         .sidebar(
@@ -292,23 +290,5 @@ fn modal_content(s: &InklingApp, modal: &ModalKind, k: &Kit) -> El {
         ModalKind::ConfirmImport => confirm_import_view(s, k),
         ModalKind::ConfirmUndoImport(last) => confirm_undo_import_view(last, k),
         ModalKind::QuickPreview(id) => quick_preview_modal_view(s, id, k),
-    }
-}
-
-fn window_route_label(s: &InklingApp) -> String {
-    match &s.route {
-        Route::Everything => "Inkling".to_owned(),
-        Route::Space(id) => s
-            .library
-            .space_by_id(id)
-            .map_or_else(|| "Pile".to_owned(), |sp| sp.name.clone()),
-        Route::Shuffle => "Shuffle".to_owned(),
-        Route::Trash => "Trash".to_owned(),
-        Route::Item(id) => s
-            .library
-            .card_by_id(id)
-            .and_then(|c| c.title.clone())
-            .unwrap_or_else(|| "Item".to_owned()),
-        Route::Onboarding => "Welcome to Inkling".to_owned(),
     }
 }

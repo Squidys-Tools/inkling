@@ -1,47 +1,140 @@
-//! Text-first editorial card bodies: Quote, Book, Note, Post, and Article.
+//! Text-first editorial card bodies matching Inkling's paper-in-pocket, quote, book, and post craft.
 
-use inkling_protocol::LibraryCard;
-use inkling_rune_kit::{InklingTokens, hairline, icons};
-use rune::{El, col, el, icon, row, text};
+use inkling_protocol::{ItemKind, LibraryCard};
+use inkling_rune_kit::{InklingTokens, kind_label};
+use rune::{El, col, el, row, text};
 use rune_kit::Kit;
 
-pub(super) fn quote_card_body(quote: &str, attribution: &str, t: &InklingTokens, k: &Kit) -> El {
-    col()
-        .w_full()
-        .px(18.0)
-        .pb(18.0)
-        .gap(10.0)
-        .child(
-            text("“")
-                .font(inkling_rune_kit::sized(k.ty.body_medium, 34.0))
-                .color(t.card.quote_mark),
-        )
-        .child(
-            text(quote.to_owned())
-                .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
-                .color(t.card.quote_text)
-                .wrap(),
-        )
-        .child(el().w(32.0).h(1.0).fill(t.card.quote_rule))
-        .child(
-            text(if attribution.is_empty() {
-                "Saved quote".to_owned()
-            } else {
-                attribution.to_owned()
-            })
-            .font(inkling_rune_kit::sized(k.ty.small, 11.5))
-            .color(t.card.quote_kicker)
-            .wrap(),
-        )
-}
-
-pub(super) fn book_card_body(
+/// Paper sheet rising out of a dark pocket backdrop (Note, Article, PDF, File, Video-without-poster).
+pub(super) fn paper_pocket_card(
+    kind: ItemKind,
+    footnote: Option<String>,
     title: &str,
-    author: &str,
-    meta: &str,
+    excerpt: &str,
+    extension: Option<&str>,
     t: &InklingTokens,
     k: &Kit,
 ) -> El {
+    let hue = t.kind.for_kind(kind);
+    let mut head = row()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(8.0)
+        .child(
+            row()
+                .items_center()
+                .gap(6.0)
+                .child(el().size(5.0, 5.0).radius(2.5).fill(hue))
+                .child(
+                    text(kind_label(kind).to_uppercase())
+                        .font(inkling_rune_kit::sized(k.ty.mono, 10.0).tracking(0.08))
+                        .color(t.muted),
+                ),
+        );
+    if let Some(foot) = footnote.filter(|f| !f.is_empty()) {
+        head = head.child(
+            text(foot.to_uppercase())
+                .font(inkling_rune_kit::sized(k.ty.mono, 10.0).tracking(0.06))
+                .color(t.faint),
+        );
+    }
+
+    let mut sheet = col()
+        .w_full()
+        .fill(t.card.paper)
+        .border_sides([1.0, 1.0, 0.0, 1.0], t.card.paper_edge)
+        .radius(8.0)
+        .px(16.0)
+        .pt(14.0)
+        .pb(20.0)
+        .gap(9.0)
+        .child(head)
+        .child(
+            text(title.to_owned())
+                .font(inkling_rune_kit::sized(k.ty.body_medium, 15.5))
+                .color(t.ink_strong)
+                .wrap(),
+        );
+
+    if !excerpt.trim().is_empty() {
+        sheet = sheet.child(
+            text(excerpt.to_owned())
+                .font(inkling_rune_kit::sized(k.ty.ui, 12.5))
+                .color(t.muted)
+                .wrap(),
+        );
+    } else if let Some(ext) = extension {
+        sheet = sheet.child(
+            el().pt(18.0).child(
+                text(format!(".{ext}"))
+                    .font(inkling_rune_kit::sized(k.ty.body_medium, 24.0))
+                    .color(t.muted),
+            ),
+        );
+    }
+
+    col()
+        .w_full()
+        .fill(t.card.paper_back)
+        .px(14.0)
+        .pt(22.0)
+        .pb(0.0)
+        .child(sheet)
+}
+
+pub(super) fn quote_card_body(quote: &str, attribution: &str, t: &InklingTokens, k: &Kit) -> El {
+    let trimmed = quote.trim();
+    let display_quote = if trimmed.starts_with('“') || trimmed.starts_with('"') {
+        trimmed.to_owned()
+    } else {
+        format!("“{trimmed}”")
+    };
+    let mut card = col()
+        .w_full()
+        .px(22.0)
+        .pt(16.0)
+        .pb(20.0)
+        .gap(10.0)
+        .child(
+            text("“")
+                .font(inkling_rune_kit::sized(k.ty.body_medium, 44.0))
+                .color(t.card.quote_mark),
+        )
+        .child(
+            text(display_quote)
+                .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
+                .color(t.card.quote_text)
+                .wrap(),
+        );
+
+    let attr = attribution.trim();
+    if !attr.is_empty() {
+        let attr_line = if attr.starts_with('—') || attr.starts_with('-') {
+            attr.to_owned()
+        } else {
+            format!("— {attr}")
+        };
+        card = card
+            .child(
+                row()
+                    .w_full()
+                    .justify_end()
+                    .pt(10.0)
+                    .child(el().w(76.0).h(1.0).fill(t.card.quote_rule)),
+            )
+            .child(
+                row().w_full().justify_end().child(
+                    text(attr_line)
+                        .font(inkling_rune_kit::sized(k.ty.mono, 10.5))
+                        .color(t.card.quote_kicker),
+                ),
+            );
+    }
+    card
+}
+
+pub(super) fn book_card_body(title: &str, author: &str, t: &InklingTokens, k: &Kit) -> El {
     let cloth = match title.len() % 5 {
         0 => t.book.cloth_rust,
         1 => t.book.cloth_teal,
@@ -49,83 +142,78 @@ pub(super) fn book_card_body(
         3 => t.book.cloth_olive,
         _ => t.book.cloth_plum,
     };
-    col()
-        .w_full()
-        .px(16.0)
-        .pb(16.0)
-        .gap(10.0)
+    let cover = row()
+        .w(158.0)
+        .h(216.0)
+        .radius(6.0)
+        .fill(cloth)
+        .border(1.0, t.card.paper_edge)
+        .clip_rounded(6.0)
+        // Spine groove and hinge hairline.
+        .child(el().w(10.0).h_full().fill(t.scrim))
+        .child(el().w(1.0).h_full().fill(t.card.paper_edge))
         .child(
-            row()
-                .w_full()
-                .h(164.0)
-                .radius(8.0)
-                .fill(cloth)
-                .border(1.0, t.card.paper_edge)
-                .clip_rounded(8.0)
-                // Spine groove, then a hairline crease where the cover hinges.
-                .child(el().w(10.0).h_full().fill(t.scrim))
-                .child(el().w(1.0).h_full().fill(t.card.paper_edge))
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .h_full()
+                .px(14.0)
+                .py(18.0)
+                .items_center()
+                .justify_between()
                 .child(
                     col()
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .h_full()
-                        .px(14.0)
-                        .py(16.0)
-                        .justify_between()
+                        .w_full()
+                        .items_center()
+                        .gap(10.0)
                         .child(
-                            col()
-                                .w_full()
-                                .gap(10.0)
-                                .child(
-                                    text(title.to_owned())
-                                        .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
-                                        .color(t.book.foil)
-                                        .wrap(),
-                                )
-                                .child(el().w(24.0).h(1.0).fill(t.book.foil)),
-                        )
-                        .child(
-                            text(author.to_owned())
-                                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.0))
+                            text(title.to_owned())
+                                .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
                                 .color(t.book.foil)
                                 .wrap(),
-                        ),
+                        )
+                        .child(el().w(28.0).h(1.0).fill(t.book.foil)),
                 )
-                // Cream page block showing past the fore-edge of the cover.
-                .child(el().w(4.0).h_full().fill(t.book.page)),
+                .child(
+                    text(author.to_owned())
+                        .font(inkling_rune_kit::sized(k.ty.mono, 9.5).tracking(0.06))
+                        .color(t.book.foil)
+                        .wrap(),
+                ),
         )
-        .child(
-            text(if meta.is_empty() {
-                "Book".to_owned()
-            } else {
-                meta.to_owned()
-            })
-            .font(inkling_rune_kit::sized(k.ty.mono, 10.5))
-            .color(t.muted),
-        )
-}
+        // Cream page block fore-edge.
+        .child(el().w(4.0).h_full().fill(t.book.page));
 
-pub(super) fn note_card_body(title: &str, desc: &str, t: &InklingTokens, k: &Kit) -> El {
     col()
         .w_full()
-        .px(16.0)
-        .pt(2.0)
-        .pb(18.0)
-        .gap(8.0)
-        .child(el().w(20.0).h(2.0).radius(1.0).fill(t.accent))
-        .child(
-            text(title.to_owned())
-                .font(inkling_rune_kit::sized(k.ty.ui_medium, 14.5))
-                .color(t.ink_strong)
-                .wrap(),
-        )
-        .child(
-            text(desc.to_owned())
-                .font(inkling_rune_kit::sized(k.ty.ui, 12.5))
-                .color(t.ink_soft)
-                .wrap(),
-        )
+        .fill(t.card.paper_back)
+        .px(24.0)
+        .py(22.0)
+        .items_center()
+        .child(cover)
+}
+
+pub(super) fn note_card_body(
+    title: &str,
+    desc: &str,
+    words: Option<&str>,
+    t: &InklingTokens,
+    k: &Kit,
+) -> El {
+    let body = words
+        .map(str::trim)
+        .filter(|w| !w.is_empty())
+        .unwrap_or(desc);
+    let count = body.split_whitespace().count();
+    let footnote = (count > 0).then(|| {
+        if count == 1 {
+            "1 word".to_owned()
+        } else {
+            format!("{count} words")
+        }
+    });
+    let excerpt = if desc.trim().is_empty() { body } else { desc };
+    paper_pocket_card(ItemKind::Note, footnote, title, excerpt, None, t, k)
 }
 
 pub(super) fn post_card_body(
@@ -135,89 +223,108 @@ pub(super) fn post_card_body(
     t: &InklingTokens,
     k: &Kit,
 ) -> El {
-    // Posts saved from X arrive titled "@handle: body"; set the handle apart as a byline.
     let (handle, lead) = match title.split_once(':') {
         Some((h, rest)) if h.starts_with('@') && !h.contains(' ') => (Some(h), rest.trim_start()),
         _ => (None, title),
     };
-    let mut body = col().w_full().px(16.0).pt(2.0).pb(16.0).gap(8.0);
-    if let Some(h) = handle {
-        body = body.child(
-            text(h.to_owned())
-                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
-                .color(t.accent_strong),
-        );
-    }
-    body.child(
-        text(lead.to_owned())
-            .font(inkling_rune_kit::sized(k.ty.body_medium, 14.5))
-            .color(t.ink_strong)
-            .wrap(),
-    )
-    .child(
-        text(desc.to_owned())
-            .font(inkling_rune_kit::sized(k.ty.small, 12.0))
-            .color(t.muted)
-            .wrap(),
-    )
-    .child(
-        text(source.to_owned())
-            .font(inkling_rune_kit::sized(k.ty.mono, 10.5))
-            .color(t.faint),
-    )
-}
+    let author = handle.map_or_else(
+        || {
+            if source.is_empty() {
+                "Post".to_owned()
+            } else {
+                source.to_owned()
+            }
+        },
+        |h| h.trim_start_matches('@').to_owned(),
+    );
+    let initial = author
+        .chars()
+        .next()
+        .map_or_else(|| "P".to_owned(), |c| c.to_uppercase().to_string());
 
-/// `domain · N min read`, shown as the article card's eyebrow.
-pub(super) fn article_meta(card: &LibraryCard, source: &str) -> String {
-    let mut parts = Vec::new();
-    if !source.is_empty() {
-        parts.push(source.to_owned());
-    }
-    if let Some(mins) = card
-        .metadata
-        .reading_minutes
-        .as_ref()
-        .and_then(serde_json::Value::as_u64)
-    {
-        parts.push(format!("{mins} min read"));
-    }
-    if parts.is_empty() {
-        "Web article".to_owned()
-    } else {
-        parts.join(" · ")
-    }
-}
-
-pub(super) fn article_card_body(title: &str, desc: &str, t: &InklingTokens, k: &Kit) -> El {
-    col()
+    let mut card = col()
         .w_full()
         .px(16.0)
-        .pt(2.0)
-        .pb(14.0)
-        .gap(8.0)
-        .child(
-            text(title.to_owned())
-                .font(inkling_rune_kit::sized(k.ty.body_medium, 15.5))
-                .color(t.ink_strong)
-                .wrap(),
-        )
-        .child(
-            text(desc.to_owned())
-                .font(inkling_rune_kit::sized(k.ty.ui, 12.5))
-                .color(t.card.article_muted)
-                .wrap(),
-        )
-        .child(el().w_full().pt(4.0).child(hairline(k)))
+        .py(16.0)
+        .gap(10.0)
         .child(
             row()
                 .w_full()
                 .items_center()
                 .justify_between()
+                .gap(8.0)
                 .child(
-                    text("Read the original")
-                        .font(inkling_rune_kit::sized(k.ty.small, 11.0))
-                        .color(t.faint),
+                    row()
+                        .items_center()
+                        .gap(9.0)
+                        .min_w(0.0)
+                        .child(
+                            row()
+                                .size(28.0, 28.0)
+                                .radius(14.0)
+                                .center()
+                                .fill(t.hover)
+                                .border(1.0, t.border)
+                                .child(
+                                    text(initial)
+                                        .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
+                                        .color(t.ink_strong),
+                                ),
+                        )
+                        .child(
+                            col()
+                                .gap(1.0)
+                                .min_w(0.0)
+                                .child(
+                                    text(author)
+                                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                                        .color(t.ink_strong),
+                                )
+                                .child(
+                                    text(handle.unwrap_or(source).to_owned())
+                                        .font(inkling_rune_kit::sized(k.ty.small, 11.0))
+                                        .color(t.muted),
+                                ),
+                        ),
                 )
-                .child(icon(&icons::EXTERNAL_LINK, 12.0).color(t.faint)),
+                .child(
+                    text("𝕏")
+                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 13.0))
+                        .color(t.muted),
+                ),
         )
+        .child(
+            text(lead.to_owned())
+                .font(inkling_rune_kit::sized(k.ty.ui, 13.5))
+                .color(t.ink)
+                .wrap(),
+        );
+
+    if !desc.trim().is_empty() {
+        card = card.child(
+            text(desc.to_owned())
+                .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                .color(t.ink_soft)
+                .wrap(),
+        );
+    }
+    card
+}
+
+pub(super) fn article_card_body(
+    card: &LibraryCard,
+    title: &str,
+    desc: &str,
+    source: &str,
+    t: &InklingTokens,
+    k: &Kit,
+) -> El {
+    let footnote = card
+        .metadata
+        .reading_minutes
+        .as_ref()
+        .and_then(serde_json::Value::as_u64)
+        .map(|mins| format!("{mins} min read"))
+        .or_else(|| (!source.is_empty()).then(|| source.to_owned()));
+    paper_pocket_card(ItemKind::Article, footnote, title, desc, None, t, k)
 }

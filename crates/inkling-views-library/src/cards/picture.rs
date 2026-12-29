@@ -16,6 +16,18 @@ pub fn picture_frame(
     over: Option<El>,
     placeholder: El,
 ) -> El {
+    picture_frame_rounded(card, pictures, height, 10.0, over, placeholder)
+}
+
+/// Same as [`picture_frame`], with an explicit corner radius (e.g. `16.0` for full-bleed image cards).
+pub fn picture_frame_rounded(
+    card: &LibraryCard,
+    pictures: &Pictures,
+    height: f32,
+    radius: f32,
+    over: Option<El>,
+    placeholder: El,
+) -> El {
     let Some(path) = picture_path(card) else {
         return placeholder;
     };
@@ -24,7 +36,7 @@ pub fn picture_frame(
             let mut drawn = col()
                 .w_full()
                 .h(height)
-                .radius(10.0)
+                .radius(radius)
                 .center()
                 .pixels_fit(&pixels, SurfaceFit::Fill);
             if let Some(over) = over {
