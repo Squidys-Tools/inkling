@@ -40,6 +40,17 @@ pub struct ToastNotice {
     pub undo_import: bool,
     /// Items just moved to the Trash, for Undo to bring back.
     pub restorable: Vec<String>,
+    /// Filing just done, for Undo to reverse.
+    pub refile: Option<Refile>,
+}
+
+/// Items just put in a Pile, or just taken out of one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Refile {
+    pub pile: String,
+    /// Only the items the change touched.
+    pub ids: Vec<String>,
+    pub added: bool,
 }
 
 impl ToastNotice {
@@ -63,6 +74,16 @@ impl ToastNotice {
         }
     }
 
+    /// Creates a toast offering to reverse some filing.
+    #[must_use]
+    pub fn with_undo_filing(message: impl Into<String>, refile: Refile) -> Self {
+        Self {
+            action_label: Some("Undo".to_owned()),
+            refile: Some(refile),
+            ..Self::info(message)
+        }
+    }
+
     /// Creates an informational toast with no action button.
     #[must_use]
     pub fn info(message: impl Into<String>) -> Self {
@@ -73,6 +94,7 @@ impl ToastNotice {
             undo_space_delete: false,
             undo_import: false,
             restorable: Vec::new(),
+            refile: None,
         }
     }
 
@@ -86,6 +108,7 @@ impl ToastNotice {
             undo_space_delete: false,
             undo_import: false,
             restorable: Vec::new(),
+            refile: None,
         }
     }
 
@@ -99,6 +122,7 @@ impl ToastNotice {
             undo_space_delete: true,
             undo_import: false,
             restorable: Vec::new(),
+            refile: None,
         }
     }
 }
@@ -115,6 +139,8 @@ pub struct InklingApp {
     pub viewed_ahead: Vec<String>,
     /// The card last picked or dropped by hand, where a Shift-click picks from.
     pub pick_anchor: Option<String>,
+    /// Whether the picked cards' list of Piles is open.
+    pub pile_picker_open: bool,
     pub modal: Option<ModalKind>,
     /// A chosen file's links, waiting for the person to agree to import them.
     pub pending_import: Option<ImportPlan>,
@@ -193,6 +219,7 @@ impl InklingApp {
             viewed_back: Vec::new(),
             viewed_ahead: Vec::new(),
             pick_anchor: None,
+            pile_picker_open: false,
             modal: None,
             pending_import: None,
             sidebar: PaneState::new(244.0).range(188.0, 340.0),
@@ -260,6 +287,7 @@ impl InklingApp {
             _ => self.forget_viewed(),
         }
         self.modal = None;
+        self.pile_picker_open = false;
         self.search_focused = false;
         self.library.selected_ids.clear();
         self.library.focused_card_index = None;
@@ -862,6 +890,7 @@ impl InklingApp {
 
     /// Clears all selected cards.
     pub fn clear_selection(&mut self) {
+        self.pile_picker_open = false;
         self.library.selected_ids.clear();
     }
 
