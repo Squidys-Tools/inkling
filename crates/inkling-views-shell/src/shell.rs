@@ -51,6 +51,7 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .h_full()
         .fill(t.window)
         .on_drop_files(|app: &mut InklingApp, files, _| app.add_files(files))
+        .on_paste_content(|app: &mut InklingApp, content, _| app.paste(content))
         .child(shell_el);
 
     if let Some(ref toast) = s.toast {

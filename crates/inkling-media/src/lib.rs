@@ -2,6 +2,7 @@
 //! and perceptual `dHash` image deduplication.
 
 pub mod fingerprint;
+pub mod near;
 pub mod palette;
 pub mod thumbnail;
 

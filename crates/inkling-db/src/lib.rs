@@ -76,6 +76,7 @@ pub struct LibraryDb {
     path: PathBuf,
     conn: DatabaseConnection,
     fts5_enabled: bool,
+    intake: std::sync::Arc<tokio::sync::Mutex<()>>,
 }
 
 impl LibraryDb {
@@ -139,7 +140,13 @@ impl LibraryDb {
             path,
             conn,
             fts5_enabled: true,
+            intake: std::sync::Arc::default(),
         })
+    }
+
+    /// Held while something is looked for and then saved, so that it is saved once.
+    pub async fn intake(&self) -> tokio::sync::OwnedMutexGuard<()> {
+        std::sync::Arc::clone(&self.intake).lock_owned().await
     }
 
     pub fn path(&self) -> &Path {

@@ -145,7 +145,8 @@ async fn kinds_follow_the_file_and_an_upload_cannot_replace_its_thumbnail() {
             &library.paths,
             NewFile {
                 name,
-                bytes: b"bytes",
+                // Different bytes each, or they would be one file saved again.
+                bytes: name.as_bytes(),
                 ..Default::default()
             },
         )

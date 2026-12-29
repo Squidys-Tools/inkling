@@ -1,5 +1,5 @@
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use inkling_ai::Embedder;
@@ -20,7 +20,17 @@ use inkling_updater::{
 
 use super::sink::LiveDesktopSink;
 use super::updates::show_update;
-use super::{DesktopArgs, boot_desktop_session, take_staged_init};
+use super::{DesktopArgs, LiveDesktopSession, boot_desktop_session, take_staged_init};
+
+/// Boots a session and takes the window state it staged, one test at a time: the
+/// staging slot belongs to the process, so tests booting side by side took each
+/// other's window.
+fn boot(args: &DesktopArgs) -> (LiveDesktopSession, InklingApp) {
+    static BOOTING: Mutex<()> = Mutex::new(());
+    let _one = BOOTING.lock().unwrap_or_else(PoisonError::into_inner);
+    let session = boot_desktop_session(args).expect("boot embedded session");
+    (session, take_staged_init())
+}
 
 #[test]
 fn boots_real_embedded_desktop_session_and_exports_backup() {
@@ -33,8 +43,7 @@ fn boots_real_embedded_desktop_session_and_exports_backup() {
         receiver_ports: vec![0],
         links: Vec::new(),
     };
-    let session = boot_desktop_session(&args).expect("boot embedded session");
-    let mut app = take_staged_init();
+    let (session, mut app) = boot(&args);
 
     assert!(app.settings.receiver_port > 0);
     assert!(!app.settings.extension_connected);
@@ -76,8 +85,7 @@ fn a_browser_connects_and_its_saves_show_in_the_open_window() {
         receiver_ports: vec![0],
         links: Vec::new(),
     };
-    let session = boot_desktop_session(&args).expect("boot embedded session");
-    let mut app = take_staged_init();
+    let (session, mut app) = boot(&args);
     let state = &session.host.as_ref().expect("live").state;
 
     let request = state.extension.request().expect("random").expect("request");
@@ -132,8 +140,7 @@ fn a_link_saves_what_it_carries_and_then_points_at_it() {
         receiver_ports: vec![0],
         links: Vec::new(),
     };
-    let session = boot_desktop_session(&args).expect("boot embedded session");
-    let mut app = take_staged_init();
+    let (session, mut app) = boot(&args);
     assert_eq!(app.library.cards.len(), 1);
 
     app.open_link("inkling://quote?body=Stay%20curious&author=Someone");
@@ -170,8 +177,7 @@ fn auto_import_saves_what_arrives_in_the_watched_folder() {
         receiver_ports: vec![0],
         links: Vec::new(),
     };
-    let session = boot_desktop_session(&args).expect("boot embedded session");
-    let mut app = take_staged_init();
+    let (session, mut app) = boot(&args);
     let state = &session.host.as_ref().expect("live").state;
     state.screenshots.lock().expect("lock").directories = vec![shots.path().to_path_buf()];
 
@@ -223,8 +229,7 @@ fn a_screenshot_lands_in_the_space_that_was_open() {
         receiver_ports: vec![0],
         links: Vec::new(),
     };
-    let session = boot_desktop_session(&args).expect("boot embedded session");
-    let mut app = take_staged_init();
+    let (session, mut app) = boot(&args);
 
     // Without a window system, the person is told why nothing happened.
     app.take_screenshot();
@@ -392,8 +397,7 @@ fn a_dropped_file_becomes_a_card_of_its_kind() {
         receiver_ports: vec![0],
         links: Vec::new(),
     };
-    let session = boot_desktop_session(&args).expect("boot embedded session");
-    let mut app = take_staged_init();
+    let (session, mut app) = boot(&args);
 
     app.open_new_space();
     app.new_space.name = rune::TextEdit::new("Sketches");
@@ -421,6 +425,58 @@ fn a_dropped_file_becomes_a_card_of_its_kind() {
             .as_ref()
             .is_some_and(|toast| toast.is_error && toast.message.contains("missing.pdf"))
     );
+
+    // Pasting over an open Pile saves into it, and leaves a half-typed note alone.
+    app.route = Route::Space(pile.clone());
+    app.capture.note_body = rune::TextEdit::new("half typed");
+    let pasted = rune::ClipboardImage::from_rgba(1, 1, &[255, 0, 0, 255]).expect("png");
+    app.paste(&rune::ClipboardContent::default().with_image(pasted));
+    app.paste(&"example.com/story".into());
+    app.paste(&"Buy oat milk\nand bread".into());
+    assert_eq!(app.capture.note_body.text, "half typed");
+    for _ in 0..100 {
+        app.sync_library();
+        if app.library.space_members[&pile].len() == 4 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let kinds: Vec<_> = app
+        .library
+        .cards
+        .iter()
+        .map(|card| ItemKind::parse_or_default(&card.kind))
+        .collect();
+    assert_eq!(app.library.space_members[&pile].len(), 4, "{kinds:?}");
+    assert_eq!(
+        kinds
+            .iter()
+            .filter(|kind| **kind == ItemKind::Image)
+            .count(),
+        2
+    );
+    assert!(kinds.contains(&ItemKind::Article) && kinds.contains(&ItemKind::Note));
+    assert!(
+        app.library
+            .cards
+            .iter()
+            .any(|card| card.source_url.as_deref() == Some("https://example.com/story"))
+    );
+
+    // Adding what is already here opens it and saves nothing.
+    app.route = Route::Everything;
+    app.toast = None;
+    let held = app.library.cards.len();
+    app.add_files(&[dir.path().join("sketch.png")]);
+    for _ in 0..100 {
+        app.sync_library();
+        if app.toast.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(app.library.cards.len(), held);
+    assert!(matches!(app.route, Route::Item(_)), "{:?}", app.route);
 
     session.shutdown();
 }

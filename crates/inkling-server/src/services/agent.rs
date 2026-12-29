@@ -398,7 +398,11 @@ impl pb::AgentService for AgentServiceImpl {
         self.state.emit_item_changed(&saved.detail.id);
         Response::ok(pb::AgentSaveFileResponse {
             id: saved.detail.id,
-            status: "created".to_owned(),
+            status: if saved.existing {
+                "existing".to_owned()
+            } else {
+                "created".to_owned()
+            },
             ..Default::default()
         })
     }

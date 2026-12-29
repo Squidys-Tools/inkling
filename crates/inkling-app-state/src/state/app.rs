@@ -20,6 +20,9 @@ use crate::backend::PersistenceSink;
 use crate::platform::{PlatformKind, current_platform};
 
 /// Lightweight transient notification banner shown at the bottom edge of the workspace.
+/// Said when something saved again opens what the library already had.
+pub(super) const ALREADY_SAVED: &str = "Already in your library.";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ToastNotice {
     pub message: String,
@@ -618,10 +621,26 @@ impl InklingApp {
         let answers = sink.take_answers();
         let changed = !answers.is_empty();
         for answer in answers {
-            if let LibraryAnswer::Failed(ref message) = answer {
-                self.toast = Some(ToastNotice::error(message.clone()));
+            let mut open = None;
+            match answer {
+                LibraryAnswer::Failed(ref message) => {
+                    self.toast = Some(ToastNotice::error(message.clone()));
+                }
+                LibraryAnswer::Added {
+                    ref card,
+                    existing: true,
+                    alone,
+                    ..
+                } => {
+                    self.toast = Some(ToastNotice::info(ALREADY_SAVED));
+                    open = alone.then(|| card.id.clone());
+                }
+                _ => {}
             }
             self.library.take_answer(answer);
+            if let Some(id) = open {
+                self.open_item(id);
+            }
         }
         changed
     }

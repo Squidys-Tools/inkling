@@ -10,7 +10,7 @@ use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput, 
 use inkling_protocol::{CapturedItem, ItemContent, ItemKind, ItemRecord, LibraryCard, job_kind};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, Set, Statement,
+    QuerySelect, Set, Statement,
 };
 use serde_json::{Map, Value};
 use std::collections::HashSet;
@@ -171,13 +171,9 @@ impl LibraryDb {
             .filter(|t| !t.is_empty())
             .map(ToOwned::to_owned);
 
-        if let Some(existing) = item::Entity::find()
-            .filter(item::Column::SourceUrl.eq(&trimmed))
-            .order_by_asc(item::Column::Archived)
-            .order_by_asc(item::Column::CreatedAt)
-            .one(self.conn())
-            .await?
-        {
+        // Held until the row is in, so that two saves of one page make one item.
+        let _intake = self.intake().await;
+        if let Some(existing) = self.find_page(&trimmed).await? {
             let needs_restore = existing.archived != 0;
             let needs_title = existing.title.is_none() && cleaned_title.is_some();
             if needs_restore || needs_title {
