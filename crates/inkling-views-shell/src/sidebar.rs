@@ -236,6 +236,7 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         let active = matches!(&s.route, Route::Space(id) if id == &sid);
         let count = s.library.space_count(space);
         let press_id = sid.clone();
+        let display_name = truncate_sidebar_label(&space.name, 20);
 
         list = list.child(
             row()
@@ -262,10 +263,11 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
                     row()
                         .items_center()
                         .gap(10.0)
+                        .grow(1.0)
                         .min_w(0.0)
                         .child(space_dot(space.color, 7.0, k))
                         .child(
-                            text(space.name.clone())
+                            text(display_name)
                                 .font(if active {
                                     inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
                                 } else {
@@ -279,6 +281,16 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
     }
 
     col().w_full().gap(6.0).child(header).child(list)
+}
+
+fn truncate_sidebar_label(name: &str, max_chars: usize) -> String {
+    if name.chars().count() > max_chars {
+        let mut out: String = name.chars().take(max_chars.saturating_sub(1)).collect();
+        out.push('…');
+        out
+    } else {
+        name.to_owned()
+    }
 }
 
 fn nav_row(
