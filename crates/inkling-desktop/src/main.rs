@@ -26,13 +26,26 @@ fn resolve_library_dir(override_dir: Option<PathBuf>) -> PathBuf {
     })
 }
 
+/// The earlier app's own folder is looked in only for the default library: someone
+/// who names a folder is asking for that one.
+fn desktop_config(override_dir: Option<PathBuf>) -> DesktopConfig {
+    let default_library = override_dir.is_none();
+    let mut config = DesktopConfig::for_library(resolve_library_dir(override_dir));
+    if default_library {
+        config
+            .earlier_libraries
+            .extend(inkling_core::earlier_app_library());
+    }
+    config
+}
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     init_tracing(false);
     let args = Args::parse();
-    let lib_dir = resolve_library_dir(args.library_directory);
+    let config = desktop_config(args.library_directory);
 
-    let host = RunningDesktopHost::start(DesktopConfig::for_library(lib_dir)).await?;
+    let host = RunningDesktopHost::start(config).await?;
     tracing::info!(
         rpc = %host.info.rpc_base_url,
         mcp = %host.info.mcp_http_url,

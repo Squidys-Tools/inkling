@@ -342,22 +342,6 @@ impl InklingApp {
         self.library.focused_card_index = None;
     }
 
-    /// Triggers a portable library backup export through the active persistence sink.
-    pub fn export_library_backup(&mut self) {
-        let Some(ref sink) = self.persistence else {
-            self.toast = Some(ToastNotice::error("No local library database attached."));
-            return;
-        };
-        match sink.export_backup() {
-            Ok(summary) => {
-                self.toast = Some(ToastNotice::info(summary));
-            }
-            Err(err) => {
-                self.toast = Some(ToastNotice::error(err));
-            }
-        }
-    }
-
     /// Toggles granular MCP agent read access and persists it to SQLite.
     pub fn toggle_agent_read(&mut self) {
         self.settings.agent_read_enabled = !self.settings.agent_read_enabled;

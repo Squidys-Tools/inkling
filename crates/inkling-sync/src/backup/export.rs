@@ -1,97 +1,145 @@
-//! Portable library directory export.
+//! Writing the library out to a folder of its own.
 
+use super::assets::{Copied, copy_assets_off_thread, recorded_assets};
 use super::manifest::{
-    ExportManifest, ExportedItem, ExportedSpace, ensure_no_symlink_components_under,
+    ExportManifest, ExportedColor, ExportedItem, ExportedMember, ExportedSpace,
     normalize_space_color, sort_exported_spaces, write_manifest_file,
 };
-use super::zip_guard::validate_archive_entry_path;
 use crate::SyncError;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
-use inkling_db::entities::{item, space};
+use inkling_db::entities::{color, item, space, space_exclusion, space_item};
 use inkling_protocol::ExportReport;
 use sea_orm::EntityTrait;
-use std::collections::HashSet;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-fn copy_export_asset(
-    paths: &LibraryPaths,
-    destination: &Path,
-    rel: &str,
-    created_dirs: &mut HashSet<PathBuf>,
-) -> Result<Option<u64>, SyncError> {
-    let safe_rel = validate_archive_entry_path(rel)?;
-    let checked_src = ensure_no_symlink_components_under(paths.root(), &safe_rel)?;
-    let Ok(src) = paths.resolve_existing_asset(&safe_rel) else {
-        tracing::warn!(asset = %rel, "skipping missing asset during export");
-        return Ok(None);
+/// `YYYY-MM-DD-HHMMSS` in the person's time, given `Date.getTimezoneOffset()` minutes.
+fn folder_stamp(now_millis: i64, timezone_offset_minutes: i32) -> String {
+    let seconds = now_millis.div_euclid(1000) - i64::from(timezone_offset_minutes) * 60;
+    let (days, time) = (seconds.div_euclid(86_400), seconds.rem_euclid(86_400));
+    // Days since 1970-01-01 to a calendar date (Howard Hinnant's `civil_from_days`).
+    let shifted = days + 719_468;
+    let era = shifted.div_euclid(146_097);
+    let of_era = shifted.rem_euclid(146_097);
+    let year_of_era = (of_era - of_era / 1460 + of_era / 36_524 - of_era / 146_096) / 365;
+    let of_year = of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * of_year + 2) / 153;
+    let day = of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
     };
-    if !checked_src.is_file() || !src.is_file() {
-        tracing::warn!(asset = %rel, "skipping missing asset during export");
-        return Ok(None);
-    }
-    let dst = ensure_no_symlink_components_under(destination, &safe_rel)?;
-    if let Some(parent) = dst.parent()
-        && !created_dirs.contains(parent)
-    {
-        fs::create_dir_all(parent)?;
-        created_dirs.insert(parent.to_path_buf());
-    }
-    match fs::copy(&src, &dst) {
-        Ok(copied) => Ok(Some(copied)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => {
-            tracing::warn!(asset = %rel, "skipping missing asset during export");
-            Ok(None)
-        }
-        Err(err) => Err(SyncError::Io(err)),
-    }
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}-{:02}{:02}{:02}",
+        time / 3600,
+        time / 60 % 60,
+        time % 60
+    )
 }
 
-/// Exports the full library (items, spaces, and contained asset files) into `destination`.
-/// Missing on-disk asset files are skipped with a warning rather than aborting export.
+/// A folder of its own for each export, so one never overwrites another or mixes
+/// with what is already in the folder the person picked.
+fn new_export_folder(
+    paths: &LibraryPaths,
+    destination: &Path,
+    timezone_offset_minutes: i32,
+) -> Result<PathBuf, SyncError> {
+    fs::create_dir_all(destination)?;
+    let assets = fs::canonicalize(paths.assets_dir()).unwrap_or_else(|_| paths.assets_dir());
+    if fs::canonicalize(destination)?.starts_with(&assets) {
+        return Err(SyncError::UnsafePath(
+            "choose a folder outside inkling's own asset store".to_owned(),
+        ));
+    }
+    let stamp = folder_stamp(inkling_core::now_millis(), timezone_offset_minutes);
+    for attempt in 1..1000 {
+        let suffix = if attempt == 1 {
+            String::new()
+        } else {
+            format!("-{attempt}")
+        };
+        let folder = destination.join(format!("inkling-export-{stamp}{suffix}"));
+        match fs::create_dir(&folder) {
+            Ok(()) => return Ok(folder),
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Err(SyncError::Io(io::Error::new(
+        io::ErrorKind::AlreadyExists,
+        "every export folder name for this moment is taken",
+    )))
+}
+
+/// Exports the full library (items, Spaces and what they hold, and every item's files)
+/// into a new folder inside `destination`. Missing asset files are counted and skipped.
 pub async fn export_library(
     db: &LibraryDb,
     paths: &LibraryPaths,
     destination: &Path,
+    timezone_offset_minutes: i32,
 ) -> Result<ExportReport, SyncError> {
-    fs::create_dir_all(destination)?;
+    let folder = new_export_folder(paths, destination, timezone_offset_minutes)?;
+    let report = write_export(db, paths, &folder).await;
+    match &report {
+        Ok(report) => {
+            let last = LastExport {
+                exported_at: inkling_core::now_millis(),
+                items: report.items,
+            };
+            db.set_setting(LAST_EXPORT_KEY, &serde_json::to_string(&last)?)
+                .await?;
+        }
+        // Half a backup must not be mistaken for one.
+        Err(_) => {
+            let _ = fs::remove_dir_all(&folder);
+        }
+    }
+    report
+}
+
+const LAST_EXPORT_KEY: &str = "last_export";
+
+/// When the library was last exported, and how many items that copy held.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastExport {
+    pub exported_at: i64,
+    pub items: u64,
+}
+
+pub async fn last_export(db: &LibraryDb) -> Result<Option<LastExport>, SyncError> {
+    Ok(db
+        .get_setting(LAST_EXPORT_KEY)
+        .await?
+        .and_then(|raw| serde_json::from_str(&raw).ok()))
+}
+
+async fn write_export(
+    db: &LibraryDb,
+    paths: &LibraryPaths,
+    folder: &Path,
+) -> Result<ExportReport, SyncError> {
     let items = item::Entity::find().all(db.conn()).await?;
-    let spaces = space::Entity::find().all(db.conn()).await?;
 
     let mut archived_items = 0u64;
-    let mut asset_files = 0u64;
-    let mut skipped_assets = 0u64;
-    let mut assets_bytes = 0u64;
-    let mut copied_assets = HashSet::with_capacity(items.len());
-    let mut created_dirs = HashSet::with_capacity(8);
+    let mut copied = Copied::default();
+    let mut manifest = ExportManifest {
+        version: 1,
+        items: Vec::with_capacity(items.len()),
+        ..ExportManifest::default()
+    };
 
-    let mut exported_items = Vec::with_capacity(items.len());
     for row in items {
         if row.archived != 0 {
             archived_items += 1;
         }
-        for rel in [
-            row.local_asset_path.as_deref(),
-            row.thumbnail_path.as_deref(),
-        ]
-        .into_iter()
-        .flatten()
-        .filter(|path| !path.trim().is_empty())
-        {
-            if copied_assets.contains(rel) {
-                continue;
-            }
-            copied_assets.insert(rel.to_owned());
-            if let Some(copied) = copy_export_asset(paths, destination, rel, &mut created_dirs)? {
-                asset_files += 1;
-                assets_bytes += copied;
-            } else {
-                skipped_assets += 1;
-            }
-        }
-        exported_items.push(ExportedItem {
+        let exported = ExportedItem {
             id: row.id,
             kind: row.kind,
             title: row.title,
@@ -109,12 +157,45 @@ pub async fn export_library(
             updated_at: row.updated_at,
             archived: row.archived,
             favorite: row.favorite,
-        });
+        };
+        let recorded = recorded_assets(&exported)?;
+        if paths.item_assets_dir(&exported.id).is_ok() {
+            copied.add(
+                copy_assets_off_thread(
+                    paths.assets_dir(),
+                    folder.join("assets"),
+                    exported.id.clone(),
+                    recorded,
+                )
+                .await?,
+            );
+        } else {
+            copied.skipped += 1;
+        }
+        manifest.items.push(exported);
     }
 
-    let mut exported_spaces = Vec::with_capacity(spaces.len());
+    add_spaces(db, &mut manifest).await?;
+
+    let database_bytes = write_manifest_file(folder, &manifest)?;
+
+    Ok(ExportReport {
+        directory: folder.to_string_lossy().into_owned(),
+        items: u64::try_from(manifest.items.len()).unwrap_or(0),
+        archived_items,
+        spaces: u64::try_from(manifest.spaces.len()).unwrap_or(0),
+        asset_files: copied.files,
+        skipped_assets: copied.skipped,
+        database_bytes,
+        assets_bytes: copied.bytes,
+    })
+}
+
+/// Adds the Spaces, what each holds or keeps out, and the colours found in pictures.
+async fn add_spaces(db: &LibraryDb, manifest: &mut ExportManifest) -> Result<(), SyncError> {
+    let spaces = space::Entity::find().all(db.conn()).await?;
     for s in spaces {
-        exported_spaces.push(ExportedSpace {
+        manifest.spaces.push(ExportedSpace {
             id: s.id,
             name: s.name,
             color: normalize_space_color(&s.color),
@@ -125,23 +206,37 @@ pub async fn export_library(
             updated_at: s.updated_at,
         });
     }
-    sort_exported_spaces(&mut exported_spaces);
+    sort_exported_spaces(&mut manifest.spaces);
 
-    let manifest = ExportManifest {
-        version: 1,
-        items: exported_items,
-        spaces: exported_spaces,
-    };
-    let database_bytes = write_manifest_file(destination, &manifest)?;
-
-    Ok(ExportReport {
-        directory: destination.to_string_lossy().into_owned(),
-        items: u64::try_from(manifest.items.len()).unwrap_or(0),
-        archived_items,
-        spaces: u64::try_from(manifest.spaces.len()).unwrap_or(0),
-        asset_files,
-        skipped_assets,
-        database_bytes,
-        assets_bytes,
-    })
+    manifest.space_items = space_item::Entity::find()
+        .all(db.conn())
+        .await?
+        .into_iter()
+        .map(|row| ExportedMember {
+            space_id: row.space_id,
+            item_id: row.item_id,
+            at: row.added_at,
+        })
+        .collect();
+    manifest.space_exclusions = space_exclusion::Entity::find()
+        .all(db.conn())
+        .await?
+        .into_iter()
+        .map(|row| ExportedMember {
+            space_id: row.space_id,
+            item_id: row.item_id,
+            at: row.excluded_at,
+        })
+        .collect();
+    manifest.colors = color::Entity::find()
+        .all(db.conn())
+        .await?
+        .into_iter()
+        .map(|row| ExportedColor {
+            item_id: row.item_id,
+            family: row.family,
+            coverage: row.coverage,
+        })
+        .collect();
+    Ok(())
 }

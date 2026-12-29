@@ -2,11 +2,13 @@
 //! platform shortcut keycap, theme toggle, quick Add action, and underline kind tabs.
 
 use inkling_rune_kit::{InklingTokens, blot_eyes_el, icons, kbd_pill};
-use rune::{El, col, icon, row, text};
+use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextInput};
 
 use inkling_app_state::platform::format_shortcut;
-use inkling_app_state::{CaptureTab, InklingApp, KindFilter, Route, matching_commands};
+use inkling_app_state::{CaptureTab, CommandId, InklingApp, KindFilter, Route, matching_commands};
+
+use crate::settings::choose_export_folder;
 
 /// Renders the top command/search header bar inside the main framed pane.
 #[must_use]
@@ -194,7 +196,12 @@ fn command_palette_panel(s: &InklingApp, k: &Kit) -> El {
             .radius(8.0)
             .fill(t.surface)
             .border(1.0, t.border)
-            .on_press(move |app: &mut InklingApp| app.execute_command(cmd_id))
+            .on_press(move |app: &mut InklingApp, tx: &mut Tx| {
+                app.execute_command(cmd_id);
+                if cmd_id == CommandId::ExportBackup {
+                    choose_export_folder(tx);
+                }
+            })
             .child(
                 row()
                     .items_center()

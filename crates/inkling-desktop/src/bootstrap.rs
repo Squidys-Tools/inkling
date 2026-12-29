@@ -43,6 +43,7 @@ pub struct RunningDesktopHost {
     server_handle: JoinHandle<()>,
     worker_handle: JoinHandle<()>,
     updater_handle: Option<JoinHandle<()>>,
+    earlier_handle: JoinHandle<()>,
 }
 
 impl std::fmt::Debug for RunningDesktopHost {
@@ -94,6 +95,9 @@ impl RunningDesktopHost {
             state.embedder = embedder;
         }
         let pairing_token = state.current_pairing_token();
+        // Before the window can ask whether to welcome someone who has used inkling for months.
+        let earlier_handle =
+            inkling_server::bring_over_earlier_libraries(&state, config.earlier_libraries).await;
 
         let (shutdown_tx, shutdown_rx) = watch::channel(false);
 
@@ -147,7 +151,15 @@ impl RunningDesktopHost {
             server_handle,
             worker_handle,
             updater_handle,
+            earlier_handle,
         })
+    }
+
+    /// Returns once an earlier library, if there is one, has been copied in. For a
+    /// shell that reads the library once instead of watching it change.
+    pub async fn earlier_library_brought_over(&mut self) {
+        let finished = tokio::spawn(async {});
+        let _ = std::mem::replace(&mut self.earlier_handle, finished).await;
     }
 
     /// Gracefully stops the embedded HTTP/`ConnectRPC`/`/mcp` server, job workers, and updater.
@@ -155,6 +167,7 @@ impl RunningDesktopHost {
         self.state.shutdown.cancel();
         let _ = self.shutdown_tx.send(true);
         let _ = self.server_handle.await;
+        let _ = self.earlier_handle.await;
         let _ = self.worker_handle.await;
         if let Some(handle) = self.updater_handle {
             let _ = handle.await;

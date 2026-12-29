@@ -5,6 +5,7 @@
 
 pub mod about;
 pub mod capture;
+pub mod confirm_delete;
 pub mod menu;
 pub mod onboarding;
 pub mod settings;

@@ -2,10 +2,12 @@
 //! `grpc.reflection.v1`) and strictly contained asset server on Axum 0.8.
 
 mod auth;
+pub mod earlier;
 pub mod http;
 pub mod services;
 pub mod state;
 
+pub use earlier::bring_over_earlier_libraries;
 pub use http::build_router;
 pub use state::AppState;
 

@@ -1,6 +1,7 @@
 //! Portable directory export and import with duplicate skipping, manifest validation,
 //! and ZIP safety guardrails.
 
+mod assets;
 mod export;
 mod import;
 mod manifest;
@@ -9,8 +10,13 @@ mod zip_guard;
 #[cfg(test)]
 mod tests;
 
-pub use export::export_library;
+pub use export::{LastExport, export_library, last_export};
+pub(crate) use import::apply;
 pub use import::import_library;
+pub(crate) use manifest::{
+    ExportManifest, ExportedColor, ExportedItem, ExportedMember, ExportedSpace,
+    normalize_space_color_str,
+};
 pub use manifest::{MAX_IMPORT_ENTRIES, MAX_IMPORT_MANIFEST_BYTES, validate_restore_asset_path};
 pub use zip_guard::{ZipArchiveSummary, validate_archive_entry_path, validate_zip_import_bytes};
 

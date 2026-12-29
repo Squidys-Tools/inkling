@@ -191,6 +191,8 @@ pub(super) async fn scenario_trash_restore_all_and_delete_forever(
     });
     drv.click_key("detail-delete-forever-btn")
         .map_err(|e| e.to_string())?;
+    drv.click_key("confirm-delete-btn")
+        .map_err(|e| e.to_string())?;
     tokio::time::sleep(Duration::from_millis(120)).await;
 
     let after_delete = ws.load_app(rt_handle.clone()).await?;

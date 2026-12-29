@@ -513,6 +513,9 @@ message ExportLibraryResponse {
   uint64 spaces = 2;
   string directory = 3;
   int64 exported_at = 4;
+  uint64 asset_files = 5;
+  uint64 asset_bytes = 6;
+  uint64 skipped_assets = 7;
 }
 
 message ImportLibraryRequest {
@@ -523,6 +526,8 @@ message ImportLibraryResponse {
   uint64 imported = 1;
   uint64 skipped = 2;
   uint64 spaces = 3;
+  // Files copied into the library, including any an existing item was missing.
+  uint64 asset_files = 4;
 }
 
 message ImportedLinkEntry {
