@@ -8,7 +8,6 @@ use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextArea};
 
 /// Builds the right-hand Inspector drawer showing item metadata, margin notes, and Space memberships.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let active_card = match &s.route {
@@ -37,27 +36,86 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             );
     };
 
+    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let source = card
+        .source_label
+        .as_deref()
+        .or(card.source_url.as_deref())
+        .unwrap_or("Local library");
+
+    let is_open_item = matches!(&s.route, Route::Item(id) if id == &card.id);
+    let mut panel = col()
+        .key("inspector-panel")
+        .w_full()
+        .h_full()
+        .min_h(0.0)
+        .scroll(rune::ScrollSpec::default())
+        .px(18.0)
+        .pt(18.0)
+        .pb(24.0)
+        .gap(16.0)
+        .child(section_eyebrow("Inspector", k))
+        .child(
+            col()
+                .w_full()
+                .gap(8.0)
+                .child(kind_eyebrow(ItemKind::parse_or_default(&card.kind), k))
+                .child(
+                    text(title)
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 15.0))
+                        .color(t.ink_strong)
+                        .wrap(),
+                )
+                .child(
+                    text(source)
+                        .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                        .color(t.muted)
+                        .wrap(),
+                ),
+        );
+
+    if is_open_item {
+        panel = panel
+            .child(hairline(k))
+            .child(inspector_margin_note_section(s, k));
+    }
+
+    panel = panel.child(hairline(k)).child(
+        col()
+            .w_full()
+            .gap(8.0)
+            .child(section_eyebrow("Piles", k))
+            .child(inspector_spaces_section(s, card, k)),
+    );
+
+    if let Some(related_section) = inspector_related_section(s, &card.id, k) {
+        panel = panel.child(hairline(k)).child(related_section);
+    }
+
+    panel
+}
+
+fn inspector_spaces_section(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
     let mut spaces_box = col().w_full().gap(2.0);
     for space in &s.library.spaces {
         if space.kind != SpaceKind::Regular {
             continue;
         }
-        let space_id = space.id.clone();
-        let card_id = card.id.clone();
         let is_member = s
             .library
             .space_members
-            .get(&space_id)
-            .is_some_and(|set| set.contains(&card_id));
-        let toggle_space = space_id.clone();
-        let toggle_card = card_id.clone();
+            .get(&space.id)
+            .is_some_and(|set| set.contains(&card.id));
+        let toggle_space = space.id.clone();
+        let toggle_card = card.id.clone();
         let name_style = if is_member {
             k.ty.small_medium
         } else {
             k.ty.small
         };
         let space_row = row()
-            .key(format!("inspector-space-{space_id}"))
+            .key(format!("inspector-space-{}", space.id))
             .role("checkbox")
             .checked(is_member)
             .focusable(true)
@@ -94,148 +152,101 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             space_row
         });
     }
+    spaces_box
+}
 
-    let title = card
-        .title
-        .clone()
-        .unwrap_or_else(|| "Untitled item".to_owned());
-    let source = card
-        .source_label
-        .clone()
-        .or_else(|| card.source_url.clone())
-        .unwrap_or_else(|| "Local library".to_owned());
-
-    let is_open_item = matches!(&s.route, Route::Item(id) if id == &card.id);
-    let mut panel = col()
-        .key("inspector-panel")
+fn inspector_margin_note_section(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
+        .key("inspector-margin-note-section")
         .w_full()
-        .h_full()
-        .min_h(0.0)
-        .scroll(rune::ScrollSpec::default())
-        .px(18.0)
-        .pt(18.0)
-        .pb(24.0)
-        .gap(16.0)
-        .child(section_eyebrow("Inspector", k))
+        .gap(10.0)
+        .child(section_eyebrow("Margin Note", k))
         .child(
             col()
                 .w_full()
-                .gap(8.0)
-                .child(kind_eyebrow(ItemKind::parse_or_default(&card.kind), k))
+                .gap(10.0)
+                .padding(10.0)
+                .radius(10.0)
+                .fill(t.card.paper)
+                .border(1.0, t.card.paper_edge)
                 .child(
-                    text(title)
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 15.0))
+                    TextArea::new(&s.detail_note)
+                        .label("Margin note")
+                        .placeholder("Add a personal annotation…")
+                        .rows(4)
+                        .width(None)
+                        .return_inserts_newline(true)
+                        .on_edit(|app: &mut InklingApp| {
+                            app.detail_dirty = true;
+                            &mut app.detail_note
+                        })
+                        .build(k)
+                        .key("inspector-margin-note"),
+                )
+                .child(
+                    row().w_full().justify_end().child(
+                        Button::new("Save note")
+                            .variant(ButtonVariant::Neutral)
+                            .control_size(ControlSize::Regular)
+                            .on_press(InklingApp::save_active_detail)
+                            .build(k)
+                            .key("inspector-save-note-btn"),
+                    ),
+                ),
+        )
+}
+
+fn inspector_related_section(s: &InklingApp, card_id: &str, k: &Kit) -> Option<El> {
+    let t = k.ext::<InklingTokens>();
+    let related = s.similar_cards(card_id, 4);
+    if related.is_empty() {
+        return None;
+    }
+    let mut related_list = col().key("inspector-similar-list").w_full().gap(4.0);
+    for rel in related {
+        let rel_id = rel.id.clone();
+        let rel_title = rel.title.as_deref().unwrap_or("Untitled item");
+        let rel_kind = ItemKind::parse_or_default(&rel.kind).as_str();
+        let short_title = if rel_title.chars().count() > 38 {
+            let mut truncated: String = rel_title.chars().take(37).collect();
+            truncated.push('…');
+            truncated
+        } else {
+            rel_title.to_owned()
+        };
+        related_list = related_list.child(
+            col()
+                .key(format!("inspector-similar-{rel_id}"))
+                .role("button")
+                .focusable(true)
+                .w_full()
+                .min_h(36.0)
+                .gap(2.0)
+                .px(10.0)
+                .py(7.0)
+                .radius(8.0)
+                .fill(t.sunken)
+                .border(1.0, t.border)
+                .on_press(move |app: &mut InklingApp| app.open_item(rel_id.clone()))
+                .child(
+                    text(short_title)
+                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
                         .color(t.ink_strong)
                         .wrap(),
                 )
                 .child(
-                    text(source)
-                        .font(inkling_rune_kit::sized(k.ty.small, 12.0))
-                        .color(t.muted)
-                        .wrap(),
-                ),
-        );
-
-    if is_open_item {
-        panel = panel.child(hairline(k)).child(
-            col()
-                .key("inspector-margin-note-section")
-                .w_full()
-                .gap(10.0)
-                .child(section_eyebrow("Margin Note", k))
-                .child(
-                    col()
-                        .w_full()
-                        .gap(10.0)
-                        .padding(10.0)
-                        .radius(10.0)
-                        .fill(t.card.paper)
-                        .border(1.0, t.card.paper_edge)
-                        .child(
-                            TextArea::new(&s.detail_note)
-                                .label("Margin note")
-                                .placeholder("Add a personal annotation…")
-                                .rows(4)
-                                .width(None)
-                                .return_inserts_newline(true)
-                                .on_edit(|app: &mut InklingApp| {
-                                    app.detail_dirty = true;
-                                    &mut app.detail_note
-                                })
-                                .build(k)
-                                .key("inspector-margin-note"),
-                        )
-                        .child(
-                            row().w_full().justify_end().child(
-                                Button::new("Save note")
-                                    .variant(ButtonVariant::Neutral)
-                                    .control_size(ControlSize::Regular)
-                                    .on_press(InklingApp::save_active_detail)
-                                    .build(k)
-                                    .key("inspector-save-note-btn"),
-                            ),
-                        ),
+                    text(rel_kind)
+                        .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
+                        .color(t.faint),
                 ),
         );
     }
-
-    let mut panel = panel.child(hairline(k)).child(
+    Some(
         col()
             .w_full()
             .gap(8.0)
-            .child(section_eyebrow("Piles", k))
-            .child(spaces_box),
-    );
-
-    let related = s.similar_cards(&card.id, 4);
-    if !related.is_empty() {
-        let mut related_list = col().key("inspector-similar-list").w_full().gap(4.0);
-        for rel in related {
-            let rel_id = rel.id.clone();
-            let rel_title = rel.title.as_deref().unwrap_or("Untitled item");
-            let rel_kind = ItemKind::parse_or_default(&rel.kind).as_str();
-            let short_title = if rel_title.chars().count() > 38 {
-                let mut truncated: String = rel_title.chars().take(37).collect();
-                truncated.push('…');
-                truncated
-            } else {
-                rel_title.to_owned()
-            };
-            related_list = related_list.child(
-                col()
-                    .key(format!("inspector-similar-{rel_id}"))
-                    .role("button")
-                    .focusable(true)
-                    .w_full()
-                    .min_h(36.0)
-                    .gap(2.0)
-                    .px(10.0)
-                    .py(7.0)
-                    .radius(8.0)
-                    .fill(t.sunken)
-                    .border(1.0, t.border)
-                    .on_press(move |app: &mut InklingApp| app.open_item(rel_id.clone()))
-                    .child(
-                        text(short_title)
-                            .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
-                            .color(t.ink_strong)
-                            .wrap(),
-                    )
-                    .child(
-                        text(rel_kind)
-                            .font(inkling_rune_kit::sized(k.ty.mono, 10.0))
-                            .color(t.faint),
-                    ),
-            );
-        }
-        panel = panel.child(hairline(k)).child(
-            col()
-                .w_full()
-                .gap(8.0)
-                .child(section_eyebrow("Related", k))
-                .child(related_list),
-        );
-    }
-
-    panel
+            .child(section_eyebrow("Related", k))
+            .child(related_list),
+    )
 }
