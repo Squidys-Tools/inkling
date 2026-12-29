@@ -58,7 +58,7 @@ export function checkOrSyncVersions(root: string, sync: boolean): string[] {
     }
   }
 
-  // 2. JSON manifests (package.json, tauri.conf.json, manifest.chrome.json)
+  // 2. JSON manifests (package.json, manifest.chrome.json)
   for (const file of collectJsonTargets(root)) {
     const raw = readFileSync(file, "utf8");
     const data = JSON.parse(raw) as { version?: string };

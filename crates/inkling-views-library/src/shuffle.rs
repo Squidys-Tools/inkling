@@ -9,9 +9,7 @@ use inkling_app_state::{CaptureTab, InklingApp};
 
 /// Renders the Shuffle rediscovery deck view.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn shuffle_view(s: &InklingApp, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
     let active: Vec<_> = s.library.cards.iter().filter(|c| !c.archived).collect();
     if active.is_empty() {
         return empty_state(
@@ -31,18 +29,27 @@ pub fn shuffle_view(s: &InklingApp, k: &Kit) -> El {
 
     let idx = s.library.shuffle_index % active.len();
     let card = active[idx];
-    let title = card
-        .title
-        .clone()
-        .unwrap_or_else(|| "Untitled item".to_owned());
-    let desc = card.description.clone().unwrap_or_default();
-    let open_id = card.id.clone();
-    let trash_id = card.id.clone();
 
-    let source = card
-        .source_label
-        .clone()
-        .unwrap_or_else(|| "Local library".to_owned());
+    col()
+        .key("shuffle-root")
+        .w_full()
+        .grow(1.0)
+        .center()
+        .padding(40.0)
+        .gap(20.0)
+        .child(shuffle_stage_card(card, idx, active.len(), k))
+        .child(shuffle_control_bar(&card.id, k))
+}
+
+fn shuffle_stage_card(
+    card: &inkling_protocol::LibraryCard,
+    idx: usize,
+    total: usize,
+    k: &Kit,
+) -> El {
+    let t = k.ext::<InklingTokens>();
+    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let source = card.source_label.as_deref().unwrap_or("Local library");
 
     let mut stage_card = col()
         .key("shuffle-active-card")
@@ -61,7 +68,7 @@ pub fn shuffle_view(s: &InklingApp, k: &Kit) -> El {
                 .justify_between()
                 .child(kind_eyebrow(ItemKind::parse_or_default(&card.kind), k))
                 .child(
-                    text(format!("{} / {}", idx + 1, active.len()))
+                    text(format!("{} / {}", idx + 1, total))
                         .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
                         .color(t.faint),
                 ),
@@ -72,7 +79,8 @@ pub fn shuffle_view(s: &InklingApp, k: &Kit) -> El {
                 .color(t.ink_strong)
                 .wrap(),
         );
-    if !desc.trim().is_empty() {
+
+    if let Some(desc) = card.description.as_deref().filter(|d| !d.trim().is_empty()) {
         stage_card = stage_card.child(
             text(desc)
                 .font(inkling_rune_kit::sized(k.ty.ui, 14.5))
@@ -80,13 +88,20 @@ pub fn shuffle_view(s: &InklingApp, k: &Kit) -> El {
                 .wrap(),
         );
     }
-    let stage_card = stage_card.child(hairline(k)).child(
+
+    stage_card.child(hairline(k)).child(
         text(source)
             .font(inkling_rune_kit::sized(k.ty.small, 12.0))
             .color(t.muted),
-    );
+    )
+}
 
-    let controls = row()
+fn shuffle_control_bar(card_id: &str, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let open_id = card_id.to_owned();
+    let trash_id = card_id.to_owned();
+
+    row()
         .key("shuffle-controls")
         .items_center()
         .gap(6.0)
@@ -127,15 +142,5 @@ pub fn shuffle_view(s: &InklingApp, k: &Kit) -> El {
                 .on_press(|app: &mut InklingApp| app.step_shuffle(1))
                 .build(k)
                 .key("shuffle-next-btn"),
-        );
-
-    col()
-        .key("shuffle-root")
-        .w_full()
-        .grow(1.0)
-        .center()
-        .padding(40.0)
-        .gap(20.0)
-        .child(stage_card)
-        .child(controls)
+        )
 }

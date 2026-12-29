@@ -11,53 +11,10 @@ use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, Switch};
 
 /// Renders the Settings modal sheet on `active_tab`.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn settings_modal_view(s: &InklingApp, active_tab: SettingsTab, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-
-    let mut nav = col().key("settings-nav").w(188.0).h_full().gap(2.0);
-    for tab in SettingsTab::ALL {
-        let active = tab == active_tab;
-        nav = nav.child(
-            row()
-                .key(format!("settings-tab-{tab:?}"))
-                .role("tab")
-                .label(tab.label())
-                .a11y_selected(active)
-                .focusable(true)
-                .w_full()
-                .h(32.0)
-                .items_center()
-                .px(12.0)
-                .radius(8.0)
-                .fill(if active {
-                    t.hover
-                } else {
-                    rune::Color::TRANSPARENT
-                })
-                .on_press(move |app: &mut InklingApp| app.open_settings(tab))
-                .child(
-                    text(tab.label())
-                        .font(if active {
-                            inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
-                        } else {
-                            inkling_rune_kit::sized(k.ty.ui, 13.0)
-                        })
-                        .color(if active { t.ink_strong } else { t.ink_soft }),
-                ),
-        );
-    }
-
-    let content = match active_tab {
-        SettingsTab::General => tabs_workspace::general_tab(s, k),
-        SettingsTab::Appearance => tabs_workspace::appearance_tab(s, k),
-        SettingsTab::Library => tabs_workspace::library_tab(s, k),
-        SettingsTab::Extension => tabs_system::extension_tab(s, k),
-        SettingsTab::AiMcp => tabs_system::ai_mcp_tab(s, k),
-        SettingsTab::Updates => tabs_system::updates_tab(s, k),
-        SettingsTab::OpenSource => tabs_system::open_source_tab(s, k),
-        SettingsTab::About => tabs_system::about_tab(s, k),
-    };
+    let nav = settings_nav_column(active_tab, k);
+    let content = settings_tab_content(s, active_tab, k);
 
     col()
         .key("settings-modal")
@@ -121,6 +78,56 @@ pub fn settings_modal_view(s: &InklingApp, active_tab: SettingsTab, k: &Kit) -> 
                         ),
                 ),
         )
+}
+
+fn settings_nav_column(active_tab: SettingsTab, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let mut nav = col().key("settings-nav").w(188.0).h_full().gap(2.0);
+    for tab in SettingsTab::ALL {
+        let active = tab == active_tab;
+        nav = nav.child(
+            row()
+                .key(format!("settings-tab-{tab:?}"))
+                .role("tab")
+                .label(tab.label())
+                .a11y_selected(active)
+                .focusable(true)
+                .w_full()
+                .h(32.0)
+                .items_center()
+                .px(12.0)
+                .radius(8.0)
+                .fill(if active {
+                    t.hover
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .on_press(move |app: &mut InklingApp| app.open_settings(tab))
+                .child(
+                    text(tab.label())
+                        .font(if active {
+                            inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
+                        } else {
+                            inkling_rune_kit::sized(k.ty.ui, 13.0)
+                        })
+                        .color(if active { t.ink_strong } else { t.ink_soft }),
+                ),
+        );
+    }
+    nav
+}
+
+fn settings_tab_content(s: &InklingApp, active_tab: SettingsTab, k: &Kit) -> El {
+    match active_tab {
+        SettingsTab::General => tabs_workspace::general_tab(s, k),
+        SettingsTab::Appearance => tabs_workspace::appearance_tab(s, k),
+        SettingsTab::Library => tabs_workspace::library_tab(s, k),
+        SettingsTab::Extension => tabs_system::extension_tab(s, k),
+        SettingsTab::AiMcp => tabs_system::ai_mcp_tab(s, k),
+        SettingsTab::Updates => tabs_system::updates_tab(s, k),
+        SettingsTab::OpenSource => tabs_system::open_source_tab(s, k),
+        SettingsTab::About => tabs_system::about_tab(s, k),
+    }
 }
 
 pub(super) fn setting_toggle_row(

@@ -6,17 +6,21 @@ const MAX_INITIAL_CAPACITY: usize = 65_536;
 
 #[must_use]
 fn estimate_url_count(input: &str) -> usize {
-    input
-        .as_bytes()
-        .windows(3)
-        .filter(|window| *window == b"://")
-        .count()
-        .min(MAX_INITIAL_CAPACITY)
+    (input.len() / 64).min(MAX_INITIAL_CAPACITY)
 }
 
 #[must_use]
 fn trim_url_token(token: &str) -> &str {
-    token.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | ',' | ';'))
+    let bytes = token.as_bytes();
+    let mut start = 0_usize;
+    let mut end = bytes.len();
+    while start < end && matches!(bytes[start], b'<' | b'>' | b'(' | b')' | b',' | b';') {
+        start += 1;
+    }
+    while end > start && matches!(bytes[end - 1], b'<' | b'>' | b'(' | b')' | b',' | b';') {
+        end -= 1;
+    }
+    &token[start..end]
 }
 
 fn insert_unique_url(
@@ -35,7 +39,7 @@ fn insert_unique_url(
     let Ok(url) = parse_safe_http_url(raw_url) else {
         return;
     };
-    if seen.contains(url.as_str()) {
+    if url.as_str() != raw_url && seen.contains(url.as_str()) {
         return;
     }
     let normalized: String = url.into();
@@ -96,10 +100,15 @@ pub fn parse_plain_text_urls_with_limit(
             break;
         }
         let trimmed = line.trim();
-        if trimmed.is_empty() || !trimmed.contains("://") {
+        if trimmed.len() < 10 {
             continue;
         }
-        if !trimmed.contains(char::is_whitespace) {
+        let has_ws = if trimmed.is_ascii() {
+            trimmed.bytes().any(|b| b.is_ascii_whitespace())
+        } else {
+            trimmed.contains(char::is_whitespace)
+        };
+        if !has_ws {
             let cleaned = trim_url_token(trimmed);
             if crate::is_safe_http_scheme_candidate(cleaned) {
                 insert_unique_url(cleaned, None, max_entries, &mut seen, &mut out);

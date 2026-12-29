@@ -50,11 +50,16 @@ pub(super) fn checked_l2_norm(values: &[f32]) -> Option<f64> {
     if values.is_empty() {
         return None;
     }
-    let mut sum_sq = 0.0_f64;
-    for &v in values {
-        if !v.is_finite() {
-            return None;
+    let (chunks, rem) = values.as_chunks::<4>();
+    let mut lanes = [0.0_f64; 4];
+    for chunk in chunks {
+        for lane in 0..4 {
+            let vf = f64::from(chunk[lane]);
+            lanes[lane] += vf * vf;
         }
+    }
+    let mut sum_sq = (lanes[0] + lanes[1]) + (lanes[2] + lanes[3]);
+    for &v in rem {
         let vf = f64::from(v);
         sum_sq += vf * vf;
     }
@@ -83,20 +88,31 @@ pub(super) fn cosine_similarity_with_blob(
     if !remainder.is_empty() || chunks.len() != expected_dim {
         return None;
     }
-    let mut dot = 0.0_f64;
-    let mut norm_b_sq = 0.0_f64;
-    for (&q, &chunk) in query.iter().zip(chunks) {
-        let v = f32::from_le_bytes(chunk);
-        if !v.is_finite() {
-            return None;
+    let (q_quads, q_rem) = query.as_chunks::<4>();
+    let (b_quads, b_rem) = chunks.as_chunks::<4>();
+    let mut dot_lanes = [0.0_f64; 4];
+    let mut norm_lanes = [0.0_f64; 4];
+    for (qq, bq) in q_quads.iter().zip(b_quads.iter()) {
+        for lane in 0..4 {
+            let qf = f64::from(qq[lane]);
+            let vf = f64::from(f32::from_le_bytes(bq[lane]));
+            dot_lanes[lane] += qf * vf;
+            norm_lanes[lane] += vf * vf;
         }
+    }
+    let mut dot = (dot_lanes[0] + dot_lanes[1]) + (dot_lanes[2] + dot_lanes[3]);
+    let mut norm_b_sq = (norm_lanes[0] + norm_lanes[1]) + (norm_lanes[2] + norm_lanes[3]);
+    for (&q, &chunk) in q_rem.iter().zip(b_rem.iter()) {
         let qf = f64::from(q);
-        let vf = f64::from(v);
+        let vf = f64::from(f32::from_le_bytes(chunk));
         dot += qf * vf;
         norm_b_sq += vf * vf;
     }
+    if !norm_b_sq.is_finite() {
+        return None;
+    }
     let denom = query_norm * norm_b_sq.sqrt();
-    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+    if !dot.is_finite() || !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
         return Some(0.0);
     }
     #[allow(clippy::cast_possible_truncation)]
@@ -106,17 +122,29 @@ pub(super) fn cosine_similarity_with_blob(
 
 /// Computes cosine similarity in `[-1.0, 1.0]` between two equal-length finite vectors.
 pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
-    if a.len() != b.len()
-        || a.is_empty()
-        || a.iter().any(|v| !v.is_finite())
-        || b.iter().any(|v| !v.is_finite())
-    {
+    if a.len() != b.len() || a.is_empty() {
         return 0.0;
     }
-    let mut dot = 0.0_f64;
-    let mut norm_a = 0.0_f64;
-    let mut norm_b = 0.0_f64;
-    for (&x, &y) in a.iter().zip(b.iter()) {
+    let (a_chunks, a_rem) = a.as_chunks::<4>();
+    let (b_chunks, b_rem) = b.as_chunks::<4>();
+    let mut dot_lanes = [0.0_f64; 4];
+    let mut left_norm_lanes = [0.0_f64; 4];
+    let mut right_norm_lanes = [0.0_f64; 4];
+    for (ac, bc) in a_chunks.iter().zip(b_chunks.iter()) {
+        for lane in 0..4 {
+            let xf = f64::from(ac[lane]);
+            let yf = f64::from(bc[lane]);
+            dot_lanes[lane] += xf * yf;
+            left_norm_lanes[lane] += xf * xf;
+            right_norm_lanes[lane] += yf * yf;
+        }
+    }
+    let mut dot = (dot_lanes[0] + dot_lanes[1]) + (dot_lanes[2] + dot_lanes[3]);
+    let mut norm_a =
+        (left_norm_lanes[0] + left_norm_lanes[1]) + (left_norm_lanes[2] + left_norm_lanes[3]);
+    let mut norm_b =
+        (right_norm_lanes[0] + right_norm_lanes[1]) + (right_norm_lanes[2] + right_norm_lanes[3]);
+    for (&x, &y) in a_rem.iter().zip(b_rem.iter()) {
         let xf = f64::from(x);
         let yf = f64::from(y);
         dot += xf * yf;
@@ -124,7 +152,7 @@ pub fn cosine_similarity(a: &[f32], b: &[f32]) -> f32 {
         norm_b += yf * yf;
     }
     let denom = norm_a.sqrt() * norm_b.sqrt();
-    if !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
+    if !dot.is_finite() || !denom.is_finite() || denom <= f64::from(f32::EPSILON) {
         return 0.0;
     }
     #[allow(clippy::cast_possible_truncation)]

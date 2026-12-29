@@ -25,7 +25,7 @@ pub struct DesktopServiceImpl {
 }
 
 impl DesktopServiceImpl {
-    pub fn new(state: AppState) -> Self {
+    pub const fn new(state: AppState) -> Self {
         Self { state }
     }
 
@@ -148,7 +148,7 @@ fn parse_ai_app(raw: &str) -> Option<AiApp> {
     }
 }
 
-fn ai_app_name(app: AiApp) -> &'static str {
+const fn ai_app_name(app: AiApp) -> &'static str {
     match app {
         AiApp::Claude => "claude",
         AiApp::ClaudeCode => "claude-code",

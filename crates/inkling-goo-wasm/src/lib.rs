@@ -51,7 +51,7 @@ fn fill_prepared_blobs(blobs: &[GooBlob], out: &mut Vec<PreparedBlob>) {
 fn precompute_row_dy_sq(prepared: &[PreparedBlob], py: f32, row_dy_sq: &mut [f32]) {
     for (blob, dy_slot) in prepared.iter().zip(row_dy_sq.iter_mut()) {
         let dy = py - blob.y;
-        *dy_slot = dy.mul_add(dy, FIELD_EPS);
+        *dy_slot = dy * dy + FIELD_EPS;
     }
 }
 
@@ -61,13 +61,14 @@ fn sample_row_field(prepared: &[PreparedBlob], row_dy_sq: &[f32], px: f32) -> f3
     let mut sum = 0.0_f32;
     for (blob, &dy_sq_eps) in prepared.iter().zip(row_dy_sq.iter()) {
         let dx = px - blob.x;
-        sum += blob.r_sq / dx.mul_add(dx, dy_sq_eps);
+        sum += blob.r_sq / (dx * dx + dy_sq_eps);
     }
     sum
 }
 
 /// Evaluates the scalar metaball field `sum(r^2 / (dx^2 + dy^2 + eps))` at `(px, py)`.
-/// Blobs with zero, negative, or non-finite radius/coordinates are skipped cleanly.
+///
+/// Blobs with zero, negative, or non-finite radius or coordinates are skipped cleanly.
 #[must_use]
 pub fn sample_goo_field(blobs: &[GooBlob], px: f32, py: f32) -> f32 {
     if !px.is_finite() || !py.is_finite() {
@@ -78,7 +79,7 @@ pub fn sample_goo_field(blobs: &[GooBlob], px: f32, py: f32) -> f32 {
         if let Some(p) = prepare_blob(blob) {
             let dx = px - p.x;
             let dy = py - p.y;
-            let dist_sq = dx.mul_add(dx, dy.mul_add(dy, FIELD_EPS));
+            let dist_sq = dx * dx + dy * dy + FIELD_EPS;
             sum += p.r_sq / dist_sq;
         }
     }
@@ -89,7 +90,7 @@ pub fn sample_goo_field(blobs: &[GooBlob], px: f32, py: f32) -> f32 {
 #[must_use]
 fn smoothstep_band(field: f32, edge0: f32) -> f32 {
     let t = ((field - edge0) * INV_SMOOTHSTEP_BAND).clamp(0.0, 1.0);
-    t * t * (-2.0_f32).mul_add(t, 3.0)
+    t * t * (3.0 - 2.0 * t)
 }
 
 #[inline]
@@ -109,8 +110,10 @@ struct ActiveBounds {
     col_end: usize,
 }
 
-/// Computes a conservative pixel bounding box outside which the total metaball field is
-/// mathematically guaranteed to stay below `edge0` (hence exact alpha = 0).
+/// Computes a conservative pixel bounding box for active metaball coverage.
+///
+/// Outside these bounds, the total metaball field is mathematically guaranteed to stay
+/// below `edge0` (yielding exact alpha = 0).
 #[must_use]
 fn compute_active_bounds(
     prepared: &[PreparedBlob],
@@ -206,6 +209,8 @@ fn rasterize_prepared_mask(
     let inv_w = 1.0 / (width as f32);
     #[allow(clippy::cast_precision_loss)]
     let inv_h = 1.0 / (height as f32);
+    #[allow(clippy::cast_precision_loss)]
+    let start_px = (bounds.col_start as f32 + 0.5) * inv_w;
 
     for (y, row) in pixels.chunks_exact_mut(width).enumerate() {
         if y < bounds.row_start || y >= bounds.row_end {
@@ -217,16 +222,16 @@ fn rasterize_prepared_mask(
         precompute_row_dy_sq(prepared, py, row_dy_sq);
         row[..bounds.col_start].fill(transparent);
         row[bounds.col_end..].fill(transparent);
-        for (offset, pixel) in row[bounds.col_start..bounds.col_end].iter_mut().enumerate() {
-            #[allow(clippy::cast_precision_loss)]
-            let px = ((bounds.col_start + offset) as f32 + 0.5) * inv_w;
+        let mut px = start_px;
+        for pixel in &mut row[bounds.col_start..bounds.col_end] {
             let field = sample_row_field(prepared, row_dy_sq, px);
-            *pixel = [
-                tint_rgb[0],
-                tint_rgb[1],
-                tint_rgb[2],
-                field_to_alpha(field, edge0),
-            ];
+            let alpha = if field <= edge0 {
+                0
+            } else {
+                field_to_alpha(field, edge0)
+            };
+            *pixel = [tint_rgb[0], tint_rgb[1], tint_rgb[2], alpha];
+            px += inv_w;
         }
     }
 }

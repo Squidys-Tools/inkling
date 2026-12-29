@@ -254,9 +254,11 @@ impl UpdateController {
     }
 
     pub(super) async fn set_phase(&self, phase: UpdatePhase) -> UpdateState {
-        let mut guard = self.state.write().await;
-        guard.phase = phase;
-        let next = guard.clone();
+        let next = {
+            let mut guard = self.state.write().await;
+            guard.phase = phase;
+            guard.clone()
+        };
         let _ = self.tx.send(next.clone());
         next
     }

@@ -10,21 +10,40 @@ use serde_json::json;
 
 use crate::state::LibraryStore;
 
-/// Creates a rich, curated editorial demo library spanning all 9 Inkling card kinds,
-/// regular & Smart Spaces, a readable Markdown article, and Trash items.
+const DEMO_BASE_TS: i64 = 1_765_000_000_000;
+
+/// Creates a rich, curated editorial demo library spanning all 9 Inkling card kinds.
+///
+/// Includes regular and Smart Spaces, a readable Markdown article, and Trash items.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn demo_library_store() -> LibraryStore {
-    let base_ts: i64 = 1_765_000_000_000;
-    let card = |id: &str,
-                kind: ItemKind,
-                title: &str,
-                desc: &str,
-                src_label: Option<&str>,
-                src_url: Option<&str>,
-                archived: bool,
-                has_article: bool,
-                meta: CardMetadata| LibraryCard {
+    let cards = demo_cards();
+    let (bodies, articles) = demo_bodies_and_articles();
+    let (spaces, space_members) = demo_spaces_and_members();
+
+    LibraryStore {
+        cards,
+        bodies,
+        articles,
+        spaces,
+        space_members,
+        ..LibraryStore::default()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_demo_card(
+    id: &str,
+    kind: ItemKind,
+    title: &str,
+    desc: &str,
+    src_label: Option<&str>,
+    src_url: Option<&str>,
+    archived: bool,
+    has_article: bool,
+    meta: CardMetadata,
+) -> LibraryCard {
+    LibraryCard {
         id: id.to_owned(),
         kind: kind.as_str().to_owned(),
         title: Some(title.to_owned()),
@@ -35,15 +54,23 @@ pub fn demo_library_store() -> LibraryStore {
         thumbnail_path: None,
         palette: None,
         ocr_text: String::new(),
-        created_at: base_ts,
-        updated_at: base_ts,
+        created_at: DEMO_BASE_TS,
+        updated_at: DEMO_BASE_TS,
         archived,
         has_article_content: has_article,
         metadata: meta,
-    };
+    }
+}
 
-    let cards = vec![
-        card(
+fn demo_cards() -> Vec<LibraryCard> {
+    let mut cards = demo_reading_cards();
+    cards.extend(demo_media_and_misc_cards());
+    cards
+}
+
+fn demo_reading_cards() -> Vec<LibraryCard> {
+    vec![
+        make_demo_card(
             "demo-article-1",
             ItemKind::Article,
             "Tools for Quiet Thought: Designing Software That Stays Out of the Way",
@@ -58,7 +85,7 @@ pub fn demo_library_store() -> LibraryStore {
                 ..CardMetadata::default()
             },
         ),
-        card(
+        make_demo_card(
             "demo-quote-1",
             ItemKind::Quote,
             "Simplicity is about subtracting the obvious and adding the meaningful.",
@@ -69,7 +96,7 @@ pub fn demo_library_store() -> LibraryStore {
             false,
             CardMetadata::default(),
         ),
-        card(
+        make_demo_card(
             "demo-note-1",
             ItemKind::Note,
             "Timber joinery notes & cedar finish tests",
@@ -80,7 +107,7 @@ pub fn demo_library_store() -> LibraryStore {
             false,
             CardMetadata::default(),
         ),
-        card(
+        make_demo_card(
             "demo-book-1",
             ItemKind::Book,
             "The Elements of Typographic Style",
@@ -94,7 +121,23 @@ pub fn demo_library_store() -> LibraryStore {
                 ..CardMetadata::default()
             },
         ),
-        card(
+        make_demo_card(
+            "demo-note-2",
+            ItemKind::Note,
+            "Weekend espresso dialing log",
+            "18.5g washed Ethiopian · 93°C · 38g yield in 29s. Bright bergamot finish, slightly sweeter when ground one notch coarser.",
+            Some("Quick note"),
+            None,
+            false,
+            false,
+            CardMetadata::default(),
+        ),
+    ]
+}
+
+fn demo_media_and_misc_cards() -> Vec<LibraryCard> {
+    vec![
+        make_demo_card(
             "demo-image-1",
             ItemKind::Image,
             "Kyoto moss garden study at dusk",
@@ -109,7 +152,7 @@ pub fn demo_library_store() -> LibraryStore {
                 ..CardMetadata::default()
             },
         ),
-        card(
+        make_demo_card(
             "demo-pdf-1",
             ItemKind::Pdf,
             "GPU-Accelerated Vector Rasterization with Analytic Anti-Aliasing",
@@ -124,7 +167,7 @@ pub fn demo_library_store() -> LibraryStore {
                 ..CardMetadata::default()
             },
         ),
-        card(
+        make_demo_card(
             "demo-video-1",
             ItemKind::Video,
             "Dieter Rams on Good Design & Longevity",
@@ -138,7 +181,7 @@ pub fn demo_library_store() -> LibraryStore {
                 ..CardMetadata::default()
             },
         ),
-        card(
+        make_demo_card(
             "demo-post-1",
             ItemKind::Post,
             "@designcraft: The best desktop software respects muscle memory — real OS menus, instant keyboard navigation, and zero webview jank.",
@@ -149,18 +192,7 @@ pub fn demo_library_store() -> LibraryStore {
             false,
             CardMetadata::default(),
         ),
-        card(
-            "demo-note-2",
-            ItemKind::Note,
-            "Weekend espresso dialing log",
-            "18.5g washed Ethiopian · 93°C · 38g yield in 29s. Bright bergamot finish, slightly sweeter when ground one notch coarser.",
-            Some("Quick note"),
-            None,
-            false,
-            false,
-            CardMetadata::default(),
-        ),
-        card(
+        make_demo_card(
             "demo-file-1",
             ItemKind::File,
             "studio-floorplan-v4.dxf",
@@ -174,7 +206,7 @@ pub fn demo_library_store() -> LibraryStore {
                 ..CardMetadata::default()
             },
         ),
-        card(
+        make_demo_card(
             "demo-trash-1",
             ItemKind::Article,
             "Old conference travel itinerary (2025)",
@@ -185,8 +217,10 @@ pub fn demo_library_store() -> LibraryStore {
             false,
             CardMetadata::default(),
         ),
-    ];
+    ]
+}
 
+fn demo_bodies_and_articles() -> (HashMap<String, String>, HashMap<String, String>) {
     let mut bodies = HashMap::new();
     bodies.insert(
         "demo-note-1".to_owned(),
@@ -207,6 +241,13 @@ pub fn demo_library_store() -> LibraryStore {
         "# Tools for Quiet Thought\n\nGood reference tools feel like a quiet studio table. You set down a book, clip a paragraph, sketch a margin note, and return weeks later to find everything exactly where your eye expects it.\n\n## Three Qualities of Calm Software\n\n1. **Immediate response** — every keystroke, scroll, and search query lands on the very next frame.\n2. **Warm legibility** — ink and paper tones that remain restful across hours of reading.\n3. **Local ownership** — your library lives in a single inspectable SQLite file on your machine.\n\n> “The details are not the details. They make the design.” — Charles Eames\n\n```rust\nlet lanes = compute_lane_count(width, 268.0, 14.0);\nlet layout = solve_masonry(&heights, width, lanes, 14.0);\n```\n".to_owned(),
     );
 
+    (bodies, articles)
+}
+
+fn demo_spaces_and_members() -> (
+    Vec<Space>,
+    HashMap<String, std::collections::HashSet<String>>,
+) {
     let spaces = vec![
         Space {
             id: "space-design".to_owned(),
@@ -215,8 +256,8 @@ pub fn demo_library_store() -> LibraryStore {
             kind: SpaceKind::Regular,
             query: SpaceQuery::default(),
             position: 1,
-            created_at: base_ts,
-            updated_at: base_ts,
+            created_at: DEMO_BASE_TS,
+            updated_at: DEMO_BASE_TS,
             item_count: Some(5),
         },
         Space {
@@ -229,8 +270,8 @@ pub fn demo_library_store() -> LibraryStore {
                 ..SpaceQuery::default()
             },
             position: 2,
-            created_at: base_ts,
-            updated_at: base_ts,
+            created_at: DEMO_BASE_TS,
+            updated_at: DEMO_BASE_TS,
             item_count: None,
         },
         Space {
@@ -243,8 +284,8 @@ pub fn demo_library_store() -> LibraryStore {
                 ..SpaceQuery::default()
             },
             position: 3,
-            created_at: base_ts,
-            updated_at: base_ts,
+            created_at: DEMO_BASE_TS,
+            updated_at: DEMO_BASE_TS,
             item_count: None,
         },
         Space {
@@ -257,8 +298,8 @@ pub fn demo_library_store() -> LibraryStore {
                 ..SpaceQuery::default()
             },
             position: 4,
-            created_at: base_ts,
-            updated_at: base_ts,
+            created_at: DEMO_BASE_TS,
+            updated_at: DEMO_BASE_TS,
             item_count: None,
         },
     ];
@@ -278,12 +319,5 @@ pub fn demo_library_store() -> LibraryStore {
         .collect(),
     );
 
-    LibraryStore {
-        cards,
-        bodies,
-        articles,
-        spaces,
-        space_members,
-        ..LibraryStore::default()
-    }
+    (spaces, space_members)
 }

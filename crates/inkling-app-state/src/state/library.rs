@@ -59,11 +59,12 @@ pub enum KindFilter {
     Pdf,
     Book,
     Video,
+    File,
 }
 
 impl KindFilter {
     /// Filter chips shown beneath the search bar.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::All,
         Self::Article,
         Self::Note,
@@ -72,6 +73,7 @@ impl KindFilter {
         Self::Pdf,
         Self::Book,
         Self::Video,
+        Self::File,
     ];
 
     /// Short editorial chip label.
@@ -86,6 +88,7 @@ impl KindFilter {
             Self::Pdf => "PDFs",
             Self::Book => "Books",
             Self::Video => "Videos",
+            Self::File => "Files",
         }
     }
 
@@ -101,6 +104,7 @@ impl KindFilter {
             Self::Pdf => matches!(kind, ItemKind::Pdf),
             Self::Book => matches!(kind, ItemKind::Book),
             Self::Video => matches!(kind, ItemKind::Video),
+            Self::File => matches!(kind, ItemKind::File),
         }
     }
 }
@@ -172,15 +176,44 @@ impl LibraryStore {
                     return false;
                 }
                 if let Some(ref q_text) = space.query.text {
-                    let needle = q_text.trim().to_ascii_lowercase();
+                    let needle = q_text.trim();
                     if !needle.is_empty() {
-                        let hay = self.card_haystack(card);
-                        return hay.contains(&needle);
+                        return self.card_matches_needle(card, needle);
                     }
                 }
                 true
             }
         }
+    }
+
+    /// Zero-allocation case-insensitive field scan checking whether any searchable field on
+    /// `card` contains `needle` (ASCII fast path with Unicode fallback).
+    #[must_use]
+    pub fn card_matches_needle(&self, card: &LibraryCard, needle: &str) -> bool {
+        if needle.is_empty() {
+            return true;
+        }
+        if needle.is_ascii() {
+            let hit = |opt: Option<&str>| {
+                opt.is_some_and(|s| inkling_core::text::contains_ascii_ci(s, needle))
+            };
+            if hit(card.title.as_deref())
+                || hit(card.description.as_deref())
+                || hit(card.source_label.as_deref())
+                || hit(card.source_url.as_deref())
+                || (!card.ocr_text.is_empty()
+                    && inkling_core::text::contains_ascii_ci(&card.ocr_text, needle))
+                || (!self.bodies.is_empty() && hit(self.bodies.get(&card.id).map(String::as_str)))
+                || (!self.notes.is_empty() && hit(self.notes.get(&card.id).map(String::as_str)))
+                || (!self.articles.is_empty()
+                    && hit(self.articles.get(&card.id).map(String::as_str)))
+            {
+                return true;
+            }
+            return false;
+        }
+        let lower = needle.to_lowercase();
+        self.card_haystack(card).contains(&lower)
     }
 
     /// Lowercase searchable text across a card's title, description, source, OCR, and body.
@@ -209,8 +242,16 @@ impl LibraryStore {
         }
         if let Some(body) = self.bodies.get(&card.id) {
             s.push_str(body);
+            s.push(' ');
         }
-        s.to_ascii_lowercase()
+        if let Some(note) = self.notes.get(&card.id) {
+            s.push_str(note);
+            s.push(' ');
+        }
+        if let Some(article) = self.articles.get(&card.id) {
+            s.push_str(article);
+        }
+        s.to_lowercase()
     }
 
     /// Filters cards for the current scope (`archived`, optional `space_id`, `query`, and `kind_filter`).
@@ -222,25 +263,48 @@ impl LibraryStore {
         query: &str,
     ) -> Vec<&LibraryCard> {
         let space = space_id.and_then(|id| self.space_by_id(id));
-        let terms: Vec<String> = query
-            .split_whitespace()
-            .map(str::to_ascii_lowercase)
-            .collect();
+        let filter_kind = self.kind_filter != KindFilter::All;
+        let trimmed = query.trim();
+        let all_ascii = trimmed.is_ascii();
+        let mut terms_iter = trimmed.split_whitespace();
+        let first_term = terms_iter.next();
+        let extra_terms: Vec<&str> = if first_term.is_some() {
+            terms_iter.collect()
+        } else {
+            Vec::new()
+        };
+        let lower_terms: Vec<String> = if all_ascii || first_term.is_none() {
+            Vec::new()
+        } else {
+            first_term
+                .into_iter()
+                .chain(extra_terms.iter().copied())
+                .map(str::to_lowercase)
+                .collect()
+        };
 
         self.cards
             .iter()
             .filter(|card| card.archived == archived)
             .filter(|card| space.is_none_or(|sp| self.card_in_space(card, sp)))
             .filter(|card| {
-                self.kind_filter
-                    .matches(ItemKind::parse_or_default(&card.kind))
+                !filter_kind
+                    || self
+                        .kind_filter
+                        .matches(ItemKind::parse_or_default(&card.kind))
             })
             .filter(|card| {
-                if terms.is_empty() {
+                let Some(first) = first_term else {
                     return true;
+                };
+                if all_ascii {
+                    return self.card_matches_needle(card, first)
+                        && extra_terms
+                            .iter()
+                            .all(|term| self.card_matches_needle(card, term));
                 }
                 let hay = self.card_haystack(card);
-                terms.iter().all(|term| hay.contains(term))
+                lower_terms.iter().all(|term| hay.contains(term.as_str()))
             })
             .collect()
     }

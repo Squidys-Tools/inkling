@@ -1,6 +1,6 @@
-//! Tauri v2 native desktop host embedding Inkling's full Rust backend
-//! (`ConnectRPC`, `/mcp`, `SeaORM`, multi-lane background jobs, and scheduled
-//! GitHub Releases auto-updater) in-process with zero Node.js runtime.
+//! Native embedded desktop backend host for Inkling (`ConnectRPC`, `/mcp`, `SeaORM`,
+//! multi-lane background jobs, and scheduled GitHub Releases auto-updater) running
+//! in-process with zero Node.js runtime.
 
 pub mod bootstrap;
 pub mod config;
