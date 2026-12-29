@@ -180,7 +180,7 @@ pub fn normalize_spdx_license(raw: &str) -> String {
 }
 
 #[must_use]
-fn canonical_spdx_token(token: &str) -> &str {
+const fn canonical_spdx_token(token: &str) -> &str {
     if token.eq_ignore_ascii_case("or") {
         return "OR";
     }
@@ -331,9 +331,10 @@ fn extract_workspace_license(toml_raw: &str) -> Option<String> {
     extract_section_license(toml_raw, "[workspace.package]")
 }
 
-/// Generates a deterministic [`BomDocument`] from `<workspace_root>/Cargo.toml` and
-/// `<workspace_root>/Cargo.lock`, filtering out internal workspace crates and resolving
-/// real SPDX licenses from Cargo's unpacked registry and git manifests when present.
+/// Generates a deterministic [`BomDocument`] from `<workspace_root>/Cargo.toml` and `Cargo.lock`.
+///
+/// Filters out internal workspace crates and resolves SPDX licenses from Cargo's unpacked
+/// registry and git manifests when present.
 pub fn generate_workspace_bom(workspace_root: &Path) -> Result<BomDocument, BomError> {
     let manifest_path = workspace_root.join("Cargo.toml");
     let manifest_raw = fs::read_to_string(&manifest_path).map_err(|source| BomError::Io {
