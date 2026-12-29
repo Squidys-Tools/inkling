@@ -28,21 +28,7 @@ impl InklingApp {
         if ids.is_empty() {
             return;
         }
-        for id in &ids {
-            if let Some(card) = self.library.cards.iter_mut().find(|c| &c.id == id) {
-                card.archived = archived;
-            }
-            if let Some(ref sink) = self.persistence {
-                sink.set_archived(id, archived);
-            }
-        }
-        let verb = if archived {
-            "Moved to Trash"
-        } else {
-            "Restored"
-        };
-        self.toast = Some(ToastNotice::info(format!("{verb}: {} item(s)", ids.len())));
-        self.library.selected_ids.clear();
+        self.set_items_archived(&ids, archived);
     }
 
     /// Archives or restores a single item by id.
@@ -53,11 +39,11 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.set_archived(id, archived);
         }
-        self.toast = Some(ToastNotice::info(if archived {
-            "Moved item to Trash."
+        self.toast = Some(if archived {
+            ToastNotice::with_undo_trash("Moved item to Trash.", vec![id.to_owned()])
         } else {
-            "Restored item to library."
-        }));
+            ToastNotice::info("Restored item to library.")
+        });
         if archived && self.route == Route::Item(id.to_owned()) {
             self.close_item();
         }

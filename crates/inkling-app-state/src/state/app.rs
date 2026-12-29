@@ -38,6 +38,8 @@ pub struct ToastNotice {
     pub action_label: Option<String>,
     pub undo_space_delete: bool,
     pub undo_import: bool,
+    /// Items just moved to the Trash, for Undo to bring back.
+    pub restorable: Vec<String>,
 }
 
 impl ToastNotice {
@@ -51,6 +53,16 @@ impl ToastNotice {
         }
     }
 
+    /// Creates a toast offering to bring back what was just moved to the Trash.
+    #[must_use]
+    pub fn with_undo_trash(message: impl Into<String>, ids: Vec<String>) -> Self {
+        Self {
+            action_label: Some("Undo".to_owned()),
+            restorable: ids,
+            ..Self::info(message)
+        }
+    }
+
     /// Creates an informational toast with no action button.
     #[must_use]
     pub fn info(message: impl Into<String>) -> Self {
@@ -60,6 +72,7 @@ impl ToastNotice {
             action_label: None,
             undo_space_delete: false,
             undo_import: false,
+            restorable: Vec::new(),
         }
     }
 
@@ -72,6 +85,7 @@ impl ToastNotice {
             action_label: None,
             undo_space_delete: false,
             undo_import: false,
+            restorable: Vec::new(),
         }
     }
 
@@ -84,6 +98,7 @@ impl ToastNotice {
             action_label: Some("Undo".to_owned()),
             undo_space_delete: true,
             undo_import: false,
+            restorable: Vec::new(),
         }
     }
 }
@@ -94,6 +109,12 @@ pub struct InklingApp {
     pub platform: PlatformKind,
     pub route: Route,
     pub previous_route: Route,
+    /// Items opened before the open one, the last one last, for going back to.
+    pub viewed_back: Vec<String>,
+    /// Items gone back from, for going forward to again.
+    pub viewed_ahead: Vec<String>,
+    /// The card last picked or dropped by hand, where a Shift-click picks from.
+    pub pick_anchor: Option<String>,
     pub modal: Option<ModalKind>,
     /// A chosen file's links, waiting for the person to agree to import them.
     pub pending_import: Option<ImportPlan>,
@@ -169,6 +190,9 @@ impl InklingApp {
             platform: current_platform(),
             route: Route::Everything,
             previous_route: Route::Everything,
+            viewed_back: Vec::new(),
+            viewed_ahead: Vec::new(),
+            pick_anchor: None,
             modal: None,
             pending_import: None,
             sidebar: PaneState::new(244.0).range(188.0, 340.0),
@@ -227,6 +251,14 @@ impl InklingApp {
         if !matches!(self.route, Route::Item(_)) {
             self.previous_route = self.route.clone();
         }
+        match (&self.route, &route) {
+            (Route::Item(from), Route::Item(to)) if from != to => {
+                self.viewed_back.push(from.clone());
+                self.viewed_ahead.clear();
+            }
+            (_, Route::Item(_)) => {}
+            _ => self.forget_viewed(),
+        }
         self.modal = None;
         self.search_focused = false;
         self.library.selected_ids.clear();
@@ -267,6 +299,49 @@ impl InklingApp {
         self.navigate(Route::Item(item_id));
     }
 
+    /// Shows `id` in place of the open item, leaving what back and forward lead to.
+    pub fn step_item(&mut self, id: String) {
+        let back = std::mem::take(&mut self.viewed_back);
+        let ahead = std::mem::take(&mut self.viewed_ahead);
+        self.open_item(id);
+        self.viewed_back = back;
+        self.viewed_ahead = ahead;
+    }
+
+    /// Goes to the item opened before this one, or out of the item view.
+    pub fn view_back(&mut self) {
+        let Route::Item(current) = self.route.clone() else {
+            return;
+        };
+        while let Some(id) = self.viewed_back.pop() {
+            if self.library.card_by_id(&id).is_some() {
+                self.viewed_ahead.push(current);
+                self.step_item(id);
+                return;
+            }
+        }
+        self.close_item();
+    }
+
+    /// Goes forward again after going back.
+    pub fn view_forward(&mut self) {
+        let Route::Item(current) = self.route.clone() else {
+            return;
+        };
+        while let Some(id) = self.viewed_ahead.pop() {
+            if self.library.card_by_id(&id).is_some() {
+                self.viewed_back.push(current);
+                self.step_item(id);
+                return;
+            }
+        }
+    }
+
+    fn forget_viewed(&mut self) {
+        self.viewed_back.clear();
+        self.viewed_ahead.clear();
+    }
+
     /// Returns from item detail view to the previous library/space/trash route,
     /// auto-saving unsaved edits first.
     pub fn close_item(&mut self) {
@@ -274,6 +349,7 @@ impl InklingApp {
             self.save_active_detail();
         }
         self.pictures.hold(&[]);
+        self.forget_viewed();
         let back = self.previous_route.clone();
         self.route = back;
         self.reader_mode = false;
@@ -791,9 +867,31 @@ impl InklingApp {
 
     /// Toggles selection of a single card id.
     pub fn toggle_select(&mut self, id: &str) {
+        self.pick_anchor = Some(id.to_owned());
         if !self.library.selected_ids.remove(id) {
             self.library.selected_ids.insert(id.to_owned());
         }
+    }
+
+    /// Picks every card from the last one picked to `id`, in the grid's order.
+    pub fn select_through(&mut self, id: &str) {
+        let shown: Vec<String> = self
+            .current_visible_cards()
+            .into_iter()
+            .map(|card| card.id.clone())
+            .collect();
+        let at = |wanted: &str| shown.iter().position(|shown| shown == wanted);
+        let anchor = self
+            .pick_anchor
+            .as_deref()
+            .filter(|anchor| self.library.selected_ids.contains(*anchor))
+            .and_then(at);
+        let (Some(from), Some(to)) = (anchor, at(id)) else {
+            self.toggle_select(id);
+            return;
+        };
+        let range = shown[from.min(to)..=from.max(to)].iter().cloned();
+        self.library.selected_ids.extend(range);
     }
 
     /// Moves keyboard card focus by `delta` within the current visible grid.
@@ -813,12 +911,16 @@ impl InklingApp {
         self.library.focused_card_index = Some(next);
     }
 
+    /// The card the arrow keys are on.
+    #[must_use]
+    pub fn focused_card_id(&self) -> Option<String> {
+        let idx = self.library.focused_card_index?;
+        self.current_visible_cards().get(idx).map(|c| c.id.clone())
+    }
+
     /// Opens the currently keyboard-focused card in Item Detail.
     pub fn open_focused_card(&mut self) -> bool {
-        let Some(idx) = self.library.focused_card_index else {
-            return false;
-        };
-        let Some(id) = self.current_visible_cards().get(idx).map(|c| c.id.clone()) else {
+        let Some(id) = self.focused_card_id() else {
             return false;
         };
         self.open_item(id);
