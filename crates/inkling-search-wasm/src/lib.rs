@@ -195,6 +195,7 @@ pub fn nearest_terms<S: std::hash::BuildHasher>(
 
     let mut best_dist = max_dist;
     let mut found: Vec<(&str, u32)> = Vec::new();
+    let mut cand_chars: Vec<char> = Vec::with_capacity(32);
 
     for (term, &docs) in vocab {
         if term == &folded {
@@ -204,7 +205,10 @@ pub fn nearest_terms<S: std::hash::BuildHasher>(
         if chars.next() != Some(p0) || chars.next() != Some(p1) {
             continue;
         }
-        let cand_chars: Vec<char> = term.chars().collect();
+        cand_chars.clear();
+        cand_chars.push(p0);
+        cand_chars.push(p1);
+        cand_chars.extend(chars);
         let dist = damerau_levenshtein_bounded(&word_chars, &cand_chars, best_dist);
         if dist > best_dist {
             continue;
@@ -336,43 +340,54 @@ impl DemoSearchIndex {
             return Vec::new();
         }
         let folded_query = fold_text(query);
-        let words: Vec<String> = folded_query
-            .split_whitespace()
-            .filter(|w| !w.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
+        let words: Vec<&str> = folded_query.split_whitespace().collect();
         if words.is_empty() {
             let mut all: Vec<&IndexedDoc> = self.docs.values().collect();
-            all.sort_by_key(|d| (d.recency_rank, d.slot));
+            all.sort_unstable_by_key(|d| (d.recency_rank, d.slot));
             return all.into_iter().take(limit).map(|d| d.slot).collect();
         }
 
-        let exact_groups: Vec<Vec<String>> = words.iter().map(|w| vec![w.clone()]).collect();
-        let mut matched = self.filter_docs(&exact_groups);
-        let active_groups = if matched.is_empty() {
-            self.correct_typos(&words)
-                .map_or(exact_groups, |corrected| {
-                    matched = self.filter_docs(&corrected);
-                    corrected
-                })
-        } else {
-            exact_groups
-        };
+        let matched_exact: Vec<&IndexedDoc> = self
+            .docs
+            .values()
+            .filter(|doc| words.iter().all(|w| doc.text_folded.contains(w)))
+            .collect();
 
         let phrase = words.join(" ");
         let doc_count = self.docs.len() as f64;
         let avg_dl = ((self.total_tokens as f64) / doc_count).max(1.0);
 
-        let mut scored: Vec<(bool, f64, u32, u32)> = matched
-            .into_iter()
-            .map(|doc| {
-                let title_match = !phrase.is_empty() && doc.title_folded.contains(&phrase);
-                let bm25 = self.score_bm25(doc, &active_groups, doc_count, avg_dl);
-                (title_match, bm25, doc.recency_rank, doc.slot)
-            })
-            .collect();
+        let mut scored: Vec<(bool, f64, u32, u32)> = if !matched_exact.is_empty() {
+            let idfs: Vec<f64> = words
+                .iter()
+                .map(|w| {
+                    let df = f64::from(*self.doc_freq.get(*w).unwrap_or(&1));
+                    ((doc_count - df + 0.5) / (df + 0.5)).ln_1p()
+                })
+                .collect();
+            matched_exact
+                .into_iter()
+                .map(|doc| {
+                    let title_match = !phrase.is_empty() && doc.title_folded.contains(&phrase);
+                    let bm25 = Self::score_bm25_exact(doc, &words, &idfs, avg_dl);
+                    (title_match, bm25, doc.recency_rank, doc.slot)
+                })
+                .collect()
+        } else if let Some(corrected) = self.correct_typos(&words) {
+            let matched = self.filter_docs(&corrected);
+            matched
+                .into_iter()
+                .map(|doc| {
+                    let title_match = !phrase.is_empty() && doc.title_folded.contains(&phrase);
+                    let bm25 = self.score_bm25(doc, &corrected, doc_count, avg_dl);
+                    (title_match, bm25, doc.recency_rank, doc.slot)
+                })
+                .collect()
+        } else {
+            return Vec::new();
+        };
 
-        scored.sort_by(|a, b| {
+        scored.sort_unstable_by(|a, b| {
             b.0.cmp(&a.0)
                 .then_with(|| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal))
                 .then_with(|| a.2.cmp(&b.2))
@@ -397,20 +412,17 @@ impl DemoSearchIndex {
             .collect()
     }
 
-    fn correct_typos(&self, words: &[String]) -> Option<Vec<Vec<String>>> {
+    fn correct_typos(&self, words: &[&str]) -> Option<Vec<Vec<String>>> {
         let mut any_corrected = false;
         let mut out = Vec::with_capacity(words.len());
-        for word in words {
-            let exists = self
-                .docs
-                .values()
-                .any(|doc| doc.text_folded.contains(word.as_str()));
+        for &word in words {
+            let exists = self.docs.values().any(|doc| doc.text_folded.contains(word));
             if exists {
-                out.push(vec![word.clone()]);
+                out.push(vec![word.to_owned()]);
             } else {
                 let suggestions = nearest_terms(word, &self.letter_vocab, 3);
                 if suggestions.is_empty() {
-                    out.push(vec![word.clone()]);
+                    out.push(vec![word.to_owned()]);
                 } else {
                     any_corrected = true;
                     out.push(suggestions);
@@ -418,6 +430,22 @@ impl DemoSearchIndex {
             }
         }
         any_corrected.then_some(out)
+    }
+
+    fn score_bm25_exact(doc: &IndexedDoc, words: &[&str], idfs: &[f64], avg_dl: f64) -> f64 {
+        let dl = f64::from(doc.doc_len);
+        let norm = BM25_K1 * BM25_B.mul_add(dl / avg_dl, 1.0 - BM25_B);
+        let mut score = 0.0_f64;
+
+        for (&term, &idf) in words.iter().zip(idfs.iter()) {
+            let tf = f64::from(*doc.term_freqs.get(term).unwrap_or(&0));
+            if tf > 0.0 {
+                score += idf * ((tf * (BM25_K1 + 1.0)) / (tf + norm));
+            } else if doc.text_folded.contains(term) {
+                score += 0.25;
+            }
+        }
+        score
     }
 
     fn score_bm25(
