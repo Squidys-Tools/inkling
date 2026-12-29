@@ -43,7 +43,7 @@ async fn fts_color_and_vector_similarity_search_work() {
         .await
         .expect("color");
     let color_hits = db
-        .search_text("blue", 10, false)
+        .cards_showing_colors(&["blue"], 10)
         .await
         .expect("color search");
     assert_eq!(color_hits.len(), 1);
@@ -63,30 +63,9 @@ async fn fts_color_and_vector_similarity_search_work() {
     assert_eq!(sim[0].id, n2.detail.id);
 }
 
-#[tokio::test]
-async fn instant_limit_is_48_and_grey_alias_matches_gray_items() {
+#[test]
+fn instant_search_holds_one_screenful() {
     assert_eq!(INSTANT_SEARCH_LIMIT, 48);
-
-    let db = LibraryDb::open_in_memory().await.expect("open");
-    let item = db
-        .create_note(CreateNoteInput {
-            title: Some("Concrete study".to_owned()),
-            body: "Brutalist architecture".to_owned(),
-            metadata: None,
-            sample: None,
-        })
-        .await
-        .expect("create");
-    db.upsert_item_color(&item.detail.id, "gray", 0.85)
-        .await
-        .expect("color");
-
-    let hits = db
-        .search_text("grey", 10, false)
-        .await
-        .expect("grey search");
-    assert_eq!(hits.len(), 1);
-    assert_eq!(hits[0].id, item.detail.id);
 }
 
 #[test]

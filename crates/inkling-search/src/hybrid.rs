@@ -1,3 +1,4 @@
+use crate::colors::{self, ColorQuery};
 use crate::photos;
 use crate::query::{INSTANT_SEARCH_LIMIT, MAX_FTS_QUERY_BYTES, parse_query, truncate_query_bytes};
 use inkling_ai::{Embedder, rrf_fuse};
@@ -46,12 +47,29 @@ pub async fn search_library(
     raw_query: &str,
     opts: &SearchOptions,
 ) -> Result<Vec<LibraryCard>, SearchError> {
-    let mut found = search_words(db, embedder, raw_query, opts).await?;
-    let Some(model) = embedder.filter(|_| opts.semantic && !opts.instant) else {
+    if opts.instant {
+        return search_words(db, embedder, raw_query, opts).await;
+    }
+    let asked = ColorQuery::read(raw_query);
+    let cap = opts.limit.clamp(1, 200);
+    let found = search_words(db, embedder, asked.words(raw_query), opts).await?;
+    let found = with_photos(db, embedder, raw_query, opts, found).await?;
+    Ok(colors::rank(db, found, &asked, cap).await?)
+}
+
+/// `found`, then photos that show what was asked for.
+async fn with_photos(
+    db: &LibraryDb,
+    embedder: Option<&Arc<dyn Embedder>>,
+    raw_query: &str,
+    opts: &SearchOptions,
+    mut found: Vec<LibraryCard>,
+) -> Result<Vec<LibraryCard>, SearchError> {
+    let Some(model) = embedder.filter(|_| opts.semantic) else {
         return Ok(found);
     };
     let cap = usize::try_from(opts.limit.clamp(1, 200)).unwrap_or(200);
-    if found.len() >= cap || parse_query(raw_query, false).normalized.is_empty() {
+    if found.len() >= cap || parse_query(raw_query).normalized.is_empty() {
         return Ok(found);
     }
     let shown: HashSet<&str> = found.iter().map(|card| card.id.as_str()).collect();
@@ -81,7 +99,7 @@ pub(crate) async fn search_words(
     {
         return Ok(Vec::new());
     }
-    let parsed = parse_query(raw_query, opts.instant);
+    let parsed = parse_query(raw_query);
     if parsed.normalized.is_empty() {
         return Ok(Vec::new());
     }
@@ -96,13 +114,6 @@ pub(crate) async fn search_words(
         return Ok(dedupe_cards(
             db.search_text(&parsed.normalized, cap, true).await?,
         ));
-    }
-
-    if let Some(color) = parsed.color_family {
-        let by_color = db.search_by_color(color, cap).await?;
-        if !by_color.is_empty() {
-            return Ok(dedupe_cards(by_color));
-        }
     }
 
     let lexical = dedupe_cards(db.search_text(&parsed.normalized, cap, false).await?);

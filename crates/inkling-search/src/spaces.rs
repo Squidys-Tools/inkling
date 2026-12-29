@@ -1,6 +1,7 @@
 //! What a Space shows. A Regular Space lists its members; a Smart Space runs its
 //! saved search each time it loads, by words and by meaning.
 
+use crate::colors::{self, ColorQuery};
 use crate::hybrid::{SearchError, SearchOptions, search_words};
 use crate::photos;
 use crate::subjects::{mentions_subject, visual_subjects};
@@ -128,6 +129,11 @@ async fn smart_matches(
             instant: false,
         };
         let mut found = search_words(db, embedder, &text, &options).await?;
+        // A Trail of only colors also holds the images that show them.
+        let asked = ColorQuery::read(&text);
+        if asked.only_colors() {
+            found = colors::rank(db, found, &asked, SMART_SPACE_CAP).await?;
+        }
         found.retain(|card| {
             !space.excluded.contains(&card.id)
                 && kind.is_none_or(|kind| card.kind.eq_ignore_ascii_case(kind.as_str()))

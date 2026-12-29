@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-/// Recognized color family keywords for visual color search.
+/// The color families an image's pixels are sorted into.
 pub const COLOR_FAMILIES: &[&str] = &[
     "red", "orange", "yellow", "green", "teal", "blue", "purple", "pink", "brown", "white", "gray",
     "black",
@@ -17,7 +17,6 @@ pub const MAX_FTS_QUERY_TOKENS: usize = 32;
 pub struct ParsedQuery {
     pub raw: String,
     pub normalized: String,
-    pub color_family: Option<&'static str>,
 }
 
 /// Truncates `raw` to at most `max_bytes` on a valid UTF-8 character boundary.
@@ -27,19 +26,6 @@ pub fn truncate_query_bytes(raw: &str, max_bytes: usize) -> &str {
         return raw;
     }
     &raw[..raw.floor_char_boundary(max_bytes)]
-}
-
-fn match_color_family(token: &str) -> Option<&'static str> {
-    if token.len() < 3 || token.len() > 6 || !token.is_ascii() {
-        return None;
-    }
-    if token.eq_ignore_ascii_case("grey") {
-        return Some("gray");
-    }
-    COLOR_FAMILIES
-        .iter()
-        .copied()
-        .find(|&family| token.eq_ignore_ascii_case(family))
 }
 
 #[inline]
@@ -157,20 +143,13 @@ fn is_fts5_boolean_operator(token: &str) -> bool {
             .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
 
-/// Normalizes a user search string and detects single-word color queries.
+/// Normalizes a user search string.
 #[must_use]
-pub fn parse_query(raw: &str, instant: bool) -> ParsedQuery {
+pub fn parse_query(raw: &str) -> ParsedQuery {
     // `sanitize_fts5_query` already enforces MAX_FTS_QUERY_BYTES/TOKENS and single-space joins.
-    let normalized = sanitize_fts5_query(raw);
-    let color_family = if instant {
-        None
-    } else {
-        match_color_family(&normalized)
-    };
     ParsedQuery {
         raw: raw.to_owned(),
-        normalized,
-        color_family,
+        normalized: sanitize_fts5_query(raw),
     }
 }
 
@@ -179,52 +158,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn normalizes_british_grey_alias_and_strips_trailing_punctuation() {
-        let grey = parse_query("grey", false);
-        assert_eq!(grey.normalized, "grey");
-        assert_eq!(grey.color_family, Some("gray"));
-
-        let grey_punct = parse_query("  GREY?! ", false);
-        assert_eq!(grey_punct.normalized, "GREY");
-        assert_eq!(grey_punct.color_family, Some("gray"));
-
-        let blue_punct = parse_query("blue.", false);
-        assert_eq!(blue_punct.normalized, "blue");
-        assert_eq!(blue_punct.color_family, Some("blue"));
-
-        let phrase = parse_query("  rust   architecture?!  ", false);
-        assert_eq!(phrase.normalized, "rust architecture");
-        assert_eq!(phrase.color_family, None);
-
-        let instant_grey = parse_query("grey!", true);
-        assert_eq!(instant_grey.normalized, "grey");
-        assert_eq!(instant_grey.color_family, None);
-
-        let only_punct = parse_query("???...", false);
-        assert_eq!(only_punct.normalized, "");
-        assert_eq!(only_punct.color_family, None);
-    }
-
-    #[test]
-    fn parses_all_color_families_case_insensitively_and_collapses_mixed_whitespace() {
-        for &family in COLOR_FAMILIES {
-            let upper = family.to_ascii_uppercase();
-            let parsed = parse_query(&upper, false);
-            assert_eq!(parsed.color_family, Some(family));
-        }
-        let tabbed = parse_query("  hello\t\n  world  foo  ", false);
-        assert_eq!(tabbed.normalized, "hello world foo");
-        assert_eq!(tabbed.color_family, None);
+    fn normalizes_punctuation_and_mixed_whitespace() {
+        assert_eq!(parse_query("  GREY?! ").normalized, "GREY");
+        assert_eq!(
+            parse_query("  rust   architecture?!  ").normalized,
+            "rust architecture"
+        );
+        assert_eq!(parse_query("???...").normalized, "");
+        assert_eq!(
+            parse_query("  hello\t\n  world  foo  ").normalized,
+            "hello world foo"
+        );
     }
 
     #[test]
     fn caps_fts5_query_byte_length_and_token_count() {
         let huge_ascii = "a".repeat(MAX_FTS_QUERY_BYTES * 4);
-        let parsed_ascii = parse_query(&huge_ascii, false);
+        let parsed_ascii = parse_query(&huge_ascii);
         assert!(parsed_ascii.normalized.len() <= MAX_FTS_QUERY_BYTES);
 
         let huge_utf8 = "🦀".repeat(MAX_FTS_QUERY_BYTES);
-        let parsed_utf8 = parse_query(&huge_utf8, false);
+        let parsed_utf8 = parse_query(&huge_utf8);
         assert!(parsed_utf8.normalized.len() <= MAX_FTS_QUERY_BYTES);
         assert_eq!(parsed_utf8.normalized.len() % 4, 0);
 
@@ -232,7 +186,7 @@ mod tests {
             .map(|i| format!("w{i}"))
             .collect::<Vec<_>>()
             .join(" ");
-        let parsed_tokens = parse_query(&many_tokens, false);
+        let parsed_tokens = parse_query(&many_tokens);
         assert_eq!(
             parsed_tokens.normalized.split_whitespace().count(),
             MAX_FTS_QUERY_TOKENS
