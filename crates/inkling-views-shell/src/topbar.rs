@@ -25,10 +25,14 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
 
     let search_field = row()
         .key("search-bar-pill")
+        .on_focus_within_change(|app: &mut InklingApp, focused, _| {
+            app.search_focused = focused;
+            app.sync_mascot_mood();
+        })
         .items_center()
         .gap(8.0)
         .grow(1.0)
-        .min_w(140.0)
+        .min_w(110.0)
         .max_w(360.0)
         .min_h(32.0)
         .px(10.0)
@@ -43,10 +47,7 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                 .placeholder(format!("Search {title}…"))
                 .plain()
                 .width(None)
-                .on_edit(|app: &mut InklingApp| {
-                    app.search_focused = true;
-                    &mut app.search
-                })
+                .on_edit(|app: &mut InklingApp| &mut app.search)
                 .build(k)
                 .key("search-input")
                 .grow(1.0)
@@ -59,7 +60,10 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                 .variant(IconButtonVariant::GhostMuted)
                 .control_size(ControlSize::Regular)
                 .label("Clear search")
-                .on_press(InklingApp::clear_search)
+                .on_press(|app: &mut InklingApp, tx: &mut rune::Tx| {
+                    app.clear_search();
+                    tx.blur();
+                })
                 .build(k)
                 .key("search-clear-btn")
         });
@@ -144,7 +148,6 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                 let mut entry = row()
                     .key(format!("command-item-{cmd_id:?}"))
                     .role("button")
-                    .label(cmd.label)
                     .focusable(true)
                     .w_full()
                     .min_h(32.0)
@@ -228,7 +231,7 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
                     },
                 )
                 .on_press(move |app: &mut InklingApp| {
-                    app.library.kind_filter = filter;
+                    app.set_kind_filter(filter);
                 })
                 .child(
                     text(filter.label())

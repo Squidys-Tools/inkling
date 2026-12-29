@@ -25,7 +25,8 @@ const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Everything", "cmd+1"),
             ("Shuffle", "cmd+2"),
             ("Trash", "cmd+9"),
-            ("Previous / next item", "[ / ]"),
+            ("Previous item", "cmd+["),
+            ("Next item", "cmd+]"),
         ],
     ),
     (
@@ -44,6 +45,7 @@ const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Settings", "cmd+,"),
             ("Keyboard shortcuts", "cmd+/"),
             ("Close dialog or clear search", "esc"),
+            ("Close modal or item", "cmd+w"),
         ],
     ),
 ];

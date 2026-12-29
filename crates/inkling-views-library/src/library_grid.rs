@@ -1,7 +1,7 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
-use inkling_app_state::{CaptureTab, InklingApp, Route, kind_name};
+use inkling_app_state::{CaptureTab, InklingApp, KindFilter, Route, kind_name};
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
 use inkling_protocol::{SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
@@ -21,7 +21,7 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
 
     if visible.is_empty() {
         let query = s.search.text.trim();
-        if !query.is_empty() {
+        if !query.is_empty() && !query.starts_with('>') {
             return empty_state(
                 &icons::SEARCH,
                 "No matches found",
@@ -33,6 +33,22 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
                         .on_press(|app: &mut InklingApp| app.clear_search())
                         .build(k)
                         .key("empty-clear-search"),
+                ),
+                k,
+            );
+        }
+        if s.library.kind_filter != KindFilter::All {
+            return empty_state(
+                &icons::EVERYTHING,
+                format!("No {} in this view", s.library.kind_filter.label()),
+                "Try switching back to All or capture a new item of this type.",
+                Some(
+                    Button::new("Show all types")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|app: &mut InklingApp| app.set_kind_filter(KindFilter::All))
+                        .build(k)
+                        .key("empty-clear-filter"),
                 ),
                 k,
             );
@@ -68,6 +84,11 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         if let Route::Space(ref sid) = s.route
             && let Some(space) = s.library.space_by_id(sid)
         {
+            let empty_subtitle = if space.kind == SpaceKind::Smart {
+                "No items match this Trail filter yet. Adjust the filter above or capture new items."
+            } else {
+                "Assign items from the Inspector or capture something new."
+            };
             return col()
                 .key("space-empty-root")
                 .w_full()
@@ -79,7 +100,7 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
                 .child(empty_state(
                     &icons::EVERYTHING,
                     format!("“{}” is empty", space.name),
-                    "Assign items from the Inspector or capture something new.",
+                    empty_subtitle,
                     Some(empty_cta),
                     k,
                 ));
@@ -121,10 +142,17 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
         } else {
             let card_idx = idx.saturating_sub(usize::from(include_add_tile));
             if let Some(card) = visible.get(card_idx) {
-                let selected = s.library.selected_ids.contains(&card.id)
-                    || s.library.focused_card_index == Some(card_idx);
+                let is_selected = s.library.selected_ids.contains(&card.id);
+                let is_focused = s.library.focused_card_index == Some(card_idx);
                 let words = s.library.bodies.get(&card.id).map(String::as_str);
-                columns[lane].push(library_card_el(card, words, selected, multi_selecting, k));
+                columns[lane].push(library_card_el(
+                    card,
+                    words,
+                    is_selected,
+                    is_focused,
+                    multi_selecting,
+                    k,
+                ));
             }
         }
     }
@@ -253,11 +281,24 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
 
     page = page.child(grid_row);
 
-    if !s.library.selected_ids.is_empty() {
-        page = page.child(selection_bar(s, is_trash, k));
+    if s.library.selected_ids.is_empty() {
+        return page;
     }
 
-    page
+    col()
+        .key("library-grid-container")
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .child(page)
+        .child(
+            el().w_full()
+                .px(GRID_PADDING)
+                .py(10.0)
+                .border_sides([1.0, 0.0, 0.0, 0.0], t.border)
+                .fill(t.surface)
+                .child(selection_bar(s, is_trash, k)),
+        )
 }
 
 fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
@@ -403,7 +444,7 @@ fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
                         } else {
                             ButtonVariant::Danger
                         })
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(move |app: &mut InklingApp| {
                             app.archive_or_restore_selected(!is_trash);
                         })
@@ -413,7 +454,7 @@ fn selection_bar(s: &InklingApp, is_trash: bool, k: &Kit) -> El {
                 .child(
                     Button::new("Clear")
                         .variant(ButtonVariant::Ghost)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .on_press(|app: &mut InklingApp| app.clear_selection())
                         .build(k)
                         .key("selection-clear-btn"),
