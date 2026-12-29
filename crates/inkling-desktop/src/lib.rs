@@ -54,6 +54,41 @@ mod tests {
         host.shutdown().await;
     }
 
+    #[tokio::test]
+    async fn open_watch_streams_do_not_hold_up_shutdown() {
+        let dir = tempdir().expect("tempdir");
+        let mut cfg = DesktopConfig::for_library(dir.path().to_path_buf());
+        cfg.check_updates_on_start = false;
+        let host = RunningDesktopHost::start(cfg).await.expect("boot host");
+        let client = reqwest::Client::new();
+
+        let mut open = Vec::new();
+        for method in [
+            "LibraryService/WatchChanges",
+            "DesktopService/WatchUpdateState",
+        ] {
+            let stream = client
+                .post(format!(
+                    "{}/dev.getinkling.v1.{method}",
+                    host.info.rpc_base_url
+                ))
+                .bearer_auth(&host.info.pairing_token)
+                .header("Content-Type", "application/connect+json")
+                .header("X-Inkling-Client", "desktop")
+                // One Connect envelope holding `{}`.
+                .body(b"\0\0\0\0\x02{}".to_vec())
+                .send()
+                .await
+                .expect("watch");
+            assert!(stream.status().is_success(), "{method}");
+            open.push(stream);
+        }
+
+        tokio::time::timeout(std::time::Duration::from_secs(4), host.shutdown())
+            .await
+            .expect("shutdown with streams open");
+    }
+
     /// Stands in for the real model: everything about baking means the same thing.
     struct Meanings;
 

@@ -14,7 +14,7 @@ use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, Spa
 use inkling_rune_kit::InklingThemeMode;
 
 use crate::state::{
-    CardSize, LibraryAnswer, LibraryStore, ReaderWidth, SettingsState, UpdateChannel,
+    CardSize, LibraryAnswer, LibraryStore, ReaderWidth, SettingsState, UpdateChannel, UpdateOffer,
 };
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
@@ -69,6 +69,13 @@ pub trait PersistenceSink: Send + Sync {
     fn check_updates(&self, _channel: UpdateChannel) -> Option<String> {
         None
     }
+
+    fn set_update_channel(&self, _channel: UpdateChannel) {}
+
+    fn set_automatic_updates(&self, _enabled: bool) {}
+
+    /// Downloads or installs `offer` without blocking; progress arrives as state changes.
+    fn start_update(&self, _offer: &UpdateOffer) {}
 }
 
 /// Loads the persisted appearance theme from `appearance.theme` if set in SQLite.

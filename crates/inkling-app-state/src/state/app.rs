@@ -271,7 +271,9 @@ impl InklingApp {
     /// Updates software update release channel and persists it to SQLite.
     pub fn set_update_channel(&mut self, channel: UpdateChannel) {
         self.settings.update_channel = channel;
+        self.settings.update_offer = None;
         if let Some(ref sink) = self.persistence {
+            sink.set_update_channel(channel);
             let value = match channel {
                 UpdateChannel::Stable => "stable",
                 UpdateChannel::Beta => "beta",
@@ -529,6 +531,20 @@ impl InklingApp {
         }
         self.settings.update_status =
             format!("Checked — v{} is current.", env!("CARGO_PKG_VERSION"));
+    }
+
+    pub fn toggle_automatic_updates(&mut self) {
+        self.settings.automatic_updates = !self.settings.automatic_updates;
+        if let Some(ref sink) = self.persistence {
+            sink.set_automatic_updates(self.settings.automatic_updates);
+        }
+    }
+
+    /// Downloads or installs, whichever the Updates tab is offering.
+    pub fn take_update_offer(&mut self) {
+        if let (Some(sink), Some(offer)) = (&self.persistence, &self.settings.update_offer) {
+            sink.start_update(offer);
+        }
     }
 
     /// Steps card size density up (`+1`) or down (`-1`).

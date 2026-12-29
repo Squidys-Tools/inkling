@@ -16,6 +16,6 @@ pub use capture::{CaptureForm, NewSpaceForm, kind_name};
 pub use commands::{ALL_COMMANDS, CommandEntry, CommandId, matching_commands};
 pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
-pub use settings::{ReaderWidth, SettingsState, UpdateChannel};
+pub use settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateOffer};
 
 use app::now_epoch_ms;
