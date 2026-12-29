@@ -57,6 +57,14 @@ pub fn estimate_card_height(card: &LibraryCard, lane_width: f32) -> f32 {
     base.clamp(128.0, 380.0)
 }
 
+/// What a card is called. A link nobody has named yet is known by where it's from.
+pub(crate) fn card_title(card: &LibraryCard) -> &str {
+    card.title
+        .as_deref()
+        .or_else(|| card.source_url.as_ref().and(card.source_label.as_deref()))
+        .unwrap_or("Untitled item")
+}
+
 /// Renders one editorial library card tailored to its [`ItemKind`].
 ///
 /// `selected` drives the multi-select checkmark; `focused` highlights keyboard focus
@@ -72,7 +80,7 @@ pub fn library_card_el(
 ) -> El {
     let t = k.ext::<InklingTokens>();
     let id = card.id.clone();
-    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let title = card_title(card);
     let desc = card.description.as_deref().unwrap_or("");
     let source = card.source_label.as_deref().unwrap_or("");
 

@@ -407,6 +407,74 @@ pub struct ImportReport {
     pub unverified_asset_files: u64,
 }
 
+/// What came with a link brought in from another app. It is kept in the item's
+/// `imported` metadata, apart from the person's own title and note.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ImportedFrom {
+    pub from: String,
+    pub batch: String,
+    pub at: i64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folder: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub note: Option<String>,
+    /// The Pile the import itself put the item in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub space: Option<String>,
+    /// Set once the person has made the item their own, so that Undo leaves it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub edited: bool,
+    /// The person's edits set `edited`. The old desktop app did not write it: there, any
+    /// change after `at` was theirs.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tracked: bool,
+}
+
+impl ImportedFrom {
+    /// The `metadata` key this is kept under.
+    pub const KEY: &str = "imported";
+    const MOST_LABELS: usize = 30;
+    const LABEL_CHARS: usize = 100;
+    const NOTE_CHARS: usize = 10_000;
+
+    /// Bounds what another app's export can put on one item.
+    #[must_use]
+    pub fn new(
+        from: &str,
+        batch: &str,
+        at: i64,
+        tags: &[String],
+        folder: &[String],
+        note: Option<&str>,
+    ) -> Self {
+        let cut = |text: &str, most: usize| -> Option<String> {
+            let text: String = text.trim().chars().take(most).collect();
+            (!text.is_empty()).then_some(text)
+        };
+        let labels = |values: &[String]| {
+            values
+                .iter()
+                .filter_map(|value| cut(value, Self::LABEL_CHARS))
+                .take(Self::MOST_LABELS)
+                .collect()
+        };
+        Self {
+            from: cut(from, 60).unwrap_or_else(|| "another app".to_owned()),
+            batch: batch.to_owned(),
+            at,
+            tags: labels(tags),
+            folder: labels(folder),
+            note: note.and_then(|note| cut(note, Self::NOTE_CHARS)),
+            space: None,
+            edited: false,
+            tracked: true,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LinkImportReport {

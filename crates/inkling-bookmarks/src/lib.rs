@@ -26,6 +26,25 @@ pub fn is_safe_http_scheme_candidate(raw: &str) -> bool {
         || (bytes.len() > 7 && bytes[..7].eq_ignore_ascii_case(b"http://"))
 }
 
+/// Folders every browser or app makes, which say nothing about the links in them.
+fn is_root_folder(name: &str) -> bool {
+    [
+        "bookmarks",
+        "bookmarks bar",
+        "bookmarks toolbar",
+        "bookmarks menu",
+        "favorites bar",
+        "favorites",
+        "other bookmarks",
+        "other favorites",
+        "mobile bookmarks",
+        "unsorted",
+        "imported",
+    ]
+    .iter()
+    .any(|root| name.eq_ignore_ascii_case(root))
+}
+
 #[must_use]
 fn utf8_char_prefix(input: &str, max_chars: usize) -> &str {
     input
@@ -160,5 +179,38 @@ mod tests {
         let md_parsed = parse_export(md);
         assert_eq!(md_parsed.links.len(), 1);
         assert_eq!(md_parsed.links[0].url, "https://example.com/ok");
+    }
+
+    #[test]
+    fn keeps_folders_descriptions_and_dates_from_each_format() {
+        let html = r#"<!DOCTYPE NETSCAPE-Bookmark-file-1>
+<H1>Bookmarks</H1>
+<DL><p>
+    <DT><H3 PERSONAL_TOOLBAR_FOLDER="true">Bar</H3>
+    <DL><p>
+        <DT><H3>Reading</H3>
+        <DD>What I mean to read
+        <DL><p>
+            <DT><H3>Design</H3>
+            <DL><p>
+                <DT><A HREF="https://example.com/a">A</A>
+                <DD>From a &amp; friend
+            </DL><p>
+            <DT><A HREF="https://example.com/b">B</A>
+        </DL><p>
+        <DT><A HREF="https://example.com/c">C</A>
+    </DL><p>
+</DL><p>"#;
+        let links = parse_export(html).links;
+        assert_eq!(links[0].folder, ["Reading", "Design"]);
+        assert_eq!(links[0].note.as_deref(), Some("From a & friend"));
+        assert_eq!(links[1].folder, ["Reading"]);
+        assert_eq!(links[1].note, None);
+        assert_eq!(links[2].folder, Vec::<String>::new());
+
+        let csv = "url,folder,created,excerpt,cover\nhttps://example.com/d,Unsorted / Art,2021-03-04T05:06:07.000Z,Nice,\n";
+        let link = &parse_export(csv).links[0];
+        assert_eq!(link.folder, ["Art"]);
+        assert_eq!(link.saved_at_ms, Some(1_614_834_367_000));
     }
 }

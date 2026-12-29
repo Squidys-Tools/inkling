@@ -14,6 +14,7 @@ use inkling_views_library::{
 };
 
 use crate::confirm_delete::confirm_delete_view;
+use crate::confirm_import::{confirm_import_view, confirm_undo_import_view};
 use crate::{
     about::about_modal_view,
     capture::{capture_modal_view, new_space_modal_view},
@@ -189,14 +190,21 @@ fn build_toast_overlay(
                 .grow(1.0)
                 .min_w(0.0),
         );
+    let undo: Option<fn(&mut InklingApp)> = if toast.undo_space_delete {
+        Some(InklingApp::undo_delete_space)
+    } else if toast.undo_import {
+        Some(InklingApp::ask_to_undo_import)
+    } else {
+        None
+    };
     if let Some(ref action_label) = toast.action_label
-        && toast.undo_space_delete
+        && let Some(undo) = undo
     {
         toast_row = toast_row.child(
             Button::new(action_label.clone())
                 .variant(ButtonVariant::Submit)
                 .control_size(ControlSize::Regular)
-                .on_press(InklingApp::undo_delete_space)
+                .on_press(undo)
                 .build(k)
                 .key("toast-action-btn"),
         );
@@ -220,6 +228,8 @@ fn modal_content(s: &InklingApp, modal: &ModalKind, k: &Kit) -> El {
         ModalKind::About => about_modal_view(s, k),
         ModalKind::Shortcuts => shortcuts_modal_view(s, k),
         ModalKind::ConfirmDelete(target) => confirm_delete_view(s, target, k),
+        ModalKind::ConfirmImport => confirm_import_view(s, k),
+        ModalKind::ConfirmUndoImport(last) => confirm_undo_import_view(last, k),
         ModalKind::QuickPreview(id) => quick_preview_modal_view(s, id, k),
     }
 }

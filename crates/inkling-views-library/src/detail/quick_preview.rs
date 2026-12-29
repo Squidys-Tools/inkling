@@ -1,5 +1,6 @@
 //! Compact Quick Preview modal triggered with Spacebar on a focused library card.
 
+use crate::cards::card_title;
 use inkling_app_state::InklingApp;
 use inkling_protocol::ItemKind;
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_eyebrow};
@@ -45,7 +46,7 @@ fn quick_preview_missing_card(k: &Kit) -> El {
 
 fn quick_preview_content(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let title = card_title(card);
     let body_preview = s
         .library
         .bodies

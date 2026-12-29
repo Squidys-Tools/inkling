@@ -1,5 +1,6 @@
 //! Application settings, update status, and BOM metadata state.
 
+use inkling_protocol::LastLinkImport;
 use inkling_rune_kit::InklingThemeMode;
 
 /// Preferred update channel shown in Settings -> Updates.
@@ -83,6 +84,8 @@ pub struct SettingsState {
     pub database_size_label: String,
     /// When the library was last backed up, and how much that copy held.
     pub last_backup_label: Option<String>,
+    /// The bookmark import that Undo would take back.
+    pub last_import: Option<LastLinkImport>,
     pub reader_width: ReaderWidth,
     pub reader_font_size: f32,
 }
@@ -108,6 +111,7 @@ impl Default for SettingsState {
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
             last_backup_label: None,
+            last_import: None,
             reader_width: ReaderWidth::Comfortable,
             reader_font_size: 16.0,
         }

@@ -15,8 +15,11 @@ use inkling_app_state::backend::{
 use inkling_app_state::{InklingApp, LibraryStore, UpdateChannel, UpdateOffer};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
+use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
-use inkling_protocol::{LibraryCard, Space, SpaceColor, SpaceQuery};
+use inkling_protocol::{
+    LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor, SpaceQuery,
+};
 use inkling_updater::{
     InstallTarget, Package, UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase,
     UpdateState,
@@ -279,6 +282,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         app.settings.update_channel = channel;
         sink.check_updates(channel);
     }
+    app.settings.last_import = sink.last_link_import();
     app.set_persistence(Arc::new(sink));
 
     stage_initial_app(app);
@@ -407,6 +411,30 @@ impl PersistenceSink for LiveDesktopSink {
     }
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool) {
         self.inner.set_space_membership(space_id, item_id, member);
+    }
+    fn import_links(&self, record: LinkImportRecord, links: Vec<NewImportedLink>) {
+        self.inner.import_links(record, links);
+    }
+
+    fn last_link_import(&self) -> Option<LastLinkImport> {
+        self.handle.block_on(self.inner.flushed());
+        self.handle
+            .block_on(inkling_sync::last_link_import(&self.db))
+            .ok()?
+    }
+
+    fn undo_link_import(&self, batch: &str) -> Result<LinkImportUndo, String> {
+        self.handle.block_on(self.inner.flushed());
+        let plan = self
+            .handle
+            .block_on(inkling_sync::link_import_undo_plan(&self.db, batch))
+            .map_err(|err| format!("Undo failed: {err}"))?;
+        // The deleting happens behind the window, like any other delete.
+        for id in &plan.removed {
+            self.inner.delete_item(id);
+        }
+        self.inner.forget_link_import(batch);
+        Ok(plan)
     }
 
     fn export_backup(&self, destination: &Path) -> Result<String, String> {

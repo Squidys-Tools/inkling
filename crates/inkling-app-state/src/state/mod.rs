@@ -7,6 +7,7 @@ pub mod capture;
 mod capture_submit;
 pub mod commands;
 pub mod library;
+mod link_import;
 mod mutations;
 pub mod navigation;
 pub mod settings;
@@ -15,6 +16,7 @@ pub use app::{InklingApp, ToastNotice};
 pub use capture::{CaptureForm, NewSpaceForm, kind_name};
 pub use commands::{ALL_COMMANDS, CommandEntry, CommandId, matching_commands};
 pub use library::{CardSize, KindFilter, LibraryStore};
+pub use link_import::{ImportPlan, count_links};
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
 pub use settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateOffer};
 

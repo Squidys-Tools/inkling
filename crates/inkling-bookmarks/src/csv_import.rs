@@ -69,21 +69,14 @@ impl CsvColumns {
         let folder = self.folder.and_then(|i| row.get(i)).map_or_default(|raw| {
             raw.split('/')
                 .map(str::trim)
-                .filter(|f| !f.is_empty())
+                .filter(|f| !f.is_empty() && !crate::is_root_folder(f))
                 .map(str::to_owned)
                 .collect()
         });
         let saved_at_ms = self
             .time
             .and_then(|i| row.get(i))
-            .and_then(|raw| raw.trim().parse::<i64>().ok())
-            .map(|n| {
-                if n > 1_000_000_000_000 {
-                    n
-                } else {
-                    n.saturating_mul(1_000)
-                }
-            });
+            .and_then(|raw| saved_time(raw));
 
         Some(ParsedBookmark {
             url: url.into(),
@@ -150,6 +143,33 @@ fn detect_csv_source(cols: &[String]) -> BookmarkSource {
     } else {
         BookmarkSource::Csv
     }
+}
+
+/// A time as apps write it: Unix seconds or milliseconds, or an ISO 8601 date (Raindrop).
+fn saved_time(raw: &str) -> Option<i64> {
+    let raw = raw.trim();
+    if let Ok(n) = raw.parse::<i64>() {
+        return Some(if n > 1_000_000_000_000 {
+            n
+        } else {
+            n.saturating_mul(1_000)
+        });
+    }
+    let number = |from: usize, len: usize| raw.get(from..from + len)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0, 4)?, number(5, 2)?, number(8, 2)?);
+    if !(1970..=9999).contains(&year) || !(1..=12).contains(&month) || !(1..=31).contains(&day) {
+        return None;
+    }
+    // Days since 1970-01-01, counting years from March so that leap days come last.
+    let y = if month <= 2 { year - 1 } else { year };
+    let year_of_era = y % 400;
+    let day_of_year = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    let days = y / 400 * 146_097 + day_of_era - 719_468;
+    let seconds = number(11, 2).unwrap_or(0) * 3_600
+        + number(14, 2).unwrap_or(0) * 60
+        + number(17, 2).unwrap_or(0);
+    Some((days * 86_400 + seconds) * 1_000)
 }
 
 fn non_empty(s: &str) -> Option<String> {

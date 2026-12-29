@@ -1,8 +1,9 @@
 //! Quick Capture modal dialog (Note, Quote, Web Link, Import).
 
+use crate::settings::choose_bookmarks_file;
 use inkling_app_state::{CaptureTab, InklingApp};
 use inkling_rune_kit::{InklingTokens, hairline, icons};
-use rune::{El, col, row, text};
+use rune::{El, Tx, col, row, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, TextArea, TextInput,
 };
@@ -117,7 +118,6 @@ fn capture_tab_strip(tab: CaptureTab, k: &Kit) -> El {
 }
 
 fn capture_tab_body(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
     match tab {
         CaptureTab::Note => col()
             .w_full()
@@ -195,7 +195,13 @@ fn capture_tab_body(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                     .build(k)
                     .key("capture-url-title"),
             ),
-        CaptureTab::Import => col()
+        CaptureTab::Import => import_form(s, k),
+    }
+}
+
+fn import_form(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
             .w_full()
             .gap(12.0)
             .child(
@@ -214,8 +220,17 @@ fn capture_tab_body(s: &InklingApp, tab: CaptureTab, k: &Kit) -> El {
                     .on_edit(|app: &mut InklingApp| &mut app.capture.import_urls)
                     .build(k)
                     .key("capture-import-urls"),
-            ),
-    }
+            )
+            .child(
+                row().child(
+                    Button::new("Or Choose a File…")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(|_: &mut InklingApp, tx: &mut Tx| choose_bookmarks_file(tx))
+                        .build(k)
+                        .key("capture-import-file-btn"),
+                ),
+            )
 }
 
 fn capture_modal_footer(tab: CaptureTab, k: &Kit) -> El {
