@@ -3,7 +3,7 @@
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space, SpaceKind, SpaceQuery};
 use uuid::Uuid;
 
-use super::{CaptureTab, InklingApp, Route, ToastNotice, now_epoch_ms};
+use super::{CaptureTab, InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
 fn url_host(url: &str) -> String {
     url.split("://")
@@ -203,8 +203,9 @@ impl InklingApp {
     /// Creates a new Space from `self.new_space`.
     pub fn submit_new_space(&mut self) {
         let name = self.new_space.name.text.trim().to_owned();
+        let kind = kind_name(self.new_space.kind);
         if name.is_empty() {
-            self.new_space.validation_error = Some("Give this Space a name.".to_owned());
+            self.new_space.validation_error = Some(format!("Give this {kind} a name."));
             return;
         }
         let now = now_epoch_ms();
@@ -238,6 +239,6 @@ impl InklingApp {
         self.new_space.reset();
         self.modal = None;
         self.navigate(Route::Space(id));
-        self.toast = Some(ToastNotice::info(format!("Created Space “{name}”.")));
+        self.toast = Some(ToastNotice::info(format!("Created {kind} “{name}”.")));
     }
 }

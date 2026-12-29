@@ -313,7 +313,7 @@ function Security() {
           <Chapter id="local" number="01" title="Your computer" accent="comes first.">
             <p {...stylex.props(chapter.text)}>
               inkling is a desktop app with a Rust core and one SQLite database. Search, OCR, the
-              reader and Smart Spaces all run on your machine, with the models shipped inside the
+              reader and Trails all run on your machine, with the models shipped inside the
               app. There is no telemetry and no account. The app goes online only when you save a
               link, press play on an embed, or check for an update.
             </p>
@@ -364,14 +364,14 @@ function Security() {
 
           <Chapter id="sharing" number="04" title="Shared links" accent="keep their key.">
             <p {...stylex.props(chapter.text)}>
-              A shared Space is encrypted, and the key to it lives after the{" "}
+              A shared Pile or Trail is encrypted, and the key to it lives after the{" "}
               <code {...stylex.props(chapter.code)}>#</code> in its link. Browsers keep that part
-              to themselves and never send it with a request, so our servers store the Space
+              to themselves and never send it with a request, so our servers store it
               without the means to open it.
             </p>
             <FragmentUrl />
             <p {...stylex.props(chapter.text)}>
-              Anyone holding the full link can read the Space, and it may sit in their browser
+              Anyone holding the full link can read what you shared, and it may sit in their browser
               history. Share it the way you would share a key, and revoke it when you are done.
             </p>
           </Chapter>

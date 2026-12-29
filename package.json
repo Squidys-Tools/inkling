@@ -11,7 +11,7 @@
     "lint": "oxlint",
     "fmt": "oxfmt",
     "fmt:check": "oxfmt --check",
-    "test": "bun test packages apps/extension apps/site tools/repo/version.test.ts",
+    "test": "bun test packages apps/extension apps/site tools/repo/version.test.ts tools/repo/vocabulary.test.ts",
     "typecheck": "bun run --cwd packages/inkling-wasm typecheck && bun run --cwd packages/inkling-rpc typecheck && bun run --cwd packages/inkling-library-core typecheck && bun run --cwd apps/extension typecheck && bun run --cwd apps/site typecheck",
     "build:site": "bun run --cwd apps/site build",
     "build:extension": "bun run --cwd apps/extension build",

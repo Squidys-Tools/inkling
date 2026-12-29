@@ -30,12 +30,10 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             .gap(10.0)
             .child(section_eyebrow("Inspector", k))
             .child(
-                text(
-                    "Select a card or open an item to view its metadata, margin note, and Spaces.",
-                )
-                .font(inkling_rune_kit::sized(k.ty.small, 12.5))
-                .color(t.muted)
-                .wrap(),
+                text("Select a card or open an item to view its metadata, margin note, and Piles.")
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.5))
+                    .color(t.muted)
+                    .wrap(),
             );
     };
 
@@ -185,7 +183,7 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
         col()
             .w_full()
             .gap(8.0)
-            .child(section_eyebrow("Spaces", k))
+            .child(section_eyebrow("Piles", k))
             .child(spaces_box),
     );
 
