@@ -140,6 +140,7 @@ impl NomicEmbedder {
     ) -> Result<Vec<f32>, AiError> {
         let text = text.trim();
         let text = &text[..text.floor_char_boundary(MOST_BYTES)];
+        let prompt = format!("{prefix}: {text}");
         // A panic mid-inference leaves a session that can still be used.
         let mut lane = lane.lock().unwrap_or_else(PoisonError::into_inner);
         if lane.is_none() {
@@ -148,7 +149,9 @@ impl NomicEmbedder {
         let Some(model) = lane.as_mut() else {
             return Err(AiError::ModelUnavailable("not loaded".to_owned()));
         };
-        embed_windows(model, &format!("{prefix}: {text}"))
+        let result = embed_windows(model, &prompt);
+        drop(lane);
+        result
     }
 }
 
@@ -207,11 +210,14 @@ impl Embedder for NomicEmbedder {
 pub fn onnx_environment() -> Result<ort::environment::Environment, AiError> {
     static ENVIRONMENT: Mutex<Option<ort::environment::Environment>> = Mutex::new(None);
     let mut environment = ENVIRONMENT.lock().unwrap_or_else(PoisonError::into_inner);
-    if let Some(environment) = environment.as_ref() {
-        return Ok(environment.clone());
+    if let Some(existing) = environment.as_ref() {
+        let cloned = existing.clone();
+        drop(environment);
+        return Ok(cloned);
     }
     let built = ort::init().build().map_err(unavailable)?;
     *environment = Some(built.clone());
+    drop(environment);
     Ok(built)
 }
 
