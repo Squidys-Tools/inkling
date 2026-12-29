@@ -3,9 +3,6 @@ use serde::{Deserialize, Serialize};
 /// Loopback ports the app receiver probes in order.
 pub const CAPTURE_RECEIVER_PORTS: [u16; 3] = [17872, 27872, 37872];
 
-/// Dedicated port the companion tray helper listens on while the app is closed.
-pub const CAPTURE_COMPANION_PORT: u16 = 47872;
-
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_QUOTE_UTF16_UNITS: usize = 1_500;
 const MAX_ATTRIBUTION_UTF16_UNITS: usize = 240;
@@ -87,6 +84,9 @@ fn cut_utf16_units(value: &str, max_units: usize) -> String {
     if value.len() <= max_units {
         return value.to_owned();
     }
+    if value.as_bytes()[..max_units].is_ascii() {
+        return value[..max_units].to_owned();
+    }
     let mut used = 0usize;
     let mut end = 0usize;
     for (idx, ch) in value.char_indices() {
@@ -104,6 +104,9 @@ fn cut_utf16_units(value: &str, max_units: usize) -> String {
 pub fn cut_title(value: &str) -> String {
     if value.len() <= MAX_TITLE_CHARS {
         return value.to_owned();
+    }
+    if value.as_bytes()[..MAX_TITLE_CHARS].is_ascii() {
+        return value[..MAX_TITLE_CHARS].to_owned();
     }
     let end = value
         .char_indices()
@@ -161,5 +164,21 @@ mod tests {
         assert_eq!(cut_quote(short_quote), short_quote);
         let long_quote = "a".repeat(MAX_QUOTE_UTF16_UNITS + 50);
         assert_eq!(cut_quote(&long_quote).len(), MAX_QUOTE_UTF16_UNITS);
+    }
+}
+
+#[cfg(test)]
+mod port_tests {
+    use super::CAPTURE_RECEIVER_PORTS;
+
+    /// The extension and the settings panel read the TypeScript list, the app this one.
+    #[test]
+    fn the_extension_and_the_app_agree_on_the_receiver_ports() {
+        let shared = include_str!("../../../packages/inkling-library-core/src/capture.ts");
+        let ports = CAPTURE_RECEIVER_PORTS.map(|p| p.to_string()).join(", ");
+        assert!(
+            shared.contains(&format!("captureReceiverPorts = [{ports}];")),
+            "packages/inkling-library-core/src/capture.ts must list {ports}"
+        );
     }
 }

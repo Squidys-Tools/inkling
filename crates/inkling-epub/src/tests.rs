@@ -316,10 +316,10 @@ fn rejects_zip_bomb_decompression_ratio_entry_count_and_total_uncompressed_caps(
     ));
 
     let sample = build_sample_epub();
-    let mut archive = ZipArchive::new(Cursor::new(&sample)).expect("archive");
+    let archive = ZipArchive::new(Cursor::new(&sample)).expect("archive");
     assert!(matches!(
         validate_archive_limits(
-            &mut archive,
+            &archive,
             2,
             MAX_TOTAL_UNCOMPRESSED_BYTES,
             MAX_DECOMPRESSION_RATIO
@@ -327,7 +327,7 @@ fn rejects_zip_bomb_decompression_ratio_entry_count_and_total_uncompressed_caps(
         Err(EpubError::TooManyEntries { count: 4, limit: 2 })
     ));
     assert!(matches!(
-        validate_archive_limits(&mut archive, MAX_ZIP_ENTRIES, 32, MAX_DECOMPRESSION_RATIO),
+        validate_archive_limits(&archive, MAX_ZIP_ENTRIES, 32, MAX_DECOMPRESSION_RATIO),
         Err(EpubError::TotalUncompressedTooLarge { limit: 32, .. })
     ));
 }

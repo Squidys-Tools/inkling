@@ -9,40 +9,32 @@ use std::collections::HashSet;
 use std::sync::LazyLock;
 use url::Url;
 
-const FORBIDDEN_URI_SCHEMES: &[&str] = &["javascript", "data", "vbscript", "file"];
 const URL_ATTRIBUTES: &[&str] = &["href", "src", "cite", "action", "poster"];
 
 /// Returns `true` when `raw` begins with a dangerous URI scheme (`javascript:`, `data:`,
 /// `vbscript:`, or `file:`), even if obfuscated with mixed case, leading whitespace,
 /// or embedded ASCII control characters.
+#[inline]
 #[must_use]
 pub fn has_forbidden_uri_scheme(raw: &str) -> bool {
-    let mut scheme_buf = [0u8; 16];
-    let mut len = 0usize;
-    let mut found_colon = false;
-
-    for &byte in raw.as_bytes() {
-        if byte <= b' ' || byte == 0x7F {
-            continue;
-        }
-        if byte == b':' {
-            found_colon = true;
-            break;
-        }
-        if len >= scheme_buf.len() {
-            return false;
-        }
-        scheme_buf[len] = byte.to_ascii_lowercase();
-        len += 1;
-    }
-
-    if !found_colon || len == 0 {
+    let mut iter = raw.bytes().filter(|&b| b > b' ' && b != 0x7F);
+    let Some(first) = iter.next() else {
         return false;
+    };
+    let tail: &[u8] = match first | 0x20 {
+        b'j' => b"avascript",
+        b'd' => b"ata",
+        b'v' => b"bscript",
+        b'f' => b"ile",
+        _ => return false,
+    };
+    for &expected in tail {
+        match iter.next() {
+            Some(b) if b.to_ascii_lowercase() == expected => {}
+            _ => return false,
+        }
     }
-    let scheme = &scheme_buf[..len];
-    FORBIDDEN_URI_SCHEMES
-        .iter()
-        .any(|forbidden| scheme == forbidden.as_bytes())
+    iter.next() == Some(b':')
 }
 
 thread_local! {

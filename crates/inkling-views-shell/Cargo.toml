@@ -12,6 +12,7 @@ workspace = true
 inkling-app-state = { path = "../inkling-app-state" }
 inkling-protocol = { path = "../inkling-protocol" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
+inkling-screenshots = { path = "../inkling-screenshots" }
 inkling-views-library = { path = "../inkling-views-library" }
 rune.workspace = true
 rune-kit.workspace = true

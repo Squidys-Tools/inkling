@@ -155,7 +155,8 @@ impl FigureEngine {
             }
         };
 
-        let mut placed: Vec<Placed> = Vec::with_capacity(2);
+        let mut placed = [Placed::ZERO; 2];
+        let mut placed_len = 0_usize;
         let places = eye_places(gaze, FIGURE_R, pose.split);
         for (i, e) in places.iter().enumerate() {
             if e.depth <= 0.02 {
@@ -164,7 +165,7 @@ impl FigureEngine {
             let shape = pose.eyes[i];
             let (sp, cp) = shape.tilt.to_radians().sin_cos();
             let fit = reach(e.x, e.y);
-            placed.push(Placed {
+            placed[placed_len] = Placed {
                 w: shape.w * FIGURE_R,
                 h: shape.h * FIGURE_R,
                 ax: e.a * cp + e.c * sp,
@@ -175,11 +176,13 @@ impl FigureEngine {
                 x: e.x * fit + (life.drift_x + offset.0) * FIGURE_R,
                 y: e.y * fit + (life.drift_y + offset.1) * FIGURE_R,
                 alpha: clamp(e.depth / 0.12, 0.0, 1.0),
-            });
+            };
+            placed_len += 1;
         }
+        let placed_slice = &mut placed[..placed_len];
         if self.cur.steady_face() {
             keep_inside(
-                &mut placed,
+                placed_slice,
                 b,
                 (b.cx + life.drift_x) * FIGURE_R,
                 (b.cy + life.drift_y) * FIGURE_R,
@@ -187,10 +190,10 @@ impl FigureEngine {
         }
 
         let eye_base = FIGURE_SAMPLES * 2;
-        out[eye_base] = placed.len() as f64;
+        out[eye_base] = placed_slice.len() as f64;
         for idx in 0..2 {
             let slot = eye_base + 1 + idx * 13;
-            if let Some(p) = placed.get(idx) {
+            if let Some(p) = placed_slice.get(idx) {
                 let r = p.w.min(p.h) / 2.0;
                 let rx = p.ax.abs() * (p.w / 2.0 - r)
                     + p.cx.abs() * (p.h / 2.0 - r)

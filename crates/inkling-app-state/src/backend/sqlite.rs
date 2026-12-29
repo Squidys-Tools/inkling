@@ -14,7 +14,7 @@ use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, Spa
 use inkling_rune_kit::InklingThemeMode;
 
 use crate::state::{
-    CardSize, LibraryStore, ReaderWidth, SettingsState, UpdateChannel, UpdateOffer,
+    CardSize, LibraryAnswer, LibraryStore, ReaderWidth, SettingsState, UpdateChannel, UpdateOffer,
 };
 
 /// Async persistence bridge invoked by [`crate::state::InklingApp`] mutations.
@@ -50,6 +50,21 @@ pub trait PersistenceSink: Send + Sync {
         Err("Backup export requires a connected local library.".to_owned())
     }
 
+    /// Lets the person choose part of the screen and saves it, into `space` when one is open.
+    fn take_screenshot(&self, _space: Option<&str>) -> Result<(), String> {
+        Err("Screenshots need the desktop app.".to_owned())
+    }
+
+    /// Answers a browser asking to connect. `Ok(false)` means it had stopped asking.
+    fn answer_pairing(&self, _request: &str, _allow: bool) -> Result<bool, String> {
+        Err("Connecting a browser requires a connected local library.".to_owned())
+    }
+
+    /// Makes every connected browser ask again.
+    fn disconnect_browsers(&self) -> Result<(), String> {
+        Err("Disconnecting browsers requires a connected local library.".to_owned())
+    }
+
     /// When the last backup was made and what it held, in words.
     fn last_backup(&self) -> Option<String> {
         None
@@ -59,6 +74,20 @@ pub trait PersistenceSink: Send + Sync {
     /// as it then is.
     fn restore_backup(&self, _folder: &Path) -> Result<(String, LibraryStore), String> {
         Err("Restore requires a connected local library.".to_owned())
+    }
+
+    /// Asks for `query` by words and by meaning. The answer arrives in [`Self::take_answers`].
+    fn request_search(&self, _query: &str) {}
+
+    /// Asks what the Trail `space_id` holds now. The answer arrives in [`Self::take_answers`].
+    fn request_trail(&self, _space_id: &str) {}
+
+    /// Saves each file as the kind it is and queues the jobs that read it.
+    fn add_files(&self, _files: &[std::path::PathBuf], _pile: Option<String>) {}
+
+    /// The answers that arrived since the last call.
+    fn take_answers(&self) -> Vec<LibraryAnswer> {
+        Vec::new()
     }
 
     /// Runs an asynchronous or blocking software update check for `channel`.
@@ -259,10 +288,13 @@ impl SqlitePersistenceSink {
     }
 
     /// Resolves once every write queued before this call has been made.
-    pub async fn flushed(&self) {
+    pub fn flushed(&self) -> impl Future<Output = ()> + use<> {
         let (done, waiting) = tokio::sync::oneshot::channel();
-        if self.tx.send(DbOp::Flush(done)).is_ok() {
-            let _ = waiting.await;
+        let sent = self.tx.send(DbOp::Flush(done)).is_ok();
+        async move {
+            if sent {
+                let _ = waiting.await;
+            }
         }
     }
 
@@ -278,11 +310,33 @@ impl SqlitePersistenceSink {
     }
 }
 
+/// Reads every Space and which items each regular one holds.
+pub async fn snapshot_spaces(
+    db: &LibraryDb,
+) -> Result<(Vec<Space>, HashMap<String, HashSet<String>>), String> {
+    let spaces = db.list_spaces().await.map_err(|e| e.to_string())?;
+    let mut members = HashMap::new();
+    for space in &spaces {
+        if space.kind == SpaceKind::Regular
+            && let Ok(space_cards) = list_all_cards_in_scope(
+                db,
+                &CardScope::Space {
+                    space_id: space.id.clone(),
+                },
+            )
+            .await
+        {
+            let set = space_cards.into_iter().map(|c| c.id).collect();
+            members.insert(space.id.clone(), set);
+        }
+    }
+    Ok((spaces, members))
+}
+
 /// Reads all active cards, archived cards, spaces, bodies, articles, notes, and memberships from [`LibraryDb`].
 pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
     let mut cards = list_all_cards_in_scope(db, &CardScope::Active {}).await?;
     cards.extend(list_all_cards_in_scope(db, &CardScope::Archived {}).await?);
-    let spaces = db.list_spaces().await.map_err(|e| e.to_string())?;
 
     let mut bodies = HashMap::new();
     let mut notes = HashMap::new();
@@ -301,21 +355,7 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
         }
     }
 
-    let mut space_members: HashMap<String, HashSet<String>> = HashMap::new();
-    for space in &spaces {
-        if space.kind == SpaceKind::Regular
-            && let Ok(space_cards) = list_all_cards_in_scope(
-                db,
-                &CardScope::Space {
-                    space_id: space.id.clone(),
-                },
-            )
-            .await
-        {
-            let set = space_cards.into_iter().map(|c| c.id).collect();
-            space_members.insert(space.id.clone(), set);
-        }
-    }
+    let (spaces, space_members) = snapshot_spaces(db).await?;
 
     Ok(LibraryStore {
         cards,

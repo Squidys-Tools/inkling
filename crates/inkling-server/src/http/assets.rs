@@ -182,33 +182,51 @@ pub const MAX_ASSET_KEY_BYTES: usize = 1024;
 /// Rejects malformed, path-traversing, percent-encoded traversal, drive-qualified,
 /// backslash, or control-character asset keys before any filesystem lookup occurs.
 pub fn validate_asset_key(rel_path: &str) -> Result<(), &'static str> {
-    if rel_path.is_empty() || rel_path.len() > MAX_ASSET_KEY_BYTES {
+    let bytes = rel_path.as_bytes();
+    let len = bytes.len();
+    if len == 0 || len > MAX_ASSET_KEY_BYTES {
         return Err("asset key length out of bounds");
     }
-    if rel_path.starts_with('/') || rel_path.ends_with('/') {
+    if bytes[0] == b'/' || bytes[len - 1] == b'/' {
         return Err("asset key must not have leading or trailing slash");
     }
-    if rel_path
-        .bytes()
-        .any(|b| b < 0x20 || b == 0x7f || b == b'\\')
-    {
-        return Err("asset key contains control character or backslash");
-    }
-    let lower = rel_path.to_ascii_lowercase();
-    if lower.contains("%2e")
-        || lower.contains("%2f")
-        || lower.contains("%5c")
-        || lower.contains("%00")
-    {
-        return Err("asset key contains encoded traversal or null sequence");
-    }
-    for segment in rel_path.split('/') {
-        if segment.is_empty() || segment == "." || segment == ".." {
-            return Err("asset key contains invalid path segment");
+
+    let mut seg_start = 0_usize;
+    let mut i = 0_usize;
+    while i < len {
+        let b = bytes[i];
+        if b < 0x20 || b == 0x7f || b == b'\\' {
+            return Err("asset key contains control character or backslash");
         }
-        if segment.as_bytes().get(1) == Some(&b':') && segment.as_bytes()[0].is_ascii_alphabetic() {
-            return Err("asset key contains drive prefix");
+        if b == b'%' && i + 2 < len {
+            let h1 = bytes[i + 1];
+            let h2 = bytes[i + 2].to_ascii_lowercase();
+            let forbidden = (h1 == b'2' && matches!(h2, b'e' | b'f'))
+                || (h1 == b'5' && h2 == b'c')
+                || (h1 == b'0' && h2 == b'0');
+            if forbidden {
+                return Err("asset key contains encoded traversal or null sequence");
+            }
         }
+        if b == b'/' {
+            validate_asset_segment(&bytes[seg_start..i])?;
+            seg_start = i + 1;
+        }
+        i += 1;
+    }
+    validate_asset_segment(&bytes[seg_start..len])
+}
+
+#[inline]
+const fn validate_asset_segment(seg: &[u8]) -> Result<(), &'static str> {
+    if seg.is_empty()
+        || (seg.len() == 1 && seg[0] == b'.')
+        || (seg.len() == 2 && seg[0] == b'.' && seg[1] == b'.')
+    {
+        return Err("asset key contains invalid path segment");
+    }
+    if seg.len() >= 2 && seg[1] == b':' && seg[0].is_ascii_alphabetic() {
+        return Err("asset key contains drive prefix");
     }
     Ok(())
 }

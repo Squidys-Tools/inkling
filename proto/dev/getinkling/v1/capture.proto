@@ -72,7 +72,28 @@ message ReportExtensionFailuresResponse {
   uint32 recorded = 1;
 }
 
+// An extension asks to be connected, and the person allows it in the app. These two need no
+// token: the person's answer is the gate, and the request id is the secret that reads it.
+message RequestPairingRequest {}
+
+message RequestPairingResponse {
+  string id = 1;
+}
+
+message PollPairingRequest {
+  string request_id = 1;
+}
+
+message PollPairingResponse {
+  // "pending", "approved", "denied" or "expired".
+  string status = 1;
+  // Set once, with "approved". It lets the extension save and nothing else.
+  optional string token = 2;
+}
+
 service CaptureService {
+  rpc RequestPairing(RequestPairingRequest) returns (RequestPairingResponse);
+  rpc PollPairing(PollPairingRequest) returns (PollPairingResponse);
   rpc CapturePage(CapturePageRequest) returns (CapturePageResponse);
   rpc CaptureQuote(CaptureQuoteRequest) returns (CaptureQuoteResponse);
   rpc CaptureImage(CaptureImageRequest) returns (CaptureImageResponse);

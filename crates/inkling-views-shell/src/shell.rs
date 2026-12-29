@@ -50,6 +50,7 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .w_full()
         .h_full()
         .fill(t.window)
+        .on_drop_files(|app: &mut InklingApp, files, _| app.add_files(files))
         .child(shell_el);
 
     if let Some(ref toast) = s.toast {
@@ -68,6 +69,11 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
                 .fill(t.modal_scrim)
                 .child(dialog),
         );
+    }
+
+    // Above any dialog, so a browser can be answered without losing what is open.
+    if s.pairing_request.is_some() {
+        root = root.child(pairing_prompt(&k).absolute((viewport.0 * 0.5 - 180.0).max(24.0), 56.0));
     }
 
     root
@@ -210,6 +216,50 @@ fn build_toast_overlay(
             .build(k)
             .key("toast-dismiss-btn"),
     )
+}
+
+fn pairing_prompt(k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    col()
+        .key("pairing-prompt")
+        .w(360.0)
+        .padding(16.0)
+        .gap(8.0)
+        .radius(12.0)
+        .fill(t.raised)
+        .border(1.0, t.border_strong)
+        .child(
+            text("Connect this browser?")
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 14.0))
+                .color(t.ink_strong),
+        )
+        .child(
+            text("A browser extension wants to save to your library. Allow it only if you just pressed Connect.")
+                .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                .color(t.muted)
+                .w_full()
+                .wrap(),
+        )
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .justify_end()
+                .child(
+                    Button::new("Don't allow")
+                        .variant(ButtonVariant::Ghost)
+                        .on_press(|app: &mut InklingApp| app.answer_pairing(false))
+                        .build(k)
+                        .key("pairing-deny-btn"),
+                )
+                .child(
+                    Button::new("Connect")
+                        .variant(ButtonVariant::Submit)
+                        .on_press(|app: &mut InklingApp| app.answer_pairing(true))
+                        .build(k)
+                        .key("pairing-allow-btn"),
+                ),
+        )
 }
 
 fn modal_content(s: &InklingApp, modal: &ModalKind, k: &Kit) -> El {

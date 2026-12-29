@@ -212,6 +212,13 @@ pub(super) const fn face_offset_for(
 pub(super) struct Tables {
     pub(super) cos: [f64; FIGURE_SAMPLES],
     pub(super) sin: [f64; FIGURE_SAMPLES],
+    pub(super) cos5: [f64; FIGURE_SAMPLES],
+    pub(super) sin5: [f64; FIGURE_SAMPLES],
+    pub(super) cos3: [f64; FIGURE_SAMPLES],
+    pub(super) sin3: [f64; FIGURE_SAMPLES],
+    pub(super) cos2_p2: [f64; FIGURE_SAMPLES],
+    pub(super) cos7: [f64; FIGURE_SAMPLES],
+    pub(super) sin7: [f64; FIGURE_SAMPLES],
     pub(super) splash: [f64; FIGURE_SAMPLES],
     pub(super) blinks: Vec<f64>,
 }
@@ -221,13 +228,23 @@ pub(super) fn tables() -> &'static Tables {
     TABLES.get_or_init(|| {
         let mut cos = [0.0_f64; FIGURE_SAMPLES];
         let mut sin = [0.0_f64; FIGURE_SAMPLES];
+        let mut cos5 = [0.0_f64; FIGURE_SAMPLES];
+        let mut sin5 = [0.0_f64; FIGURE_SAMPLES];
+        let mut cos3 = [0.0_f64; FIGURE_SAMPLES];
+        let mut sin3 = [0.0_f64; FIGURE_SAMPLES];
+        let mut cos2_p2 = [0.0_f64; FIGURE_SAMPLES];
+        let mut cos7 = [0.0_f64; FIGURE_SAMPLES];
+        let mut sin7 = [0.0_f64; FIGURE_SAMPLES];
         let mut raw = [0.0_f64; FIGURE_SAMPLES];
         let mut peak = 0.0_f64;
         for i in 0..FIGURE_SAMPLES {
             let a = (i as f64 / FIGURE_SAMPLES as f64) * TAU;
-            cos[i] = a.cos();
-            sin[i] = a.sin();
-            let v = 1.0 + 0.09 * (5.0 * a + 0.8).cos() + 0.05 * (2.0 * a + 2.0).cos();
+            (sin[i], cos[i]) = a.sin_cos();
+            (sin5[i], cos5[i]) = (5.0 * a).sin_cos();
+            (sin3[i], cos3[i]) = (3.0 * a).sin_cos();
+            cos2_p2[i] = (2.0 * a + 2.0).cos();
+            (sin7[i], cos7[i]) = (7.0 * a).sin_cos();
+            let v = 1.0 + 0.09 * (5.0 * a + 0.8).cos() + 0.05 * cos2_p2[i];
             raw[i] = v;
             if v > peak {
                 peak = v;
@@ -260,6 +277,13 @@ pub(super) fn tables() -> &'static Tables {
         Tables {
             cos,
             sin,
+            cos5,
+            sin5,
+            cos3,
+            sin3,
+            cos2_p2,
+            cos7,
+            sin7,
             splash,
             blinks,
         }

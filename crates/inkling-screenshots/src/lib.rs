@@ -1,4 +1,6 @@
-//! Automatic screenshot directory scanner and perceptual `dHash` deduplicator.
+//! Screenshots: capturing a region of the screen, and finding new ones in watched folders.
+
+pub mod capture;
 
 use inkling_media::{ImageHash, decode_image_checked};
 use serde::{Deserialize, Serialize};
@@ -36,21 +38,26 @@ pub struct DiscoveredScreenshot {
     pub byte_len: u64,
 }
 
-const SCREENSHOT_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp"];
-
+#[inline]
 #[must_use]
 fn is_screenshot_file_name(file_name: &OsStr) -> bool {
     let Some(name) = file_name.to_str() else {
         return false;
     };
-    if name.is_empty() || name.starts_with('.') || name.starts_with('~') {
+    let bytes = name.as_bytes();
+    let len = bytes.len();
+    if len < 5 || bytes[0] == b'.' || bytes[0] == b'~' {
         return false;
     }
-    Path::new(file_name).extension().is_some_and(|ext| {
-        SCREENSHOT_EXTENSIONS
-            .iter()
-            .any(|allowed| ext.eq_ignore_ascii_case(allowed))
-    })
+    if bytes[len - 4] == b'.' {
+        let ext = &bytes[len - 3..];
+        return ext.eq_ignore_ascii_case(b"png") || ext.eq_ignore_ascii_case(b"jpg");
+    }
+    if len >= 6 && bytes[len - 5] == b'.' {
+        let ext = &bytes[len - 4..];
+        return ext.eq_ignore_ascii_case(b"jpeg") || ext.eq_ignore_ascii_case(b"webp");
+    }
+    false
 }
 
 /// Returns `true` if a filename looks like a supported raster screenshot image.
