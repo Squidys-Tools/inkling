@@ -49,7 +49,7 @@ pub struct ReleaseInfo {
     pub expected_sha256: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "status", rename_all = "kebab-case")]
 pub enum UpdatePhase {
     Idle,
