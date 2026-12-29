@@ -1,6 +1,8 @@
 //! Isolated SQLite library fixtures (`empty`, `demo`, `stress`, `fault`) backed by real `inkling-db`.
 
-use inkling_app::backend::{arc_sqlite_sink, demo_library_store, snapshot_from_db};
+use inkling_app::backend::{
+    apply_saved_preferences, arc_sqlite_sink, demo_library_store, snapshot_from_db,
+};
 use inkling_app::state::InklingApp;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
@@ -84,6 +86,7 @@ impl QaWorkspace {
     pub async fn load_app(&self, rt_handle: tokio::runtime::Handle) -> Result<InklingApp, String> {
         let mut app = InklingApp::new_empty();
         app.library = snapshot_from_db(&self.db).await?;
+        apply_saved_preferences(&self.db, &mut app.settings, &mut app.library).await;
         if self.kind == FixtureKind::Demo || self.kind == FixtureKind::Fault {
             // Attach rich editorial markdown article body for the seeded article card.
             let demo = demo_library_store();
@@ -103,7 +106,7 @@ impl QaWorkspace {
                 Some("Background capture service unavailable (simulated QA fault).".to_owned());
             app.sync_mascot_mood();
         }
-        app.set_persistence(arc_sqlite_sink(self.db.clone(), rt_handle));
+        app.set_persistence(arc_sqlite_sink(self.db.clone(), &rt_handle));
         Ok(app)
     }
 }

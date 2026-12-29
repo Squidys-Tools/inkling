@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use clap::Parser;
 use inkling_app_state::backend::{
-    PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
+    PersistenceSink, SqlitePersistenceSink, apply_saved_preferences, snapshot_from_db,
 };
 use inkling_app_state::{InklingApp, UpdateChannel};
 use inkling_core::{LibraryPaths, now_millis};
@@ -101,39 +101,15 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         Err(err) => return Err(err),
     };
 
-    let (store, saved_theme, agent_read, agent_save) = runtime.block_on(async {
-        let store = snapshot_from_db(&host.state.db).await.unwrap_or_default();
-        let theme = load_saved_theme(&host.state.db).await;
-        let read = host
-            .state
-            .db
-            .get_setting("agent_access_read")
-            .await
-            .ok()
-            .flatten()
-            .map(|v| v != "false");
-        let save = host
-            .state
-            .db
-            .get_setting("agent_access_save")
-            .await
-            .ok()
-            .flatten()
-            .map(|v| v == "true");
-        (store, theme, read, save)
-    });
-
     let mut app = InklingApp::new_empty();
-    app.library = store;
-    if let Some(theme) = saved_theme {
-        app.settings.theme = theme;
-    }
-    if let Some(read) = agent_read {
-        app.settings.agent_read_enabled = read;
-    }
-    if let Some(save) = agent_save {
-        app.settings.agent_save_enabled = save;
-    }
+    app.library = runtime
+        .block_on(snapshot_from_db(&host.state.db))
+        .unwrap_or_default();
+    runtime.block_on(apply_saved_preferences(
+        &host.state.db,
+        &mut app.settings,
+        &mut app.library,
+    ));
     app.settings.library_path_display = lib_dir.display().to_string();
     app.settings.receiver_port = host.bound_addr.port();
     app.settings.extension_connected = true;
@@ -144,7 +120,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     app.settings.database_size_label = format_db_size(&LibraryPaths::new(&lib_dir).database());
 
     let sink = LiveDesktopSink {
-        inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle().clone()),
+        inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle()),
         db: host.state.db.clone(),
         paths: LibraryPaths::new(&lib_dir),
         updater: Arc::clone(&host.state.updater),
