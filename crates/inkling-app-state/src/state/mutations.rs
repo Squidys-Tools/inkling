@@ -1,13 +1,12 @@
 //! Library mutations: archiving, trash emptying, detail saving, Space membership,
 //! Shuffle stepping, and Blot mascot expression reconciliation.
 
-use super::kind_name;
 use inkling_mascot_wasm::figure::{FigureExpressionId, FigureStateId};
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor};
 use rune::TextEdit;
 use uuid::Uuid;
 
-use super::{InklingApp, Route, ToastNotice, now_epoch_ms};
+use super::{InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
 impl InklingApp {
     /// Moves all selected cards to Trash (or restores them when in Trash).
@@ -29,10 +28,7 @@ impl InklingApp {
         } else {
             "Restored"
         };
-        self.toast = Some(ToastNotice {
-            message: format!("{verb}: {} item(s)", ids.len()),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!("{verb}: {} item(s)", ids.len())));
         self.library.selected_ids.clear();
     }
 
@@ -44,17 +40,64 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.set_archived(id, archived);
         }
-        self.toast = Some(ToastNotice {
-            message: if archived {
-                "Moved item to Trash.".to_owned()
-            } else {
-                "Restored item to library.".to_owned()
-            },
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(if archived {
+            "Moved item to Trash."
+        } else {
+            "Restored item to library."
+        }));
         if archived && self.route == Route::Item(id.to_owned()) {
             self.close_item();
         }
+    }
+
+    /// Restores every item currently in Trash back to the active library.
+    pub fn restore_all_trash(&mut self) {
+        let restored_ids: Vec<String> = self
+            .library
+            .cards
+            .iter()
+            .filter(|c| c.archived)
+            .map(|c| c.id.clone())
+            .collect();
+        if restored_ids.is_empty() {
+            return;
+        }
+        for id in &restored_ids {
+            if let Some(card) = self.library.cards.iter_mut().find(|c| &c.id == id) {
+                card.archived = false;
+            }
+            if let Some(ref sink) = self.persistence {
+                sink.set_archived(id, false);
+            }
+        }
+        self.library.selected_ids.clear();
+        self.toast = Some(ToastNotice::info(format!(
+            "Restored {} item(s) from Trash.",
+            restored_ids.len()
+        )));
+    }
+
+    /// Permanently deletes a single item from the library and SQLite.
+    pub fn delete_item_permanently(&mut self, id: &str) {
+        let before = self.library.cards.len();
+        self.library.cards.retain(|c| c.id != id);
+        if self.library.cards.len() == before {
+            return;
+        }
+        self.library.bodies.remove(id);
+        self.library.articles.remove(id);
+        self.library.notes.remove(id);
+        self.library.selected_ids.remove(id);
+        for members in self.library.space_members.values_mut() {
+            members.remove(id);
+        }
+        if let Some(ref sink) = self.persistence {
+            sink.delete_item(id);
+        }
+        if self.route == Route::Item(id.to_owned()) {
+            self.close_item();
+        }
+        self.toast = Some(ToastNotice::info("Permanently deleted item."));
     }
 
     /// Permanently deletes all trashed items.
@@ -73,6 +116,7 @@ impl InklingApp {
         for id in &removed_ids {
             self.library.bodies.remove(id);
             self.library.articles.remove(id);
+            self.library.notes.remove(id);
             for members in self.library.space_members.values_mut() {
                 members.remove(id);
             }
@@ -80,10 +124,53 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.empty_trash();
         }
-        self.toast = Some(ToastNotice {
-            message: format!("Permanently deleted {} item(s).", removed_ids.len()),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!(
+            "Permanently deleted {} item(s).",
+            removed_ids.len()
+        )));
+    }
+
+    /// Returns the number of built-in starter sample items currently in the library.
+    #[must_use]
+    pub fn sample_item_count(&self) -> usize {
+        self.library
+            .cards
+            .iter()
+            .filter(|c| !c.archived && c.id.starts_with("sample-"))
+            .count()
+    }
+
+    /// Removes all starter sample items from the library and persists the removal.
+    pub fn remove_sample_items(&mut self) {
+        let removed_ids: Vec<String> = self
+            .library
+            .cards
+            .iter()
+            .filter(|c| c.id.starts_with("sample-"))
+            .map(|c| c.id.clone())
+            .collect();
+        if removed_ids.is_empty() {
+            self.samples_banner_dismissed = true;
+            return;
+        }
+        self.library.cards.retain(|c| !c.id.starts_with("sample-"));
+        for id in &removed_ids {
+            self.library.bodies.remove(id);
+            self.library.articles.remove(id);
+            self.library.notes.remove(id);
+            self.library.selected_ids.remove(id);
+            for members in self.library.space_members.values_mut() {
+                members.remove(id);
+            }
+        }
+        if let Some(ref sink) = self.persistence {
+            sink.remove_samples();
+        }
+        self.samples_banner_dismissed = true;
+        self.toast = Some(ToastNotice::info(format!(
+            "Removed {} sample item(s).",
+            removed_ids.len()
+        )));
     }
 
     /// Saves edits from the active item detail buffers back into the library and persistence sink.
@@ -120,10 +207,7 @@ impl InklingApp {
             sink.update_item(&id, Some(title), body, note);
         }
         self.detail_dirty = false;
-        self.toast = Some(ToastNotice {
-            message: "Saved changes.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved changes."));
     }
 
     /// Creates a brand-new untitled note immediately and opens it in the Focus Note Editor.
@@ -167,10 +251,7 @@ impl InklingApp {
             .map_or("Pile", |space| kind_name(space.kind));
         let trimmed = self.space_rename.text.trim().to_owned();
         if trimmed.is_empty() {
-            self.toast = Some(ToastNotice {
-                message: format!("{kind} name cannot be empty."),
-                is_error: true,
-            });
+            self.toast = Some(ToastNotice::error(format!("{kind} name cannot be empty.")));
             return;
         }
         if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
@@ -180,10 +261,26 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.update_space(&id, Some(trimmed.clone()), None);
         }
-        self.toast = Some(ToastNotice {
-            message: format!("Renamed {kind} to “{trimmed}”."),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!("Renamed {kind} to “{trimmed}”.")));
+    }
+
+    /// Updates the filter query on the currently active Smart Space and persists to SQLite.
+    pub fn update_active_smart_space_query(&mut self) {
+        let Route::Space(ref id) = self.route else {
+            return;
+        };
+        let id = id.clone();
+        let trimmed = self.space_smart_query.text.trim().to_owned();
+        let mut updated_query = None;
+        if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
+            space.query.text = (!trimmed.is_empty()).then_some(trimmed);
+            space.updated_at = now_epoch_ms();
+            updated_query = Some(space.query.clone());
+        }
+        if let (Some(sink), Some(query)) = (&self.persistence, updated_query) {
+            sink.update_space_query(&id, &query);
+        }
+        self.toast = Some(ToastNotice::info("Updated Trail filter."));
     }
 
     /// Updates a Space's color and persists to SQLite.
@@ -197,28 +294,54 @@ impl InklingApp {
         }
     }
 
-    /// Deletes a Space (preserving all library items) and navigates back to `Everything`.
+    /// Deletes a Space (preserving all library items), stashing it for Undo, and navigates back to `Everything`.
     pub fn delete_space(&mut self, space_id: &str) {
-        let removed = self
+        let Some(pos) = self.library.spaces.iter().position(|sp| sp.id == space_id) else {
+            return;
+        };
+        let removed = self.library.spaces.remove(pos);
+        let members = self
             .library
-            .spaces
-            .iter()
-            .find(|sp| sp.id == space_id)
-            .map(|sp| (kind_name(sp.kind), sp.name.clone()));
-        self.library.spaces.retain(|sp| sp.id != space_id);
-        self.library.space_members.remove(space_id);
+            .space_members
+            .remove(space_id)
+            .unwrap_or_default();
+        let removed_name = removed.name.clone();
+        let kind = kind_name(removed.kind);
+        self.last_deleted_space = Some((removed, members));
         if let Some(ref sink) = self.persistence {
             sink.delete_space(space_id);
         }
         if matches!(&self.route, Route::Space(id) if id == space_id) {
             self.navigate(Route::Everything);
         }
-        if let Some((kind, name)) = removed {
-            self.toast = Some(ToastNotice {
-                message: format!("Deleted {kind} “{name}”."),
-                is_error: false,
-            });
+        self.toast = Some(ToastNotice::with_undo_space(format!(
+            "Deleted {kind} “{removed_name}”."
+        )));
+    }
+
+    /// Restores the most recently deleted Space and its item memberships (both UI and SQLite).
+    pub fn undo_delete_space(&mut self) {
+        let Some((space, members)) = self.last_deleted_space.take() else {
+            return;
+        };
+        let space_id = space.id.clone();
+        let space_name = space.name.clone();
+        let kind = kind_name(space.kind);
+        if let Some(ref sink) = self.persistence {
+            sink.create_space(&space);
+            for item_id in &members {
+                sink.set_space_membership(&space_id, item_id, true);
+            }
         }
+        self.library.spaces.push(space);
+        self.library.spaces.sort_by_key(|sp| sp.position);
+        if !members.is_empty() {
+            self.library.space_members.insert(space_id.clone(), members);
+        }
+        self.navigate(Route::Space(space_id));
+        self.toast = Some(ToastNotice::info(format!(
+            "Restored {kind} “{space_name}”."
+        )));
     }
 
     /// Swaps the sidebar order of two Spaces and persists to SQLite.

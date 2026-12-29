@@ -63,21 +63,61 @@ pub const SCENES: &[(&str, fn(&mut InklingApp))] = &[
             s.inspector.toggle();
         }
     }),
+    ("quick-preview", |s| {
+        s.library = demo_library_store();
+        s.open_modal(ModalKind::QuickPreview("demo-article-1".to_owned()));
+    }),
     ("capture", |s| {
         s.library = demo_library_store();
         s.open_capture(CaptureTab::Note);
+    }),
+    ("capture-quote", |s| {
+        s.library = demo_library_store();
+        s.open_capture(CaptureTab::Quote);
+    }),
+    ("capture-url", |s| {
+        s.library = demo_library_store();
+        s.open_capture(CaptureTab::Url);
+    }),
+    ("capture-import", |s| {
+        s.library = demo_library_store();
+        s.open_capture(CaptureTab::Import);
     }),
     ("new-space", |s| {
         s.library = demo_library_store();
         s.open_new_space();
     }),
+    ("settings-general", |s| {
+        s.library = demo_library_store();
+        s.open_settings(SettingsTab::General);
+    }),
     ("settings-appearance", |s| {
         s.library = demo_library_store();
         s.open_settings(SettingsTab::Appearance);
     }),
+    ("settings-library", |s| {
+        s.library = demo_library_store();
+        s.open_settings(SettingsTab::Library);
+    }),
+    ("settings-extension", |s| {
+        s.library = demo_library_store();
+        s.open_settings(SettingsTab::Extension);
+    }),
+    ("settings-ai-mcp", |s| {
+        s.library = demo_library_store();
+        s.open_settings(SettingsTab::AiMcp);
+    }),
+    ("settings-updates", |s| {
+        s.library = demo_library_store();
+        s.open_settings(SettingsTab::Updates);
+    }),
     ("settings-bom", |s| {
         s.library = demo_library_store();
         s.open_settings(SettingsTab::OpenSource);
+    }),
+    ("settings-about", |s| {
+        s.library = demo_library_store();
+        s.open_settings(SettingsTab::About);
     }),
     ("about", |s| {
         s.library = demo_library_store();

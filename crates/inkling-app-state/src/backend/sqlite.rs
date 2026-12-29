@@ -10,7 +10,7 @@ use inkling_protocol::rpc::{
     CaptureUrlInput, CreateNoteInput, CreateQuoteInput, CreateSpaceInput, UpdateItemInput,
     UpdateSpaceInput,
 };
-use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind};
+use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
 use inkling_rune_kit::InklingThemeMode;
 
 use crate::state::{LibraryStore, UpdateChannel};
@@ -23,9 +23,12 @@ pub trait PersistenceSink: Send + Sync {
     fn capture_url(&self, card: &LibraryCard);
     fn update_item(&self, id: &str, title: Option<String>, body: String, note: String);
     fn set_archived(&self, id: &str, archived: bool);
+    fn delete_item(&self, id: &str);
     fn empty_trash(&self);
+    fn remove_samples(&self);
     fn create_space(&self, space: &Space);
     fn update_space(&self, id: &str, name: Option<String>, color: Option<SpaceColor>);
+    fn update_space_query(&self, id: &str, query: &SpaceQuery);
     fn delete_space(&self, id: &str);
     fn swap_spaces(&self, a: &str, b: &str);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
@@ -216,10 +219,25 @@ impl PersistenceSink for SqlitePersistenceSink {
         });
     }
 
+    fn delete_item(&self, id: &str) {
+        let db = self.db.clone();
+        let item_id = id.to_owned();
+        self.handle.spawn(async move {
+            let _ = db.delete_item(&item_id).await;
+        });
+    }
+
     fn empty_trash(&self) {
         let db = self.db.clone();
         self.handle.spawn(async move {
             let _ = db.delete_archived().await;
+        });
+    }
+
+    fn remove_samples(&self) {
+        let db = self.db.clone();
+        self.handle.spawn(async move {
+            let _ = db.remove_samples().await;
         });
     }
 
@@ -244,6 +262,20 @@ impl PersistenceSink for SqlitePersistenceSink {
             name,
             color,
             query: None,
+            position: None,
+        };
+        self.handle.spawn(async move {
+            let _ = db.update_space(input).await;
+        });
+    }
+
+    fn update_space_query(&self, id: &str, query: &SpaceQuery) {
+        let db = self.db.clone();
+        let input = UpdateSpaceInput {
+            id: id.to_owned(),
+            name: None,
+            color: None,
+            query: Some(query.clone()),
             position: None,
         };
         self.handle.spawn(async move {

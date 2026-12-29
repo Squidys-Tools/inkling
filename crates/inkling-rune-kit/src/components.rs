@@ -38,14 +38,13 @@ pub fn section_eyebrow(label: impl Into<String>, k: &Kit) -> El {
 pub fn kbd_pill(shortcut: impl Into<String>, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     row()
-        .px(6.0)
-        .py(2.0)
-        .radius(5.0)
-        .fill(t.sunken)
+        .px(5.0)
+        .py(1.0)
+        .radius(4.0)
         .border(1.0, t.border)
         .child(
             text(shortcut.into())
-                .font(sized(k.ty.mono, 10.5))
+                .font(sized(k.ty.mono, 10.0))
                 .color(t.muted),
         )
 }
@@ -73,12 +72,10 @@ pub fn icon_for_kind(kind: ItemKind) -> &'static Icon {
     }
 }
 
-/// Compact item-kind badge with a dot in that kind's editorial hue.
+/// Human-readable singular label for an [`ItemKind`] (`Article`, `PDF`, `Post`, …).
 #[must_use]
-pub fn kind_badge(kind: ItemKind, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
-    let hue = t.kind.for_kind(kind);
-    let label = match kind {
+pub fn kind_label(kind: ItemKind) -> &'static str {
+    match kind {
         ItemKind::Article => "Article",
         ItemKind::Note => "Note",
         ItemKind::Quote => "Quote",
@@ -88,7 +85,31 @@ pub fn kind_badge(kind: ItemKind, k: &Kit) -> El {
         ItemKind::Video => "Video",
         ItemKind::Post => "Post",
         ItemKind::File => "File",
-    };
+    }
+}
+
+/// Quiet editorial kind marker: a small dot in the kind's hue beside a tracked
+/// uppercase label, with no fill or border. Prefer this over [`kind_badge`] on cards.
+#[must_use]
+pub fn kind_eyebrow(kind: ItemKind, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    row()
+        .items_center()
+        .gap(6.0)
+        .child(el().size(5.5, 5.5).radius(2.75).fill(t.kind.for_kind(kind)))
+        .child(
+            text(kind_label(kind).to_uppercase())
+                .font(sized(k.ty.small_medium, 10.0).tracking(0.08))
+                .color(t.muted),
+        )
+}
+
+/// Compact item-kind badge with a dot in that kind's editorial hue.
+#[must_use]
+pub fn kind_badge(kind: ItemKind, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let hue = t.kind.for_kind(kind);
+    let label = kind_label(kind);
     row()
         .items_center()
         .gap(5.0)

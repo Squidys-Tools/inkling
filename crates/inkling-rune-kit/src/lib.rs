@@ -13,8 +13,8 @@ pub mod palette;
 
 pub use blot::{BlotTone, blot_eyes_el, blot_figure_el, blot_shape, blot_static_el};
 pub use components::{
-    card_shell, empty_state, hairline, icon_for_kind, kbd_pill, kind_badge, section_eyebrow, sized,
-    space_dot, status_chip,
+    card_shell, empty_state, hairline, icon_for_kind, kbd_pill, kind_badge, kind_eyebrow,
+    kind_label, section_eyebrow, sized, space_dot, status_chip,
 };
 pub use goo::{goo_progress_el, goo_progress_pixels};
 pub use palette::{

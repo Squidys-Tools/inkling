@@ -1,10 +1,9 @@
 //! Quick Capture and New Space form submission handlers on [`InklingApp`].
 
-use super::kind_name;
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space, SpaceKind, SpaceQuery};
 use uuid::Uuid;
 
-use super::{CaptureTab, InklingApp, Route, ToastNotice, now_epoch_ms};
+use super::{CaptureTab, InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
 fn url_host(url: &str) -> String {
     url.split("://")
@@ -72,10 +71,7 @@ impl InklingApp {
         self.library.cards.insert(0, card);
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: "Saved note to library.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved note to library."));
     }
 
     fn submit_quote_capture(&mut self, now: i64) {
@@ -111,10 +107,7 @@ impl InklingApp {
         self.library.cards.insert(0, card);
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: "Saved quote to library.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved quote to library."));
     }
 
     fn submit_url_capture(&mut self, now: i64) {
@@ -158,10 +151,7 @@ impl InklingApp {
         self.library.cards.insert(0, card);
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: "Saved web link to library.".to_owned(),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info("Saved web link to library."));
     }
 
     fn submit_import_capture(&mut self, now: i64) {
@@ -205,17 +195,16 @@ impl InklingApp {
         }
         self.capture.reset();
         self.modal = None;
-        self.toast = Some(ToastNotice {
-            message: format!("Imported {count} bookmark(s) ({source_name})."),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!(
+            "Imported {count} bookmark(s) ({source_name})."
+        )));
     }
 
     /// Creates a new Space from `self.new_space`.
     pub fn submit_new_space(&mut self) {
         let name = self.new_space.name.text.trim().to_owned();
+        let kind = kind_name(self.new_space.kind);
         if name.is_empty() {
-            let kind = kind_name(self.new_space.kind);
             self.new_space.validation_error = Some(format!("Give this {kind} a name."));
             return;
         }
@@ -246,14 +235,10 @@ impl InklingApp {
             sink.create_space(&space);
         }
         let id = space.id.clone();
-        let created = kind_name(space.kind);
         self.library.spaces.push(space);
         self.new_space.reset();
         self.modal = None;
         self.navigate(Route::Space(id));
-        self.toast = Some(ToastNotice {
-            message: format!("Created {created} “{name}”."),
-            is_error: false,
-        });
+        self.toast = Some(ToastNotice::info(format!("Created {kind} “{name}”.")));
     }
 }

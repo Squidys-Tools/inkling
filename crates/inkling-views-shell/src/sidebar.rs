@@ -1,5 +1,6 @@
-//! Inkling workspace sidebar: animated Blot mascot header, core navigation,
-//! Piles and Trails (colored dots & tabular counts), and Trash/Settings footer.
+//! Inkling workspace sidebar: Blot masthead with quick add, core navigation,
+//! Piles and Trails (colored dots, tabular counts), and a hairline-separated
+//! Trash/Settings footer.
 
 use inkling_protocol::SpaceKind;
 use inkling_rune_kit::{
@@ -22,21 +23,22 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         .items_center()
         .justify_between()
         .px(10.0)
-        .py(6.0)
+        .pt(4.0)
+        .pb(8.0)
         .child(
             row()
                 .items_center()
-                .gap(9.0)
+                .gap(10.0)
                 .child(blot_figure_el(
                     &s.mascot,
                     s.clock_secs,
-                    28.0,
+                    26.0,
                     &t,
                     BlotTone::Theme,
                 ))
                 .child(
                     text("inkling")
-                        .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
                         .color(t.ink_strong),
                 ),
         )
@@ -77,7 +79,7 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(rune::ScrollSpec::default())
-        .gap(14.0)
+        .gap(20.0)
         .child(nav_primary)
         .child(space_group(s, SpaceKind::Regular, k))
         .child(space_group(s, SpaceKind::Smart, k));
@@ -142,8 +144,8 @@ pub fn sidebar_view(s: &InklingApp, k: &Kit) -> El {
         .w_full()
         .gap(2.0)
         .pt(8.0)
-        .child(el().w_full().h(1.0).fill(t.border))
-        .child(el().h(4.0))
+        .child(el().px(10.0).w_full().child(inkling_rune_kit::hairline(k)))
+        .child(el().h(6.0))
         .child(nav_row(
             "nav-trash",
             &icons::TRASH,
@@ -198,7 +200,7 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         .items_center()
         .justify_between()
         .px(10.0)
-        .py(4.0)
+        .pt(2.0)
         .child(section_eyebrow(title, k))
         .child(
             IconButton::new(&icons::PLUS)
@@ -243,9 +245,11 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
                 .w_full()
                 .items_center()
                 .justify_between()
+                .gap(8.0)
+                .min_h(30.0)
                 .px(10.0)
-                .py(7.0)
-                .radius(9.0)
+                .py(6.0)
+                .radius(8.0)
                 .fill(if active {
                     t.hover
                 } else {
@@ -257,8 +261,9 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
                 .child(
                     row()
                         .items_center()
-                        .gap(8.0)
-                        .child(space_dot(space.color, 8.0, k))
+                        .gap(10.0)
+                        .min_w(0.0)
+                        .child(space_dot(space.color, 7.0, k))
                         .child(
                             text(space.name.clone())
                                 .font(if active {
@@ -269,15 +274,11 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
                                 .color(if active { t.ink_strong } else { t.ink_soft }),
                         ),
                 )
-                .child(
-                    text(count.to_string())
-                        .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
-                        .color(t.muted),
-                ),
+                .child(count_label(count, active, k)),
         );
     }
 
-    col().w_full().gap(4.0).child(header).child(list)
+    col().w_full().gap(6.0).child(header).child(list)
 }
 
 fn nav_row(
@@ -297,9 +298,11 @@ fn nav_row(
         .w_full()
         .items_center()
         .justify_between()
+        .gap(8.0)
+        .min_h(32.0)
         .px(10.0)
         .py(7.0)
-        .radius(9.0)
+        .radius(8.0)
         .fill(if active {
             t.hover
         } else {
@@ -309,8 +312,8 @@ fn nav_row(
         .child(
             row()
                 .items_center()
-                .gap(9.0)
-                .child(icon(ic, 15.0).color(if active { t.ink_strong } else { t.muted }))
+                .gap(10.0)
+                .child(icon(ic, 15.0).color(if active { t.accent_strong } else { t.muted }))
                 .child(
                     text(label)
                         .font(if active {
@@ -322,11 +325,15 @@ fn nav_row(
                 ),
         );
     if let Some(n) = count {
-        r = r.child(
-            text(n.to_string())
-                .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
-                .color(t.muted),
-        );
+        r = r.child(count_label(n, active, k));
     }
     r
+}
+
+/// Right-aligned tabular count shared by nav and Space rows.
+fn count_label(n: usize, active: bool, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    text(n.to_string())
+        .font(inkling_rune_kit::sized(k.ty.mono, 11.0))
+        .color(if active { t.ink_soft } else { t.muted })
 }

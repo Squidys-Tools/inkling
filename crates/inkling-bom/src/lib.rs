@@ -229,8 +229,111 @@ fn canonical_spdx_token(token: &str) -> &str {
 mod lockfile;
 pub use lockfile::{parse_cargo_lock, parse_workspace_metadata};
 
+/// Resolves a crate's SPDX `license = "..."` field from unpacked Cargo registry manifests
+/// under `$CARGO_HOME/registry/src/*/<name>-<version>/Cargo.toml` and git checkouts under
+/// `$CARGO_HOME/git/checkouts/*/*/`.
+fn resolve_registry_license(
+    registry_roots: &[std::path::PathBuf],
+    git_roots: &[std::path::PathBuf],
+    name: &str,
+    version: &str,
+) -> String {
+    let dir_name = format!("{name}-{version}");
+    for root in registry_roots {
+        let manifest_path = root.join(&dir_name).join("Cargo.toml");
+        if let Ok(raw) = fs::read_to_string(&manifest_path)
+            && let Some(lic) = extract_package_license(&raw)
+        {
+            return normalize_spdx_license(&lic);
+        }
+    }
+    for repo_root in git_roots {
+        for candidate in [
+            repo_root.join("crates").join(name).join("Cargo.toml"),
+            repo_root.join(name).join("Cargo.toml"),
+            repo_root.join("Cargo.toml"),
+        ] {
+            if let Ok(raw) = fs::read_to_string(&candidate) {
+                if let Some(lic) = extract_package_license(&raw) {
+                    return normalize_spdx_license(&lic);
+                }
+                if raw.contains("license.workspace = true")
+                    && let Ok(ws_raw) = fs::read_to_string(repo_root.join("Cargo.toml"))
+                    && let Some(lic) = extract_workspace_license(&ws_raw)
+                {
+                    return normalize_spdx_license(&lic);
+                }
+            }
+        }
+    }
+    UNKNOWN_LICENSE.to_owned()
+}
+
+fn discover_cargo_source_roots() -> (Vec<std::path::PathBuf>, Vec<std::path::PathBuf>) {
+    let cargo_home = std::env::var_os("CARGO_HOME")
+        .map(std::path::PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .or_else(|| std::env::var_os("USERPROFILE"))
+                .map(|h| std::path::PathBuf::from(h).join(".cargo"))
+        });
+    let Some(home) = cargo_home else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut registry_roots = Vec::new();
+    if let Ok(entries) = fs::read_dir(home.join("registry").join("src")) {
+        registry_roots.extend(entries.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+        registry_roots.sort();
+    }
+    let mut git_roots = Vec::new();
+    if let Ok(repos) = fs::read_dir(home.join("git").join("checkouts")) {
+        for repo in repos.flatten().map(|e| e.path()).filter(|p| p.is_dir()) {
+            if let Ok(revs) = fs::read_dir(repo) {
+                git_roots.extend(revs.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
+            }
+        }
+        git_roots.sort();
+    }
+    (registry_roots, git_roots)
+}
+
+fn extract_section_license(toml_raw: &str, section_header: &str) -> Option<String> {
+    let mut in_section = false;
+    for line in toml_raw.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') {
+            in_section = trimmed == section_header;
+            continue;
+        }
+        if !in_section {
+            continue;
+        }
+        if let Some(rest) = trimmed.strip_prefix("license") {
+            let rest = rest.trim_start();
+            if let Some(after_eq) = rest.strip_prefix('=') {
+                let val = after_eq.trim();
+                if let Some(stripped) = val.strip_prefix('"').and_then(|s| s.strip_suffix('"'))
+                    && !stripped.trim().is_empty()
+                {
+                    return Some(stripped.to_owned());
+                }
+            }
+        }
+    }
+    None
+}
+
+fn extract_package_license(toml_raw: &str) -> Option<String> {
+    extract_section_license(toml_raw, "[package]")
+}
+
+fn extract_workspace_license(toml_raw: &str) -> Option<String> {
+    extract_section_license(toml_raw, "[workspace.package]")
+}
+
 /// Generates a deterministic [`BomDocument`] from `<workspace_root>/Cargo.toml` and
-/// `<workspace_root>/Cargo.lock`, filtering out internal workspace crates.
+/// `<workspace_root>/Cargo.lock`, filtering out internal workspace crates and resolving
+/// real SPDX licenses from Cargo's unpacked registry and git manifests when present.
 pub fn generate_workspace_bom(workspace_root: &Path) -> Result<BomDocument, BomError> {
     let manifest_path = workspace_root.join("Cargo.toml");
     let manifest_raw = fs::read_to_string(&manifest_path).map_err(|source| BomError::Io {
@@ -245,17 +348,20 @@ pub fn generate_workspace_bom(workspace_root: &Path) -> Result<BomDocument, BomE
         source,
     })?;
     let packages = parse_cargo_lock(&lock_raw)?;
+    let (registry_roots, git_roots) = discover_cargo_source_roots();
 
     let components = packages
         .into_iter()
         .filter(LockPackage::is_external)
         .map(|pkg| {
             let purl = format_purl("cargo", &pkg.name, &pkg.version);
+            let license =
+                resolve_registry_license(&registry_roots, &git_roots, &pkg.name, &pkg.version);
             BomComponent {
                 name: pkg.name,
                 version: pkg.version,
                 ecosystem: "cargo".to_owned(),
-                license: UNKNOWN_LICENSE.to_owned(),
+                license,
                 source: pkg.source,
                 checksum: pkg.checksum,
                 purl,
