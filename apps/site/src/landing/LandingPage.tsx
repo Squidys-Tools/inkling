@@ -4,6 +4,7 @@ import { Fly } from "./Fly.tsx";
 import { Find } from "./Find.tsx";
 import { Showcase } from "./Showcase.tsx";
 import { Spaces } from "./Spaces.tsx";
+import { Try } from "./Try.tsx";
 import { Private } from "./Private.tsx";
 import { Faq } from "./Faq.tsx";
 import { Encore } from "./Encore.tsx";
@@ -34,6 +35,7 @@ export function LandingPage() {
       <Find lead={print.query} request={request} remember={remember} />
       <Showcase />
       <Spaces intoDark />
+      <Try />
       <Private />
       <Faq />
       <Encore print={print} replay={() => find(print)} />
