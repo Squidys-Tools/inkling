@@ -53,9 +53,11 @@ async fn reading_and_saving_are_off_until_turned_on() {
         &["get", "x"],
         &["file", "x"],
     ] {
-        assert!(refusal(library, args).contains("read access is turned off"));
+        assert!(refusal(library, args).contains("\"Allow AI agents to read library\""));
     }
-    assert!(refusal(library, &["add", "--note", "hi"]).contains("save access is turned off"));
+    assert!(
+        refusal(library, &["add", "--note", "hi"]).contains("\"Allow AI agents to save items\"")
+    );
 
     let db = open(library).await;
     db.set_setting("agent_access_read", "true")

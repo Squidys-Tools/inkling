@@ -70,7 +70,7 @@ impl InklingMcpServer {
     pub async fn require_read(&self) -> Result<(), McpError> {
         if !self.is_setting_enabled(SETTING_AGENT_READ).await? {
             return Err(McpError::invalid_request(
-                "agent read access is turned off in Settings",
+                "agent read access is turned off. Turn on \"Allow AI agents to read library\" in inkling's Settings, under AI & MCP",
                 None,
             ));
         }
@@ -106,7 +106,7 @@ impl InklingMcpServer {
     pub async fn require_save(&self) -> Result<(), McpError> {
         if !self.is_setting_enabled(SETTING_AGENT_SAVE).await? {
             return Err(McpError::invalid_request(
-                "agent save access is turned off in Settings",
+                "agent save access is turned off. Turn on \"Allow AI agents to save items\" in inkling's Settings, under AI & MCP",
                 None,
             ));
         }
