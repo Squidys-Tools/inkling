@@ -64,6 +64,10 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
         panel = panel.child(inspector_margin_note_section(s, k));
     }
 
+    if let Some(words) = inspector_item_text(s, card, kind, k) {
+        panel = panel.child(words);
+    }
+
     panel = panel
         .child(inspector_spaces_section(s, card, k))
         .child(inspector_details_table(card, kind, k));
@@ -94,6 +98,38 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
     }
 
     panel
+}
+
+/// The most of an item's text the panel lays out.
+const SHOWN_TEXT_CHARS: usize = 20_000;
+
+/// What was read from a picture or PDF, or a link's description. A note, a quote and
+/// an article already have their words on the stage.
+fn inspector_item_text(s: &InklingApp, card: &LibraryCard, kind: ItemKind, k: &Kit) -> Option<El> {
+    let on_stage =
+        matches!(kind, ItemKind::Note | ItemKind::Quote) || s.library.bodies.contains_key(&card.id);
+    let words = card.info_text();
+    if on_stage || words.is_empty() {
+        return None;
+    }
+    let shown = match words.char_indices().nth(SHOWN_TEXT_CHARS) {
+        Some((end, _)) => format!("{}…", &words[..end]),
+        None => words.to_owned(),
+    };
+    Some(
+        col()
+            .key("inspector-item-text")
+            .w_full()
+            .max_h(262.0)
+            .scroll(rune::ScrollSpec::default())
+            .child(
+                text(shown)
+                    .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                    .color(k.ext::<InklingTokens>().muted)
+                    .wrap()
+                    .selectable(true),
+            ),
+    )
 }
 
 /// What a link arrived with from another app, kept apart from the person's own note.
