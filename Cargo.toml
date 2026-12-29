@@ -44,9 +44,6 @@ members = [
   "crates/inkling-views-shell",
   "crates/inkling-app",
   "crates/inkling-qa",
-  "crates/inkling-web-ui",
-  "crates/inkling-site-content",
-  "crates/inkling-site",
 ]
 
 [workspace.package]
@@ -82,10 +79,6 @@ futures-util = "0.3.34"
 fast_image_resize = { version = "6.2.0", features = ["image"] }
 getrandom = "0.4.4"
 hmac = "0.13.0"
-maud = "0.27.0"
-pulldown-cmark = { version = "0.13.0", default-features = false, features = ["html"] }
-maud = "0.27.0"
-pulldown-cmark = { version = "0.13.0", default-features = false, features = ["html"] }
 # Statically links the ONNX Runtime that `download-binaries` fetches at build time.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
