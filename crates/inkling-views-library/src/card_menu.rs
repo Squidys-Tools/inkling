@@ -1,9 +1,9 @@
 //! The right-click menu on a card: open it, follow it out, file it in Piles, or throw it away.
 
-use inkling_app_state::{InklingApp, ToastNotice};
+use inkling_app_state::{CardMenu, InklingApp, ToastNotice};
 use inkling_protocol::{LibraryCard, SpaceKind};
 use rune::{El, Tx, el};
-use rune_kit::{Kit, MenuItem, context_menu};
+use rune_kit::{Kit, Menu, MenuItem, context_menu};
 
 use crate::detail::{open_link, web_link};
 
@@ -41,6 +41,55 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         }
     }
 
+    built = hand_over_items(s, menu, &cards, built);
+
+    let mut piles = s
+        .library
+        .spaces
+        .iter()
+        .filter(|space| space.kind == SpaceKind::Regular)
+        .peekable();
+    if piles.peek().is_some() {
+        built = built.separator().group_label("Piles");
+        for pile in piles {
+            let pile_id = pile.id.clone();
+            let targets = ids.clone();
+            built = built.item(
+                MenuItem::new(pile.name.clone())
+                    .key(format!("card-menu-pile-{}", pile.id))
+                    .checked(s.all_in_pile(&pile.id, &ids))
+                    .on_select(move |app: &mut InklingApp| {
+                        app.card_menu = None;
+                        app.file_in_pile(&pile_id, &targets);
+                    }),
+            );
+        }
+    }
+
+    let archived = first.archived;
+    let label = if archived { "Restore" } else { "Move to Trash" };
+    built = built.separator().item(
+        item(label, "card-menu-archive")
+            .danger(!archived)
+            .on_select(move |app: &mut InklingApp| {
+                app.card_menu = None;
+                app.set_items_archived(&ids, !archived);
+            }),
+    );
+
+    Some(built.build(k, layer))
+}
+
+/// Taking things elsewhere: their links, the picture, and where the file is.
+fn hand_over_items(
+    s: &InklingApp,
+    menu: &CardMenu,
+    cards: &[&LibraryCard],
+    mut built: Menu,
+) -> Menu {
+    let Some(first) = cards.first() else {
+        return built;
+    };
     let links: Vec<String> = cards.iter().filter_map(|card| web_link(card)).collect();
     if !links.is_empty() {
         let label = if links.len() == 1 {
@@ -91,41 +140,7 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         ));
     }
 
-    let mut piles = s
-        .library
-        .spaces
-        .iter()
-        .filter(|space| space.kind == SpaceKind::Regular)
-        .peekable();
-    if piles.peek().is_some() {
-        built = built.separator().group_label("Piles");
-        for pile in piles {
-            let pile_id = pile.id.clone();
-            let targets = ids.clone();
-            built = built.item(
-                MenuItem::new(pile.name.clone())
-                    .key(format!("card-menu-pile-{}", pile.id))
-                    .checked(s.all_in_pile(&pile.id, &ids))
-                    .on_select(move |app: &mut InklingApp| {
-                        app.card_menu = None;
-                        app.file_in_pile(&pile_id, &targets);
-                    }),
-            );
-        }
-    }
-
-    let archived = first.archived;
-    let label = if archived { "Restore" } else { "Move to Trash" };
-    built = built.separator().item(
-        item(label, "card-menu-archive")
-            .danger(!archived)
-            .on_select(move |app: &mut InklingApp| {
-                app.card_menu = None;
-                app.set_items_archived(&ids, !archived);
-            }),
-    );
-
-    Some(built.build(k, layer))
+    built
 }
 
 fn item(label: &str, key: &str) -> MenuItem {

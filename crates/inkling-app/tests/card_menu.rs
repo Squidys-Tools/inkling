@@ -89,7 +89,7 @@ fn a_picture_can_be_copied_and_dragged_out_as_its_file() {
     let photo = app.drag_out_item(&ids[0]).expect("a file to carry");
     assert_eq!(photo.paths(), [library.join("assets/items/one/photo.png")]);
     let link = app.drag_out_item(&ids[1]).expect("a link to carry");
-    assert!(link.paths().is_empty());
+    assert_eq!(link.paths().len(), 0);
     assert_eq!(link.url_str(), Some("https://example.com/page"));
     // Dragging one of several selected cards carries them all.
     app.library.selected_ids.extend(ids.iter().cloned());
