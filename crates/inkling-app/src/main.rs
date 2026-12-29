@@ -1,6 +1,8 @@
 //! Native Inkling desktop binary powered by Anomaly Rune and the embedded Rust backend.
 
 #![forbid(unsafe_code)]
+// Without this Windows opens a console beside the window. Debug builds keep it for logs.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use clap::Parser;
 use inkling_app::host::{
