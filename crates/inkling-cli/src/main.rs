@@ -1,6 +1,7 @@
 //! `inkling-command` CLI and official `rmcp` stdio MCP server built with `clap` v4 and `SeaORM`.
 
 mod library;
+mod triage;
 
 use clap::{Args, Parser, Subcommand};
 use inkling_ai::{Embedder, NomicEmbedder};
@@ -16,6 +17,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
+use triage::{TriageArgs, triage};
 
 const STDOUT_BUF_CAPACITY: usize = 16 * 1024;
 
@@ -199,11 +201,17 @@ enum Command {
     Spaces,
     /// Run an official `rmcp` Model Context Protocol server over stdin/stdout.
     Mcp,
+    /// Find out what is wrong with inkling, with your own coding agent.
+    Triage(TriageArgs),
 }
 
 async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let _ = cli.configured_endpoint();
     let paths = LibraryPaths::new(cli.library.unwrap_or_else(default_library_dir));
+    // Before the library is opened, which would create or migrate it.
+    if let Command::Triage(args) = cli.command {
+        return triage(&paths, args).await;
+    }
     paths.ensure_dirs()?;
     let db = Arc::new(LibraryDb::open(paths.database()).await?);
     // Uses the search model when the app has already downloaded it.
@@ -257,6 +265,7 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             server.require_read().await.map_err(refused)?;
             print_json(&db.list_spaces().await?)?;
         }
+        Command::Triage(_) => {}
         Command::Mcp => {
             let running = server.serve(rmcp::transport::stdio()).await?;
             let _ = running.waiting().await?;

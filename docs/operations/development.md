@@ -113,23 +113,10 @@ it is not running. `tools/smoke/agent.ts` runs them and `inkling mcp` from a pac
 
 ### Triage
 
-`inkling triage` is `apps/desktop/src/triage/cli.ts`, bundled as `dist/desktop/cli.mjs`. It runs on
-the packaged Electron as Node.js, through `resources/bin/inkling.cmd` on Windows and the app's own
-binary elsewhere; no screen of the app leads to it. On Windows `inkling.cmd path add` puts that
-folder on the user's own PATH, through `user-path.ps1`; `path remove` and the uninstaller take it
-off.
-
-`npx inkling-app@latest triage` is the same file, bundled by `bun run build:triage` into
-`.artifacts/inkling-app` to run on the user's own Node.js (20 or later; the library check needs
-22.13). It works when inkling is damaged or was never installed: it reads the installed app's version
-from its files and its last launch from the log (`installed-app.ts`), and goes on without a library.
-It can be newer or older than the app, so it never reports its own version or schema as the app's.
-The package holds only inkling's own code, which the build checks. From a clone, `bun run triage` does
-the same, on the installed app's library or on the one `--library-directory` names.
-
-What the agent does is in `.github/triage/PLAYBOOK.md`, which ships
-with the app and is read again from `main`, so a change there reaches older versions too. Its issues
-follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and the guide in step.
+`inkling-command triage` is `crates/inkling-cli/src/triage.rs`, with its guide for the agent in
+`triage_playbook.md` beside it. The counts come from `inkling_db::check_library`, which opens the
+database read only. Issues follow `.github/ISSUE_TEMPLATE/via-triage.yml`; keep the field names and
+the guide in step.
 
 `dev:app` runs the app on `.dev-library/` in the worktree, which
 `tools/dev/seeded-library.ts` fills with the same seed on first run, so both dev

@@ -2,12 +2,14 @@
 //! typed entities, structured schema migrations, WAL-tuned SQLite connection pool,
 //! and FTS5 indexing.
 
+mod check;
 pub mod entities;
 pub mod error;
 pub mod migration;
 pub mod repo;
 mod search_index;
 
+pub use check::{LibraryCheck, check_library};
 pub use error::DbError;
 pub use migration::Migrator;
 
