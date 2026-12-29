@@ -3,7 +3,7 @@ use quick_xml::events::Event;
 use quick_xml::{Reader, XmlVersion};
 use std::collections::HashMap;
 
-pub(crate) fn parse_rootfile_path(container_xml: &str) -> Option<String> {
+pub(super) fn parse_rootfile_path(container_xml: &str) -> Option<String> {
     let mut reader = Reader::from_str(container_xml);
     loop {
         match reader.read_event() {
@@ -26,23 +26,23 @@ pub(crate) fn parse_rootfile_path(container_xml: &str) -> Option<String> {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) struct ManifestItem {
-    pub(crate) href: String,
-    pub(crate) media_type: String,
+pub(super) struct ManifestItem {
+    pub(super) href: String,
+    pub(super) media_type: String,
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct ParsedOpf {
-    pub(crate) metadata: EpubMetadata,
-    pub(crate) manifest: std::collections::HashMap<String, ManifestItem>,
-    pub(crate) spine: Vec<String>,
+pub(super) struct ParsedOpf {
+    pub(super) metadata: EpubMetadata,
+    pub(super) manifest: std::collections::HashMap<String, ManifestItem>,
+    pub(super) spine: Vec<String>,
     cover_meta_id: Option<String>,
     cover_property_id: Option<String>,
     first_image_id: Option<String>,
 }
 
 impl ParsedOpf {
-    pub(crate) fn cover_item(&self) -> Option<&ManifestItem> {
+    pub(super) fn cover_item(&self) -> Option<&ManifestItem> {
         if let Some(id) = &self.cover_meta_id
             && let Some(item) = self.manifest.get(id)
         {
@@ -87,7 +87,7 @@ impl MetadataTag {
 /// Counts `<item ...>` and `<itemref ...>` tags in OPF XML so manifest and spine
 /// collections can be preallocated with exact capacity before parsing.
 #[must_use]
-pub(crate) fn count_opf_entries(opf_xml: &str) -> (usize, usize) {
+pub(super) fn count_opf_entries(opf_xml: &str) -> (usize, usize) {
     let bytes = opf_xml.as_bytes();
     let mut items = 0_usize;
     let mut itemrefs = 0_usize;
@@ -130,7 +130,7 @@ pub(crate) fn count_opf_entries(opf_xml: &str) -> (usize, usize) {
     (items, itemrefs)
 }
 
-pub(crate) fn parse_opf(opf_xml: &str) -> ParsedOpf {
+pub(super) fn parse_opf(opf_xml: &str) -> ParsedOpf {
     let (item_count, spine_count) = count_opf_entries(opf_xml);
     let mut parsed = ParsedOpf {
         metadata: EpubMetadata::default(),
@@ -275,7 +275,7 @@ fn local_name(raw: &str) -> &str {
 
 /// Strips XHTML/XML tags and streams visible text directly into `out` up to
 /// `max_bytes`, returning `true` when at least one non-empty token was emitted.
-pub(crate) fn append_stripped_xml_text(xml: &str, out: &mut String, max_bytes: usize) -> bool {
+pub(super) fn append_stripped_xml_text(xml: &str, out: &mut String, max_bytes: usize) -> bool {
     let mut reader = Reader::from_str(xml);
     let mut in_skip = false;
     let mut chapter_has_text = false;
