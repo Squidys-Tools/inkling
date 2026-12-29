@@ -9,7 +9,6 @@ use inkling_app_state::{DeleteTarget, InklingApp};
 /// Renders the confirmation for a permanent delete of `target`.
 #[must_use]
 pub fn confirm_delete_view(s: &InklingApp, target: &DeleteTarget, k: &Kit) -> El {
-    let t = k.ext::<InklingTokens>();
     let (title, detail, action) = match target {
         DeleteTarget::Item(id) => {
             let name = s
@@ -39,8 +38,20 @@ pub fn confirm_delete_view(s: &InklingApp, target: &DeleteTarget, k: &Kit) -> El
         }
     };
 
+    let action = Button::new(action)
+        .variant(ButtonVariant::Danger)
+        .control_size(ControlSize::Regular)
+        .on_press(InklingApp::confirm_delete)
+        .build(k)
+        .key("confirm-delete-btn");
+    dialog("confirm-delete", title, detail, action, k)
+}
+
+/// A question with a Cancel button beside the `action` that answers yes.
+pub(crate) fn dialog(name: &str, title: &str, detail: String, action: El, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
     col()
-        .key("confirm-delete-modal")
+        .key(format!("{name}-modal"))
         .w(400.0)
         .padding(24.0)
         .gap(12.0)
@@ -48,7 +59,7 @@ pub fn confirm_delete_view(s: &InklingApp, target: &DeleteTarget, k: &Kit) -> El
         .fill(t.surface)
         .border(1.0, t.border_strong)
         .child(
-            text(title)
+            text(title.to_owned())
                 .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))
                 .color(t.ink_strong),
         )
@@ -70,15 +81,8 @@ pub fn confirm_delete_view(s: &InklingApp, target: &DeleteTarget, k: &Kit) -> El
                         .control_size(ControlSize::Regular)
                         .on_press(InklingApp::close_modal)
                         .build(k)
-                        .key("confirm-delete-cancel-btn"),
+                        .key(format!("{name}-cancel-btn")),
                 )
-                .child(
-                    Button::new(action)
-                        .variant(ButtonVariant::Danger)
-                        .control_size(ControlSize::Regular)
-                        .on_press(InklingApp::confirm_delete)
-                        .build(k)
-                        .key("confirm-delete-btn"),
-                ),
+                .child(action),
         )
 }

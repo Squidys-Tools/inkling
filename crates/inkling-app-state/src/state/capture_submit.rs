@@ -43,17 +43,11 @@ pub(super) fn validate_http_url(raw: &str) -> Option<(String, String)> {
     Some((normalized, label))
 }
 
-fn normalize_url_for_dedupe(url: &str) -> String {
-    url.trim().trim_end_matches('/').to_ascii_lowercase()
-}
-
-fn url_host(url: &str) -> String {
-    url.split("://")
-        .nth(1)
-        .and_then(|rest| rest.split('/').next())
-        .unwrap_or("web")
-        .trim_start_matches("www.")
-        .to_owned()
+/// Whether a card stands for the page at its address: notes, quotes and starter cards
+/// do not.
+pub(super) fn is_page(card: &LibraryCard) -> bool {
+    let writing = [ItemKind::Note.as_str(), ItemKind::Quote.as_str()];
+    card.metadata.sample != Some(true) && !writing.contains(&card.kind.as_str())
 }
 
 impl InklingApp {
@@ -65,7 +59,7 @@ impl InklingApp {
             CaptureTab::Note => self.submit_note_capture(now),
             CaptureTab::Quote => self.submit_quote_capture(now),
             CaptureTab::Url => self.submit_url_capture(now),
-            CaptureTab::Import => self.submit_import_capture(now),
+            CaptureTab::Import => self.submit_import_capture(),
         }
     }
 
@@ -208,13 +202,10 @@ impl InklingApp {
     /// The card for the page at `url`, however it was written; one in the Trash counts.
     fn saved_page(&self, url: &str) -> Option<String> {
         let key = url_key(url)?;
-        let writing = [ItemKind::Note.as_str(), ItemKind::Quote.as_str()];
         self.library
             .cards
             .iter()
-            .filter(|card| {
-                card.metadata.sample != Some(true) && !writing.contains(&card.kind.as_str())
-            })
+            .filter(|card| is_page(card))
             .filter(|card| card.source_url.as_deref().and_then(url_key).as_ref() == Some(&key))
             .min_by_key(|card| (card.archived, card.created_at))
             .map(|card| card.id.clone())
@@ -238,81 +229,25 @@ impl InklingApp {
         self.open_item(id);
     }
 
-    fn submit_import_capture(&mut self, now: i64) {
-        let raw = self.capture.import_urls.text.clone();
-        let parsed = inkling_bookmarks::parse_export(&raw);
+    fn submit_import_capture(&mut self) {
+        let parsed = inkling_bookmarks::parse_export(&self.capture.import_urls.text);
         if parsed.links.is_empty() {
             self.capture.validation_error = Some(
                 "Paste URLs, Markdown links, Netscape HTML bookmarks, or CSV rows.".to_owned(),
             );
             return;
         }
-        let mut seen: std::collections::HashSet<String> = self
-            .library
-            .cards
-            .iter()
-            .filter_map(|c| c.source_url.as_deref())
-            .map(normalize_url_for_dedupe)
-            .collect();
-        let active_space = self.active_regular_space_id();
-        let source_name = parsed.source.display_name();
-        let mut imported = 0_usize;
-        let mut skipped = 0_usize;
-        for link in parsed.links {
-            let Some((normalized, _)) = validate_http_url(&link.url) else {
-                skipped += 1;
-                continue;
-            };
-            if !seen.insert(normalize_url_for_dedupe(&normalized)) {
-                skipped += 1;
-                continue;
-            }
-            let host = url_host(&normalized);
-            let given_title = link.title.filter(|t| !t.trim().is_empty());
-            let title = given_title.clone().unwrap_or_else(|| host.clone());
-            let id = Uuid::now_v7().to_string();
-            let card = LibraryCard {
-                id: id.clone(),
-                kind: ItemKind::Article.as_str().to_owned(),
-                title: Some(title),
-                description: Some(format!("Imported from {source_name}")),
-                source_url: Some(normalized),
-                source_label: Some(host),
-                local_asset_path: None,
-                thumbnail_path: None,
-                palette: None,
-                ocr_text: String::new(),
-                created_at: now,
-                updated_at: now,
-                archived: false,
-                has_article_content: false,
-                metadata: CardMetadata::default(),
-            };
-            if let Some(ref sink) = self.persistence {
-                sink.capture_url(&card, given_title);
-            }
-            self.library.cards.insert(0, card);
-            if let Some(ref sid) = active_space {
-                self.assign_item_to_space(sid, &id);
-            }
-            imported += 1;
-        }
-        if imported == 0 {
+        let plan = self.plan_import(parsed);
+        if plan.links.is_empty() {
             self.capture.validation_error = Some(
                 "All pasted bookmarks were already in your library or invalid URLs.".to_owned(),
             );
             return;
         }
+        let active_space = self.active_regular_space_id();
         self.capture.reset();
         self.modal = None;
-        let summary = if skipped > 0 {
-            format!(
-                "Imported {imported} bookmark(s) ({source_name}); skipped {skipped} duplicate/invalid."
-            )
-        } else {
-            format!("Imported {imported} bookmark(s) ({source_name}).")
-        };
-        self.toast = Some(ToastNotice::info(summary));
+        self.apply_import(plan, active_space.as_deref());
     }
 
     /// Creates a new Space from `self.new_space`.

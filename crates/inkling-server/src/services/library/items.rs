@@ -325,7 +325,7 @@ impl LibraryServiceImpl {
         let card = self
             .state
             .db
-            .update_item(UpdateItemInput {
+            .update_item_from_user(UpdateItemInput {
                 id: req.id,
                 title: req.title,
                 description: req.description,

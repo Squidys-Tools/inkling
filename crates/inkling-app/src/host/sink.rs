@@ -11,8 +11,11 @@ use inkling_app_state::state::FeedSender;
 use inkling_app_state::{LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
+use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
-use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceQuery};
+use inkling_protocol::{
+    CardScope, LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor, SpaceQuery,
+};
 use inkling_search::{SearchOptions, search_library, space_page};
 use inkling_server::extension::ExtensionAccess;
 use inkling_server::state::AppState;
@@ -326,6 +329,31 @@ impl PersistenceSink for LiveDesktopSink {
     }
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool) {
         self.inner.set_space_membership(space_id, item_id, member);
+    }
+
+    fn import_links(&self, record: LinkImportRecord, links: Vec<NewImportedLink>) {
+        self.inner.import_links(record, links);
+    }
+
+    fn last_link_import(&self) -> Option<LastLinkImport> {
+        self.handle.block_on(self.inner.flushed());
+        self.handle
+            .block_on(inkling_sync::last_link_import(&self.db))
+            .ok()?
+    }
+
+    fn undo_link_import(&self, batch: &str) -> Result<LinkImportUndo, String> {
+        self.handle.block_on(self.inner.flushed());
+        let plan = self
+            .handle
+            .block_on(inkling_sync::link_import_undo_plan(&self.db, batch))
+            .map_err(|err| format!("Undo failed: {err}"))?;
+        // The deleting happens behind the window, like any other delete.
+        for id in &plan.removed {
+            self.inner.delete_item(id);
+        }
+        self.inner.forget_link_import(batch);
+        Ok(plan)
     }
 
     fn export_backup(&self, destination: &Path) -> Result<String, String> {

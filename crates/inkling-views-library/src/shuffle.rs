@@ -1,5 +1,6 @@
 //! Shuffle rediscovery deck: resurfaces one saved item at a time with calm editorial framing.
 
+use crate::cards::card_title;
 use inkling_protocol::ItemKind;
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, kind_eyebrow};
 use rune::{El, col, row, text};
@@ -48,7 +49,7 @@ fn shuffle_stage_card(
     k: &Kit,
 ) -> El {
     let t = k.ext::<InklingTokens>();
-    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let title = card_title(card);
     let source = card.source_label.as_deref().unwrap_or("Local library");
 
     let mut stage_card = col()

@@ -1,6 +1,6 @@
 use crate::model::ParsedBookmark;
 use inkling_core::parse_safe_http_url;
-use scraper::{Html, Selector};
+use scraper::{ElementRef, Html, Selector};
 use std::collections::HashSet;
 use std::sync::LazyLock;
 
@@ -89,11 +89,76 @@ pub fn parse_netscape_html_with_limit(
             title,
             saved_at_ms,
             tags,
-            folder: Vec::new(),
-            note: None,
+            folder: folder_path(el),
+            note: description(el),
         });
     }
     out
+}
+
+/// The folders `link` is filed in, outermost first. Each `<DL>` around it is named by the
+/// `<H3>` written before it.
+fn folder_path(link: ElementRef<'_>) -> Vec<String> {
+    let mut folders: Vec<String> = link
+        .ancestors()
+        .filter_map(ElementRef::wrap)
+        .filter(|el| el.value().name() == "dl")
+        .filter_map(heading_of)
+        .filter_map(|heading| {
+            let attrs = heading.value();
+            let name = clean_opt(&decode_html_entities(&heading.text().collect::<String>()))?;
+            let root = attrs.attr("personal_toolbar_folder").is_some()
+                || attrs.attr("unfiled_bookmarks_folder").is_some()
+                || crate::is_root_folder(&name);
+            (!root).then_some(name)
+        })
+        .collect();
+    folders.reverse();
+    folders
+}
+
+/// The `<H3>` naming the folder whose list is `list`.
+fn heading_of(list: ElementRef<'_>) -> Option<ElementRef<'_>> {
+    let before = |el: ElementRef<'_>| {
+        el.prev_siblings()
+            .filter_map(ElementRef::wrap)
+            .take_while(|sibling| sibling.value().name() != "dl")
+            .find_map(|sibling| {
+                if sibling.value().name() == "h3" {
+                    Some(sibling.id())
+                } else {
+                    sibling
+                        .children()
+                        .filter_map(ElementRef::wrap)
+                        .find(|child| child.value().name() == "h3")
+                        .map(|child| child.id())
+                }
+            })
+    };
+    // A folder with a description has its list inside that `<DD>`.
+    let id = before(list).or_else(|| {
+        let parent = ElementRef::wrap(list.parent()?)?;
+        (parent.value().name() == "dd").then(|| before(parent))?
+    })?;
+    list.tree().get(id).and_then(ElementRef::wrap)
+}
+
+/// What is written under `link`, in the `<DD>` that follows it.
+fn description(link: ElementRef<'_>) -> Option<String> {
+    let entry = ElementRef::wrap(link.parent()?).filter(|el| el.value().name() == "dt")?;
+    let below = entry.next_siblings().find_map(ElementRef::wrap)?;
+    if below.value().name() != "dd" {
+        return None;
+    }
+    let mut words = String::new();
+    for child in below.children() {
+        match ElementRef::wrap(child) {
+            Some(el) if matches!(el.value().name(), "dl" | "dt" | "h3") => break,
+            Some(el) => words.extend(el.text()),
+            None => words.push_str(child.value().as_text().map_or("", |text| &**text)),
+        }
+    }
+    clean_opt(&decode_html_entities(&words))
 }
 
 /// Decodes common HTML entities (`&amp;`, `&lt;`, `&gt;`, `&quot;`, `&#39;`, `&apos;`, `&#x27;`)

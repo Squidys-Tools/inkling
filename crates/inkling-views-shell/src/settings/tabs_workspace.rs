@@ -202,7 +202,10 @@ pub(super) fn library_tab(s: &InklingApp, k: &Kit) -> El {
                     .color(t.muted),
                 )
                 .child(backup_buttons(s, k)),
-        );
+        )
+        .child(hairline(k))
+        .child(section_eyebrow("Import from another app", k))
+        .child(import_section(s, k));
 
     if !breakdown.is_empty() {
         content = content
@@ -279,6 +282,76 @@ fn backup_buttons(s: &InklingApp, k: &Kit) -> El {
         );
     }
     actions
+}
+
+fn import_section(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let note = |words: String| {
+        text(words)
+            .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+            .color(t.muted)
+            .wrap()
+    };
+    let mut section = col()
+        .w_full()
+        .padding(16.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(t.sunken)
+        .border(1.0, t.border)
+        .child(note(
+            "Bring in bookmarks exported from a browser, Pocket, Raindrop, Instapaper or Readwise."
+                .to_owned(),
+        ))
+        .child(
+            row().child(
+                Button::new("Choose a File…")
+                    .variant(ButtonVariant::Neutral)
+                    .control_size(ControlSize::Regular)
+                    .on_press(|_: &mut InklingApp, tx: &mut Tx| {
+                        choose_bookmarks_file(tx);
+                    })
+                    .build(k)
+                    .key("settings-import-file-btn"),
+            ),
+        );
+    if let Some(label) = s.last_import_label() {
+        section = section.child(hairline(k)).child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(10.0)
+                .child(note(label))
+                .child(
+                    Button::new("Undo Import…")
+                        .variant(ButtonVariant::Neutral)
+                        .control_size(ControlSize::Regular)
+                        .on_press(InklingApp::ask_to_undo_import)
+                        .build(k)
+                        .key("settings-undo-import-btn"),
+                ),
+        );
+    }
+    section
+}
+
+/// Asks for another app's export, then shows what is in it.
+pub(crate) fn choose_bookmarks_file(tx: &mut Tx) {
+    let kinds = ["html", "htm", "csv", "txt", "md"];
+    let options = FileDialogOptions {
+        title: "Choose a bookmarks file to import".to_owned(),
+        filters: vec![(
+            "Bookmark exports".to_owned(),
+            kinds.map(str::to_owned).to_vec(),
+        )],
+        ..FileDialogOptions::default()
+    };
+    tx.open_file(options, |app: &mut InklingApp, answer, _| match answer {
+        Ok(Some(file)) => app.review_import_file(&file),
+        Ok(None) => {}
+        Err(error) => app.toast = Some(ToastNotice::error(error.to_string())),
+    });
 }
 
 /// Asks where to save a backup, then writes it.

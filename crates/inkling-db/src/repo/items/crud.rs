@@ -456,6 +456,7 @@ impl LibraryDb {
 
     /// Archives or restores a single item.
     pub async fn set_archived(&self, id: &str, archived: bool) -> Result<LibraryCard, DbError> {
+        self.mark_import_edited(id).await?;
         let existing = item::Entity::find_by_id(id.to_owned())
             .one(self.conn())
             .await?
@@ -486,6 +487,7 @@ impl LibraryDb {
         let now = now_millis();
         let mut moved = Vec::with_capacity(to_change.len());
         for row in to_change {
+            self.mark_import_edited(&row.id).await?;
             let mut active: item::ActiveModel = row.into();
             active.archived = Set(target);
             active.updated_at = Set(now);

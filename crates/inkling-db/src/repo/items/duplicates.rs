@@ -1,5 +1,7 @@
 //! Finding what the library already has, so that saving it again adds nothing.
 
+use std::collections::HashSet;
+
 use crate::DbError;
 use crate::LibraryDb;
 use crate::entities::{fingerprint, item};
@@ -8,7 +10,7 @@ use inkling_core::{now_millis, url_key};
 use inkling_protocol::{CapturedItem, ItemKind};
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, QueryFilter,
-    QueryOrder, QuerySelect, Set, Statement,
+    QueryOrder, QuerySelect, Select, Set, Statement,
 };
 
 /// The metadata key holding the SHA-256 of a saved file's bytes, in hex.
@@ -22,14 +24,45 @@ fn is_sample(item: &item::Model) -> bool {
         .unwrap_or_default()
 }
 
+/// Whether an item with an address stands for that page: not a starter card, nor a
+/// file that was added from there.
+fn stands_for_page(item: &item::Model) -> bool {
+    !parse_metadata(&item.metadata).contains_key(CONTENT_HASH) && !is_sample(item)
+}
+
+fn pages() -> Select<item::Entity> {
+    item::Entity::find()
+        .filter(item::Column::Kind.is_not_in([ItemKind::Note.as_str(), ItemKind::Quote.as_str()]))
+}
+
 impl LibraryDb {
+    /// The key of every saved page, the Trash included. For saving many at once, where
+    /// [`LibraryDb::find_page`] for each would read the library again every time.
+    pub async fn saved_pages(&self) -> Result<HashSet<String>, DbError> {
+        Ok(pages()
+            .filter(item::Column::SourceUrl.is_not_null())
+            .all(self.conn())
+            .await?
+            .into_iter()
+            .filter(stands_for_page)
+            .filter_map(|item| item.source_url)
+            .map(|url| url_key(&url).unwrap_or(url))
+            .collect())
+    }
+
+    /// Whether a page is saved under exactly this address.
+    pub(super) async fn has_page_at(&self, address: &str) -> Result<bool, DbError> {
+        let held = pages()
+            .filter(item::Column::SourceUrl.eq(address))
+            .all(self.conn())
+            .await?;
+        Ok(held.iter().any(stands_for_page))
+    }
+
     /// The saved page at this address, however it was written. Notes and quotes
     /// are never pages, and neither is a file that was added.
     pub(super) async fn find_page(&self, address: &str) -> Result<Option<item::Model>, DbError> {
-        let pages = item::Entity::find()
-            .filter(
-                item::Column::Kind.is_not_in([ItemKind::Note.as_str(), ItemKind::Quote.as_str()]),
-            )
+        let pages = pages()
             .order_by_asc(item::Column::Archived)
             .order_by_asc(item::Column::CreatedAt);
         let Some(key) = url_key(address) else {
@@ -47,8 +80,7 @@ impl LibraryDb {
         };
         Ok(narrowed.all(self.conn()).await?.into_iter().find(|item| {
             item.source_url.as_deref().and_then(url_key).as_deref() == Some(key.as_str())
-                && !parse_metadata(&item.metadata).contains_key(CONTENT_HASH)
-                && !is_sample(item)
+                && stands_for_page(item)
         }))
     }
 
