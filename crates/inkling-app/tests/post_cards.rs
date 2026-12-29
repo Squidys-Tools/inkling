@@ -1,4 +1,4 @@
-//! A post's card shows the post it quotes and its poll.
+//! A post's card shows its pictures, the post it quotes and its poll.
 
 use inkling_app::root_view;
 use inkling_app::state::InklingApp;
@@ -42,4 +42,51 @@ fn a_post_card_shows_its_quote_and_poll() {
     ] {
         assert!(shown.contains(words), "{words}\n{shown}");
     }
+}
+
+#[test]
+fn a_post_card_shows_only_the_pictures_in_its_own_folder() {
+    let mut app = InklingApp::new_empty();
+    app.library = demo_library_store();
+    let mut card = app.library.visible_cards(false, None, "")[0].clone();
+    "post".clone_into(&mut card.kind);
+    card.thumbnail_path = None;
+    card.local_asset_path = None;
+    let folder = format!("assets/items/{}", card.id);
+    let own = |name: &str| format!("{folder}/{name}");
+    card.metadata.social = Some(json!({
+        "text": "Which tide?",
+        "media": [
+            { "kind": "photo", "path": own("x-media-0.png") },
+            { "kind": "gif", "path": own("x-media-1.png") },
+            { "kind": "photo", "path": own("../other/thumb.png") },
+            { "kind": "photo", "path": "/etc/hostname" },
+        ],
+        "quote": {
+            "text": "Herons at the weir",
+            "media": [ { "kind": "video", "path": own("x-quote-media-0.png") } ],
+        },
+        // How an imported library keeps a poll.
+        "poll": { "choices": [ { "label": "Spring", "votes": 2 } ], "final": true },
+    }));
+    app.library.cards = vec![card];
+
+    let env = Env {
+        system_dark: false,
+        scale: 1.0,
+    };
+    let mut rt = Runtime::new(app, root_view, (1440.0, 900.0), env);
+    rt.frame(0.0);
+    rt.frame(1.0 / 60.0);
+
+    let shown = rt.a11y_json();
+    for words in ["GIF", "▶ Video", "Spring", "100%"] {
+        assert!(shown.contains(words), "{words}\n{shown}");
+    }
+    let drawn = |path: String| rt.find(&format!("picture-{path}")).is_some();
+    for name in ["x-media-0.png", "x-media-1.png", "x-quote-media-0.png"] {
+        assert!(drawn(own(name)), "{name}\n{shown}");
+    }
+    assert!(!drawn(own("../other/thumb.png")));
+    assert!(!drawn("/etc/hostname".to_owned()));
 }

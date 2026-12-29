@@ -1,7 +1,7 @@
 //! Item Detail stage, minimal Editorial Article Reader, and Focus Note Editor (`Cmd+S` to save).
 
 use super::source_actions::source_actions;
-use crate::cards::{book_cover_size, picture_frame_rounded};
+use crate::cards::{book_cover_size, picture_frame_rounded, post_picture_grid};
 use inkling_app_state::{
     DeleteTarget, InklingApp, ReaderWidth, pdf_path, picture_path, video_path,
 };
@@ -809,6 +809,30 @@ fn detail_quote_stage(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
         .child(stage_card)
 }
 
+/// The pictures an opened post keeps of its own.
+fn post_pictures(s: &InklingApp, card: &LibraryCard, k: &Kit) -> Option<El> {
+    let media = card.metadata.social.as_ref()?.get("media");
+    post_picture_grid(card, media, &s.pictures, [680.0, 360.0], k)
+}
+
+/// The pictures of the post it quotes.
+fn quoted_pictures(s: &InklingApp, card: &LibraryCard, k: &Kit) -> Option<El> {
+    let t = k.ext::<InklingTokens>();
+    let media = card.metadata.social.as_ref()?.get("quote")?.get("media");
+    let pictures = post_picture_grid(card, media, &s.pictures, [680.0, 240.0], k)?;
+    Some(
+        col()
+            .w_full()
+            .gap(6.0)
+            .child(
+                text("In the quoted post")
+                    .font(inkling_rune_kit::sized(k.ty.small, 11.0))
+                    .color(t.muted),
+            )
+            .child(pictures),
+    )
+}
+
 fn detail_editor_body(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let word_count = s.detail_body.text.split_whitespace().count();
@@ -834,7 +858,8 @@ fn detail_editor_body(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
             None => picture_frame_rounded(card, &s.pictures, 320.0, 12.0, None, placeholder()),
         }
     });
-
+    // A post shows every picture it keeps, and those of the post it quotes under their name.
+    let picture = post_pictures(s, card, k).or(picture);
     col()
         .key("detail-editor-scroll")
         .grow(1.0)
@@ -852,6 +877,7 @@ fn detail_editor_body(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
                 .min_w(0.0)
                 .gap(18.0)
                 .children(picture)
+                .children(quoted_pictures(s, card, k))
                 .child(
                     TextInput::new(&s.detail_title)
                         .label("Item title")
