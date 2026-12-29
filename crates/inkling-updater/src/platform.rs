@@ -1,5 +1,3 @@
-use std::path::Path;
-
 /// How a desktop build was packaged, which is the only file that can replace it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Package {
@@ -10,20 +8,14 @@ pub enum Package {
 }
 
 impl Package {
-    fn matches(self, filename: &str) -> bool {
-        let lower = filename.to_ascii_lowercase();
-        let has_ext = |ext: &str| {
-            Path::new(filename)
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
-        };
+    fn matches(self, bytes: &[u8]) -> bool {
         match self {
-            Self::AppImage => has_ext("appimage"),
+            Self::AppImage => has_ext_ci(bytes, b".appimage"),
             // The CLI archive for macOS is a `.tar.gz` too.
-            Self::MacApp => has_ext("gz") && lower.ends_with(".app.tar.gz"),
+            Self::MacApp => ends_with_ascii_ci(bytes, b".app.tar.gz"),
             // `contains("setup")` keeps out any other executable a release carries.
-            Self::Nsis => has_ext("exe") && lower.contains("setup"),
-            Self::Msi => has_ext("msi"),
+            Self::Nsis => has_ext_ci(bytes, b".exe") && contains_ascii_ci(bytes, b"setup"),
+            Self::Msi => has_ext_ci(bytes, b".msi"),
         }
     }
 }
@@ -35,6 +27,50 @@ pub struct TargetPlatform {
     pub arch: &'static str,
     /// Narrows the match to the file that replaces this install.
     pub package: Option<Package>,
+}
+
+#[inline]
+#[must_use]
+fn ends_with_ascii_ci(bytes: &[u8], suffix: &[u8]) -> bool {
+    bytes
+        .len()
+        .checked_sub(suffix.len())
+        .is_some_and(|start| bytes[start..].eq_ignore_ascii_case(suffix))
+}
+
+#[inline]
+#[must_use]
+fn contains_ascii_ci(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    let first = needle[0];
+    let Some(limit) = haystack.len().checked_sub(needle.len()) else {
+        return false;
+    };
+    let mut i = 0_usize;
+    while i <= limit {
+        if haystack[i].eq_ignore_ascii_case(&first)
+            && haystack[i..i + needle.len()].eq_ignore_ascii_case(needle)
+        {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
+#[inline]
+#[must_use]
+fn has_ext_ci(bytes: &[u8], dot_ext: &[u8]) -> bool {
+    // `Path::extension` returns `None` for dotfiles like `.dmg` (dot at index 0 or right after separator).
+    let Some(dot_idx) = bytes.len().checked_sub(dot_ext.len()) else {
+        return false;
+    };
+    dot_idx > 0
+        && bytes[dot_idx - 1] != b'/'
+        && bytes[dot_idx - 1] != b'\\'
+        && bytes[dot_idx..].eq_ignore_ascii_case(dot_ext)
 }
 
 impl TargetPlatform {
@@ -50,39 +86,44 @@ impl TargetPlatform {
     /// Returns true if a release asset filename matches this target platform.
     #[must_use]
     pub fn matches_asset(self, filename: &str) -> bool {
-        let path = Path::new(filename);
-        let lower = filename.to_ascii_lowercase();
-        let has_ext = |ext: &str| {
-            path.extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case(ext))
-        };
-        let os_ok = match self.os {
-            "macos" => has_ext("dmg") || (lower.contains("macos") && lower.ends_with(".tar.gz")),
-            "windows" => {
-                has_ext("exe") || has_ext("msi") || (lower.contains("windows") && has_ext("zip"))
-            }
-            "linux" => {
-                has_ext("appimage")
-                    || has_ext("deb")
-                    || (lower.contains("linux") && lower.ends_with(".tar.gz"))
-            }
-            _ => false,
-        };
-        if !self
-            .package
-            .map_or(os_ok, |package| package.matches(filename))
-        {
+        let bytes = filename.as_bytes();
+        let kind_ok = self.package.map_or_else(
+            || match self.os {
+                "macos" => {
+                    has_ext_ci(bytes, b".dmg")
+                        || (ends_with_ascii_ci(bytes, b".tar.gz")
+                            && contains_ascii_ci(bytes, b"macos"))
+                }
+                "windows" => {
+                    has_ext_ci(bytes, b".exe")
+                        || has_ext_ci(bytes, b".msi")
+                        || (has_ext_ci(bytes, b".zip") && contains_ascii_ci(bytes, b"windows"))
+                }
+                "linux" => {
+                    has_ext_ci(bytes, b".appimage")
+                        || has_ext_ci(bytes, b".deb")
+                        || (ends_with_ascii_ci(bytes, b".tar.gz")
+                            && contains_ascii_ci(bytes, b"linux"))
+                }
+                _ => false,
+            },
+            |package| package.matches(bytes),
+        );
+        if !kind_ok {
             return false;
         }
-        let arch_tokens: &[&str] = match self.arch {
-            "aarch64" => &["arm64", "aarch64"],
-            "x86_64" => &["x64", "x86_64", "amd64"],
-            _ => &[],
-        };
-        let mentions_any_arch = ["arm64", "aarch64", "x64", "x86_64", "amd64"]
-            .iter()
-            .any(|tok| lower.contains(tok));
-        !mentions_any_arch || arch_tokens.iter().any(|tok| lower.contains(tok))
+        let has_arm64 = contains_ascii_ci(bytes, b"arm64") || contains_ascii_ci(bytes, b"aarch64");
+        let has_x64 = contains_ascii_ci(bytes, b"x64")
+            || contains_ascii_ci(bytes, b"x86_64")
+            || contains_ascii_ci(bytes, b"amd64");
+        if !has_arm64 && !has_x64 {
+            return true;
+        }
+        match self.arch {
+            "aarch64" => has_arm64,
+            "x86_64" => has_x64,
+            _ => false,
+        }
     }
 }
 
