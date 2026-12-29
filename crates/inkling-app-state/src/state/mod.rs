@@ -10,6 +10,7 @@ pub mod library;
 pub mod live;
 mod mutations;
 pub mod navigation;
+mod paste;
 pub mod settings;
 
 pub use app::{InklingApp, ToastNotice};

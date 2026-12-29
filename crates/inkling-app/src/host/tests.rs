@@ -420,6 +420,43 @@ fn a_dropped_file_becomes_a_card_of_its_kind() {
             .is_some_and(|toast| toast.is_error && toast.message.contains("missing.pdf"))
     );
 
+    // Pasting over an open Pile saves into it, and leaves a half-typed note alone.
+    app.route = Route::Space(pile.clone());
+    app.capture.note_body = rune::TextEdit::new("half typed");
+    let pasted = rune::ClipboardImage::from_rgba(1, 1, &[255, 0, 0, 255]).expect("png");
+    app.paste(&rune::ClipboardContent::default().with_image(pasted));
+    app.paste(&"example.com/story".into());
+    app.paste(&"Buy oat milk\nand bread".into());
+    assert_eq!(app.capture.note_body.text, "half typed");
+    for _ in 0..100 {
+        app.sync_library();
+        if app.library.space_members[&pile].len() == 4 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let kinds: Vec<_> = app
+        .library
+        .cards
+        .iter()
+        .map(|card| ItemKind::parse_or_default(&card.kind))
+        .collect();
+    assert_eq!(app.library.space_members[&pile].len(), 4, "{kinds:?}");
+    assert_eq!(
+        kinds
+            .iter()
+            .filter(|kind| **kind == ItemKind::Image)
+            .count(),
+        2
+    );
+    assert!(kinds.contains(&ItemKind::Article) && kinds.contains(&ItemKind::Note));
+    assert!(
+        app.library
+            .cards
+            .iter()
+            .any(|card| card.source_url.as_deref() == Some("https://example.com/story"))
+    );
+
     session.shutdown();
 }
 

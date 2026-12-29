@@ -89,6 +89,10 @@ pub trait PersistenceSink: Send + Sync {
     /// Saves each file as the kind it is and queues the jobs that read it.
     fn add_files(&self, _files: &[std::path::PathBuf], _pile: Option<String>) {}
 
+    /// [`PersistenceSink::add_files`] for a file that exists only in memory,
+    /// such as a pasted picture.
+    fn add_file_bytes(&self, _name: &str, _bytes: &[u8], _pile: Option<String>) {}
+
     /// The answers that arrived since the last call.
     fn take_answers(&self) -> Vec<LibraryAnswer> {
         Vec::new()

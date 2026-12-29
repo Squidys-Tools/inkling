@@ -5,7 +5,7 @@ use uuid::Uuid;
 
 use super::{CaptureTab, InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
-fn validate_http_url(raw: &str) -> Option<(String, String)> {
+pub(super) fn validate_http_url(raw: &str) -> Option<(String, String)> {
     let trimmed = raw.trim();
     if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
         return None;

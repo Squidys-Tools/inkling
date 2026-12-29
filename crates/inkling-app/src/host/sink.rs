@@ -140,9 +140,20 @@ async fn add_file(
     if bytes.len() > MAX_FILE_BYTES {
         return Err(too_large());
     }
+    add_bytes(db, paths, &name, &bytes).await
+}
+
+/// Saves a file's contents under `name` and returns its card.
+async fn add_bytes(
+    db: &LibraryDb,
+    paths: &LibraryPaths,
+    name: &str,
+    bytes: &[u8],
+) -> Result<LibraryCard, String> {
+    let failed = |why: String| format!("Couldn’t add {name}: {why}");
     let file = NewFile {
-        name: &name,
-        bytes: &bytes,
+        name,
+        bytes,
         ..NewFile::default()
     };
     let saved = save_file(db, paths, file)
@@ -153,6 +164,27 @@ async fn add_file(
         .map_err(|err| failed(err.to_string()))?
         .pop()
         .ok_or_else(|| failed("it was not saved".to_owned()))
+}
+
+/// What the window is told about a saved file, after filing it in `pile`.
+async fn added(
+    db: &LibraryDb,
+    saved: Result<LibraryCard, String>,
+    pile: Option<&String>,
+) -> LibraryAnswer {
+    match saved {
+        Ok(card) => {
+            let pile = match pile {
+                Some(id) if db.add_to_space(id, &card.id).await.is_ok() => Some(id.clone()),
+                _ => None,
+            };
+            LibraryAnswer::Added {
+                card: Box::new(card),
+                pile,
+            }
+        }
+        Err(message) => LibraryAnswer::Failed(message),
+    }
 }
 
 /// Queues an answer for the window and wakes it.
@@ -213,25 +245,21 @@ impl PersistenceSink for LiveDesktopSink {
         self.handle.spawn(async move {
             written.await;
             for file in files {
-                deliver(
-                    &answers,
-                    match add_file(&db, &paths, &file).await {
-                        Ok(card) => {
-                            let pile = match &pile {
-                                Some(id) if db.add_to_space(id, &card.id).await.is_ok() => {
-                                    pile.clone()
-                                }
-                                _ => None,
-                            };
-                            LibraryAnswer::Added {
-                                card: Box::new(card),
-                                pile,
-                            }
-                        }
-                        Err(message) => LibraryAnswer::Failed(message),
-                    },
-                );
+                let saved = add_file(&db, &paths, &file).await;
+                deliver(&answers, added(&db, saved, pile.as_ref()).await);
             }
+        });
+    }
+
+    fn add_file_bytes(&self, name: &str, bytes: &[u8], pile: Option<String>) {
+        let (db, paths) = (self.db.clone(), self.paths.clone());
+        let answers = Arc::clone(&self.answers);
+        let (name, bytes) = (name.to_owned(), bytes.to_vec());
+        let written = self.inner.flushed();
+        self.handle.spawn(async move {
+            written.await;
+            let saved = add_bytes(&db, &paths, &name, &bytes).await;
+            deliver(&answers, added(&db, saved, pile.as_ref()).await);
         });
     }
 
