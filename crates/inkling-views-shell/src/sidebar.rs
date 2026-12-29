@@ -4,7 +4,7 @@
 
 use inkling_protocol::SpaceKind;
 use inkling_rune_kit::{
-    BlotTone, InklingTokens, blot_figure_el, goo_progress_el, icons, section_eyebrow, space_dot,
+    BlotTone, InklingTokens, blot_figure_el, goo_progress_el, icons, space_tile,
 };
 use rune::{El, Icon, col, el, icon, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
@@ -170,13 +170,23 @@ fn sidebar_header(s: &InklingApp, k: &Kit) -> El {
                 ),
         )
         .child(
-            IconButton::new(&icons::PLUS)
-                .variant(IconButtonVariant::GhostMuted)
-                .control_size(ControlSize::Regular)
-                .label("New note or link")
+            row()
+                .key("sidebar-add-btn")
+                .role("button")
+                .label("Add to library")
+                .focusable(true)
+                .items_center()
+                .gap(5.0)
+                .px(9.0)
+                .py(5.0)
+                .radius(8.0)
                 .on_press(|app: &mut InklingApp| app.open_capture(CaptureTab::Note))
-                .build(k)
-                .key("sidebar-add-btn"),
+                .child(icon(&icons::PLUS, 13.0).color(t.muted))
+                .child(
+                    text("Add")
+                        .font(inkling_rune_kit::sized(k.ty.ui_medium, 12.5))
+                        .color(t.ink_soft),
+                ),
         )
 }
 
@@ -311,7 +321,11 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         .justify_between()
         .px(10.0)
         .pt(2.0)
-        .child(section_eyebrow(title, k))
+        .child(
+            text(title)
+                .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))
+                .color(t.muted),
+        )
         .child(
             IconButton::new(&icons::PLUS)
                 .variant(IconButtonVariant::GhostMuted)
@@ -342,55 +356,58 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         );
     }
     for space in spaces {
-        let sid = space.id.clone();
-        let active = matches!(&s.route, Route::Space(id) if id == &sid);
-        let count = s.library.space_count(space);
-        let press_id = sid.clone();
-        let display_name = truncate_sidebar_label(&space.name, 20);
-
-        list = list.child(
-            row()
-                .key(format!("nav-space-{sid}"))
-                .role("button")
-                .focusable(true)
-                .w_full()
-                .items_center()
-                .justify_between()
-                .gap(8.0)
-                .min_h(30.0)
-                .px(10.0)
-                .py(6.0)
-                .radius(8.0)
-                .fill(if active {
-                    t.hover
-                } else {
-                    rune::Color::TRANSPARENT
-                })
-                .on_press(move |app: &mut InklingApp| {
-                    app.navigate(Route::Space(press_id.clone()));
-                })
-                .child(
-                    row()
-                        .items_center()
-                        .gap(10.0)
-                        .grow(1.0)
-                        .min_w(0.0)
-                        .child(space_dot(space.color, 7.0, k))
-                        .child(
-                            text(display_name)
-                                .font(if active {
-                                    inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
-                                } else {
-                                    inkling_rune_kit::sized(k.ty.ui, 13.0)
-                                })
-                                .color(if active { t.ink_strong } else { t.ink_soft }),
-                        ),
-                )
-                .child(count_label(count, active, k)),
-        );
+        list = list.child(space_group_row(s, space, kind == SpaceKind::Smart, k));
     }
 
     col().w_full().gap(6.0).child(header).child(list)
+}
+
+fn space_group_row(s: &InklingApp, space: &inkling_protocol::Space, is_smart: bool, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let sid = space.id.clone();
+    let active = matches!(&s.route, Route::Space(id) if id == &sid);
+    let count = s.library.space_count(space);
+    let press_id = sid.clone();
+    let display_name = truncate_sidebar_label(&space.name, 20);
+
+    row()
+        .key(format!("nav-space-{sid}"))
+        .role("button")
+        .focusable(true)
+        .w_full()
+        .items_center()
+        .justify_between()
+        .gap(8.0)
+        .min_h(30.0)
+        .px(10.0)
+        .py(6.0)
+        .radius(8.0)
+        .fill(if active {
+            t.hover
+        } else {
+            rune::Color::TRANSPARENT
+        })
+        .on_press(move |app: &mut InklingApp| {
+            app.navigate(Route::Space(press_id.clone()));
+        })
+        .child(
+            row()
+                .items_center()
+                .gap(10.0)
+                .grow(1.0)
+                .min_w(0.0)
+                .child(space_tile(space.color, is_smart, k))
+                .child(
+                    text(display_name)
+                        .font(if active {
+                            inkling_rune_kit::sized(k.ty.ui_medium, 13.0)
+                        } else {
+                            inkling_rune_kit::sized(k.ty.ui, 13.0)
+                        })
+                        .color(if active { t.ink_strong } else { t.ink_soft }),
+                ),
+        )
+        .child(count_label(count, active, k))
 }
 
 fn truncate_sidebar_label(name: &str, max_chars: usize) -> String {

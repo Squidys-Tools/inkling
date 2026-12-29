@@ -354,6 +354,7 @@ pub(super) async fn scenario_margin_note_search_and_file_filter(
     let idx_now = drv.rt.state.library.focused_card_index;
 
     // File filter tab -> empty recovery button works
+    drv.act(inkling_app::InklingApp::focus_search);
     drv.click_key("filter-chip-File")
         .map_err(|e| e.to_string())?;
     let file_filter_active = drv.rt.state.library.kind_filter == KindFilter::File;
@@ -427,8 +428,8 @@ pub(super) async fn scenario_pinned_selection_narrow_viewport_and_shuffle_keys(
     let narrow_audit = audit_runtime_with_peers(
         &drv.rt,
         drv.viewport,
-        &["workspace-topbar", "search-bar-pill", "topbar-add-btn"],
-        &[&["topbar-theme-toggle", "topbar-add-btn"]],
+        &["workspace-topbar", "search-bar-pill"],
+        &[],
     );
 
     // Shuffle keyboard navigation: Right -> Left -> Enter

@@ -58,6 +58,24 @@ pub fn space_dot(color: SpaceColor, size: f32, k: &Kit) -> El {
         .fill(t.space.for_space(color))
 }
 
+/// Compact 20x20 rounded-square sidebar tile for a Pile or Trail.
+#[must_use]
+pub fn space_tile(color: SpaceColor, is_smart: bool, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let hue = t.space.for_space(color);
+    let tile = row()
+        .size(20.0, 20.0)
+        .radius(6.0)
+        .center()
+        .fill(t.sunken)
+        .border(1.0, hue);
+    if is_smart {
+        tile.child(icon(&icons::SPARKLES, 11.0).color(hue))
+    } else {
+        tile.child(el().size(6.0, 6.0).radius(3.0).fill(hue))
+    }
+}
+
 /// Returns the canonical vector [`Icon`] for an [`ItemKind`].
 #[must_use]
 pub fn icon_for_kind(kind: ItemKind) -> &'static Icon {
@@ -156,10 +174,10 @@ pub fn card_shell(selected: bool, k: &Kit) -> El {
     let border_width = if selected { 2.0 } else { 1.0 };
     col()
         .w_full()
-        .radius(14.0)
+        .radius(16.0)
         .fill(t.card.words)
         .border(border_width, border_color)
-        .clip_rounded(14.0)
+        .clip_rounded(16.0)
 }
 
 /// Calm, editorial centered empty state with optional icon, heading, body, and trailing action.
