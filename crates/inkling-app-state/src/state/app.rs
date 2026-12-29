@@ -12,7 +12,7 @@ use rune_kit::shell::{PaneState, Reorder};
 use super::capture::{CaptureForm, NewSpaceForm};
 use super::library::{CardSize, KindFilter, LibraryStore};
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
-use super::settings::SettingsState;
+use super::settings::{ReaderWidth, SettingsState, UpdateChannel};
 use crate::backend::PersistenceSink;
 use crate::platform::{PlatformKind, current_platform};
 
@@ -154,12 +154,16 @@ impl InklingApp {
         self.persistence = Some(sink);
     }
 
-    /// Navigates to `route` and closes any open modal overlay.
+    /// Navigates to `route`, auto-saving any dirty item edits, and closes any open modal overlay.
     pub fn navigate(&mut self, route: Route) {
+        if self.detail_dirty && matches!(self.route, Route::Item(_)) && self.route != route {
+            self.save_active_detail();
+        }
         if !matches!(self.route, Route::Item(_)) {
             self.previous_route = self.route.clone();
         }
         self.modal = None;
+        self.search_focused = false;
         self.library.selected_ids.clear();
         self.library.focused_card_index = None;
         match &route {
@@ -187,8 +191,12 @@ impl InklingApp {
         self.navigate(Route::Item(item_id));
     }
 
-    /// Returns from item detail view to the previous library/space/trash route.
+    /// Returns from item detail view to the previous library/space/trash route,
+    /// auto-saving unsaved edits first.
     pub fn close_item(&mut self) {
+        if self.detail_dirty && matches!(self.route, Route::Item(_)) {
+            self.save_active_detail();
+        }
         let back = self.previous_route.clone();
         self.route = back;
         self.reader_mode = false;
@@ -228,6 +236,110 @@ impl InklingApp {
         if let Some(ref sink) = self.persistence {
             sink.save_setting("appearance.theme", mode.label());
         }
+    }
+
+    /// Updates card grid density and persists the preference to SQLite.
+    pub fn set_card_size(&mut self, size: CardSize) {
+        self.library.card_size = size;
+        if let Some(ref sink) = self.persistence {
+            let value = match size {
+                CardSize::Small => "small",
+                CardSize::Medium => "medium",
+                CardSize::Large => "large",
+            };
+            sink.save_setting("appearance.card_size", value);
+        }
+    }
+
+    /// Updates editorial reader line measure and persists it to SQLite.
+    pub fn set_reader_width(&mut self, width: ReaderWidth) {
+        self.settings.reader_width = width;
+        if let Some(ref sink) = self.persistence {
+            let value = match width {
+                ReaderWidth::Narrow => "narrow",
+                ReaderWidth::Comfortable => "comfortable",
+                ReaderWidth::Wide => "wide",
+            };
+            sink.save_setting("reader.width", value);
+        }
+    }
+
+    /// Updates software update release channel and persists it to SQLite.
+    pub fn set_update_channel(&mut self, channel: UpdateChannel) {
+        self.settings.update_channel = channel;
+        if let Some(ref sink) = self.persistence {
+            let value = match channel {
+                UpdateChannel::Stable => "stable",
+                UpdateChannel::Beta => "beta",
+            };
+            sink.save_setting("updates.channel", value);
+        }
+    }
+
+    /// Toggles launch-at-login preference and persists it to SQLite.
+    pub fn toggle_launch_at_login(&mut self) {
+        self.settings.launch_at_login = !self.settings.launch_at_login;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "general.launch_at_login",
+                if self.settings.launch_at_login {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
+    /// Toggles automatic desktop screenshot import and persists it to SQLite.
+    pub fn toggle_auto_screenshots(&mut self) {
+        self.settings.auto_capture_screenshots = !self.settings.auto_capture_screenshots;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "general.auto_capture_screenshots",
+                if self.settings.auto_capture_screenshots {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
+    /// Toggles reduced-motion override and persists it to SQLite.
+    pub fn toggle_reduced_motion(&mut self) {
+        self.settings.reduced_motion_override = !self.settings.reduced_motion_override;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "general.reduced_motion",
+                if self.settings.reduced_motion_override {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
+    /// Toggles local MCP server enablement and persists it to SQLite.
+    pub fn toggle_mcp_enabled(&mut self) {
+        self.settings.mcp_enabled = !self.settings.mcp_enabled;
+        if let Some(ref sink) = self.persistence {
+            sink.save_setting(
+                "mcp.enabled",
+                if self.settings.mcp_enabled {
+                    "true"
+                } else {
+                    "false"
+                },
+            );
+        }
+    }
+
+    /// Updates the active kind filter tab and resets stale keyboard card focus.
+    pub fn set_kind_filter(&mut self, filter: KindFilter) {
+        self.library.kind_filter = filter;
+        self.library.focused_card_index = None;
     }
 
     /// Triggers a portable library backup export through the active persistence sink.
@@ -412,28 +524,34 @@ impl InklingApp {
 
     /// Steps card size density up (`+1`) or down (`-1`).
     pub fn step_card_size(&mut self, delta: i8) {
-        self.library.card_size = self.library.card_size.step(delta);
+        let next = self.library.card_size.step(delta);
+        self.set_card_size(next);
     }
 
     /// Resets card size density to Balanced (`Medium`).
     pub fn reset_card_size(&mut self) {
-        self.library.card_size = CardSize::Medium;
+        self.set_card_size(CardSize::Medium);
     }
 
     /// Marks the search bar as focused (and updates Blot's curious gaze).
     pub fn focus_search(&mut self) {
         self.modal = None;
         if matches!(self.route, Route::Item(_) | Route::Onboarding) {
+            if self.detail_dirty && matches!(self.route, Route::Item(_)) {
+                self.save_active_detail();
+            }
             self.route = Route::Everything;
         }
         self.search_focused = true;
         self.sync_mascot_mood();
     }
 
-    /// Clears search query text and kind filter.
+    /// Clears search query text, focus flag, and kind filter.
     pub fn clear_search(&mut self) {
         self.search = TextEdit::new("");
+        self.search_focused = false;
         self.library.kind_filter = KindFilter::All;
+        self.library.focused_card_index = None;
         self.sync_mascot_mood();
     }
 
