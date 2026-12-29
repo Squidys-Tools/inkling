@@ -1,6 +1,6 @@
 {
   "name": "inkling-extension",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Chrome MV3 extension using native Connect-RPC (dev.getinkling.v1.CaptureService).",
   "type": "module",
