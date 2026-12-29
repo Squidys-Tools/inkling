@@ -55,6 +55,9 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
         .gap(18.0)
         .child(inspector_top_bar(is_open_item, k))
         .child(inspector_heading(card, kind, k));
+    if let Some(palette) = inspector_palette(card, kind, k) {
+        panel = panel.child(palette);
+    }
 
     if let Some(imported) = s.library.imports.get(&card.id) {
         panel = panel.child(inspector_imported_section(imported, k));
@@ -354,6 +357,29 @@ fn inspector_spaces_section(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
                 .color(t.muted),
         )
         .child(spaces_box)
+}
+
+/// The colors measured from the item's picture; a quote shows none.
+fn inspector_palette(card: &LibraryCard, kind: ItemKind, k: &Kit) -> Option<El> {
+    let t = k.ext::<InklingTokens>();
+    let palette = card.palette.as_ref().filter(|_| kind != ItemKind::Quote)?;
+    let mut shown: Vec<&str> = Vec::new();
+    let mut swatches = row().key("inspector-palette").gap(6.0);
+    for hex in palette {
+        let Some(color) = rune::hex(hex).filter(|_| !shown.contains(&hex.as_str())) else {
+            continue;
+        };
+        shown.push(hex);
+        swatches = swatches.child(
+            col()
+                .w(22.0)
+                .h(22.0)
+                .radius(6.0)
+                .fill(color)
+                .border(1.0, t.border),
+        );
+    }
+    (!shown.is_empty()).then_some(swatches)
 }
 
 fn inspector_details_table(card: &LibraryCard, kind: ItemKind, k: &Kit) -> El {
