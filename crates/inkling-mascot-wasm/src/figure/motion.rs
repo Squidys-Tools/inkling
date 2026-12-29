@@ -299,28 +299,35 @@ fn default_body() -> Body {
 }
 
 fn drift_pose(t: f64) -> Pose {
-    let wave = |base: f64, depth: f64, period: f64, phase: f64| -> f64 {
-        base + depth * ((t * TAU) / period + phase).sin()
-    };
-    let a5 = wave(0.033, 0.019, 14.0, 0.0);
-    let a3 = wave(0.024, 0.013, 10.0, 2.1);
-    let a2 = wave(0.018, 0.0096, 21.0, 4.2);
-    let a7 = wave(0.0072, 0.0036, 6.0, 1.3);
-    let p5 = 0.8 + (t * TAU) / 26.0;
-    let p3 = 2.0 - (t * TAU) / 17.0;
-    let p2 = 2.0;
-    let p7 = (t * TAU) / 8.0;
+    let t_tau = t * TAU;
+    let a5 = 0.033 + 0.019 * (t_tau / 14.0).sin();
+    let a3 = 0.024 + 0.013 * (t_tau / 10.0 + 2.1).sin();
+    let a2 = 0.018 + 0.0096 * (t_tau / 21.0 + 4.2).sin();
+    let a7 = 0.0072 + 0.0036 * (t_tau / 6.0 + 1.3).sin();
+    let (sp5, cp5) = (0.8 + t_tau / 26.0).sin_cos();
+    let (sp3, cp3) = (2.0 - t_tau / 17.0).sin_cos();
+    let (sp7, cp7) = (t_tau / 8.0).sin_cos();
 
+    let a5c = a5 * cp5;
+    let a5s = -a5 * sp5;
+    let a3c = a3 * cp3;
+    let a3s = -a3 * sp3;
+    let a7c = a7 * cp7;
+    let a7s = -a7 * sp7;
+
+    let tbl = tables();
     let mut raw = [0.0_f64; FIGURE_SAMPLES];
     let mut peak = 0.0_f64;
-    for (i, slot) in raw.iter_mut().enumerate() {
-        let a = (i as f64 / FIGURE_SAMPLES as f64) * TAU;
+    for i in 0..FIGURE_SAMPLES {
         let v = 1.0
-            + a5 * (5.0 * a + p5).cos()
-            + a3 * (3.0 * a + p3).cos()
-            + a2 * (2.0 * a + p2).cos()
-            + a7 * (7.0 * a + p7).cos();
-        *slot = v;
+            + a5c * tbl.cos5[i]
+            + a5s * tbl.sin5[i]
+            + a3c * tbl.cos3[i]
+            + a3s * tbl.sin3[i]
+            + a2 * tbl.cos2_p2[i]
+            + a7c * tbl.cos7[i]
+            + a7s * tbl.sin7[i];
+        raw[i] = v;
         if v > peak {
             peak = v;
         }
