@@ -23,7 +23,15 @@ pub trait PersistenceSink: Send + Sync {
     fn create_note(&self, card: &LibraryCard, body: &str);
     fn create_quote(&self, card: &LibraryCard, body: &str);
     fn capture_url(&self, card: &LibraryCard);
-    fn update_item(&self, id: &str, title: Option<String>, body: String, note: String);
+    /// Writes the fields that are `Some` and leaves the rest as stored. An empty
+    /// title clears it.
+    fn update_item(
+        &self,
+        id: &str,
+        title: Option<String>,
+        body: Option<String>,
+        note: Option<String>,
+    );
     fn set_archived(&self, id: &str, archived: bool);
     fn delete_item(&self, id: &str);
     fn empty_trash(&self);
@@ -386,15 +394,21 @@ impl PersistenceSink for SqlitePersistenceSink {
         });
     }
 
-    fn update_item(&self, id: &str, title: Option<String>, body: String, note: String) {
+    fn update_item(
+        &self,
+        id: &str,
+        title: Option<String>,
+        body: Option<String>,
+        note: Option<String>,
+    ) {
         let _ = self.tx.send(DbOp::UpdateItem {
             input: Box::new(UpdateItemInput {
                 id: id.to_owned(),
                 title,
                 description: None,
-                body: Some(body),
+                body,
                 body_format: None,
-                note: Some(note),
+                note,
                 source_url: None,
                 source_label: None,
                 local_asset_path: None,
