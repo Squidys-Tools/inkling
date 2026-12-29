@@ -1,0 +1,60 @@
+name: Setup Rust toolchain and cache
+description: Reads rust-toolchain.toml, installs the pinned toolchain, optionally enables mold, and configures Swatinem/rust-cache.
+
+inputs:
+  components:
+    description: Comma-separated rustup components to install (e.g. rustfmt, clippy)
+    required: false
+    default: ""
+  targets:
+    description: Comma-separated rustup targets to install (e.g. wasm32-unknown-unknown)
+    required: false
+    default: ""
+  cache:
+    description: Whether to restore/save Cargo registry and target cache
+    required: false
+    default: "true"
+  shared-key:
+    description: Stable shared cache key across runs and workflows
+    required: false
+    default: ""
+  save-if:
+    description: Whether to upload cache on job success (set true only on main to avoid 10 GB eviction)
+    required: false
+    default: "false"
+  use-mold:
+    description: Configure clang + mold linker via RUSTFLAGS on Linux
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Read Rust version from rust-toolchain.toml
+      id: rust-version
+      shell: bash
+      run: |
+        channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
+        test -n "$channel"
+        echo "channel=${channel}" >> "$GITHUB_OUTPUT"
+
+    - name: Install Rust toolchain
+      uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      with:
+        toolchain: ${{ steps.rust-version.outputs.channel }}
+        components: ${{ inputs.components }}
+        targets: ${{ inputs.targets }}
+
+    - name: Configure mold linker
+      if: inputs.use-mold == 'true' && runner.os == 'Linux'
+      shell: bash
+      run: |
+        echo "RUSTFLAGS=${RUSTFLAGS:+$RUSTFLAGS }-C linker=clang -C link-arg=-fuse-ld=mold" >> "$GITHUB_ENV"
+
+    - name: Cache Cargo registry and build artifacts
+      if: inputs.cache == 'true'
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        prefix-key: v1-rust
+        shared-key: ${{ inputs.shared-key }}
+        save-if: ${{ inputs.save-if }}

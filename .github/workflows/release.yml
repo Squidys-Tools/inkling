@@ -25,10 +25,7 @@ on:
         default: "main"
         type: string
 
-permissions:
-  contents: write
-  issues: write
-  actions: write
+permissions: {}
 
 env:
   CARGO_TERM_COLOR: always
@@ -51,10 +48,13 @@ jobs:
             artifact_dir: dist/packages/windows
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
 
       - name: Install Linux native Rune libraries
         if: runner.os == 'Linux'
@@ -66,34 +66,24 @@ jobs:
             pkg-config libssl-dev desktop-file-utils file xdg-utils \
             libpipewire-0.3-dev libclang-dev libegl-dev libgbm-dev libxcb-randr0-dev
 
-      - name: Read Rust version from rust-toolchain.toml
-        id: rust-version
-        shell: bash
-        run: |
-          channel=$(sed -nE 's/^[[:space:]]*channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml | head -n 1)
-          test -n "$channel"
-          echo "channel=${channel}" >> "$GITHUB_OUTPUT"
-
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
+      - name: Read Rust version and setup toolchain
+        uses: ./.github/actions/setup-rust
         with:
-          toolchain: ${{ steps.rust-version.outputs.channel }}
-
-      - name: Cache Cargo artifacts
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+          shared-key: release-${{ matrix.label }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Build unsigned Linux packages
         if: runner.os == 'Linux'
-        run: ./packaging/linux/build.sh
+        run: cargo run --release -p inkling-xtask -- package linux
 
       - name: Build ad-hoc signed macOS packages
         if: runner.os == 'macOS'
-        run: ./packaging/macos/build.sh
+        run: cargo run --release -p inkling-xtask -- package macos
 
       - name: Build unsigned Windows packages
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./packaging/windows/build.ps1
+        run: cargo run --release -p inkling-xtask -- package windows
 
       - name: Upload platform artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -105,10 +95,24 @@ jobs:
     name: Publish GitHub Release
     needs: build
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.ref || github.ref }}
+          persist-credentials: false
+
+      - name: Mint inkling-automation[bot] token
+        id: bot
+        uses: ./.github/actions/automation-token
+        with:
+          client-id: ${{ vars.INKLING_AUTOMATION_CLIENT_ID }}
+          fallback-token: ${{ github.token }}
+          permission-contents: write
+          permission-actions: write
 
       - name: Download all platform artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -118,16 +122,20 @@ jobs:
       - name: Generate SHA256SUMS.txt and manifest.json
         id: meta
         shell: bash
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
         run: |
           mkdir -p release-flat
           find release-assets -type f -exec cp {} release-flat/ \;
           base_version=$(tr -d '[:space:]' < VERSION)
-          tag="${{ inputs.tag }}"
+          tag="$INPUT_TAG"
           if [[ -z "$tag" ]]; then
-            if [[ "${{ github.event_name }}" == "schedule" ]]; then
+            if [[ "$EVENT_NAME" == "schedule" ]]; then
               tag="nightly"
             else
-              tag="${{ github.ref_name }}"
+              tag="$REF_NAME"
             fi
           fi
           channel="stable"
@@ -187,6 +195,7 @@ jobs:
       - name: Publish pinned GitHub Release
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
+          token: ${{ steps.bot.outputs.token }}
           tag_name: ${{ steps.meta.outputs.tag }}
           name: ${{ steps.meta.outputs.release_name }}
           prerelease: ${{ steps.meta.outputs.prerelease }}
@@ -198,6 +207,7 @@ jobs:
         if: steps.meta.outputs.publish_rolling == 'true' || steps.meta.outputs.channel == 'stable'
         uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
+          token: ${{ steps.bot.outputs.token }}
           tag_name: nightly
           name: ${{ steps.meta.outputs.rolling_name }}
           prerelease: true
@@ -209,6 +219,8 @@ jobs:
         if: env.HOMEBREW_TAP_SSH_KEY != ''
         env:
           HOMEBREW_TAP_SSH_KEY: ${{ secrets.HOMEBREW_TAP_SSH_KEY }}
+          GIT_NAME: ${{ steps.bot.outputs.git-name }}
+          GIT_EMAIL: ${{ steps.bot.outputs.git-email }}
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
           BASE_VERSION: ${{ steps.meta.outputs.base_version }}
           MANIFEST_VERSION: ${{ steps.meta.outputs.manifest_version }}
@@ -353,8 +365,8 @@ jobs:
           PY
 
           cd tap-repo
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "$GIT_NAME"
+          git config user.email "$GIT_EMAIL"
           if ! git diff --quiet; then
             git add Casks Formula
             git commit -m "chore(${RELEASE_CHANNEL}): update inkling to ${MANIFEST_VERSION}"
@@ -363,7 +375,7 @@ jobs:
 
       - name: Trigger production site rebuild with fresh release metadata
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           gh workflow run site-deploy.yml --ref main || true
 
@@ -372,10 +384,26 @@ jobs:
     needs: [build, publish]
     if: failure()
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+      issues: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Mint inkling-automation[bot] token
+        id: bot
+        uses: ./.github/actions/automation-token
+        with:
+          client-id: ${{ vars.INKLING_AUTOMATION_CLIENT_ID }}
+          fallback-token: ${{ github.token }}
+          permission-issues: write
+
       - name: Open GitHub issue on release failure
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.bot.outputs.token }}
         run: |
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           gh issue create \
