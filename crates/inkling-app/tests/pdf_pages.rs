@@ -58,6 +58,47 @@ fn a_saved_pdf_opens_on_its_pages() {
     assert!(rt.state.pdf.page("paper.pdf", 0).is_some());
     assert!(rt.find("pdf-page-0-paper.pdf").is_some());
 
+    // A thumbnail of each page sits beside them.
+    for _ in 0..500 {
+        rt.update(|app, _| {
+            app.pdf.poll();
+        });
+        rt.invalidate();
+        at += 1.0 / 60.0;
+        rt.frame(at);
+        if rt.state.pdf.thumbnail("paper.pdf", 1).is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(rt.state.pdf.thumbnail("paper.pdf", 1).is_some());
+
+    // Zooming in makes the page wider, and Fit puts it back.
+    let width = |rt: &Runtime<InklingApp>| rt.presented("pdf-page-0-paper.pdf").expect("page").0[2];
+    let fitted = width(&rt);
+    let press = |rt: &mut Runtime<InklingApp>, at: &mut f64, key: &str| {
+        let (x, y) = rt.find(key).unwrap_or_else(|| panic!("{key}"));
+        rt.pointer_move(x, y);
+        rt.pointer_down(x, y);
+        rt.pointer_up(x, y);
+        // Long enough for the layout to be measured and any scroll to land.
+        for _ in 0..90 {
+            *at += 1.0 / 60.0;
+            rt.frame(*at);
+        }
+    };
+    press(&mut rt, &mut at, "pdf-zoom-1");
+    assert_eq!(rt.state.pdf.zoom(), 125);
+    assert!((width(&rt) - (fitted * 1.25).round()).abs() < 1.0);
+    press(&mut rt, &mut at, "pdf-zoom-0");
+    assert!((width(&rt) - fitted).abs() < 1.0);
+
+    // Pressing a thumbnail goes to its page.
+    let top = |rt: &Runtime<InklingApp>| rt.presented("pdf-page-1-paper.pdf").expect("page").0[1];
+    let below = top(&rt);
+    press(&mut rt, &mut at, "pdf-thumb-1");
+    assert!(top(&rt) < below - 100.0, "{} {below}", top(&rt));
+
     // The text is one press away, and leaving the pages lets go of the file.
     let (x, y) = rt.find("detail-reader-toggle").expect("the Edit button");
     rt.pointer_move(x, y);
