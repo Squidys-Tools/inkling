@@ -2,8 +2,11 @@ use crate::model::ParsedBookmark;
 use inkling_core::parse_safe_http_url;
 use scraper::{Html, Selector};
 use std::collections::HashSet;
+use std::sync::LazyLock;
 
 const MAX_INITIAL_CAPACITY: usize = 65_536;
+static ANCHOR_HREF_SELECTOR: LazyLock<Selector> =
+    LazyLock::new(|| Selector::parse("a[href]").expect("static CSS selector a[href] is valid"));
 
 /// Estimates the number of anchor `href=` attributes in a Netscape HTML export
 /// using a single zero-allocation byte scan so output buffers can be preallocated.
@@ -34,13 +37,10 @@ pub fn parse_netscape_html_with_limit(
         return Vec::new();
     }
     let doc = Html::parse_document(html);
-    let Ok(sel) = Selector::parse("a[href]") else {
-        return Vec::new();
-    };
     let estimated = estimate_netscape_anchor_count(html).min(max_entries);
     let mut out = Vec::with_capacity(estimated);
     let mut seen: HashSet<String> = HashSet::with_capacity(estimated);
-    for el in doc.select(&sel) {
+    for el in doc.select(&ANCHOR_HREF_SELECTOR) {
         if out.len() >= max_entries {
             break;
         }
