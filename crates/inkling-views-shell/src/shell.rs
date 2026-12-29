@@ -6,7 +6,7 @@ use std::time::Duration;
 use inkling_rune_kit::{InklingTokens, icons, kit};
 use rune::{Cx, El, Spring, col, el, row, text};
 use rune_kit::shell::{self, PaneMotion, SidebarPeek, SidebarToggle, SplitView, Toolbar};
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
+use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
 use inkling_app_state::{InklingApp, ModalKind, Route};
 use inkling_views_library::{
@@ -122,51 +122,62 @@ pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
         .child(shell_el);
 
     if let Some(ref toast) = s.toast {
-        root = root.child(
-            row()
-                .key("inkling-toast")
-                .absolute(
-                    (viewport.0 * 0.5 - 160.0).max(24.0),
-                    (viewport.1 - 56.0).max(24.0),
-                )
-                .w(320.0)
-                .items_center()
-                .justify_between()
-                .gap(8.0)
-                .px(14.0)
-                .py(6.0)
-                .radius(10.0)
-                .fill(t.raised)
-                .border(
-                    1.0,
-                    if toast.is_error {
+        let mut toast_row = row()
+            .key("inkling-toast")
+            .absolute(
+                (viewport.0 * 0.5 - 180.0).max(24.0),
+                (viewport.1 - 56.0).max(24.0),
+            )
+            .w(360.0)
+            .items_center()
+            .justify_between()
+            .gap(8.0)
+            .px(14.0)
+            .py(6.0)
+            .radius(10.0)
+            .fill(t.raised)
+            .border(
+                1.0,
+                if toast.is_error {
+                    t.danger
+                } else {
+                    t.border_strong
+                },
+            )
+            .child(
+                text(toast.message.clone())
+                    .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
+                    .color(if toast.is_error {
                         t.danger
                     } else {
-                        t.border_strong
-                    },
-                )
-                .child(
-                    text(toast.message.clone())
-                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.5))
-                        .color(if toast.is_error {
-                            t.danger
-                        } else {
-                            t.ink_strong
-                        })
-                        .wrap()
-                        .grow(1.0)
-                        .min_w(0.0),
-                )
-                .child(
-                    IconButton::new(&icons::CLOSE)
-                        .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Regular)
-                        .label("Dismiss notice")
-                        .on_press(|app: &mut InklingApp| app.toast = None)
-                        .build(&k)
-                        .key("toast-dismiss-btn"),
-                ),
+                        t.ink_strong
+                    })
+                    .wrap()
+                    .grow(1.0)
+                    .min_w(0.0),
+            );
+        if let Some(ref action_label) = toast.action_label
+            && toast.undo_space_delete
+        {
+            toast_row = toast_row.child(
+                Button::new(action_label.clone())
+                    .variant(ButtonVariant::Submit)
+                    .control_size(ControlSize::Regular)
+                    .on_press(InklingApp::undo_delete_space)
+                    .build(&k)
+                    .key("toast-action-btn"),
+            );
+        }
+        toast_row = toast_row.child(
+            IconButton::new(&icons::CLOSE)
+                .variant(IconButtonVariant::GhostMuted)
+                .control_size(ControlSize::Regular)
+                .label("Dismiss notice")
+                .on_press(|app: &mut InklingApp| app.toast = None)
+                .build(&k)
+                .key("toast-dismiss-btn"),
         );
+        root = root.child(toast_row);
     }
 
     if let Some(ref modal) = s.modal {
