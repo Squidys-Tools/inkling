@@ -17,28 +17,44 @@ use rune::{AppSpec, Key, KeyEvent, Tx};
 use rune_kit::shell;
 
 /// Global keyboard shortcut handler for Inkling (platform-aware `Cmd` on macOS, `Ctrl` on Windows/Linux).
-#[allow(clippy::too_many_lines)]
 pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
-    if ev.key == Key::Escape {
-        if s.modal.is_some() {
-            s.close_modal();
-            return true;
-        }
-        if !s.library.selected_ids.is_empty() {
-            s.clear_selection();
-            return true;
-        }
-        if matches!(s.route, Route::Item(_)) {
-            s.close_item();
-            return true;
-        }
-        if !s.search.text.is_empty() || s.search_focused {
-            s.clear_search();
-            tx.blur();
-            return true;
-        }
+    if ev.key == Key::Escape && handle_escape_key(s, tx) {
+        return true;
     }
+    if handle_command_shortcuts(s, ev, tx) {
+        return true;
+    }
+    if handle_detail_navigation(s, ev) {
+        return true;
+    }
+    if handle_shuffle_keys(s, ev, tx) {
+        return true;
+    }
+    handle_grid_keys(s, ev, tx)
+}
 
+fn handle_escape_key(s: &mut InklingApp, tx: &mut Tx) -> bool {
+    if s.modal.is_some() {
+        s.close_modal();
+        return true;
+    }
+    if !s.library.selected_ids.is_empty() {
+        s.clear_selection();
+        return true;
+    }
+    if matches!(s.route, Route::Item(_)) {
+        s.close_item();
+        return true;
+    }
+    if !s.search.text.is_empty() || s.search_focused {
+        s.clear_search();
+        tx.blur();
+        return true;
+    }
+    false
+}
+
+fn handle_command_shortcuts(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if shell::is_sidebar_toggle(ev) {
         s.sidebar.toggle();
         return true;
@@ -80,6 +96,10 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.save_active_detail();
         return true;
     }
+    handle_capture_and_nav_shortcuts(s, ev)
+}
+
+fn handle_capture_and_nav_shortcuts(s: &mut InklingApp, ev: &KeyEvent) -> bool {
     if ev.is_command('n') && ev.mods.shift {
         s.create_untitled_note_and_open();
         return true;
@@ -128,102 +148,107 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
         s.reset_card_size();
         return true;
     }
+    false
+}
 
-    // Previous / Next item navigation in Item Detail:
-    // Always allowed via Cmd+[ / Cmd+], or bare [ / ] ONLY in read-only Reader Mode
-    // so typing Markdown links `[title](url)` or checkboxes `- [ ]` never hijacks the editor.
-    if let Route::Item(ref current_id) = s.route
-        && s.modal.is_none()
-    {
-        let go_prev = ev.is_command('[')
-            || (s.reader_mode
-                && !ev.mods.cmd
-                && !ev.mods.ctrl
-                && !ev.mods.alt
-                && matches!(&ev.key, Key::Text(ch) if ch == "["));
-        let go_next = ev.is_command(']')
-            || (s.reader_mode
-                && !ev.mods.cmd
-                && !ev.mods.ctrl
-                && !ev.mods.alt
-                && matches!(&ev.key, Key::Text(ch) if ch == "]"));
-        if go_prev || go_next {
-            let (prev_id, next_id) = s.adjacent_item_ids(current_id);
-            if go_prev && let Some(pid) = prev_id {
-                s.open_item(pid);
-                return true;
-            }
-            if go_next && let Some(nid) = next_id {
-                s.open_item(nid);
-                return true;
-            }
-        }
+/// Previous / Next item navigation in Item Detail.
+///
+/// Always allowed via `Cmd+[` / `Cmd+]`, or bare `[` / `]` only in read-only Reader Mode
+/// so typing Markdown links `[title](url)` or checkboxes `- [ ]` never hijacks the editor.
+fn handle_detail_navigation(s: &mut InklingApp, ev: &KeyEvent) -> bool {
+    let Route::Item(ref current_id) = s.route else {
+        return false;
+    };
+    if s.modal.is_some() {
+        return false;
     }
-
-    // Shuffle keyboard controls when no modal or text input owns focus.
-    if matches!(s.route, Route::Shuffle)
-        && s.modal.is_none()
-        && !s.search_focused
-        && !tx.text_focused()
-        && !ev.mods.cmd
-        && !ev.mods.ctrl
-        && !ev.mods.alt
-    {
-        match &ev.key {
-            Key::Right => {
-                s.step_shuffle(1);
-                return true;
-            }
-            Key::Left => {
-                s.step_shuffle(-1);
-                return true;
-            }
-            Key::Enter => {
-                let active: Vec<_> = s
-                    .library
-                    .cards
-                    .iter()
-                    .filter(|c| !c.archived)
-                    .map(|c| c.id.clone())
-                    .collect();
-                if let Some(id) = active.get(s.library.shuffle_index % active.len().max(1)) {
-                    s.open_item(id.clone());
-                    return true;
-                }
-            }
-            _ => {}
-        }
+    let bare_reader_key = |target: &str| {
+        s.reader_mode
+            && !ev.mods.cmd
+            && !ev.mods.ctrl
+            && !ev.mods.alt
+            && matches!(&ev.key, Key::Text(ch) if ch == target)
+    };
+    let go_prev = ev.is_command('[') || bare_reader_key("[");
+    let go_next = ev.is_command(']') || bare_reader_key("]");
+    if !go_prev && !go_next {
+        return false;
     }
-
-    // Grid keyboard navigation when no modal or text input owns focus.
-    let on_grid = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
-    if on_grid
-        && s.modal.is_none()
-        && !s.search_focused
-        && !tx.text_focused()
-        && !ev.mods.cmd
-        && !ev.mods.ctrl
-        && !ev.mods.alt
-    {
-        match &ev.key {
-            Key::Right | Key::Down => {
-                s.move_card_focus(1);
-                return true;
-            }
-            Key::Left | Key::Up => {
-                s.move_card_focus(-1);
-                return true;
-            }
-            Key::Enter => {
-                return s.open_focused_card();
-            }
-            Key::Text(ch) if ch == " " => {
-                return s.toggle_quick_preview_focused();
-            }
-            _ => {}
-        }
+    let (prev_id, next_id) = s.adjacent_item_ids(current_id);
+    if go_prev && let Some(pid) = prev_id {
+        s.open_item(pid);
+        return true;
+    }
+    if go_next && let Some(nid) = next_id {
+        s.open_item(nid);
+        return true;
     }
     false
+}
+
+fn handle_shuffle_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
+    if !matches!(s.route, Route::Shuffle)
+        || s.modal.is_some()
+        || s.search_focused
+        || tx.text_focused()
+        || ev.mods.cmd
+        || ev.mods.ctrl
+        || ev.mods.alt
+    {
+        return false;
+    }
+    match &ev.key {
+        Key::Right => {
+            s.step_shuffle(1);
+            true
+        }
+        Key::Left => {
+            s.step_shuffle(-1);
+            true
+        }
+        Key::Enter => {
+            let active: Vec<_> = s
+                .library
+                .cards
+                .iter()
+                .filter(|c| !c.archived)
+                .map(|c| c.id.clone())
+                .collect();
+            if let Some(id) = active.get(s.library.shuffle_index % active.len().max(1)) {
+                s.open_item(id.clone());
+                return true;
+            }
+            false
+        }
+        _ => false,
+    }
+}
+
+fn handle_grid_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
+    let on_grid = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
+    if !on_grid
+        || s.modal.is_some()
+        || s.search_focused
+        || tx.text_focused()
+        || ev.mods.cmd
+        || ev.mods.ctrl
+        || ev.mods.alt
+    {
+        return false;
+    }
+    match &ev.key {
+        Key::Right | Key::Down => {
+            s.move_card_focus(1);
+            true
+        }
+        Key::Left | Key::Up => {
+            s.move_card_focus(-1);
+            true
+        }
+        Key::Enter => s.open_focused_card(),
+        Key::Text(ch) if ch == " " => s.toggle_quick_preview_focused(),
+        _ => false,
+    }
 }
 
 /// Default initial app state seeded with the curated demo library when no DB is attached yet.
