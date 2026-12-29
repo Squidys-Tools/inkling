@@ -11,7 +11,7 @@ workspace = true
 [dependencies]
 clap.workspace = true
 image.workspace = true
-inkling-app = { path = "../inkling-app" }
+inkling-app = { path = "../inkling-app", default-features = false }
 inkling-app-state = { path = "../inkling-app-state" }
 inkling-core = { path = "../inkling-core" }
 inkling-db = { path = "../inkling-db" }

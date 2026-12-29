@@ -110,7 +110,7 @@ impl KindFilter {
 }
 
 /// What arrives from the library while the window is open.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum LibraryAnswer {
     /// Matches by words and by meaning, best first.
     Query { query: String, ids: Vec<String> },

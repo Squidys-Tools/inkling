@@ -16,7 +16,7 @@ use tokio::sync::{Notify, oneshot};
 const OVERLAY_PAINT_WAIT: Duration = Duration::from_secs(3);
 
 /// Where one display sits, in the desktop's own units.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Display {
     pub x: i32,
     pub y: i32,
@@ -118,10 +118,11 @@ pub struct PixelRect {
     pub height: u32,
 }
 
-/// The pixels of a `width` by `height` frame that `region` covers. Their ratio is the
-/// display's scale, read from the frame rather than the system, so 125% and mixed-DPI
-/// displays line up with what was captured. Clamped to the frame; `None` when nothing remains.
-/// The overlay page shows the same numbers (`regionPixels` in `inkling-library-core`).
+/// Maps `region` onto pixels of a `width` by `height` frame, clamped to bounds.
+///
+/// The frame-to-view ratio supplies the display scale directly so 125% and mixed-DPI
+/// displays match the captured frame; returns `None` when the clamped area is empty.
+/// Matches `regionPixels` in `inkling-library-core`.
 #[must_use]
 pub fn region_pixels(region: Region, width: u32, height: u32) -> Option<PixelRect> {
     let Region {
@@ -163,7 +164,10 @@ pub fn region_pixels(region: Region, width: u32, height: u32) -> Option<PixelRec
 
 /// Fast rather than small: the person is waiting, and the library re-reads it anyway.
 fn png(image: &RgbaImage) -> Option<Vec<u8>> {
-    let mut out = Vec::new();
+    let est = (image.width() as usize)
+        .saturating_mul(image.height() as usize)
+        .min(4 * 1024 * 1024);
+    let mut out = Vec::with_capacity(est);
     PngEncoder::new_with_quality(&mut out, CompressionType::Fast, FilterType::Adaptive)
         .write_image(
             image.as_raw(),

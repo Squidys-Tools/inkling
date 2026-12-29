@@ -5,9 +5,10 @@ use inkling_protocol::LibraryChange;
 use std::path::PathBuf;
 use tokio::task::JoinHandle;
 
-/// Starts the copy in the background and reports cards as they arrive. It stops when
-/// the server does and carries on next launch. `folders` without an earlier library,
-/// or with one already brought over, are passed by.
+/// Starts copying earlier libraries in the background and emits change notifications.
+///
+/// Stops gracefully when the server shuts down and resumes on the next launch. Folders
+/// without an earlier library, or already imported, are skipped.
 pub async fn bring_over_earlier_libraries(
     state: &AppState,
     folders: Vec<PathBuf>,

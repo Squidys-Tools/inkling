@@ -3,27 +3,6 @@
 use inkling_protocol::ItemKind;
 use url::Url;
 
-const VIDEO_HOSTS: &[&str] = &[
-    "youtube.com",
-    "youtu.be",
-    "youtube-nocookie.com",
-    "vimeo.com",
-    "player.vimeo.com",
-    "twitch.tv",
-    "clips.twitch.tv",
-    "loom.com",
-    "tiktok.com",
-    "dailymotion.com",
-    "nebula.tv",
-    "streamable.com",
-    "wistia.com",
-];
-
-const IMAGE_HOSTS: &[&str] = &["pbs.twimg.com", "i.redd.it", "i.imgur.com"];
-
-const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif", "avif", "svg", "bmp"];
-const FILE_EXTENSIONS: &[&str] = &["epub", "zip", "tar", "gz", "dmg", "exe", "deb", "appimage"];
-
 #[inline]
 #[must_use]
 fn is_allowed_embed_host(host: &str) -> bool {
@@ -109,6 +88,41 @@ pub fn is_allowed_embed_url(raw_url: &str) -> bool {
     is_allowed_embed_host(host)
 }
 
+#[inline]
+#[must_use]
+fn classify_extension(ext: &str) -> Option<ItemKind> {
+    let bytes = ext.as_bytes();
+    let first = bytes.first().copied()?.to_ascii_lowercase();
+    match (bytes.len(), first) {
+        (2, b'g') if ext.eq_ignore_ascii_case("gz") => Some(ItemKind::File),
+        (3, b'p') => {
+            if ext.eq_ignore_ascii_case("pdf") {
+                Some(ItemKind::Pdf)
+            } else if ext.eq_ignore_ascii_case("png") {
+                Some(ItemKind::Image)
+            } else {
+                None
+            }
+        }
+        (3, b'j') if ext.eq_ignore_ascii_case("jpg") => Some(ItemKind::Image),
+        (3, b'g') if ext.eq_ignore_ascii_case("gif") => Some(ItemKind::Image),
+        (3, b's') if ext.eq_ignore_ascii_case("svg") => Some(ItemKind::Image),
+        (3, b'b') if ext.eq_ignore_ascii_case("bmp") => Some(ItemKind::Image),
+        (3, b'z') if ext.eq_ignore_ascii_case("zip") => Some(ItemKind::File),
+        (3, b't') if ext.eq_ignore_ascii_case("tar") => Some(ItemKind::File),
+        (3, b'd') if ext.eq_ignore_ascii_case("dmg") || ext.eq_ignore_ascii_case("deb") => {
+            Some(ItemKind::File)
+        }
+        (3, b'e') if ext.eq_ignore_ascii_case("exe") => Some(ItemKind::File),
+        (4, b'j') if ext.eq_ignore_ascii_case("jpeg") => Some(ItemKind::Image),
+        (4, b'w') if ext.eq_ignore_ascii_case("webp") => Some(ItemKind::Image),
+        (4, b'a') if ext.eq_ignore_ascii_case("avif") => Some(ItemKind::Image),
+        (4, b'e') if ext.eq_ignore_ascii_case("epub") => Some(ItemKind::File),
+        (8, b'a') if ext.eq_ignore_ascii_case("appimage") => Some(ItemKind::File),
+        _ => None,
+    }
+}
+
 /// Classifies a URL into an `ItemKind` across social posts, video platforms,
 /// book catalogs, direct images, PDFs, files, and general articles.
 #[must_use]
@@ -122,27 +136,107 @@ pub fn classify_url(url: &Url) -> ItemKind {
         .and_then(|seg| seg.rsplit_once('.'))
         .map(|(_, e)| e);
 
-    if ext.is_some_and(|e| e.eq_ignore_ascii_case("pdf")) || is_arxiv_pdf(host, path) {
-        return ItemKind::Pdf;
+    if let Some(kind) = ext.and_then(classify_extension) {
+        return kind;
     }
-    if ext.is_some_and(|e| IMAGE_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
-        || IMAGE_HOSTS.iter().any(|h| host.eq_ignore_ascii_case(h))
-    {
-        return ItemKind::Image;
+
+    // Dispatch known provider hosts by final ASCII byte so unrelated TLDs skip all host scans.
+    if let Some(&last_byte) = host.as_bytes().last() {
+        match last_byte.to_ascii_lowercase() {
+            b'g' => {
+                if is_arxiv_pdf(host, path) {
+                    return ItemKind::Pdf;
+                }
+                if (host.eq_ignore_ascii_case("openlibrary.org")
+                    && (starts_with_ascii_ci(path, "/books/")
+                        || starts_with_ascii_ci(path, "/works/")))
+                    || (host.eq_ignore_ascii_case("bookshop.org")
+                        && starts_with_ascii_ci(path, "/p/books/"))
+                {
+                    return ItemKind::Book;
+                }
+            }
+            b'm' => {
+                if host.eq_ignore_ascii_case("pbs.twimg.com")
+                    || host.eq_ignore_ascii_case("i.imgur.com")
+                {
+                    return ItemKind::Image;
+                }
+                if (host.eq_ignore_ascii_case("goodreads.com")
+                    && starts_with_ascii_ci(path, "/book/"))
+                    || (host.eq_ignore_ascii_case("app.thestorygraph.com")
+                        && starts_with_ascii_ci(path, "/books/"))
+                    || host.eq_ignore_ascii_case("books.google.com")
+                {
+                    return ItemKind::Book;
+                }
+                if is_com_video_host(host) {
+                    return ItemKind::Video;
+                }
+                if is_com_post_url(host, path) {
+                    return ItemKind::Post;
+                }
+            }
+            b't' => {
+                if host.eq_ignore_ascii_case("i.redd.it") {
+                    return ItemKind::Image;
+                }
+                if host.eq_ignore_ascii_case("threads.net") && contains_ascii_ci(path, "/post/") {
+                    return ItemKind::Post;
+                }
+            }
+            b'e' if matches_host_or_subdomain(host, "youtu.be") => {
+                return ItemKind::Video;
+            }
+            b'v' if matches_host_or_subdomain(host, "twitch.tv")
+                || matches_host_or_subdomain(host, "nebula.tv") =>
+            {
+                return ItemKind::Video;
+            }
+            b'p' if matches_host_or_subdomain(host, "bsky.app")
+                && contains_ascii_ci(path, "/post/") =>
+            {
+                return ItemKind::Post;
+            }
+            b's' if host.eq_ignore_ascii_case("lobste.rs") && starts_with_ascii_ci(path, "/s/") => {
+                return ItemKind::Post;
+            }
+            _ => {}
+        }
     }
-    if ext.is_some_and(|e| FILE_EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x))) {
-        return ItemKind::File;
-    }
-    if is_book_url(host, path) {
-        return ItemKind::Book;
-    }
-    if is_video_url(host) {
-        return ItemKind::Video;
-    }
-    if is_post_url(host, path) {
+
+    if is_fediverse_post(path) {
         return ItemKind::Post;
     }
     ItemKind::Article
+}
+
+#[inline]
+#[must_use]
+fn is_com_video_host(host: &str) -> bool {
+    matches_host_or_subdomain(host, "youtube.com")
+        || matches_host_or_subdomain(host, "youtube-nocookie.com")
+        || matches_host_or_subdomain(host, "vimeo.com")
+        || matches_host_or_subdomain(host, "loom.com")
+        || matches_host_or_subdomain(host, "tiktok.com")
+        || matches_host_or_subdomain(host, "dailymotion.com")
+        || matches_host_or_subdomain(host, "streamable.com")
+        || matches_host_or_subdomain(host, "wistia.com")
+}
+
+#[inline]
+#[must_use]
+fn is_com_post_url(host: &str, path: &str) -> bool {
+    ((host.eq_ignore_ascii_case("x.com") || host.eq_ignore_ascii_case("twitter.com"))
+        && contains_ascii_ci(path, "/status/"))
+        || (host.eq_ignore_ascii_case("threads.com") && contains_ascii_ci(path, "/post/"))
+        || (matches_host_or_subdomain(host, "reddit.com") && contains_ascii_ci(path, "/comments/"))
+        || (host.eq_ignore_ascii_case("news.ycombinator.com") && path.eq_ignore_ascii_case("/item"))
+        || (host.eq_ignore_ascii_case("linkedin.com")
+            && (starts_with_ascii_ci(path, "/posts/")
+                || starts_with_ascii_ci(path, "/feed/update/")))
+        || is_substack_note(host, path)
+        || is_github_gist(host, path)
 }
 
 #[must_use]
@@ -200,42 +294,6 @@ fn is_arxiv_pdf(host: &str, path: &str) -> bool {
 }
 
 #[must_use]
-fn is_video_url(host: &str) -> bool {
-    VIDEO_HOSTS
-        .iter()
-        .any(|domain| matches_host_or_subdomain(host, domain))
-}
-
-#[must_use]
-fn is_book_url(host: &str, path: &str) -> bool {
-    (host.eq_ignore_ascii_case("openlibrary.org")
-        && (starts_with_ascii_ci(path, "/books/") || starts_with_ascii_ci(path, "/works/")))
-        || (host.eq_ignore_ascii_case("goodreads.com") && starts_with_ascii_ci(path, "/book/"))
-        || (host.eq_ignore_ascii_case("bookshop.org") && starts_with_ascii_ci(path, "/p/books/"))
-        || (host.eq_ignore_ascii_case("app.thestorygraph.com")
-            && starts_with_ascii_ci(path, "/books/"))
-        || host.eq_ignore_ascii_case("books.google.com")
-}
-
-#[must_use]
-fn is_post_url(host: &str, path: &str) -> bool {
-    ((host.eq_ignore_ascii_case("x.com") || host.eq_ignore_ascii_case("twitter.com"))
-        && contains_ascii_ci(path, "/status/"))
-        || (matches_host_or_subdomain(host, "bsky.app") && contains_ascii_ci(path, "/post/"))
-        || ((host.eq_ignore_ascii_case("threads.net") || host.eq_ignore_ascii_case("threads.com"))
-            && contains_ascii_ci(path, "/post/"))
-        || (matches_host_or_subdomain(host, "reddit.com") && contains_ascii_ci(path, "/comments/"))
-        || (host.eq_ignore_ascii_case("news.ycombinator.com") && path.eq_ignore_ascii_case("/item"))
-        || (host.eq_ignore_ascii_case("lobste.rs") && starts_with_ascii_ci(path, "/s/"))
-        || (host.eq_ignore_ascii_case("linkedin.com")
-            && (starts_with_ascii_ci(path, "/posts/")
-                || starts_with_ascii_ci(path, "/feed/update/")))
-        || is_substack_note(host, path)
-        || is_github_gist(host, path)
-        || is_fediverse_post(path)
-}
-
-#[must_use]
 fn is_substack_note(host: &str, path: &str) -> bool {
     matches_host_or_subdomain(host, "substack.com")
         && (contains_ascii_ci(path, "/note/") || starts_with_ascii_ci(path, "/home/post/"))
@@ -255,7 +313,14 @@ fn is_github_gist(host: &str, path: &str) -> bool {
 
 #[must_use]
 fn is_fediverse_post(path: &str) -> bool {
-    let mut segments = path.split('/').filter(|s| !s.is_empty());
+    let trimmed = path.trim_start_matches('/');
+    let Some(&first_byte) = trimmed.as_bytes().first() else {
+        return false;
+    };
+    if !matches!(first_byte, b'@' | b'u' | b'U') {
+        return false;
+    }
+    let mut segments = trimmed.split('/').filter(|s| !s.is_empty());
     let first = segments.next();
     let second = segments.next();
     let third = segments.next();

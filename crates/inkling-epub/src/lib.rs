@@ -127,12 +127,13 @@ fn check_decompression_ratio(
 }
 
 fn validate_archive_limits<R: Read + Seek>(
-    archive: &mut ZipArchive<R>,
+    archive: &ZipArchive<R>,
     max_entries: usize,
     max_total_uncompressed: u64,
     max_ratio: u64,
 ) -> Result<(), EpubError> {
-    let entry_count = archive.len();
+    let meta = archive.metadata();
+    let entry_count = meta.len();
     if entry_count > max_entries {
         return Err(EpubError::TooManyEntries {
             count: entry_count,
@@ -141,9 +142,9 @@ fn validate_archive_limits<R: Read + Seek>(
     }
     let mut total_uncompressed = 0_u64;
     for idx in 0..entry_count {
-        let entry = archive.by_index_raw(idx)?;
+        let entry = meta.entry(idx)?;
         let entry_name = entry.name()?;
-        let _ = sanitize_archive_path(&entry_name)?;
+        validate_archive_path(&entry_name)?;
         let uncompressed = entry.size();
         let compressed = entry.compressed_size();
         check_decompression_ratio(&entry_name, compressed, uncompressed, max_ratio)?;
@@ -167,7 +168,7 @@ fn extract_epub_from_archive<R: Read + Seek>(
     mut archive: ZipArchive<R>,
 ) -> Result<ExtractedEpub, EpubError> {
     validate_archive_limits(
-        &mut archive,
+        &archive,
         MAX_ZIP_ENTRIES,
         MAX_TOTAL_UNCOMPRESSED_BYTES,
         MAX_DECOMPRESSION_RATIO,
@@ -202,6 +203,7 @@ fn extract_epub_from_archive<R: Read + Seek>(
         .saturating_mul(4096)
         .min(MAX_EXTRACTED_CHARS);
     let mut text = String::with_capacity(estimated_text_cap);
+    let mut chapter_buf: Vec<u8> = Vec::with_capacity(16 * 1024);
     let mut chapter_count = 0_usize;
     for idref in &parsed.spine {
         if text.len() >= MAX_EXTRACTED_CHARS {
@@ -216,9 +218,17 @@ fn extract_epub_from_archive<R: Read + Seek>(
         let Ok(chapter_path) = resolve_relative(&opf_dir, &item.href) else {
             continue;
         };
-        let Ok(html) = read_bounded_utf8(&mut archive, &chapter_path, MAX_TEXT_ENTRY_BYTES) else {
+        if read_bounded_bytes_into(
+            &mut archive,
+            &chapter_path,
+            MAX_TEXT_ENTRY_BYTES,
+            &mut chapter_buf,
+        )
+        .is_err()
+        {
             continue;
-        };
+        }
+        let html = String::from_utf8_lossy(&chapter_buf);
         if append_stripped_xml_text(&html, &mut text, MAX_EXTRACTED_CHARS) {
             chapter_count += 1;
         }
@@ -272,7 +282,46 @@ const fn has_windows_drive_prefix(path: &str) -> bool {
     bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
 
+/// Fast-path validation for clean relative archive paths without percent-escapes,
+/// backslashes, NUL bytes, leading/duplicate slashes, or `.`/`..` segments.
+#[inline]
+fn is_clean_canonical_archive_path(raw: &str) -> bool {
+    let bytes = raw.as_bytes();
+    if bytes.is_empty() || bytes[0] == b'/' || bytes[bytes.len() - 1] == b'/' {
+        return false;
+    }
+    if has_windows_drive_prefix(raw) {
+        return false;
+    }
+    let mut seg_start = 0_usize;
+    for (i, &b) in bytes.iter().enumerate() {
+        if matches!(b, b'%' | b'\\' | b'\0') {
+            return false;
+        }
+        if b == b'/' {
+            let seg = &bytes[seg_start..i];
+            if seg.is_empty() || seg == b"." || seg == b".." {
+                return false;
+            }
+            seg_start = i + 1;
+        }
+    }
+    let last = &bytes[seg_start..];
+    !last.is_empty() && last != b"." && last != b".."
+}
+
+fn validate_archive_path(raw: &str) -> Result<(), EpubError> {
+    if is_clean_canonical_archive_path(raw) {
+        return Ok(());
+    }
+    let _ = sanitize_archive_path(raw)?;
+    Ok(())
+}
+
 fn sanitize_archive_path(raw: &str) -> Result<String, EpubError> {
+    if is_clean_canonical_archive_path(raw) {
+        return Ok(raw.to_owned());
+    }
     let decoded = percent_decode(raw);
     if decoded.contains('\0') {
         return Err(EpubError::UnsafePath(raw.to_owned()));
@@ -303,6 +352,18 @@ fn sanitize_archive_path(raw: &str) -> Result<String, EpubError> {
 fn resolve_relative(base_dir: &Path, href: &str) -> Result<String, EpubError> {
     let without_frag = href.split('#').next().unwrap_or(href);
     let without_query = without_frag.split('?').next().unwrap_or(without_frag);
+    if is_clean_canonical_archive_path(without_query)
+        && let Some(base_str) = base_dir.to_str()
+    {
+        if base_str.is_empty() {
+            return Ok(without_query.to_owned());
+        }
+        let mut out = String::with_capacity(base_str.len() + 1 + without_query.len());
+        out.push_str(base_str);
+        out.push('/');
+        out.push_str(without_query);
+        return Ok(out);
+    }
     let decoded = percent_decode(without_query).replace('\\', "/");
     if decoded.starts_with('/') || has_windows_drive_prefix(&decoded) {
         return Err(EpubError::UnsafePath(href.to_owned()));
@@ -335,11 +396,12 @@ fn is_content_media_type(media_type: &str) -> bool {
     contains_ascii_ci(media_type, "html") || contains_ascii_ci(media_type, "xml")
 }
 
-fn read_bounded_bytes<R: Read + Seek>(
+fn read_bounded_bytes_into<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     name: &str,
     limit: u64,
-) -> Result<Vec<u8>, EpubError> {
+    out: &mut Vec<u8>,
+) -> Result<(), EpubError> {
     let entry = archive
         .by_name(name)
         .map_err(|_| EpubError::MissingEntry(name.to_owned()))?;
@@ -358,9 +420,12 @@ fn read_bounded_bytes<R: Read + Seek>(
         MAX_DECOMPRESSION_RATIO,
     )?;
     let prealloc = usize::try_from(declared_size).unwrap_or(0);
+    out.clear();
+    if out.capacity() < prealloc {
+        out.reserve(prealloc - out.capacity());
+    }
     let mut limited = entry.take(limit + 1);
-    let mut out = Vec::with_capacity(prealloc);
-    limited.read_to_end(&mut out)?;
+    limited.read_to_end(out)?;
     let actual_size = u64::try_from(out.len()).unwrap_or(u64::MAX);
     if actual_size > limit {
         return Err(EpubError::EntryTooLarge {
@@ -369,6 +434,16 @@ fn read_bounded_bytes<R: Read + Seek>(
         });
     }
     check_decompression_ratio(name, compressed_size, actual_size, MAX_DECOMPRESSION_RATIO)?;
+    Ok(())
+}
+
+fn read_bounded_bytes<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    name: &str,
+    limit: u64,
+) -> Result<Vec<u8>, EpubError> {
+    let mut out = Vec::new();
+    read_bounded_bytes_into(archive, name, limit, &mut out)?;
     Ok(out)
 }
 
