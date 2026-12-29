@@ -5,6 +5,7 @@ mod app;
 mod backup;
 pub mod capture;
 mod capture_submit;
+mod card_menu;
 pub mod commands;
 pub mod library;
 mod link_import;
@@ -17,6 +18,7 @@ pub mod settings;
 
 pub use app::{InklingApp, ToastNotice};
 pub use capture::{CaptureForm, NewSpaceForm, kind_name};
+pub use card_menu::CardMenu;
 pub use commands::{ALL_COMMANDS, CommandEntry, CommandId, matching_commands};
 pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use link_import::{ImportPlan, count_links};

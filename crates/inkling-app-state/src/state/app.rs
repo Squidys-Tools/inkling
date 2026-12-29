@@ -10,6 +10,7 @@ use rune::TextEdit;
 use rune_kit::shell::{PaneState, Reorder};
 
 use super::capture::{CaptureForm, NewSpaceForm};
+use super::card_menu::CardMenu;
 use super::library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 use super::link_import::ImportPlan;
 use super::live::BackendFeed;
@@ -123,6 +124,7 @@ pub struct InklingApp {
     pub pairing_request: Option<String>,
     /// What the backend was last told about screenshot auto-import.
     pub screenshot_import: Option<bool>,
+    pub card_menu: Option<CardMenu>,
 }
 
 impl std::fmt::Debug for InklingApp {
@@ -186,6 +188,7 @@ impl InklingApp {
             feed: None,
             pairing_request: None,
             screenshot_import: None,
+            card_menu: None,
         }
     }
 

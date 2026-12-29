@@ -50,7 +50,7 @@ fn words(cards: &[LibraryCard], kind: &str) -> (Option<String>, Option<String>) 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_quote_a_note_and_a_link_read_the_same_after_reopening() {
     let db = LibraryDb::open_in_memory().await.expect("db");
-    let mut app = app_on(&db).await;
+    let mut app = Box::pin(app_on(&db)).await;
     app.capture.quote_text = TextEdit::new("Stay curious.");
     app.capture.quote_attribution = TextEdit::new("A. Reader");
     app.submit_capture(CaptureTab::Quote);
@@ -112,7 +112,7 @@ async fn a_quote_and_a_note_saved_from_outside_the_app_show_their_words() {
 #[tokio::test(flavor = "multi_thread")]
 async fn an_edited_quote_keeps_its_new_words() {
     let db = LibraryDb::open_in_memory().await.expect("db");
-    let mut app = app_on(&db).await;
+    let mut app = Box::pin(app_on(&db)).await;
     app.capture.quote_text = TextEdit::new("Stay curius.");
     app.submit_capture(CaptureTab::Quote);
     let id = app.library.cards[0].id.clone();
