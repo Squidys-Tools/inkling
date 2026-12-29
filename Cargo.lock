@@ -2445,6 +2445,7 @@ dependencies = [
  "getrandom 0.4.4",
  "tempfile",
  "thiserror",
+ "tracing",
  "tracing-subscriber",
  "url",
  "uuid",
