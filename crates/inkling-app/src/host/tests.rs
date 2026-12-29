@@ -9,6 +9,7 @@ use inkling_app_state::{
     InklingApp, LibraryAnswer, Route, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
 };
 use inkling_core::LibraryPaths;
+use inkling_db::LibraryDb;
 use inkling_protocol::rpc::CreateSpaceInput;
 use inkling_protocol::{ItemKind, SpaceKind};
 use inkling_screenshots::capture::{Choice, Display, Frame, GrabError, ScreenHost};
@@ -299,12 +300,34 @@ impl Embedder for Meanings {
     }
 }
 
+/// A note whose stored meaning is `vector`; returns its id.
+async fn note_meaning(db: &LibraryDb, title: &str, body: &str, vector: &[f32]) -> String {
+    let note = db
+        .create_note(inkling_protocol::rpc::CreateNoteInput {
+            title: Some(title.to_owned()),
+            body: body.to_owned(),
+            metadata: None,
+            sample: None,
+        })
+        .await
+        .expect("note");
+    db.upsert_embedding(
+        &note.detail.id,
+        inkling_protocol::rpc::SimilarityBy::Text,
+        Meanings.model_id(),
+        vector,
+    )
+    .await
+    .expect("vector");
+    note.detail.id
+}
+
 #[test]
 fn searches_and_trails_find_a_note_by_meaning() {
     let dir = tempfile::tempdir().expect("tempdir");
     let runtime = tokio::runtime::Runtime::new().expect("runtime");
     let embedder: Arc<dyn Embedder> = Arc::new(Meanings);
-    let db = runtime.block_on(async {
+    let (db, starter) = runtime.block_on(async {
         let (db, _) = SqlitePersistenceSink::load_library_store(dir.path())
             .await
             .expect("library");
@@ -340,7 +363,9 @@ fn searches_and_trails_find_a_note_by_meaning() {
         )
         .await
         .expect("trail");
-        db
+        // Shares no word with the first note, only its meaning.
+        let loaf = note_meaning(&db, "Crumb", "Open and glossy.", &vector).await;
+        (db, (note.detail.id, loaf))
     });
     let db_for_state = db.clone();
     let sink = LiveDesktopSink::new(
@@ -359,26 +384,31 @@ fn searches_and_trails_find_a_note_by_meaning() {
     sink.request_search("sourdough");
     sink.request_search("baking bread");
     sink.request_trail("kitchen");
+    sink.request_similar(&starter.0);
     let mut answers = Vec::new();
     for _ in 0..100 {
         answers.extend(sink.take_answers());
-        if answers.len() == 2 {
+        if answers.len() == 3 {
             break;
         }
         std::thread::sleep(Duration::from_millis(50));
     }
 
     // Only the latest search is answered, and no word of it is in the note.
-    assert_eq!(answers.len(), 2, "{answers:?}");
+    assert_eq!(answers.len(), 3, "{answers:?}");
     for answer in answers {
         match answer {
             LibraryAnswer::Query { query, ids } => {
                 assert_eq!(query, "baking bread");
-                assert_eq!(ids.len(), 1);
+                assert_eq!(ids.len(), 2);
             }
             LibraryAnswer::Trail { space_id, ids } => {
                 assert_eq!(space_id, "kitchen");
-                assert_eq!(ids.len(), 1);
+                assert_eq!(ids.len(), 2);
+            }
+            LibraryAnswer::Similar { id, ids } => {
+                assert_eq!(id, starter.0);
+                assert_eq!(ids, std::slice::from_ref(&starter.1));
             }
             other => panic!("unexpected {other:?}"),
         }

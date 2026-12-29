@@ -101,6 +101,9 @@ pub trait PersistenceSink: Send + Sync {
     /// Asks what the Trail `space_id` holds now. The answer arrives in [`Self::take_answers`].
     fn request_trail(&self, _space_id: &str) {}
 
+    /// Asks which items mean something like `id`. The answer arrives in [`Self::take_answers`].
+    fn request_similar(&self, _id: &str) {}
+
     /// Saves each file as the kind it is and queues the jobs that read it.
     fn add_files(&self, _files: &[std::path::PathBuf], _pile: Option<String>) {}
 

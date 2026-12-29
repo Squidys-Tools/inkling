@@ -14,7 +14,8 @@ use inkling_db::LibraryDb;
 use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
 use inkling_protocol::{
-    CardScope, LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor, SpaceQuery,
+    CardScope, LastLinkImport, LibraryCard, LinkImportUndo, SimilarityBy, Space, SpaceColor,
+    SpaceQuery,
 };
 use inkling_search::{SearchOptions, search_library, space_page};
 use inkling_server::extension::ExtensionAccess;
@@ -32,6 +33,8 @@ use crate::{folders, links, screen};
 const SEARCH_PAUSE: Duration = Duration::from_millis(250);
 /// The most matches one search or Trail shows.
 const SEARCH_LIMIT: u32 = 200;
+/// More than the panel shows, so that trashed items leave enough behind.
+const SIMILAR_LIMIT: u32 = 12;
 
 pub(super) struct LiveDesktopSink {
     inner: SqlitePersistenceSink,
@@ -259,6 +262,28 @@ impl PersistenceSink for LiveDesktopSink {
         self.handle.spawn(async move {
             written.await;
             answer_trail(&db, &embedder, &answers, space_id).await;
+        });
+    }
+
+    fn request_similar(&self, id: &str) {
+        let db = self.db.clone();
+        let answers = Arc::clone(&self.answers);
+        let id = id.to_owned();
+        // What was just typed into the item may still be on its way to the database.
+        let written = self.inner.flushed();
+        self.handle.spawn(async move {
+            written.await;
+            match db
+                .similar_items(&id, SimilarityBy::Text, SIMILAR_LIMIT)
+                .await
+            {
+                Ok(cards) => {
+                    let ids = cards.into_iter().map(|card| card.id).collect();
+                    deliver(&answers, LibraryAnswer::Similar { id, ids });
+                }
+                // The panel keeps the cards it matches by their words.
+                Err(error) => tracing::warn!(%error, "similar items could not be read"),
+            }
         });
     }
 
