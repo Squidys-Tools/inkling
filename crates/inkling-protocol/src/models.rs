@@ -105,6 +105,8 @@ pub struct CardMetadata {
     pub author: Option<Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub book: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sample: Option<bool>,
 }
 
 /// Summary card record sent over IPC for grid virtualization.
