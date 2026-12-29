@@ -7,7 +7,7 @@ use inkling_app::host::{
     DesktopArgs, boot_desktop_session, on_quit_cleanup, shutdown_kept_session, stage_boot_error,
     take_staged_init,
 };
-use inkling_app::{app_spec, build_native_menu_items, default_init, platform};
+use inkling_app::{app_spec, build_native_menu_items, default_init, links, on_link, platform};
 use inkling_core::logging::init_tracing;
 use rune::App;
 use std::time::Duration;
@@ -50,7 +50,14 @@ fn main() {
     }
 
     init_tracing(false);
+    rune::set_app_id(links::APP_ID);
+    rune::url_schemes([inkling_deeplink::DEEPLINK_SCHEME]);
     let args = DesktopArgs::parse();
+    // One running app for the person's own library: a later launch hands it its links.
+    let own_library = args.library.is_none() && !args.demo;
+    if own_library && !rune::single_instance(links::APP_ID) {
+        return;
+    }
 
     let session = match boot_desktop_session(&args) {
         Ok(session) => Some(session),
@@ -62,6 +69,7 @@ fn main() {
 
     let mut app = App::new(app_spec(take_staged_init))
         .chrome(platform::window_chrome(platform::current_platform()))
+        .on_open_url(on_link)
         .on_quit_cleanup(QUIT_LIMIT, on_quit_cleanup);
     for item in build_native_menu_items() {
         app = app.menu_item(item);
@@ -69,6 +77,9 @@ fn main() {
     if let Some(session) = session {
         session.attach_window(app.handle());
         session.keep_for(&app.handle());
+    }
+    if own_library {
+        links::register(&app.handle());
     }
     app.run();
     shutdown_kept_session();

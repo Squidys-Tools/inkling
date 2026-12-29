@@ -25,6 +25,7 @@ fn a_backup_exported_from_settings_restores_into_another_library() {
             demo: false,
             port: 0,
             receiver_ports: vec![0],
+            links: Vec::new(),
         };
         let session = boot_desktop_session(&args).expect("boot");
         (session, QaDriver::new(take_staged_init(), (1440.0, 900.0)))

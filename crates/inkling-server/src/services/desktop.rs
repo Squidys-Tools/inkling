@@ -398,12 +398,16 @@ impl pb::DesktopService for DesktopServiceImpl {
         _request: ServiceRequest<'_, pb::WatchPairingRequestsRequest>,
     ) -> ServiceResult<ServiceStream<pb::WatchPairingRequestsResponse>> {
         self.require_desktop_ctx(&ctx, "WatchPairingRequests")?;
-        let stream = WatchStream::new(self.state.extension.watch_pending()).map(|pending_id| {
-            Ok(pb::WatchPairingRequestsResponse {
-                pending_id,
-                ..Default::default()
-            })
-        });
+        // End with the server so an open pairing watch stream never blocks graceful shutdown.
+        let shutdown = self.state.shutdown.clone().cancelled_owned();
+        let stream = WatchStream::new(self.state.extension.watch_pending())
+            .take_until(shutdown)
+            .map(|pending_id| {
+                Ok(pb::WatchPairingRequestsResponse {
+                    pending_id,
+                    ..Default::default()
+                })
+            });
         Response::ok(Box::pin(stream) as ServiceStream<pb::WatchPairingRequestsResponse>)
     }
 

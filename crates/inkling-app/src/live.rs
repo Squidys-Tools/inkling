@@ -1,7 +1,7 @@
 //! Tells the open window what the embedded backend changes: saves from the browser extension
 //! and other programs, what background jobs add to them, and a browser asking to connect.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -20,7 +20,9 @@ const EXPIRY_CHECK: Duration = Duration::from_secs(2);
 #[derive(Default)]
 struct Batch {
     items: Vec<String>,
+    seen_items: HashSet<String>,
     removed: Vec<String>,
+    seen_removed: HashSet<String>,
     spaces: bool,
     everything: bool,
 }
@@ -36,7 +38,7 @@ impl Batch {
             Some(LibraryChange::JobsChanged { item_ids }) => self.changed(item_ids),
             Some(LibraryChange::ItemsRemoved { ids }) => {
                 self.spaces = true;
-                self.removed.extend(ids);
+                self.record_removed(ids);
             }
             Some(LibraryChange::SpacesChanged {}) => self.spaces = true,
             Some(LibraryChange::SearchIndexReady {}) => {}
@@ -46,8 +48,16 @@ impl Batch {
 
     fn changed(&mut self, ids: Vec<String>) {
         for id in ids {
-            if !self.items.contains(&id) {
+            if self.seen_items.insert(id.clone()) {
                 self.items.push(id);
+            }
+        }
+    }
+
+    fn record_removed(&mut self, ids: Vec<String>) {
+        for id in ids {
+            if self.seen_removed.insert(id.clone()) {
+                self.removed.push(id);
             }
         }
     }

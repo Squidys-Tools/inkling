@@ -51,10 +51,11 @@ fn unavailable(error: impl std::fmt::Display) -> OcrError {
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().fold(String::new(), |mut out, byte| {
+    let mut out = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
         let _ = write!(out, "{byte:02x}");
-        out
-    })
+    }
+    out
 }
 
 /// Downloads whichever model files are missing.
@@ -78,44 +79,59 @@ async fn download(file: &ModelFile, target: &Path) -> Result<(), OcrError> {
     tokio::fs::create_dir_all(directory)
         .await
         .map_err(unavailable)?;
-    let client = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(60))
-        .build()
-        .map_err(unavailable)?;
-    let mut response = client
-        .get(file.url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(unavailable)?;
 
-    let partial = target.with_extension("partial");
-    let mut out = tokio::fs::File::create(&partial)
-        .await
-        .map_err(unavailable)?;
-    let mut hash = Sha256::new();
-    let mut written = 0_u64;
-    while let Some(chunk) = response.chunk().await.map_err(unavailable)? {
-        written += chunk.len() as u64;
-        if written > file.bytes {
-            break;
+    let mut partial_name = target.as_os_str().to_owned();
+    partial_name.push(format!(".{}.partial", std::process::id()));
+    let partial = std::path::PathBuf::from(partial_name);
+
+    let outcome = async {
+        let client = reqwest::Client::builder()
+            .connect_timeout(Duration::from_secs(20))
+            .read_timeout(Duration::from_secs(60))
+            .build()
+            .map_err(unavailable)?;
+        let mut response = client
+            .get(file.url)
+            .send()
+            .await
+            .and_then(reqwest::Response::error_for_status)
+            .map_err(|err| unavailable(err.without_url()))?;
+
+        let mut out = tokio::fs::File::create(&partial)
+            .await
+            .map_err(unavailable)?;
+        let mut hash = Sha256::new();
+        let mut written = 0_u64;
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|err| unavailable(err.without_url()))?
+        {
+            written = written.saturating_add(chunk.len() as u64);
+            if written > file.bytes {
+                break;
+            }
+            hash.update(&chunk);
+            out.write_all(&chunk).await.map_err(unavailable)?;
         }
-        hash.update(&chunk);
-        out.write_all(&chunk).await.map_err(unavailable)?;
+        out.flush().await.map_err(unavailable)?;
+        drop(out);
+        if written != file.bytes || hex(&hash.finalize()) != file.sha256 {
+            return Err(unavailable(format!(
+                "{} did not match its published hash",
+                file.name
+            )));
+        }
+        tokio::fs::rename(&partial, target)
+            .await
+            .map_err(unavailable)
     }
-    out.flush().await.map_err(unavailable)?;
-    drop(out);
-    if written != file.bytes || hex(&hash.finalize()) != file.sha256 {
+    .await;
+
+    if outcome.is_err() {
         let _ = tokio::fs::remove_file(&partial).await;
-        return Err(unavailable(format!(
-            "{} did not match its published hash",
-            file.name
-        )));
     }
-    tokio::fs::rename(&partial, target)
-        .await
-        .map_err(unavailable)
+    outcome
 }
 
 /// Reads one model file, removing one that does not match so it is fetched again.
