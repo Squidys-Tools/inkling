@@ -35,7 +35,7 @@ pub enum RpcId {
 }
 
 /// Wire JSON-RPC 2.0 request frame.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RpcRequest {
     pub jsonrpc: String,
     pub id: RpcId,
@@ -56,7 +56,7 @@ impl RpcRequest {
 }
 
 /// Wire JSON-RPC 2.0 error object.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RpcError {
     pub code: i32,
     pub message: String,
@@ -91,7 +91,7 @@ impl RpcError {
 }
 
 /// Wire JSON-RPC 2.0 response frame.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RpcResponse {
     pub jsonrpc: String,
     pub id: RpcId,
@@ -122,7 +122,7 @@ impl RpcResponse {
 }
 
 /// Server-to-client JSON-RPC 2.0 notification (e.g. `library.change`).
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RpcNotification {
     pub jsonrpc: String,
     pub method: String,
@@ -193,7 +193,7 @@ pub struct ShuffleParams {
     pub limit: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateNoteInput {
     #[serde(default)]
@@ -205,7 +205,7 @@ pub struct CreateNoteInput {
     pub sample: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreateQuoteInput {
     pub body: String,
@@ -219,7 +219,7 @@ pub struct CreateQuoteInput {
     pub sample: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CaptureUrlInput {
     pub source_url: String,
@@ -243,7 +243,7 @@ pub struct SaveFileInput {
     pub sample: Option<bool>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateItemInput {
     pub id: String,
