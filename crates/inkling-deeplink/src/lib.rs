@@ -123,7 +123,36 @@ fn has_forbidden_target_scheme(raw: &str) -> bool {
             .any(|scheme| &buf[..len] == scheme.as_bytes())
 }
 
-fn validate_query_params(parsed: &Url) -> Result<(), DeepLinkError> {
+#[derive(Default)]
+struct ParsedParams {
+    url: Option<String>,
+    title: Option<String>,
+    selection: Option<String>,
+    image: Option<String>,
+    alt: Option<String>,
+    body: Option<String>,
+    text: Option<String>,
+    attribution: Option<String>,
+    author: Option<String>,
+    id: Option<String>,
+    q: Option<String>,
+    query: Option<String>,
+    last_key_is_url: bool,
+}
+
+fn record_param_slot(slot: &mut Option<String>, raw_value: &str) {
+    if slot.is_some() {
+        return;
+    }
+    let decoded = decode_plus_param(raw_value);
+    let trimmed = truncate_str(decoded.trim(), MAX_TEXT_LEN).trim();
+    if !trimmed.is_empty() {
+        *slot = Some(trimmed.to_owned());
+    }
+}
+
+fn collect_and_validate_params(parsed: &Url) -> Result<ParsedParams, DeepLinkError> {
+    let mut params = ParsedParams::default();
     let mut param_count = 0usize;
     for (k, v) in parsed.query_pairs() {
         param_count += 1;
@@ -136,8 +165,25 @@ fn validate_query_params(parsed: &Url) -> Result<(), DeepLinkError> {
         if contains_disallowed_control_char(&k) || contains_disallowed_control_char(&v) {
             return Err(DeepLinkError::ControlCharacters);
         }
+        let key = k.as_ref();
+        params.last_key_is_url = key == "url";
+        match key {
+            "url" => record_param_slot(&mut params.url, &v),
+            "title" => record_param_slot(&mut params.title, &v),
+            "selection" => record_param_slot(&mut params.selection, &v),
+            "image" => record_param_slot(&mut params.image, &v),
+            "alt" => record_param_slot(&mut params.alt, &v),
+            "body" => record_param_slot(&mut params.body, &v),
+            "text" => record_param_slot(&mut params.text, &v),
+            "attribution" => record_param_slot(&mut params.attribution, &v),
+            "author" => record_param_slot(&mut params.author, &v),
+            "id" => record_param_slot(&mut params.id, &v),
+            "q" => record_param_slot(&mut params.q, &v),
+            "query" => record_param_slot(&mut params.query, &v),
+            _ => {}
+        }
     }
-    Ok(())
+    Ok(params)
 }
 
 pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
@@ -162,86 +208,94 @@ pub fn parse_deeplink(raw: &str) -> Result<DeepLinkIntent, DeepLinkError> {
         return Err(DeepLinkError::UnknownAction(host.to_ascii_lowercase()));
     };
 
-    validate_query_params(&parsed)?;
-
-    let param = |key: &str| -> Option<String> {
-        parsed
-            .query_pairs()
-            .filter(|(k, _)| k == key)
-            .find_map(|(_, v)| {
-                let decoded = decode_plus_param(&v);
-                let trimmed = truncate_str(decoded.trim(), MAX_TEXT_LEN).trim();
-                (!trimmed.is_empty()).then(|| trimmed.to_owned())
-            })
-    };
+    let mut params = collect_and_validate_params(&parsed)?;
 
     match route {
         DeepLinkRoute::Save => {
-            let raw_url = param("url").ok_or(DeepLinkError::MissingParam("url"))?;
-            let url = resolve_target_url(&parsed, &raw_url)?;
+            let raw_url = params
+                .url
+                .take()
+                .ok_or(DeepLinkError::MissingParam("url"))?;
+            let url = resolve_target_url(&parsed, &raw_url, params.last_key_is_url)?;
             // The extension's link carries a selection for a quote, and an address for an image.
-            if let Some(body) = param("selection") {
+            if let Some(body) = params.selection.take() {
                 Ok(DeepLinkIntent::SaveQuote {
                     body,
-                    attribution: param("title"),
+                    attribution: params.title.take(),
                     source_url: Some(url),
                 })
-            } else if let Some(image) = param("image") {
+            } else if let Some(image) = params.image.take() {
                 Ok(DeepLinkIntent::SaveUrl {
-                    url: resolve_target_url(&parsed, &image)?,
-                    title: param("alt"),
+                    url: resolve_target_url(&parsed, &image, params.last_key_is_url)?,
+                    title: params.alt.take(),
                 })
             } else {
                 Ok(DeepLinkIntent::SaveUrl {
                     url,
-                    title: param("title"),
+                    title: params.title.take(),
                 })
             }
         }
         DeepLinkRoute::Note => {
-            let body = param("body")
-                .or_else(|| param("text"))
+            let body = params
+                .body
+                .take()
+                .or_else(|| params.text.take())
                 .filter(|b| !b.trim().is_empty())
                 .ok_or(DeepLinkError::MissingParam("body"))?;
             Ok(DeepLinkIntent::SaveNote {
-                title: param("title"),
+                title: params.title.take(),
                 body,
             })
         }
         DeepLinkRoute::Quote => {
-            let body = param("body")
-                .or_else(|| param("text"))
+            let body = params
+                .body
+                .take()
+                .or_else(|| params.text.take())
                 .filter(|b| !b.trim().is_empty())
                 .ok_or(DeepLinkError::MissingParam("body"))?;
-            let source_url = match param("url") {
-                Some(raw_url) => Some(resolve_target_url(&parsed, &raw_url)?),
+            let source_url = match params.url.take() {
+                Some(raw_url) => Some(resolve_target_url(
+                    &parsed,
+                    &raw_url,
+                    params.last_key_is_url,
+                )?),
                 None => None,
             };
             Ok(DeepLinkIntent::SaveQuote {
                 body,
-                attribution: param("attribution").or_else(|| param("author")),
+                attribution: params.attribution.take().or_else(|| params.author.take()),
                 source_url,
             })
         }
         DeepLinkRoute::Item => {
-            let item_id = param("id")
+            let item_id = params
+                .id
+                .take()
                 .or_else(|| first_path_segment(&parsed))
                 .ok_or(DeepLinkError::MissingParam("id"))?;
             Ok(DeepLinkIntent::OpenItem { item_id })
         }
         DeepLinkRoute::Space => {
-            let space_id = param("id")
+            let space_id = params
+                .id
+                .take()
                 .or_else(|| first_path_segment(&parsed))
                 .ok_or(DeepLinkError::MissingParam("id"))?;
             Ok(DeepLinkIntent::OpenSpace { space_id })
         }
         DeepLinkRoute::Search => Ok(DeepLinkIntent::FocusSearch {
-            query: param("q").or_else(|| param("query")),
+            query: params.q.take().or_else(|| params.query.take()),
         }),
     }
 }
 
-fn resolve_target_url(parsed: &Url, raw_url: &str) -> Result<String, DeepLinkError> {
+fn resolve_target_url(
+    parsed: &Url,
+    raw_url: &str,
+    last_key_is_url: bool,
+) -> Result<String, DeepLinkError> {
     if raw_url.bytes().any(|b| b < 0x20 || b == 0x7F) {
         return Err(DeepLinkError::ControlCharacters);
     }
@@ -253,8 +307,8 @@ fn resolve_target_url(parsed: &Url, raw_url: &str) -> Result<String, DeepLinkErr
     let mut safe =
         parse_safe_http_url(raw_url).map_err(|e| DeepLinkError::UnsafeTargetUrl(e.to_string()))?;
     if safe.fragment().is_none()
+        && last_key_is_url
         && let Some(frag) = parsed.fragment().filter(|f| !f.is_empty())
-        && parsed.query_pairs().last().is_some_and(|(k, _)| k == "url")
     {
         safe.set_fragment(Some(frag));
     }
