@@ -154,25 +154,31 @@ impl UpdateController {
     }
 
     pub async fn set_channel(&self, channel: UpdateChannel) -> UpdateState {
-        let mut guard = self.state.write().await;
-        guard.channel = channel;
-        let next = guard.clone();
+        let next = {
+            let mut guard = self.state.write().await;
+            guard.channel = channel;
+            guard.clone()
+        };
         let _ = self.tx.send(next.clone());
         next
     }
 
     pub async fn set_automatic_checks(&self, enabled: bool) -> UpdateState {
-        let mut guard = self.state.write().await;
-        guard.automatic_checks = enabled;
-        let next = guard.clone();
+        let next = {
+            let mut guard = self.state.write().await;
+            guard.automatic_checks = enabled;
+            guard.clone()
+        };
         let _ = self.tx.send(next.clone());
         next
     }
 
     pub(super) async fn set_phase(&self, phase: UpdatePhase) -> UpdateState {
-        let mut guard = self.state.write().await;
-        guard.phase = phase;
-        let next = guard.clone();
+        let next = {
+            let mut guard = self.state.write().await;
+            guard.phase = phase;
+            guard.clone()
+        };
         let _ = self.tx.send(next.clone());
         next
     }
