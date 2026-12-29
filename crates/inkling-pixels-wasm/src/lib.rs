@@ -9,10 +9,10 @@ const LCG_MOD: u64 = 2_147_483_647;
 const KNUTH_PRIME: u32 = 0x9e37_79b1;
 const INV_U32_RANGE: f64 = 1.0 / 4_294_967_296.0;
 
-/// Populates `out` with `width * height` deterministic dissolve thresholds in `[0, 1]`
-/// using the Park-Miller LCG (`seed = (seed * 16807) % 2147483647`).
+/// Populates `out` with `width * height` deterministic dissolve thresholds in `[0, 1]`.
 ///
-/// Returns the number of thresholds written.
+/// Uses the Park-Miller LCG (`seed = (seed * 16807) % 2147483647`) and returns the number
+/// of thresholds written.
 #[must_use]
 pub fn fill_thresholds(
     width: u32,
@@ -45,18 +45,14 @@ pub fn fill_thresholds(
         seed = (seed * LCG_MULT) % LCG_MOD;
         let row = (i / w) as f64;
         let val = (h_minus_1 - row + safe_noise * (seed as f64) * inv_mod) / denom;
-        #[allow(clippy::cast_possible_truncation)]
-        {
-            *slot = val as f32;
-        }
+        *slot = val as f32;
     }
     count
 }
 
-/// Rasterizes a pixel-dissolve frame into an RGBA buffer (`4` bytes per pixel) in a single
-/// tight linear-memory pass, avoiding per-pixel JS Canvas `fillRect` calls.
+/// Rasterizes a pixel-dissolve frame into an RGBA buffer (`4` bytes per pixel).
 ///
-/// Returns the number of RGBA bytes written (`pixels * 4`).
+/// Runs in a single tight linear-memory pass and returns the number of RGBA bytes written.
 #[must_use]
 pub fn rasterize_dissolve_rgba(
     thresholds: &[f32],
@@ -83,10 +79,9 @@ pub fn rasterize_dissolve_rgba(
     pixel_count * 4
 }
 
-/// Computes deterministic per-tile wave stagger timings in `[0, 1]` for `columns * rows`
-/// page-transition tiles using a Knuth multiplicative hash.
+/// Computes deterministic per-tile wave stagger timings in `[0, 1]` for `columns * rows` tiles.
 ///
-/// Returns the number of timings written.
+/// Uses a Knuth multiplicative hash and returns the number of timings written.
 #[must_use]
 pub fn fill_page_wave(columns: u32, rows: u32, out: &mut [f32]) -> usize {
     if columns == 0 || rows == 0 {
@@ -99,15 +94,11 @@ pub fn fill_page_wave(columns: u32, rows: u32, out: &mut [f32]) -> usize {
     let denom = f64::from(rows) + 3.0;
 
     for (index, slot) in out[..count].iter_mut().enumerate() {
-        #[allow(clippy::cast_possible_truncation)]
         let mixed = (index as u32).wrapping_add(1).wrapping_mul(KNUTH_PRIME);
         let jitter = f64::from(mixed ^ (mixed >> 16)) * INV_U32_RANGE;
         let row = (index / cols) as f64;
         let wave = (r_minus_1 - row + jitter * 4.0) / denom;
-        #[allow(clippy::cast_possible_truncation)]
-        {
-            *slot = wave as f32;
-        }
+        *slot = wave as f32;
     }
     count
 }
