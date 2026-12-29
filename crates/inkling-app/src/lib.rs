@@ -40,6 +40,7 @@ pub fn on_link(app: &mut InklingApp, url: &str, tx: &mut Tx) {
 
 fn connect_feed(s: &mut InklingApp, waker: Waker) {
     s.pictures.start(Arc::clone(&waker));
+    s.pdf.start(Arc::clone(&waker));
     host::set_waker(Arc::clone(&waker));
     if let Some(feed) = &s.feed {
         feed.set_waker(waker);
@@ -49,7 +50,7 @@ fn connect_feed(s: &mut InklingApp, waker: Waker) {
 fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
     let asked = s.pairing_request.clone();
     s.sync_screenshot_import();
-    let changed = s.apply_backend_events() | s.sync_library();
+    let changed = s.apply_backend_events() | s.sync_library() | s.pdf.poll();
     if let Some(wait) = s.save_window_if_settled(Instant::now()) {
         tx.wake_after(wait);
     }

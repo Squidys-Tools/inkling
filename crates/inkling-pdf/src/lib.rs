@@ -1,4 +1,8 @@
-//! Pure-Rust PDF inspection crate for metadata, page counts, and bounded text extraction.
+//! Pure-Rust PDF crate: metadata, page counts, bounded text extraction and drawing pages.
+
+mod pages;
+
+pub use pages::{Drawn, Pages};
 
 use lopdf::{Document, Object};
 use std::io::{BufReader, Read};
