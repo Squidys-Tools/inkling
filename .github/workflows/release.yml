@@ -61,6 +61,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
+            mold clang \
             libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
             libxi-dev libxrandr-dev libvulkan-dev libfontconfig1-dev \
             pkg-config libssl-dev desktop-file-utils file xdg-utils \
@@ -69,22 +70,23 @@ jobs:
       - name: Read Rust version and setup toolchain
         uses: ./.github/actions/setup-rust
         with:
+          use-mold: "true"
           shared-key: release-${{ matrix.label }}
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cache-ort: "true"
 
       - name: Build unsigned Linux packages
         if: runner.os == 'Linux'
-        run: cargo run --release -p inkling-xtask -- package linux
+        run: cargo run --profile ci -p inkling-xtask -- package linux
 
       - name: Build ad-hoc signed macOS packages
         if: runner.os == 'macOS'
-        run: cargo run --release -p inkling-xtask -- package macos
+        run: cargo run --profile ci -p inkling-xtask -- package macos
 
       - name: Build unsigned Windows packages
         if: runner.os == 'Windows'
         shell: pwsh
-        run: cargo run --release -p inkling-xtask -- package windows
+        run: cargo run --profile ci -p inkling-xtask -- package windows
 
       - name: Upload platform artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
