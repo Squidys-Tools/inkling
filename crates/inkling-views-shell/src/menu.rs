@@ -14,8 +14,17 @@ fn parse_eq(spec: &str) -> rune::Shortcut {
 
 /// Constructs the full native menu bar and macOS Dock menu for [`InklingApp`].
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
+    let mut items = Vec::with_capacity(36);
+    items.extend(app_menu_items());
+    items.extend(file_menu_items());
+    items.extend(edit_menu_items());
+    items.extend(view_menu_items());
+    items.extend(help_and_dock_menu_items());
+    items
+}
+
+fn app_menu_items() -> Vec<MenuItem<InklingApp>> {
     vec![
         // App menu (macOS "Inkling" menu; preserves native Hide / Quit items automatically)
         MenuItem::new("About Inkling", |s: &mut InklingApp, _: &mut Tx| {
@@ -32,7 +41,11 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         })
         .id("app.settings")
         .key_equivalent(parse_eq("cmd+,")),
-        // File menu
+    ]
+}
+
+fn file_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("New Untitled Note", |s: &mut InklingApp, _: &mut Tx| {
             s.create_untitled_note_and_open();
         })
@@ -82,7 +95,11 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         )
         .id("file.export")
         .menu("File"),
-        // Edit menu
+    ]
+}
+
+fn edit_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("Find in Library…", |s: &mut InklingApp, _: &mut Tx| {
             s.focus_search();
         })
@@ -114,7 +131,11 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         )
         .id("edit.restore-all-trash")
         .menu("Edit"),
-        // View menu
+    ]
+}
+
+fn view_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("Everything", |s: &mut InklingApp, _: &mut Tx| {
             s.navigate(Route::Everything);
         })
@@ -185,7 +206,11 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         })
         .id("view.high-contrast")
         .menu("View"),
-        // Help menu
+    ]
+}
+
+fn help_and_dock_menu_items() -> Vec<MenuItem<InklingApp>> {
+    vec![
         MenuItem::new("Keyboard Shortcuts", |s: &mut InklingApp, _: &mut Tx| {
             s.open_modal(ModalKind::Shortcuts);
         })
