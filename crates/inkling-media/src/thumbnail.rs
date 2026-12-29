@@ -117,6 +117,18 @@ pub fn decode_image_checked(raw_bytes: &[u8]) -> Result<DynamicImage, MediaError
     Ok(image)
 }
 
+/// The middle of a picture as an `edge` square of RGB bytes, the right way up.
+///
+/// # Errors
+/// Returns [`MediaError`] if the picture cannot be decoded.
+pub fn center_square(raw_bytes: &[u8], edge: u32) -> Result<Vec<u8>, MediaError> {
+    validate_input_bytes(raw_bytes)?;
+    Ok(decode_image_checked(raw_bytes)?
+        .resize_to_fill(edge, edge, image::imageops::FilterType::CatmullRom)
+        .into_rgb8()
+        .into_raw())
+}
+
 /// Decodes an image and produces a SIMD-resized PNG thumbnail preserving aspect ratio.
 pub fn generate_thumbnail(raw_bytes: &[u8], max_edge: u32) -> Result<ThumbnailOutput, MediaError> {
     validate_input_bytes(raw_bytes)?;

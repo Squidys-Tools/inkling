@@ -208,6 +208,37 @@ impl LibraryDb {
             .collect()
     }
 
+    /// Active pictures with no vector from `model`, newest first, each with the
+    /// `updated_at` its vector answers. A picture's file does not change, so an edited
+    /// title is no reason to look again.
+    pub async fn pictures_awaiting_embedding(
+        &self,
+        model: &str,
+        limit: u32,
+    ) -> Result<Vec<(String, i64)>, DbError> {
+        let stmt = Statement::from_sql_and_values(
+            DbBackend::Sqlite,
+            "SELECT i.id, i.updated_at
+             FROM items i
+             LEFT JOIN item_embeddings e
+               ON e.item_id = i.id AND e.kind = 'image' AND e.model = ?1
+             WHERE i.archived = 0 AND i.kind = 'Image' AND i.local_asset_path IS NOT NULL
+               AND e.item_id IS NULL
+             ORDER BY i.updated_at DESC
+             LIMIT ?2",
+            [model.into(), i64::from(limit).into()],
+        );
+        let rows = self.conn().query_all_raw(stmt).await?;
+        rows.iter()
+            .map(|row| {
+                Ok((
+                    row.try_get_by_index::<String>(0)?,
+                    row.try_get_by_index::<i64>(1)?,
+                ))
+            })
+            .collect()
+    }
+
     /// Upserts a normalized text or image embedding vector for an item.
     pub async fn upsert_embedding(
         &self,

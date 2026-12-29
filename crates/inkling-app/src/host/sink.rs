@@ -273,10 +273,18 @@ impl PersistenceSink for LiveDesktopSink {
         let written = self.inner.flushed();
         self.handle.spawn(async move {
             written.await;
-            match db
-                .similar_items(&id, SimilarityBy::Text, SIMILAR_LIMIT)
-                .await
-            {
+            // A picture is like others it looks like; anything else, what it says.
+            let looks = db
+                .similar_items(&id, SimilarityBy::Image, SIMILAR_LIMIT)
+                .await;
+            let found = match looks {
+                Ok(cards) if cards.is_empty() => {
+                    db.similar_items(&id, SimilarityBy::Text, SIMILAR_LIMIT)
+                        .await
+                }
+                looks => looks,
+            };
+            match found {
                 Ok(cards) => {
                     let ids = cards.into_iter().map(|card| card.id).collect();
                     deliver(&answers, LibraryAnswer::Similar { id, ids });

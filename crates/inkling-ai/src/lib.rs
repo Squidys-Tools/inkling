@@ -2,8 +2,10 @@
 //! Reciprocal Rank Fusion (RRF) for hybrid search.
 
 mod nomic;
+mod vision;
 
 pub use nomic::{NomicEmbedder, TEXT_DIMENSION, TEXT_MODEL, onnx_environment};
+pub use vision::{ImageEmbedder, NomicVision, PICTURE_EDGE, PICTURE_MODEL};
 
 use std::collections::{HashMap, HashSet};
 use std::future::Future;

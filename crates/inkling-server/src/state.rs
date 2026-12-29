@@ -1,5 +1,5 @@
 use crate::extension::ExtensionAccess;
-use inkling_ai::{Embedder, NomicEmbedder};
+use inkling_ai::{Embedder, ImageEmbedder, NomicEmbedder, NomicVision};
 use inkling_core::{LibraryPaths, SlidingWindowLimiter, random_alphanumeric_token};
 use inkling_db::LibraryDb;
 use inkling_db::repo::spaces::DeletedSpaceSnapshot;
@@ -42,6 +42,8 @@ pub struct AppState {
     pub paths: LibraryPaths,
     /// The search model, shared by searches and the background indexer.
     pub embedder: Arc<dyn Embedder>,
+    /// The picture model, for the background indexer.
+    pub pictures: Arc<dyn ImageEmbedder>,
     /// Reads the text in pictures.
     pub ocr: Arc<dyn OcrEngine>,
     pub changes: broadcast::Sender<LibraryChange>,
@@ -81,12 +83,14 @@ impl AppState {
                 .with_preferences(paths.root().join("updates.json")),
         );
         let embedder = Arc::new(NomicEmbedder::new(&paths.models_dir()));
+        let pictures = Arc::new(NomicVision::new(&paths.models_dir()));
         let ocr = Arc::new(PaddleEngine::new(&paths.models_dir()));
         let extension = Arc::new(ExtensionAccess::open(paths.root()));
         Self {
             db,
             paths,
             embedder,
+            pictures,
             ocr,
             changes,
             watch_subscribers: Arc::new(AtomicUsize::new(0)),
