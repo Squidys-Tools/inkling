@@ -8,6 +8,12 @@ license.workspace = true
 [lints]
 workspace = true
 
+# Read by `rune bundle`; the per-platform settings are flags in packaging/.
+[package.metadata.rune.bundle]
+name = "Inkling"
+id = "dev.getinkling.desktop"
+bin = "inkling-app"
+
 [dependencies]
 clap.workspace = true
 inkling-app-state = { path = "../inkling-app-state" }
@@ -22,3 +28,7 @@ inkling-views-shell = { path = "../inkling-views-shell" }
 rune.workspace = true
 rune-kit.workspace = true
 tokio.workspace = true
+tracing.workspace = true
+
+[build-dependencies]
+winresource = "0.1"

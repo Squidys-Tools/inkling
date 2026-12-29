@@ -8,52 +8,44 @@ if [[ "$ARCH" == "arm64" ]]; then
   ARCH="aarch64"
 fi
 VERSION="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+BIN_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release"
+source "$ROOT_DIR/packaging/rune.sh"
 
 mkdir -p "$OUT_DIR"
 cd "$ROOT_DIR"
 
-bun run --cwd apps/renderer build
-cargo build --release -p inkling-service -p inkling-cli
+export MACOSX_DEPLOYMENT_TARGET=13.4
+cargo build --release -p inkling-app -p inkling-service -p inkling-cli
+install_rune_cli
 
-run_tauri() {
-  if command -v cargo-tauri >/dev/null 2>&1; then
-    cargo tauri "$@"
-  else
-    bun x @tauri-apps/cli@2 "$@"
-  fi
-}
+STAGE_DIR="$(mktemp -d)"
+trap 'rm -rf "$STAGE_DIR"' EXIT
 
-APPLE_SIGNING_IDENTITY="-" bash -c '
-  set -euo pipefail
-  cd crates/inkling-desktop
-  if command -v cargo-tauri >/dev/null 2>&1; then
-    cargo tauri build --bundles app,dmg --features tauri-gui
-  else
-    bun x @tauri-apps/cli@2 build --bundles app,dmg --features tauri-gui
-  fi
-'
+# Builds `Inkling.app` and a disk image, both ad-hoc signed.
+"$RUNE" bundle \
+  --manifest-path crates/inkling-app/Cargo.toml \
+  --bin-path "$BIN_DIR/inkling-app" \
+  --version "$VERSION" \
+  --icon "$ROOT_DIR/packaging/icons/icon.icns" \
+  --category public.app-category.productivity \
+  --min-macos "$MACOSX_DEPLOYMENT_TARGET" \
+  --sign-identity - \
+  --format app,dmg \
+  --out-dir "$STAGE_DIR/bundle"
 
-BUNDLE_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release/bundle"
-APP_PATH="$(find "$BUNDLE_DIR/macos" -maxdepth 1 -name '*.app' | head -n 1)"
-test -n "$APP_PATH"
-codesign --force --deep --sign - "$APP_PATH"
-
-APP_BASENAME="$(basename "$APP_PATH")"
-APP_PARENT="$(dirname "$APP_PATH")"
-tar -C "$APP_PARENT" -czf "$OUT_DIR/Inkling-${VERSION}-macos-${ARCH}.app.tar.gz" "$APP_BASENAME"
+APP_PATH="$STAGE_DIR/bundle/Inkling.app"
+codesign --verify --strict "$APP_PATH"
+tar -C "$STAGE_DIR/bundle" -czf "$OUT_DIR/Inkling-${VERSION}-macos-${ARCH}.app.tar.gz" Inkling.app
 cp "$OUT_DIR/Inkling-${VERSION}-macos-${ARCH}.app.tar.gz" "$OUT_DIR/inkling-macos-${ARCH}.app.tar.gz"
 
-DMG_PATH="$(find "$BUNDLE_DIR" -type f -name '*.dmg' | head -n 1)"
+DMG_PATH="$(find "$STAGE_DIR/bundle" -maxdepth 1 -type f -name '*.dmg' | head -n 1)"
 test -n "$DMG_PATH"
 cp "$DMG_PATH" "$OUT_DIR/Inkling-${VERSION}-macos-${ARCH}.dmg"
 cp "$DMG_PATH" "$OUT_DIR/inkling-macos-${ARCH}.dmg"
 
-STAGE_DIR="$(mktemp -d)"
-trap 'rm -rf "$STAGE_DIR"' EXIT
-BIN_DIR="${CARGO_TARGET_DIR:-$ROOT_DIR/target}/release"
 mkdir -p "$STAGE_DIR/inkling-macos-${ARCH}"
-cp "$BIN_DIR/inkling-desktop" "$BIN_DIR/inkling-library" "$BIN_DIR/inkling-command" "$STAGE_DIR/inkling-macos-${ARCH}/"
-codesign --force --sign - "$STAGE_DIR/inkling-macos-${ARCH}/inkling-desktop" || true
+cp "$BIN_DIR/inkling-app" "$BIN_DIR/inkling-library" "$BIN_DIR/inkling-command" "$STAGE_DIR/inkling-macos-${ARCH}/"
+codesign --force --sign - "$STAGE_DIR/inkling-macos-${ARCH}/inkling-app"
 
 VERSIONED="inkling-${VERSION}-macos-${ARCH}.tar.gz"
 CANONICAL="inkling-macos-${ARCH}.tar.gz"

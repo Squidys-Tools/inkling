@@ -1,6 +1,8 @@
 //! Native Inkling desktop binary powered by Anomaly Rune and the embedded Rust backend.
 
 #![forbid(unsafe_code)]
+// A release build on Windows opens no console window behind the app.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 use clap::Parser;
 use inkling_app::host::{DesktopArgs, boot_desktop_session, stage_boot_error, take_staged_init};
@@ -31,6 +33,20 @@ fn is_rune_headless_invocation() -> bool {
     })
 }
 
+/// Matches the bundle id and desktop entry the packages install.
+const APP_ID: &str = "dev.getinkling.desktop";
+
+/// macOS takes the Dock icon from the bundle; Windows and Linux windows are given it here.
+fn set_window_identity() {
+    rune::set_app_id(APP_ID);
+    if !cfg!(target_os = "macos")
+        && let Err(err) =
+            rune::set_app_icon(&include_bytes!("../../../packaging/icons/icon.png")[..])
+    {
+        tracing::warn!("could not set the window icon: {err}");
+    }
+}
+
 fn main() {
     if is_rune_headless_invocation() {
         let mut app = App::new(app_spec(default_init))
@@ -43,6 +59,7 @@ fn main() {
     }
 
     init_tracing(false);
+    set_window_identity();
     let args = DesktopArgs::parse();
 
     let session = match boot_desktop_session(&args) {

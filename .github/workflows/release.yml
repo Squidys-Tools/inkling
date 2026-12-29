@@ -4,6 +4,13 @@ on:
   push:
     tags:
       - "v*"
+  # Builds every package when the packaging changes, and publishes nothing.
+  pull_request:
+    paths:
+      - "packaging/**"
+      - ".github/workflows/release.yml"
+      - "crates/inkling-app/Cargo.toml"
+      - "crates/inkling-app/build.rs"
   schedule:
     - cron: "0 5 * * *"
   workflow_dispatch:
@@ -56,13 +63,11 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.ref }}
 
-      - name: Install Linux Tauri libraries
+      - name: Install Linux build tools
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
-            librsvg2-dev patchelf pkg-config libssl-dev file xdg-utils
+          sudo apt-get install -y --no-install-recommends pkg-config libssl-dev file
 
       - name: Read Rust version from rust-toolchain.toml
         id: rust-version
@@ -76,21 +81,9 @@ jobs:
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # v1
         with:
           toolchain: ${{ steps.rust-version.outputs.channel }}
-          targets: wasm32-unknown-unknown
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: .bun-version
-
-      - name: Install JS dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Build Rust/WASM modules
-        run: bun run build:wasm
 
       - name: Build unsigned Linux packages
         if: runner.os == 'Linux'
@@ -114,6 +107,7 @@ jobs:
   publish:
     name: Publish GitHub Release
     needs: build
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -265,7 +259,7 @@ jobs:
 
             conflicts_with cask: "inkling"
             depends_on arch: :arm64
-            depends_on macos: :monterey
+            depends_on macos: :ventura
 
             app "Inkling.app"
 
@@ -290,7 +284,7 @@ jobs:
             homepage "https://getinkling.dev"
 
             depends_on arch: :arm64
-            depends_on macos: :monterey
+            depends_on macos: :ventura
 
             app "Inkling.app"
 
@@ -315,7 +309,7 @@ jobs:
 
                     conflicts_with cask: "inkling"
                     depends_on arch: :arm64
-                    depends_on macos: :monterey
+                    depends_on macos: :ventura
 
                     app "Inkling.app"
 
@@ -380,7 +374,7 @@ jobs:
   report-failure:
     name: Report release failure
     needs: [build, publish]
-    if: failure()
+    if: failure() && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Open GitHub issue on release failure
@@ -389,5 +383,6 @@ jobs:
         run: |
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
             --title "Release failed (${GITHUB_REF_NAME} @ ${GITHUB_SHA:0:8})" \
             --body "The automated release workflow failed. Inspect the workflow run: ${run_url}" || true
