@@ -250,8 +250,8 @@ impl PersistenceSink for LiveDesktopSink {
     fn create_quote(&self, card: &LibraryCard, body: &str) {
         self.inner.create_quote(card, body);
     }
-    fn capture_url(&self, card: &LibraryCard) {
-        self.inner.capture_url(card);
+    fn capture_url(&self, card: &LibraryCard, title: Option<String>) {
+        self.inner.capture_url(card, title);
     }
     fn update_item(
         &self,
