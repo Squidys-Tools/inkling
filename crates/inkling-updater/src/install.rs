@@ -1,9 +1,11 @@
 //! Puts a verified download in place of the copy of inkling that is running.
 //!
-//! Linux and macOS swap the files while the app runs, and the new version is started
-//! once the old one has exited. Windows holds them open, so its installer runs then.
+//! The files are swapped while the app runs, and the new version is started once the
+//! old one has exited. See [`crate::nsis`] for how that works on Windows, which will
+//! not overwrite a running program. An MSI runs as inkling exits.
 
 use crate::model::UpdateError;
+use crate::nsis;
 use crate::platform::Package;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
@@ -18,11 +20,12 @@ pub enum InstallTarget {
     AppImage(PathBuf),
     /// The `Inkling.app` directory.
     MacApp(PathBuf),
-    Nsis,
+    /// The `inkling-app.exe` the Windows installer put in place.
+    Nsis(PathBuf),
     Msi,
 }
 
-/// A program to start as inkling exits: the new version, or a Windows installer.
+/// A program to start as inkling exits: the new version, or an MSI.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AfterExit {
     pub(crate) program: PathBuf,
@@ -70,7 +73,7 @@ impl InstallTarget {
                     && bundle.extension().is_some_and(|ext| ext == "app"))
                 .then(|| Self::MacApp(bundle.to_path_buf()))
             }
-            Package::Nsis => Some(Self::Nsis),
+            Package::Nsis => nsis::installed(exe).then(|| Self::Nsis(exe.to_path_buf())),
             Package::Msi => Some(Self::Msi),
         }
     }
@@ -80,7 +83,7 @@ impl InstallTarget {
         match self {
             Self::AppImage(_) => Package::AppImage,
             Self::MacApp(_) => Package::MacApp,
-            Self::Nsis => Package::Nsis,
+            Self::Nsis(_) => Package::Nsis,
             Self::Msi => Package::Msi,
         }
     }
@@ -113,16 +116,11 @@ impl InstallTarget {
                         .collect(),
                 }))
             }
-            // The flags Tauri's NSIS template reads: passive or silent, then relaunch.
-            Self::Nsis => {
-                let mut args: Vec<OsString> =
-                    vec![if relaunch { "/P" } else { "/S" }.into(), "/UPDATE".into()];
-                if relaunch {
-                    args.push("/R".into());
-                }
-                Ok(Some(AfterExit {
-                    program: staged.to_path_buf(),
-                    args,
+            Self::Nsis(exe) => {
+                nsis::install(exe, |dir| nsis::run_silently(staged, dir))?;
+                Ok(relaunch.then(|| AfterExit {
+                    program: exe.clone(),
+                    args: given().collect(),
                 }))
             }
             // Passive on quit too: a silent MSI cannot ask for the elevation it needs.
@@ -242,6 +240,7 @@ fn unpack_and_swap(bundle: &Path, staged: &Path, work: &Path) -> Result<(), Upda
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use tempfile::tempdir;
 
     #[test]
@@ -336,16 +335,19 @@ mod tests {
     }
 
     #[test]
-    fn windows_installers_relaunch_only_when_asked() {
-        let staged = Path::new("setup.exe");
+    fn an_msi_relaunches_only_when_asked() {
+        let staged = Path::new("setup.msi");
         let args = |relaunch| {
-            InstallTarget::Nsis
+            InstallTarget::Msi
                 .apply(staged, relaunch)
                 .expect("plan")
                 .expect("installer")
                 .args
         };
-        assert_eq!(args(true), ["/P", "/UPDATE", "/R"]);
-        assert_eq!(args(false), ["/S", "/UPDATE"]);
+        assert_eq!(
+            args(true),
+            ["/i", "setup.msi", "/passive", "AUTOLAUNCHAPP=True"]
+        );
+        assert_eq!(args(false), ["/i", "setup.msi", "/passive"]);
     }
 }

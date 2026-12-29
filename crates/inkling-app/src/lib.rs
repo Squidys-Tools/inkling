@@ -272,6 +272,7 @@ pub fn on_link(app: &mut InklingApp, url: &str, tx: &mut Tx) {
 }
 
 fn connect_feed(s: &mut InklingApp, waker: Waker) {
+    s.pictures.start(Arc::clone(&waker));
     host::set_waker(Arc::clone(&waker));
     if let Some(feed) = &s.feed {
         feed.set_waker(waker);

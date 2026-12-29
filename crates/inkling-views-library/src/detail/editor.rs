@@ -1,6 +1,7 @@
 //! Item Detail view with Editorial Markdown Reader and Focus Note Editor (`Cmd+S` to save).
 
-use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth};
+use crate::cards::picture_frame;
+use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth, picture_path};
 use inkling_protocol::ItemKind;
 use inkling_rune_kit::{InklingTokens, hairline, kind_eyebrow, section_eyebrow};
 use rune::{El, col, el, row, text};
@@ -224,6 +225,8 @@ fn detail_editor_body(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &
     let t = k.ext::<InklingTokens>();
     let word_count = s.detail_body.text.split_whitespace().count();
     let word_label = if word_count == 1 { "word" } else { "words" };
+    let picture = picture_path(card)
+        .map(|_| picture_frame(card, &s.pictures, 360.0, None, el().w_full().h(360.0)));
 
     col()
         .key("detail-editor-scroll")
@@ -241,6 +244,7 @@ fn detail_editor_body(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &
                 .max_w(680.0)
                 .min_w(0.0)
                 .gap(20.0)
+                .children(picture)
                 .child(
                     TextInput::new(&s.detail_title)
                         .label("Item title")

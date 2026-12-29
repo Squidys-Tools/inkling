@@ -5,6 +5,7 @@ pub mod controller;
 pub mod github;
 pub mod install;
 pub mod model;
+mod nsis;
 pub mod platform;
 
 pub use controller::{

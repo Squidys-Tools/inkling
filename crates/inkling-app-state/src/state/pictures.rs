@@ -1,0 +1,109 @@
+//! The pictures of the cards on screen, decoded off the render thread by Rune's image cache.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use inkling_protocol::{ItemKind, LibraryCard};
+use rune::{Image, ImageCache, ImageLimits, Pixels, SurfaceFit, Waker};
+
+/// Device pixels per point that a picture is decoded at.
+const SCALE: f32 = 2.0;
+
+/// The path, inside the library, of the picture that stands for `card`.
+#[must_use]
+pub fn picture_path(card: &LibraryCard) -> Option<&str> {
+    card.thumbnail_path.as_deref().or_else(|| {
+        // A new picture has no thumbnail until the background job has drawn one.
+        (ItemKind::parse_or_default(&card.kind) == ItemKind::Image)
+            .then_some(card.local_asset_path.as_deref())
+            .flatten()
+    })
+}
+
+/// Holds a decoded picture only while something shows it, so a large library does not fill
+/// memory.
+#[derive(Default)]
+pub struct Pictures {
+    root: Option<PathBuf>,
+    cache: Option<ImageCache>,
+    shown: HashMap<String, Image>,
+}
+
+impl std::fmt::Debug for Pictures {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Pictures")
+            .field("shown", &self.shown.len())
+            .finish_non_exhaustive()
+    }
+}
+
+impl Pictures {
+    /// Sets the library folder that picture paths are inside.
+    pub fn set_library(&mut self, root: PathBuf) {
+        self.root = Some(root);
+    }
+
+    /// Starts loading; `waker` redraws the window when a picture is ready.
+    pub fn start(&mut self, waker: Waker) {
+        let limits = ImageLimits::new()
+            .with_gpu_only(true)
+            .with_first_frame_only(true);
+        self.cache = Some(ImageCache::new(waker).with_default_limits(limits));
+    }
+
+    /// Loads the picture at `path`, to be drawn in a box of `size` points.
+    pub fn show(&mut self, path: &str, size: [f32; 2]) {
+        let (Some(root), Some(cache)) = (&self.root, &self.cache) else {
+            return;
+        };
+        let image = cache.file_resized(root.join(path), size, SCALE, SurfaceFit::Fill);
+        self.shown.insert(path.to_owned(), image);
+    }
+
+    /// Lets go of a picture that has left the screen.
+    pub fn hide(&mut self, path: &str) {
+        self.shown.remove(path);
+    }
+
+    /// The picture at `path`, unless it is not on screen or could not be read.
+    #[must_use]
+    pub fn get(&self, path: &str) -> Option<Pixels> {
+        let image = self.shown.get(path)?;
+        image.error().is_none().then(|| image.pixels().clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    /// A 1×1 PNG.
+    const DOT: &[u8] = &[
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6,
+        0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120, 156, 99, 248, 207, 192, 240,
+        31, 0, 5, 0, 1, 255, 137, 153, 61, 29, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+    ];
+
+    #[test]
+    fn a_picture_is_held_while_it_is_shown() {
+        let dir = std::env::temp_dir().join(format!("inkling-pictures-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("tempdir");
+        std::fs::write(dir.join("dot.png"), DOT).expect("file");
+        let mut pictures = Pictures::default();
+        pictures.set_library(dir.clone());
+        pictures.start(Arc::new(|| {}));
+
+        pictures.show("dot.png", [10.0, 10.0]);
+        pictures.show("gone.png", [10.0, 10.0]);
+        assert_eq!(pictures.shown["dot.png"].wait(), Ok([1, 1]));
+        let _ = pictures.shown["gone.png"].wait();
+        assert!(pictures.get("dot.png").is_some());
+        assert!(pictures.get("gone.png").is_none());
+
+        pictures.hide("dot.png");
+        assert!(pictures.get("dot.png").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
