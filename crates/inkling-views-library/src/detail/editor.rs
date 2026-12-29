@@ -1,6 +1,6 @@
 //! Item Detail view with Editorial Markdown Reader and Focus Note Editor (`Cmd+S` to save).
 
-use inkling_app_state::{InklingApp, ReaderWidth};
+use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth};
 use inkling_protocol::ItemKind;
 use inkling_rune_kit::{InklingTokens, hairline, kind_eyebrow, section_eyebrow};
 use rune::{El, col, el, row, text};
@@ -129,7 +129,7 @@ pub fn item_detail_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                         .variant(ButtonVariant::Danger)
                         .control_size(ControlSize::Regular)
                         .on_press(move |app: &mut InklingApp| {
-                            app.delete_item_permanently(&id_for_delete);
+                            app.ask_to_delete(DeleteTarget::Item(id_for_delete.clone()));
                         })
                         .build(k)
                         .key("detail-delete-forever-btn")

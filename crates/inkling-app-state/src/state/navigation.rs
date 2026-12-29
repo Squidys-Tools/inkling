@@ -102,4 +102,15 @@ pub enum ModalKind {
     About,
     /// Keyboard Shortcuts reference panel.
     Shortcuts,
+    /// Asks before something is deleted for good.
+    ConfirmDelete(DeleteTarget),
+}
+
+/// What a permanent delete would remove.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DeleteTarget {
+    /// One item.
+    Item(String),
+    /// Everything in the Trash.
+    Trash,
 }

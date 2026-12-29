@@ -1,7 +1,7 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
-use inkling_app_state::{CaptureTab, InklingApp, Route, kind_name};
+use inkling_app_state::{CaptureTab, DeleteTarget, InklingApp, Route, kind_name};
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
 use inkling_protocol::{SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
@@ -242,7 +242,9 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
                             Button::new("Empty Trash")
                                 .variant(ButtonVariant::Danger)
                                 .control_size(ControlSize::Regular)
-                                .on_press(|app: &mut InklingApp| app.empty_trash())
+                                .on_press(|app: &mut InklingApp| {
+                                    app.ask_to_delete(DeleteTarget::Trash);
+                                })
                                 .build(k)
                                 .key("trash-empty-btn"),
                         ),

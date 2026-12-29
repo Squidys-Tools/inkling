@@ -14,7 +14,7 @@ pub use backend::{
 pub use bom::workspace_bom;
 pub use platform::{PlatformKind, current_platform, format_shortcut, window_chrome};
 pub use state::{
-    ALL_COMMANDS, CaptureForm, CaptureTab, CardSize, CommandEntry, CommandId, InklingApp,
-    KindFilter, LibraryStore, ModalKind, NewSpaceForm, ReaderWidth, Route, SettingsState,
-    SettingsTab, ToastNotice, UpdateChannel, kind_name, matching_commands,
+    ALL_COMMANDS, CaptureForm, CaptureTab, CardSize, CommandEntry, CommandId, DeleteTarget,
+    InklingApp, KindFilter, LibraryStore, ModalKind, NewSpaceForm, ReaderWidth, Route,
+    SettingsState, SettingsTab, ToastNotice, UpdateChannel, kind_name, matching_commands,
 };

@@ -6,7 +6,7 @@ use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor};
 use rune::TextEdit;
 use uuid::Uuid;
 
-use super::{InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
+use super::{DeleteTarget, InklingApp, ModalKind, Route, ToastNotice, kind_name, now_epoch_ms};
 
 impl InklingApp {
     /// Moves all selected cards to Trash (or restores them when in Trash).
@@ -75,6 +75,26 @@ impl InklingApp {
             "Restored {} item(s) from Trash.",
             restored_ids.len()
         )));
+    }
+
+    /// Opens the question that comes before a permanent delete, which cannot be undone.
+    pub fn ask_to_delete(&mut self, target: DeleteTarget) {
+        if target == DeleteTarget::Trash && !self.library.cards.iter().any(|c| c.archived) {
+            return;
+        }
+        self.open_modal(ModalKind::ConfirmDelete(target));
+    }
+
+    /// Deletes what the open question names.
+    pub fn confirm_delete(&mut self) {
+        let Some(ModalKind::ConfirmDelete(target)) = self.modal.clone() else {
+            return;
+        };
+        self.close_modal();
+        match target {
+            DeleteTarget::Item(id) => self.delete_item_permanently(&id),
+            DeleteTarget::Trash => self.empty_trash(),
+        }
     }
 
     /// Permanently deletes a single item from the library and SQLite.

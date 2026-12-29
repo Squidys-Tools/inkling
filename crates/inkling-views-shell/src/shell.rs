@@ -13,6 +13,7 @@ use inkling_views_library::{
     inspector_view, item_detail_view, library_grid_view, quick_preview_modal_view, shuffle_view,
 };
 
+use crate::confirm_delete::confirm_delete_view;
 use crate::{
     about::about_modal_view,
     capture::{capture_modal_view, new_space_modal_view},
@@ -204,6 +205,7 @@ fn modal_content(s: &InklingApp, modal: &ModalKind, k: &Kit) -> El {
         ModalKind::NewSpace => new_space_modal_view(s, k),
         ModalKind::About => about_modal_view(s, k),
         ModalKind::Shortcuts => shortcuts_modal_view(s, k),
+        ModalKind::ConfirmDelete(target) => confirm_delete_view(s, target, k),
         ModalKind::QuickPreview(id) => quick_preview_modal_view(s, id, k),
     }
 }

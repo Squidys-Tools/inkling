@@ -3,7 +3,7 @@
 use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
 
-use super::{CaptureTab, InklingApp, ModalKind, Route, SettingsTab};
+use super::{CaptureTab, DeleteTarget, InklingApp, ModalKind, Route, SettingsTab};
 
 /// Executable desktop command surfaced when typing `>` in Search or pressing `Cmd+Shift+P`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,7 +213,7 @@ impl InklingApp {
             CommandId::OpenShortcuts => self.open_modal(ModalKind::Shortcuts),
             // The page with Export; the shell asks where to save.
             CommandId::ExportBackup => self.open_settings(SettingsTab::Library),
-            CommandId::EmptyTrash => self.empty_trash(),
+            CommandId::EmptyTrash => self.ask_to_delete(DeleteTarget::Trash),
             CommandId::RemoveSamples => self.remove_sample_items(),
         }
     }
