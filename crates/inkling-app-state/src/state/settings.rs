@@ -123,6 +123,10 @@ pub struct SettingsState {
     pub library_path_display: String,
     /// The log this run is writing, once there is a library on disk.
     pub log_file: Option<std::path::PathBuf>,
+    /// Where the window was last left.
+    pub window: Option<rune::WindowPlacement>,
+    /// When it last moved, while that place is still to be written.
+    pub window_moved: Option<std::time::Instant>,
     pub database_size_label: String,
     /// When the library was last backed up, and how much that copy held.
     pub last_backup_label: Option<String>,
@@ -153,6 +157,8 @@ impl Default for SettingsState {
             automatic_updates: false,
             library_path_display: "~/Library/Application Support/Inkling".to_owned(),
             log_file: None,
+            window: None,
+            window_moved: None,
             database_size_label: "4.2 MB · SQLite WAL + FTS5".to_owned(),
             last_backup_label: None,
             last_import: None,

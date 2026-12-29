@@ -6,10 +6,12 @@
 
 use clap::Parser;
 use inkling_app::host::{
-    DesktopArgs, boot_desktop_session, on_quit_cleanup, resolve_library_dir, shutdown_kept_session,
-    stage_boot_error, take_staged_init,
+    DesktopArgs, LiveDesktopSession, boot_desktop_session, on_quit_cleanup, resolve_library_dir,
+    shutdown_kept_session, stage_boot_error, take_staged_init,
 };
-use inkling_app::{app_spec, build_native_menu_items, default_init, links, on_link, platform};
+use inkling_app::{
+    app_spec, build_native_menu_items, default_init, links, on_link, on_placement, platform,
+};
 use inkling_core::LibraryPaths;
 use inkling_core::logging::{init_file_tracing, init_tracing};
 use rune::App;
@@ -79,9 +81,16 @@ fn main() {
     let mut app = App::new(app_spec(take_staged_init))
         .chrome(platform::window_chrome(platform::current_platform()))
         .on_open_url(on_link)
+        .on_placement(on_placement)
         .on_quit_cleanup(QUIT_LIMIT, on_quit_cleanup);
     for item in build_native_menu_items() {
         app = app.menu_item(item);
+    }
+    if let Some(place) = session
+        .as_ref()
+        .and_then(LiveDesktopSession::window_placement)
+    {
+        app = app.window_placement(place);
     }
     if let Some(session) = session {
         session.attach_window(app.handle());
