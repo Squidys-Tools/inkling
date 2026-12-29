@@ -76,7 +76,7 @@ impl ItemKind {
 }
 
 /// Subset of item metadata sent over IPC for card rendering.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CardMetadata {
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -110,7 +110,7 @@ pub struct CardMetadata {
 }
 
 /// Summary card record sent over IPC for grid virtualization.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LibraryCard {
     pub id: String,
@@ -132,7 +132,7 @@ pub struct LibraryCard {
 }
 
 /// Full item record returned when viewing an individual item.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemDetail {
     pub id: String,
@@ -168,7 +168,7 @@ impl ItemDetail {
 }
 
 /// Item detail with article availability indicator.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemRecord {
     #[serde(flatten)]
@@ -177,7 +177,7 @@ pub struct ItemRecord {
 }
 
 /// Item returned from capture/create operations with deduplication status.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CapturedItem {
     #[serde(flatten)]
