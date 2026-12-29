@@ -3,6 +3,7 @@
 #![allow(clippy::cast_precision_loss, clippy::similar_names)]
 
 use std::f64::consts::{PI, TAU};
+use std::sync::LazyLock;
 
 use super::tables::{pair, tables};
 use super::types::{
@@ -336,6 +337,7 @@ pub(super) fn state_pose(state: FigureStateId, t: f64) -> Pose {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Placed {
     pub(super) w: f64,
     pub(super) h: f64,
@@ -349,39 +351,65 @@ pub(super) struct Placed {
     pub(super) alpha: f64,
 }
 
+impl Placed {
+    pub(super) const ZERO: Self = Self {
+        w: 0.0,
+        h: 0.0,
+        ax: 0.0,
+        ay: 0.0,
+        cx: 0.0,
+        cy: 0.0,
+        k: 0.0,
+        x: 0.0,
+        y: 0.0,
+        alpha: 0.0,
+    };
+}
+
+/// Precomputed `(sin, cos, sign_sin, sign_cos)` samples around the 16-point eye perimeter ring.
+static KEEP_INSIDE_RING: LazyLock<[(f64, f64, f64, f64); 16]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let a = (i as f64 / 16.0) * TAU;
+        let (sa, ca) = a.sin_cos();
+        let sign_ca = if ca > 0.0 {
+            1.0
+        } else if ca < 0.0 {
+            -1.0
+        } else {
+            0.0
+        };
+        let sign_sa = if sa > 0.0 {
+            1.0
+        } else if sa < 0.0 {
+            -1.0
+        } else {
+            0.0
+        };
+        (sa, ca, sign_sa, sign_ca)
+    })
+});
+
 pub(super) fn keep_inside(eyes: &mut [Placed], body: &Body, cx: f64, cy: f64) {
-    let squash = body.sx.min(body.sy);
+    let squash_r = body.sx.min(body.sy) * FIGURE_R;
+    let margin_r = FACE_MARGIN * FIGURE_R;
+    let ring = &*KEEP_INSIDE_RING;
     for _ in 0..3 {
         let mut push_x = 0.0_f64;
         let mut push_y = 0.0_f64;
         for eye in eyes.iter() {
-            let hw = eye.w / 2.0;
-            let hh = eye.h / 2.0;
+            let hw = eye.w * 0.5;
+            let hh = eye.h * 0.5;
             let r = hw.min(hh);
+            let hwr = hw - r;
+            let hhr = hh - r;
             let mut overflow = 0.0_f64;
-            for i in 0..16 {
-                let a = (f64::from(i) / 16.0) * TAU;
-                let (sa, ca) = a.sin_cos();
-                let sign_ca = if ca > 0.0 {
-                    1.0
-                } else if ca < 0.0 {
-                    -1.0
-                } else {
-                    0.0
-                };
-                let sign_sa = if sa > 0.0 {
-                    1.0
-                } else if sa < 0.0 {
-                    -1.0
-                } else {
-                    0.0
-                };
-                let px = sign_ca * (hw - r) + r * ca;
-                let py = sign_sa * (hh - r) + r * sa;
+            for &(sa, ca, sign_sa, sign_ca) in ring {
+                let px = sign_ca * hwr + r * ca;
+                let py = sign_sa * hhr + r * sa;
                 let qx = eye.x + eye.ax * px + eye.cx * py - cx;
                 let qy = eye.y + (eye.ay * px + eye.cy * py) * eye.k - cy;
-                let edge = radius_at(&body.radii, qy.atan2(qx) - body.rot) * squash * FIGURE_R;
-                let dist = qx.hypot(qy) + FACE_MARGIN * FIGURE_R - edge;
+                let edge = radius_at(&body.radii, qy.atan2(qx) - body.rot) * squash_r;
+                let dist = qx.hypot(qy) + margin_r - edge;
                 if dist > overflow {
                     overflow = dist;
                 }
