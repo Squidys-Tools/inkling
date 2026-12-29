@@ -313,7 +313,7 @@ pub(super) async fn scenario_detail_prev_next_and_related_jump(
     // Click Next -> lands on second card
     drv.click_key("detail-next-btn")
         .map_err(|e| e.to_string())?;
-    let moved_next = drv.rt.state.route == Route::Item(second_id.clone());
+    let moved_next = drv.rt.state.route == Route::Item(second_id);
 
     // Press Cmd+[ -> returns to first card
     drv.press_key(
