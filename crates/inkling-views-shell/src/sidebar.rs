@@ -2,14 +2,17 @@
 //! Piles and Trails (colored dots, tabular counts), and a hairline-separated
 //! Trash/Settings footer.
 
-use inkling_protocol::SpaceKind;
+use inkling_protocol::{Space, SpaceKind};
 use inkling_rune_kit::{
     BlotTone, InklingTokens, blot_figure_el, goo_progress_el, icons, space_tile,
 };
-use rune::{El, Icon, col, el, icon, row, text};
-use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit};
+use rune::{DragPayload, El, Icon, Key, PayloadHoverPhase, col, el, icon, row, text};
+use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, MenuItem, context_menu};
 
-use inkling_app_state::{CaptureTab, InklingApp, Route, SettingsTab, UpdateNotice, UpdateStage};
+use inkling_app_state::{
+    CaptureTab, CardDrag, InklingApp, Route, SettingsTab, SpaceDrag, SpaceMenu, UpdateNotice,
+    UpdateStage,
+};
 
 /// Builds the full sidebar panel shown on the left of `SplitView`.
 #[must_use]
@@ -356,10 +359,94 @@ fn space_group(s: &InklingApp, kind: SpaceKind, k: &Kit) -> El {
         );
     }
     for space in spaces {
-        list = list.child(space_group_row(s, space, kind == SpaceKind::Smart, k));
+        let entry = space_group_row(s, space, kind == SpaceKind::Smart, k);
+        list = list.child(arrangeable(entry, space));
     }
 
     col().w_full().gap(6.0).child(header).child(list)
+}
+
+/// Lets a row be dragged or moved to a new place, and lets cards be dropped on a Pile.
+fn arrangeable(entry: El, space: &Space) -> El {
+    let (id, kind) = (space.id.clone(), space.kind);
+    let drag = SpaceDrag {
+        id: id.clone(),
+        kind,
+    };
+    let (menu_id, key_id, hover_id) = (id.clone(), id.clone(), id.clone());
+    let (order_id, file_id) = (id.clone(), id);
+
+    let entry = entry
+        .drag_payload(drag)
+        .drag_preview_label(space.name.clone())
+        .accepts_payload(move |_: &InklingApp, payload: &DragPayload| {
+            payload.downcast_ref::<SpaceDrag>().map_or_else(
+                || kind == SpaceKind::Regular && payload.downcast_ref::<CardDrag>().is_some(),
+                |drag| drag.kind == kind,
+            )
+        })
+        .on_payload_hover(move |app: &mut InklingApp, hover, _| {
+            if hover.phase() != PayloadHoverPhase::Leave {
+                app.drop_row = Some(hover_id.clone());
+            } else if app.drop_row.as_ref() == Some(&hover_id) {
+                app.drop_row = None;
+            }
+        })
+        .on_payload_drop_as(move |app: &mut InklingApp, drag: &SpaceDrag, _, _| {
+            app.move_space(&drag.id, &order_id);
+        })
+        .on_secondary_press(move |app: &mut InklingApp, at, _| {
+            app.space_menu = Some(SpaceMenu {
+                id: menu_id.clone(),
+                at,
+            });
+        })
+        .on_key(move |app: &mut InklingApp, event, _| {
+            let steps = match event.key {
+                Key::Up if event.mods.alt => -1,
+                Key::Down if event.mods.alt => 1,
+                _ => return false,
+            };
+            app.step_space(&key_id, steps);
+            true
+        });
+
+    if kind == SpaceKind::Regular {
+        entry.on_payload_drop_as(move |app: &mut InklingApp, drag: &CardDrag, _, _| {
+            app.add_to_pile(&file_id, &drag.0);
+        })
+    } else {
+        entry
+    }
+}
+
+/// The right-click menu on a Pile or Trail: move it up or down.
+#[must_use]
+pub fn space_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
+    let menu = s.space_menu.as_ref()?;
+    s.library.space_by_id(&menu.id)?;
+    let mut built = context_menu("space-menu", el(), Some(menu.at))
+        .label("Sidebar item actions")
+        .min_width(180.0)
+        .on_close(|app: &mut InklingApp| app.space_menu = None);
+    for (label, key, steps) in [
+        ("Move up", "space-menu-up", -1),
+        ("Move down", "space-menu-down", 1),
+    ] {
+        if s.space_neighbor(&menu.id, steps).is_none() {
+            continue;
+        }
+        let id = menu.id.clone();
+        built = built.item(
+            MenuItem::new(label)
+                .key(key)
+                .on_select(move |app: &mut InklingApp| {
+                    app.space_menu = None;
+                    app.step_space(&id, steps);
+                }),
+        );
+    }
+    Some(built.build(k, layer))
 }
 
 fn space_group_row(s: &InklingApp, space: &inkling_protocol::Space, is_smart: bool, k: &Kit) -> El {
@@ -369,6 +456,7 @@ fn space_group_row(s: &InklingApp, space: &inkling_protocol::Space, is_smart: bo
     let count = s.library.space_count(space);
     let press_id = sid.clone();
     let display_name = truncate_sidebar_label(&space.name, 20);
+    let dropping = s.drop_row.as_deref() == Some(sid.as_str());
 
     row()
         .key(format!("nav-space-{sid}"))
@@ -382,7 +470,7 @@ fn space_group_row(s: &InklingApp, space: &inkling_protocol::Space, is_smart: bo
         .px(10.0)
         .py(6.0)
         .radius(8.0)
-        .fill(if active {
+        .fill(if active || dropping {
             t.hover
         } else {
             rune::Color::TRANSPARENT

@@ -8,10 +8,10 @@ pub use picture::{picture_frame, picture_frame_rounded};
 
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, card_shell, icons};
-use rune::{El, col, el, icon, row, text};
+use rune::{DragPayload, El, col, el, icon, row, text};
 use rune_kit::Kit;
 
-use inkling_app_state::{CaptureTab, InklingApp, Pictures, picture_path};
+use inkling_app_state::{CaptureTab, CardDrag, InklingApp, Pictures, picture_path};
 
 /// Estimates a deterministic editorial card height (in points) for the masonry lane solver.
 #[must_use]
@@ -121,12 +121,23 @@ pub fn library_card_el(
 
     let open_id = id.clone();
     let menu_id = id.clone();
+    let drag_id = id.clone();
+    let drag_label = if selected && multi_selecting {
+        "Selected items".to_owned()
+    } else {
+        title.to_owned()
+    };
+    let trashed = card.archived;
     let mut shell = card_shell(selected || focused, k)
         .key(format!("card-{id}"))
         .role("button")
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
-        .on_secondary_press(move |s: &mut InklingApp, press, _| s.open_card_menu(&menu_id, press));
+        .on_secondary_press(move |s: &mut InklingApp, press, _| s.open_card_menu(&menu_id, press))
+        .on_drag_payload(move |s: &InklingApp| {
+            (!trashed).then(|| DragPayload::new(CardDrag(s.acting_ids(&drag_id))))
+        })
+        .drag_preview_label(drag_label);
 
     if selected || multi_selecting {
         shell = shell.child(

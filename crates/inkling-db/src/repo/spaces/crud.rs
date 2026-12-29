@@ -7,8 +7,8 @@ use inkling_protocol::rpc::{CreateSpaceInput, UpdateSpaceInput};
 use inkling_protocol::{Space, SpaceColor, SpaceKind, SpaceQuery};
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{
-    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, PaginatorTrait,
-    QueryFilter, QueryOrder, QuerySelect, Set, Statement, TransactionTrait,
+    ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, QueryFilter,
+    QueryOrder, QuerySelect, Set, Statement, TransactionTrait,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -141,8 +141,12 @@ impl LibraryDb {
             ));
         }
         validate_field_len("name", &name, MAX_SPACE_NAME_BYTES)?;
-        let existing_count = space::Entity::find().count(self.conn()).await?;
-        let position = i64::try_from(existing_count).unwrap_or(i64::MAX);
+        // Past the last one, not the count: after a delete the count can tie or pass under it.
+        let position = space::Entity::find()
+            .order_by_desc(space::Column::Position)
+            .one(self.conn())
+            .await?
+            .map_or(0, |last| last.position.saturating_add(1));
         let now = now_millis();
         let kind = input.kind.unwrap_or(SpaceKind::Smart);
         let color = input.color.unwrap_or(SpaceColor::Blue);
@@ -315,6 +319,24 @@ impl LibraryDb {
 
         txn.commit().await?;
         self.list_spaces().await
+    }
+
+    /// Atomically puts the Spaces in the order given. Ids that no longer exist are passed over.
+    pub async fn reorder_spaces(&self, ids: &[String]) -> Result<(), DbError> {
+        let txn = self.conn().begin().await?;
+        let now = now_millis();
+        for (position, id) in (0_i64..).zip(ids) {
+            if let Some(model) = space::Entity::find_by_id(id.clone()).one(&txn).await?
+                && model.position != position
+            {
+                let mut active: space::ActiveModel = model.into();
+                active.position = Set(position);
+                active.updated_at = Set(now);
+                active.update(&txn).await?;
+            }
+        }
+        txn.commit().await?;
+        Ok(())
     }
 
     /// Atomically swaps the ordering positions of two Spaces.
