@@ -74,7 +74,7 @@ pub fn icon_for_kind(kind: ItemKind) -> &'static Icon {
 
 /// Human-readable singular label for an [`ItemKind`] (`Article`, `PDF`, `Post`, …).
 #[must_use]
-pub fn kind_label(kind: ItemKind) -> &'static str {
+pub const fn kind_label(kind: ItemKind) -> &'static str {
     match kind {
         ItemKind::Article => "Article",
         ItemKind::Note => "Note",
