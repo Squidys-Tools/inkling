@@ -2,15 +2,15 @@ import * as stylex from "@stylexjs/stylex";
 import { mascotColor } from "inkling-ui/tokens.stylex";
 import { initMascotWasm } from "inkling-wasm/mascot";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { FIGURE, drawFigure } from "../../../renderer/src/mascot/draw.ts";
-import type { Frame } from "../../../renderer/src/mascot/figure/engine.ts";
+import { FIGURE, drawFigure } from "inkling-ui/mascot/draw";
+import type { Frame } from "inkling-ui/mascot/figure/engine";
 import {
   browserMotion,
   type MotionEnvironment,
   useReducedMotion,
-} from "../../../renderer/src/mascot/motion.ts";
-import { MascotPlayer, type MascotPose } from "../../../renderer/src/mascot/player.ts";
-import { useMascotCanvas } from "../../../renderer/src/mascot/useMascotCanvas.ts";
+} from "inkling-ui/mascot/motion";
+import { MascotPlayer, type MascotPose } from "inkling-ui/mascot/player";
+import { useMascotCanvas } from "inkling-ui/mascot/useMascotCanvas";
 
 export const pose = {
   calm: { state: "inkling-drift", expression: "neutre" },
