@@ -240,6 +240,11 @@ fn audit_sibling_overlap(
 /// Decodes a headless PNG screenshot and verifies it is not blank, solid-black, or frozen,
 /// and checks that dark/light themes match expected background luminance.
 pub fn audit_png_file(path: &Path, expect_dark: bool) -> Result<ImageAudit, String> {
+    const INV_255: f64 = 1.0 / 255.0;
+    const LUMA_R: f64 = 0.2126 * INV_255;
+    const LUMA_G: f64 = 0.7152 * INV_255;
+    const LUMA_B: f64 = 0.0722 * INV_255;
+
     let img = image::open(path)
         .map_err(|e| format!("failed to decode PNG {}: {e}", path.display()))?
         .to_rgb8();
@@ -251,31 +256,39 @@ pub fn audit_png_file(path: &Path, expect_dark: bool) -> Result<ImageAudit, Stri
     let mut sum = 0.0_f64;
     let mut sum_sq = 0.0_f64;
     let mut count = 0_u64;
-    let mut buckets = std::collections::HashSet::new();
+    // 16 x 16 x 16 = 4096 possible quantized RGB buckets fit in a 512-byte stack bitset.
+    let mut bucket_bits = [0_u64; 64];
 
-    for pixel in img.pixels() {
-        let r = f64::from(pixel[0]) / 255.0;
-        let g = f64::from(pixel[1]) / 255.0;
-        let b = f64::from(pixel[2]) / 255.0;
-        let luma = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    for pixel in img.as_raw().as_chunks::<3>().0 {
+        let r = f64::from(pixel[0]);
+        let g = f64::from(pixel[1]);
+        let b = f64::from(pixel[2]);
+        let luma = LUMA_R * r + LUMA_G * g + LUMA_B * b;
         sum += luma;
         sum_sq += luma * luma;
         count += 1;
-        buckets.insert((pixel[0] >> 4, pixel[1] >> 4, pixel[2] >> 4));
+        let bucket = ((usize::from(pixel[0] >> 4)) << 8)
+            | ((usize::from(pixel[1] >> 4)) << 4)
+            | usize::from(pixel[2] >> 4);
+        bucket_bits[bucket >> 6] |= 1_u64 << (bucket & 63);
     }
+
+    let distinct_buckets: usize = bucket_bits
+        .iter()
+        .map(|word| word.count_ones() as usize)
+        .sum();
 
     #[allow(clippy::cast_precision_loss)]
     let n = count.max(1) as f64;
     let mean_luma = sum / n;
     let variance = (sum_sq / n - mean_luma * mean_luma).max(0.0);
     let luma_stddev = variance.sqrt();
-    let is_blank_or_frozen = luma_stddev < 0.015 || buckets.len() < 4;
+    let is_blank_or_frozen = luma_stddev < 0.015 || distinct_buckets < 4;
 
     if is_blank_or_frozen {
         return Err(format!(
-            "PNG {} looks blank or frozen (stddev={luma_stddev:.4}, buckets={})",
+            "PNG {} looks blank or frozen (stddev={luma_stddev:.4}, buckets={distinct_buckets})",
             path.display(),
-            buckets.len()
         ));
     }
     if expect_dark && mean_luma > 0.55 {
@@ -296,7 +309,7 @@ pub fn audit_png_file(path: &Path, expect_dark: bool) -> Result<ImageAudit, Stri
         height,
         mean_luma,
         luma_stddev,
-        distinct_rgb_buckets: buckets.len(),
+        distinct_rgb_buckets: distinct_buckets,
         is_blank_or_frozen,
     })
 }
@@ -318,25 +331,32 @@ pub fn diff_png_files(before: &Path, after: &Path) -> Result<ImageDiff, String> 
     }
     let (width, height) = img_a.dimensions();
     let total = u64::from(width) * u64::from(height);
-    let mut sq_err = 0.0_f64;
+    let mut sq_err_sum = 0_u64;
     let mut changed = 0_u64;
 
-    for (pa, pb) in img_a.pixels().zip(img_b.pixels()) {
-        let dr = f64::from(pa[0]) - f64::from(pb[0]);
-        let dg = f64::from(pa[1]) - f64::from(pb[1]);
-        let db = f64::from(pa[2]) - f64::from(pb[2]);
+    for (pa, pb) in img_a
+        .as_raw()
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .zip(img_b.as_raw().as_chunks::<3>().0.iter())
+    {
+        let dr = u64::from(pa[0].abs_diff(pb[0]));
+        let dg = u64::from(pa[1].abs_diff(pb[1]));
+        let db = u64::from(pa[2].abs_diff(pb[2]));
         let dist_sq = dr * dr + dg * dg + db * db;
-        if dist_sq > 12.0 {
+        if dist_sq > 12 {
             changed += 1;
         }
-        sq_err += dist_sq / 3.0;
+        sq_err_sum += dist_sq;
     }
 
     #[allow(clippy::cast_precision_loss)]
     let denom = total.max(1) as f64;
     #[allow(clippy::cast_precision_loss)]
     let changed_percent = (changed as f64 / denom) * 100.0;
-    let rmse = (sq_err / denom).sqrt();
+    #[allow(clippy::cast_precision_loss)]
+    let rmse = ((sq_err_sum as f64) / (3.0 * denom)).sqrt();
 
     Ok(ImageDiff {
         width,
