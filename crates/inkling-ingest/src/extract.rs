@@ -1,5 +1,6 @@
 //! HTML metadata, OpenGraph/JSON-LD, and readable article body extraction.
 
+use crate::book::{PageBook, book_on_page};
 use crate::providers::classify_url;
 use crate::sanitize::{has_forbidden_uri_scheme, sanitize_article_html};
 use inkling_protocol::ItemKind;
@@ -198,6 +199,8 @@ pub struct ExtractedDocument {
     pub article_html: Option<String>,
     pub plain_text: String,
     pub reading_minutes: u32,
+    /// Set when `kind` is a book.
+    pub book: Option<PageBook>,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -296,10 +299,16 @@ pub fn extract_document_with_limit(
             article_html: None,
             plain_text: String::new(),
             reading_minutes: 0,
+            book: None,
         };
     }
     let doc = Html::parse_document(raw_html);
     let meta = extract_meta_fields(&doc);
+    // A page that says it is a book is one, unless its address says it is something else.
+    let book = matches!(kind, ItemKind::Article | ItemKind::Book)
+        .then(|| book_on_page(&doc, page_url, kind == ItemKind::Book))
+        .flatten();
+    let kind = if book.is_some() { ItemKind::Book } else { kind };
 
     let title = meta
         .og_title
@@ -363,6 +372,7 @@ pub fn extract_document_with_limit(
         article_html: sanitized,
         plain_text,
         reading_minutes,
+        book,
     }
 }
 
