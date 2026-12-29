@@ -4,6 +4,7 @@
 mod ai_apps;
 mod app;
 mod backup;
+mod blot;
 pub mod capture;
 mod capture_submit;
 mod card_menu;

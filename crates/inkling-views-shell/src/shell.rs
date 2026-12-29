@@ -31,6 +31,8 @@ use crate::{
 pub fn root_view(s: &InklingApp, cx: &mut Cx<InklingApp>) -> El {
     let k = kit(s.settings.theme);
     let t = k.ext::<InklingTokens>();
+    s.blot
+        .set_still(s.settings.reduced_motion_override || cx.is_reduced_motion());
     let viewport = cx.window_size();
     let sidebar_w = if s.sidebar.is_open() {
         s.sidebar.width()

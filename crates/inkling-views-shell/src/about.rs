@@ -1,6 +1,6 @@
 //! Native About Inkling panel triggered from macOS `Inkling -> About Inkling` or Help menu.
 
-use inkling_rune_kit::{BlotTone, InklingTokens, blot_figure_el, hairline, icons};
+use inkling_rune_kit::{InklingTokens, hairline, icons};
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
@@ -44,13 +44,7 @@ pub fn about_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .items_center()
                 .py(10.0)
                 .gap(10.0)
-                .child(blot_figure_el(
-                    &s.mascot,
-                    s.clock_secs,
-                    64.0,
-                    &t,
-                    BlotTone::Theme,
-                ))
+                .child(s.blot.figure_el(&s.mascot, s.clock_secs, 64.0, &t))
                 .child(
                     text("Inkling")
                         .font(inkling_rune_kit::sized(k.ty.body_medium, 21.0))

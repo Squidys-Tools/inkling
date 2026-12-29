@@ -25,6 +25,8 @@ pub enum BackendEvent {
     /// Items that are new or have changed.
     Items(Vec<ItemUpdate>),
     Removed(Vec<String>),
+    /// How many background jobs are being worked through.
+    Jobs(usize),
     Spaces {
         spaces: Vec<Space>,
         members: HashMap<String, HashSet<String>>,
@@ -163,6 +165,10 @@ impl InklingApp {
                 for update in updates {
                     self.apply_item(update);
                 }
+            }
+            BackendEvent::Jobs(busy) => {
+                self.library.active_jobs = busy;
+                self.sync_mascot_mood();
             }
             BackendEvent::Removed(ids) => {
                 if ids.is_empty() {

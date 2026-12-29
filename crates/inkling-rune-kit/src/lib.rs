@@ -11,7 +11,7 @@ pub mod goo;
 pub mod icons;
 pub mod palette;
 
-pub use blot::{BlotTone, blot_eyes_el, blot_figure_el, blot_shape, blot_static_el};
+pub use blot::{BlotLive, BlotTone, blot_figure_el, blot_shape, blot_static_el};
 pub use components::{
     card_shell, empty_state, hairline, icon_for_kind, kbd_pill, kind_badge, kind_eyebrow,
     kind_label, section_eyebrow, sized, space_dot, space_tile, status_chip,

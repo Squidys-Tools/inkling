@@ -2,12 +2,13 @@
 //! `inkling_mascot_wasm::figure::FigureEngine` into `rune::Shape`.
 
 use std::f64::consts::TAU;
-use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{LazyLock, Mutex, PoisonError};
 
 use inkling_mascot_wasm::figure::{
     FIGURE_FRAME_FLOATS, FIGURE_SAMPLES, FigureEngine, FigureExpressionId, FigureStateId,
 };
-use rune::{Color, El, Shape, canvas};
+use rune::{Color, El, LiveShape, Shape, canvas, canvas_live};
 
 use crate::palette::InklingTokens;
 
@@ -223,27 +224,21 @@ pub fn blot_static_el(
     blot_figure_el(&engine, now_secs, size, tokens, tone)
 }
 
-/// Renders only Blot's live eyes cropped tightly for the floating Search bar while focused.
+/// Only Blot's eyes, cropped tightly for the search bar.
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
-pub fn blot_eyes_el(
-    engine: &FigureEngine,
-    now_secs: f64,
-    width: f32,
-    tokens: &InklingTokens,
-) -> El {
-    let height = (width * 0.68).max(10.0);
+fn blot_eyes_shape(engine: &FigureEngine, now_secs: f64, tokens: &InklingTokens) -> Shape {
     let mut buf = [0.0_f64; FIGURE_FRAME_FLOATS];
     let written = engine.sample_into_slice(now_secs, &mut buf);
     if written != FIGURE_FRAME_FLOATS {
-        return canvas(Shape::new().view_box(120.0, 82.0)).size(width, height);
+        return Shape::new().view_box(120.0, 82.0);
     }
 
     let eye_base = FIGURE_SAMPLES * 2;
     #[allow(clippy::cast_sign_loss)]
     let eye_count = (buf[eye_base].max(0.0).round() as usize).min(2);
     if eye_count == 0 {
-        return canvas(Shape::new().view_box(120.0, 82.0)).size(width, height);
+        return Shape::new().view_box(120.0, 82.0);
     }
 
     let mut min_x = f64::INFINITY;
@@ -284,7 +279,91 @@ pub fn blot_eyes_el(
         shape = shape.fill(capsule_polygon(m, w, h, 60.0, 41.0, 1.0), color);
     }
 
-    canvas(shape).size(width, height).label("Blot eyes")
+    shape
+}
+
+/// The blot as it is on screen. Its shapes repaint on their own, so a moving blot rebuilds
+/// no view.
+pub struct BlotLive {
+    figure: LiveShape,
+    eyes: LiveShape,
+    /// The colours last drawn with, to draw the next frame in.
+    tokens: Mutex<Option<InklingTokens>>,
+    still: AtomicBool,
+}
+
+impl Default for BlotLive {
+    fn default() -> Self {
+        Self {
+            figure: LiveShape::new(Shape::new()),
+            eyes: LiveShape::new(Shape::new()),
+            tokens: Mutex::new(None),
+            still: AtomicBool::new(false),
+        }
+    }
+}
+
+impl std::fmt::Debug for BlotLive {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BlotLive").finish_non_exhaustive()
+    }
+}
+
+impl BlotLive {
+    /// The whole blot, `size` points square.
+    #[must_use]
+    pub fn figure_el(
+        &self,
+        engine: &FigureEngine,
+        now_secs: f64,
+        size: f32,
+        tokens: &InklingTokens,
+    ) -> El {
+        self.paint(engine, now_secs, tokens);
+        canvas_live(&self.figure)
+            .size(size, size)
+            .label("Blot mascot")
+    }
+
+    /// The blot's eyes, `width` points across.
+    #[must_use]
+    pub fn eyes_el(
+        &self,
+        engine: &FigureEngine,
+        now_secs: f64,
+        width: f32,
+        tokens: &InklingTokens,
+    ) -> El {
+        self.paint(engine, now_secs, tokens);
+        canvas_live(&self.eyes)
+            .size(width, (width * 0.68).max(10.0))
+            .label("Blot eyes")
+    }
+
+    /// Moves what is on screen to `now_secs`.
+    pub fn advance(&self, engine: &FigureEngine, now_secs: f64) {
+        let tokens = *self.tokens.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(tokens) = tokens {
+            self.paint(engine, now_secs, &tokens);
+        }
+    }
+
+    /// Whether the person asked for less motion, in inkling or in the system.
+    pub fn set_still(&self, still: bool) {
+        self.still.store(still, Ordering::Relaxed);
+    }
+
+    #[must_use]
+    pub fn still(&self) -> bool {
+        self.still.load(Ordering::Relaxed)
+    }
+
+    fn paint(&self, engine: &FigureEngine, now_secs: f64, tokens: &InklingTokens) {
+        *self.tokens.lock().unwrap_or_else(PoisonError::into_inner) = Some(*tokens);
+        self.figure
+            .set(blot_shape(engine, now_secs, tokens, BlotTone::Theme));
+        self.eyes.set(blot_eyes_shape(engine, now_secs, tokens));
+    }
 }
 
 #[cfg(test)]

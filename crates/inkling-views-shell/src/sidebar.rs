@@ -3,9 +3,7 @@
 //! Trash/Settings footer.
 
 use inkling_protocol::{Space, SpaceKind};
-use inkling_rune_kit::{
-    BlotTone, InklingTokens, blot_figure_el, goo_progress_el, icons, space_tile,
-};
+use inkling_rune_kit::{InklingTokens, goo_progress_el, icons, space_tile};
 use rune::{DragPayload, El, Icon, Key, PayloadHoverPhase, col, el, icon, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, MenuItem, context_menu};
 
@@ -159,13 +157,7 @@ fn sidebar_header(s: &InklingApp, k: &Kit) -> El {
             row()
                 .items_center()
                 .gap(10.0)
-                .child(blot_figure_el(
-                    &s.mascot,
-                    s.clock_secs,
-                    26.0,
-                    &t,
-                    BlotTone::Theme,
-                ))
+                .child(s.blot.figure_el(&s.mascot, s.clock_secs, 26.0, &t))
                 .child(
                     text("inkling")
                         .font(inkling_rune_kit::sized(k.ty.body_medium, 17.0))

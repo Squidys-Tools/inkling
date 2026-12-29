@@ -1,7 +1,6 @@
 //! Library mutations: archiving, trash emptying, detail saving, Space membership,
-//! Shuffle stepping, and Blot mascot expression reconciliation.
+//! and Shuffle stepping.
 
-use inkling_mascot_wasm::figure::{FigureExpressionId, FigureStateId};
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, SpaceColor, SpaceKind};
 use rune::TextEdit;
 use uuid::Uuid;
@@ -474,30 +473,6 @@ impl InklingApp {
             .rem_euclid(count.cast_signed())
             .cast_unsigned();
         self.library.shuffle_index = next;
-    }
-
-    /// Reconciles Blot mascot expression with current app state.
-    pub fn sync_mascot_mood(&mut self) {
-        if self.library.error_banner.is_some() {
-            self.mascot.set_state(FigureStateId::Idle, self.clock_secs);
-            self.mascot
-                .set_expression(Some(FigureExpressionId::Triste), self.clock_secs);
-        } else if self.library.active_jobs > 0 {
-            self.mascot
-                .set_state(FigureStateId::Notify, self.clock_secs);
-            self.mascot
-                .set_expression(Some(FigureExpressionId::Attentif), self.clock_secs);
-        } else if self.search_focused || !self.search.text.is_empty() {
-            self.mascot
-                .set_state(FigureStateId::InklingDriftFaced, self.clock_secs);
-            self.mascot
-                .set_expression(Some(FigureExpressionId::Curieux), self.clock_secs);
-        } else {
-            self.mascot
-                .set_state(FigureStateId::InklingDriftFaced, self.clock_secs);
-            self.mascot
-                .set_expression(Some(FigureExpressionId::Neutre), self.clock_secs);
-        }
     }
 
     /// Shows in the open editor what arrived from elsewhere. It counts as loaded, so saving
