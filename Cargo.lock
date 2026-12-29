@@ -2459,6 +2459,7 @@ dependencies = [
  "tempfile",
  "thiserror",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
@@ -2821,6 +2822,7 @@ version = "0.2.1"
 dependencies = [
  "inkling-core",
  "inkling-db",
+ "inkling-ingest",
  "inkling-protocol",
  "sea-orm",
  "serde",
@@ -2829,6 +2831,7 @@ dependencies = [
  "thiserror",
  "tokio",
  "tracing",
+ "url",
 ]
 
 [[package]]

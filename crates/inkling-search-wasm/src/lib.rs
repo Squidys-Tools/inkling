@@ -28,49 +28,72 @@ const fn fold_char(ch: char) -> char {
 /// Lowercases and folds common diacritics for search matching.
 #[must_use]
 pub fn fold_text(input: &str) -> String {
+    if input.is_ascii() {
+        return input.to_ascii_lowercase();
+    }
     let mut out = String::with_capacity(input.len());
     for ch in input.chars() {
-        for lower in ch.to_lowercase() {
-            out.push(fold_char(lower));
+        if ch.is_ascii() {
+            out.push(ch.to_ascii_lowercase());
+        } else {
+            for lower in ch.to_lowercase() {
+                out.push(fold_char(lower));
+            }
         }
     }
     out
 }
 
 fn extract_letter_terms(text: &str) -> Vec<String> {
-    let mut seen = HashSet::new();
-    let mut current = String::new();
-    for ch in text.chars() {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut start: Option<usize> = None;
+    for (idx, ch) in text.char_indices() {
         if ch.is_alphabetic() {
-            current.push(ch);
-        } else if !current.is_empty() {
-            seen.insert(std::mem::take(&mut current));
+            if start.is_none() {
+                start = Some(idx);
+            }
+        } else if let Some(s) = start.take() {
+            seen.insert(&text[s..idx]);
         }
     }
-    if !current.is_empty() {
-        seen.insert(current);
+    if let Some(s) = start {
+        seen.insert(&text[s..]);
     }
-    seen.into_iter().collect()
+    seen.into_iter().map(str::to_owned).collect()
 }
 
 fn count_term_freqs(text: &str) -> (HashMap<String, u32>, u32) {
     let mut freqs: HashMap<String, u32> = HashMap::new();
     let mut total = 0_u32;
-    let mut current = String::new();
-    for ch in text.chars() {
+    let mut start: Option<usize> = None;
+    for (idx, ch) in text.char_indices() {
         if ch.is_alphanumeric() {
-            current.push(ch);
-        } else if !current.is_empty() {
-            *freqs.entry(std::mem::take(&mut current)).or_insert(0) += 1;
+            if start.is_none() {
+                start = Some(idx);
+            }
+        } else if let Some(s) = start.take() {
+            let tok = &text[s..idx];
+            if let Some(count) = freqs.get_mut(tok) {
+                *count += 1;
+            } else {
+                freqs.insert(tok.to_owned(), 1);
+            }
             total += 1;
         }
     }
-    if !current.is_empty() {
-        *freqs.entry(current).or_insert(0) += 1;
+    if let Some(s) = start {
+        let tok = &text[s..];
+        if let Some(count) = freqs.get_mut(tok) {
+            *count += 1;
+        } else {
+            freqs.insert(tok.to_owned(), 1);
+        }
         total += 1;
     }
     (freqs, total)
 }
+
+const MAX_STACK_EDIT_COLS: usize = 64;
 
 /// Damerau-Levenshtein edit distance (adjacent transpositions count as 1 edit),
 /// returning `max_dist + 1` early whenever no path can stay within `max_dist`.
@@ -89,10 +112,39 @@ pub fn damerau_levenshtein_bounded(a: &[char], b: &[char], max_dist: usize) -> u
     }
 
     let width = b_len + 1;
+    if width <= MAX_STACK_EDIT_COLS {
+        let mut before = [0_usize; MAX_STACK_EDIT_COLS];
+        let mut prev = [0_usize; MAX_STACK_EDIT_COLS];
+        let mut curr = [0_usize; MAX_STACK_EDIT_COLS];
+        for (j, slot) in prev.iter_mut().take(width).enumerate() {
+            *slot = j;
+        }
+        return damerau_levenshtein_rows(
+            a,
+            b,
+            max_dist,
+            &mut before[..width],
+            &mut prev[..width],
+            &mut curr[..width],
+        );
+    }
+
     let mut before = vec![0_usize; width];
     let mut prev: Vec<usize> = (0..width).collect();
     let mut curr = vec![0_usize; width];
+    damerau_levenshtein_rows(a, b, max_dist, &mut before, &mut prev, &mut curr)
+}
 
+fn damerau_levenshtein_rows<'a>(
+    a: &[char],
+    b: &[char],
+    max_dist: usize,
+    mut before: &'a mut [usize],
+    mut prev: &'a mut [usize],
+    mut curr: &'a mut [usize],
+) -> usize {
+    let a_len = a.len();
+    let b_len = b.len();
     for i in 1..=a_len {
         curr[0] = i;
         let mut row_best = i;
@@ -143,6 +195,7 @@ pub fn nearest_terms<S: std::hash::BuildHasher>(
 
     let mut best_dist = max_dist;
     let mut found: Vec<(&str, u32)> = Vec::new();
+    let mut cand_chars: Vec<char> = Vec::with_capacity(32);
 
     for (term, &docs) in vocab {
         if term == &folded {
@@ -152,7 +205,10 @@ pub fn nearest_terms<S: std::hash::BuildHasher>(
         if chars.next() != Some(p0) || chars.next() != Some(p1) {
             continue;
         }
-        let cand_chars: Vec<char> = term.chars().collect();
+        cand_chars.clear();
+        cand_chars.push(p0);
+        cand_chars.push(p1);
+        cand_chars.extend(chars);
         let dist = damerau_levenshtein_bounded(&word_chars, &cand_chars, best_dist);
         if dist > best_dist {
             continue;
@@ -245,10 +301,18 @@ impl DemoSearchIndex {
         let letter_terms = extract_letter_terms(&text_folded);
 
         for term in term_freqs.keys() {
-            *self.doc_freq.entry(term.clone()).or_insert(0) += 1;
+            if let Some(count) = self.doc_freq.get_mut(term.as_str()) {
+                *count += 1;
+            } else {
+                self.doc_freq.insert(term.clone(), 1);
+            }
         }
         for term in &letter_terms {
-            *self.letter_vocab.entry(term.clone()).or_insert(0) += 1;
+            if let Some(count) = self.letter_vocab.get_mut(term.as_str()) {
+                *count += 1;
+            } else {
+                self.letter_vocab.insert(term.clone(), 1);
+            }
         }
         self.total_tokens += u64::from(doc_len);
 
@@ -276,43 +340,54 @@ impl DemoSearchIndex {
             return Vec::new();
         }
         let folded_query = fold_text(query);
-        let words: Vec<String> = folded_query
-            .split_whitespace()
-            .filter(|w| !w.is_empty())
-            .map(ToOwned::to_owned)
-            .collect();
+        let words: Vec<&str> = folded_query.split_whitespace().collect();
         if words.is_empty() {
             let mut all: Vec<&IndexedDoc> = self.docs.values().collect();
-            all.sort_by_key(|d| (d.recency_rank, d.slot));
+            all.sort_unstable_by_key(|d| (d.recency_rank, d.slot));
             return all.into_iter().take(limit).map(|d| d.slot).collect();
         }
 
-        let exact_groups: Vec<Vec<String>> = words.iter().map(|w| vec![w.clone()]).collect();
-        let mut matched = self.filter_docs(&exact_groups);
-        let active_groups = if matched.is_empty() {
-            self.correct_typos(&words)
-                .map_or(exact_groups, |corrected| {
-                    matched = self.filter_docs(&corrected);
-                    corrected
-                })
-        } else {
-            exact_groups
-        };
+        let matched_exact: Vec<&IndexedDoc> = self
+            .docs
+            .values()
+            .filter(|doc| words.iter().all(|w| doc.text_folded.contains(w)))
+            .collect();
 
         let phrase = words.join(" ");
         let doc_count = self.docs.len() as f64;
         let avg_dl = ((self.total_tokens as f64) / doc_count).max(1.0);
 
-        let mut scored: Vec<(bool, f64, u32, u32)> = matched
-            .into_iter()
-            .map(|doc| {
-                let title_match = !phrase.is_empty() && doc.title_folded.contains(&phrase);
-                let bm25 = self.score_bm25(doc, &active_groups, doc_count, avg_dl);
-                (title_match, bm25, doc.recency_rank, doc.slot)
-            })
-            .collect();
+        let mut scored: Vec<(bool, f64, u32, u32)> = if !matched_exact.is_empty() {
+            let idfs: Vec<f64> = words
+                .iter()
+                .map(|w| {
+                    let df = f64::from(*self.doc_freq.get(*w).unwrap_or(&1));
+                    ((doc_count - df + 0.5) / (df + 0.5)).ln_1p()
+                })
+                .collect();
+            matched_exact
+                .into_iter()
+                .map(|doc| {
+                    let title_match = !phrase.is_empty() && doc.title_folded.contains(&phrase);
+                    let bm25 = Self::score_bm25_exact(doc, &words, &idfs, avg_dl);
+                    (title_match, bm25, doc.recency_rank, doc.slot)
+                })
+                .collect()
+        } else if let Some(corrected) = self.correct_typos(&words) {
+            let matched = self.filter_docs(&corrected);
+            matched
+                .into_iter()
+                .map(|doc| {
+                    let title_match = !phrase.is_empty() && doc.title_folded.contains(&phrase);
+                    let bm25 = self.score_bm25(doc, &corrected, doc_count, avg_dl);
+                    (title_match, bm25, doc.recency_rank, doc.slot)
+                })
+                .collect()
+        } else {
+            return Vec::new();
+        };
 
-        scored.sort_by(|a, b| {
+        scored.sort_unstable_by(|a, b| {
             b.0.cmp(&a.0)
                 .then_with(|| b.1.partial_cmp(&a.1).unwrap_or(Ordering::Equal))
                 .then_with(|| a.2.cmp(&b.2))
@@ -337,20 +412,17 @@ impl DemoSearchIndex {
             .collect()
     }
 
-    fn correct_typos(&self, words: &[String]) -> Option<Vec<Vec<String>>> {
+    fn correct_typos(&self, words: &[&str]) -> Option<Vec<Vec<String>>> {
         let mut any_corrected = false;
         let mut out = Vec::with_capacity(words.len());
-        for word in words {
-            let exists = self
-                .docs
-                .values()
-                .any(|doc| doc.text_folded.contains(word.as_str()));
+        for &word in words {
+            let exists = self.docs.values().any(|doc| doc.text_folded.contains(word));
             if exists {
-                out.push(vec![word.clone()]);
+                out.push(vec![word.to_owned()]);
             } else {
                 let suggestions = nearest_terms(word, &self.letter_vocab, 3);
                 if suggestions.is_empty() {
-                    out.push(vec![word.clone()]);
+                    out.push(vec![word.to_owned()]);
                 } else {
                     any_corrected = true;
                     out.push(suggestions);
@@ -358,6 +430,22 @@ impl DemoSearchIndex {
             }
         }
         any_corrected.then_some(out)
+    }
+
+    fn score_bm25_exact(doc: &IndexedDoc, words: &[&str], idfs: &[f64], avg_dl: f64) -> f64 {
+        let dl = f64::from(doc.doc_len);
+        let norm = BM25_K1 * BM25_B.mul_add(dl / avg_dl, 1.0 - BM25_B);
+        let mut score = 0.0_f64;
+
+        for (&term, &idf) in words.iter().zip(idfs.iter()) {
+            let tf = f64::from(*doc.term_freqs.get(term).unwrap_or(&0));
+            if tf > 0.0 {
+                score += idf * ((tf * (BM25_K1 + 1.0)) / (tf + norm));
+            } else if doc.text_folded.contains(term) {
+                score += 0.25;
+            }
+        }
+        score
     }
 
     fn score_bm25(

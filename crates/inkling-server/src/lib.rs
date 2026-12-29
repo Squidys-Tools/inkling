@@ -3,11 +3,13 @@
 
 mod auth;
 pub mod deeplink;
+pub mod earlier;
 pub mod extension;
 pub mod http;
 pub mod services;
 pub mod state;
 
+pub use earlier::bring_over_earlier_libraries;
 pub use http::build_router;
 pub use state::AppState;
 

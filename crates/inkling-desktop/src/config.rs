@@ -7,6 +7,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesktopConfig {
     pub library_directory: PathBuf,
+    /// Folders that may hold an earlier inkling's library to bring into this one.
+    pub earlier_libraries: Vec<PathBuf>,
     pub bind_addr: SocketAddr,
     /// Ports the browser extension looks on. The first free one is served as well as
     /// `bind_addr`. Empty where no extension should find this process.
@@ -21,6 +23,7 @@ impl DesktopConfig {
     #[must_use]
     pub fn for_library(library_directory: PathBuf) -> Self {
         Self {
+            earlier_libraries: vec![library_directory.clone()],
             library_directory,
             bind_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
             receiver_ports: Vec::new(),

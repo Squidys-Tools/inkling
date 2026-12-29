@@ -45,8 +45,8 @@ impl CsvColumns {
         })
     }
 
-    fn parse_row(self, row: &[String]) -> Option<ParsedBookmark> {
-        let raw_url = row.get(self.url).map(String::as_str)?;
+    fn parse_row(self, row: &[std::borrow::Cow<'_, str>]) -> Option<ParsedBookmark> {
+        let raw_url = row.get(self.url).map(AsRef::as_ref)?;
         if !crate::is_safe_http_scheme_candidate(raw_url) {
             return None;
         }
@@ -111,11 +111,12 @@ pub fn parse_csv_with_limit(
         .saturating_mul(8)
         .max(1_024)
         .min(crate::MAX_IMPORT_ENTRIES.saturating_mul(4));
-    let rows = split_csv_rows(cleaned, row_cap);
-    let Some(header) = rows.first() else {
+    let mut parser = CsvRowParser::new(cleaned);
+    let mut row_buf: Vec<std::borrow::Cow<'_, str>> = Vec::with_capacity(16);
+    if !parser.next_row(&mut row_buf) {
         return (BookmarkSource::Csv, Vec::new());
-    };
-    let cols: Vec<String> = header
+    }
+    let cols: Vec<String> = row_buf
         .iter()
         .map(|h| h.trim().trim_start_matches('\u{feff}').to_ascii_lowercase())
         .collect();
@@ -124,12 +125,12 @@ pub fn parse_csv_with_limit(
     };
 
     let source = detect_csv_source(&cols);
-    let mut out = Vec::new();
-    for row in rows.iter().skip(1) {
-        if out.len() >= max_entries {
-            break;
-        }
-        if let Some(bookmark) = schema.parse_row(row) {
+    let estimated_rows = (cleaned.len() / 64).min(max_entries);
+    let mut out = Vec::with_capacity(estimated_rows);
+    let mut seen_rows = 1_usize;
+    while seen_rows < row_cap && out.len() < max_entries && parser.next_row(&mut row_buf) {
+        seen_rows += 1;
+        if let Some(bookmark) = schema.parse_row(&row_buf) {
             out.push(bookmark);
         }
     }
@@ -156,52 +157,89 @@ fn non_empty(s: &str) -> Option<String> {
     (!trimmed.is_empty()).then(|| trimmed.to_owned())
 }
 
-/// RFC-4180 aware CSV parser supporting quoted commas, doubled quotes, and CRLF.
-fn split_csv_rows(input: &str, max_rows: usize) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    let mut row = Vec::new();
-    let mut field = String::new();
-    let mut in_quotes = false;
-    let mut chars = input.chars().peekable();
+/// Zero-copy streaming RFC-4180 CSV row parser borrowing unquoted and single-slice fields directly.
+struct CsvRowParser<'a> {
+    input: &'a str,
+    pos: usize,
+}
 
-    while let Some(ch) = chars.next() {
-        if rows.len() >= max_rows {
-            return rows;
-        }
-        match ch {
-            '"' if in_quotes => {
-                if chars.peek() == Some(&'"') {
-                    let _ = chars.next();
-                    field.push('"');
-                } else {
-                    in_quotes = false;
+impl<'a> CsvRowParser<'a> {
+    const fn new(input: &'a str) -> Self {
+        Self { input, pos: 0 }
+    }
+
+    fn next_row(&mut self, row: &mut Vec<std::borrow::Cow<'a, str>>) -> bool {
+        let bytes = self.input.as_bytes();
+        while self.pos < bytes.len() {
+            row.clear();
+            loop {
+                let field = self.parse_field();
+                row.push(field);
+                if self.pos >= bytes.len() {
+                    break;
+                }
+                match bytes[self.pos] {
+                    b',' => {
+                        self.pos += 1;
+                    }
+                    b'\r' => {
+                        self.pos += 1;
+                        if self.pos < bytes.len() && bytes[self.pos] == b'\n' {
+                            self.pos += 1;
+                        }
+                        break;
+                    }
+                    b'\n' => {
+                        self.pos += 1;
+                        break;
+                    }
+                    _ => break,
                 }
             }
-            '"' if field.is_empty() => {
-                in_quotes = true;
+            if row.iter().any(|c| !c.trim().is_empty()) {
+                return true;
             }
-            ',' if !in_quotes => {
-                row.push(std::mem::take(&mut field));
-            }
-            '\n' if !in_quotes => {
-                row.push(std::mem::take(&mut field));
-                if row.iter().any(|c| !c.trim().is_empty()) {
-                    rows.push(std::mem::take(&mut row));
-                } else {
-                    row.clear();
+        }
+        false
+    }
+
+    fn parse_field(&mut self) -> std::borrow::Cow<'a, str> {
+        let bytes = self.input.as_bytes();
+        if self.pos < bytes.len() && bytes[self.pos] == b'"' {
+            self.pos += 1;
+            let start = self.pos;
+            let mut has_escaped_quote = false;
+            while self.pos < bytes.len() {
+                if bytes[self.pos] == b'"' {
+                    if self.pos + 1 < bytes.len() && bytes[self.pos + 1] == b'"' {
+                        has_escaped_quote = true;
+                        self.pos += 2;
+                        continue;
+                    }
+                    let end = self.pos;
+                    self.pos += 1;
+                    let slice = &self.input[start..end];
+                    return if has_escaped_quote {
+                        std::borrow::Cow::Owned(slice.replace("\"\"", "\""))
+                    } else {
+                        std::borrow::Cow::Borrowed(slice)
+                    };
                 }
+                self.pos += 1;
             }
-            '\r' if !in_quotes => {}
-            other => field.push(other),
+            let slice = &self.input[start..self.pos];
+            return if has_escaped_quote {
+                std::borrow::Cow::Owned(slice.replace("\"\"", "\""))
+            } else {
+                std::borrow::Cow::Borrowed(slice)
+            };
         }
-    }
-    if rows.len() < max_rows && (!field.is_empty() || !row.is_empty()) {
-        row.push(field);
-        if row.iter().any(|c| !c.trim().is_empty()) {
-            rows.push(row);
+        let start = self.pos;
+        while self.pos < bytes.len() && !matches!(bytes[self.pos], b',' | b'\n' | b'\r') {
+            self.pos += 1;
         }
+        std::borrow::Cow::Borrowed(&self.input[start..self.pos])
     }
-    rows
 }
 
 #[cfg(test)]

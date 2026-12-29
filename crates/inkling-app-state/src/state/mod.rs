@@ -2,6 +2,7 @@
 //! split into core app state, mutations, capture forms, library store, navigation, and settings.
 
 mod app;
+mod backup;
 pub mod capture;
 mod capture_submit;
 pub mod commands;
@@ -16,7 +17,7 @@ pub use capture::{CaptureForm, NewSpaceForm, kind_name};
 pub use commands::{ALL_COMMANDS, CommandEntry, CommandId, matching_commands};
 pub use library::{CardSize, KindFilter, LibraryStore};
 pub use live::{BackendEvent, BackendFeed, FeedSender, ItemUpdate};
-pub use navigation::{CaptureTab, ModalKind, Route, SettingsTab};
+pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
 pub use settings::{ReaderWidth, SettingsState, UpdateChannel};
 
 use app::now_epoch_ms;

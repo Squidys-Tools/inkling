@@ -33,8 +33,8 @@ pub trait PersistenceSink: Send + Sync {
     fn swap_spaces(&self, a: &str, b: &str);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
 
-    /// Exports a portable library backup archive directory and returns a status summary.
-    fn export_backup(&self) -> Result<String, String> {
+    /// Writes a backup into a new folder inside `destination` and returns a status summary.
+    fn export_backup(&self, _destination: &Path) -> Result<String, String> {
         Err("Backup export requires a connected local library.".to_owned())
     }
 
@@ -51,6 +51,17 @@ pub trait PersistenceSink: Send + Sync {
     /// Makes every connected browser ask again.
     fn disconnect_browsers(&self) -> Result<(), String> {
         Err("Disconnecting browsers requires a connected local library.".to_owned())
+    }
+
+    /// When the last backup was made and what it held, in words.
+    fn last_backup(&self) -> Option<String> {
+        None
+    }
+
+    /// Restores the backup in `folder`, and returns a status summary with the library
+    /// as it then is.
+    fn restore_backup(&self, _folder: &Path) -> Result<(String, LibraryStore), String> {
+        Err("Restore requires a connected local library.".to_owned())
     }
 
     /// Runs an asynchronous or blocking software update check for `channel`.
@@ -126,6 +137,7 @@ pub struct SqlitePersistenceSink {
 }
 
 enum DbOp {
+    Flush(tokio::sync::oneshot::Sender<()>),
     SaveSetting {
         key: String,
         value: String,
@@ -183,6 +195,9 @@ impl SqlitePersistenceSink {
         handle.spawn(async move {
             while let Some(op) = rx.recv().await {
                 match op {
+                    DbOp::Flush(done) => {
+                        let _ = done.send(());
+                    }
                     DbOp::SaveSetting { key, value } => {
                         let _ = db.set_setting(&key, &value).await;
                     }
@@ -237,6 +252,14 @@ impl SqlitePersistenceSink {
             }
         });
         Self { tx }
+    }
+
+    /// Resolves once every write queued before this call has been made.
+    pub async fn flushed(&self) {
+        let (done, waiting) = tokio::sync::oneshot::channel();
+        if self.tx.send(DbOp::Flush(done)).is_ok() {
+            let _ = waiting.await;
+        }
     }
 
     /// Opens a library directory on disk, runs migrations, and loads a complete [`LibraryStore`] snapshot.
