@@ -236,13 +236,17 @@ impl InklingApp {
             if let Some(ref title) = title {
                 card.title = (!title.is_empty()).then(|| title.clone());
             }
-            if let Some(ref body) = body
-                && ItemKind::parse_or_default(&card.kind) == ItemKind::Note
-            {
-                card.description = body
-                    .lines()
-                    .find(|l| !l.trim().is_empty())
-                    .map(|l| l.trim().trim_start_matches('#').trim().to_owned());
+            // Keep the card saying what it will say on the next launch.
+            if let Some(ref body) = body {
+                match ItemKind::parse_or_default(&card.kind) {
+                    ItemKind::Note => {
+                        card.description = Some(body.trim().chars().take(200).collect());
+                    }
+                    ItemKind::Quote if card.title.as_deref() == Some(loaded.body.trim()) => {
+                        card.title = Some(body.trim().to_owned());
+                    }
+                    _ => {}
+                }
             }
             card.updated_at = now_epoch_ms();
         }
