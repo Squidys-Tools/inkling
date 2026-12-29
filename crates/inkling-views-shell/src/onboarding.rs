@@ -1,6 +1,6 @@
 //! First-run Welcome / Onboarding experience featuring Inkling's live Blot mascot.
 
-use inkling_rune_kit::{BlotTone, InklingTokens, blot_figure_el};
+use inkling_rune_kit::InklingTokens;
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit};
 
@@ -18,13 +18,7 @@ pub fn onboarding_view(s: &InklingApp, k: &Kit) -> El {
         .center()
         .padding(40.0)
         .gap(18.0)
-        .child(blot_figure_el(
-            &s.mascot,
-            s.clock_secs,
-            92.0,
-            &t,
-            BlotTone::Theme,
-        ))
+        .child(s.blot.figure_el(&s.mascot, s.clock_secs, 92.0, &t))
         .child(
             text("Welcome to Inkling")
                 .font(inkling_rune_kit::sized(k.ty.body_medium, 26.0))

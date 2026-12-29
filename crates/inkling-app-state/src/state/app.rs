@@ -4,6 +4,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use inkling_mascot_wasm::figure::{FigureEngine, FigureExpressionId, FigureStateId};
+use inkling_rune_kit::BlotLive;
+
+use super::blot::BlotMotion;
 use inkling_protocol::{ItemKind, LibraryCard, Space, SpaceKind};
 use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
@@ -118,6 +121,8 @@ pub struct InklingApp {
     pub settings: SettingsState,
     pub mascot: FigureEngine,
     pub clock_secs: f64,
+    pub blot: BlotLive,
+    pub(super) blot_motion: BlotMotion,
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
     pub pictures: Pictures,
@@ -192,6 +197,8 @@ impl InklingApp {
                 Some(FigureExpressionId::Neutre),
             ),
             clock_secs: 0.4,
+            blot: BlotLive::default(),
+            blot_motion: BlotMotion::default(),
             toast: None,
             persistence: None,
             pictures: Pictures::default(),

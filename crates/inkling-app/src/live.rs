@@ -25,6 +25,7 @@ struct Batch {
     seen_removed: HashSet<String>,
     spaces: bool,
     everything: bool,
+    jobs: bool,
 }
 
 impl Batch {
@@ -35,7 +36,10 @@ impl Batch {
                 self.spaces = true;
                 self.changed(ids);
             }
-            Some(LibraryChange::JobsChanged { item_ids }) => self.changed(item_ids),
+            Some(LibraryChange::JobsChanged { item_ids }) => {
+                self.jobs = true;
+                self.changed(item_ids);
+            }
             Some(LibraryChange::ItemsRemoved { ids }) => {
                 self.spaces = true;
                 self.record_removed(ids);
@@ -63,11 +67,18 @@ impl Batch {
     }
 
     async fn read(mut self, db: &LibraryDb) -> Result<Vec<BackendEvent>, String> {
+        let mut events = Vec::new();
+        if self.jobs || self.everything {
+            let busy = db.busy_jobs().await.map_err(|err| err.to_string())?;
+            events.push(BackendEvent::Jobs(
+                usize::try_from(busy).unwrap_or(usize::MAX),
+            ));
+        }
         if self.everything {
             let store = snapshot_from_db(db).await?;
-            return Ok(vec![BackendEvent::Replaced(Box::new(store))]);
+            events.push(BackendEvent::Replaced(Box::new(store)));
+            return Ok(events);
         }
-        let mut events = Vec::new();
         if !self.items.is_empty() {
             let mut cards: HashMap<_, _> = db
                 .cards_by_id(&self.items)

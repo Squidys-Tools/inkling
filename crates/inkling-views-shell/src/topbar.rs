@@ -1,7 +1,7 @@
 //! Workspace top bar: centered floating glass search pill (`Everything` / Pile name)
 //! matching Inkling's calm minimal chrome, expanding cleanly when searching or running `>` commands.
 
-use inkling_rune_kit::{InklingTokens, blot_eyes_el, icons, kbd_pill};
+use inkling_rune_kit::{InklingTokens, icons, kbd_pill};
 use rune::{El, Tx, col, icon, row, text};
 use rune_kit::{ControlSize, IconButton, IconButtonVariant, Kit, TextInput};
 
@@ -51,7 +51,7 @@ pub fn workspace_topbar_view(s: &InklingApp, k: &Kit) -> El {
 fn search_bar_field(s: &InklingApp, title: &str, query_active: bool, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let search_leading = if query_active {
-        blot_eyes_el(&s.mascot, s.clock_secs, 20.0, &t)
+        s.blot.eyes_el(&s.mascot, s.clock_secs, 20.0, &t)
     } else {
         icon(&icons::SEARCH, 13.5).color(t.muted)
     };

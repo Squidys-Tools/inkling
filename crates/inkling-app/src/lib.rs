@@ -48,7 +48,7 @@ fn connect_feed(s: &mut InklingApp, waker: Waker) {
     }
 }
 
-fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
+fn apply_backend_changes(s: &mut InklingApp, now: f64, tx: &mut Tx) -> bool {
     let asked = s.pairing_request.clone();
     s.sync_screenshot_import();
     let mut changed = s.apply_backend_events() | s.sync_library() | s.pdf.poll();
@@ -56,6 +56,10 @@ fn apply_backend_changes(s: &mut InklingApp, _: f64, tx: &mut Tx) -> bool {
         // The player draws its own frames; the time and scrubber beside it are the view's.
         tx.wake_after(std::time::Duration::from_millis(250));
         changed = true;
+    }
+    // The blot repaints itself, so this is no reason to rebuild the view.
+    if let Some(wait) = s.animate_blot(now) {
+        tx.wake_after(wait);
     }
     if let Some(wait) = s.save_window_if_settled(Instant::now()) {
         tx.wake_after(wait);

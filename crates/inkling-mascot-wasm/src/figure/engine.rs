@@ -95,6 +95,12 @@ impl FigureEngine {
         }
     }
 
+    /// Whether the eyes are part way through a blink at `now`, a poor frame to rest on.
+    #[must_use]
+    pub fn mid_blink(now: f64) -> bool {
+        lid_at(now) < 1.0
+    }
+
     /// Samples the figure at time `now` and writes [`FIGURE_FRAME_FLOATS`] `f64`s into `out`.
     pub fn sample_into_slice(&self, now: f64, out: &mut [f64]) -> usize {
         if out.len() < FIGURE_FRAME_FLOATS {
