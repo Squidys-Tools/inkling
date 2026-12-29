@@ -321,12 +321,14 @@ impl InklingApp {
         };
         let id = id.clone();
         let trimmed = self.space_smart_query.text.trim().to_owned();
-        let mut updated_query = None;
-        if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
-            space.query.text = (!trimmed.is_empty()).then_some(trimmed);
-            space.updated_at = now_epoch_ms();
-            updated_query = Some(space.query.clone());
-        }
+        let updated_query =
+            if let Some(space) = self.library.spaces.iter_mut().find(|sp| sp.id == id) {
+                space.query.text = (!trimmed.is_empty()).then_some(trimmed);
+                space.updated_at = now_epoch_ms();
+                Some(space.query.clone())
+            } else {
+                None
+            };
         if let (Some(sink), Some(query)) = (&self.persistence, updated_query) {
             sink.update_space_query(&id, &query);
         }

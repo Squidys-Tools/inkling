@@ -101,9 +101,10 @@ pub async fn apply_saved_preferences(
     }
 }
 
-/// Live `inkling-db` persistence sink dispatching writes in strict FIFO order onto a single
-/// background Tokio task so dependent operations (`create_note` -> `add_to_space` -> `update_item`)
-/// never race on SQLite foreign keys.
+/// Live `inkling-db` persistence sink backed by a single FIFO Tokio worker.
+///
+/// Writes execute in strict arrival order so dependent operations
+/// (`create_note` -> `add_to_space` -> `update_item`) never race on SQLite foreign keys.
 #[derive(Debug, Clone)]
 pub struct SqlitePersistenceSink {
     tx: tokio::sync::mpsc::UnboundedSender<DbOp>,
