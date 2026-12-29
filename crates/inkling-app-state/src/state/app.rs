@@ -341,7 +341,7 @@ impl InklingApp {
     }
 
     /// Updates the active kind filter tab and resets stale keyboard card focus.
-    pub fn set_kind_filter(&mut self, filter: KindFilter) {
+    pub const fn set_kind_filter(&mut self, filter: KindFilter) {
         self.library.kind_filter = filter;
         self.library.focused_card_index = None;
     }

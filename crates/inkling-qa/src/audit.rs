@@ -81,9 +81,11 @@ pub struct ImageDiff {
     pub rmse: f64,
 }
 
-/// Runs Rune's built-in `a11y_audit`, checks `key_warnings`, verifies every critical key is
-/// presented inside `viewport` with non-zero area and unoccluded (`drawn_above`), AND checks
-/// pairwise sibling overlap across `peer_groups` so interactive controls never collide or stick together.
+/// Audits a live Rune frame for accessibility, key hygiene, visibility, and occlusion.
+///
+/// Runs `a11y_audit`, checks `key_warnings`, verifies every critical key is presented inside
+/// `viewport` with non-zero area and unoccluded (`drawn_above`), and checks pairwise sibling
+/// overlap across `peer_groups` so interactive controls never collide or stick together.
 #[must_use]
 pub fn audit_runtime(
     rt: &Runtime<InklingApp>,
@@ -95,7 +97,6 @@ pub fn audit_runtime(
 
 /// Full runtime audit including explicit sibling peer-group non-overlap checks.
 #[must_use]
-#[allow(clippy::too_many_lines)]
 pub fn audit_runtime_with_peers(
     rt: &Runtime<InklingApp>,
     viewport: (f32, f32),
@@ -103,23 +104,28 @@ pub fn audit_runtime_with_peers(
     peer_groups: &[&[&str]],
 ) -> AuditReport {
     let mut report = AuditReport::default();
+    collect_a11y_findings(rt, &mut report);
+    collect_key_warnings(rt, &mut report);
+    audit_required_keys(rt, viewport, must_be_visible_and_unoccluded, &mut report);
+    audit_sibling_overlap(rt, peer_groups, &mut report);
+    report
+}
 
-    // 1. Rune built-in WCAG / WAI-ARIA audit
+fn collect_a11y_findings(rt: &Runtime<InklingApp>, report: &mut AuditReport) {
     let a11y_issues = rt.a11y_audit();
     report.a11y_issue_count = a11y_issues.len();
     for issue in a11y_issues {
+        let role = issue.role;
         report.findings.push(AuditFinding {
             severity: Severity::Warning,
             rule: format!("a11y::{:?}", issue.rule),
-            target: issue
-                .key
-                .clone()
-                .unwrap_or_else(|| format!("role={}", issue.role)),
-            message: issue.detail.clone(),
+            target: issue.key.unwrap_or_else(|| format!("role={role}")),
+            message: issue.detail,
         });
     }
+}
 
-    // 2. Duplicate / missing Rune key warnings
+fn collect_key_warnings(rt: &Runtime<InklingApp>, report: &mut AuditReport) {
     if let Some(warnings) = rt.key_warnings() {
         report.key_warning_count = warnings.len();
         for warn in warnings {
@@ -131,8 +137,14 @@ pub fn audit_runtime_with_peers(
             });
         }
     }
+}
 
-    // 3. Bounds, zero-area, viewport clipping, and occlusion checks
+fn audit_required_keys(
+    rt: &Runtime<InklingApp>,
+    viewport: (f32, f32),
+    must_be_visible_and_unoccluded: &[&str],
+    report: &mut AuditReport,
+) {
     for &key in must_be_visible_and_unoccluded {
         report.checked_keys += 1;
         let Some((rect, opacity)) = rt.presented(key) else {
@@ -185,8 +197,13 @@ pub fn audit_runtime_with_peers(
             });
         }
     }
+}
 
-    // 4. Pairwise sibling overlap & stuck-button spacing checks
+fn audit_sibling_overlap(
+    rt: &Runtime<InklingApp>,
+    peer_groups: &[&[&str]],
+    report: &mut AuditReport,
+) {
     for group in peer_groups {
         let mut rects: Vec<(&str, [f32; 4])> = Vec::new();
         for &key in *group {
@@ -218,8 +235,6 @@ pub fn audit_runtime_with_peers(
             }
         }
     }
-
-    report
 }
 
 /// Decodes a headless PNG screenshot and verifies it is not blank, solid-black, or frozen,

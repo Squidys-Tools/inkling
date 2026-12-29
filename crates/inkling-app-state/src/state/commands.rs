@@ -31,7 +31,7 @@ pub enum CommandId {
 }
 
 /// Display entry for a command palette action.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CommandEntry {
     pub id: CommandId,
     pub label: &'static str,

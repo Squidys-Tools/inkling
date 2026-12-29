@@ -99,178 +99,28 @@ fn require_session(session: &mut Option<LiveSession>) -> Result<&mut LiveSession
     })
 }
 
-#[allow(clippy::too_many_lines)]
 async fn handle_actor_cmd(
     session: &mut Option<LiveSession>,
     cmd: ActorCmd,
 ) -> Result<String, McpError> {
     match cmd {
-        ActorCmd::StartSession(params) => {
-            let kind = FixtureKind::parse(&params.fixture).unwrap_or(FixtureKind::Demo);
-            let ws = QaWorkspace::create(kind)
-                .await
-                .map_err(|e| McpError::internal_error(e, None))?;
-            let app = ws
-                .load_app(tokio::runtime::Handle::current())
-                .await
-                .map_err(|e| McpError::internal_error(e, None))?;
-            let viewport = (
-                params.width.unwrap_or(1440.0),
-                params.height.unwrap_or(900.0),
-            );
-            let driver = QaDriver::new(app, viewport);
-            let summary = format!(
-                "Started free-form Inkling QA session (fixture={kind:?}, viewport={}x{}, cards={}, spaces={})",
-                viewport.0,
-                viewport.1,
-                driver.rt.state.library.active_count(),
-                driver.rt.state.library.spaces.len()
-            );
-            *session = Some(LiveSession {
-                workspace: ws,
-                driver,
-            });
-            Ok(summary)
-        }
-        ActorCmd::Hover(p) => {
-            let sess = require_session(session)?;
-            sess.driver.hover(p.x, p.y);
-            let hit = sess.driver.rt.element_at(p.x, p.y);
-            Ok(format!("Hovered ({}, {}); element_at={hit:?}", p.x, p.y))
-        }
-        ActorCmd::Click(p) => {
-            let sess = require_session(session)?;
-            sess.driver.click(p.x, p.y);
-            Ok(format!(
-                "Clicked ({}, {}); route={:?}, modal={:?}",
-                p.x, p.y, sess.driver.rt.state.route, sess.driver.rt.state.modal
-            ))
-        }
-        ActorCmd::RightClick(p) => {
-            let sess = require_session(session)?;
-            sess.driver.right_click(p.x, p.y);
-            Ok(format!("Right-clicked ({}, {})", p.x, p.y))
-        }
-        ActorCmd::Drag(p) => {
-            let sess = require_session(session)?;
-            sess.driver.drag(
-                (p.from_x, p.from_y),
-                (p.to_x, p.to_y),
-                p.steps.unwrap_or(10),
-            );
-            Ok(format!(
-                "Dragged ({},{}) -> ({},{}); sidebar_w={:.1}",
-                p.from_x,
-                p.from_y,
-                p.to_x,
-                p.to_y,
-                sess.driver.rt.state.sidebar.width()
-            ))
-        }
-        ActorCmd::ClickKey(p) => {
-            let sess = require_session(session)?;
-            sess.driver
-                .click_key(&p.key)
-                .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
-            Ok(format!(
-                "Clicked `{}`; route={:?}, modal={:?}",
-                p.key, sess.driver.rt.state.route, sess.driver.rt.state.modal
-            ))
-        }
-        ActorCmd::ClickRole(p) => {
-            let sess = require_session(session)?;
-            sess.driver
-                .click_role(&p.role, &p.name)
-                .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
-            Ok(format!(
-                "Clicked role={} name={}; route={:?}, modal={:?}",
-                p.role, p.name, sess.driver.rt.state.route, sess.driver.rt.state.modal
-            ))
-        }
-        ActorCmd::TypeText(p) => {
-            let sess = require_session(session)?;
-            sess.driver.type_text(&p.text);
-            Ok(format!("Typed {} chars", p.text.chars().count()))
-        }
-        ActorCmd::PressKey(p) => {
-            let sess = require_session(session)?;
-            let mods = Mods {
-                cmd: p.cmd.unwrap_or(false),
-                shift: p.shift.unwrap_or(false),
-                alt: p.alt.unwrap_or(false),
-                ctrl: p.ctrl.unwrap_or(false),
-                ..Mods::default()
-            };
-            sess.driver.press_key(parse_key(&p.key), mods);
-            Ok(format!(
-                "Pressed {}; route={:?}, modal={:?}, sidebar_open={}",
-                p.key,
-                sess.driver.rt.state.route,
-                sess.driver.rt.state.modal,
-                sess.driver.rt.state.sidebar.is_open()
-            ))
-        }
-        ActorCmd::Scroll(p) => {
-            let sess = require_session(session)?;
-            sess.driver.scroll(p.x, p.y, p.dx.unwrap_or(0.0), p.dy);
-            Ok(format!(
-                "Scrolled ({}, {}) by ({}, {})",
-                p.x,
-                p.y,
-                p.dx.unwrap_or(0.0),
-                p.dy
-            ))
-        }
-        ActorCmd::Resize(p) => {
-            let sess = require_session(session)?;
-            sess.driver.resize(p.width, p.height);
-            Ok(format!("Resized window to {}x{}", p.width, p.height))
-        }
-        ActorCmd::AdvanceTime(p) => {
-            let sess = require_session(session)?;
-            sess.driver.advance_time(p.seconds, p.frames.unwrap_or(10));
-            Ok(format!(
-                "Advanced clock to {:.2}s",
-                sess.driver.rt.state.clock_secs
-            ))
-        }
+        ActorCmd::StartSession(params) => start_session_cmd(session, params).await,
+        ActorCmd::Hover(_)
+        | ActorCmd::Click(_)
+        | ActorCmd::RightClick(_)
+        | ActorCmd::Drag(_)
+        | ActorCmd::ClickKey(_)
+        | ActorCmd::ClickRole(_)
+        | ActorCmd::TypeText(_)
+        | ActorCmd::PressKey(_)
+        | ActorCmd::Scroll(_)
+        | ActorCmd::Resize(_)
+        | ActorCmd::AdvanceTime(_) => handle_input_cmd(session, cmd),
         ActorCmd::TriggerMenu(p) => trigger_menu_cmd(session, &p.menu_id),
         ActorCmd::Navigate(p) => navigate_cmd(session, &p.target),
-        ActorCmd::SetTheme(p) => {
-            let sess = require_session(session)?;
-            let mode = match p.theme.trim().to_ascii_lowercase().as_str() {
-                "light" => InklingThemeMode::Light,
-                "dark-hc" => InklingThemeMode::DarkHighContrast,
-                "light-hc" => InklingThemeMode::LightHighContrast,
-                _ => InklingThemeMode::Dark,
-            };
-            sess.driver.set_theme(mode);
-            Ok(format!("Switched theme to {}", mode.label()))
-        }
-        ActorCmd::InjectChaos(p) => {
-            let sess = require_session(session)?;
-            sess.driver.act(|s| {
-                s.library.error_banner = p.error_banner;
-                if let Some(jobs) = p.active_jobs {
-                    s.library.active_jobs = jobs;
-                }
-                s.sync_mascot_mood();
-            });
-            Ok("Updated live chaos state and synced Blot mood.".to_owned())
-        }
-        ActorCmd::SnapshotPng(p) => {
-            let sess = require_session(session)?;
-            let path = PathBuf::from(&p.png_path);
-            sess.driver
-                .render_live_png(&path)
-                .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-            let expect_dark = sess.driver.rt.state.settings.theme.is_dark();
-            let audit = audit_png_file(&path, expect_dark)
-                .map_err(|e| McpError::internal_error(e, None))?;
-            let json = serde_json::to_string_pretty(&audit)
-                .map_err(|e| McpError::internal_error(e.to_string(), None))?;
-            Ok(format!("Rendered live state to {}\n{json}", path.display()))
-        }
+        ActorCmd::SetTheme(p) => set_theme_cmd(session, &p.theme),
+        ActorCmd::InjectChaos(p) => inject_chaos_cmd(session, p),
+        ActorCmd::SnapshotPng(p) => snapshot_png_cmd(session, &p.png_path),
         ActorCmd::InspectState => inspect_state_cmd(session).await,
         ActorCmd::Audit => {
             let sess = require_session(session)?;
@@ -290,6 +140,173 @@ async fn handle_actor_cmd(
                 .map_err(|e| McpError::internal_error(e.to_string(), None))
         }
     }
+}
+
+async fn start_session_cmd(
+    session: &mut Option<LiveSession>,
+    params: StartSessionParams,
+) -> Result<String, McpError> {
+    let kind = FixtureKind::parse(&params.fixture).unwrap_or(FixtureKind::Demo);
+    let ws = QaWorkspace::create(kind)
+        .await
+        .map_err(|e| McpError::internal_error(e, None))?;
+    let app = ws
+        .load_app(tokio::runtime::Handle::current())
+        .await
+        .map_err(|e| McpError::internal_error(e, None))?;
+    let viewport = (
+        params.width.unwrap_or(1440.0),
+        params.height.unwrap_or(900.0),
+    );
+    let driver = QaDriver::new(app, viewport);
+    let summary = format!(
+        "Started free-form Inkling QA session (fixture={kind:?}, viewport={}x{}, cards={}, spaces={})",
+        viewport.0,
+        viewport.1,
+        driver.rt.state.library.active_count(),
+        driver.rt.state.library.spaces.len()
+    );
+    *session = Some(LiveSession {
+        workspace: ws,
+        driver,
+    });
+    Ok(summary)
+}
+
+fn handle_input_cmd(session: &mut Option<LiveSession>, cmd: ActorCmd) -> Result<String, McpError> {
+    let sess = require_session(session)?;
+    match cmd {
+        ActorCmd::Hover(p) => {
+            sess.driver.hover(p.x, p.y);
+            let hit = sess.driver.rt.element_at(p.x, p.y);
+            Ok(format!("Hovered ({}, {}); element_at={hit:?}", p.x, p.y))
+        }
+        ActorCmd::Click(p) => {
+            sess.driver.click(p.x, p.y);
+            Ok(format!(
+                "Clicked ({}, {}); route={:?}, modal={:?}",
+                p.x, p.y, sess.driver.rt.state.route, sess.driver.rt.state.modal
+            ))
+        }
+        ActorCmd::RightClick(p) => {
+            sess.driver.right_click(p.x, p.y);
+            Ok(format!("Right-clicked ({}, {})", p.x, p.y))
+        }
+        ActorCmd::Drag(p) => {
+            sess.driver.drag(
+                (p.from_x, p.from_y),
+                (p.to_x, p.to_y),
+                p.steps.unwrap_or(10),
+            );
+            Ok(format!(
+                "Dragged ({},{}) -> ({},{}); sidebar_w={:.1}",
+                p.from_x,
+                p.from_y,
+                p.to_x,
+                p.to_y,
+                sess.driver.rt.state.sidebar.width()
+            ))
+        }
+        ActorCmd::ClickKey(p) => {
+            sess.driver
+                .click_key(&p.key)
+                .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            Ok(format!(
+                "Clicked `{}`; route={:?}, modal={:?}",
+                p.key, sess.driver.rt.state.route, sess.driver.rt.state.modal
+            ))
+        }
+        ActorCmd::ClickRole(p) => {
+            sess.driver
+                .click_role(&p.role, &p.name)
+                .map_err(|e| McpError::invalid_params(e.to_string(), None))?;
+            Ok(format!(
+                "Clicked role={} name={}; route={:?}, modal={:?}",
+                p.role, p.name, sess.driver.rt.state.route, sess.driver.rt.state.modal
+            ))
+        }
+        ActorCmd::TypeText(p) => {
+            sess.driver.type_text(&p.text);
+            Ok(format!("Typed {} chars", p.text.chars().count()))
+        }
+        ActorCmd::PressKey(p) => {
+            let mods = Mods {
+                cmd: p.cmd.unwrap_or(false),
+                shift: p.shift.unwrap_or(false),
+                alt: p.alt.unwrap_or(false),
+                ctrl: p.ctrl.unwrap_or(false),
+                ..Mods::default()
+            };
+            sess.driver.press_key(parse_key(&p.key), mods);
+            Ok(format!(
+                "Pressed {}; route={:?}, modal={:?}, sidebar_open={}",
+                p.key,
+                sess.driver.rt.state.route,
+                sess.driver.rt.state.modal,
+                sess.driver.rt.state.sidebar.is_open()
+            ))
+        }
+        ActorCmd::Scroll(p) => {
+            sess.driver.scroll(p.x, p.y, p.dx.unwrap_or(0.0), p.dy);
+            Ok(format!(
+                "Scrolled ({}, {}) by ({}, {})",
+                p.x,
+                p.y,
+                p.dx.unwrap_or(0.0),
+                p.dy
+            ))
+        }
+        ActorCmd::Resize(p) => {
+            sess.driver.resize(p.width, p.height);
+            Ok(format!("Resized window to {}x{}", p.width, p.height))
+        }
+        ActorCmd::AdvanceTime(p) => {
+            sess.driver.advance_time(p.seconds, p.frames.unwrap_or(10));
+            Ok(format!(
+                "Advanced clock to {:.2}s",
+                sess.driver.rt.state.clock_secs
+            ))
+        }
+        _ => unreachable!("non-input command routed to handle_input_cmd"),
+    }
+}
+
+fn set_theme_cmd(session: &mut Option<LiveSession>, theme: &str) -> Result<String, McpError> {
+    let sess = require_session(session)?;
+    let mode = match theme.trim().to_ascii_lowercase().as_str() {
+        "light" => InklingThemeMode::Light,
+        "dark-hc" => InklingThemeMode::DarkHighContrast,
+        "light-hc" => InklingThemeMode::LightHighContrast,
+        _ => InklingThemeMode::Dark,
+    };
+    sess.driver.set_theme(mode);
+    Ok(format!("Switched theme to {}", mode.label()))
+}
+
+fn inject_chaos_cmd(session: &mut Option<LiveSession>, p: ChaosParams) -> Result<String, McpError> {
+    let sess = require_session(session)?;
+    sess.driver.act(|s| {
+        s.library.error_banner = p.error_banner;
+        if let Some(jobs) = p.active_jobs {
+            s.library.active_jobs = jobs;
+        }
+        s.sync_mascot_mood();
+    });
+    Ok("Updated live chaos state and synced Blot mood.".to_owned())
+}
+
+fn snapshot_png_cmd(session: &mut Option<LiveSession>, png_path: &str) -> Result<String, McpError> {
+    let sess = require_session(session)?;
+    let path = PathBuf::from(png_path);
+    sess.driver
+        .render_live_png(&path)
+        .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+    let expect_dark = sess.driver.rt.state.settings.theme.is_dark();
+    let audit =
+        audit_png_file(&path, expect_dark).map_err(|e| McpError::internal_error(e, None))?;
+    let json = serde_json::to_string_pretty(&audit)
+        .map_err(|e| McpError::internal_error(e.to_string(), None))?;
+    Ok(format!("Rendered live state to {}\n{json}", path.display()))
 }
 
 fn trigger_menu_cmd(session: &mut Option<LiveSession>, menu_id: &str) -> Result<String, McpError> {

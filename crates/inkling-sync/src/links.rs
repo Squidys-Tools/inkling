@@ -24,6 +24,27 @@ async fn load_active_source_urls(db: &LibraryDb) -> Result<HashSet<String>, Sync
     Ok(urls)
 }
 
+fn build_import_metadata_patch(
+    batch_id: &str,
+    from: &str,
+    tags: Option<Vec<String>>,
+) -> Map<String, Value> {
+    let mut patch = Map::new();
+    patch.insert("importBatch".to_owned(), Value::String(batch_id.to_owned()));
+    patch.insert("importFrom".to_owned(), Value::String(from.to_owned()));
+    patch.insert(
+        "importUntouchedAt".to_owned(),
+        Value::Number(now_millis().into()),
+    );
+    if let Some(tags) = tags {
+        patch.insert(
+            "tags".to_owned(),
+            Value::Array(tags.into_iter().map(Value::String).collect()),
+        );
+    }
+    patch
+}
+
 /// Imports external links into the library, deduplicating identical normalized URLs
 /// within the same batch as well as against already-saved items.
 pub async fn import_links(
@@ -76,19 +97,7 @@ pub async fn import_links(
             continue;
         }
 
-        let mut patch = Map::new();
-        patch.insert("importBatch".to_owned(), Value::String(batch_id.clone()));
-        patch.insert("importFrom".to_owned(), Value::String(input.from.clone()));
-        patch.insert(
-            "importUntouchedAt".to_owned(),
-            Value::Number(now_millis().into()),
-        );
-        if let Some(tags) = link.tags {
-            patch.insert(
-                "tags".to_owned(),
-                Value::Array(tags.into_iter().map(Value::String).collect()),
-            );
-        }
+        let patch = build_import_metadata_patch(&batch_id, &input.from, link.tags);
         let _ = db
             .update_item(UpdateItemInput {
                 id: captured.detail.id,
@@ -109,11 +118,7 @@ pub async fn import_links(
     }
 
     Ok(LinkImportReport {
-        batch: if !dry_run && added > 0 {
-            Some(batch_id)
-        } else {
-            None
-        },
+        batch: (!dry_run && added > 0).then_some(batch_id),
         added,
         existing,
         rejected,

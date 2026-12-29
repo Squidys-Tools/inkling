@@ -17,8 +17,9 @@ use tokio_util::sync::CancellationToken;
 /// Maximum length in bytes accepted for an MCP `Authorization` header.
 pub const MAX_MCP_AUTH_HEADER_BYTES: usize = 512;
 
-/// Verifies an optional HTTP `Authorization: Bearer <token>` header against `expected`
-/// in constant time, rejecting missing, empty, oversized, or control-character tokens.
+/// Verifies an optional HTTP `Authorization: Bearer <token>` header in constant time.
+///
+/// Rejects missing, empty, oversized, or control-character tokens.
 #[must_use]
 pub fn verify_mcp_bearer_header(expected: &str, auth_header: Option<&str>) -> bool {
     if expected.is_empty() {
@@ -76,8 +77,10 @@ pub fn mcp_router(
     mcp_router_with_bearer_token(db, paths, embedder, cancellation_token, None)
 }
 
-/// Builds an Axum router serving MCP Streamable HTTP on `/mcp`, enforcing constant-time
-/// `Authorization: Bearer <token>` authentication when `bearer_token` is configured.
+/// Builds an Axum router serving MCP Streamable HTTP on `/mcp`.
+///
+/// Enforces constant-time `Authorization: Bearer <token>` authentication when `bearer_token`
+/// is configured.
 pub fn mcp_router_with_bearer_token(
     db: Arc<LibraryDb>,
     paths: Arc<LibraryPaths>,

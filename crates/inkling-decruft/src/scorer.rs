@@ -162,17 +162,18 @@ fn score_element(
         let Some(first) = text_iter.next() else {
             continue;
         };
-        let trimmed = if let Some(second) = text_iter.next() {
-            block_buf.clear();
-            block_buf.push_str(first);
-            block_buf.push_str(second);
-            for segment in text_iter {
-                block_buf.push_str(segment);
-            }
-            block_buf.trim()
-        } else {
-            first.trim()
-        };
+        let trimmed = text_iter.next().map_or_else(
+            || first.trim(),
+            |second| {
+                block_buf.clear();
+                block_buf.push_str(first);
+                block_buf.push_str(second);
+                for segment in text_iter {
+                    block_buf.push_str(segment);
+                }
+                block_buf.trim()
+            },
+        );
 
         if trimmed.len() < 20 {
             continue;
