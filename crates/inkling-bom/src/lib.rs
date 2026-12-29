@@ -2,7 +2,7 @@
 //! parsing `Cargo.lock` and workspace `Cargo.toml` metadata with zero extra runtime dependencies.
 
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use thiserror::Error;
@@ -83,63 +83,76 @@ impl BomDocument {
     /// Builds a normalized, deduplicated, deterministically sorted [`BomDocument`]
     /// from an arbitrary list of [`BomComponent`] entries.
     #[must_use]
-    pub fn from_components(app_version: impl Into<String>, raw: Vec<BomComponent>) -> Self {
-        let mut deduped: BTreeMap<(String, String, String), BomComponent> = BTreeMap::new();
-        for raw_comp in raw {
-            let ecosystem = raw_comp.ecosystem.trim().to_ascii_lowercase();
-            let name = raw_comp.name.trim().to_owned();
-            let version = raw_comp.version.trim().to_owned();
-            let license = normalize_spdx_license(&raw_comp.license);
-            let purl = if raw_comp.purl.trim().is_empty() {
-                format_purl(&ecosystem, &name, &version)
+    pub fn from_components(app_version: impl Into<String>, mut raw: Vec<BomComponent>) -> Self {
+        for comp in &mut raw {
+            let eco_trimmed = comp.ecosystem.trim();
+            if eco_trimmed.len() == comp.ecosystem.len() {
+                comp.ecosystem.make_ascii_lowercase();
             } else {
-                raw_comp.purl
-            };
-            let comp = BomComponent {
-                name,
-                version,
-                ecosystem,
-                license,
-                source: raw_comp.source,
-                checksum: raw_comp.checksum,
-                purl,
-            };
-            let key = (
-                comp.ecosystem.clone(),
-                comp.name.clone(),
-                comp.version.clone(),
-            );
-            match deduped.get_mut(&key) {
-                Some(existing) => {
-                    if existing.license == UNKNOWN_LICENSE && comp.license != UNKNOWN_LICENSE {
-                        existing.license = comp.license;
-                    }
-                    if existing.source.is_none() && comp.source.is_some() {
-                        existing.source = comp.source;
-                    }
-                    if existing.checksum.is_none() && comp.checksum.is_some() {
-                        existing.checksum = comp.checksum;
-                    }
-                }
-                None => {
-                    deduped.insert(key, comp);
-                }
+                comp.ecosystem = eco_trimmed.to_ascii_lowercase();
+            }
+            let name_trimmed = comp.name.trim();
+            if name_trimmed.len() != comp.name.len() {
+                comp.name = name_trimmed.to_owned();
+            }
+            let ver_trimmed = comp.version.trim();
+            if ver_trimmed.len() != comp.version.len() {
+                comp.version = ver_trimmed.to_owned();
+            }
+            comp.license = normalize_spdx_license(&comp.license);
+            if comp.purl.trim().is_empty() {
+                comp.purl = format_purl(&comp.ecosystem, &comp.name, &comp.version);
             }
         }
 
-        let mut ecosystems_set: BTreeSet<String> = BTreeSet::new();
+        // Preserve input order on identical (ecosystem, name, version) keys so earlier
+        // records win when coalescing duplicate components.
+        raw.sort_by(|a, b| {
+            a.ecosystem
+                .cmp(&b.ecosystem)
+                .then_with(|| a.name.cmp(&b.name))
+                .then_with(|| a.version.cmp(&b.version))
+        });
+
+        let mut components: Vec<BomComponent> = Vec::with_capacity(raw.len());
+        let mut ecosystems: Vec<String> = Vec::with_capacity(4);
         let mut license_summary: BTreeMap<String, usize> = BTreeMap::new();
-        let mut components = Vec::with_capacity(deduped.len());
-        for (_, comp) in deduped {
-            ecosystems_set.insert(comp.ecosystem.clone());
-            *license_summary.entry(comp.license.clone()).or_insert(0) += 1;
+
+        for comp in raw {
+            if let Some(prev) = components.last_mut()
+                && prev.ecosystem == comp.ecosystem
+                && prev.name == comp.name
+                && prev.version == comp.version
+            {
+                if prev.license == UNKNOWN_LICENSE && comp.license != UNKNOWN_LICENSE {
+                    prev.license = comp.license;
+                }
+                if prev.source.is_none() && comp.source.is_some() {
+                    prev.source = comp.source;
+                }
+                if prev.checksum.is_none() && comp.checksum.is_some() {
+                    prev.checksum = comp.checksum;
+                }
+                continue;
+            }
+            if ecosystems.last().map(String::as_str) != Some(comp.ecosystem.as_str()) {
+                ecosystems.push(comp.ecosystem.clone());
+            }
             components.push(comp);
+        }
+
+        for comp in &components {
+            if let Some(count) = license_summary.get_mut(comp.license.as_str()) {
+                *count += 1;
+            } else {
+                license_summary.insert(comp.license.clone(), 1);
+            }
         }
 
         Self {
             schema_version: BOM_SCHEMA_VERSION,
             app_version: app_version.into(),
-            ecosystems: ecosystems_set.into_iter().collect(),
+            ecosystems,
             license_summary,
             components,
         }
