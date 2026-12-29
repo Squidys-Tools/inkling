@@ -515,6 +515,12 @@ impl InklingApp {
         self.detail_body = TextEdit::new(body);
         self.detail_note = TextEdit::new(note);
         self.detail_dirty = false;
+        if let Some(article) = self.library.articles.get(id) {
+            let embedded = super::pictures::embedded_markdown_images(article);
+            if !embedded.is_empty() {
+                self.pictures.hold(&embedded);
+            }
+        }
         self.reader_mode = self
             .library
             .card_by_id(id)

@@ -13,6 +13,7 @@ inkling-bom = { path = "../inkling-bom" }
 inkling-bookmarks = { path = "../inkling-bookmarks" }
 inkling-core = { path = "../inkling-core" }
 inkling-mascot-wasm = { path = "../inkling-mascot-wasm", default-features = false }
+inkling-pdf = { path = "../inkling-pdf" }
 inkling-protocol = { path = "../inkling-protocol" }
 inkling-rune-kit = { path = "../inkling-rune-kit" }
 rune.workspace = true
@@ -22,7 +23,6 @@ uuid.workspace = true
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 inkling-db = { path = "../inkling-db" }
-inkling-pdf = { path = "../inkling-pdf" }
 tokio.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]

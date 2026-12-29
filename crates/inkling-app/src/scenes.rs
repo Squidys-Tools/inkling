@@ -188,6 +188,7 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("site-reader", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
         s.set_theme(InklingThemeMode::Dark);
         s.open_item("demo-article-1");
         s.reader_mode = true;
@@ -197,6 +198,9 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("site-pdf", |s| {
         s.library = demo_library_store();
+        s.pictures.preload_samples();
+        s.pdf
+            .preload_sample("samples/vector-rasterization.pdf", 600.0);
         s.set_theme(InklingThemeMode::Dark);
         s.open_item("demo-pdf-1");
         if s.sidebar.is_open() {

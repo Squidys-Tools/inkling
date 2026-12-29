@@ -663,7 +663,9 @@ fn detail_pdf_stage(s: &InklingApp, card: &LibraryCard, path: &str, k: &Kit) -> 
         .on_visible(move |app: &mut InklingApp, visible, _| {
             if !visible {
                 app.pdf.close(&path);
-            } else if let Some(file) = app.pictures.file(&path) {
+            } else if !app.pdf.open_embedded(&path)
+                && let Some(file) = app.pictures.file(&path)
+            {
                 app.pdf.open(&path, file);
             }
         })
