@@ -137,6 +137,40 @@ pub struct LibraryCard {
     pub updated_at: i64,
 }
 
+impl LibraryCard {
+    /// The words shown beside an item: what was read from a PDF or picture, else its
+    /// description. A picture's own caption wins, and text read from it shows only
+    /// when most of it looks like words.
+    #[must_use]
+    pub fn info_text(&self) -> &str {
+        let caption = self.description.as_deref().map_or("", str::trim);
+        let read = self.ocr_text.trim();
+        match ItemKind::parse_or_default(&self.kind) {
+            ItemKind::Image if !caption.is_empty() => caption,
+            ItemKind::Image if looks_like_words(read) => read,
+            ItemKind::Image => "",
+            ItemKind::Pdf if !read.is_empty() => read,
+            _ => caption,
+        }
+    }
+}
+
+fn looks_like_words(text: &str) -> bool {
+    let is_word = |token: &&str| {
+        if token.chars().all(|c| c.is_ascii_alphabetic()) {
+            token.len() >= 3 && token.contains(|c: char| "aeiouy".contains(c.to_ascii_lowercase()))
+        } else {
+            token.chars().all(char::is_alphabetic) && token.chars().count() >= 2
+        }
+    };
+    let tokens: Vec<&str> = text
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .collect();
+    let words = tokens.iter().copied().filter(is_word).count();
+    !tokens.is_empty() && words * 100 >= tokens.len() * 45
+}
+
 /// Full item record returned when viewing an individual item.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -651,6 +685,27 @@ pub(crate) mod serde_bytes_b64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_picture_shows_its_caption_or_only_readable_text() {
+        let mut card: LibraryCard = serde_json::from_value(serde_json::json!({
+            "id": "a", "kind": "image", "title": null, "description": null,
+            "sourceUrl": null, "sourceLabel": null, "localAssetPath": null,
+            "thumbnailPath": null, "ocrText": "l1 ||| Zx 7 qq ~ rn 4O", "createdAt": 0,
+            "archived": false, "metadata": {}, "hasArticleContent": false, "updatedAt": 0
+        }))
+        .expect("a card");
+        assert_eq!(card.info_text(), "", "stray marks are not words");
+
+        "PLEASE KEEP THIS DOOR CLOSED".clone_into(&mut card.ocr_text);
+        assert_eq!(card.info_text(), "PLEASE KEEP THIS DOOR CLOSED");
+
+        card.description = Some("A wolf standing in snow.".to_owned());
+        assert_eq!(card.info_text(), "A wolf standing in snow.");
+
+        "pdf".clone_into(&mut card.kind);
+        assert_eq!(card.info_text(), "PLEASE KEEP THIS DOOR CLOSED");
+    }
 
     #[test]
     fn item_kind_matches_wire_names() {
