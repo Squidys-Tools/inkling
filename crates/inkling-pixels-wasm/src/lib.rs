@@ -76,19 +76,24 @@ pub fn rasterize_dissolve_rgba(
 ) -> usize {
     let pixel_count = thresholds.len().min(out_rgba.len() / 4);
     let safe_amount = if amount.is_finite() { amount } else { 0.0 };
-    for (i, &threshold) in thresholds[..pixel_count].iter().enumerate() {
-        let base = i * 4;
-        if threshold < safe_amount {
-            out_rgba[base] = rgba_fill[0];
-            out_rgba[base + 1] = rgba_fill[1];
-            out_rgba[base + 2] = rgba_fill[2];
-            out_rgba[base + 3] = rgba_fill[3];
-        } else {
-            out_rgba[base] = 0;
-            out_rgba[base + 1] = 0;
-            out_rgba[base + 2] = 0;
-            out_rgba[base + 3] = 0;
+    let (pixels, _) = out_rgba[..pixel_count * 4].as_chunks_mut::<4>();
+    let (t_quads, t_rem) = thresholds[..pixel_count].as_chunks::<4>();
+    let (p_quads, p_rem) = pixels.as_chunks_mut::<4>();
+    for (tq, pq) in t_quads.iter().zip(p_quads.iter_mut()) {
+        for lane in 0..4 {
+            pq[lane] = if tq[lane] < safe_amount {
+                rgba_fill
+            } else {
+                [0; 4]
+            };
         }
+    }
+    for (&threshold, px) in t_rem.iter().zip(p_rem.iter_mut()) {
+        *px = if threshold < safe_amount {
+            rgba_fill
+        } else {
+            [0; 4]
+        };
     }
     pixel_count * 4
 }
