@@ -19,10 +19,10 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
-  fmt:
-    name: "Rust: fmt"
+  fmt-and-wasm:
+    name: "Rust: fmt & wasm32"
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -31,10 +31,21 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           components: rustfmt
-          cache: "false"
+          targets: wasm32-unknown-unknown
+          shared-key: ci-wasm
+          save-if: "false"
 
       - name: Check Rust formatting
         run: cargo fmt --all -- --check
+
+      - name: Verify WASM crates compile for wasm32-unknown-unknown
+        run: |
+          cargo check --target wasm32-unknown-unknown --profile wasm-release \
+            -p inkling-pixels-wasm \
+            -p inkling-mascot-wasm \
+            -p inkling-goo-wasm \
+            -p inkling-layout-wasm \
+            -p inkling-search-wasm
 
   clippy:
     name: "Rust: clippy"
@@ -65,8 +76,8 @@ jobs:
       - name: Run strict Clippy across all workspace crates
         run: cargo clippy --profile ci --workspace --all-targets -- -D warnings
 
-  test-core:
-    name: "Rust: test (core & crates)"
+  test-backend:
+    name: "Rust: test (backend)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -83,7 +94,7 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           use-mold: "true"
-          shared-key: ci-test-core
+          shared-key: ci-test-backend
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-nextest
@@ -91,16 +102,9 @@ jobs:
         with:
           tool: nextest
 
-      - name: Run core & utility crate test suites
+      - name: Run backend workspace test suite
         run: |
           cargo nextest run --cargo-profile ci --no-fail-fast --workspace \
-            --exclude inkling-ai \
-            --exclude inkling-ocr \
-            --exclude inkling-jobs \
-            --exclude inkling-server \
-            --exclude inkling-service \
-            --exclude inkling-desktop \
-            --exclude inkling-cli \
             --exclude inkling-rune-kit \
             --exclude inkling-app-state \
             --exclude inkling-views-library \
@@ -108,45 +112,8 @@ jobs:
             --exclude inkling-app \
             --exclude inkling-qa
 
-  test-server-ai:
-    name: "Rust: test (server & AI)"
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install linker and minimal native libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            mold clang pkg-config libssl-dev
-
-      - uses: ./.github/actions/setup-rust
-        with:
-          use-mold: "true"
-          shared-key: ci-test-server-ai
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      - name: Install cargo-nextest
-        uses: taiki-e/install-action@72c3ce8c13229c05980c8b8d810f42bc12148908 # v2.91.12
-        with:
-          tool: nextest
-
-      - name: Run server, jobs, desktop host, and AI/OCR test suites
-        run: |
-          cargo nextest run --cargo-profile ci --no-fail-fast \
-            -p inkling-ai \
-            -p inkling-ocr \
-            -p inkling-jobs \
-            -p inkling-server \
-            -p inkling-service \
-            -p inkling-desktop \
-            -p inkling-cli
-
-  test-app:
-    name: "Rust: test (app & UI)"
+  test-app-qa:
+    name: "Rust: test & QA (app)"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -167,7 +134,7 @@ jobs:
       - uses: ./.github/actions/setup-rust
         with:
           use-mold: "true"
-          shared-key: ci-test-app
+          shared-key: ci-test-app-qa
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Install cargo-nextest
@@ -175,7 +142,7 @@ jobs:
         with:
           tool: nextest
 
-      - name: Run Rune UI and desktop app test suites
+      - name: Run Rune UI and desktop app test suite
         run: |
           cargo nextest run --cargo-profile ci --no-fail-fast \
             -p inkling-rune-kit \
@@ -185,53 +152,5 @@ jobs:
             -p inkling-app \
             -p inkling-qa
 
-  qa:
-    name: "Rust: headless Rune QA"
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Install linker and headless Rune libraries
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            mold clang \
-            libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
-            libxi-dev libxrandr-dev libvulkan-dev libfontconfig1-dev \
-            pkg-config libssl-dev
-
-      - uses: ./.github/actions/setup-rust
-        with:
-          use-mold: "true"
-          shared-key: ci-qa
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
       - name: Run headless Rune UI QA suite
         run: cargo run --profile ci -p inkling-qa -- run
-
-  wasm32:
-    name: "Rust: wasm32 check"
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-rust
-        with:
-          targets: wasm32-unknown-unknown
-          shared-key: ci-wasm
-          save-if: "false"
-
-      - name: Verify WASM crates compile for wasm32-unknown-unknown
-        run: |
-          cargo check --target wasm32-unknown-unknown --profile wasm-release \
-            -p inkling-pixels-wasm \
-            -p inkling-mascot-wasm \
-            -p inkling-goo-wasm \
-            -p inkling-layout-wasm \
-            -p inkling-search-wasm
