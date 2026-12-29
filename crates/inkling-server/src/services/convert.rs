@@ -98,7 +98,7 @@ pub fn lib_err(err: LibraryError) -> ConnectError {
     ConnectError::new(ErrorCode::FailedPrecondition, err.message)
 }
 
-pub fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
+pub const fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
     EnumValue::Known(match kind {
         ItemKind::Article => pb::ItemKind::ITEM_KIND_ARTICLE,
         ItemKind::Image => pb::ItemKind::ITEM_KIND_IMAGE,
@@ -112,7 +112,7 @@ pub fn pb_item_kind(kind: ItemKind) -> EnumValue<pb::ItemKind> {
     })
 }
 
-fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
+const fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
     meta.social.is_none()
         && meta.image_urls.is_none()
         && meta.image_dimensions.is_none()
@@ -126,6 +126,7 @@ fn is_card_metadata_empty(meta: &CardMetadata) -> bool {
         && meta.reading_minutes.is_none()
         && meta.author.is_none()
         && meta.book.is_none()
+        && meta.sample.is_none()
 }
 
 pub fn pb_card(card: LibraryCard) -> pb::LibraryCard {
