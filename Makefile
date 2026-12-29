@@ -41,13 +41,14 @@ ts-lint: ## Run oxlint across remaining TypeScript packages and apps
 	$(BUN) x oxlint
 
 ts-typecheck: ## Run TypeScript typechecking across remaining packages
+	$(BUN) run --cwd packages/inkling-wasm typecheck
 	$(BUN) run --cwd packages/inkling-rpc typecheck
 	$(BUN) run --cwd packages/inkling-library-core typecheck
 	$(BUN) run --cwd apps/extension typecheck
 	$(BUN) run --cwd apps/site typecheck
 
 ts-test: ## Run Bun tests across remaining packages, extension, and site
-	$(BUN) test packages apps/extension apps/site tools/repo/version.test.ts
+	$(BUN) test packages apps/extension apps/site tools/repo/version.test.ts tools/repo/vocabulary.test.ts
 
 fmt: ## Format Rust and TypeScript sources
 	$(CARGO) fmt --all
