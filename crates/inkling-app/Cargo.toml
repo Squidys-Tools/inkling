@@ -8,6 +8,10 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+default = ["screen-capture"]
+screen-capture = ["dep:xcap"]
+
 [dependencies]
 clap.workspace = true
 inkling-ai = { path = "../inkling-ai" }
@@ -28,7 +32,7 @@ rune = { workspace = true, features = ["native-file-dialog"] }
 rune-kit.workspace = true
 tokio.workspace = true
 tracing.workspace = true
-xcap.workspace = true
+xcap = { workspace = true, optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2-core-graphics.workspace = true
