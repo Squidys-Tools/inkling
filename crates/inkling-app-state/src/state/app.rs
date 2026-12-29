@@ -12,7 +12,7 @@ use rune_kit::shell::{PaneState, Reorder};
 use super::capture::{CaptureForm, NewSpaceForm};
 use super::library::{CardSize, KindFilter, LibraryStore};
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
-use super::settings::{ReaderWidth, SettingsState, UpdateChannel};
+use super::settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateNotice};
 use crate::backend::PersistenceSink;
 use crate::platform::{PlatformKind, current_platform};
 
@@ -267,7 +267,7 @@ impl InklingApp {
     /// Updates software update release channel and persists it to SQLite.
     pub fn set_update_channel(&mut self, channel: UpdateChannel) {
         self.settings.update_channel = channel;
-        self.settings.update_offer = None;
+        self.settings.update = None;
         if let Some(ref sink) = self.persistence {
             sink.set_update_channel(channel);
             let value = match channel {
@@ -538,8 +538,16 @@ impl InklingApp {
 
     /// Downloads or installs, whichever the Updates tab is offering.
     pub fn take_update_offer(&mut self) {
-        if let (Some(sink), Some(offer)) = (&self.persistence, &self.settings.update_offer) {
-            sink.start_update(offer);
+        let offer = self.settings.update.as_ref().and_then(UpdateNotice::offer);
+        if let (Some(sink), Some(offer)) = (&self.persistence, offer) {
+            sink.start_update(&offer);
+        }
+    }
+
+    /// Stops the download that is running.
+    pub fn cancel_update(&mut self) {
+        if let Some(ref sink) = self.persistence {
+            sink.cancel_update();
         }
     }
 

@@ -1,7 +1,8 @@
 //! Deterministic named scenes for `--snap`, `--tree`, `--script`, and `inkling-qa`.
 
 use inkling_app_state::{
-    CaptureTab, InklingApp, ModalKind, Route, SettingsTab, demo_library_store,
+    CaptureTab, InklingApp, ModalKind, Route, SettingsTab, UpdateNotice, UpdateStage,
+    demo_library_store,
 };
 use inkling_rune_kit::InklingThemeMode;
 
@@ -113,6 +114,17 @@ pub const SCENES: &[SceneEntry] = &[
         s.library = demo_library_store();
         s.open_settings(SettingsTab::Updates);
     }),
+    ("update-available", |s| {
+        s.library = demo_library_store();
+        s.settings.update = Some(sample_update(UpdateStage::Available));
+    }),
+    ("update-downloading", |s| {
+        s.library = demo_library_store();
+        s.settings.update = Some(sample_update(UpdateStage::Downloading { percent: 42 }));
+        s.settings.update_missed = Some("9.0.0".to_owned());
+        "Downloading v9.0.0 · 42%".clone_into(&mut s.settings.update_status);
+        s.open_settings(SettingsTab::Updates);
+    }),
     ("settings-bom", |s| {
         s.library = demo_library_store();
         s.open_settings(SettingsTab::OpenSource);
@@ -130,3 +142,10 @@ pub const SCENES: &[SceneEntry] = &[
         s.open_modal(ModalKind::Shortcuts);
     }),
 ];
+
+fn sample_update(stage: UpdateStage) -> UpdateNotice {
+    UpdateNotice {
+        version: "9.0.0".to_owned(),
+        stage,
+    }
+}

@@ -62,6 +62,8 @@ pub trait PersistenceSink: Send + Sync {
 
     /// Downloads or installs `offer` without blocking; progress arrives as state changes.
     fn start_update(&self, _offer: &UpdateOffer) {}
+
+    fn cancel_update(&self) {}
 }
 
 /// Loads the persisted appearance theme from `appearance.theme` if set in SQLite.

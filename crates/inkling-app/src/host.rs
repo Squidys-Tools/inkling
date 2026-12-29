@@ -12,7 +12,9 @@ use clap::Parser;
 use inkling_app_state::backend::{
     PersistenceSink, SqlitePersistenceSink, apply_saved_preferences, snapshot_from_db,
 };
-use inkling_app_state::{InklingApp, LibraryStore, UpdateChannel, UpdateOffer};
+use inkling_app_state::{
+    InklingApp, LibraryStore, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
+};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
@@ -128,9 +130,12 @@ fn install_target() -> Option<InstallTarget> {
 }
 
 /// What the Updates tab says, and what it offers to do.
-fn update_view(state: &UpdateState) -> (String, Option<UpdateOffer>) {
-    let download = |version: &str| UpdateOffer::Download {
-        version: version.to_owned(),
+fn update_view(state: &UpdateState) -> (String, Option<UpdateNotice>) {
+    let notice = |version: &str, stage| {
+        Some(UpdateNotice {
+            version: version.to_owned(),
+            stage,
+        })
     };
     match &state.phase {
         UpdatePhase::Idle => (format!("inkling v{}", state.current_version), None),
@@ -138,7 +143,7 @@ fn update_view(state: &UpdateState) -> (String, Option<UpdateOffer>) {
         UpdatePhase::UpToDate => (format!("Up to date (v{}).", state.current_version), None),
         UpdatePhase::Available { release } => (
             format!("Update available: v{}", release.version),
-            Some(download(&release.version)),
+            notice(&release.version, UpdateStage::Available),
         ),
         UpdatePhase::Downloading {
             release,
@@ -146,9 +151,15 @@ fn update_view(state: &UpdateState) -> (String, Option<UpdateOffer>) {
             total_bytes,
         } => {
             let percent = downloaded_bytes.saturating_mul(100) / (*total_bytes).max(1);
+            let percent = u8::try_from(percent.min(100)).unwrap_or(100);
+            let status = if percent == 100 {
+                format!("Verifying v{}…", release.version)
+            } else {
+                format!("Downloading v{} · {percent}%", release.version)
+            };
             (
-                format!("Downloading v{} · {percent}%", release.version),
-                None,
+                status,
+                notice(&release.version, UpdateStage::Downloading { percent }),
             )
         }
         UpdatePhase::Ready {
@@ -159,17 +170,23 @@ fn update_view(state: &UpdateState) -> (String, Option<UpdateOffer>) {
             install_error.clone().unwrap_or_else(|| {
                 format!("v{} downloaded and ready to install.", release.version)
             }),
-            Some(UpdateOffer::Install {
-                version: release.version.clone(),
-            }),
+            notice(
+                &release.version,
+                UpdateStage::Ready {
+                    failed: install_error.is_some(),
+                },
+            ),
         ),
-        UpdatePhase::Installing { release } => (format!("Installing v{}…", release.version), None),
+        UpdatePhase::Installing { release } => (
+            format!("Installing v{}…", release.version),
+            notice(&release.version, UpdateStage::Installing),
+        ),
         UpdatePhase::Error {
             message,
             release: Some(release),
         } => (
             format!("Update download failed: {message}"),
-            Some(download(&release.version)),
+            notice(&release.version, UpdateStage::Failed),
         ),
         UpdatePhase::Error { message, .. } => (format!("Update check failed: {message}"), None),
     }
@@ -177,18 +194,20 @@ fn update_view(state: &UpdateState) -> (String, Option<UpdateOffer>) {
 
 /// Copies `state` into the settings, answering whether anything on screen changed.
 fn show_update(app: &mut InklingApp, state: &UpdateState) -> bool {
-    let (status, offer) = update_view(state);
+    let (status, update) = update_view(state);
     let channel = match state.channel {
         UpdaterChannel::Stable => UpdateChannel::Stable,
         UpdaterChannel::Nightly => UpdateChannel::Beta,
     };
     let settings = &mut app.settings;
     let changed = settings.update_status != status
-        || settings.update_offer != offer
+        || settings.update != update
+        || settings.update_missed != state.missed_install
         || settings.update_channel != channel
         || settings.automatic_updates != state.automatic_updates;
     settings.update_status = status;
-    settings.update_offer = offer;
+    settings.update = update;
+    settings.update_missed.clone_from(&state.missed_install);
     settings.update_channel = channel;
     settings.automatic_updates = state.automatic_updates;
     changed
@@ -475,6 +494,13 @@ impl PersistenceSink for LiveDesktopSink {
         });
     }
 
+    fn cancel_update(&self) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.cancel_download().await;
+        });
+    }
+
     fn start_update(&self, offer: &UpdateOffer) {
         let updater = Arc::clone(&self.updater);
         let offer = offer.clone();
@@ -546,6 +572,7 @@ mod tests {
             current_version: "1.0.0".to_owned(),
             channel: UpdaterChannel::Nightly,
             automatic_updates: true,
+            missed_install: None,
             phase: UpdatePhase::Error {
                 message: "no space left".to_owned(),
                 release: Some(release.clone()),
@@ -556,21 +583,36 @@ mod tests {
         assert!(!show_update(&mut app, &state));
         assert_eq!(app.settings.update_channel, UpdateChannel::Beta);
         assert!(app.settings.automatic_updates);
+        let offer = |app: &InklingApp| app.settings.update.as_ref().and_then(UpdateNotice::offer);
         assert_eq!(
-            app.settings.update_offer,
+            offer(&app),
             Some(UpdateOffer::Download {
                 version: "9.0.0".to_owned()
             })
         );
 
+        state.phase = UpdatePhase::Downloading {
+            release: release.clone(),
+            downloaded_bytes: 1,
+            total_bytes: 4,
+        };
+        show_update(&mut app, &state);
+        assert_eq!(
+            app.settings.update.as_ref().map(|update| update.stage),
+            Some(UpdateStage::Downloading { percent: 25 })
+        );
+        assert_eq!(offer(&app), None);
+
+        state.missed_install = Some("9.0.0".to_owned());
         state.phase = UpdatePhase::Ready {
             release,
             staged_path: PathBuf::from("staged"),
             install_error: None,
         };
         show_update(&mut app, &state);
+        assert_eq!(app.settings.update_missed.as_deref(), Some("9.0.0"));
         assert_eq!(
-            app.settings.update_offer,
+            offer(&app),
             Some(UpdateOffer::Install {
                 version: "9.0.0".to_owned()
             })

@@ -1,7 +1,9 @@
 //! Extension, AI & MCP, Updates, Open Source (BOM), and About Settings tabs.
 
-use inkling_app_state::{InklingApp, UpdateChannel, UpdateOffer};
-use inkling_rune_kit::{BlotTone, InklingTokens, blot_figure_el, section_eyebrow, status_chip};
+use inkling_app_state::{InklingApp, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage};
+use inkling_rune_kit::{
+    BlotTone, InklingTokens, blot_figure_el, goo_progress_el, section_eyebrow, status_chip,
+};
 use rune::{El, col, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextInput};
 
@@ -99,6 +101,95 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
         )
 }
 
+/// What the updater last reported, what can be done about it, and a download's progress.
+fn update_status_box(s: &InklingApp, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let update = s.settings.update.as_ref();
+    let offer = update.and_then(UpdateNotice::offer).map(|offer| {
+        let label = match offer {
+            UpdateOffer::Download { .. } => "Download",
+            UpdateOffer::Install { .. } => "Restart to update",
+        };
+        Button::new(label)
+            .variant(ButtonVariant::Submit)
+            .control_size(ControlSize::Regular)
+            .on_press(InklingApp::take_update_offer)
+            .build(k)
+            .key("settings-update-action-btn")
+    });
+    let percent = update.and_then(|update| match update.stage {
+        UpdateStage::Downloading { percent } => Some(percent),
+        _ => None,
+    });
+    let mut actions = row().items_center().gap(8.0);
+    if let Some(offer) = offer {
+        actions = actions.child(offer);
+    }
+    if percent.is_some_and(|percent| percent < 100) {
+        actions = actions.child(
+            Button::new("Cancel download")
+                .variant(ButtonVariant::Neutral)
+                .control_size(ControlSize::Regular)
+                .on_press(InklingApp::cancel_update)
+                .build(k)
+                .key("settings-update-cancel-btn"),
+        );
+    }
+    actions = actions.child(
+        Button::new("Check now")
+            .variant(ButtonVariant::Neutral)
+            .control_size(ControlSize::Regular)
+            .on_press(InklingApp::check_for_updates)
+            .build(k)
+            .key("settings-check-updates-btn"),
+    );
+
+    let mut status = col()
+        .w_full()
+        .padding(14.0)
+        .gap(10.0)
+        .radius(12.0)
+        .fill(t.sunken)
+        .border(1.0, t.border)
+        .child(
+            row()
+                .w_full()
+                .items_center()
+                .justify_between()
+                .gap(12.0)
+                .child(
+                    text(s.settings.update_status.clone())
+                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+                        .color(t.ink_soft)
+                        .wrap()
+                        .grow(1.0)
+                        .min_w(0.0),
+                )
+                .child(actions),
+        );
+    if let Some(percent) = percent {
+        status = status.child(goo_progress_el(
+            360.0,
+            14.0,
+            s.clock_secs,
+            f64::from(percent) / 100.0,
+            t.accent,
+        ));
+    }
+    if let Some(ref version) = s.settings.update_missed {
+        status = status.child(
+            text(format!(
+                "The previous installation of inkling {version} did not apply. Try the update here or install it by hand."
+            ))
+            .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+            .color(t.danger)
+            .wrap()
+            .w_full(),
+        );
+    }
+    status
+}
+
 pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let mut channels = row()
@@ -148,52 +239,12 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
         );
     }
 
-    let offer = s.settings.update_offer.as_ref().map(|offer| {
-        let label = match offer {
-            UpdateOffer::Download { .. } => "Download",
-            UpdateOffer::Install { .. } => "Restart to update",
-        };
-        Button::new(label)
-            .variant(ButtonVariant::Submit)
-            .control_size(ControlSize::Regular)
-            .on_press(InklingApp::take_update_offer)
-            .build(k)
-            .key("settings-update-action-btn")
-    });
-    let mut actions = row().items_center().gap(8.0);
-    if let Some(offer) = offer {
-        actions = actions.child(offer);
-    }
-    actions = actions.child(
-        Button::new("Check now")
-            .variant(ButtonVariant::Neutral)
-            .control_size(ControlSize::Regular)
-            .on_press(InklingApp::check_for_updates)
-            .build(k)
-            .key("settings-check-updates-btn"),
-    );
-
     col()
         .w_full()
         .gap(14.0)
         .child(section_eyebrow("Software Updates", k))
         .child(channels)
-        .child(
-            row()
-                .w_full()
-                .items_center()
-                .justify_between()
-                .padding(14.0)
-                .radius(12.0)
-                .fill(t.sunken)
-                .border(1.0, t.border)
-                .child(
-                    text(s.settings.update_status.clone())
-                        .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
-                        .color(t.ink_soft),
-                )
-                .child(actions),
-        )
+        .child(update_status_box(s, k))
         .child(setting_toggle_row(
             "setting-automatic-updates",
             "Automatic updates",

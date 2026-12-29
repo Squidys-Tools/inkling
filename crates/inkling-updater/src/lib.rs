@@ -416,6 +416,85 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_install_that_did_not_apply_is_reported_until_it_does() {
+        let dir = tempdir().expect("tempdir");
+        let addr = serve_release("2.0.0", b"new").await;
+        let path = dir.path().join("updates.json");
+        let controller = appimage_updater(addr, dir.path()).with_preferences(path.clone());
+        controller.check_now().await;
+        controller.download_available().await.expect("download");
+        controller.install("2.0.0").await;
+
+        let missed_by = async |running: &str| {
+            UpdateController::new(running, dir.path().to_path_buf())
+                .with_preferences(path.clone())
+                .state()
+                .await
+                .missed_install
+        };
+
+        assert_eq!(missed_by("1.0.0").await.as_deref(), Some("2.0.0"));
+        assert_eq!(missed_by("2.0.0").await, None);
+    }
+
+    #[tokio::test]
+    async fn a_download_that_has_gone_quiet_can_be_cancelled() {
+        let dir = tempdir().expect("tempdir");
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().expect("addr");
+        let releases_json = format!(
+            r#"[{{"tag_name":"v2.0.0","draft":false,"prerelease":false,"assets":[{{"name":"Inkling-2.0.0-x64.AppImage","browser_download_url":"http://{addr}/download","size":100,"digest":"sha256:{}"}}]}}]"#,
+            "a".repeat(64)
+        );
+        tokio::spawn(async move {
+            let mut stalled = Vec::new();
+            while let Ok((mut sock, _)) = listener.accept().await {
+                let mut buf = [0_u8; 1024];
+                let n = sock.read(&mut buf).await.unwrap_or(0);
+                let download = String::from_utf8_lossy(&buf[..n]).starts_with("GET /download");
+                let (length, body) = if download {
+                    (100, "a")
+                } else {
+                    (releases_json.len(), releases_json.as_str())
+                };
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}"
+                );
+                let _ = sock.write_all(resp.as_bytes()).await;
+                if download {
+                    stalled.push(sock);
+                }
+            }
+        });
+        let controller = std::sync::Arc::new(appimage_updater(addr, dir.path()));
+        let mut states = controller.subscribe();
+        controller.check_now().await;
+
+        let downloading = std::sync::Arc::clone(&controller);
+        let download = tokio::spawn(async move { downloading.download_available().await });
+        states
+            .wait_for(|state| matches!(state.phase, UpdatePhase::Downloading { .. }))
+            .await
+            .expect("started");
+        controller.cancel_download().await;
+        let outcome = tokio::time::timeout(std::time::Duration::from_secs(5), download)
+            .await
+            .expect("cancel did not wait for the server")
+            .expect("task");
+
+        assert!(matches!(outcome, Err(UpdateError::Cancelled)));
+        assert!(matches!(
+            controller.state().await.phase,
+            UpdatePhase::Available { .. }
+        ));
+        assert!(
+            !dir.path()
+                .join(".updates/Inkling-2.0.0-x64.AppImage")
+                .exists()
+        );
+    }
+
+    #[tokio::test]
     async fn automatic_updates_choice_survives_a_restart() {
         let dir = tempdir().expect("tempdir");
         let path = dir.path().join("updates.json");
