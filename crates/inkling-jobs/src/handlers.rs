@@ -326,8 +326,13 @@ async fn read_page(
             extracted.reading_minutes.into(),
         );
     }
-    if let Some(author) = extracted.author {
+    let mut book = extracted.book;
+    let book_author = book.as_mut().and_then(|book| book.author.take());
+    if let Some(author) = book_author.or(extracted.author) {
         metadata.insert("author".to_owned(), author.into());
+    }
+    if let Some(isbn) = book.as_ref().and_then(|book| book.isbn.clone()) {
+        metadata.insert("isbn".to_owned(), isbn.into());
     }
     if let Some(published) = extracted.published_date {
         metadata.insert("publishedDate".to_owned(), published.into());
@@ -351,8 +356,13 @@ async fn read_page(
         })
         .await?;
 
-    // The page's picture is kept, so the card survives the page going away.
-    if item.detail.thumbnail_path.is_none()
+    // The page's picture is kept, so the card survives the page going away. A book's is
+    // its cover.
+    if let Some(book) = book {
+        if item.detail.thumbnail_path.is_none() {
+            keep_book_cover(ctx, id, book).await;
+        }
+    } else if item.detail.thumbnail_path.is_none()
         && let Some(lead) = lead
         && let Err(error) = keep_lead_image(ctx, id, &lead).await
     {
@@ -361,13 +371,43 @@ async fn read_page(
     Ok(())
 }
 
-async fn keep_lead_image(ctx: &JobContext, item_id: &str, url: &str) -> Result<(), JobExecError> {
+/// The first of the page's pictures that is shaped like a cover, else Open Library's for
+/// the ISBN. With none, the card draws one.
+async fn keep_book_cover(ctx: &JobContext, item_id: &str, book: inkling_ingest::PageBook) {
+    let looked_up = book
+        .isbn
+        .as_deref()
+        .map(inkling_ingest::open_library_cover_url);
+    for url in book.covers.into_iter().chain(looked_up) {
+        let kept = async {
+            let bytes = fetch_picture(ctx, &url).await?;
+            let (width, height) = inkling_media::oriented_dimensions(&bytes)?;
+            if !inkling_ingest::is_cover_shape(width, height) {
+                return Ok(false);
+            }
+            keep_picture(ctx, item_id, bytes).await?;
+            Ok::<_, JobExecError>(true)
+        };
+        match kept.await {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(error) => tracing::debug!(item_id, %error, "book cover could not be kept"),
+        }
+    }
+}
+
+async fn fetch_picture(ctx: &JobContext, url: &str) -> Result<Vec<u8>, JobExecError> {
     let picture = SafeFetcher::new(ctx.fetch_options.clone())
         .with_max_bytes(MAX_MEDIA_BYTES)
         .with_allowed_content_types(vec!["image/*".to_owned()])
         .fetch(url)
         .await?;
-    keep_picture(ctx, item_id, picture.bytes).await
+    Ok(picture.bytes)
+}
+
+async fn keep_lead_image(ctx: &JobContext, item_id: &str, url: &str) -> Result<(), JobExecError> {
+    let bytes = fetch_picture(ctx, url).await?;
+    keep_picture(ctx, item_id, bytes).await
 }
 
 /// Draws `bytes` as the item's thumbnail and keeps the picture's shape with it.
@@ -625,12 +665,22 @@ mod tests {
             ocr: Arc::new(NoWords),
             fetch_options: FetchOptions::default(),
         };
-        // Each link is shortened, so only the page it lands on says what it is.
-        for (number, lands, kind) in [
-            (1, "https://www.youtube.com/watch?v=abc", "Video"),
-            (2, "https://mastodon.social/@rust/1122334455", "Post"),
-            (3, "https://www.goodreads.com/book/show/12345", "Book"),
-            (4, "https://example.com/essay", "Article"),
+        // Each link is shortened, so only the page it lands on says what it is. No page
+        // here offers a picture, so nothing is fetched.
+        let plain = "<title>A page</title>";
+        let described = r#"<title>Tide Tables</title><script type="application/ld+json">
+            {"@type":"Book","name":"Tide Tables","author":{"name":"Mara Okafor"}}</script>"#;
+        for (number, lands, html, kind) in [
+            (1, "https://www.youtube.com/watch?v=abc", plain, "Video"),
+            (2, "https://mastodon.social/@rust/1122334455", plain, "Post"),
+            (
+                3,
+                "https://www.goodreads.com/book/show/12345",
+                plain,
+                "Book",
+            ),
+            (4, "https://example.com/essay", plain, "Article"),
+            (5, "https://press.example/titles/tides", described, "Book"),
         ] {
             let saved = db
                 .capture_url(CaptureUrlInput {
@@ -645,11 +695,14 @@ mod tests {
                 final_url: lands.to_owned(),
                 status: 200,
                 content_type: Some("text/html".to_owned()),
-                bytes: b"<title>A page</title>".to_vec(),
+                bytes: html.as_bytes().to_vec(),
             };
             read_page(&ctx, &item, &page).await.expect("read");
             let item = load_item(&db, &saved.detail.id).await.expect("item");
             assert_eq!(item.detail.kind, kind, "{lands}");
+            if number == 5 {
+                assert_eq!(item.detail.metadata["author"], "Mara Okafor");
+            }
         }
     }
 }

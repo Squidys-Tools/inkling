@@ -208,6 +208,9 @@ pub fn classify_url(url: &Url) -> ItemKind {
     if is_fediverse_post(path) {
         return ItemKind::Post;
     }
+    if crate::book::isbn_in_link(url).is_some() {
+        return ItemKind::Book;
+    }
     ItemKind::Article
 }
 

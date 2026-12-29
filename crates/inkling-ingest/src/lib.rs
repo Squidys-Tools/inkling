@@ -1,11 +1,13 @@
 //! Untrusted web content ingestion, `ammonia`-backed HTML sanitization,
 //! declarative multi-provider URL classification, and article metadata extraction.
 
+pub mod book;
 pub mod extract;
 pub mod providers;
 pub mod sanitize;
 pub mod x_post;
 
+pub use book::{PageBook, is_cover_shape, isbn_in_link, normalize_isbn, open_library_cover_url};
 pub use extract::{
     ExtractedDocument, MAX_HTML_BYTES, extract_document, extract_document_with_limit,
 };
