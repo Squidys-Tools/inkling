@@ -62,6 +62,12 @@ impl InklingApp {
             .map(|url| DragItem::new().url(url))
     }
 
+    /// Brings back what the notice says was just moved to the Trash.
+    pub fn undo_trash(&mut self) {
+        let ids = self.toast.take().map(|toast| toast.restorable);
+        self.set_items_archived(&ids.unwrap_or_default(), false);
+    }
+
     /// Moves these items to the Trash, or brings them back.
     pub fn set_items_archived(&mut self, ids: &[String], archived: bool) {
         for id in ids {
@@ -70,11 +76,11 @@ impl InklingApp {
         }
         if ids.len() > 1 {
             let count = ids.len();
-            self.toast = Some(ToastNotice::info(if archived {
-                format!("Moved {count} items to Trash.")
+            self.toast = Some(if archived {
+                ToastNotice::with_undo_trash(format!("Moved {count} items to Trash."), ids.to_vec())
             } else {
-                format!("Restored {count} items to library.")
-            }));
+                ToastNotice::info(format!("Restored {count} items to library."))
+            });
         }
     }
 }

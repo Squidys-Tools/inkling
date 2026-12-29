@@ -1,6 +1,8 @@
 //! Global keyboard shortcut handler shared by the desktop app and browser WASM demo.
 
-use inkling_app_state::{CaptureTab, InklingApp, ModalKind, Route, SettingsTab, matching_commands};
+use inkling_app_state::{
+    CaptureTab, InklingApp, ModalKind, Route, SettingsTab, matching_commands, pdf_path,
+};
 use rune::{Key, KeyEvent, Tx};
 use rune_kit::shell;
 
@@ -12,7 +14,10 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if handle_command_shortcuts(s, ev, tx) {
         return true;
     }
-    if handle_detail_navigation(s, ev) {
+    if handle_detail_navigation(s, ev, tx) {
+        return true;
+    }
+    if handle_library_keys(s, ev, tx) {
         return true;
     }
     if handle_shuffle_keys(s, ev, tx) {
@@ -154,37 +159,96 @@ fn handle_capture_and_nav_shortcuts(s: &mut InklingApp, ev: &KeyEvent) -> bool {
 
 /// Previous / Next item navigation in Item Detail.
 ///
-/// Always allowed via `Cmd+[` / `Cmd+]`, or bare `[` / `]` only in read-only Reader Mode
-/// so typing Markdown links `[title](url)` or checkboxes `- [ ]` never hijacks the editor.
-fn handle_detail_navigation(s: &mut InklingApp, ev: &KeyEvent) -> bool {
+/// Left and Right step through the list underneath, outside a text field and with no PDF
+/// open; `Cmd+[` / `Cmd+]` always do, and bare `[` / `]` in read-only Reader Mode, so typing
+/// Markdown never moves off the editor. `Alt+Left` / `Alt+Right` go back and forward through
+/// the items opened.
+fn handle_detail_navigation(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
     let Route::Item(ref current_id) = s.route else {
         return false;
     };
     if s.modal.is_some() {
         return false;
     }
-    let bare_reader_key = |target: &str| {
-        s.reader_mode
-            && !ev.mods.cmd
-            && !ev.mods.ctrl
-            && !ev.mods.alt
-            && matches!(&ev.key, Key::Text(ch) if ch == target)
-    };
-    let go_prev = ev.is_command('[') || bare_reader_key("[");
-    let go_next = ev.is_command(']') || bare_reader_key("]");
+    let arrow = matches!(ev.key, Key::Left | Key::Right) && !s.search_focused && !tx.text_focused();
+    if arrow && ev.mods.alt && !ev.mods.cmd && !ev.mods.ctrl {
+        if ev.key == Key::Left {
+            s.view_back();
+        } else {
+            s.view_forward();
+        }
+        return true;
+    }
+    let bare = !ev.mods.cmd && !ev.mods.ctrl && !ev.mods.alt;
+    let steps = arrow
+        && bare
+        && !ev.mods.shift
+        && s.library
+            .card_by_id(current_id)
+            .is_none_or(|card| pdf_path(card).is_none());
+    let bare_reader_key =
+        |target: &str| s.reader_mode && bare && matches!(&ev.key, Key::Text(ch) if ch == target);
+    let go_prev = ev.is_command('[') || bare_reader_key("[") || (steps && ev.key == Key::Left);
+    let go_next = ev.is_command(']') || bare_reader_key("]") || (steps && ev.key == Key::Right);
     if !go_prev && !go_next {
         return false;
     }
     let (prev_id, next_id) = s.adjacent_item_ids(current_id);
     if go_prev && let Some(pid) = prev_id {
-        s.open_item(pid);
+        s.step_item(pid);
         return true;
     }
     if go_next && let Some(nid) = next_id {
-        s.open_item(nid);
+        s.step_item(nid);
         return true;
     }
     false
+}
+
+/// Delete and Select All, where no text field would take the key.
+fn handle_library_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {
+    if s.modal.is_some() || s.search_focused || tx.text_focused() {
+        return false;
+    }
+    let on_grid = matches!(s.route, Route::Everything | Route::Space(_) | Route::Trash);
+    if on_grid && ev.is_command('a') {
+        s.select_all_visible();
+        return true;
+    }
+    if !matches!(ev.key, Key::Delete | Key::Backspace) || ev.mods.alt || ev.mods.shift {
+        return false;
+    }
+    // Command+Backspace is how a Mac moves a file to the Trash; no other chord does.
+    let mac_chord = cfg!(target_os = "macos") && ev.key == Key::Backspace && !ev.mods.ctrl;
+    if (ev.mods.cmd || ev.mods.ctrl) && !mac_chord {
+        return false;
+    }
+    let ids = match &s.route {
+        Route::Item(id) => vec![id.clone()],
+        Route::Everything | Route::Space(_) if !s.library.selected_ids.is_empty() => {
+            s.library.selected_ids.iter().cloned().collect()
+        }
+        Route::Everything | Route::Space(_) => focused_card(s, tx).into_iter().collect(),
+        _ => Vec::new(),
+    };
+    let ids: Vec<String> = ids
+        .into_iter()
+        .filter(|id| s.library.card_by_id(id).is_some_and(|card| !card.archived))
+        .collect();
+    if ids.is_empty() {
+        return false;
+    }
+    s.set_items_archived(&ids, true);
+    true
+}
+
+/// The card with the keyboard: the one tabbed to, or the one the arrows are on.
+fn focused_card(s: &InklingApp, tx: &Tx) -> Option<String> {
+    let tabbed = tx
+        .focused()
+        .and_then(|key| key.strip_prefix("card-"))
+        .filter(|id| s.library.card_by_id(id).is_some());
+    tabbed.map(str::to_owned).or_else(|| s.focused_card_id())
 }
 
 fn handle_shuffle_keys(s: &mut InklingApp, ev: &KeyEvent, tx: &Tx) -> bool {

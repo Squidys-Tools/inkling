@@ -15,6 +15,8 @@ const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Quick capture note", "cmd+n"),
             ("New quote", "cmd+shift+q"),
             ("Save web link", "cmd+l"),
+            ("Select all cards", "cmd+a"),
+            ("Move to Trash", "delete"),
         ],
     ),
     (
@@ -25,8 +27,10 @@ const SHORTCUT_GROUPS: &[(&str, &[(&str, &str)])] = &[
             ("Everything", "cmd+1"),
             ("Shuffle", "cmd+2"),
             ("Trash", "cmd+9"),
-            ("Previous item", "cmd+["),
-            ("Next item", "cmd+]"),
+            ("Previous item", "left"),
+            ("Next item", "right"),
+            ("Back to the last item", "alt+left"),
+            ("Forward again", "alt+right"),
         ],
     ),
     (

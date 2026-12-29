@@ -211,6 +211,8 @@ fn build_toast_overlay(
         Some(InklingApp::undo_delete_space)
     } else if toast.undo_import {
         Some(InklingApp::ask_to_undo_import)
+    } else if !toast.restorable.is_empty() {
+        Some(InklingApp::undo_trash)
     } else {
         None
     };

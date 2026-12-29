@@ -69,6 +69,9 @@ pub fn format_shortcut(platform: PlatformKind, canonical: &str) -> String {
                     "comma" | "," => key.push(','),
                     "slash" | "/" => key.push('/'),
                     "esc" => key.push_str("Esc"),
+                    "left" => key.push('←'),
+                    "right" => key.push('→'),
+                    "delete" => key.push('⌫'),
                     other => key.push_str(&other.to_ascii_uppercase()),
                 }
             }
@@ -98,6 +101,9 @@ pub fn format_shortcut(platform: PlatformKind, canonical: &str) -> String {
                     "comma" | "," => ",".to_owned(),
                     "slash" | "/" => "/".to_owned(),
                     "esc" => "Esc".to_owned(),
+                    "left" => "Left".to_owned(),
+                    "right" => "Right".to_owned(),
+                    "delete" => "Delete".to_owned(),
                     other => other.to_ascii_uppercase(),
                 })
                 .collect();
