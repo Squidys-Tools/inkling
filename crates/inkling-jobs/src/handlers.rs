@@ -207,7 +207,32 @@ async fn keep_x_post(
         return Ok(false);
     };
     keep_post_words(ctx, item, post, read).await?;
+    keep_post_picture(ctx, item, post).await;
     Ok(true)
+}
+
+/// The post's picture, which its embed has not, so it is read from the post's own page. X
+/// does not always serve that page, and the card does without a picture then.
+async fn keep_post_picture(ctx: &JobContext, item: &ItemRecord, post: &inkling_ingest::XPostLink) {
+    if item.detail.thumbnail_path.is_some() {
+        return;
+    }
+    let options = FetchOptions {
+        user_agent: inkling_ingest::X_PAGE_USER_AGENT.to_owned(),
+        ..ctx.fetch_options.clone()
+    };
+    for page in inkling_ingest::x_post_page_urls(post) {
+        let Ok(page) = fetch_url(&page, &options).await else {
+            continue;
+        };
+        let html = String::from_utf8_lossy(&page.bytes);
+        if let Some(url) = inkling_ingest::x_post_picture(&html, &post.id) {
+            if let Err(error) = keep_lead_image(ctx, &item.detail.id, &url).await {
+                tracing::debug!(item_id = %item.detail.id, %error, "post picture could not be kept");
+            }
+            return;
+        }
+    }
 }
 
 async fn keep_post_words(
