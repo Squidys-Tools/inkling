@@ -158,7 +158,7 @@ pub fn library_card_el(
         .focusable(true)
         .on_press(move |s: &mut InklingApp| s.open_item(open_id.clone()))
         .on_press_with(Mods::CMD, move |s: &mut InklingApp| {
-            s.toggle_select(&pick_id)
+            s.toggle_select(&pick_id);
         })
         .on_press_with(Mods::SHIFT, move |s: &mut InklingApp| {
             s.select_through(&through_id);
