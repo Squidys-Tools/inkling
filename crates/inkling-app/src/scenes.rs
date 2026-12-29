@@ -104,6 +104,7 @@ pub const SCENES: &[SceneEntry] = &[
     }),
     ("settings-extension", |s| {
         s.library = demo_library_store();
+        s.settings.extension_connected = true;
         s.open_settings(SettingsTab::Extension);
     }),
     ("settings-ai-mcp", |s| {
@@ -124,6 +125,10 @@ pub const SCENES: &[SceneEntry] = &[
         s.settings.update_missed = Some("9.0.0".to_owned());
         "Downloading v9.0.0 · 42%".clone_into(&mut s.settings.update_status);
         s.open_settings(SettingsTab::Updates);
+    }),
+    ("connect-browser", |s| {
+        s.library = demo_library_store();
+        s.pairing_request = Some("demo-request".to_owned());
     }),
     ("settings-bom", |s| {
         s.library = demo_library_store();

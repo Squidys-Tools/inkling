@@ -67,6 +67,7 @@ fn main() {
         app = app.menu_item(item);
     }
     if let Some(session) = session {
+        session.attach_window(app.handle());
         session.keep_for(&app.handle());
     }
     app.run();

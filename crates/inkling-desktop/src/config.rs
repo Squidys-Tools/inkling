@@ -11,6 +11,9 @@ pub struct DesktopConfig {
     /// Folders that may hold an earlier inkling's library to bring into this one.
     pub earlier_libraries: Vec<PathBuf>,
     pub bind_addr: SocketAddr,
+    /// Ports the browser extension looks on. The first free one is served as well as
+    /// `bind_addr`. Empty where no extension should find this process.
+    pub receiver_ports: Vec<u16>,
     pub fast_workers: usize,
     pub heavy_workers: usize,
     pub update_check_interval: Duration,
@@ -26,6 +29,7 @@ impl DesktopConfig {
             earlier_libraries: vec![library_directory.clone()],
             library_directory,
             bind_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
+            receiver_ports: Vec::new(),
             fast_workers: 3,
             heavy_workers: 1,
             update_check_interval: inkling_updater::DEFAULT_CHECK_INTERVAL,

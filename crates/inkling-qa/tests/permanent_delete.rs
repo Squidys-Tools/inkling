@@ -11,6 +11,7 @@ fn emptying_the_trash_asks_first() {
         library: Some(root.path().join("library")),
         demo: false,
         port: 0,
+        receiver_ports: vec![0],
     };
     let session = boot_desktop_session(&args).expect("boot");
     let mut drv = QaDriver::new(take_staged_init(), (1440.0, 900.0));

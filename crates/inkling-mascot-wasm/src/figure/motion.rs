@@ -3,6 +3,7 @@
 #![allow(clippy::cast_precision_loss, clippy::similar_names)]
 
 use std::f64::consts::{PI, TAU};
+use std::sync::LazyLock;
 
 use super::tables::{pair, tables};
 use super::types::{
@@ -41,13 +42,57 @@ pub(super) fn ease_out(t: f64) -> f64 {
     1.0 - (1.0 - t).powi(5)
 }
 
-#[inline]
-fn loop_noise(t: f64, period: f64, seed: f64) -> f64 {
-    let p = (t / period) * TAU;
-    0.55 * (p + seed).sin()
-        + 0.3 * (2.0 * p + seed * 1.7 + 1.1).sin()
-        + 0.15 * (3.0 * p + seed * 2.3 + 2.4).sin()
+struct NoiseChannel {
+    freq: f64,
+    seed: f64,
+    s2: f64,
+    c2: f64,
+    s3: f64,
+    c3: f64,
 }
+
+impl NoiseChannel {
+    fn new(period: f64, seed: f64) -> Self {
+        let (s2, c2) = (1.1 - 0.3 * seed).sin_cos();
+        let (s3, c3) = (2.4 - 0.7 * seed).sin_cos();
+        Self {
+            freq: TAU / period,
+            seed,
+            s2,
+            c2,
+            s3,
+            c3,
+        }
+    }
+
+    #[inline]
+    fn eval(&self, t: f64) -> f64 {
+        let (s1, c1) = (t * self.freq + self.seed).sin_cos();
+        let s1_sq = s1 * s1;
+        let c1_sq = c1 * c1;
+        let sin2 = 2.0 * s1 * c1;
+        let cos2 = c1_sq - s1_sq;
+        let sin3 = s1 * (3.0 - 4.0 * s1_sq);
+        let cos3 = c1 * (4.0 * c1_sq - 3.0);
+        0.55 * s1
+            + 0.3 * (sin2 * self.c2 + cos2 * self.s2)
+            + 0.15 * (sin3 * self.c3 + cos3 * self.s3)
+    }
+}
+
+static REST_NOISE: LazyLock<[NoiseChannel; 7]> = LazyLock::new(|| {
+    [
+        NoiseChannel::new(11.3, 0.4),
+        NoiseChannel::new(3.7, 2.1),
+        NoiseChannel::new(9.1, 1.3),
+        NoiseChannel::new(4.3, 0.7),
+        NoiseChannel::new(13.7, 3.2),
+        NoiseChannel::new(7.9, 1.9),
+        NoiseChannel::new(5.3, 0.3),
+    ]
+});
+
+const BREATH_FREQ: f64 = TAU / 3.4;
 
 pub(super) fn radius_at(radii: &[f64; FIGURE_SAMPLES], angle: f64) -> f64 {
     let n = FIGURE_SAMPLES as f64;
@@ -102,13 +147,23 @@ pub(super) struct RestLife {
 }
 
 pub(super) fn rest_life(t: f64, wander: f64) -> RestLife {
+    let ch = &*REST_NOISE;
+    let (d_yaw, d_pitch, d_roll) = if wander == 0.0 {
+        (0.0, 0.0, 0.0)
+    } else {
+        (
+            (ch[0].eval(t) * 5.5 + ch[1].eval(t) * 1.6) * wander,
+            (ch[2].eval(t) * 4.2 + ch[3].eval(t) * 1.3) * wander,
+            ch[4].eval(t) * 2.2 * wander,
+        )
+    };
     RestLife {
-        d_yaw: (loop_noise(t, 11.3, 0.4) * 5.5 + loop_noise(t, 3.7, 2.1) * 1.6) * wander,
-        d_pitch: (loop_noise(t, 9.1, 1.3) * 4.2 + loop_noise(t, 4.3, 0.7) * 1.3) * wander,
-        d_roll: loop_noise(t, 13.7, 3.2) * 2.2 * wander,
-        drift_x: loop_noise(t, 7.9, 1.9) * 0.006,
-        drift_y: loop_noise(t, 5.3, 0.3) * 0.007,
-        breath: 1.0 + ((t / 3.4) * TAU).sin() * 0.005,
+        d_yaw,
+        d_pitch,
+        d_roll,
+        drift_x: ch[5].eval(t) * 0.006,
+        drift_y: ch[6].eval(t) * 0.007,
+        breath: 1.0 + (t * BREATH_FREQ).sin() * 0.005,
     }
 }
 
@@ -336,6 +391,7 @@ pub(super) fn state_pose(state: FigureStateId, t: f64) -> Pose {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(super) struct Placed {
     pub(super) w: f64,
     pub(super) h: f64,
@@ -349,39 +405,65 @@ pub(super) struct Placed {
     pub(super) alpha: f64,
 }
 
+impl Placed {
+    pub(super) const ZERO: Self = Self {
+        w: 0.0,
+        h: 0.0,
+        ax: 0.0,
+        ay: 0.0,
+        cx: 0.0,
+        cy: 0.0,
+        k: 0.0,
+        x: 0.0,
+        y: 0.0,
+        alpha: 0.0,
+    };
+}
+
+/// Precomputed `(sin, cos, sign_sin, sign_cos)` samples around the 16-point eye perimeter ring.
+static KEEP_INSIDE_RING: LazyLock<[(f64, f64, f64, f64); 16]> = LazyLock::new(|| {
+    std::array::from_fn(|i| {
+        let a = (i as f64 / 16.0) * TAU;
+        let (sa, ca) = a.sin_cos();
+        let sign_ca = if ca > 0.0 {
+            1.0
+        } else if ca < 0.0 {
+            -1.0
+        } else {
+            0.0
+        };
+        let sign_sa = if sa > 0.0 {
+            1.0
+        } else if sa < 0.0 {
+            -1.0
+        } else {
+            0.0
+        };
+        (sa, ca, sign_sa, sign_ca)
+    })
+});
+
 pub(super) fn keep_inside(eyes: &mut [Placed], body: &Body, cx: f64, cy: f64) {
-    let squash = body.sx.min(body.sy);
+    let squash_r = body.sx.min(body.sy) * FIGURE_R;
+    let margin_r = FACE_MARGIN * FIGURE_R;
+    let ring = &*KEEP_INSIDE_RING;
     for _ in 0..3 {
         let mut push_x = 0.0_f64;
         let mut push_y = 0.0_f64;
         for eye in eyes.iter() {
-            let hw = eye.w / 2.0;
-            let hh = eye.h / 2.0;
+            let hw = eye.w * 0.5;
+            let hh = eye.h * 0.5;
             let r = hw.min(hh);
+            let hwr = hw - r;
+            let hhr = hh - r;
             let mut overflow = 0.0_f64;
-            for i in 0..16 {
-                let a = (f64::from(i) / 16.0) * TAU;
-                let (sa, ca) = a.sin_cos();
-                let sign_ca = if ca > 0.0 {
-                    1.0
-                } else if ca < 0.0 {
-                    -1.0
-                } else {
-                    0.0
-                };
-                let sign_sa = if sa > 0.0 {
-                    1.0
-                } else if sa < 0.0 {
-                    -1.0
-                } else {
-                    0.0
-                };
-                let px = sign_ca * (hw - r) + r * ca;
-                let py = sign_sa * (hh - r) + r * sa;
+            for &(sa, ca, sign_sa, sign_ca) in ring {
+                let px = sign_ca * hwr + r * ca;
+                let py = sign_sa * hhr + r * sa;
                 let qx = eye.x + eye.ax * px + eye.cx * py - cx;
                 let qy = eye.y + (eye.ay * px + eye.cy * py) * eye.k - cy;
-                let edge = radius_at(&body.radii, qy.atan2(qx) - body.rot) * squash * FIGURE_R;
-                let dist = qx.hypot(qy) + FACE_MARGIN * FIGURE_R - edge;
+                let edge = radius_at(&body.radii, qy.atan2(qx) - body.rot) * squash_r;
+                let dist = qx.hypot(qy) + margin_r - edge;
                 if dist > overflow {
                     overflow = dist;
                 }

@@ -65,7 +65,9 @@ pub fn pick_best_article_html_bounded(
     let mut best_score = 0_i64;
     let mut best_el: Option<ElementRef<'_>> = None;
     let mut best_text = String::new();
+    let mut cand_buf = String::with_capacity(1024);
     let mut block_buf = String::with_capacity(256);
+    let mut hint_buf = String::with_capacity(128);
     let mut visited_candidates = 0_usize;
     let mut total_blocks = 0_usize;
 
@@ -75,9 +77,11 @@ pub fn pick_best_article_html_bounded(
                 break 'outer;
             }
             visited_candidates += 1;
-            let (score, plain) = score_element(
+            let score = score_element(
                 el,
+                &mut cand_buf,
                 &mut block_buf,
+                &mut hint_buf,
                 max_blocks_per_candidate,
                 &mut total_blocks,
                 max_total_blocks,
@@ -85,7 +89,7 @@ pub fn pick_best_article_html_bounded(
             if score > best_score {
                 best_score = score;
                 best_el = Some(el);
-                best_text = plain;
+                std::mem::swap(&mut best_text, &mut cand_buf);
             }
         }
     }
@@ -97,25 +101,7 @@ pub fn pick_best_article_html_bounded(
 }
 
 #[must_use]
-fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
-    let needle_bytes = needle.as_bytes();
-    if needle_bytes.is_empty() {
-        return true;
-    }
-    haystack
-        .as_bytes()
-        .windows(needle_bytes.len())
-        .any(|window| window.eq_ignore_ascii_case(needle_bytes))
-}
-
-#[must_use]
-fn attr_pair_contains_ci(id: Option<&str>, class: Option<&str>, hint: &str) -> bool {
-    id.is_some_and(|v| contains_ascii_ci(v, hint))
-        || class.is_some_and(|v| contains_ascii_ci(v, hint))
-}
-
-#[must_use]
-fn score_element_hints(el: ElementRef<'_>) -> i64 {
+fn score_element_hints(el: ElementRef<'_>, hint_buf: &mut String) -> i64 {
     let mut weight: i64 = match el.value().name() {
         "article" => 40,
         "main" => 30,
@@ -129,28 +115,62 @@ fn score_element_hints(el: ElementRef<'_>) -> i64 {
         return weight;
     }
 
+    hint_buf.clear();
+    if let Some(v) = id {
+        hint_buf.push_str(v);
+    }
+    if let Some(v) = class {
+        if !hint_buf.is_empty() {
+            hint_buf.push('\0');
+        }
+        hint_buf.push_str(v);
+    }
+    hint_buf.make_ascii_lowercase();
+
     for hint in NEGATIVE_HINTS {
-        if attr_pair_contains_ci(id, class, hint) {
+        if hint_buf.contains(hint) {
             weight -= 35;
         }
     }
     for hint in POSITIVE_HINTS {
-        if attr_pair_contains_ci(id, class, hint) {
+        if hint_buf.contains(hint) {
             weight += 20;
         }
     }
     weight
 }
 
+#[inline]
+#[must_use]
+fn count_words_fast(text: &str) -> usize {
+    if text.is_ascii() {
+        let mut words = 0_usize;
+        let mut in_word = false;
+        for &b in text.as_bytes() {
+            if b.is_ascii_whitespace() {
+                in_word = false;
+            } else if !in_word {
+                words += 1;
+                in_word = true;
+            }
+        }
+        words
+    } else {
+        text.split_whitespace().count()
+    }
+}
+
 fn score_element(
     el: ElementRef<'_>,
+    plain: &mut String,
     block_buf: &mut String,
+    hint_buf: &mut String,
     max_blocks_per_candidate: usize,
     total_blocks: &mut usize,
     max_total_blocks: usize,
-) -> (i64, String) {
-    let weight = score_element_hints(el);
-    let mut plain = String::new();
+) -> i64 {
+    let weight = score_element_hints(el, hint_buf);
+    plain.clear();
     let mut text_score: i64 = 0;
 
     for (candidate_blocks, block) in el.select(&BLOCK_SELECTOR).enumerate() {
@@ -178,14 +198,12 @@ fn score_element(
         if trimmed.len() < 20 {
             continue;
         }
-        let words = trimmed.split_whitespace().count();
+        let words = count_words_fast(trimmed);
         #[allow(clippy::cast_possible_wrap)]
         {
             text_score += (words as i64).min(200);
         }
-        if plain.is_empty() {
-            plain.reserve(1024);
-        } else {
+        if !plain.is_empty() {
             plain.push_str("\n\n");
         }
         plain.push_str(trimmed);
@@ -193,9 +211,9 @@ fn score_element(
 
     let total = weight + text_score;
     if total < 25 {
-        return (0, String::new());
+        return 0;
     }
-    (total, plain)
+    total
 }
 
 #[cfg(test)]

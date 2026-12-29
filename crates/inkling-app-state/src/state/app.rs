@@ -4,13 +4,15 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use inkling_mascot_wasm::figure::{FigureEngine, FigureExpressionId, FigureStateId};
-use inkling_protocol::{ItemKind, LibraryCard, Space};
+use inkling_protocol::{ItemKind, LibraryCard, Space, SpaceKind};
 use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
 use rune_kit::shell::{PaneState, Reorder};
 
 use super::capture::{CaptureForm, NewSpaceForm};
-use super::library::{CardSize, KindFilter, LibraryStore};
+use super::library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
+use super::live::BackendFeed;
+use super::mutations::DetailText;
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
 use super::settings::{ReaderWidth, SettingsState, UpdateChannel, UpdateNotice};
 use crate::backend::PersistenceSink;
@@ -72,10 +74,13 @@ pub struct InklingApp {
     pub space_reorder: Reorder,
     pub search: TextEdit,
     pub search_focused: bool,
+    /// The search text the library was last asked about.
+    pub asked_query: String,
     pub detail_title: TextEdit,
     pub detail_body: TextEdit,
     pub detail_note: TextEdit,
     pub detail_dirty: bool,
+    pub(super) detail_loaded: DetailText,
     pub reader_mode: bool,
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
@@ -90,6 +95,10 @@ pub struct InklingApp {
     pub clock_secs: f64,
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
+    /// Changes made while the window is open; absent in the demo.
+    pub feed: Option<BackendFeed>,
+    /// A browser waiting to be allowed to save to this library.
+    pub pairing_request: Option<String>,
 }
 
 impl std::fmt::Debug for InklingApp {
@@ -125,10 +134,12 @@ impl InklingApp {
             space_reorder: Reorder::new().gap(2.0),
             search: TextEdit::new(""),
             search_focused: false,
+            asked_query: String::new(),
             detail_title: TextEdit::new(""),
             detail_body: TextEdit::new(""),
             detail_note: TextEdit::new(""),
             detail_dirty: false,
+            detail_loaded: DetailText::default(),
             reader_mode: false,
             bom_search: TextEdit::new(""),
             space_rename: TextEdit::new(""),
@@ -146,6 +157,8 @@ impl InklingApp {
             clock_secs: 0.4,
             toast: None,
             persistence: None,
+            feed: None,
+            pairing_request: None,
         }
     }
 
@@ -175,6 +188,7 @@ impl InklingApp {
                 );
                 self.space_rename = TextEdit::new(name);
                 self.space_smart_query = TextEdit::new(query_text);
+                self.request_trail(id);
             }
             _ => {}
         }
@@ -582,6 +596,49 @@ impl InklingApp {
         self.library.kind_filter = KindFilter::All;
         self.library.focused_card_index = None;
         self.sync_mascot_mood();
+    }
+
+    /// Asks the library about new search text and takes in the answers that have arrived.
+    /// True when what the grid shows may have changed.
+    pub fn sync_library(&mut self) -> bool {
+        let Some(sink) = self.persistence.clone() else {
+            return false;
+        };
+        let query = self.search.text.trim();
+        if query != self.asked_query {
+            query.clone_into(&mut self.asked_query);
+            sink.request_search(query);
+        }
+        let answers = sink.take_answers();
+        let changed = !answers.is_empty();
+        for answer in answers {
+            if let LibraryAnswer::Failed(ref message) = answer {
+                self.toast = Some(ToastNotice::error(message.clone()));
+            }
+            self.library.take_answer(answer);
+        }
+        changed
+    }
+
+    /// Saves dropped files; their cards arrive as the library takes them in.
+    pub fn add_files(&mut self, files: &[std::path::PathBuf]) {
+        if let Some(ref sink) = self.persistence {
+            sink.add_files(files, self.active_regular_space_id());
+        } else {
+            self.toast = Some(ToastNotice::error("No local library to add files to."));
+        }
+    }
+
+    /// Asks again what a Trail holds; a Pile's members are already loaded.
+    pub(super) fn request_trail(&self, space_id: &str) {
+        if let Some(ref sink) = self.persistence
+            && self
+                .library
+                .space_by_id(space_id)
+                .is_some_and(|space| space.kind == SpaceKind::Smart)
+        {
+            sink.request_trail(space_id);
+        }
     }
 
     /// Returns the cards visible in the current scope (`Everything`, `Space`, or `Trash`).

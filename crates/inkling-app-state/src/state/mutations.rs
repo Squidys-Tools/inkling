@@ -12,6 +12,14 @@ fn is_sample_card(card: &LibraryCard) -> bool {
     card.metadata.sample == Some(true) || card.id.starts_with("sample-")
 }
 
+/// The words the item editor held when it was opened or last saved.
+#[derive(Debug, Clone, Default)]
+pub(super) struct DetailText {
+    title: String,
+    body: String,
+    note: String,
+}
+
 impl InklingApp {
     /// Moves all selected cards to Trash (or restores them when in Trash).
     pub fn archive_or_restore_selected(&mut self, archived: bool) {
@@ -207,39 +215,53 @@ impl InklingApp {
             return;
         };
         let id = id.clone();
-        let title = self.detail_title.text.trim().to_owned();
-        let body = self.detail_body.text.clone();
-        let note = self.detail_note.text.clone();
+        let draft = DetailText {
+            title: self.detail_title.text.trim().to_owned(),
+            body: self.detail_body.text.clone(),
+            note: self.detail_note.text.clone(),
+        };
+        // Only what was changed here is written. Background reading can fill an item's
+        // title and text after it was loaded, and an untouched field must not undo that.
+        let loaded = std::mem::replace(&mut self.detail_loaded, draft.clone());
+        let title = (draft.title != loaded.title.trim()).then_some(draft.title);
+        let body = (draft.body != loaded.body).then_some(draft.body);
+        let note = (draft.note != loaded.note).then_some(draft.note);
+        self.detail_dirty = false;
+        self.toast = Some(ToastNotice::info("Saved changes."));
+        if title.is_none() && body.is_none() && note.is_none() {
+            return;
+        }
+
         if let Some(card) = self.library.cards.iter_mut().find(|c| c.id == id) {
-            card.title = if title.is_empty() {
-                None
-            } else {
-                Some(title.clone())
-            };
-            if ItemKind::parse_or_default(&card.kind) == ItemKind::Note {
-                let preview = body
+            if let Some(ref title) = title {
+                card.title = (!title.is_empty()).then(|| title.clone());
+            }
+            if let Some(ref body) = body
+                && ItemKind::parse_or_default(&card.kind) == ItemKind::Note
+            {
+                card.description = body
                     .lines()
                     .find(|l| !l.trim().is_empty())
                     .map(|l| l.trim().trim_start_matches('#').trim().to_owned());
-                card.description = preview;
             }
             card.updated_at = now_epoch_ms();
         }
-        self.library.bodies.insert(id.clone(), body.clone());
-        if self.library.articles.contains_key(&id) {
-            self.library.articles.insert(id.clone(), body.clone());
+        if let Some(ref body) = body {
+            self.library.bodies.insert(id.clone(), body.clone());
+            if self.library.articles.contains_key(&id) {
+                self.library.articles.insert(id.clone(), body.clone());
+            }
         }
-        if note.trim().is_empty() {
-            self.library.notes.remove(&id);
-        } else {
-            self.library.notes.insert(id.clone(), note.clone());
+        if let Some(ref note) = note {
+            if note.trim().is_empty() {
+                self.library.notes.remove(&id);
+            } else {
+                self.library.notes.insert(id.clone(), note.clone());
+            }
         }
-        let persisted_title = (!title.is_empty()).then_some(title);
         if let Some(ref sink) = self.persistence {
-            sink.update_item(&id, persisted_title, body, note);
+            sink.update_item(&id, title, body, note);
         }
-        self.detail_dirty = false;
-        self.toast = Some(ToastNotice::info("Saved changes."));
     }
 
     /// Returns the active regular Space ID when currently browsing a manual Space.
@@ -486,6 +508,29 @@ impl InklingApp {
         }
     }
 
+    /// Shows in the open editor what arrived from elsewhere. It counts as loaded, so saving
+    /// does not write it back.
+    pub(super) fn refresh_detail_buffers(&mut self, id: &str) {
+        let title = self
+            .library
+            .card_by_id(id)
+            .and_then(|c| c.title.clone())
+            .unwrap_or_default();
+        let body = self.library.bodies.get(id).cloned().unwrap_or_default();
+        let note = self.library.notes.get(id).cloned().unwrap_or_default();
+        // A field that did not change keeps its cursor.
+        if self.detail_title.text != title {
+            self.detail_title = TextEdit::new(title.clone());
+        }
+        if self.detail_body.text != body {
+            self.detail_body = TextEdit::new(body.clone());
+        }
+        if self.detail_note.text != note {
+            self.detail_note = TextEdit::new(note.clone());
+        }
+        self.detail_loaded = DetailText { title, body, note };
+    }
+
     pub(super) fn load_detail_buffers(&mut self, id: &str) {
         let title = self
             .library
@@ -494,6 +539,11 @@ impl InklingApp {
             .unwrap_or_default();
         let body = self.library.bodies.get(id).cloned().unwrap_or_default();
         let note = self.library.notes.get(id).cloned().unwrap_or_default();
+        self.detail_loaded = DetailText {
+            title: title.clone(),
+            body: body.clone(),
+            note: note.clone(),
+        };
         self.detail_title = TextEdit::new(title);
         self.detail_body = TextEdit::new(body);
         self.detail_note = TextEdit::new(note);
