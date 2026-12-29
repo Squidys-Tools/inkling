@@ -42,7 +42,7 @@ impl SlidingWindowLimiter {
 
     /// Returns the configured maximum number of distinct tracked keys.
     #[must_use]
-    pub fn max_tracked_keys(&self) -> usize {
+    pub const fn max_tracked_keys(&self) -> usize {
         self.max_tracked_keys
     }
 

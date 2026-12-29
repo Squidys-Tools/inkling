@@ -118,7 +118,7 @@ pub fn is_safe_fetch_ip(ip: IpAddr) -> bool {
     }
 }
 
-fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
+const fn is_safe_ipv4(ip: Ipv4Addr) -> bool {
     let octets = ip.octets();
     let is_this_network = octets[0] == 0;
     let is_cgnat = octets[0] == 100 && (octets[1] & 0b1100_0000) == 64;
@@ -190,7 +190,7 @@ pub fn extract_embedded_ipv4(ip: Ipv6Addr) -> Option<Ipv4Addr> {
 }
 
 #[must_use]
-fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
+const fn ipv4_from_segments(hi: u16, lo: u16) -> Ipv4Addr {
     let [a, b] = hi.to_be_bytes();
     let [c, d] = lo.to_be_bytes();
     Ipv4Addr::new(a, b, c, d)

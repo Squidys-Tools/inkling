@@ -18,7 +18,7 @@ pub fn contains_ascii_ci(haystack: &str, needle: &str) -> bool {
 
 /// Returns `true` if `path` starts with a Windows drive prefix such as `C:` or `d:`.
 #[must_use]
-pub fn has_windows_drive_prefix(path: &str) -> bool {
+pub const fn has_windows_drive_prefix(path: &str) -> bool {
     let bytes = path.as_bytes();
     bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
 }
