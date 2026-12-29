@@ -173,6 +173,8 @@ pub struct InklingApp {
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
     pub pictures: Pictures,
+    /// Where the grid last put each card it shows, for the arrow keys.
+    pub grid_places: std::cell::RefCell<Vec<super::CardPlace>>,
     /// How far the open picture is zoomed in.
     pub zoom: StageZoom,
     pub pdf: PdfReader,
@@ -253,6 +255,7 @@ impl InklingApp {
             toast: None,
             persistence: None,
             pictures: Pictures::default(),
+            grid_places: std::cell::RefCell::default(),
             zoom: StageZoom::new(),
             pdf: PdfReader::default(),
             video: VideoStage::default(),
@@ -923,23 +926,6 @@ impl InklingApp {
         self.library.selected_ids.extend(range);
     }
 
-    /// Moves keyboard card focus by `delta` within the current visible grid.
-    pub fn move_card_focus(&mut self, delta: isize) {
-        let len = self.current_visible_cards().len();
-        if len == 0 {
-            self.library.focused_card_index = None;
-            return;
-        }
-        let next = match self.library.focused_card_index {
-            None => 0,
-            Some(cur) => {
-                let signed = cur.cast_signed() + delta;
-                signed.rem_euclid(len.cast_signed()).cast_unsigned()
-            }
-        };
-        self.library.focused_card_index = Some(next);
-    }
-
     /// The card the arrow keys are on.
     #[must_use]
     pub fn focused_card_id(&self) -> Option<String> {
@@ -968,9 +954,18 @@ impl InklingApp {
         let Some(id) = self.current_visible_cards().get(idx).map(|c| c.id.clone()) else {
             return false;
         };
-        self.load_detail_buffers(&id);
-        self.modal = Some(ModalKind::QuickPreview(id));
+        self.open_quick_preview(&id);
         true
+    }
+
+    /// Previews the card `id` over the grid, leaving the arrows on it.
+    pub fn open_quick_preview(&mut self, id: &str) {
+        self.library.focused_card_index = self
+            .current_visible_cards()
+            .iter()
+            .position(|card| card.id == id);
+        self.load_detail_buffers(id);
+        self.modal = Some(ModalKind::QuickPreview(id.to_owned()));
     }
 
     /// Moves the quick preview `delta` cards along the grid, stopping at its ends.

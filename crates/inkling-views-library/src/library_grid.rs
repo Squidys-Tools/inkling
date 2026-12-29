@@ -3,7 +3,7 @@
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
 use crate::detail::web_link;
 use inkling_app_state::{
-    CaptureTab, DeleteTarget, InklingApp, KindFilter, Route, ToastNotice, kind_name,
+    CaptureTab, CardPlace, DeleteTarget, InklingApp, KindFilter, Route, ToastNotice, kind_name,
 };
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
 use inkling_protocol::{SpaceColor, SpaceKind};
@@ -198,6 +198,16 @@ fn build_masonry_grid(
     let multi_selecting = !s.library.selected_ids.is_empty();
     let lane_count = usize::from(lanes);
     let mut columns: Vec<Vec<El>> = (0..lane_count).map(|_| Vec::new()).collect();
+    *s.grid_places.borrow_mut() = layout
+        .placements
+        .iter()
+        .skip(usize::from(include_add_tile))
+        .map(|placed| CardPlace {
+            lane: placed.lane,
+            start: placed.y,
+            end: placed.y + placed.height,
+        })
+        .collect();
     for placement in &layout.placements {
         let lane = usize::from(placement.lane).min(lane_count.saturating_sub(1));
         let idx = placement.index as usize;
