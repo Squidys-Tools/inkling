@@ -150,10 +150,10 @@ enum MetaSlot<'a> {
 impl<'a> MetaSlot<'a> {
     fn record(&mut self, content: Option<&'a str>) {
         if matches!(self, Self::Unseen) {
-            *self = match content.map(str::trim).filter(|s| !s.is_empty()) {
-                Some(val) => Self::Value(val),
-                None => Self::Empty,
-            };
+            *self = content
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map_or(Self::Empty, Self::Value);
         }
     }
 
