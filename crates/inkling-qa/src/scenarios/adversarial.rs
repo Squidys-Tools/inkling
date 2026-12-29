@@ -146,7 +146,7 @@ pub(super) async fn scenario_settings_persistence_roundtrip(
         && reloaded.settings.theme == InklingThemeMode::LightHighContrast
         && reloaded.library.card_size == CardSize::Large
         && !reloaded.settings.mcp_enabled
-        && !reloaded.settings.agent_read_enabled
+        && reloaded.settings.agent_read_enabled
         && reloaded.settings.agent_save_enabled
         && reloaded.settings.update_channel == UpdateChannel::Beta
         && reloaded.settings.reader_width == ReaderWidth::Wide;

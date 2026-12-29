@@ -157,14 +157,7 @@ pub fn on_quit_cleanup(_: &mut InklingApp, cleanup: QuitCleanup, _: &mut Tx) {
 /// Resolves the canonical local library directory (`$HOME/.inkling` by default).
 #[must_use]
 pub fn resolve_library_dir(override_dir: Option<PathBuf>) -> PathBuf {
-    override_dir.unwrap_or_else(|| {
-        std::env::var_os("HOME")
-            .or_else(|| std::env::var_os("USERPROFILE"))
-            .map_or_else(
-                || PathBuf::from(".inkling"),
-                |home| PathBuf::from(home).join(".inkling"),
-            )
-    })
+    override_dir.unwrap_or_else(inkling_core::default_library_dir)
 }
 
 /// Boots the embedded backend, loads persisted library state + theme, and stages it for `App::new`.

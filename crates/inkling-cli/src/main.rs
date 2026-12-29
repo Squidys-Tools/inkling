@@ -1,15 +1,21 @@
 //! `inkling-command` CLI and official `rmcp` stdio MCP server built with `clap` v4 and `SeaORM`.
 
+mod library;
+
 use clap::{Parser, Subcommand};
 use inkling_ai::{Embedder, NomicEmbedder};
-use inkling_core::LibraryPaths;
+use inkling_core::{LibraryPaths, default_library_dir};
 use inkling_db::LibraryDb;
 use inkling_mcp::InklingMcpServer;
-use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput};
+use inkling_mcp::params::{GetItemParams, ListParams};
 use inkling_search::{SearchOptions, search_library};
+use library::{AddArgs, add, copy_out};
 use rmcp::ServiceExt;
+use rmcp::handler::server::wrapper::Parameters;
+use std::fmt::Write as _;
 use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
+use std::process::ExitCode;
 use std::sync::Arc;
 
 const STDOUT_BUF_CAPACITY: usize = 16 * 1024;
@@ -29,12 +35,34 @@ where
     Ok(())
 }
 
-fn write_stdout_pretty_json<F>(serialize: F) -> Result<(), Box<dyn std::error::Error>>
-where
-    F: FnOnce(&mut BufWriter<io::StdoutLock<'_>>) -> Result<(), serde_json::Error>,
-{
-    let stdout = io::stdout().lock();
-    write_pretty_json_buffered(stdout, serialize)
+/// Saved text often comes from web pages and must not be able to drive the
+/// terminal. JSON already escapes the lower control characters; this does the rest.
+fn terminal_safe(json: &str) -> String {
+    let mut safe = String::with_capacity(json.len());
+    for c in json.chars() {
+        match c {
+            '\u{7f}'..='\u{9f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {
+                let _ = write!(safe, "\\u{:04x}", u32::from(c));
+            }
+            _ => safe.push(c),
+        }
+    }
+    safe
+}
+
+fn print_json<T: serde::Serialize>(value: &T) -> Result<(), Box<dyn std::error::Error>> {
+    let json = terminal_safe(&serde_json::to_string_pretty(value)?);
+    write_pretty_json_buffered(io::stdout().lock(), |w| {
+        // A failed write surfaces at the flush that follows.
+        let _ = w.write_all(json.as_bytes());
+        Ok(())
+    })
+}
+
+/// Prints what an MCP tool answered, laid out like the other commands.
+fn print_answer(answer: Result<String, rmcp::ErrorData>) -> Result<(), Box<dyn std::error::Error>> {
+    let answer = answer.map_err(|e| e.message.into_owned())?;
+    print_json(&serde_json::from_str::<serde_json::Value>(&answer)?)
 }
 
 fn validate_server_url(raw: &str) -> Result<String, String> {
@@ -73,12 +101,13 @@ fn validate_port(raw: &str) -> Result<u16, String> {
 #[command(
     name = "inkling",
     version,
-    about = "Command-line and MCP interface for inkling"
+    about = "Command-line and MCP interface for inkling",
+    after_help = "Reading and saving are each off until you turn them on in inkling's Settings, under AI & MCP."
 )]
 struct Cli {
-    /// Path to the local inkling library directory.
-    #[arg(long, env = "INKLING_LIBRARY_DIR")]
-    library: PathBuf,
+    /// Another library than the one inkling opens.
+    #[arg(long, env = "INKLING_LIBRARY_DIR", visible_alias = "library-directory")]
+    library: Option<PathBuf>,
 
     /// Optional Inkling backend server base URL (e.g. `http://127.0.0.1:41930`).
     #[arg(long, env = "INKLING_SERVER_URL", value_parser = validate_server_url)]
@@ -111,80 +140,101 @@ enum Command {
         #[arg(long, default_value_t = 20)]
         limit: u32,
     },
-    /// Save a note or URL into the library.
-    Add {
-        /// URL to capture; if omitted, saves `text` as a note.
-        #[arg(long, value_parser = validate_server_url)]
-        url: Option<String>,
+    /// The newest saved items.
+    List {
         #[arg(long)]
-        title: Option<String>,
+        limit: Option<u32>,
+        /// The next page, from the last answer's `next`.
         #[arg(long)]
-        text: Option<String>,
+        cursor: Option<String>,
     },
+    /// Everything about one item.
+    Get {
+        id: String,
+        /// The next part of a long item's text.
+        #[arg(long)]
+        offset: Option<usize>,
+    },
+    /// Copy the file an item keeps into this folder.
+    File {
+        id: String,
+        /// Where to write it instead.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Save a link, a file, a note or a quote.
+    Add(AddArgs),
     /// List configured Spaces.
     Spaces,
     /// Run an official `rmcp` Model Context Protocol server over stdin/stdout.
     Mcp,
 }
 
-#[tokio::main]
-async fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let cli = Cli::parse();
+async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let _ = cli.configured_endpoint();
-    let paths = LibraryPaths::new(&cli.library);
+    let paths = LibraryPaths::new(cli.library.unwrap_or_else(default_library_dir));
     paths.ensure_dirs()?;
-    let db = LibraryDb::open(paths.database()).await?;
+    let db = Arc::new(LibraryDb::open(paths.database()).await?);
+    // Uses the search model when the app has already downloaded it.
+    let embedder: Arc<dyn Embedder> = Arc::new(NomicEmbedder::new(&paths.models_dir()));
+    let server = InklingMcpServer::new(
+        Arc::clone(&db),
+        Arc::new(paths.clone()),
+        Arc::clone(&embedder),
+    );
+    let refused = |e: rmcp::ErrorData| e.message.into_owned();
 
     match cli.command {
-        Command::Status => {
-            let status = db.status().await?;
-            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &status))?;
-        }
+        Command::Status => print_json(&db.status().await?)?,
         Command::Search { query, limit } => {
-            // Uses the search model when the app has already downloaded it.
-            let embedder: Arc<dyn Embedder> = Arc::new(NomicEmbedder::new(&paths.models_dir()));
+            server.require_read().await.map_err(refused)?;
             let options = SearchOptions {
                 limit,
                 semantic: true,
                 instant: false,
             };
-            let hits = search_library(&db, Some(&embedder), &query, &options).await?;
-            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &hits))?;
+            print_json(&search_library(&db, Some(&embedder), &query, &options).await?)?;
         }
-        Command::Add { url, title, text } => {
-            let saved = if let Some(source_url) = url {
-                db.capture_url(CaptureUrlInput {
-                    source_url,
-                    capture_source: Some("cli".to_owned()),
-                    title,
-                })
-                .await?
-            } else {
-                db.create_note(CreateNoteInput {
-                    title,
-                    body: text.unwrap_or_default(),
-                    metadata: None,
-                    sample: None,
-                })
-                .await?
+        Command::List { limit, cursor } => {
+            print_answer(server.list(Parameters(ListParams { cursor, limit })).await)?;
+        }
+        Command::Get { id, offset } => {
+            let params = GetItemParams {
+                id,
+                text_offset: offset,
             };
-            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &saved))?;
+            print_answer(server.get_item(Parameters(params)).await)?;
+        }
+        Command::File { id, out } => {
+            let source = server.item_file(&id).await.map_err(refused)?;
+            let written = copy_out(&source, out)?;
+            writeln!(io::stdout(), "{}", written.display())?;
+        }
+        Command::Add(args) => {
+            server.require_save().await.map_err(refused)?;
+            print_json(&add(&db, &paths, args).await?)?;
         }
         Command::Spaces => {
-            let spaces = db.list_spaces().await?;
-            write_stdout_pretty_json(|w| serde_json::to_writer_pretty(w, &spaces))?;
+            server.require_read().await.map_err(refused)?;
+            print_json(&db.list_spaces().await?)?;
         }
         Command::Mcp => {
-            let server = InklingMcpServer::new(
-                Arc::new(db),
-                Arc::new(paths.clone()),
-                Arc::new(NomicEmbedder::new(&paths.models_dir())),
-            );
             let running = server.serve(rmcp::transport::stdio()).await?;
             let _ = running.waiting().await?;
         }
     }
     Ok(())
+}
+
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run(Cli::parse()).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            let _ = writeln!(io::stderr(), "inkling: {error}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]
