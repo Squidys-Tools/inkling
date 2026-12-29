@@ -235,6 +235,9 @@ impl InklingApp {
             Route::Item(id) => {
                 self.zoom = StageZoom::new();
                 self.load_detail_buffers(id);
+                if let Some(ref sink) = self.persistence {
+                    sink.request_similar(id);
+                }
             }
             Route::Space(id) => {
                 let (name, query_text) = self.library.space_by_id(id).map_or_else(
@@ -486,9 +489,22 @@ impl InklingApp {
         (prev, next)
     }
 
-    /// Returns up to `limit` related active cards ranked by shared Space, matching kind, and token overlap.
+    /// Up to `limit` other active cards related to `item_id`: those closest in meaning, and
+    /// until the library has answered, those sharing a Space, a kind or words in the title.
     #[must_use]
     pub fn similar_cards(&self, item_id: &str, limit: usize) -> Vec<&LibraryCard> {
+        let meant: Vec<&LibraryCard> = match &self.library.similar {
+            Some((id, ids)) if id == item_id => ids
+                .iter()
+                .filter_map(|id| self.library.card_by_id(id))
+                .filter(|card| !card.archived && card.id != item_id)
+                .take(limit)
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !meant.is_empty() {
+            return meant;
+        }
         if limit == 0 {
             return Vec::new();
         }

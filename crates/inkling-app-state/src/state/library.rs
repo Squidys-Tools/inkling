@@ -128,6 +128,8 @@ pub enum LibraryAnswer {
         /// It was the only thing added, so an existing one is opened.
         alone: bool,
     },
+    /// What an item is closest to in meaning, closest first.
+    Similar { id: String, ids: Vec<String> },
     /// Something asked for could not be done; says what in words for the person.
     Failed(String),
 }
@@ -147,6 +149,8 @@ pub struct LibraryStore {
     pub found: Option<(String, Vec<String>)>,
     /// What each Trail holds, for the Trails the library has answered.
     pub trails: HashMap<String, HashSet<String>>,
+    /// The latest answer to what is like an item: its id, and the others closest first.
+    pub similar: Option<(String, Vec<String>)>,
     pub selected_ids: HashSet<String>,
     pub focused_card_index: Option<usize>,
     pub kind_filter: KindFilter,
@@ -186,6 +190,7 @@ impl LibraryStore {
             LibraryAnswer::Trail { space_id, ids } => {
                 self.trails.insert(space_id, ids);
             }
+            LibraryAnswer::Similar { id, ids } => self.similar = Some((id, ids)),
             LibraryAnswer::Added { card, pile, .. } => {
                 if let Some(pile) = pile {
                     let members = self.space_members.entry(pile).or_default();
