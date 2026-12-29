@@ -1,5 +1,6 @@
 //! MCP server tool handlers and input sanitization helpers.
 
+mod narrow;
 mod sanitize;
 mod server;
 

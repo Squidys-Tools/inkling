@@ -2,13 +2,12 @@
 
 mod library;
 
-use clap::{Parser, Subcommand};
+use clap::{Args, Parser, Subcommand};
 use inkling_ai::{Embedder, NomicEmbedder};
 use inkling_core::{LibraryPaths, default_library_dir};
 use inkling_db::LibraryDb;
 use inkling_mcp::InklingMcpServer;
-use inkling_mcp::params::{GetItemParams, ListParams};
-use inkling_search::{SearchOptions, search_library};
+use inkling_mcp::params::{GetItemParams, ListParams, Narrow};
 use library::{AddArgs, add, copy_out};
 use rmcp::ServiceExt;
 use rmcp::handler::server::wrapper::Parameters;
@@ -130,6 +129,34 @@ impl Cli {
     }
 }
 
+/// What a search or a list is narrowed to.
+#[derive(Debug, Args)]
+struct NarrowArgs {
+    /// Only one kind, such as article or image.
+    #[arg(long)]
+    kind: Option<String>,
+    /// Only what is in one Space, by name or id.
+    #[arg(long)]
+    space: Option<String>,
+    /// Only what was saved on or after this day, like 2026-03-31.
+    #[arg(long)]
+    since: Option<String>,
+    /// Only what was saved up to and including this day.
+    #[arg(long)]
+    until: Option<String>,
+}
+
+impl From<NarrowArgs> for Narrow {
+    fn from(args: NarrowArgs) -> Self {
+        Self {
+            kind: args.kind,
+            space: args.space,
+            since: args.since,
+            until: args.until,
+        }
+    }
+}
+
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Print library status summary as JSON.
@@ -139,6 +166,8 @@ enum Command {
         query: String,
         #[arg(long, default_value_t = 20)]
         limit: u32,
+        #[command(flatten)]
+        narrow: NarrowArgs,
     },
     /// The newest saved items.
     List {
@@ -147,6 +176,8 @@ enum Command {
         /// The next page, from the last answer's `next`.
         #[arg(long)]
         cursor: Option<String>,
+        #[command(flatten)]
+        narrow: NarrowArgs,
     },
     /// Everything about one item.
     Get {
@@ -186,17 +217,25 @@ async fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
 
     match cli.command {
         Command::Status => print_json(&db.status().await?)?,
-        Command::Search { query, limit } => {
-            server.require_read().await.map_err(refused)?;
-            let options = SearchOptions {
-                limit,
-                semantic: true,
-                instant: false,
-            };
-            print_json(&search_library(&db, Some(&embedder), &query, &options).await?)?;
+        Command::Search {
+            query,
+            limit,
+            narrow,
+        } => {
+            let found = server.matching(&query, &narrow.into(), Some(limit)).await;
+            print_json(&found.map_err(refused)?)?;
         }
-        Command::List { limit, cursor } => {
-            print_answer(server.list(Parameters(ListParams { cursor, limit })).await)?;
+        Command::List {
+            limit,
+            cursor,
+            narrow,
+        } => {
+            let params = ListParams {
+                cursor,
+                limit,
+                narrow: narrow.into(),
+            };
+            print_answer(server.list(Parameters(params)).await)?;
         }
         Command::Get { id, offset } => {
             let params = GetItemParams {

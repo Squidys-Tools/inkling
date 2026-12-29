@@ -1,6 +1,8 @@
 //! The built `inkling-command`, run as a person or a script would.
 
 use inkling_db::LibraryDb;
+use inkling_protocol::SpaceKind;
+use inkling_protocol::rpc::CreateSpaceInput;
 use serde_json::Value;
 use std::path::Path;
 use std::process::{Command, Output};
@@ -118,4 +120,61 @@ async fn saves_then_lists_reads_and_copies_out_what_it_saved() {
     assert!(refusal(library, &["get", note_id]).contains("item not found"));
     assert!(refusal(library, &["add"]).contains("nothing to add"));
     assert!(refusal(library, &["add", "no-such-file"]).contains("cannot read"));
+}
+
+#[tokio::test]
+async fn search_and_list_narrow_by_kind_space_and_day() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let library = dir.path();
+    let db = open(library).await;
+    db.set_setting("agent_access_read", "true")
+        .await
+        .expect("read on");
+    db.set_setting("agent_access_save", "true")
+        .await
+        .expect("save on");
+    let note = json(library, &["add", "--note", "ferry times for Islay"]);
+    let quote = json(library, &["add", "--quote", "ferry or nothing"]);
+
+    let listed = |args: &[&str]| -> Vec<Value> {
+        let answer = json(library, args);
+        answer["items"]
+            .as_array()
+            .or_else(|| answer.as_array())
+            .expect("items")
+            .iter()
+            .map(|item| item["id"].clone())
+            .collect()
+    };
+    for command in [&["list"][..], &["search", "ferry"]] {
+        let with = |extra: &[&str]| listed(&[command, extra].concat());
+        assert_eq!(with(&["--kind", "Quote"]), [quote["id"].clone()]);
+        assert_eq!(with(&["--since", "2000-01-01"]).len(), 2);
+        assert_eq!(with(&["--until", "2000-01-01"]), [] as [Value; 0]);
+    }
+
+    // A page of one still reaches the older item after it.
+    let first = json(library, &["list", "--since", "2000-01-01", "--limit", "1"]);
+    let cursor = first["next"].as_str().expect("next");
+    let rest = listed(&["list", "--since", "2000-01-01", "--cursor", cursor]);
+    assert_eq!(rest, [note["id"].clone()]);
+
+    let pile = db
+        .create_space(CreateSpaceInput {
+            name: "Holiday".to_owned(),
+            color: None,
+            query: None,
+            kind: Some(SpaceKind::Regular),
+        })
+        .await
+        .expect("pile");
+    db.add_to_space(&pile.id, note["id"].as_str().expect("id"))
+        .await
+        .expect("file it");
+    assert_eq!(
+        listed(&["list", "--space", "holiday"]),
+        [note["id"].clone()]
+    );
+    assert!(refusal(library, &["list", "--space", "nowhere"]).contains("no Space"));
+    assert!(refusal(library, &["list", "--kind", "song"]).contains("no kind"));
 }
