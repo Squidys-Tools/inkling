@@ -40,6 +40,8 @@ pub enum BackendEvent {
     Link(LinkTarget),
     /// Something the person asked for could not be done.
     Problem(String),
+    /// Whether the system will really open the app at login.
+    LoginItem(bool),
 }
 
 /// What the window shows for a link.
@@ -203,6 +205,7 @@ impl InklingApp {
             BackendEvent::Problem(message) => {
                 self.toast = Some(ToastNotice::error(message));
             }
+            BackendEvent::LoginItem(on) => self.settings.launch_at_login = on,
         }
     }
 
