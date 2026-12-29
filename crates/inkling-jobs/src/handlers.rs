@@ -138,6 +138,10 @@ async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobEx
     let Some(url) = item.detail.source_url.as_deref() else {
         return Ok(());
     };
+    // The address alone says this much, so the card is right even if the page never loads.
+    if let Ok(address) = url::Url::parse(url) {
+        keep_link_kind(ctx, item_id, inkling_ingest::classify_url(&address)).await?;
+    }
     // A post's page is a shell to a signed-out visitor; its embed has the words.
     if let Some(post) = inkling_ingest::parse_x_post(url)
         && keep_x_post(ctx, &item, &post).await?
@@ -168,6 +172,19 @@ async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobEx
         // Nothing here to read; the card keeps its title and address.
         _ => Ok(()),
     }
+}
+
+/// Every link is saved as an article. A video, a post or a book gets its own card; a
+/// linked picture or PDF gets its kind once the file is here.
+async fn keep_link_kind(
+    ctx: &JobContext,
+    item_id: &str,
+    kind: ItemKind,
+) -> Result<(), JobExecError> {
+    if matches!(kind, ItemKind::Video | ItemKind::Post | ItemKind::Book) {
+        ctx.db.set_link_kind(item_id, kind).await?;
+    }
+    Ok(())
 }
 
 /// Keeps who wrote a post on X and what it says. False when X has nothing to say about it,
@@ -286,6 +303,9 @@ async fn read_page(
     let parsed_url = url::Url::parse(&doc.final_url).ok();
     let extracted =
         blocking(move || inkling_ingest::extract_document(&html, parsed_url.as_ref())).await?;
+
+    // A shortened link says what it is only where it lands.
+    keep_link_kind(ctx, id, extracted.kind).await?;
 
     // Quiet intelligence: preserve any title the user explicitly supplied.
     let title = if title_is_empty(item.detail.title.as_deref()) {
@@ -589,6 +609,47 @@ mod tests {
         for words in ["tide", "okafor"] {
             let found = db.search_text(words, 10, false).await.expect("search");
             assert_eq!(found.len(), 1, "{words}");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_saved_link_gets_the_card_for_what_it_is() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open(paths.database()).await.expect("database"));
+        let ctx = JobContext {
+            db: Arc::clone(&db),
+            paths,
+            embedder: Arc::new(inkling_ai::HashingEmbedder::default()),
+            ocr: Arc::new(NoWords),
+            fetch_options: FetchOptions::default(),
+        };
+        // Each link is shortened, so only the page it lands on says what it is.
+        for (number, lands, kind) in [
+            (1, "https://www.youtube.com/watch?v=abc", "Video"),
+            (2, "https://mastodon.social/@rust/1122334455", "Post"),
+            (3, "https://www.goodreads.com/book/show/12345", "Book"),
+            (4, "https://example.com/essay", "Article"),
+        ] {
+            let saved = db
+                .capture_url(CaptureUrlInput {
+                    source_url: format!("https://sho.rt/{number}"),
+                    capture_source: None,
+                    title: None,
+                })
+                .await
+                .expect("capture");
+            let item = load_item(&db, &saved.detail.id).await.expect("item");
+            let page = FetchedDocument {
+                final_url: lands.to_owned(),
+                status: 200,
+                content_type: Some("text/html".to_owned()),
+                bytes: b"<title>A page</title>".to_vec(),
+            };
+            read_page(&ctx, &item, &page).await.expect("read");
+            let item = load_item(&db, &saved.detail.id).await.expect("item");
+            assert_eq!(item.detail.kind, kind, "{lands}");
         }
     }
 }

@@ -8,6 +8,7 @@ use crate::{DbError, LibraryDb};
 use inkling_core::{LibraryPaths, display_source_label, new_id, now_millis};
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput, UpdateItemInput};
 use inkling_protocol::{CapturedItem, ItemContent, ItemKind, ItemRecord, LibraryCard, job_kind};
+use sea_orm::sea_query::Expr;
 use sea_orm::{
     ActiveModelTrait, ColumnTrait, ConnectionTrait, DbBackend, EntityTrait, QueryFilter,
     QuerySelect, Set, Statement,
@@ -268,6 +269,19 @@ impl LibraryDb {
             detail: model_to_detail(inserted),
             existing: false,
         })
+    }
+
+    /// Gives a saved link the kind its address shows, such as a video or a book. An item
+    /// that keeps a file, or already has another kind, is left as it is.
+    pub async fn set_link_kind(&self, id: &str, kind: ItemKind) -> Result<(), DbError> {
+        item::Entity::update_many()
+            .col_expr(item::Column::Kind, Expr::value(kind.as_str()))
+            .filter(item::Column::Id.eq(id))
+            .filter(item::Column::Kind.eq(ItemKind::Article.as_str()))
+            .filter(item::Column::LocalAssetPath.is_null())
+            .exec(self.conn())
+            .await?;
+        Ok(())
     }
 
     /// Makes an existing item the file at `local_asset_path`, merging `metadata`
