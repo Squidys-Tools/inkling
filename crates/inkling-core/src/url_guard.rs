@@ -213,8 +213,90 @@ fn is_safe_ipv6(ip: Ipv6Addr) -> bool {
         || is_orchid)
 }
 
+enum FastLabel {
+    Found(String),
+    Empty,
+    Fallback,
+}
+
+/// Fast-path host extractor for clean ASCII `http://` and `https://` URLs,
+/// avoiding full `url::Url` parsing and allocation on the common path.
+fn fast_display_source_label(raw: &str) -> FastLabel {
+    let trimmed = raw.trim_ascii();
+    let bytes = trimmed.as_bytes();
+    let rest_start = if bytes.len() >= 8 && bytes[..8].eq_ignore_ascii_case(b"https://") {
+        8
+    } else if bytes.len() >= 7 && bytes[..7].eq_ignore_ascii_case(b"http://") {
+        7
+    } else {
+        return FastLabel::Fallback;
+    };
+    let rest = &trimmed[rest_start..];
+    let rest_bytes = rest.as_bytes();
+    let mut auth_end = rest_bytes.len();
+    let mut colon_idx: Option<usize> = None;
+    for (idx, &b) in rest_bytes.iter().enumerate() {
+        match b {
+            b'/' | b'?' | b'#' => {
+                auth_end = idx;
+                break;
+            }
+            b':' => {
+                if colon_idx.is_some() {
+                    return FastLabel::Fallback;
+                }
+                colon_idx = Some(idx);
+            }
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' => {}
+            _ => return FastLabel::Fallback,
+        }
+    }
+    if let Some(ci) = colon_idx {
+        let port_str = &rest[ci + 1..auth_end];
+        if !port_str.is_empty() && port_str.parse::<u16>().is_err() {
+            return FastLabel::Fallback;
+        }
+    }
+    // Verify remainder has no ASCII control chars or backslashes that could invalidate WHATWG parse.
+    if rest_bytes[auth_end..]
+        .iter()
+        .any(|&b| b < 0x20 || b == 0x7F)
+    {
+        return FastLabel::Fallback;
+    }
+    let host_raw = &rest[..colon_idx.unwrap_or(auth_end)];
+    if host_raw.is_empty()
+        || host_raw.starts_with('.')
+        || host_raw.contains("..")
+        || host_raw.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+    {
+        // Defer edge cases (empty, IPv4/numeric normalization, consecutive dots) to `Url::parse`.
+        return FastLabel::Fallback;
+    }
+    let trimmed_host = host_raw.trim_end_matches('.');
+    if trimmed_host.is_empty() {
+        return FastLabel::Empty;
+    }
+    let stripped =
+        if trimmed_host.len() >= 4 && trimmed_host.as_bytes()[..4].eq_ignore_ascii_case(b"www.") {
+            &trimmed_host[4..]
+        } else {
+            trimmed_host
+        };
+    if stripped.bytes().any(|b| b.is_ascii_uppercase()) {
+        FastLabel::Found(stripped.to_ascii_lowercase())
+    } else {
+        FastLabel::Found(stripped.to_owned())
+    }
+}
+
 /// Extracts a clean display label (e.g. `example.com`) from a URL string.
 pub fn display_source_label(raw: &str) -> Option<String> {
+    match fast_display_source_label(raw) {
+        FastLabel::Found(label) => return Some(label),
+        FastLabel::Empty => return None,
+        FastLabel::Fallback => {}
+    }
     let parsed = Url::parse(raw).ok()?;
     let normalized = normalize_host(parsed.host_str()?);
     if normalized.is_empty() {
