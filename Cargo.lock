@@ -2810,6 +2810,7 @@ dependencies = [
  "inkling-protocol",
  "scraper",
  "serde",
+ "serde_json",
  "url",
 ]
 

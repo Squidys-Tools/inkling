@@ -3,7 +3,9 @@ use inkling_ai::Embedder;
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
 use inkling_db::repo::MAX_METADATA_JSON_BYTES;
-use inkling_fetch::{FetchOptions, FetchedDocument, MAX_MEDIA_BYTES, SafeFetcher, fetch_url};
+use inkling_fetch::{
+    FetchError, FetchOptions, FetchedDocument, MAX_MEDIA_BYTES, SafeFetcher, fetch_url,
+};
 use inkling_ocr::{OcrEngine, OcrError, read_text};
 use inkling_protocol::rpc::UpdateItemInput;
 use inkling_protocol::{ItemKind, ItemRecord, Job, job_kind};
@@ -136,6 +138,12 @@ async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobEx
     let Some(url) = item.detail.source_url.as_deref() else {
         return Ok(());
     };
+    // A post's page is a shell to a signed-out visitor; its embed has the words.
+    if let Some(post) = inkling_ingest::parse_x_post(url)
+        && keep_x_post(ctx, &item, &post).await?
+    {
+        return Ok(());
+    }
     // Room for a linked picture or PDF. A page is bounded again by its extractor.
     let options = FetchOptions {
         max_bytes: MAX_MEDIA_BYTES,
@@ -160,6 +168,76 @@ async fn handle_extract_url(ctx: &JobContext, item_id: &str) -> Result<(), JobEx
         // Nothing here to read; the card keeps its title and address.
         _ => Ok(()),
     }
+}
+
+/// Keeps who wrote a post on X and what it says. False when X has nothing to say about it,
+/// such as a deleted or private post, so the link is read like any other page.
+async fn keep_x_post(
+    ctx: &JobContext,
+    item: &ItemRecord,
+    post: &inkling_ingest::XPostLink,
+) -> Result<bool, JobExecError> {
+    let endpoint = inkling_ingest::x_post_oembed_url(post);
+    let answer = match fetch_url(&endpoint, &ctx.fetch_options).await {
+        Ok(answer) => answer,
+        // Trying again later helps a busy server, not a missing post.
+        Err(FetchError::HttpStatus { status }) if (400..500).contains(&status) && status != 429 => {
+            return Ok(false);
+        }
+        Err(error) => return Err(error.into()),
+    };
+    let Some(read) = inkling_ingest::read_x_post(post, &answer.bytes) else {
+        return Ok(false);
+    };
+    keep_post_words(ctx, item, post, read).await?;
+    Ok(true)
+}
+
+async fn keep_post_words(
+    ctx: &JobContext,
+    item: &ItemRecord,
+    post: &inkling_ingest::XPostLink,
+    read: inkling_ingest::XPost,
+) -> Result<(), JobExecError> {
+    let title = title_is_empty(item.detail.title.as_deref()).then(|| {
+        read.author_name
+            .as_ref()
+            .map_or_else(|| "X post".to_owned(), |name| format!("{name}'s post"))
+    });
+    let mut social = Map::new();
+    social.insert("provider".to_owned(), "x".into());
+    social.insert("postUrl".to_owned(), post.url.clone().into());
+    social.insert("postId".to_owned(), post.id.clone().into());
+    social.insert("text".to_owned(), read.text.clone().into());
+    let mut metadata = Map::new();
+    for (key, value) in [
+        ("authorName", read.author_name.clone()),
+        ("authorHandle", read.author_handle),
+        ("authorUrl", read.author_url),
+        ("publishedDate", read.published_date.clone()),
+    ] {
+        if let Some(value) = value {
+            social.insert(key.to_owned(), value.into());
+        }
+    }
+    metadata.insert("social".to_owned(), social.into());
+    if let Some(author) = read.author_name {
+        metadata.insert("author".to_owned(), author.into());
+    }
+    if let Some(published) = read.published_date {
+        metadata.insert("publishedDate".to_owned(), published.into());
+    }
+    let words = (!read.text.is_empty()).then_some(read.text);
+    ctx.db
+        .update_item(UpdateItemInput {
+            title,
+            description: words.clone(),
+            body: words,
+            metadata_patch: Some(metadata),
+            ..no_changes(&item.detail.id)
+        })
+        .await?;
+    Ok(())
 }
 
 /// A link to a picture or a PDF is kept as that file, so it is read like an added one.
@@ -451,4 +529,66 @@ async fn handle_extract_epub(ctx: &JobContext, item_id: &str) -> Result<(), JobE
         tracing::debug!(item_id, %error, "book cover could not be kept");
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use inkling_protocol::rpc::CaptureUrlInput;
+
+    #[derive(Debug)]
+    struct NoWords;
+
+    impl OcrEngine for NoWords {
+        fn recognize(&self, _: &[u8]) -> Result<String, OcrError> {
+            Ok(String::new())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_read_post_is_found_by_its_words_and_keeps_a_given_title() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let paths = Arc::new(LibraryPaths::new(dir.path()));
+        paths.ensure_dirs().expect("dirs");
+        let db = Arc::new(LibraryDb::open(paths.database()).await.expect("database"));
+        let ctx = JobContext {
+            db: Arc::clone(&db),
+            paths,
+            embedder: Arc::new(inkling_ai::HashingEmbedder::default()),
+            ocr: Arc::new(NoWords),
+            fetch_options: FetchOptions::default(),
+        };
+        let link = "https://x.com/i/status/301";
+        let saved = db
+            .capture_url(CaptureUrlInput {
+                source_url: link.to_owned(),
+                capture_source: None,
+                title: Some("Read this later".to_owned()),
+            })
+            .await
+            .expect("capture");
+        let item = load_item(&db, &saved.detail.id).await.expect("item");
+        let post = inkling_ingest::parse_x_post(link).expect("post");
+        let read = inkling_ingest::XPost {
+            author_name: Some("Mara Okafor".to_owned()),
+            author_handle: Some("mara_okafor".to_owned()),
+            text: "Tide tables, annotated".to_owned(),
+            ..Default::default()
+        };
+
+        keep_post_words(&ctx, &item, &post, read)
+            .await
+            .expect("kept");
+
+        let item = load_item(&db, &saved.detail.id).await.expect("item");
+        assert_eq!(item.detail.title.as_deref(), Some("Read this later"));
+        assert_eq!(
+            item.detail.metadata["social"]["authorHandle"],
+            "mara_okafor"
+        );
+        for words in ["tide", "okafor"] {
+            let found = db.search_text(words, 10, false).await.expect("search");
+            assert_eq!(found.len(), 1, "{words}");
+        }
+    }
 }

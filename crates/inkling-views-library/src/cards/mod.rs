@@ -111,7 +111,7 @@ pub fn library_card_el(
         }
         ItemKind::Book => editorial::book_card_body(card, pictures, title, &t, k),
         ItemKind::Note => editorial::note_card_body(title, desc, words, &t, k),
-        ItemKind::Post => editorial::post_card_body(title, desc, source, &t, k),
+        ItemKind::Post => editorial::post_card_body(card, title, desc, source, &t, k),
         ItemKind::Article => editorial::article_card_body(card, title, desc, source, &t, k),
         ItemKind::Image => media::image_card_body(card, pictures, title, source, &t, k),
         ItemKind::Video => media::video_card_body(card, pictures, title, desc, source, &t, k),
