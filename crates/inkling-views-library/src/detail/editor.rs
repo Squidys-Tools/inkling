@@ -109,12 +109,16 @@ fn detail_quiet_bar(s: &InklingApp, card: &LibraryCard, has_article: bool, k: &K
         .children(source_actions(s, card, k));
     if has_article {
         right = right.child(
-            Button::new(if s.reader_mode { "Edit" } else { "Read" })
-                .variant(ButtonVariant::Ghost)
-                .control_size(ControlSize::Regular)
-                .on_press(|app: &mut InklingApp| app.reader_mode = !app.reader_mode)
-                .build(k)
-                .key("detail-reader-toggle"),
+            Button::new(match (s.reader_mode, video_path(card)) {
+                (true, _) => "Edit",
+                (false, Some(_)) => "Watch",
+                (false, None) => "Read",
+            })
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(|app: &mut InklingApp| app.reader_mode = !app.reader_mode)
+            .build(k)
+            .key("detail-reader-toggle"),
         );
     }
     right = right
