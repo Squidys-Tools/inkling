@@ -7,7 +7,7 @@ import { column, type } from "./type.ts";
 import { Window } from "./Window.tsx";
 import { demo } from "../layout/links.ts";
 import { original } from "../media.ts";
-import { DemoApp } from "../demo/DemoApp.tsx";
+import { RuneDemoIsland } from "../demo/RuneDemoIsland.tsx";
 
 export function Try() {
   const [head, shown] = useReveal<HTMLDivElement>();
@@ -28,7 +28,7 @@ export function Try() {
       <div {...stylex.props(column.wrap, styles.stage)}>
         <img src={original("art/flowers")} alt="" loading="lazy" {...stylex.props(styles.art)} />
         <Window>
-          <DemoApp />
+          <RuneDemoIsland />
         </Window>
       </div>
       <p {...stylex.props(column.wrap, styles.links)}>

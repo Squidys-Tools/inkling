@@ -38,6 +38,7 @@ members = [
   "crates/inkling-wasm-abi",
   "crates/inkling-pixels-wasm",
   "crates/inkling-search-wasm",
+  "crates/inkling-demo-wasm",
   "crates/inkling-rune-kit",
   "crates/inkling-app-state",
   "crates/inkling-views-library",
@@ -80,6 +81,7 @@ futures-util = "0.3.34"
 fast_image_resize = { version = "6.2.0", features = ["image"] }
 getrandom = "0.4.4"
 hmac = "0.13.0"
+js-sys = "0.3.108"
 # Statically links the ONNX Runtime that `download-binaries` fetches at build time.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "download-binaries", "tls-rustls"] }
 image = { version = "0.25.10", default-features = false, features = ["bmp", "gif", "ico", "jpeg", "png", "tiff", "webp"] }
@@ -103,6 +105,7 @@ tracing = "0.1.45"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }
 url = "2.5.9"
 uuid = { version = "1.23.0", features = ["v7"] }
+wasm-bindgen = "0.2.131"
 xcap = "0.11.0"
 objc2-core-graphics = { version = "0.3.2", default-features = false, features = ["CGWindow"] }
 

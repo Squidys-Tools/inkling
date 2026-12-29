@@ -5,6 +5,7 @@ pub mod capture;
 pub mod error;
 pub mod models;
 pub mod rpc;
+#[cfg(not(target_arch = "wasm32"))]
 pub mod wire;
 
 pub use capture::{
@@ -25,6 +26,7 @@ pub use rpc::{
     AGENT_PAGE_LIMIT, AGENT_TEXT_PAGE, AgentFilters, AgentMethod, JSONRPC_VERSION, LibraryMethod,
     RpcError, RpcId, RpcNotification, RpcRequest, RpcResponse, SimilarityBy,
 };
+#[cfg(not(target_arch = "wasm32"))]
 pub use wire::{
     HANDSHAKE_TIMEOUT, MAX_FRAME_BYTES, MAX_HANDSHAKE_BYTES, PeerRole, ServerIdentity, WireError,
     accept_handshake, constant_time_eq, initiate_handshake, read_frame, write_frame,

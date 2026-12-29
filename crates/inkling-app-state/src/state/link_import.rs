@@ -3,8 +3,11 @@
 use std::collections::HashSet;
 use std::path::Path;
 
-use inkling_bookmarks::{MAX_IMPORT_BYTES, ParsedBookmark, ParsedExport, parse_export};
+#[cfg(not(target_arch = "wasm32"))]
+use inkling_bookmarks::{MAX_IMPORT_BYTES, parse_export};
+use inkling_bookmarks::{ParsedBookmark, ParsedExport};
 use inkling_core::{display_source_label, url_key};
+#[cfg(not(target_arch = "wasm32"))]
 use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_protocol::{CardMetadata, ImportedFrom, ItemKind, LastLinkImport, LibraryCard};
 use uuid::Uuid;
@@ -80,37 +83,48 @@ impl InklingApp {
 
     /// Reads the export at `path` and asks before saving what is in it.
     pub fn review_import_file(&mut self, path: &Path) {
-        let too_large = std::fs::metadata(path)
-            .is_ok_and(|file| usize::try_from(file.len()).map_or(true, |n| n > MAX_IMPORT_BYTES));
-        if too_large {
+        #[cfg(target_arch = "wasm32")]
+        {
+            let _ = path;
             self.toast = Some(ToastNotice::error(
-                "That file is too large to import. The limit is 16 MB.",
+                "Importing bookmark files requires the desktop app.",
             ));
-            return;
         }
-        let bytes = match std::fs::read(path) {
-            Ok(bytes) => bytes,
-            Err(error) => {
-                self.toast = Some(ToastNotice::error(format!(
-                    "That file couldn’t be read: {error}"
-                )));
+        #[cfg(not(target_arch = "wasm32"))]
+        {
+            let too_large = std::fs::metadata(path).is_ok_and(|file| {
+                usize::try_from(file.len()).map_or(true, |n| n > MAX_IMPORT_BYTES)
+            });
+            if too_large {
+                self.toast = Some(ToastNotice::error(
+                    "That file is too large to import. The limit is 16 MB.",
+                ));
                 return;
             }
-        };
-        let parsed = parse_export(&String::from_utf8_lossy(&bytes));
-        if parsed.links.is_empty() {
-            self.toast = Some(ToastNotice::error("No links were found in that file."));
-            return;
+            let bytes = match std::fs::read(path) {
+                Ok(bytes) => bytes,
+                Err(error) => {
+                    self.toast = Some(ToastNotice::error(format!(
+                        "That file couldn’t be read: {error}"
+                    )));
+                    return;
+                }
+            };
+            let parsed = parse_export(&String::from_utf8_lossy(&bytes));
+            if parsed.links.is_empty() {
+                self.toast = Some(ToastNotice::error("No links were found in that file."));
+                return;
+            }
+            let plan = self.plan_import(parsed);
+            if plan.links.is_empty() {
+                self.toast = Some(ToastNotice::info(
+                    "Every link in that file is already in your library.",
+                ));
+                return;
+            }
+            self.pending_import = Some(plan);
+            self.modal = Some(ModalKind::ConfirmImport);
         }
-        let plan = self.plan_import(parsed);
-        if plan.links.is_empty() {
-            self.toast = Some(ToastNotice::info(
-                "Every link in that file is already in your library.",
-            ));
-            return;
-        }
-        self.pending_import = Some(plan);
-        self.modal = Some(ModalKind::ConfirmImport);
     }
 
     /// Saves the file's links the person has just agreed to.
@@ -127,6 +141,7 @@ impl InklingApp {
         let batch = Uuid::now_v7().to_string();
         let added = plan.links.len();
         let mut ids = Vec::with_capacity(added);
+        #[cfg(not(target_arch = "wasm32"))]
         let mut saving = Vec::with_capacity(added);
         let mut cards = Vec::with_capacity(added);
         for link in plan.links {
@@ -146,6 +161,7 @@ impl InklingApp {
                 link.note.as_deref(),
             );
             imported.space = space.map(str::to_owned);
+            #[cfg(not(target_arch = "wasm32"))]
             saving.push(NewImportedLink {
                 id: id.clone(),
                 url: link.url.clone(),
@@ -177,6 +193,7 @@ impl InklingApp {
         cards.reverse();
         self.library.cards.splice(0..0, cards);
 
+        #[cfg(not(target_arch = "wasm32"))]
         if let Some(ref sink) = self.persistence {
             sink.import_links(
                 LinkImportRecord {

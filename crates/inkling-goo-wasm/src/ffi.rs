@@ -120,6 +120,7 @@ pub fn paint_goo_alpha_into(width: u32, seconds: f64, front: f64, rgba: &mut [u8
     needed
 }
 
+#[cfg(feature = "wasm-exports")]
 inkling_wasm_abi::export_wasm_allocator!();
 
 #[unsafe(no_mangle)]
