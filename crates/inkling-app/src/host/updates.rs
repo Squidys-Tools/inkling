@@ -7,12 +7,14 @@ use inkling_updater::{
     InstallTarget, Package, UpdateChannel as UpdaterChannel, UpdatePhase, UpdateState,
 };
 
-/// Which installed copy this process is. Nothing packages this app for Windows yet.
+/// Which installed copy this process is.
 pub(super) fn install_target() -> Option<InstallTarget> {
     let package = if cfg!(target_os = "macos") {
         Package::MacApp
     } else if cfg!(target_os = "linux") {
         Package::AppImage
+    } else if cfg!(windows) {
+        Package::Nsis
     } else {
         return None;
     };
