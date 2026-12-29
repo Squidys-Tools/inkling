@@ -289,7 +289,7 @@ impl PersistenceSink for LiveDesktopSink {
                 .await
                 .map_err(|err| format!("Restore failed: {err}"))?;
             let summary = format!(
-                "Restored {} items and {} Spaces. {} items were already here.",
+                "Restored {} items and {} Piles and Trails. {} items were already here.",
                 report.imported_items, report.imported_spaces, report.skipped_duplicate_items
             );
             Ok((summary, snapshot_from_db(&self.db).await?))

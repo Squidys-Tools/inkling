@@ -178,7 +178,7 @@ inkling comes in light and dark, and starts in dark. Settings → Appearance →
 
 Settings → General leads with the library itself: how many things it holds and, in the desktop app, the folder it lives in, with Show in folder. The browser preview says that nothing is saved there. Its Storage & backups link opens the section of that name, which exports a copy and restores one. Restore also takes an export made by inkling 0.1.x, or that app's own library folder.
 
-The first time the desktop app runs after 0.1.x, it copies that library in: items, Spaces and their files, with no welcome screen. The cards arrive as they are copied, the old folder is left exactly as it was, and what is deleted afterwards is not copied again.
+The first time the desktop app runs after 0.1.x, it copies that library in: items, Piles, Trails and their files, with no welcome screen. The cards arrive as they are copied, the old folder is left exactly as it was, and what is deleted afterwards is not copied again.
 
 Settings few people need wait under an Advanced disclosure at the end of their panel: Window buttons in Appearance and the update channel in Updates. Each Advanced summary has a control id, as every control in it does, so a program can open it and reach them.
 
