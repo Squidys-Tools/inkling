@@ -18,6 +18,7 @@ mod paste;
 pub mod pdf;
 pub mod pictures;
 pub mod settings;
+pub mod video;
 pub mod window;
 
 pub use ai_apps::{AiApp, AiApps};
@@ -35,6 +36,7 @@ pub use pictures::{Pictures, picture_path};
 pub use settings::{
     ReaderWidth, SettingsState, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage,
 };
+pub use video::{VideoStage, video_path};
 pub use window::{WINDOW_SETTING, decode_window};
 
 use app::now_epoch_ms;
