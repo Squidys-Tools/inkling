@@ -21,6 +21,8 @@ pub struct OpenedLink {
     pub action: &'static str,
     /// The item saved or named, the Space named, or the words to search for.
     pub target: Option<String>,
+    /// The library already held what the link carries.
+    pub existing: bool,
 }
 
 /// Saves what a link carries.
@@ -28,7 +30,7 @@ pub struct OpenedLink {
 /// # Errors
 /// Returns [`DeepLinkFailure`] for a link inkling does not accept, or a save that failed.
 pub async fn open_deep_link(state: &AppState, url: &str) -> Result<OpenedLink, DeepLinkFailure> {
-    let (action, target) = match parse_deeplink(url)? {
+    let (action, target, existing) = match parse_deeplink(url)? {
         DeepLinkIntent::SaveUrl { url, title } => {
             let saved = state
                 .db
@@ -39,7 +41,7 @@ pub async fn open_deep_link(state: &AppState, url: &str) -> Result<OpenedLink, D
                 })
                 .await?;
             state.emit_item_changed(&saved.detail.id);
-            ("save-url", Some(saved.detail.id))
+            ("save-url", Some(saved.detail.id), saved.existing)
         }
         DeepLinkIntent::SaveNote { title, body } => {
             let saved = state
@@ -52,7 +54,7 @@ pub async fn open_deep_link(state: &AppState, url: &str) -> Result<OpenedLink, D
                 })
                 .await?;
             state.emit_item_changed(&saved.detail.id);
-            ("save-note", Some(saved.detail.id))
+            ("save-note", Some(saved.detail.id), saved.existing)
         }
         DeepLinkIntent::SaveQuote {
             body,
@@ -70,11 +72,15 @@ pub async fn open_deep_link(state: &AppState, url: &str) -> Result<OpenedLink, D
                 })
                 .await?;
             state.emit_item_changed(&saved.detail.id);
-            ("save-quote", Some(saved.detail.id))
+            ("save-quote", Some(saved.detail.id), saved.existing)
         }
-        DeepLinkIntent::OpenItem { item_id } => ("open-item", Some(item_id)),
-        DeepLinkIntent::OpenSpace { space_id } => ("open-space", Some(space_id)),
-        DeepLinkIntent::FocusSearch { query } => ("focus-search", query),
+        DeepLinkIntent::OpenItem { item_id } => ("open-item", Some(item_id), false),
+        DeepLinkIntent::OpenSpace { space_id } => ("open-space", Some(space_id), false),
+        DeepLinkIntent::FocusSearch { query } => ("focus-search", query, false),
     };
-    Ok(OpenedLink { action, target })
+    Ok(OpenedLink {
+        action,
+        target,
+        existing,
+    })
 }

@@ -33,6 +33,8 @@ use inkling_updater::{
 };
 use rune::{AppHandle, QuitCleanup, Tx, Waker};
 
+use crate::folders;
+use crate::links;
 use crate::live;
 use crate::screen::{self, RuneScreenHost};
 
@@ -75,6 +77,11 @@ pub struct DesktopArgs {
     /// Ports the browser extension looks on; only tests change them.
     #[arg(skip = CAPTURE_RECEIVER_PORTS.to_vec())]
     pub receiver_ports: Vec<u16>,
+
+    /// `inkling://` links the system started the app with. The window is handed them; they are
+    /// taken here so that they are not refused as unknown arguments.
+    #[arg(hide = true)]
+    pub links: Vec<String>,
 }
 
 /// Owns the live Tokio runtime and embedded backend host for the lifetime of the GUI window.
@@ -103,6 +110,9 @@ impl LiveDesktopSession {
     /// Stops the backend and lets the updater install what it was waiting to.
     pub fn shutdown(mut self) {
         if let Some(host) = self.host.take() {
+            // Quitting can start the new version of an update. It has to be able to claim
+            // the app's name rather than hand its launch to this one.
+            rune::release_instance();
             self.runtime.block_on(host.quit());
         }
     }
@@ -301,6 +311,12 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     // Listen before reading, so a save that lands in between is not missed.
     let changes = host.state.changes.subscribe();
 
+    // Captures an earlier version of the app left waiting on disk.
+    let paths = LibraryPaths::new(&lib_dir);
+    if let Err(err) = runtime.block_on(inkling_sync::drain_inbox(&host.state.db, &paths)) {
+        tracing::warn!("the capture inbox could not be read: {err}");
+    }
+
     let mut app = InklingApp::new_empty();
     app.library = runtime
         .block_on(snapshot_from_db(&host.state.db))
@@ -354,6 +370,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         changes,
         feed_sender.clone(),
     ));
+    runtime.spawn(folders::follow_folders(host.state.clone()));
     runtime.spawn(live::follow_browser(
         Arc::clone(&host.state.extension),
         feed_sender,
@@ -664,6 +681,18 @@ impl PersistenceSink for LiveDesktopSink {
         ))
     }
 
+    fn open_link(&self, url: &str) {
+        self.handle.spawn(links::open(
+            self.state.clone(),
+            url.to_owned(),
+            self.feed.clone(),
+        ));
+    }
+
+    fn set_screenshot_import(&self, enabled: bool) {
+        folders::set_import(&self.state, enabled);
+    }
+
     fn take_screenshot(&self, space: Option<&str>) -> Result<(), String> {
         self.handle.spawn(screen::take(
             self.state.clone(),
@@ -770,6 +799,7 @@ mod tests {
             demo: false,
             port: 0,
             receiver_ports: vec![0],
+            links: Vec::new(),
         };
         let session = boot_desktop_session(&args).expect("boot embedded session");
         let mut app = take_staged_init();
@@ -813,6 +843,7 @@ mod tests {
             demo: false,
             port: 0,
             receiver_ports: vec![0],
+            links: Vec::new(),
         };
         let session = boot_desktop_session(&args).expect("boot embedded session");
         let mut app = take_staged_init();
@@ -853,6 +884,81 @@ mod tests {
         session.shutdown();
     }
 
+    #[test]
+    fn a_link_saves_what_it_carries_and_then_points_at_it() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        // What an earlier version left waiting on disk is picked up at start.
+        std::fs::create_dir_all(dir.path().join("inbox")).expect("inbox");
+        std::fs::write(
+            dir.path().join("inbox").join("left.json"),
+            r#"{"version":1,"receivedAt":"2026-12-01T00:00:00Z","source":"companion","payload":{"kind":"note","version":1,"text":"Left in the inbox"}}"#,
+        )
+        .expect("write");
+        let args = DesktopArgs {
+            library: Some(dir.path().to_path_buf()),
+            demo: false,
+            port: 0,
+            receiver_ports: vec![0],
+            links: Vec::new(),
+        };
+        let session = boot_desktop_session(&args).expect("boot embedded session");
+        let mut app = take_staged_init();
+        assert_eq!(app.library.cards.len(), 1);
+
+        app.open_link("inkling://quote?body=Stay%20curious&author=Someone");
+        wait_for(&mut app, |app| app.library.cards.len() == 2);
+        assert_eq!(app.route, Route::Everything);
+
+        // A page the library already holds is opened instead of saved twice.
+        app.open_link("inkling://save?url=https%3A%2F%2Fexample.invalid%2Fpage");
+        wait_for(&mut app, |app| app.library.cards.len() == 3);
+        app.open_link("inkling://save?url=https%3A%2F%2Fexample.invalid%2Fpage");
+        wait_for(&mut app, |app| matches!(app.route, Route::Item(_)));
+        assert_eq!(app.library.cards.len(), 3);
+
+        app.open_link("inkling://search?q=curious");
+        wait_for(&mut app, |app| app.search.text == "curious");
+        assert_eq!(app.route, Route::Everything);
+
+        app.open_link("inkling://nonsense");
+        wait_for(&mut app, |app| {
+            app.toast.as_ref().is_some_and(|toast| toast.is_error)
+        });
+
+        session.shutdown();
+    }
+
+    #[test]
+    fn auto_import_saves_what_arrives_in_the_watched_folder() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let shots = tempfile::tempdir().expect("shots");
+        let args = DesktopArgs {
+            library: Some(dir.path().to_path_buf()),
+            demo: false,
+            port: 0,
+            receiver_ports: vec![0],
+            links: Vec::new(),
+        };
+        let session = boot_desktop_session(&args).expect("boot embedded session");
+        let mut app = take_staged_init();
+        let state = &session.host.as_ref().expect("live").state;
+        state.screenshots.lock().expect("lock").directories = vec![shots.path().to_path_buf()];
+
+        app.settings.auto_capture_screenshots = true;
+        app.sync_screenshot_import();
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        image::RgbaImage::from_pixel(2, 2, image::Rgba([9, 9, 9, 255]))
+            .save(shots.path().join("Screenshot 1.png"))
+            .expect("write");
+        wait_for(&mut app, |app| !app.library.cards.is_empty());
+        assert_eq!(
+            app.library.cards[0].source_label.as_deref(),
+            Some("Screenshots")
+        );
+
+        session.shutdown();
+    }
+
     /// A display of four white pixels, with no window system behind it.
     struct BlankScreen;
 
@@ -884,6 +990,7 @@ mod tests {
             demo: false,
             port: 0,
             receiver_ports: vec![0],
+            links: Vec::new(),
         };
         let session = boot_desktop_session(&args).expect("boot embedded session");
         let mut app = take_staged_init();
@@ -1056,6 +1163,7 @@ mod tests {
             demo: false,
             port: 0,
             receiver_ports: vec![0],
+            links: Vec::new(),
         };
         let session = boot_desktop_session(&args).expect("boot embedded session");
         let mut app = take_staged_init();
