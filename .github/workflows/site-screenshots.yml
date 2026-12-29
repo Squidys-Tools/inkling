@@ -32,6 +32,7 @@ jobs:
       id-token: write
       contents: write
       pull-requests: write
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -73,6 +74,7 @@ jobs:
           fallback-token: ${{ github.token }}
           permission-contents: write
           permission-pull-requests: write
+          permission-actions: write
 
       - name: Create and merge screenshot refresh PR
         if: steps.capture.outputs.changed == 'true'
@@ -96,3 +98,4 @@ jobs:
             --title "chore(site): update screenshots [skip ci]" \
             --body "Refreshes app screenshots in \`assets/screenshots/\`.")
           gh pr merge "$pr_url" --squash --delete-branch --admin || gh pr merge "$pr_url" --squash --delete-branch
+          gh workflow run site-deploy.yml --ref main

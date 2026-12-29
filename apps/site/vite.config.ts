@@ -7,6 +7,7 @@ import { bomVirtual } from "./bomVirtual.ts";
 import { latestRelease } from "./latestRelease.ts";
 import { readFileSync } from "node:fs";
 import { parseChangelog, recentHistory } from "./recentHistory.ts";
+import { runeDemoFonts } from "./runeDemoFonts.ts";
 import { siteMedia } from "./siteMedia.ts";
 import { tunnel } from "./tunnel.ts";
 
@@ -27,6 +28,7 @@ export default defineConfig(({ command }) => ({
   define: { "import.meta.env.VITE_SITE_URL": JSON.stringify(siteUrl) },
   plugins: [
     siteMedia(),
+    runeDemoFonts(),
     bomVirtual(),
     latestRelease(),
     recentHistory(),

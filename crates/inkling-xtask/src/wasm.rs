@@ -5,7 +5,15 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use serde_json::Value;
+
 use crate::TaskError;
+
+const RUNE_WEB_FONTS: &[&str] = &[
+    "Inter-Regular.ttf",
+    "Inter-Medium.ttf",
+    "Inter-SemiBold.ttf",
+];
 
 pub(crate) const WASM_CRATES: &[&str] = &[
     "inkling-pixels-wasm",
@@ -116,5 +124,60 @@ fn build_demo_island(root: &Path, target_dir: &Path) -> Result<(), TaskError> {
     #[allow(clippy::cast_precision_loss)]
     let mb = bytes as f64 / (1024.0 * 1024.0);
     println!("  generated inkling_demo_wasm_bg.wasm ({mb:.2} MB)");
+    copy_rune_web_fonts(root, &out_dir)?;
+    Ok(())
+}
+
+/// Copies Rune's full Inter web font faces from the resolved `rune-text-fonts` crate
+/// alongside `inkling_demo_wasm.js` so Vite serves them next to the JS bundle.
+fn copy_rune_web_fonts(root: &Path, out_dir: &Path) -> Result<(), TaskError> {
+    let output = Command::new("cargo")
+        .current_dir(root)
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--filter-platform",
+            "wasm32-unknown-unknown",
+        ])
+        .output()?;
+    if !output.status.success() {
+        return Err(TaskError::Message(format!(
+            "cargo metadata failed while locating Rune web fonts: {}",
+            String::from_utf8_lossy(&output.stderr)
+        )));
+    }
+    let meta: Value = serde_json::from_slice(&output.stdout)
+        .map_err(|err| TaskError::Message(format!("invalid cargo metadata JSON: {err}")))?;
+    let fonts_dir = meta
+        .get("packages")
+        .and_then(Value::as_array)
+        .and_then(|packages| {
+            packages.iter().find_map(|pkg| {
+                let name = pkg.get("name").and_then(Value::as_str)?;
+                if name != "rune-text-fonts" {
+                    return None;
+                }
+                let manifest = PathBuf::from(pkg.get("manifest_path").and_then(Value::as_str)?);
+                let dir = manifest.parent()?.join("assets/web");
+                dir.join(RUNE_WEB_FONTS[0]).is_file().then_some(dir)
+            })
+        })
+        .ok_or_else(|| {
+            TaskError::Message(
+                "could not locate rune-text-fonts assets/web/Inter-Regular.ttf in cargo metadata"
+                    .to_owned(),
+            )
+        })?;
+
+    for face in RUNE_WEB_FONTS {
+        let src = fonts_dir.join(face);
+        let dst = out_dir.join(face);
+        fs::copy(&src, &dst)?;
+        let bytes = fs::metadata(&dst)?.len();
+        #[allow(clippy::cast_precision_loss)]
+        let kb = bytes as f64 / 1024.0;
+        println!("  copied {face} ({kb:.1} KB)");
+    }
     Ok(())
 }

@@ -43,6 +43,33 @@ fn make_demo_card(
     has_article: bool,
     meta: CardMetadata,
 ) -> LibraryCard {
+    make_demo_card_with_picture(
+        id,
+        kind,
+        title,
+        desc,
+        src_label,
+        src_url,
+        None,
+        archived,
+        has_article,
+        meta,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_demo_card_with_picture(
+    id: &str,
+    kind: ItemKind,
+    title: &str,
+    desc: &str,
+    src_label: Option<&str>,
+    src_url: Option<&str>,
+    sample_picture: Option<&str>,
+    archived: bool,
+    has_article: bool,
+    meta: CardMetadata,
+) -> LibraryCard {
     LibraryCard {
         id: id.to_owned(),
         kind: kind.as_str().to_owned(),
@@ -50,8 +77,8 @@ fn make_demo_card(
         description: Some(desc.to_owned()),
         source_url: src_url.map(ToOwned::to_owned),
         source_label: src_label.map(ToOwned::to_owned),
-        local_asset_path: None,
-        thumbnail_path: None,
+        local_asset_path: sample_picture.map(ToOwned::to_owned),
+        thumbnail_path: sample_picture.map(ToOwned::to_owned),
         palette: None,
         ocr_text: String::new(),
         created_at: DEMO_BASE_TS,
@@ -64,6 +91,7 @@ fn make_demo_card(
 
 fn demo_cards() -> Vec<LibraryCard> {
     let mut cards = demo_reading_cards();
+    cards.extend(demo_collection_cards());
     cards.extend(demo_media_and_misc_cards());
     cards
 }
@@ -85,6 +113,22 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
                 ..CardMetadata::default()
             },
         ),
+        make_demo_card_with_picture(
+            "demo-image-1",
+            ItemKind::Image,
+            "Kiyomizu-dera wooden hall, Kyoto",
+            "Hand-tinted albumen print looking down the timber veranda at Kiyomizu-dera in Kyoto.",
+            Some("Archival print · WEBP"),
+            None,
+            Some("samples/kiyomizu.webp"),
+            false,
+            false,
+            CardMetadata {
+                media_width: Some(json!(1440)),
+                media_height: Some(json!(1128)),
+                ..CardMetadata::default()
+            },
+        ),
         make_demo_card(
             "demo-quote-1",
             ItemKind::Quote,
@@ -96,6 +140,27 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
             false,
             CardMetadata::default(),
         ),
+        make_demo_card_with_picture(
+            "demo-image-2",
+            ItemKind::Image,
+            "Arashiyama cherry blossoms, Kyoto",
+            "Utagawa Hiroshige woodblock print of rafts drifting past flowering hills in Kyoto.",
+            Some("Woodblock print · WEBP"),
+            None,
+            Some("samples/arashiyama.webp"),
+            false,
+            false,
+            CardMetadata {
+                media_width: Some(json!(1440)),
+                media_height: Some(json!(936)),
+                ..CardMetadata::default()
+            },
+        ),
+    ]
+}
+
+fn demo_collection_cards() -> Vec<LibraryCard> {
+    vec![
         make_demo_card(
             "demo-note-1",
             ItemKind::Note,
@@ -106,6 +171,22 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
             false,
             false,
             CardMetadata::default(),
+        ),
+        make_demo_card_with_picture(
+            "demo-image-3",
+            ItemKind::Image,
+            "The Great Wave off Kanagawa",
+            "Katsushika Hokusai, Thirty-Six Views of Mount Fuji — indigo woodblock impression.",
+            Some("Woodblock print · WEBP"),
+            None,
+            Some("samples/great-wave.webp"),
+            false,
+            false,
+            CardMetadata {
+                media_width: Some(json!(1440)),
+                media_height: Some(json!(986)),
+                ..CardMetadata::default()
+            },
         ),
         make_demo_card(
             "demo-book-1",
@@ -118,6 +199,22 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
             false,
             CardMetadata {
                 author: Some(json!("Robert Bringhurst")),
+                ..CardMetadata::default()
+            },
+        ),
+        make_demo_card_with_picture(
+            "demo-image-4",
+            ItemKind::Image,
+            "Earthrise over the lunar horizon",
+            "Apollo 8 Hasselblad photograph captured from lunar orbit on December 24, 1968.",
+            Some("NASA · WEBP"),
+            None,
+            Some("samples/earthrise.webp"),
+            false,
+            false,
+            CardMetadata {
+                media_width: Some(json!(1200)),
+                media_height: Some(json!(1200)),
                 ..CardMetadata::default()
             },
         ),
@@ -137,21 +234,6 @@ fn demo_reading_cards() -> Vec<LibraryCard> {
 
 fn demo_media_and_misc_cards() -> Vec<LibraryCard> {
     vec![
-        make_demo_card(
-            "demo-image-1",
-            ItemKind::Image,
-            "Kyoto moss garden study at dusk",
-            "Warm limestone path framed by Japanese maple shadows and raked gravel.",
-            Some("4032 × 3024 · PNG"),
-            None,
-            false,
-            false,
-            CardMetadata {
-                media_width: Some(json!(1600)),
-                media_height: Some(json!(1200)),
-                ..CardMetadata::default()
-            },
-        ),
         make_demo_card(
             "demo-pdf-1",
             ItemKind::Pdf,
@@ -258,7 +340,7 @@ fn demo_spaces_and_members() -> (
             position: 1,
             created_at: DEMO_BASE_TS,
             updated_at: DEMO_BASE_TS,
-            item_count: Some(5),
+            item_count: Some(7),
         },
         Space {
             id: "space-reading".to_owned(),
@@ -312,6 +394,8 @@ fn demo_spaces_and_members() -> (
             "demo-quote-1",
             "demo-book-1",
             "demo-image-1",
+            "demo-image-2",
+            "demo-image-3",
             "demo-video-1",
         ]
         .into_iter()

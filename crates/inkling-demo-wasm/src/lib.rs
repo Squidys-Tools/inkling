@@ -83,6 +83,9 @@ pub fn start() -> Result<(), wasm_bindgen::JsValue> {
         let mut spec =
             rune::AppSpec::without_init("Inkling", (1280.0, 760.0), inkling_views_shell::root_view);
         spec.on_key = Some(inkling_views_shell::on_key);
+        spec.setup = Some(|s: &mut InklingApp, waker: rune::Waker| {
+            s.pictures.start(waker);
+        });
         let app = spec.with_state(initial_demo_app(&props));
         let (app_handle, island_handle) = host.mount(app)?;
         Ok(Box::new(MountedDemoIsland {
