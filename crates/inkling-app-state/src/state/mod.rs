@@ -31,6 +31,7 @@ pub use filing::{CardDrag, SpaceDrag};
 pub use library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
 pub use link_import::{ImportPlan, count_links};
 pub use live::{BackendEvent, BackendFeed, FeedSender, ItemUpdate, LinkTarget};
+pub use mutations::task_markers;
 pub use navigation::{CaptureTab, DeleteTarget, ModalKind, Route, SettingsTab};
 pub use pdf::{PdfReader, pdf_path};
 pub use pictures::{Pictures, picture_path};

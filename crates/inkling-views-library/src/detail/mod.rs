@@ -3,6 +3,7 @@
 
 mod editor;
 mod inspector;
+mod note_page;
 mod quick_preview;
 mod source_actions;
 

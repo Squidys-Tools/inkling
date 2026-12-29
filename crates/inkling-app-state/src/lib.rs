@@ -18,5 +18,5 @@ pub use state::{
     DeleteTarget, ImportPlan, InklingApp, KindFilter, LibraryAnswer, LibraryStore, ModalKind,
     NewSpaceForm, PdfReader, Pictures, ReaderWidth, Route, SettingsState, SettingsTab, SpaceDrag,
     SpaceMenu, ToastNotice, UpdateChannel, UpdateNotice, UpdateOffer, UpdateStage, VideoStage,
-    count_links, kind_name, matching_commands, pdf_path, picture_path, video_path,
+    count_links, kind_name, matching_commands, pdf_path, picture_path, task_markers, video_path,
 };
