@@ -44,12 +44,13 @@ jobs:
             mold clang \
             libxkbcommon-dev libwayland-dev libx11-dev libxcursor-dev \
             libxi-dev libxrandr-dev libvulkan-dev libfontconfig1-dev \
-            pkg-config libssl-dev
+            pkg-config libssl-dev \
+            libpipewire-0.3-dev libclang-dev libegl-dev libgbm-dev libxcb-randr0-dev
 
       - uses: ./.github/actions/setup-rust
         with:
           use-mold: "true"
-          shared-key: ci-qa
+          shared-key: ci-test-app-qa
           save-if: "false"
 
       - name: Capture screenshots into assets/screenshots/
