@@ -237,10 +237,16 @@ impl UpdateController {
         let Some(path) = &self.preferences else {
             return;
         };
+        if let Some(parent) = path.parent()
+            && let Err(err) = tokio::fs::create_dir_all(parent).await
+        {
+            tracing::warn!(error = %err, "update settings directory could not be created");
+            return;
+        }
         let preferences = Preferences {
             automatic_updates: state.automatic_updates,
         };
-        let temporary = path.with_extension("json.tmp");
+        let temporary = path.with_extension(format!("{}.json.tmp", std::process::id()));
         let written = match serde_json::to_vec(&preferences) {
             Ok(bytes) => match tokio::fs::write(&temporary, bytes).await {
                 Ok(()) => tokio::fs::rename(&temporary, path).await,
@@ -249,6 +255,7 @@ impl UpdateController {
             Err(err) => Err(err.into()),
         };
         if let Err(err) = written {
+            let _ = tokio::fs::remove_file(&temporary).await;
             tracing::warn!(error = %err, "update settings could not be saved");
         }
     }
@@ -278,43 +285,25 @@ impl UpdateController {
         self.set_phase(UpdatePhase::Checking).await;
         let snapshot = self.state().await;
 
-        let result = if let Some(dl_base) = &self.dl_base {
-            match self.check_manifest_feed(dl_base, &snapshot).await {
-                Ok(found) => Ok(found),
-                Err(err) => {
-                    tracing::warn!(error = %err, "manifest feed check failed; falling back to GitHub Releases");
-                    self.check_github_releases(&snapshot).await
-                }
-            }
-        } else {
-            self.check_github_releases(&snapshot).await
-        };
-
-        let next = match result {
-            Ok(Some(release)) => match previous {
-                UpdatePhase::Ready {
-                    release: ref staged,
-                    ..
-                } if staged.version == release.version
-                    && staged.expected_sha256 == release.expected_sha256 =>
-                {
-                    previous
-                }
-                _ => UpdatePhase::Available { release },
-            },
-            Ok(None) => UpdatePhase::UpToDate,
-            Err(err) => {
-                tracing::warn!(error = %err, "release check failed");
-                match previous {
-                    UpdatePhase::Ready { .. } => previous,
-                    _ => UpdatePhase::Error {
-                        message: err.to_string(),
-                        release: None,
-                    },
-                }
-            }
-        };
+        let result = self.fetch_latest_release(&snapshot).await;
+        let next = resolve_check_outcome(previous, result);
         self.set_phase(next).await
+    }
+
+    async fn fetch_latest_release(
+        &self,
+        snapshot: &UpdateState,
+    ) -> Result<Option<ReleaseInfo>, UpdateError> {
+        let Some(dl_base) = &self.dl_base else {
+            return self.check_github_releases(snapshot).await;
+        };
+        match self.check_manifest_feed(dl_base, snapshot).await {
+            Ok(found) => Ok(found),
+            Err(err) => {
+                tracing::warn!(error = %err, "manifest feed check failed; falling back to GitHub Releases");
+                self.check_github_releases(snapshot).await
+            }
+        }
     }
 
     async fn check_manifest_feed(
@@ -456,5 +445,35 @@ impl UpdateController {
                 }
             }
         })
+    }
+}
+
+fn resolve_check_outcome(
+    previous: UpdatePhase,
+    result: Result<Option<ReleaseInfo>, UpdateError>,
+) -> UpdatePhase {
+    match result {
+        Ok(Some(release)) => match previous {
+            UpdatePhase::Ready {
+                release: ref staged,
+                ..
+            } if staged.version == release.version
+                && staged.expected_sha256 == release.expected_sha256 =>
+            {
+                previous
+            }
+            _ => UpdatePhase::Available { release },
+        },
+        Ok(None) => UpdatePhase::UpToDate,
+        Err(err) => {
+            tracing::warn!(error = %err, "release check failed");
+            match previous {
+                UpdatePhase::Ready { .. } => previous,
+                _ => UpdatePhase::Error {
+                    message: err.to_string(),
+                    release: None,
+                },
+            }
+        }
     }
 }
