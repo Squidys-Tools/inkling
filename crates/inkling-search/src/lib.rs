@@ -1,6 +1,7 @@
 //! Unified Inkling search orchestrator combining instant BM25 FTS5 queries,
-//! visual color-family lookup, and dense vector Reciprocal Rank Fusion (RRF).
+//! color words, and dense vector Reciprocal Rank Fusion (RRF).
 
+mod colors;
 pub mod hybrid;
 mod photos;
 pub mod query;
@@ -27,8 +28,59 @@ mod tests {
         assert_eq!(INSTANT_SEARCH_LIMIT, 48);
     }
 
+    async fn note(db: &LibraryDb, title: &str, colors: &[(&str, f64)]) -> String {
+        let id = db
+            .create_note(CreateNoteInput {
+                title: Some(title.to_owned()),
+                body: String::new(),
+                metadata: None,
+                sample: None,
+            })
+            .await
+            .expect("note")
+            .detail
+            .id;
+        for &(family, coverage) in colors {
+            db.upsert_item_color(&id, family, coverage)
+                .await
+                .expect("color");
+        }
+        id
+    }
+
+    async fn found(db: &LibraryDb, query: &str) -> Vec<String> {
+        let options = SearchOptions {
+            limit: 20,
+            semantic: false,
+            instant: false,
+        };
+        search_library(db, None, query, &options)
+            .await
+            .expect("search")
+            .into_iter()
+            .map(|card| card.title.unwrap_or_default())
+            .collect()
+    }
+
     #[tokio::test]
-    async fn instant_search_skips_color_family_and_returns_fts_hits() {
+    async fn color_words_rank_what_matches_and_bring_in_what_only_shows_them() {
+        let db = LibraryDb::open_in_memory().await.expect("open db");
+        note(&db, "Blue car", &[("blue", 0.5)]).await;
+        note(&db, "Car at dusk", &[("red", 0.3), ("gray", 0.4)]).await;
+        note(&db, "Poster", &[("red", 0.6)]).await;
+        note(&db, "Faint", &[("red", 0.02)]).await;
+        note(&db, "Scarlet ideas", &[]).await;
+
+        // The other words still pick the matches; color only orders them.
+        assert_eq!(found(&db, "red car").await, ["Car at dusk", "Blue car"]);
+        // Only colors: a card naming it, then the images showing it, most first.
+        let red = found(&db, "scarlet").await;
+        assert_eq!(red, ["Scarlet ideas", "Poster", "Car at dusk"]);
+        assert_eq!(found(&db, "red and grey").await[0], "Car at dusk");
+    }
+
+    #[tokio::test]
+    async fn instant_search_skips_colors_and_returns_fts_hits() {
         let db = LibraryDb::open_in_memory().await.expect("open db");
         db.create_note(CreateNoteInput {
             title: Some("Blue ocean ceramics".to_owned()),
@@ -38,9 +90,6 @@ mod tests {
         })
         .await
         .expect("create note");
-
-        let parsed = parse_query("blue", true);
-        assert!(parsed.color_family.is_none());
 
         let hits = search_library(
             &db,
