@@ -4,6 +4,7 @@
 //! multi-lane background jobs, and scheduled updater off the Rune render thread, then
 //! bridges UI mutations directly through [`LiveDesktopSink`].
 
+mod login;
 mod sink;
 mod updates;
 
@@ -225,6 +226,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         &mut app.library,
     ));
     populate_desktop_settings(&mut app, &lib_dir, &host);
+    let login = login::for_library(args.library.is_none(), &mut app.settings);
     let channel = app.settings.update_channel;
     show_update(&mut app, &runtime.block_on(host.state.updater.state()));
 
@@ -248,7 +250,8 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         feed_sender.clone(),
         Arc::clone(&no_overlay),
         Arc::clone(&host.state.embedder),
-    );
+    )
+    .with_login_switch(login);
     app.settings.last_backup_label = sink.last_backup();
     // The sidebar counts each Trail by what its search finds, not by its words alone.
     for trail in &trails {

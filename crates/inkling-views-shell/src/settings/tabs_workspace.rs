@@ -17,7 +17,7 @@ pub(super) fn general_tab(s: &InklingApp, k: &Kit) -> El {
         .child(setting_toggle_row(
             "setting-launch-login",
             "Launch Inkling at login",
-            "Keep your local capture receiver ready in the background.",
+            "Open Inkling when you sign in, so browser saves have somewhere to go.",
             s.settings.launch_at_login,
             InklingApp::toggle_launch_at_login,
             k,

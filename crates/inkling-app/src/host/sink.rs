@@ -23,6 +23,7 @@ use inkling_updater::UpdateController;
 use tokio::io::AsyncReadExt as _;
 
 use super::WAKER;
+use super::login::LoginSwitch;
 use super::updates::updater_channel;
 use crate::{folders, links, screen};
 
@@ -45,6 +46,8 @@ pub(super) struct LiveDesktopSink {
     /// Counts search requests, so a search that typing has passed by is dropped.
     typed: Arc<AtomicU64>,
     answers: Arc<Mutex<Vec<LibraryAnswer>>>,
+    /// Set when this session may add or remove the system's login entry.
+    login: Option<Arc<LoginSwitch>>,
 }
 
 impl LiveDesktopSink {
@@ -74,7 +77,13 @@ impl LiveDesktopSink {
             embedder,
             typed: Arc::default(),
             answers: Arc::default(),
+            login: None,
         }
+    }
+
+    pub(super) fn with_login_switch(mut self, login: Option<Arc<LoginSwitch>>) -> Self {
+        self.login = login;
+        self
     }
 }
 
@@ -280,6 +289,13 @@ impl PersistenceSink for LiveDesktopSink {
 
     fn save_setting(&self, key: &str, value: &str) {
         self.inner.save_setting(key, value);
+        if key == "general.launch_at_login"
+            && let Some(login) = self.login.clone()
+        {
+            login.want(value == "true");
+            let feed = self.feed.clone();
+            self.handle.spawn_blocking(move || login.apply(&feed));
+        }
     }
     fn create_note(&self, card: &LibraryCard, body: &str) {
         self.inner.create_note(card, body);
