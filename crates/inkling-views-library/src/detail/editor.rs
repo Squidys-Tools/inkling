@@ -1,6 +1,6 @@
 //! Item Detail stage, minimal Editorial Article Reader, and Focus Note Editor (`Cmd+S` to save).
 
-use super::source_actions::source_actions;
+use super::source_actions::{open_link, source_actions};
 use crate::cards::{book_cover_size, picture_frame_rounded, post_picture_grid};
 use inkling_app_state::{
     DeleteTarget, InklingApp, ReaderWidth, pdf_path, picture_path, video_path,
@@ -176,10 +176,15 @@ fn detail_quiet_bar(s: &InklingApp, card: &LibraryCard, has_article: bool, k: &K
 /// Editorial Reader matching Inkling's minimal `<` top-left chevron and floating bottom pill.
 fn detail_reader_view(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    let md = s
+    // With its paragraphs, headings and links where the page's own are still kept.
+    let formatted = s
         .library
-        .articles
-        .get(&card.id)
+        .formatted
+        .as_ref()
+        .filter(|(id, _)| *id == card.id);
+    let md = formatted
+        .map(|(_, markdown)| markdown)
+        .or_else(|| s.library.articles.get(&card.id))
         .cloned()
         .unwrap_or_else(|| s.detail_body.text.clone());
     let title = card.title.as_deref().unwrap_or("Untitled article");
@@ -220,10 +225,14 @@ fn detail_reader_view(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
                 .color(t.muted),
         );
     }
-    article_col = article_col.child(
-        el().pt(8.0)
-            .child(Markdown::new(md).selectable(true).build(k)),
-    );
+    let words = Markdown::new(md)
+        .selectable(true)
+        .on_link_tx(|app: &mut InklingApp, url, tx| {
+            if url.starts_with("http://") || url.starts_with("https://") {
+                open_link(app, tx, url);
+            }
+        });
+    article_col = article_col.child(el().pt(8.0).child(words.build(k)));
 
     col()
         .key("detail-root")

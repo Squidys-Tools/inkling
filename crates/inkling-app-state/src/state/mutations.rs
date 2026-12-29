@@ -256,6 +256,8 @@ impl InklingApp {
             if self.library.articles.contains_key(&id) {
                 self.library.articles.insert(id.clone(), body.clone());
             }
+            // The words were rewritten, so the shape they were saved with no longer fits.
+            self.library.formatted.take_if(|(held, _)| *held == id);
         }
         if let Some(ref note) = note {
             if note.trim().is_empty() {

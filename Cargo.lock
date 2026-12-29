@@ -2582,6 +2582,7 @@ dependencies = [
  "inkling-db",
  "inkling-deeplink",
  "inkling-desktop",
+ "inkling-ingest",
  "inkling-jobs",
  "inkling-protocol",
  "inkling-rune-kit",

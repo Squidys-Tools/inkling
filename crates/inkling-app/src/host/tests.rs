@@ -585,3 +585,71 @@ fn offers_download_then_install_and_a_retry_after_a_failure() {
         })
     );
 }
+
+#[test]
+fn an_opened_article_is_answered_with_its_shape() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let runtime = tokio::runtime::Runtime::new().expect("runtime");
+    let (db, id) = runtime.block_on(async {
+        let (db, _) = SqlitePersistenceSink::load_library_store(dir.path())
+            .await
+            .expect("library");
+        let saved = db
+            .capture_url(inkling_protocol::rpc::CaptureUrlInput {
+                source_url: "https://example.com/tides".to_owned(),
+                capture_source: None,
+                title: None,
+            })
+            .await
+            .expect("capture");
+        let mut metadata = serde_json::Map::new();
+        metadata.insert(
+            "articleHtml".to_owned(),
+            "<h2>Tides</h2><p>Springs run higher.</p>".into(),
+        );
+        db.update_item(inkling_protocol::rpc::UpdateItemInput {
+            id: saved.detail.id.clone(),
+            title: None,
+            description: None,
+            body: Some("TidesSprings run higher.".to_owned()),
+            body_format: None,
+            note: None,
+            source_url: None,
+            source_label: None,
+            local_asset_path: None,
+            thumbnail_path: None,
+            metadata: None,
+            metadata_patch: Some(metadata),
+        })
+        .await
+        .expect("read");
+        (db, saved.detail.id)
+    });
+    let sink = LiveDesktopSink::new(
+        SqlitePersistenceSink::new(db.clone(), runtime.handle()),
+        db.clone(),
+        LibraryPaths::new(dir.path()),
+        Arc::new(UpdateController::new("0.0.0", dir.path().join("updates"))),
+        Arc::new(ExtensionAccess::open(dir.path())),
+        runtime.handle().clone(),
+        AppState::new(db, LibraryPaths::new(dir.path())),
+        BackendFeed::channel().0,
+        Arc::default(),
+        Arc::new(Meanings),
+    );
+
+    sink.request_article(&id);
+    let mut answers = Vec::new();
+    for _ in 0..100 {
+        answers.extend(sink.take_answers());
+        if !answers.is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let [LibraryAnswer::Article { markdown, .. }] = answers.as_slice() else {
+        panic!("{answers:?}");
+    };
+    assert_eq!(markdown.as_deref(), Some("## Tides\n\nSprings run higher."));
+}
