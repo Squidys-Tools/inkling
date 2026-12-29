@@ -23,6 +23,7 @@ pub(super) fn extension_tab(s: &InklingApp, k: &Kit) -> El {
                 .border(1.0, t.border)
                 .child(
                     row()
+                        .w_full()
                         .items_center()
                         .justify_between()
                         .child(
@@ -30,17 +31,11 @@ pub(super) fn extension_tab(s: &InklingApp, k: &Kit) -> El {
                                 .font(inkling_rune_kit::sized(k.ty.mono, 12.5))
                                 .color(t.ink_strong),
                         )
-                        .child(status_chip(
-                            if s.settings.extension_connected {
-                                "Listening"
-                            } else {
-                                "Offline"
-                            },
-                            t.success_strong,
-                            t.success_soft,
-                            t.success,
-                            k,
-                        )),
+                        .child(if s.settings.extension_connected {
+                            status_chip("Listening", t.success_strong, t.success_soft, t.success, k)
+                        } else {
+                            status_chip("Offline", t.muted, t.surface, t.border, k)
+                        }),
                 )
                 .child(
                     text(format!(
@@ -62,9 +57,25 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
         .child(setting_toggle_row(
             "setting-mcp-enabled",
             "Enable local MCP endpoint",
-            "Allow local AI assistants to search and read your library over loopback HTTP.",
+            "Expose the loopback Model Context Protocol endpoint for local AI clients.",
             s.settings.mcp_enabled,
             |app| app.settings.mcp_enabled = !app.settings.mcp_enabled,
+            k,
+        ))
+        .child(setting_toggle_row(
+            "setting-agent-read",
+            "Allow AI agents to read library",
+            "Let connected MCP clients search, list Spaces, and read saved items.",
+            s.settings.agent_read_enabled,
+            InklingApp::toggle_agent_read,
+            k,
+        ))
+        .child(setting_toggle_row(
+            "setting-agent-save",
+            "Allow AI agents to save items",
+            "Let connected MCP clients capture new notes, quotes, and web links.",
+            s.settings.agent_save_enabled,
+            InklingApp::toggle_agent_save,
             k,
         ))
         .child(
@@ -90,7 +101,14 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
 
 pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
-    let mut channels = row().items_center().gap(8.0);
+    let mut channels = row()
+        .w(240.0)
+        .items_center()
+        .gap(2.0)
+        .padding(3.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .border(1.0, t.border);
     for ch in [UpdateChannel::Stable, UpdateChannel::Beta] {
         let active = s.settings.update_channel == ch;
         channels = channels.child(
@@ -100,16 +118,32 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                 .label(ch.label())
                 .checked(active)
                 .focusable(true)
-                .px(12.0)
-                .py(7.0)
-                .radius(9.0)
-                .fill(if active { t.accent_soft } else { t.sunken })
-                .border(1.0, if active { t.accent } else { t.border })
+                .grow(1.0)
+                .h(30.0)
+                .center()
+                .radius(7.0)
+                .fill(if active {
+                    t.raised
+                } else {
+                    rune::Color::TRANSPARENT
+                })
+                .border(
+                    1.0,
+                    if active {
+                        t.border_strong
+                    } else {
+                        rune::Color::TRANSPARENT
+                    },
+                )
                 .on_press(move |app: &mut InklingApp| app.settings.update_channel = ch)
                 .child(
                     text(ch.label())
-                        .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
-                        .color(if active { t.accent_strong } else { t.ink_soft }),
+                        .font(if active {
+                            inkling_rune_kit::sized(k.ty.small_medium, 12.5)
+                        } else {
+                            inkling_rune_kit::sized(k.ty.small, 12.5)
+                        })
+                        .color(if active { t.ink_strong } else { t.muted }),
                 ),
         );
     }
@@ -144,6 +178,7 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
         )
 }
 
+#[allow(clippy::too_many_lines)]
 pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let bom = inkling_app_state::workspace_bom();
@@ -157,7 +192,9 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
         t.accent,
         k,
     ));
-    for (license, count) in bom.license_summary.iter().take(4) {
+    let mut top_licenses: Vec<(&String, &usize)> = bom.license_summary.iter().collect();
+    top_licenses.sort_by(|a, b| b.1.cmp(a.1).then_with(|| a.0.cmp(b.0)));
+    for (license, count) in top_licenses.into_iter().take(3) {
         summary_chips = summary_chips.child(status_chip(
             format!("{license} ({count})"),
             t.ink_soft,
@@ -168,7 +205,7 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
     }
 
     let mut matched = 0_usize;
-    let mut list = col().key("bom-component-list").w_full().gap(6.0);
+    let mut list = col().key("bom-component-list").w_full().gap(4.0);
     for comp in &bom.components {
         if !query.is_empty()
             && !comp.name.to_ascii_lowercase().contains(&query)
@@ -188,13 +225,15 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
                 .w_full()
                 .items_center()
                 .justify_between()
-                .px(12.0)
-                .py(9.0)
+                .gap(12.0)
+                .px(14.0)
+                .py(10.0)
                 .radius(10.0)
                 .fill(t.sunken)
-                .border(1.0, t.border)
                 .child(
                     col()
+                        .grow(1.0)
+                        .min_w(0.0)
                         .gap(2.0)
                         .child(
                             text(format!("{} v{}", comp.name, comp.version))
@@ -236,7 +275,7 @@ pub(super) fn open_source_tab(s: &InklingApp, k: &Kit) -> El {
     col()
         .w_full()
         .gap(12.0)
-        .child(section_eyebrow("Open Source Notices (Build-Time BOM)", k))
+        .child(section_eyebrow("Open Source Licenses", k))
         .child(summary_chips)
         .child(
             TextInput::new(&s.bom_search)
@@ -271,15 +310,18 @@ pub(super) fn about_tab(s: &InklingApp, k: &Kit) -> El {
         )
         .child(
             text(format!(
-                "Version {} · Native Rust GPU Client (Anomaly Rune)",
+                "Version {} · Local-first personal library",
                 env!("CARGO_PKG_VERSION")
             ))
-            .font(inkling_rune_kit::sized(k.ty.mono, 12.0))
+            .font(inkling_rune_kit::sized(k.ty.small, 12.5))
             .color(t.muted),
         )
         .child(
-            text("A calm, local-first visual library for articles, notes, quotes, books, and files. MIT Licensed.")
-                .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
-                .color(t.ink_soft),
+            text(
+                "Your personal library for articles, notes, quotes, books, and files. MIT License.",
+            )
+            .font(inkling_rune_kit::sized(k.ty.ui, 13.0))
+            .color(t.ink_soft)
+            .wrap(),
         )
 }

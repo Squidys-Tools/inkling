@@ -35,8 +35,9 @@ impl InklingApp {
     }
 
     fn report(&mut self, outcome: Result<String, String>) {
-        let is_error = outcome.is_err();
-        let message = outcome.unwrap_or_else(|error| error);
-        self.toast = Some(ToastNotice { message, is_error });
+        self.toast = Some(match outcome {
+            Ok(summary) => ToastNotice::info(summary),
+            Err(error) => ToastNotice::error(error),
+        });
     }
 }

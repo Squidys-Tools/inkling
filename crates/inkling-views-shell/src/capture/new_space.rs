@@ -12,7 +12,7 @@ use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant
 pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
 
-    let mut swatches = row().items_center().gap(8.0);
+    let mut swatches = row().items_center().gap(10.0);
     for color in SpaceColor::ALL {
         let active = s.new_space.color == color;
         swatches = swatches.child(
@@ -22,23 +22,30 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .label(format!("Space color {}", color.as_str()))
                 .checked(active)
                 .focusable(true)
-                .size(26.0, 26.0)
-                .radius(13.0)
+                .size(30.0, 30.0)
+                .radius(15.0)
                 .center()
-                .fill(if active {
-                    t.hover
-                } else {
-                    rune::Color::TRANSPARENT
-                })
-                .border(1.5, if active { t.ink_strong } else { t.border })
+                .border(
+                    2.0,
+                    if active {
+                        t.ink_strong
+                    } else {
+                        rune::Color::TRANSPARENT
+                    },
+                )
                 .on_press(move |app: &mut InklingApp| app.new_space.color = color)
-                .child(space_dot(color, 14.0, k)),
+                .child(space_dot(color, 18.0, k)),
         );
     }
 
     let kind_toggle = row()
+        .w_full()
         .items_center()
-        .gap(8.0)
+        .gap(2.0)
+        .padding(3.0)
+        .radius(10.0)
+        .fill(t.sunken)
+        .border(1.0, t.border)
         .child(space_kind_chip(
             "Regular Space",
             SpaceKind::Regular,
@@ -73,7 +80,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                 .child(
                     IconButton::new(&icons::CLOSE)
                         .variant(IconButtonVariant::GhostMuted)
-                        .control_size(ControlSize::Small)
+                        .control_size(ControlSize::Regular)
                         .label("Close new space dialog")
                         .on_press(InklingApp::close_modal)
                         .build(k)
@@ -118,8 +125,9 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
                     .role("button")
                     .label(format!("Match {label}"))
                     .focusable(true)
-                    .px(9.0)
-                    .py(4.0)
+                    .h(28.0)
+                    .px(12.0)
+                    .center()
                     .radius(999.0)
                     .fill(if active { t.accent_soft } else { t.sunken })
                     .border(1.0, if active { t.accent } else { t.border })
@@ -166,10 +174,12 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
             .items_center()
             .justify_end()
             .gap(8.0)
+            .pt(4.0)
             .child(el().grow(1.0))
             .child(
                 Button::new("Cancel")
                     .variant(ButtonVariant::Ghost)
+                    .control_size(ControlSize::Regular)
                     .on_press(InklingApp::close_modal)
                     .build(k)
                     .key("new-space-cancel-btn"),
@@ -177,6 +187,7 @@ pub fn new_space_modal_view(s: &InklingApp, k: &Kit) -> El {
             .child(
                 Button::new("Create Space")
                     .variant(ButtonVariant::Submit)
+                    .control_size(ControlSize::Regular)
                     .on_press(InklingApp::submit_new_space)
                     .build(k)
                     .key("new-space-submit-btn"),
@@ -193,15 +204,31 @@ fn space_kind_chip(label: &'static str, kind: SpaceKind, active_kind: SpaceKind,
         .label(label)
         .checked(active)
         .focusable(true)
-        .px(12.0)
-        .py(6.0)
-        .radius(8.0)
-        .fill(if active { t.accent_soft } else { t.sunken })
-        .border(1.0, if active { t.accent } else { t.border })
+        .grow(1.0)
+        .h(30.0)
+        .center()
+        .radius(7.0)
+        .fill(if active {
+            t.raised
+        } else {
+            rune::Color::TRANSPARENT
+        })
+        .border(
+            1.0,
+            if active {
+                t.border_strong
+            } else {
+                rune::Color::TRANSPARENT
+            },
+        )
         .on_press(move |app: &mut InklingApp| app.new_space.kind = kind)
         .child(
             text(label)
-                .font(inkling_rune_kit::sized(k.ty.small_medium, 12.0))
-                .color(if active { t.accent_strong } else { t.muted }),
+                .font(if active {
+                    inkling_rune_kit::sized(k.ty.small_medium, 12.5)
+                } else {
+                    inkling_rune_kit::sized(k.ty.small, 12.5)
+                })
+                .color(if active { t.ink_strong } else { t.muted }),
         )
 }
