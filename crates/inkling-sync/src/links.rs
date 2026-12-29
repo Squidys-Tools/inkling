@@ -1,7 +1,7 @@
 //! Bulk bookmark/link import with dry-run summary, batch tracking, and selective undo.
 
 use crate::SyncError;
-use inkling_core::{new_id, now_millis, parse_safe_http_url};
+use inkling_core::{new_id, now_millis, parse_safe_http_url, url_key};
 use inkling_db::LibraryDb;
 use inkling_db::entities::item;
 use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
@@ -9,22 +9,9 @@ use inkling_protocol::rpc::ImportLinksInput;
 use inkling_protocol::{ImportedFrom, LastLinkImport, LinkImportReport, LinkImportUndo};
 use sea_orm::{ColumnTrait, EntityTrait, QueryFilter};
 use serde_json::{Map, Value};
-use std::collections::HashSet;
 
-/// Every saved link's address, the Trash included: an import leaves those where they are.
-async fn load_source_urls(db: &LibraryDb) -> Result<HashSet<String>, SyncError> {
-    let rows = item::Entity::find().all(db.conn()).await?;
-    let mut urls = HashSet::with_capacity(rows.len());
-    for row in rows {
-        if let Some(url) = row.source_url {
-            urls.insert(url);
-        }
-    }
-    Ok(urls)
-}
-
-/// Imports external links into the library, deduplicating identical normalized URLs
-/// within the same batch as well as against already-saved items.
+/// Imports external links into the library, saving each page once, both
+/// within the same batch and against what is already saved.
 pub async fn import_links(
     db: &LibraryDb,
     input: ImportLinksInput,
@@ -35,33 +22,23 @@ pub async fn import_links(
     let mut added = 0u64;
     let mut existing = 0u64;
     let mut rejected = 0u64;
-    let mut seen_urls = HashSet::with_capacity(input.links.len());
-    let existing_urls = if dry_run {
-        load_source_urls(db).await?
-    } else {
-        HashSet::new()
-    };
+    let mut saved = db.saved_pages().await?;
 
     for link in input.links {
         let Ok(parsed) = parse_safe_http_url(&link.url) else {
             rejected += 1;
             continue;
         };
-        if seen_urls.contains(parsed.as_str()) {
-            existing += 1;
-            continue;
-        }
         let normalized: String = parsed.into();
         if dry_run {
-            if existing_urls.contains(&normalized) {
-                existing += 1;
-            } else {
+            let key = url_key(&normalized).unwrap_or(normalized);
+            if saved.insert(key) {
                 added += 1;
+            } else {
+                existing += 1;
             }
-            seen_urls.insert(normalized);
             continue;
         }
-        seen_urls.insert(normalized.clone());
 
         let imported = ImportedFrom::new(
             &input.from,
@@ -71,18 +48,17 @@ pub async fn import_links(
             link.folder.as_deref().unwrap_or_default(),
             link.note.as_deref(),
         );
-        let inserted = db
-            .import_url(NewImportedLink {
-                id: new_id(),
-                url: normalized,
-                title: link.title,
-                saved_at: link
-                    .saved_at
-                    .filter(|saved| *saved > 0 && *saved <= now)
-                    .unwrap_or(now),
-                imported,
-            })
-            .await?;
+        let new = NewImportedLink {
+            id: new_id(),
+            url: normalized,
+            title: link.title,
+            saved_at: link
+                .saved_at
+                .filter(|at| *at > 0 && *at <= now)
+                .unwrap_or(now),
+            imported,
+        };
+        let inserted = db.import_url(new, &mut saved).await?;
         if inserted {
             added += 1;
         } else {
@@ -196,6 +172,7 @@ mod tests {
         let links = vec![
             link("https://example.com/article"),
             link("https://EXAMPLE.COM/article"),
+            link("http://example.com/article/?utm_source=feed#top"),
             link("https://example.com/other"),
         ];
 
@@ -210,7 +187,7 @@ mod tests {
         .await
         .expect("dry run");
         assert_eq!(dry.added, 2);
-        assert_eq!(dry.existing, 1);
+        assert_eq!(dry.existing, 2);
         assert_eq!(dry.rejected, 0);
         assert!(dry.batch.is_none());
 
@@ -225,7 +202,7 @@ mod tests {
         .await
         .expect("commit");
         assert_eq!(committed.added, 2);
-        assert_eq!(committed.existing, 1);
+        assert_eq!(committed.existing, 2);
         assert_eq!(committed.rejected, 0);
         assert!(committed.batch.is_some());
     }

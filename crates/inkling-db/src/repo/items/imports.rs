@@ -5,11 +5,12 @@ use crate::repo::mapping::{
     MAX_TITLE_BYTES, MAX_URL_BYTES, parse_metadata, serialize_bounded_metadata, validate_field_len,
 };
 use crate::{DbError, LibraryDb};
-use inkling_core::{display_source_label, now_millis};
+use inkling_core::{display_source_label, now_millis, url_key};
 use inkling_protocol::rpc::UpdateItemInput;
 use inkling_protocol::{ImportedFrom, ItemKind, LibraryCard, job_kind};
-use sea_orm::{ActiveModelTrait, ColumnTrait, EntityTrait, QueryFilter, Set};
+use sea_orm::{ActiveModelTrait, EntityTrait, Set};
 use serde_json::{Map, Value, json};
+use std::collections::HashSet;
 
 /// Where the last import is recorded, so it can be undone.
 const LAST_LINK_IMPORT: &str = "last_link_import";
@@ -35,19 +36,23 @@ pub struct LinkImportRecord {
 }
 
 impl LibraryDb {
-    /// Saves one imported link and queues the reading of its page. A link already saved is
-    /// left exactly as it is, and `false` returned.
-    pub async fn import_url(&self, link: NewImportedLink) -> Result<bool, DbError> {
+    /// Saves one imported link and queues the reading of its page. A page already saved is
+    /// left exactly as it is, and `false` returned. `saved` is [`LibraryDb::saved_pages`],
+    /// and gains this link.
+    pub async fn import_url(
+        &self,
+        link: NewImportedLink,
+        saved: &mut HashSet<String>,
+    ) -> Result<bool, DbError> {
         validate_field_len("sourceUrl", &link.url, MAX_URL_BYTES)?;
         let title = link
             .title
             .map(|title| title.trim().to_owned())
             .filter(|title| !title.is_empty() && title.len() <= MAX_TITLE_BYTES);
-        let held = item::Entity::find()
-            .filter(item::Column::SourceUrl.eq(&link.url))
-            .one(self.conn())
-            .await?;
-        if held.is_some() {
+        // Held until the row is in, so that a page saved meanwhile is not saved again.
+        let _intake = self.intake().await;
+        let key = url_key(&link.url).unwrap_or_else(|| link.url.clone());
+        if !saved.insert(key) || self.has_page_at(&link.url).await? {
             return Ok(false);
         }
         let mut meta = Map::new();

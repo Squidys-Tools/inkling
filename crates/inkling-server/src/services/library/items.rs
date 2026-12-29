@@ -277,9 +277,8 @@ impl LibraryServiceImpl {
             })
             .await
             .map_err(db_err)?;
-        if !captured.existing {
-            self.state.emit_item_changed(&captured.detail.id);
-        }
+        // Saving something again can bring it back from the Trash.
+        self.state.emit_item_changed(&captured.detail.id);
         Response::ok(pb::CaptureUrlResponse {
             item: MessageField::some(pb_item_detail(captured.detail, false, captured.existing)),
             ..Default::default()
@@ -310,7 +309,7 @@ impl LibraryServiceImpl {
 
         self.state.emit_item_changed(&created.detail.id);
         Response::ok(pb::SaveFileResponse {
-            item: MessageField::some(pb_item_detail(created.detail, false, false)),
+            item: MessageField::some(pb_item_detail(created.detail, false, created.existing)),
             ..Default::default()
         })
     }

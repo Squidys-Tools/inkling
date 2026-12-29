@@ -1,8 +1,10 @@
 //! Quick Capture and New Space form submission handlers on [`InklingApp`].
 
+use inkling_core::url_key;
 use inkling_protocol::{CardMetadata, ItemKind, LibraryCard, Space, SpaceKind, SpaceQuery};
 use uuid::Uuid;
 
+use super::app::ALREADY_SAVED;
 use super::{CaptureTab, InklingApp, Route, ToastNotice, kind_name, now_epoch_ms};
 
 pub(super) fn validate_http_url(raw: &str) -> Option<(String, String)> {
@@ -41,8 +43,11 @@ pub(super) fn validate_http_url(raw: &str) -> Option<(String, String)> {
     Some((normalized, label))
 }
 
-pub(super) fn normalize_url_for_dedupe(url: &str) -> String {
-    url.trim().trim_end_matches('/').to_ascii_lowercase()
+/// Whether a card stands for the page at its address: notes, quotes and starter cards
+/// do not.
+pub(super) fn is_page(card: &LibraryCard) -> bool {
+    let writing = [ItemKind::Note.as_str(), ItemKind::Quote.as_str()];
+    card.metadata.sample != Some(true) && !writing.contains(&card.kind.as_str())
 }
 
 impl InklingApp {
@@ -156,6 +161,10 @@ impl InklingApp {
                 Some("Enter a valid http:// or https:// URL with a hostname.".to_owned());
             return;
         };
+        if let Some(id) = self.saved_page(&normalized) {
+            self.open_saved(id);
+            return;
+        }
         let raw_title = self.capture.url_title.text.trim().to_owned();
         let typed_title = (!raw_title.is_empty()).then_some(raw_title);
         let title = typed_title.clone().unwrap_or_else(|| host.clone());
@@ -188,6 +197,36 @@ impl InklingApp {
         self.capture.reset();
         self.modal = None;
         self.toast = Some(ToastNotice::info("Saved web link to library."));
+    }
+
+    /// The card for the page at `url`, however it was written; one in the Trash counts.
+    fn saved_page(&self, url: &str) -> Option<String> {
+        let key = url_key(url)?;
+        self.library
+            .cards
+            .iter()
+            .filter(|card| is_page(card))
+            .filter(|card| card.source_url.as_deref().and_then(url_key).as_ref() == Some(&key))
+            .min_by_key(|card| (card.archived, card.created_at))
+            .map(|card| card.id.clone())
+    }
+
+    /// Opens what was saved again: out of the Trash, and into the open Pile.
+    fn open_saved(&mut self, id: String) {
+        if self
+            .library
+            .card_by_id(&id)
+            .is_some_and(|card| card.archived)
+        {
+            self.set_item_archived(&id, false);
+        }
+        if let Some(pile) = self.active_regular_space_id() {
+            self.assign_item_to_space(&pile, &id);
+        }
+        self.capture.reset();
+        self.modal = None;
+        self.toast = Some(ToastNotice::info(ALREADY_SAVED));
+        self.open_item(id);
     }
 
     fn submit_import_capture(&mut self) {

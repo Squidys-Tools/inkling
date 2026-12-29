@@ -123,6 +123,10 @@ pub enum LibraryAnswer {
     Added {
         card: Box<LibraryCard>,
         pile: Option<String>,
+        /// The library already had it, so nothing new was saved.
+        existing: bool,
+        /// It was the only thing added, so an existing one is opened.
+        alone: bool,
     },
     /// Something asked for could not be done; says what in words for the person.
     Failed(String),
@@ -182,7 +186,7 @@ impl LibraryStore {
             LibraryAnswer::Trail { space_id, ids } => {
                 self.trails.insert(space_id, ids);
             }
-            LibraryAnswer::Added { card, pile } => {
+            LibraryAnswer::Added { card, pile, .. } => {
                 if let Some(pile) = pile {
                     let members = self.space_members.entry(pile).or_default();
                     members.insert(card.id.clone());

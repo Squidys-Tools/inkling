@@ -11,6 +11,7 @@ mod link_import;
 pub mod live;
 mod mutations;
 pub mod navigation;
+mod paste;
 pub mod pictures;
 pub mod settings;
 

@@ -4,12 +4,12 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use inkling_bookmarks::{MAX_IMPORT_BYTES, ParsedBookmark, ParsedExport, parse_export};
-use inkling_core::display_source_label;
+use inkling_core::{display_source_label, url_key};
 use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_protocol::{CardMetadata, ImportedFrom, ItemKind, LastLinkImport, LibraryCard};
 use uuid::Uuid;
 
-use super::capture_submit::{normalize_url_for_dedupe, validate_http_url};
+use super::capture_submit::{is_page, validate_http_url};
 use super::{InklingApp, ModalKind, Route, ToastNotice, now_epoch_ms};
 
 /// What an export holds, read and checked against the library, before anything is saved.
@@ -44,14 +44,20 @@ pub fn count_links(count: usize) -> String {
     format!("{count} {noun}")
 }
 
+/// What two writings of one page share, so that it is saved once.
+fn page_key(url: &str) -> String {
+    url_key(url).unwrap_or_else(|| url.to_owned())
+}
+
 impl InklingApp {
     pub(super) fn plan_import(&self, parsed: ParsedExport) -> ImportPlan {
         let mut seen: HashSet<String> = self
             .library
             .cards
             .iter()
-            .filter_map(|c| c.source_url.as_deref())
-            .map(normalize_url_for_dedupe)
+            .filter(|card| is_page(card))
+            .filter_map(|card| card.source_url.as_deref())
+            .map(page_key)
             .collect();
         let mut plan = ImportPlan {
             from: parsed.source.display_name().to_owned(),
@@ -62,7 +68,7 @@ impl InklingApp {
                 plan.invalid += 1;
                 continue;
             };
-            if !seen.insert(normalize_url_for_dedupe(&normalized)) {
+            if !seen.insert(page_key(&normalized)) {
                 plan.already_saved += 1;
                 continue;
             }
