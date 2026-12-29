@@ -63,8 +63,6 @@ pub struct CompanionCli {
     pub no_wake: bool,
 }
 
-/// Encodes a native messaging JSON payload into a caller-supplied reusable buffer
-/// with a 4-byte native-endian length prefix and single upfront reservation.
 fn validate_frame_length(raw_len: u32) -> Result<usize, FramingError> {
     let payload_len = usize::try_from(raw_len).map_err(|_| FramingError::MessageTooLarge)?;
     if payload_len == 0 {
@@ -76,6 +74,19 @@ fn validate_frame_length(raw_len: u32) -> Result<usize, FramingError> {
     Ok(payload_len)
 }
 
+fn read_exact_frame_bytes<R: Read>(reader: &mut R, buf: &mut [u8]) -> Result<(), FramingError> {
+    reader.read_exact(buf).map_err(|err| {
+        if err.kind() == io::ErrorKind::UnexpectedEof {
+            FramingError::TruncatedFrame
+        } else {
+            FramingError::Io(err.kind())
+        }
+    })
+}
+
+/// Encodes a native messaging JSON payload into a caller-supplied reusable buffer.
+///
+/// Writes a 4-byte native-endian length prefix followed by the payload with a single reservation.
 pub fn encode_native_message_into(payload: &[u8], out: &mut Vec<u8>) -> Result<(), FramingError> {
     if payload.is_empty() {
         return Err(FramingError::EmptyPayload);
@@ -95,19 +106,14 @@ pub fn encode_native_message_into(payload: &[u8], out: &mut Vec<u8>) -> Result<(
 
 /// Encodes a native messaging JSON payload into a single preallocated frame buffer.
 pub fn encode_native_message(payload: &[u8]) -> Result<Vec<u8>, FramingError> {
-    if payload.is_empty() {
-        return Err(FramingError::EmptyPayload);
-    }
-    if payload.len() > MAX_NATIVE_MESSAGE_BYTES {
-        return Err(FramingError::MessageTooLarge);
-    }
-    let mut buf = Vec::with_capacity(4 + payload.len());
+    let mut buf = Vec::new();
     encode_native_message_into(payload, &mut buf)?;
     Ok(buf)
 }
 
-/// Decodes a length-prefixed native messaging frame as a zero-copy payload slice,
-/// rejecting empty, oversized, truncated, non-UTF-8, or trailing-byte frames.
+/// Decodes a length-prefixed native messaging frame as a zero-copy payload slice.
+///
+/// Rejects empty, oversized, truncated, non-UTF-8, or trailing-byte frames.
 pub fn decode_native_message(frame: &[u8]) -> Result<&[u8], FramingError> {
     let Some(header) = frame.get(..4) else {
         return Err(FramingError::TruncatedFrame);
@@ -132,26 +138,15 @@ pub fn decode_native_message(frame: &[u8]) -> Result<&[u8], FramingError> {
     Ok(payload)
 }
 
-/// Reads a single bounded native messaging frame from `reader`, checking the 4-byte
-/// length header against `MAX_NATIVE_MESSAGE_BYTES` before allocating any payload buffer.
+/// Reads a single bounded native messaging frame from `reader`.
+///
+/// Validates the 4-byte length header against [`MAX_NATIVE_MESSAGE_BYTES`] before allocating.
 pub fn read_native_message<R: Read>(reader: &mut R) -> Result<Vec<u8>, FramingError> {
     let mut header = [0u8; 4];
-    reader.read_exact(&mut header).map_err(|err| {
-        if err.kind() == io::ErrorKind::UnexpectedEof {
-            FramingError::TruncatedFrame
-        } else {
-            FramingError::Io(err.kind())
-        }
-    })?;
+    read_exact_frame_bytes(reader, &mut header)?;
     let payload_len = validate_frame_length(u32::from_ne_bytes(header))?;
     let mut payload = vec![0u8; payload_len];
-    reader.read_exact(&mut payload).map_err(|err| {
-        if err.kind() == io::ErrorKind::UnexpectedEof {
-            FramingError::TruncatedFrame
-        } else {
-            FramingError::Io(err.kind())
-        }
-    })?;
+    read_exact_frame_bytes(reader, &mut payload)?;
     if std::str::from_utf8(&payload).is_err() {
         return Err(FramingError::MalformedFrame);
     }
