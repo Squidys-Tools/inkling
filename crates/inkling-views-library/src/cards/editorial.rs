@@ -249,27 +249,69 @@ pub(super) fn note_card_body(
     paper_pocket_card(ItemKind::Note, footnote, title, excerpt, None, t, k)
 }
 
+/// Who wrote a post and what it says, from what was read off the post itself.
+struct Byline {
+    author: String,
+    under: String,
+    lead: String,
+    below: String,
+}
+
+fn byline(card: &LibraryCard, title: &str, desc: &str, source: &str) -> Byline {
+    let said = |key: &str| {
+        card.metadata
+            .social
+            .as_ref()?
+            .get(key)?
+            .as_str()
+            .filter(|value| !value.is_empty())
+    };
+    // A title such as `@name: words` carries the author for posts that were not read.
+    let (handle, rest) = match title.split_once(':') {
+        Some((h, rest)) if h.starts_with('@') && !h.contains(' ') => (Some(h), rest.trim_start()),
+        _ => (None, title),
+    };
+    let author = said("authorName")
+        .or_else(|| handle.map(|h| h.trim_start_matches('@')))
+        .unwrap_or(if source.is_empty() { "Post" } else { source })
+        .to_owned();
+    let under = said("authorHandle").map_or_else(
+        || handle.unwrap_or(source).to_owned(),
+        |name| format!("@{name}"),
+    );
+    // The post's words stand in for the title it was given, never for one someone wrote.
+    let given = said("authorName").map_or_else(|| "X post".to_owned(), |n| format!("{n}'s post"));
+    let lead = said("text")
+        .filter(|_| title == given)
+        .unwrap_or(rest)
+        .to_owned();
+    let below = if desc.trim() == lead.trim() {
+        String::new()
+    } else {
+        desc.trim().to_owned()
+    };
+    Byline {
+        author,
+        under,
+        lead,
+        below,
+    }
+}
+
 pub(super) fn post_card_body(
+    card: &LibraryCard,
     title: &str,
     desc: &str,
     source: &str,
     t: &InklingTokens,
     k: &Kit,
 ) -> El {
-    let (handle, lead) = match title.split_once(':') {
-        Some((h, rest)) if h.starts_with('@') && !h.contains(' ') => (Some(h), rest.trim_start()),
-        _ => (None, title),
-    };
-    let author = handle.map_or_else(
-        || {
-            if source.is_empty() {
-                "Post".to_owned()
-            } else {
-                source.to_owned()
-            }
-        },
-        |h| h.trim_start_matches('@').to_owned(),
-    );
+    let Byline {
+        author,
+        under,
+        lead,
+        below,
+    } = byline(card, title, desc, source);
     let initial = author
         .chars()
         .next()
@@ -314,7 +356,7 @@ pub(super) fn post_card_body(
                                         .color(t.ink_strong),
                                 )
                                 .child(
-                                    text(handle.unwrap_or(source).to_owned())
+                                    text(under)
                                         .font(inkling_rune_kit::sized(k.ty.small, 11.0))
                                         .color(t.muted),
                                 ),
@@ -327,15 +369,15 @@ pub(super) fn post_card_body(
                 ),
         )
         .child(
-            text(lead.to_owned())
+            text(lead)
                 .font(inkling_rune_kit::sized(k.ty.ui, 13.5))
                 .color(t.ink)
                 .wrap(),
         );
 
-    if !desc.trim().is_empty() {
+    if !below.is_empty() {
         card = card.child(
-            text(desc.to_owned())
+            text(below)
                 .font(inkling_rune_kit::sized(k.ty.small, 12.5))
                 .color(t.ink_soft)
                 .wrap(),
