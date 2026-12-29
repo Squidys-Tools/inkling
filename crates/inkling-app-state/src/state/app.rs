@@ -7,6 +7,7 @@ use inkling_mascot_wasm::figure::{FigureEngine, FigureExpressionId, FigureStateI
 use inkling_protocol::{ItemKind, LibraryCard, Space, SpaceKind};
 use inkling_rune_kit::InklingThemeMode;
 use rune::TextEdit;
+use rune_kit::StageZoom;
 use rune_kit::shell::{PaneState, Reorder};
 
 use super::capture::{CaptureForm, NewSpaceForm};
@@ -118,6 +119,8 @@ pub struct InklingApp {
     pub toast: Option<ToastNotice>,
     pub persistence: Option<Arc<dyn PersistenceSink>>,
     pub pictures: Pictures,
+    /// How far the open picture is zoomed in.
+    pub zoom: StageZoom,
     /// Changes made while the window is open; absent in the demo.
     pub feed: Option<BackendFeed>,
     /// A browser waiting to be allowed to save to this library.
@@ -188,6 +191,7 @@ impl InklingApp {
             toast: None,
             persistence: None,
             pictures: Pictures::default(),
+            zoom: StageZoom::new(),
             feed: None,
             pairing_request: None,
             screenshot_import: None,
@@ -215,7 +219,10 @@ impl InklingApp {
         self.library.selected_ids.clear();
         self.library.focused_card_index = None;
         match &route {
-            Route::Item(id) => self.load_detail_buffers(id),
+            Route::Item(id) => {
+                self.zoom = StageZoom::new();
+                self.load_detail_buffers(id);
+            }
             Route::Space(id) => {
                 let (name, query_text) = self.library.space_by_id(id).map_or_else(
                     || (String::new(), String::new()),

@@ -55,6 +55,15 @@ pub struct Pictures {
     root: Option<PathBuf>,
     cache: Option<ImageCache>,
     shown: HashMap<String, Image>,
+    opened: Option<Opened>,
+}
+
+/// The one picture being looked at on its own.
+struct Opened {
+    path: String,
+    full: Image,
+    /// Stands in when the original cannot be read.
+    thumbnail: Option<Image>,
 }
 
 impl std::fmt::Debug for Pictures {
@@ -139,6 +148,60 @@ impl Pictures {
         self.shown.remove(path);
     }
 
+    /// Loads the picture at `path` at its own size, to look at it closely, with `thumbnail`
+    /// to fall back on.
+    pub fn open(&mut self, path: &str, thumbnail: Option<&str>) {
+        let Some(full) = self.load(path) else {
+            return;
+        };
+        let thumbnail = thumbnail
+            .filter(|thumbnail| *thumbnail != path)
+            .and_then(|thumbnail| self.load(thumbnail));
+        self.opened = Some(Opened {
+            path: path.to_owned(),
+            full,
+            thumbnail,
+        });
+    }
+
+    /// Lets go of the picture opened from `path`.
+    pub fn close(&mut self, path: &str) {
+        if self.opened.as_ref().is_some_and(|o| o.path == path) {
+            self.opened = None;
+        }
+    }
+
+    /// The picture opened from `path` and its size in pixels, once it has been decoded.
+    #[must_use]
+    pub fn opened(&self, path: &str) -> Option<(Pixels, [f32; 2])> {
+        let opened = self.opened.as_ref().filter(|o| o.path == path)?;
+        let image = if opened.full.error().is_some() {
+            opened.thumbnail.as_ref()?
+        } else {
+            &opened.full
+        };
+        let [width, height] = image.size()?;
+        #[allow(
+            clippy::cast_precision_loss,
+            reason = "picture sides are far below 2^23"
+        )]
+        let size = [width as f32, height as f32];
+        Some((image.pixels().clone(), size))
+    }
+
+    fn load(&self, path: &str) -> Option<Image> {
+        let cache = self.cache.as_ref()?;
+        if let Some(bytes) = embedded_sample_bytes(path) {
+            let image = cache.load(Arc::<[u8]>::from(bytes));
+            // Bundled samples are small and already in memory, and a snapshot draws once.
+            #[cfg(not(target_arch = "wasm32"))]
+            let _ = image.wait();
+            return Some(image);
+        }
+        // The size only matters to vector files; other pictures keep their own.
+        Some(cache.file(self.root.as_ref()?.join(path), 1024.0, 1.0))
+    }
+
     /// The whole picture at `path`, at its own size, to copy it. Decodes off the
     /// render thread, so ask a little before it is wanted.
     #[must_use]
@@ -189,6 +252,19 @@ mod tests {
 
         pictures.hide("dot.png");
         assert!(pictures.get("dot.png").is_none());
+
+        pictures.open("gone.png", Some("dot.png"));
+        let opened = pictures.opened.as_ref().expect("opened");
+        let _ = opened.full.wait();
+        let _ = opened.thumbnail.as_ref().expect("thumbnail").wait();
+        assert_eq!(
+            pictures.opened("gone.png").map(|(_, size)| size),
+            Some([1.0, 1.0])
+        );
+        pictures.close("dot.png");
+        assert!(pictures.opened("gone.png").is_some());
+        pictures.close("gone.png");
+        assert!(pictures.opened("gone.png").is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -5,8 +5,8 @@ use crate::cards::picture_frame_rounded;
 use inkling_app_state::{DeleteTarget, InklingApp, ReaderWidth, picture_path};
 use inkling_protocol::{ItemKind, LibraryCard};
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_label};
-use rune::{El, col, el, icon, row, text};
-use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, TextArea, TextInput};
+use rune::{Color, El, SurfaceFit, col, el, icon, row, text};
+use rune_kit::{Button, ButtonVariant, ControlSize, Kit, Markdown, Stage, TextArea, TextInput};
 
 /// Renders the Item Detail stage, Editorial Reader, or Focus Note Editor.
 #[must_use]
@@ -290,59 +290,79 @@ fn reader_floating_bar(card: &LibraryCard, current: ReaderWidth, k: &Kit) -> El 
         )
 }
 
-/// Centered dark stage for Image artifacts with a subtle bottom zoom indicator pill.
+/// The picture on its own: a click or a pinch zooms into it, and a drag pans.
 fn detail_image_stage(s: &InklingApp, card: &LibraryCard, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
     let title = card.title.as_deref().unwrap_or("Untitled image");
-    let frame = picture_frame_rounded(
-        card,
-        &s.pictures,
-        420.0,
-        12.0,
-        None,
-        col()
-            .w_full()
-            .h(360.0)
-            .radius(12.0)
-            .center()
-            .fill(t.surface)
-            .border(1.0, t.border)
-            .gap(10.0)
-            .child(icon(&icons::IMAGE, 32.0).color(t.kind.image))
-            .child(
-                text(title)
-                    .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
-                    .color(t.ink_soft),
-            ),
-    );
+    let thumbnail = picture_path(card).map(str::to_owned);
+    let path = card.local_asset_path.clone().or_else(|| thumbnail.clone());
 
-    let zoom_pill = row()
-        .items_center()
-        .gap(10.0)
-        .px(16.0)
-        .py(7.0)
-        .radius(999.0)
-        .fill(t.glass_thin)
-        .border(1.0, t.glass_edge)
-        .child(
-            text("100%")
-                .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
-                .color(t.ink_soft),
-        )
-        .child(icon(&icons::PLUS, 12.0).color(t.muted));
+    let content = match path.as_deref().and_then(|path| s.pictures.opened(path)) {
+        Some((pixels, natural)) => {
+            let picture = el()
+                .key("detail-picture")
+                .role("img")
+                .label(title.to_owned())
+                .pixels_fit(&pixels, SurfaceFit::Fill);
+            let stage = Stage::new(|app: &mut InklingApp| &mut app.zoom, natural, picture)
+                .backdrop_fill(Color::TRANSPARENT)
+                .build_auto(&s.zoom, k);
+            // Read after the stage is built, which measures the fit.
+            let level = row()
+                .px(12.0)
+                .py(6.0)
+                .radius(999.0)
+                .fill(t.glass_thin)
+                .border(1.0, t.glass_edge)
+                .child(
+                    text(format!("{}%", s.zoom.level()))
+                        .font(inkling_rune_kit::sized(k.ty.mono, 11.5))
+                        .color(t.ink_soft),
+                )
+                .pin(Some(12.0), None, None, Some(12.0));
+            col().w_full().h_full().child(stage).child(level)
+        }
+        None => col().w_full().h_full().center().child(
+            col()
+                .w_full()
+                .max_w(620.0)
+                .h(360.0)
+                .radius(12.0)
+                .center()
+                .fill(t.surface)
+                .border(1.0, t.border)
+                .gap(10.0)
+                .child(icon(&icons::IMAGE, 32.0).color(t.kind.image))
+                .child(
+                    text(title.to_owned())
+                        .font(inkling_rune_kit::sized(k.ty.body_medium, 16.0))
+                        .color(t.ink_soft),
+                ),
+        ),
+    };
+
+    let mut holder = el().w_full().grow(1.0).min_h(0.0).child(content);
+    if let Some(path) = path {
+        holder = holder.key(format!("zoom-{path}")).on_visible(
+            move |app: &mut InklingApp, visible, _| {
+                if visible {
+                    app.pictures.open(&path, thumbnail.as_deref());
+                } else {
+                    app.pictures.close(&path);
+                }
+            },
+        );
+    }
 
     col()
         .key("detail-editor-scroll")
         .grow(1.0)
+        .min_w(0.0)
         .min_h(0.0)
         .h_full()
-        .items_center()
-        .justify_between()
-        .px(40.0)
-        .py(28.0)
-        .child(el().h(4.0))
-        .child(col().w_full().max_w(620.0).min_w(0.0).child(frame))
-        .child(zoom_pill)
+        .px(16.0)
+        .py(16.0)
+        .child(holder)
 }
 
 /// Centered warm quote artifact stage matching Inkling's classic quote presentation.
