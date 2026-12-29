@@ -2,10 +2,13 @@
 //! screenshot, an agent, or a saved link that turned out to be a picture or a PDF.
 
 use inkling_core::{LibraryPaths, PathError, new_id};
-use inkling_db::repo::items::NewFileItem;
+use inkling_db::repo::items::{CONTENT_HASH, NewFileItem};
 use inkling_db::{DbError, LibraryDb};
+use inkling_media::near;
 use inkling_protocol::{CapturedItem, ItemKind};
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
+use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use thiserror::Error;
 
@@ -175,6 +178,34 @@ pub async fn save_file(
     if file.sample {
         metadata.insert("sample".to_owned(), true.into());
     }
+    let sha256 = hex(&Sha256::digest(file.bytes));
+    metadata.insert(CONTENT_HASH.to_owned(), sha256.clone().into());
+    // A full decode, so it stays off the async threads.
+    let picture = if kind == ItemKind::Image {
+        let bytes = file.bytes.to_vec();
+        tokio::task::spawn_blocking(move || near::fingerprint(&bytes))
+            .await
+            .unwrap_or_default()
+    } else {
+        None
+    };
+    // Held until the item is in, so that two saves of one file make one item.
+    let _intake = db.intake().await;
+    if !file.sample {
+        if let Some(existing) = db.find_same_file(&sha256).await? {
+            return Ok(existing);
+        }
+        if let Some(ref new) = picture
+            && let Some(existing) = db
+                .find_same_picture(
+                    |held| near::coarsely_alike(held, &new.coarse),
+                    |held| near::grids_alike(held, &new.grid),
+                )
+                .await?
+        {
+            return Ok(existing);
+        }
+    }
     let id = new_id();
     let local_asset_path = write_asset(paths, &id, &name, file.bytes).await?;
     let created = db
@@ -190,7 +221,21 @@ pub async fn save_file(
     if created.is_err() {
         let _ = tokio::fs::remove_dir_all(paths.item_assets_dir(&id)?).await;
     }
-    Ok(created?)
+    let created = created?;
+    if let Some(picture) = picture
+        && let Err(error) = db.save_fingerprint(&id, picture.coarse, picture.grid).await
+    {
+        // The picture is saved; only matching near copies of it is lost.
+        tracing::warn!(%error, "could not keep the picture's fingerprint");
+    }
+    Ok(created)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
 }
 
 /// The single saved file of an item that records no path to it.

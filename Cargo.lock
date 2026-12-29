@@ -2583,6 +2583,7 @@ dependencies = [
  "inkling-pdf",
  "inkling-protocol",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror",
  "tokio",

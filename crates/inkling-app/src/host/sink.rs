@@ -106,7 +106,7 @@ async fn add_file(
     db: &LibraryDb,
     paths: &LibraryPaths,
     path: &Path,
-) -> Result<LibraryCard, String> {
+) -> Result<(LibraryCard, bool), String> {
     let name = path
         .file_name()
         .map_or_default(|name| name.to_string_lossy().into_owned());
@@ -149,7 +149,7 @@ async fn add_bytes(
     paths: &LibraryPaths,
     name: &str,
     bytes: &[u8],
-) -> Result<LibraryCard, String> {
+) -> Result<(LibraryCard, bool), String> {
     let failed = |why: String| format!("Couldn’t add {name}: {why}");
     let file = NewFile {
         name,
@@ -159,21 +159,24 @@ async fn add_bytes(
     let saved = save_file(db, paths, file)
         .await
         .map_err(|err| failed(err.to_string()))?;
-    db.cards_by_id(&[saved.detail.id])
+    let card = db
+        .cards_by_id(&[saved.detail.id])
         .await
         .map_err(|err| failed(err.to_string()))?
         .pop()
-        .ok_or_else(|| failed("it was not saved".to_owned()))
+        .ok_or_else(|| failed("it was not saved".to_owned()))?;
+    Ok((card, saved.existing))
 }
 
 /// What the window is told about a saved file, after filing it in `pile`.
 async fn added(
     db: &LibraryDb,
-    saved: Result<LibraryCard, String>,
+    saved: Result<(LibraryCard, bool), String>,
     pile: Option<&String>,
+    alone: bool,
 ) -> LibraryAnswer {
     match saved {
-        Ok(card) => {
+        Ok((card, existing)) => {
             let pile = match pile {
                 Some(id) if db.add_to_space(id, &card.id).await.is_ok() => Some(id.clone()),
                 _ => None,
@@ -181,6 +184,8 @@ async fn added(
             LibraryAnswer::Added {
                 card: Box::new(card),
                 pile,
+                existing,
+                alone,
             }
         }
         Err(message) => LibraryAnswer::Failed(message),
@@ -242,11 +247,12 @@ impl PersistenceSink for LiveDesktopSink {
         let files = files.to_vec();
         // The Pile may have been made a moment ago.
         let written = self.inner.flushed();
+        let alone = files.len() == 1;
         self.handle.spawn(async move {
             written.await;
             for file in files {
                 let saved = add_file(&db, &paths, &file).await;
-                deliver(&answers, added(&db, saved, pile.as_ref()).await);
+                deliver(&answers, added(&db, saved, pile.as_ref(), alone).await);
             }
         });
     }
@@ -259,7 +265,7 @@ impl PersistenceSink for LiveDesktopSink {
         self.handle.spawn(async move {
             written.await;
             let saved = add_bytes(&db, &paths, &name, &bytes).await;
-            deliver(&answers, added(&db, saved, pile.as_ref()).await);
+            deliver(&answers, added(&db, saved, pile.as_ref(), true).await);
         });
     }
 

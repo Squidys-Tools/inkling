@@ -457,6 +457,21 @@ fn a_dropped_file_becomes_a_card_of_its_kind() {
             .any(|card| card.source_url.as_deref() == Some("https://example.com/story"))
     );
 
+    // Adding what is already here opens it and saves nothing.
+    app.route = Route::Everything;
+    app.toast = None;
+    let held = app.library.cards.len();
+    app.add_files(&[dir.path().join("sketch.png")]);
+    for _ in 0..100 {
+        app.sync_library();
+        if app.toast.is_some() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert_eq!(app.library.cards.len(), held);
+    assert!(matches!(app.route, Route::Item(_)), "{:?}", app.route);
+
     session.shutdown();
 }
 

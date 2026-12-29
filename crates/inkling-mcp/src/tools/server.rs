@@ -396,7 +396,11 @@ impl InklingMcpServer {
         })?;
         serialize_tool_json(&McpSaveResponse {
             id: &captured.detail.id,
-            status: "created",
+            status: if captured.existing {
+                "existing"
+            } else {
+                "created"
+            },
         })
     }
 }

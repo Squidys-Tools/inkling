@@ -172,6 +172,12 @@ fn item(row: &QueryResult) -> ExportedItem {
     let metadata = match serde_json::from_str::<Map<String, Value>>(&raw_metadata) {
         Ok(mut metadata) => {
             current_metadata(&mut metadata, source_url.as_deref());
+            // What the earlier app matched a file by, so that it is not saved twice.
+            if let Some(hash) = text(row, "content_hash") {
+                metadata
+                    .entry(inkling_db::repo::items::CONTENT_HASH)
+                    .or_insert(hash.into());
+            }
             if body.trim().is_empty() {
                 body = words(kind, &metadata, description.as_deref());
             }
