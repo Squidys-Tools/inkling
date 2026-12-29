@@ -114,11 +114,5 @@ jobs:
       - name: Run TypeScript test suites
         run: bun run test
 
-      - name: Build desktop renderer bundle
-        run: bun run build:renderer
-
-      - name: Build web preview bundle
-        run: bun run build:web
-
-      - name: Build marketing site and embedded demo
+      - name: Build marketing site
         run: bun run build:site

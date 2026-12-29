@@ -24,7 +24,6 @@ jobs:
           filters: |
             site:
               - 'apps/site/**'
-              - 'apps/renderer/**'
               - 'packages/inkling-ui/**'
               - 'packages/inkling-library-core/**'
               - 'packages/inkling-editor/**'

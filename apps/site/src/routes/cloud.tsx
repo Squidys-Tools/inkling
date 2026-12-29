@@ -20,7 +20,7 @@ export const Route = createFileRoute("/cloud")({
     seo({
       title: "Inkling Cloud",
       description:
-        "Optional sync for inkling. The same library on every computer and in any browser, encrypted your way, with read-only shared Spaces. Invite-only beta.",
+        "Optional sync for inkling. The same library on every computer and in any browser, encrypted your way, with read-only shared Piles and Trails. Invite-only beta.",
       path: "/cloud",
     }),
   component: Cloud,
@@ -247,12 +247,12 @@ function Cloud() {
             </div>
           </Chapter>
 
-          <Chapter id="sharing" number="04" title="Share a Space," accent="not the rest.">
+          <Chapter id="sharing" number="04" title="Share one Pile," accent="not the rest.">
             <p {...stylex.props(chapter.text)}>
-              Make a read-only link to one Space and send it to anyone. They do not need inkling or
-              an account. The key that unlocks the Space sits after the{" "}
+              Make a read-only link to one Pile or Trail and send it to anyone. They do not need inkling or
+              an account. The key that unlocks it sits after the{" "}
               <code {...stylex.props(chapter.code)}>#</code> in the link, and browsers never send
-              that part to a server. So we store the Space without the means to open it.
+              that part to a server. So we store it without the means to open it.
             </p>
             <FragmentUrl />
             <p {...stylex.props(chapter.text)}>

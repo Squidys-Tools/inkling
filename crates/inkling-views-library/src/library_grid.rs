@@ -1,7 +1,7 @@
 //! Multi-column shortest-lane masonry library grid powered directly by `inkling-layout-wasm` (`rlib`).
 
 use crate::cards::{add_tile_el, estimate_card_height, library_card_el};
-use inkling_app_state::{CaptureTab, InklingApp, Route};
+use inkling_app_state::{CaptureTab, InklingApp, Route, kind_name};
 use inkling_layout_wasm::{compute_lane_count, solve_masonry};
 use inkling_protocol::{SpaceColor, SpaceKind};
 use inkling_rune_kit::{InklingTokens, empty_state, hairline, icons, space_dot};
@@ -261,6 +261,7 @@ pub fn library_grid_view(s: &InklingApp, viewport_width: f32, k: &Kit) -> El {
 
 fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) -> El {
     let t = k.ext::<InklingTokens>();
+    let kind = kind_name(space.kind);
     let sid_delete = space.id.clone();
     // Each swatch keeps a 24×24 hit target; only the active one draws a ring.
     let mut swatches = row().items_center().gap(2.0);
@@ -276,7 +277,7 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
             row()
                 .key(format!("space-bar-color-{color:?}"))
                 .role("radio")
-                .label(format!("Set Space color {}", color.as_str()))
+                .label(format!("Set {kind} color {}", color.as_str()))
                 .checked(active)
                 .focusable(true)
                 .size(24.0, 24.0)
@@ -294,8 +295,8 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
         .child(space_dot(space.color, 10.0, k))
         .child(
             TextInput::new(&s.space_rename)
-                .label("Space name")
-                .placeholder("Space name…")
+                .label(format!("{kind} name"))
+                .placeholder(format!("{kind} name…"))
                 .width(Some(240.0))
                 .on_edit(|app: &mut InklingApp| &mut app.space_rename)
                 .build(k)
@@ -316,7 +317,7 @@ fn space_header_bar(s: &InklingApp, space: &inkling_protocol::Space, k: &Kit) ->
         .child(swatches)
         .child(el().w(1.0).h(16.0).fill(t.border))
         .child(
-            Button::new("Delete Space")
+            Button::new(format!("Delete {kind}"))
                 .variant(ButtonVariant::Ghost)
                 .control_size(ControlSize::Regular)
                 .on_press(move |app: &mut InklingApp| app.delete_space(&sid_delete))
@@ -355,7 +356,7 @@ fn smart_space_query_row(s: &InklingApp, k: &Kit) -> El {
         )
         .child(
             TextInput::new(&s.space_smart_query)
-                .label("Smart Space filter query")
+                .label("Trail filter query")
                 .placeholder("Match text across title, description, or source…")
                 .width(Some(320.0))
                 .on_edit(|app: &mut InklingApp| &mut app.space_smart_query)

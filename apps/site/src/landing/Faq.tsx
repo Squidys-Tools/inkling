@@ -21,7 +21,7 @@ const QUESTIONS = [
   ],
   [
     "Does it work offline?",
-    "Yes. Local search, embeddings, OCR, reader mode, and Smart Spaces all run on your machine. Network access is only used when you save a link, play remote embeds, or check for updates.",
+    "Yes. Local search, embeddings, OCR, reader mode, and Trails all run on your machine. Network access is only used when you save a link, play remote embeds, or check for updates.",
   ],
   [
     "Can I save straight from my browser?",

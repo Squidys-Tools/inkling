@@ -65,7 +65,7 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
         .child(setting_toggle_row(
             "setting-agent-read",
             "Allow AI agents to read library",
-            "Let connected MCP clients search, list Spaces, and read saved items.",
+            "Let connected MCP clients search, list Piles and Trails, and read saved items.",
             s.settings.agent_read_enabled,
             InklingApp::toggle_agent_read,
             k,

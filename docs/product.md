@@ -31,7 +31,7 @@ The primary experience is a Windows desktop application used during browsing, re
 - Support URLs, articles, images, screenshots, PDFs, notes, quotes, and video links.
 - Render specialized card types rather than generic bookmarks.
 - Provide exact, OCR, structured, semantic, and visual search over local content.
-- Provide manual and automatically updated Spaces.
+- Provide Piles, filled by hand, and Trails, which update themselves from a saved search.
 - Provide article reading and a full-page note editor.
 - Process locally and support CPU-only operation.
 

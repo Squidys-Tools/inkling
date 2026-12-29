@@ -27,6 +27,10 @@ Users keep things here they do not want to lose. A change that breaks one of the
 - `packaging/` — native build scripts for Linux, macOS, and Windows.
 - `Makefile` — canonical entry point (`make check`, `make test`, `make lint`, `make build`).
 
+## Vocabulary
+
+- On screen and in docs for people, a regular Space is a **Pile** (items the user picked) and a Smart Space is a **Trail** (a saved search). The code, the database and the RPC API keep "Space". `tools/repo/vocabulary.test.ts` checks the interface.
+
 ## Work
 
 - Fetched HTML is untrusted: sanitize it on the backend with `ammonia` (`crates/inkling-ingest`, `crates/inkling-decruft`) and pass embeds through the allowlist.
