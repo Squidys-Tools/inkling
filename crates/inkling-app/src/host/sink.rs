@@ -394,6 +394,13 @@ impl PersistenceSink for LiveDesktopSink {
         });
     }
 
+    fn cancel_update(&self) {
+        let updater = Arc::clone(&self.updater);
+        self.handle.spawn(async move {
+            updater.cancel_download().await;
+        });
+    }
+
     fn start_update(&self, offer: &UpdateOffer) {
         let updater = Arc::clone(&self.updater);
         let offer = offer.clone();

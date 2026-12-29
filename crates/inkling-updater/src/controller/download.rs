@@ -32,6 +32,13 @@ impl UpdateController {
 
         let (cancel_tx, cancel_rx) = watch::channel(false);
         *self.cancel_download.lock().await = Some(cancel_tx);
+        // Shown at once, so a slow start can be seen and cancelled.
+        self.set_phase(UpdatePhase::Downloading {
+            release: release.clone(),
+            downloaded_bytes: 0,
+            total_bytes: release.asset_size,
+        })
+        .await;
         let download_result = self.stage(&release, cancel_rx).await;
         *self.cancel_download.lock().await = None;
 
@@ -83,7 +90,13 @@ impl UpdateController {
             let _ = tokio::fs::remove_file(entry.path()).await;
         }
         let dest = self.staging_dir.join(safe_filename(&release.asset_name));
-        if let Err(err) = self.stream_and_verify(release, &dest, cancel_rx).await {
+        let mut cancelled = cancel_rx.clone();
+        // A connection that has gone quiet must not hold up a cancel.
+        let streamed = tokio::select! {
+            result = self.stream_and_verify(release, &dest, cancel_rx) => result,
+            Ok(_) = cancelled.wait_for(|cancel| *cancel) => Err(UpdateError::Cancelled),
+        };
+        if let Err(err) = streamed {
             let _ = tokio::fs::remove_file(&dest).await;
             return Err(err);
         }

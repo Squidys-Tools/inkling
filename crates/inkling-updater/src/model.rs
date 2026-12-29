@@ -91,5 +91,9 @@ pub struct UpdateState {
     pub channel: UpdateChannel,
     /// Download new versions unasked and install them as inkling quits.
     pub automatic_updates: bool,
+    /// Whether this copy of inkling can replace itself with a download.
+    pub can_install: bool,
+    /// A version inkling set out to install on an earlier run and is not running now.
+    pub missed_install: Option<String>,
     pub phase: UpdatePhase,
 }
