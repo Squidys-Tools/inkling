@@ -147,6 +147,16 @@ pub(super) async fn scenario_space_rename_recolor_delete_and_reload(
     tokio::time::sleep(Duration::from_millis(120)).await;
 
     let reloaded = ws.load_app(rt_handle.clone()).await?;
+    let ui_sp = drv
+        .rt
+        .state
+        .library
+        .space_by_id(&space_id)
+        .map(|sp| (sp.name.clone(), sp.color));
+    let db_sp = reloaded
+        .library
+        .space_by_id(&space_id)
+        .map(|sp| (sp.name.clone(), sp.color));
     let renamed_ok = reloaded
         .library
         .space_by_id(&space_id)
@@ -163,7 +173,9 @@ pub(super) async fn scenario_space_rename_recolor_delete_and_reload(
         name: "space_rename_recolor_delete_and_reload".to_owned(),
         passed: audit.is_clean() && renamed_ok && deleted_ok,
         duration_ms: t0.elapsed().as_millis(),
-        details: format!("renamed_and_recolored={renamed_ok} deleted={deleted_ok}"),
+        details: format!(
+            "renamed_and_recolored={renamed_ok} deleted={deleted_ok} ui={ui_sp:?} db={db_sp:?}"
+        ),
         audit,
     })
 }
