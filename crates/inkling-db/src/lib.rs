@@ -114,11 +114,11 @@ impl LibraryDb {
         &self.path
     }
 
-    pub fn conn(&self) -> &DatabaseConnection {
+    pub const fn conn(&self) -> &DatabaseConnection {
         &self.conn
     }
 
-    pub fn fts5_enabled(&self) -> bool {
+    pub const fn fts5_enabled(&self) -> bool {
         self.fts5_enabled
     }
 
