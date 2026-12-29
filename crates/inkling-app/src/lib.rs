@@ -18,7 +18,7 @@ use rune_kit::shell;
 
 /// Global keyboard shortcut handler for Inkling (platform-aware `Cmd` on macOS, `Ctrl` on Windows/Linux).
 #[allow(clippy::too_many_lines)]
-pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
+pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key == Key::Escape {
         if s.modal.is_some() {
             s.close_modal();
@@ -32,8 +32,9 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
             s.close_item();
             return true;
         }
-        if !s.search.text.is_empty() {
+        if !s.search.text.is_empty() || s.search_focused {
             s.clear_search();
+            tx.blur();
             return true;
         }
     }
@@ -46,12 +47,33 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
         s.inspector.toggle();
         return true;
     }
+    if ev.is_command('w') {
+        if s.modal.is_some() {
+            s.close_modal();
+            return true;
+        }
+        if matches!(s.route, Route::Item(_)) {
+            s.close_item();
+            return true;
+        }
+    }
     if ev.is_command('p') && ev.mods.shift {
         s.open_command_mode();
+        tx.focus("search-input", false);
+        return true;
+    }
+    if ev.key == Key::Enter
+        && s.modal.is_none()
+        && s.search.text.trim_start().starts_with('>')
+        && let Some(top) = inkling_app_state::matching_commands(&s.search.text).first()
+    {
+        s.execute_command(top.id);
+        tx.blur();
         return true;
     }
     if ev.is_command('k') {
         s.focus_search();
+        tx.focus("search-input", false);
         return true;
     }
     if ev.is_command('s') && matches!(s.route, Route::Item(_)) {
@@ -107,26 +129,69 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
         return true;
     }
 
-    // Previous / Next item navigation in Item Detail when no modal owns focus.
+    // Previous / Next item navigation in Item Detail:
+    // Always allowed via Cmd+[ / Cmd+], or bare [ / ] ONLY in read-only Reader Mode
+    // so typing Markdown links `[title](url)` or checkboxes `- [ ]` never hijacks the editor.
     if let Route::Item(ref current_id) = s.route
         && s.modal.is_none()
+    {
+        let go_prev = ev.is_command('[')
+            || (s.reader_mode
+                && !ev.mods.cmd
+                && !ev.mods.ctrl
+                && !ev.mods.alt
+                && matches!(&ev.key, Key::Text(ch) if ch == "["));
+        let go_next = ev.is_command(']')
+            || (s.reader_mode
+                && !ev.mods.cmd
+                && !ev.mods.ctrl
+                && !ev.mods.alt
+                && matches!(&ev.key, Key::Text(ch) if ch == "]"));
+        if go_prev || go_next {
+            let (prev_id, next_id) = s.adjacent_item_ids(current_id);
+            if go_prev && let Some(pid) = prev_id {
+                s.open_item(pid);
+                return true;
+            }
+            if go_next && let Some(nid) = next_id {
+                s.open_item(nid);
+                return true;
+            }
+        }
+    }
+
+    // Shuffle keyboard controls when no modal or text input owns focus.
+    if matches!(s.route, Route::Shuffle)
+        && s.modal.is_none()
+        && !s.search_focused
+        && !tx.text_focused()
         && !ev.mods.cmd
         && !ev.mods.ctrl
         && !ev.mods.alt
-        && let Key::Text(ch) = &ev.key
     {
-        let (prev_id, next_id) = s.adjacent_item_ids(current_id);
-        if ch == "["
-            && let Some(pid) = prev_id
-        {
-            s.open_item(pid);
-            return true;
-        }
-        if ch == "]"
-            && let Some(nid) = next_id
-        {
-            s.open_item(nid);
-            return true;
+        match &ev.key {
+            Key::Right => {
+                s.step_shuffle(1);
+                return true;
+            }
+            Key::Left => {
+                s.step_shuffle(-1);
+                return true;
+            }
+            Key::Enter => {
+                let active: Vec<_> = s
+                    .library
+                    .cards
+                    .iter()
+                    .filter(|c| !c.archived)
+                    .map(|c| c.id.clone())
+                    .collect();
+                if let Some(id) = active.get(s.library.shuffle_index % active.len().max(1)) {
+                    s.open_item(id.clone());
+                    return true;
+                }
+            }
+            _ => {}
         }
     }
 
@@ -135,6 +200,7 @@ pub fn on_key(s: &mut InklingApp, ev: &KeyEvent, _: &mut Tx) -> bool {
     if on_grid
         && s.modal.is_none()
         && !s.search_focused
+        && !tx.text_focused()
         && !ev.mods.cmd
         && !ev.mods.ctrl
         && !ev.mods.alt

@@ -63,6 +63,11 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         .id("file.capture-url")
         .menu("File")
         .key_equivalent(parse_eq("cmd+l")),
+        MenuItem::new("New Pile…", |s: &mut InklingApp, _: &mut Tx| {
+            s.open_new_space();
+        })
+        .id("file.new-space")
+        .menu("File"),
         MenuItem::separator().menu("File"),
         MenuItem::new("Import Bookmarks…", |s: &mut InklingApp, _: &mut Tx| {
             s.open_capture(CaptureTab::Import);
@@ -84,6 +89,12 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
         .id("edit.find")
         .menu("Edit")
         .key_equivalent(parse_eq("cmd+k")),
+        MenuItem::new("Command Palette…", |s: &mut InklingApp, _: &mut Tx| {
+            s.open_command_mode();
+        })
+        .id("edit.command-palette")
+        .menu("Edit")
+        .key_equivalent(parse_eq("cmd+shift+p")),
         MenuItem::separator().menu("Edit"),
         MenuItem::new("Select All Cards", |s: &mut InklingApp, _: &mut Tx| {
             s.select_all_visible();
@@ -94,6 +105,14 @@ pub fn build_native_menu_items() -> Vec<MenuItem<InklingApp>> {
             s.clear_selection();
         })
         .id("edit.clear-selection")
+        .menu("Edit"),
+        MenuItem::new(
+            "Restore All from Trash",
+            |s: &mut InklingApp, _: &mut Tx| {
+                s.restore_all_trash();
+            },
+        )
+        .id("edit.restore-all-trash")
         .menu("Edit"),
         // View menu
         MenuItem::new("Everything", |s: &mut InklingApp, _: &mut Tx| {
@@ -255,6 +274,12 @@ pub const MENU_DESCRIPTORS: &[MenuDescriptor] = &[
         id: "edit.find",
         label: "Find in Library…",
         shortcut: Some("cmd+k"),
+    },
+    MenuDescriptor {
+        menu: "Edit",
+        id: "edit.command-palette",
+        label: "Command Palette…",
+        shortcut: Some("cmd+shift+p"),
     },
     MenuDescriptor {
         menu: "View",

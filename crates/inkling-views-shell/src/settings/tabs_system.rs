@@ -59,7 +59,7 @@ pub(super) fn ai_mcp_tab(s: &InklingApp, k: &Kit) -> El {
             "Enable local MCP endpoint",
             "Expose the loopback Model Context Protocol endpoint for local AI clients.",
             s.settings.mcp_enabled,
-            |app| app.settings.mcp_enabled = !app.settings.mcp_enabled,
+            InklingApp::toggle_mcp_enabled,
             k,
         ))
         .child(setting_toggle_row(
@@ -135,7 +135,7 @@ pub(super) fn updates_tab(s: &InklingApp, k: &Kit) -> El {
                         rune::Color::TRANSPARENT
                     },
                 )
-                .on_press(move |app: &mut InklingApp| app.settings.update_channel = ch)
+                .on_press(move |app: &mut InklingApp| app.set_update_channel(ch))
                 .child(
                     text(ch.label())
                         .font(if active {

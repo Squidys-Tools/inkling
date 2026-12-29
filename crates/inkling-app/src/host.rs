@@ -13,14 +13,13 @@ use std::time::Duration;
 use clap::Parser;
 use inkling_ai::Embedder;
 use inkling_app_state::backend::{
-    PersistenceSink, SqlitePersistenceSink, load_saved_theme, snapshot_from_db,
+    PersistenceSink, SqlitePersistenceSink, apply_saved_preferences, snapshot_from_db,
 };
 use inkling_app_state::{InklingApp, LibraryAnswer, UpdateChannel};
 use inkling_core::{LibraryPaths, now_millis};
 use inkling_db::LibraryDb;
 use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
-use inkling_protocol::rpc::UpdateSpaceInput;
 use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
 use inkling_search::{SearchOptions, search_library, space_page};
 use inkling_updater::{UpdateChannel as UpdaterChannel, UpdateController, UpdatePhase};
@@ -119,39 +118,15 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         Err(err) => return Err(err),
     };
 
-    let (store, saved_theme, agent_read, agent_save) = runtime.block_on(async {
-        let store = snapshot_from_db(&host.state.db).await.unwrap_or_default();
-        let theme = load_saved_theme(&host.state.db).await;
-        let read = host
-            .state
-            .db
-            .get_setting("agent_access_read")
-            .await
-            .ok()
-            .flatten()
-            .map(|v| v != "false");
-        let save = host
-            .state
-            .db
-            .get_setting("agent_access_save")
-            .await
-            .ok()
-            .flatten()
-            .map(|v| v == "true");
-        (store, theme, read, save)
-    });
-
     let mut app = InklingApp::new_empty();
-    app.library = store;
-    if let Some(theme) = saved_theme {
-        app.settings.theme = theme;
-    }
-    if let Some(read) = agent_read {
-        app.settings.agent_read_enabled = read;
-    }
-    if let Some(save) = agent_save {
-        app.settings.agent_save_enabled = save;
-    }
+    app.library = runtime
+        .block_on(snapshot_from_db(&host.state.db))
+        .unwrap_or_default();
+    runtime.block_on(apply_saved_preferences(
+        &host.state.db,
+        &mut app.settings,
+        &mut app.library,
+    ));
     app.settings.library_path_display = lib_dir.display().to_string();
     app.settings.receiver_port = host.bound_addr.port();
     app.settings.extension_connected = true;
@@ -172,7 +147,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         embedder: Arc::clone(&host.state.embedder),
         typed: Arc::default(),
         answers: Arc::default(),
-        inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle().clone()),
+        inner: SqlitePersistenceSink::new(host.state.db.clone(), runtime.handle()),
         db: host.state.db.clone(),
         paths: LibraryPaths::new(&lib_dir),
         updater: Arc::clone(&host.state.updater),
@@ -346,28 +321,38 @@ impl PersistenceSink for LiveDesktopSink {
         let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
         let answers = Arc::clone(&self.answers);
         let space_id = space_id.to_owned();
+        // A Trail just made or edited may still be on its way to the database.
+        let written = self.inner.written();
         self.handle.spawn(async move {
-            // A Trail made a moment ago may still be on its way to the database.
-            for _ in 0..20 {
-                if matches!(db.smart_space(&space_id).await, Ok(Some(_))) {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_millis(50)).await;
-            }
+            let _ = written.await;
             answer_trail(&db, &embedder, &answers, space_id).await;
         });
     }
 
-    fn add_files(&self, files: &[PathBuf]) {
+    fn add_files(&self, files: &[PathBuf], pile: Option<String>) {
         let (db, paths) = (self.db.clone(), self.paths.clone());
         let answers = Arc::clone(&self.answers);
         let files = files.to_vec();
+        // The Pile may have been made a moment ago.
+        let written = self.inner.written();
         self.handle.spawn(async move {
+            let _ = written.await;
             for file in files {
                 deliver(
                     &answers,
                     match add_file(&db, &paths, &file).await {
-                        Ok(card) => LibraryAnswer::Items(vec![card]),
+                        Ok(card) => {
+                            let pile = match &pile {
+                                Some(id) if db.add_to_space(id, &card.id).await.is_ok() => {
+                                    pile.clone()
+                                }
+                                _ => None,
+                            };
+                            LibraryAnswer::Added {
+                                card: Box::new(card),
+                                pile,
+                            }
+                        }
                         Err(message) => LibraryAnswer::Failed(message),
                     },
                 );
@@ -415,22 +400,8 @@ impl PersistenceSink for LiveDesktopSink {
         self.inner.update_space(id, name, color);
     }
     fn update_space_query(&self, id: &str, query: &SpaceQuery) {
-        let input = UpdateSpaceInput {
-            id: id.to_owned(),
-            name: None,
-            color: None,
-            query: Some(query.clone()),
-            position: None,
-        };
-        let (db, embedder) = (self.db.clone(), Arc::clone(&self.embedder));
-        let answers = Arc::clone(&self.answers);
-        // Read the Trail again only once its new search is saved.
-        self.handle.spawn(async move {
-            let space_id = input.id.clone();
-            if db.update_space(input).await.is_ok() {
-                answer_trail(&db, &embedder, &answers, space_id).await;
-            }
-        });
+        self.inner.update_space_query(id, query);
+        self.request_trail(id);
     }
     fn delete_space(&self, id: &str) {
         self.inner.delete_space(id);
@@ -594,7 +565,7 @@ mod tests {
             db
         });
         let sink = LiveDesktopSink {
-            inner: SqlitePersistenceSink::new(db.clone(), runtime.handle().clone()),
+            inner: SqlitePersistenceSink::new(db.clone(), runtime.handle()),
             db,
             paths: LibraryPaths::new(&dir),
             updater: Arc::new(UpdateController::new("0.0.0", dir.join("updates"))),
@@ -648,10 +619,15 @@ mod tests {
         let session = boot_desktop_session(&args).expect("boot embedded session");
         let mut app = take_staged_init();
 
+        app.open_new_space();
+        app.new_space.name = rune::TextEdit::new("Sketches");
+        app.submit_new_space();
+        let pile = app.library.spaces[0].id.clone();
+
         app.add_files(&[picture, dir.join("missing.pdf")]);
         for _ in 0..100 {
             app.sync_library();
-            if app.toast.is_some() && !app.library.cards.is_empty() {
+            if app.toast.as_ref().is_some_and(|toast| toast.is_error) {
                 break;
             }
             std::thread::sleep(Duration::from_millis(50));
@@ -663,6 +639,7 @@ mod tests {
             ItemKind::Image
         );
         assert_eq!(app.library.cards[0].title.as_deref(), Some("sketch.png"));
+        assert!(app.library.space_members[&pile].contains(&app.library.cards[0].id));
         assert!(
             app.toast
                 .as_ref()

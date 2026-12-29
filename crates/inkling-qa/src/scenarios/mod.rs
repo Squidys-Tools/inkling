@@ -1,8 +1,10 @@
 //! Human-like end-to-end pure-Rust QA journeys exercising every Inkling screen,
 //! edge case, validation state, keyboard chord, visual peer layout, and SQLite write-through.
 
+mod adversarial;
 mod end_to_end;
 mod library;
+mod parity;
 mod workspace;
 
 use serde::{Deserialize, Serialize};
@@ -35,7 +37,8 @@ impl SuiteReport {
     }
 }
 
-/// Runs all 10 human-like E2E QA scenarios against real temp SQLite libraries and `rune::Runtime`.
+/// Runs all 26 human-like and adversarial E2E QA scenarios against real temp SQLite libraries and `rune::Runtime`.
+#[allow(clippy::too_many_lines)]
 pub async fn run_full_suite() -> Result<SuiteReport, String> {
     let rt_handle = tokio::runtime::Handle::current();
     let scenarios = vec![
@@ -89,6 +92,48 @@ pub async fn run_full_suite() -> Result<SuiteReport, String> {
         Box::pin(end_to_end::scenario_real_bom_and_keyboard_quick_preview(
             &rt_handle,
         ))
+        .await?,
+        Box::pin(parity::scenario_command_palette_execution(&rt_handle)).await?,
+        Box::pin(parity::scenario_undo_pile_delete_and_memberships(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(parity::scenario_trash_restore_all_and_delete_forever(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(parity::scenario_smart_trail_live_query_edit_and_reload(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(parity::scenario_detail_prev_next_and_related_jump(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(parity::scenario_samples_banner_and_removal(&rt_handle)).await?,
+        Box::pin(adversarial::scenario_markdown_brackets_and_autosave(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(adversarial::scenario_settings_persistence_roundtrip(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(adversarial::scenario_pile_capture_and_url_hardening(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(adversarial::scenario_adversarial_unicode_and_guards(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(adversarial::scenario_margin_note_search_and_file_filter(
+            &rt_handle,
+        ))
+        .await?,
+        Box::pin(
+            adversarial::scenario_pinned_selection_narrow_viewport_and_shuffle_keys(&rt_handle),
+        )
         .await?,
     ];
 
