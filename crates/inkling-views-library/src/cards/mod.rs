@@ -72,24 +72,21 @@ pub fn library_card_el(
 ) -> El {
     let t = k.ext::<InklingTokens>();
     let id = card.id.clone();
-    let title = card
-        .title
-        .clone()
-        .unwrap_or_else(|| "Untitled item".to_owned());
-    let desc = card.description.clone().unwrap_or_default();
-    let source = card.source_label.clone().unwrap_or_default();
+    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let desc = card.description.as_deref().unwrap_or("");
+    let source = card.source_label.as_deref().unwrap_or("");
 
     let kind = ItemKind::parse_or_default(&card.kind);
     let body = match kind {
-        ItemKind::Quote => editorial::quote_card_body(&title, &desc, &t, k),
-        ItemKind::Book => editorial::book_card_body(&title, &desc, &source, &t, k),
-        ItemKind::Note => editorial::note_card_body(&title, &desc, &t, k),
-        ItemKind::Post => editorial::post_card_body(&title, &desc, &source, &t, k),
-        ItemKind::Article => editorial::article_card_body(&title, &desc, &t, k),
-        ItemKind::Image => media::image_card_body(&title, &desc, &source, &t, k),
-        ItemKind::Video => media::video_card_body(&title, &desc, &source, &t, k),
-        ItemKind::Pdf => media::pdf_card_body(&title, &desc, &t, k),
-        ItemKind::File => media::file_card_body(kind, &title, &desc, &t, k),
+        ItemKind::Quote => editorial::quote_card_body(title, desc, &t, k),
+        ItemKind::Book => editorial::book_card_body(title, desc, source, &t, k),
+        ItemKind::Note => editorial::note_card_body(title, desc, &t, k),
+        ItemKind::Post => editorial::post_card_body(title, desc, source, &t, k),
+        ItemKind::Article => editorial::article_card_body(title, desc, &t, k),
+        ItemKind::Image => media::image_card_body(title, desc, source, &t, k),
+        ItemKind::Video => media::video_card_body(title, desc, source, &t, k),
+        ItemKind::Pdf => media::pdf_card_body(title, desc, &t, k),
+        ItemKind::File => media::file_card_body(kind, title, desc, &t, k),
     };
 
     let header = row()
@@ -100,10 +97,10 @@ pub fn library_card_el(
         .px(16.0)
         .pt(10.0)
         .pb(6.0)
-        .child(card_lead(kind, card, &source, &t, k))
+        .child(card_lead(kind, card, source, &t, k))
         .child(select_control(
             id.clone(),
-            &title,
+            title,
             selected,
             multi_selecting,
             &t,
