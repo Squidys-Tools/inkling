@@ -104,7 +104,7 @@ async fn search_returns_empty_for_whitespace_query_and_clamps_oversized_limit() 
         .search(Parameters(SearchParams {
             query: "   \t\n ".to_owned(),
             limit: Some(0),
-            kind: None,
+            narrow: Narrow::default(),
         }))
         .await
         .expect("blank search");
@@ -118,7 +118,7 @@ async fn search_returns_empty_for_whitespace_query_and_clamps_oversized_limit() 
         .search(Parameters(SearchParams {
             query: "Rust".to_owned(),
             limit: Some(999),
-            kind: None,
+            narrow: Narrow::default(),
         }))
         .await
         .expect("valid search");
@@ -159,6 +159,7 @@ async fn enforces_agent_read_and_save_gates_independently_across_tools() {
             .list(Parameters(ListParams {
                 cursor: None,
                 limit: Some(10),
+                narrow: Narrow::default(),
             }))
             .await
             .is_ok()

@@ -69,6 +69,7 @@ missing_panics_doc = "allow"
 must_use_candidate = "allow"
 
 [workspace.dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 ammonia = "4.1.2"
 axum = { version = "0.8.9", features = ["ws"] }
 base64 = "0.23.1"

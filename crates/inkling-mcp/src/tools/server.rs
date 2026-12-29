@@ -1,3 +1,4 @@
+use super::narrow::Filter;
 use super::sanitize::{
     MAX_MCP_BASE64_BYTES, MAX_MCP_ID_BYTES, MAX_MCP_QUERY_BYTES, MAX_MCP_TEXT_BYTES,
     MAX_MCP_TITLE_BYTES, MAX_MCP_URL_BYTES, McpBinaryAssetResponse, McpItemResponse,
@@ -6,8 +7,8 @@ use super::sanitize::{
     serialize_tool_json, slice_utf8_char_page, validate_tool_input_bytes,
 };
 use crate::params::{
-    GetItemParams, IdOnlyParams, ListParams, SaveFileParams, SaveLinkParams, SaveNoteParams,
-    SaveQuoteParams, SearchParams,
+    GetItemParams, IdOnlyParams, ListParams, Narrow, SaveFileParams, SaveLinkParams,
+    SaveNoteParams, SaveQuoteParams, SearchParams,
 };
 use base64::Engine as _;
 use inkling_ai::Embedder;
@@ -15,7 +16,7 @@ use inkling_core::{LibraryPaths, parse_safe_http_url};
 use inkling_db::LibraryDb;
 use inkling_jobs::files::{FileError, NewFile, save_file};
 use inkling_protocol::rpc::{CaptureUrlInput, CreateNoteInput, CreateQuoteInput};
-use inkling_protocol::{AGENT_TEXT_PAGE, CardScope, ItemRecord, SpaceKind};
+use inkling_protocol::{AGENT_TEXT_PAGE, ItemRecord, LibraryCard, SpaceKind};
 use inkling_search::{SearchOptions, search_library};
 use rmcp::handler::server::router::tool::ToolRouter;
 use rmcp::handler::server::wrapper::Parameters;
@@ -52,6 +53,38 @@ impl InklingMcpServer {
             embedder,
             tool_router: Self::tool_router(),
         }
+    }
+
+    /// The best matches for `query` that `narrow` keeps.
+    ///
+    /// # Errors
+    /// Returns an error when reading is off, a filter is not understood, or the search fails.
+    pub async fn matching(
+        &self,
+        query: &str,
+        narrow: &Narrow,
+        limit: Option<u32>,
+    ) -> Result<Vec<LibraryCard>, McpError> {
+        self.require_read().await?;
+        validate_tool_input_bytes("query", query, MAX_MCP_QUERY_BYTES)?;
+        let filter = Filter::read(&self.db, &self.embedder, narrow).await?;
+        let query = query.trim();
+        if query.is_empty() {
+            return Ok(Vec::new());
+        }
+        let limit = clamp_tool_limit(limit);
+        // Filtering comes after ranking, so a narrowed search ranks as many as it can.
+        let options = SearchOptions {
+            limit: if filter.is_open() { limit } else { 200 },
+            semantic: true,
+            instant: false,
+        };
+        let mut cards = search_library(&self.db, Some(&self.embedder), query, &options)
+            .await
+            .map_err(|e| sanitized_internal_error(&e))?;
+        cards.retain(|card| filter.keeps(card));
+        cards.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
+        Ok(cards)
     }
 
     async fn is_setting_enabled(&self, key: &str) -> Result<bool, McpError> {
@@ -121,25 +154,10 @@ impl InklingMcpServer {
         &self,
         Parameters(params): Parameters<SearchParams>,
     ) -> Result<String, McpError> {
-        self.require_read().await?;
-        validate_tool_input_bytes("query", &params.query, MAX_MCP_QUERY_BYTES)?;
-        if let Some(ref kind) = params.kind {
-            validate_tool_input_bytes("kind", kind, MAX_MCP_ID_BYTES)?;
-        }
-        let query = params.query.trim();
-        if query.is_empty() {
-            return Ok("{\"items\":[]}".to_owned());
-        }
-        let limit = clamp_tool_limit(params.limit);
-        let options = SearchOptions {
-            limit,
-            semantic: true,
-            instant: false,
-        };
-        let cards = search_library(&self.db, Some(&self.embedder), query, &options)
-            .await
-            .map_err(|e| sanitized_internal_error(&e))?;
-        let items = build_card_summaries(&cards, params.kind.as_deref());
+        let cards = self
+            .matching(&params.query, &params.narrow, params.limit)
+            .await?;
+        let items = build_card_summaries(&cards, None);
         serialize_tool_json(&McpSearchResponse { items })
     }
 
@@ -153,11 +171,10 @@ impl InklingMcpServer {
             validate_tool_input_bytes("cursor", cursor, MAX_MCP_ID_BYTES)?;
         }
         let limit = clamp_tool_limit(params.limit);
-        let page = self
-            .db
-            .list_cards(&CardScope::Active {}, params.cursor.as_deref(), limit)
-            .await
-            .map_err(|e| sanitized_internal_error(&e))?;
+        let filter = Filter::read(&self.db, &self.embedder, &params.narrow).await?;
+        let page = filter
+            .page(&self.db, params.cursor.as_deref(), limit)
+            .await?;
         let items = build_card_summaries(&page.cards, None);
         serialize_tool_json(&McpListResponse {
             items,

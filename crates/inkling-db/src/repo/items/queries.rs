@@ -12,6 +12,12 @@ use sea_orm::{
 use std::collections::{HashMap, HashSet};
 
 impl LibraryDb {
+    /// The [`LibraryDb::list_cards`] cursor for what follows `card`.
+    #[must_use]
+    pub fn cursor_after(card: &LibraryCard) -> String {
+        encode_cursor(card.updated_at, &card.id)
+    }
+
     /// Returns cards by ID preserving requested order and omitting deleted IDs.
     pub async fn cards_by_id(&self, ids: &[String]) -> Result<Vec<LibraryCard>, DbError> {
         if ids.is_empty() {
