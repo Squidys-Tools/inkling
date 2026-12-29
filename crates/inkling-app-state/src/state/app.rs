@@ -12,6 +12,7 @@ use rune_kit::shell::{PaneState, Reorder};
 use super::capture::{CaptureForm, NewSpaceForm};
 use super::library::{CardSize, KindFilter, LibraryStore};
 use super::live::BackendFeed;
+use super::mutations::DetailText;
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
 use super::settings::{ReaderWidth, SettingsState, UpdateChannel};
 use crate::backend::PersistenceSink;
@@ -77,6 +78,7 @@ pub struct InklingApp {
     pub detail_body: TextEdit,
     pub detail_note: TextEdit,
     pub detail_dirty: bool,
+    pub(super) detail_loaded: DetailText,
     pub reader_mode: bool,
     pub bom_search: TextEdit,
     pub space_rename: TextEdit,
@@ -134,6 +136,7 @@ impl InklingApp {
             detail_body: TextEdit::new(""),
             detail_note: TextEdit::new(""),
             detail_dirty: false,
+            detail_loaded: DetailText::default(),
             reader_mode: false,
             bom_search: TextEdit::new(""),
             space_rename: TextEdit::new(""),

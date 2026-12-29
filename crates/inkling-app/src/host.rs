@@ -427,7 +427,13 @@ impl PersistenceSink for LiveDesktopSink {
     fn capture_url(&self, card: &LibraryCard) {
         self.inner.capture_url(card);
     }
-    fn update_item(&self, id: &str, title: Option<String>, body: String, note: String) {
+    fn update_item(
+        &self,
+        id: &str,
+        title: Option<String>,
+        body: Option<String>,
+        note: Option<String>,
+    ) {
         self.inner.update_item(id, title, body, note);
     }
     fn set_archived(&self, id: &str, archived: bool) {

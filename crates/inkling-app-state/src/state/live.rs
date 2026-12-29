@@ -8,7 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, mpsc};
 
 use inkling_protocol::{LibraryCard, Space};
-use rune::{TextEdit, Waker};
+use rune::Waker;
 
 use super::{InklingApp, LibraryStore, Route, ToastNotice};
 
@@ -180,22 +180,7 @@ impl InklingApp {
         }
         // An open item shows what arrived, unless the person is in the middle of editing it.
         if !self.detail_dirty && matches!(&self.route, Route::Item(open) if *open == id) {
-            let title = self
-                .library
-                .card_by_id(&id)
-                .and_then(|card| card.title.clone())
-                .unwrap_or_default();
-            let body = self.library.bodies.get(&id).cloned().unwrap_or_default();
-            let note = self.library.notes.get(&id).cloned().unwrap_or_default();
-            if self.detail_title.text != title {
-                self.detail_title = TextEdit::new(title);
-            }
-            if self.detail_body.text != body {
-                self.detail_body = TextEdit::new(body);
-            }
-            if self.detail_note.text != note {
-                self.detail_note = TextEdit::new(note);
-            }
+            self.refresh_detail_buffers(&id);
         }
     }
 
