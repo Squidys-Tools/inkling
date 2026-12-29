@@ -67,7 +67,8 @@ fn sample_row_field(prepared: &[PreparedBlob], row_dy_sq: &[f32], px: f32) -> f3
 }
 
 /// Evaluates the scalar metaball field `sum(r^2 / (dx^2 + dy^2 + eps))` at `(px, py)`.
-/// Blobs with zero, negative, or non-finite radius/coordinates are skipped cleanly.
+///
+/// Blobs with zero, negative, or non-finite radius or coordinates are skipped cleanly.
 #[must_use]
 pub fn sample_goo_field(blobs: &[GooBlob], px: f32, py: f32) -> f32 {
     if !px.is_finite() || !py.is_finite() {
@@ -109,8 +110,10 @@ struct ActiveBounds {
     col_end: usize,
 }
 
-/// Computes a conservative pixel bounding box outside which the total metaball field is
-/// mathematically guaranteed to stay below `edge0` (hence exact alpha = 0).
+/// Computes a conservative pixel bounding box for active metaball coverage.
+///
+/// Outside these bounds, the total metaball field is mathematically guaranteed to stay
+/// below `edge0` (yielding exact alpha = 0).
 #[must_use]
 fn compute_active_bounds(
     prepared: &[PreparedBlob],
