@@ -305,7 +305,7 @@ fn reader_width_segment(option: ReaderWidth, current: ReaderWidth, k: &Kit) -> E
         .center()
         .px(12.0)
         .radius(6.0)
-        .on_press(move |app: &mut InklingApp| app.settings.reader_width = option)
+        .on_press(move |app: &mut InklingApp| app.set_reader_width(option))
         .child(
             text(option.label())
                 .font(inkling_rune_kit::sized(k.ty.small_medium, 11.5))

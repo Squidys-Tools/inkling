@@ -39,6 +39,11 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
         .cloned()
         .or_else(|| card.description.clone())
         .unwrap_or_else(|| "No preview text yet.".to_owned());
+    let source_meta = card
+        .source_label
+        .clone()
+        .or_else(|| card.source_url.clone())
+        .unwrap_or_else(|| "Local library".to_owned());
     let open_id = card.id.clone();
     let trash_id = card.id.clone();
     let archived = card.archived;
@@ -80,6 +85,12 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                         .wrap(),
                 )
                 .child(
+                    text(source_meta)
+                        .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+                        .color(t.muted)
+                        .wrap(),
+                )
+                .child(
                     col()
                         .key("quick-preview-body")
                         .w_full()
@@ -112,6 +123,7 @@ pub fn quick_preview_modal_view(s: &InklingApp, item_id: &str, k: &Kit) -> El {
                         .control_size(ControlSize::Regular)
                         .on_press(move |app: &mut InklingApp| {
                             app.set_item_archived(&trash_id, !archived);
+                            app.library.focused_card_index = None;
                             app.close_modal();
                         })
                         .build(k)
