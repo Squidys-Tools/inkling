@@ -1,9 +1,9 @@
 //! The right-click menu on a card: open it, follow it out, file it in Piles, or throw it away.
 
-use inkling_app_state::{InklingApp, ToastNotice};
+use inkling_app_state::{CardMenu, InklingApp, ToastNotice};
 use inkling_protocol::{LibraryCard, SpaceKind};
 use rune::{El, Tx, el};
-use rune_kit::{Kit, MenuItem, context_menu};
+use rune_kit::{Kit, Menu, MenuItem, context_menu};
 
 use crate::detail::{open_link, web_link};
 
@@ -41,41 +41,7 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
         }
     }
 
-    let links: Vec<String> = cards.iter().filter_map(|card| web_link(card)).collect();
-    if !links.is_empty() {
-        let label = if links.len() == 1 {
-            "Copy link"
-        } else {
-            "Copy links"
-        };
-        built = built.item(item(label, "card-menu-copy-link").on_select_tx(
-            move |app: &mut InklingApp, tx: &mut Tx| {
-                app.card_menu = None;
-                tx.copy(links.join("\n"));
-                app.toast = Some(ToastNotice::info(if links.len() == 1 {
-                    "Link copied".to_owned()
-                } else {
-                    format!("{} links copied", links.len())
-                }));
-            },
-        ));
-    }
-
-    if cards.len() == 1
-        && let Some(path) = first
-            .local_asset_path
-            .as_deref()
-            .and_then(|path| s.pictures.file(path))
-    {
-        built = built.item(item("Show in folder", "card-menu-show-file").on_select_tx(
-            move |app: &mut InklingApp, tx: &mut Tx| {
-                app.card_menu = None;
-                if tx.reveal_path(&path).is_err() {
-                    app.toast = Some(ToastNotice::error("Couldn\u{2019}t show this file."));
-                }
-            },
-        ));
-    }
+    built = hand_over_items(s, menu, &cards, built);
 
     let mut piles = s
         .library
@@ -112,6 +78,69 @@ pub fn card_menu_el(s: &InklingApp, k: &Kit, layer: &mut Vec<El>) -> Option<El> 
     );
 
     Some(built.build(k, layer))
+}
+
+/// Taking things elsewhere: their links, the picture, and where the file is.
+fn hand_over_items(
+    s: &InklingApp,
+    menu: &CardMenu,
+    cards: &[&LibraryCard],
+    mut built: Menu,
+) -> Menu {
+    let Some(first) = cards.first() else {
+        return built;
+    };
+    let links: Vec<String> = cards.iter().filter_map(|card| web_link(card)).collect();
+    if !links.is_empty() {
+        let label = if links.len() == 1 {
+            "Copy link"
+        } else {
+            "Copy links"
+        };
+        built = built.item(item(label, "card-menu-copy-link").on_select_tx(
+            move |app: &mut InklingApp, tx: &mut Tx| {
+                app.card_menu = None;
+                tx.copy(links.join("\n"));
+                app.toast = Some(ToastNotice::info(if links.len() == 1 {
+                    "Link copied".to_owned()
+                } else {
+                    format!("{} links copied", links.len())
+                }));
+            },
+        ));
+    }
+
+    if let Some(picture) = menu.picture.clone() {
+        built = built.item(item("Copy image", "card-menu-copy-image").on_select_tx(
+            move |app: &mut InklingApp, tx: &mut Tx| {
+                app.card_menu = None;
+                tx.copy_image_then(&picture, |app: &mut InklingApp, copied, _| {
+                    app.toast = Some(match copied {
+                        Ok(()) => ToastNotice::info("Image copied".to_owned()),
+                        Err(_) => ToastNotice::error("Couldn\u{2019}t copy this image."),
+                    });
+                });
+            },
+        ));
+    }
+
+    if cards.len() == 1
+        && let Some(path) = first
+            .local_asset_path
+            .as_deref()
+            .and_then(|path| s.pictures.file(path))
+    {
+        built = built.item(item("Show in folder", "card-menu-show-file").on_select_tx(
+            move |app: &mut InklingApp, tx: &mut Tx| {
+                app.card_menu = None;
+                if tx.reveal_path(&path).is_err() {
+                    app.toast = Some(ToastNotice::error("Couldn\u{2019}t show this file."));
+                }
+            },
+        ));
+    }
+
+    built
 }
 
 fn item(label: &str, key: &str) -> MenuItem {

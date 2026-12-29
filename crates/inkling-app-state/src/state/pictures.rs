@@ -71,6 +71,17 @@ impl Pictures {
         self.shown.remove(path);
     }
 
+    /// The whole picture at `path`, at its own size, to copy it. Decodes off the
+    /// render thread, so ask a little before it is wanted.
+    #[must_use]
+    pub fn whole(&self, path: &str) -> Option<Image> {
+        let (Some(root), Some(cache)) = (&self.root, &self.cache) else {
+            return None;
+        };
+        let limits = ImageLimits::new().with_first_frame_only(true);
+        Some(cache.file_with_limits(root.join(path), 4096.0, 1.0, limits))
+    }
+
     /// The picture at `path`, unless it is not on screen or could not be read.
     #[must_use]
     pub fn get(&self, path: &str) -> Option<Pixels> {
