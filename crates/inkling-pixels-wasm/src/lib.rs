@@ -110,14 +110,24 @@ pub fn fill_page_wave(columns: u32, rows: u32, out: &mut [f32]) -> usize {
     let count = total.min(out.len());
     let cols = columns as usize;
     let r_minus_1 = f64::from(rows - 1);
-    let denom = f64::from(rows) + 3.0;
+    let inv_denom = 1.0 / (f64::from(rows) + 3.0);
+    let jitter_scale = 4.0 * INV_U32_RANGE * inv_denom;
 
-    for (index, slot) in out[..count].iter_mut().enumerate() {
-        let mixed = (index as u32).wrapping_add(1).wrapping_mul(KNUTH_PRIME);
-        let jitter = f64::from(mixed ^ (mixed >> 16)) * INV_U32_RANGE;
-        let row = (index / cols) as f64;
-        let wave = (r_minus_1 - row + jitter * 4.0) / denom;
-        *slot = wave as f32;
+    let mut written = 0_usize;
+    let mut seq = 1_u32;
+    for r in 0..rows {
+        let row_base = (r_minus_1 - f64::from(r)) * inv_denom;
+        let end = (written + cols).min(count);
+        for slot in &mut out[written..end] {
+            let mixed = seq.wrapping_mul(KNUTH_PRIME);
+            seq = seq.wrapping_add(1);
+            let jitter_u32 = f64::from(mixed ^ (mixed >> 16));
+            *slot = (jitter_u32 * jitter_scale + row_base) as f32;
+        }
+        written = end;
+        if written >= count {
+            break;
+        }
     }
     count
 }
