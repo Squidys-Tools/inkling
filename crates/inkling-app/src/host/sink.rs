@@ -10,8 +10,8 @@ use inkling_app_state::backend::{PersistenceSink, SqlitePersistenceSink, snapsho
 use inkling_app_state::state::{AiApp, BackendEvent, FeedSender};
 use inkling_app_state::{LibraryAnswer, LibraryStore, UpdateChannel, UpdateOffer};
 use inkling_core::{LibraryPaths, now_millis};
-use inkling_db::LibraryDb;
 use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
+use inkling_db::{DbError, LibraryDb};
 use inkling_jobs::files::{MAX_FILE_BYTES, NewFile, save_file};
 use inkling_protocol::{
     CardScope, LastLinkImport, LibraryCard, LinkImportUndo, SimilarityBy, Space, SpaceColor,
@@ -295,6 +295,21 @@ impl PersistenceSink for LiveDesktopSink {
         });
     }
 
+    fn request_article(&self, id: &str) {
+        let db = self.db.clone();
+        let answers = Arc::clone(&self.answers);
+        let id = id.to_owned();
+        let written = self.inner.flushed();
+        self.handle.spawn(async move {
+            written.await;
+            match formatted_article(&db, &id).await {
+                Ok(markdown) => deliver(&answers, LibraryAnswer::Article { id, markdown }),
+                // The reader keeps the plain words.
+                Err(error) => tracing::warn!(%error, "the article's shape could not be read"),
+            }
+        });
+    }
+
     fn add_files(&self, files: &[PathBuf], pile: Option<String>) {
         let (db, paths) = (self.db.clone(), self.paths.clone());
         let answers = Arc::clone(&self.answers);
@@ -557,4 +572,18 @@ impl PersistenceSink for LiveDesktopSink {
             }
         });
     }
+}
+
+/// The saved page of `id` as Markdown, while its words are still the ones saved with it.
+async fn formatted_article(db: &LibraryDb, id: &str) -> Result<Option<String>, DbError> {
+    let Some(html) = db.get_article_html(id).await? else {
+        return Ok(None);
+    };
+    let Some(record) = db.get_item(id).await? else {
+        return Ok(None);
+    };
+    let body = record.detail.body;
+    // Reading a long page takes a moment, which other work need not wait out.
+    let read = tokio::task::spawn_blocking(move || inkling_ingest::formatted_article(&html, &body));
+    Ok(read.await.unwrap_or_default())
 }

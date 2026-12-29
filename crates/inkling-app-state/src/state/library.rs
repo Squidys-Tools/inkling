@@ -130,6 +130,11 @@ pub enum LibraryAnswer {
     },
     /// What an item is closest to in meaning, closest first.
     Similar { id: String, ids: Vec<String> },
+    /// A saved article's words with their shape, or none where only plain words are kept.
+    Article {
+        id: String,
+        markdown: Option<String>,
+    },
     /// Something asked for could not be done; says what in words for the person.
     Failed(String),
 }
@@ -151,6 +156,8 @@ pub struct LibraryStore {
     pub trails: HashMap<String, HashSet<String>>,
     /// The latest answer to what is like an item: its id, and the others closest first.
     pub similar: Option<(String, Vec<String>)>,
+    /// The article being read with its shape: its id and its Markdown.
+    pub formatted: Option<(String, String)>,
     pub selected_ids: HashSet<String>,
     pub focused_card_index: Option<usize>,
     pub kind_filter: KindFilter,
@@ -191,6 +198,12 @@ impl LibraryStore {
                 self.trails.insert(space_id, ids);
             }
             LibraryAnswer::Similar { id, ids } => self.similar = Some((id, ids)),
+            LibraryAnswer::Article { id, markdown } => match markdown {
+                Some(markdown) => self.formatted = Some((id, markdown)),
+                None => {
+                    self.formatted.take_if(|(held, _)| *held == id);
+                }
+            },
             LibraryAnswer::Added { card, pile, .. } => {
                 if let Some(pile) = pile {
                     let members = self.space_members.entry(pile).or_default();

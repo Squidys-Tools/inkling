@@ -276,6 +276,12 @@ impl InklingApp {
             Some(held) => *held = card,
             None => self.library.cards.insert(0, card),
         }
+        // What was read may have changed the article's shape too.
+        if matches!(&self.route, Route::Item(open) if *open == id)
+            && let Some(sink) = &self.persistence
+        {
+            sink.request_article(&id);
+        }
         // An open item shows what arrived, unless the person is in the middle of editing it.
         if !self.detail_dirty && matches!(&self.route, Route::Item(open) if *open == id) {
             self.refresh_detail_buffers(&id);

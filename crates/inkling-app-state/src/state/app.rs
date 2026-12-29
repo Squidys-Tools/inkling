@@ -237,6 +237,7 @@ impl InklingApp {
                 self.load_detail_buffers(id);
                 if let Some(ref sink) = self.persistence {
                     sink.request_similar(id);
+                    sink.request_article(id);
                 }
             }
             Route::Space(id) => {
