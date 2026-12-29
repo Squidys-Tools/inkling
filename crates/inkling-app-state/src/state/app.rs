@@ -11,6 +11,7 @@ use rune_kit::shell::{PaneState, Reorder};
 
 use super::capture::{CaptureForm, NewSpaceForm};
 use super::library::{CardSize, KindFilter, LibraryAnswer, LibraryStore};
+use super::link_import::ImportPlan;
 use super::live::BackendFeed;
 use super::mutations::DetailText;
 use super::navigation::{CaptureTab, ModalKind, Route, SettingsTab};
@@ -29,9 +30,20 @@ pub struct ToastNotice {
     pub is_error: bool,
     pub action_label: Option<String>,
     pub undo_space_delete: bool,
+    pub undo_import: bool,
 }
 
 impl ToastNotice {
+    /// Creates a toast offering to take back the import just made.
+    #[must_use]
+    pub fn with_undo_import(message: impl Into<String>) -> Self {
+        Self {
+            action_label: Some("Undo".to_owned()),
+            undo_import: true,
+            ..Self::info(message)
+        }
+    }
+
     /// Creates an informational toast with no action button.
     #[must_use]
     pub fn info(message: impl Into<String>) -> Self {
@@ -40,6 +52,7 @@ impl ToastNotice {
             is_error: false,
             action_label: None,
             undo_space_delete: false,
+            undo_import: false,
         }
     }
 
@@ -51,6 +64,7 @@ impl ToastNotice {
             is_error: true,
             action_label: None,
             undo_space_delete: false,
+            undo_import: false,
         }
     }
 
@@ -62,6 +76,7 @@ impl ToastNotice {
             is_error: false,
             action_label: Some("Undo".to_owned()),
             undo_space_delete: true,
+            undo_import: false,
         }
     }
 }
@@ -73,6 +88,8 @@ pub struct InklingApp {
     pub route: Route,
     pub previous_route: Route,
     pub modal: Option<ModalKind>,
+    /// A chosen file's links, waiting for the person to agree to import them.
+    pub pending_import: Option<ImportPlan>,
     pub sidebar: PaneState,
     pub inspector: PaneState,
     pub space_reorder: Reorder,
@@ -136,6 +153,7 @@ impl InklingApp {
             route: Route::Everything,
             previous_route: Route::Everything,
             modal: None,
+            pending_import: None,
             sidebar: PaneState::new(244.0).range(188.0, 340.0),
             inspector: PaneState::new(300.0).range(240.0, 420.0).collapsed(),
             space_reorder: Reorder::new().gap(2.0),

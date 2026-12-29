@@ -4,7 +4,7 @@
 mod tabs_system;
 mod tabs_workspace;
 
-pub(crate) use tabs_workspace::choose_export_folder;
+pub(crate) use tabs_workspace::{choose_bookmarks_file, choose_export_folder};
 
 use inkling_app_state::{InklingApp, SettingsTab};
 use inkling_rune_kit::{InklingTokens, icons};

@@ -259,6 +259,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         app.settings.update_channel = channel;
         sink.check_updates(channel);
     }
+    app.settings.last_import = sink.last_link_import();
     app.set_persistence(Arc::new(sink));
     app.feed = Some(feed);
     runtime.spawn(live::follow_library(

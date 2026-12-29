@@ -6,11 +6,15 @@ use std::sync::Arc;
 
 use inkling_core::LibraryPaths;
 use inkling_db::LibraryDb;
+use inkling_db::repo::items::{LinkImportRecord, NewImportedLink};
 use inkling_protocol::rpc::{
     CaptureUrlInput, CreateNoteInput, CreateQuoteInput, CreateSpaceInput, UpdateItemInput,
     UpdateSpaceInput,
 };
-use inkling_protocol::{CardScope, LibraryCard, Space, SpaceColor, SpaceKind, SpaceQuery};
+use inkling_protocol::{
+    CardScope, ImportedFrom, LastLinkImport, LibraryCard, LinkImportUndo, Space, SpaceColor,
+    SpaceKind, SpaceQuery,
+};
 use inkling_rune_kit::InklingThemeMode;
 
 use crate::state::{
@@ -44,6 +48,19 @@ pub trait PersistenceSink: Send + Sync {
     fn delete_space(&self, id: &str);
     fn swap_spaces(&self, a: &str, b: &str);
     fn set_space_membership(&self, space_id: &str, item_id: &str, member: bool);
+
+    /// Saves links from another app, and records them as the import Undo takes back.
+    fn import_links(&self, _record: LinkImportRecord, _links: Vec<NewImportedLink>) {}
+
+    /// The last import, while any of its links is still as it arrived.
+    fn last_link_import(&self) -> Option<LastLinkImport> {
+        None
+    }
+
+    /// Removes the links of `batch` that are still as they arrived.
+    fn undo_link_import(&self, _batch: &str) -> Result<LinkImportUndo, String> {
+        Err("Undo requires a connected local library.".to_owned())
+    }
 
     /// Writes a backup into a new folder inside `destination` and returns a status summary.
     fn export_backup(&self, _destination: &Path) -> Result<String, String> {
@@ -230,6 +247,13 @@ enum DbOp {
         item_id: String,
         member: bool,
     },
+    ImportLinks {
+        record: LinkImportRecord,
+        links: Vec<NewImportedLink>,
+    },
+    ForgetLinkImport {
+        batch: String,
+    },
 }
 
 impl SqlitePersistenceSink {
@@ -256,7 +280,7 @@ impl SqlitePersistenceSink {
                         let _ = db.capture_url_with_id(id, input).await;
                     }
                     DbOp::UpdateItem { input } => {
-                        let _ = db.update_item(*input).await;
+                        let _ = db.update_item_from_user(*input).await;
                     }
                     DbOp::SetArchived { id, archived } => {
                         let _ = db.set_archived(&id, archived).await;
@@ -293,10 +317,28 @@ impl SqlitePersistenceSink {
                             let _ = db.remove_from_space(&space_id, &item_id).await;
                         }
                     }
+                    DbOp::ImportLinks { record, links } => {
+                        // First, so an import cut short by quitting can still be undone.
+                        let _ = db.record_link_import(&record).await;
+                        let mut saved = db.saved_pages().await.unwrap_or_default();
+                        for link in links {
+                            let _ = db.import_url(link, &mut saved).await;
+                        }
+                    }
+                    DbOp::ForgetLinkImport { batch } => {
+                        let _ = db.forget_link_import(&batch).await;
+                    }
                 }
             }
         });
         Self { tx }
+    }
+
+    /// Drops the record of an import that has been undone, after the writes queued before it.
+    pub fn forget_link_import(&self, batch: &str) {
+        let _ = self.tx.send(DbOp::ForgetLinkImport {
+            batch: batch.to_owned(),
+        });
     }
 
     /// Resolves once every write queued before this call has been made.
@@ -353,6 +395,7 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
     let mut bodies = HashMap::new();
     let mut notes = HashMap::new();
     let mut articles = HashMap::new();
+    let mut imports = HashMap::new();
     for card in &cards {
         if let Ok(Some(record)) = db.get_item(&card.id).await {
             if !record.detail.body.is_empty() {
@@ -360,6 +403,11 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
                     articles.insert(card.id.clone(), record.detail.body.clone());
                 }
                 bodies.insert(card.id.clone(), record.detail.body);
+            }
+            if let Some(imported) = record.detail.metadata.get(ImportedFrom::KEY)
+                && let Ok(imported) = serde_json::from_value::<ImportedFrom>(imported.clone())
+            {
+                imports.insert(card.id.clone(), imported);
             }
             if !record.detail.note.is_empty() {
                 notes.insert(card.id.clone(), record.detail.note);
@@ -374,6 +422,7 @@ pub async fn snapshot_from_db(db: &LibraryDb) -> Result<LibraryStore, String> {
         bodies,
         notes,
         articles,
+        imports,
         spaces,
         space_members,
         ..LibraryStore::default()
@@ -545,6 +594,10 @@ impl PersistenceSink for SqlitePersistenceSink {
             item_id: item_id.to_owned(),
             member,
         });
+    }
+
+    fn import_links(&self, record: LinkImportRecord, links: Vec<NewImportedLink>) {
+        let _ = self.tx.send(DbOp::ImportLinks { record, links });
     }
 }
 

@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use inkling_protocol::{ItemKind, LibraryCard, Space, SpaceKind};
+use inkling_protocol::{ImportedFrom, ItemKind, LibraryCard, Space, SpaceKind};
 
 /// Grid card density preset (Small = dense, Medium = balanced default, Large = gallery).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -139,6 +139,8 @@ pub struct LibraryStore {
     pub bodies: HashMap<String, String>,
     pub notes: HashMap<String, String>,
     pub articles: HashMap<String, String>,
+    /// What came with each link brought in from another app.
+    pub imports: HashMap<String, ImportedFrom>,
     pub spaces: Vec<Space>,
     pub space_members: HashMap<String, HashSet<String>>,
     /// The latest answer to a search: its text, and its matches best first.
@@ -152,6 +154,16 @@ pub struct LibraryStore {
     pub shuffle_index: usize,
     pub error_banner: Option<String>,
     pub active_jobs: usize,
+}
+
+/// The tags, folders and note a link arrived with, which search looks through.
+fn imported_words(imported: &ImportedFrom) -> impl Iterator<Item = &str> {
+    imported
+        .tags
+        .iter()
+        .chain(&imported.folder)
+        .chain(&imported.note)
+        .map(String::as_str)
 }
 
 impl LibraryStore {
@@ -258,6 +270,10 @@ impl LibraryStore {
                 || (!self.notes.is_empty() && hit(self.notes.get(&card.id).map(String::as_str)))
                 || (!self.articles.is_empty()
                     && hit(self.articles.get(&card.id).map(String::as_str)))
+                || self
+                    .imports
+                    .get(&card.id)
+                    .is_some_and(|imported| imported_words(imported).any(|word| hit(Some(word))))
             {
                 return true;
             }
@@ -301,6 +317,12 @@ impl LibraryStore {
         }
         if let Some(article) = self.articles.get(&card.id) {
             s.push_str(article);
+        }
+        if let Some(imported) = self.imports.get(&card.id) {
+            for word in imported_words(imported) {
+                s.push(' ');
+                s.push_str(word);
+            }
         }
         s.to_lowercase()
     }
@@ -356,9 +378,15 @@ impl LibraryStore {
                 let Some(first) = first_term else {
                     return true;
                 };
-                // The library's answer also holds cards that match by meaning only.
+                // The library's answer also holds cards that match by meaning only. It does
+                // not look at what a link was imported with, so those are matched here too.
                 if let Some(ref ranks) = ranks {
-                    return ranks.contains_key(card.id.as_str());
+                    if ranks.contains_key(card.id.as_str()) {
+                        return true;
+                    }
+                    if !self.imports.contains_key(&card.id) {
+                        return false;
+                    }
                 }
                 if all_ascii {
                     return self.card_matches_needle(card, first)
@@ -371,7 +399,7 @@ impl LibraryStore {
             })
             .collect();
         if let Some(ref ranks) = ranks {
-            cards.sort_by_key(|card| ranks.get(card.id.as_str()).copied());
+            cards.sort_by_key(|card| ranks.get(card.id.as_str()).map_or(usize::MAX, |rank| *rank));
         }
         cards
     }

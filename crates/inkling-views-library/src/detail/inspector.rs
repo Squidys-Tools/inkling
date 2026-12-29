@@ -1,7 +1,8 @@
 //! Right-hand Inspector drawer showing metadata, live editable Margin Note, and Spaces.
 
+use crate::cards::card_title;
 use inkling_app_state::{InklingApp, Route};
-use inkling_protocol::{ItemKind, SpaceKind};
+use inkling_protocol::{ImportedFrom, ItemKind, SpaceKind};
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_eyebrow, section_eyebrow, space_dot};
 use rune::{El, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, Kit, TextArea};
@@ -36,7 +37,7 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
             );
     };
 
-    let title = card.title.as_deref().unwrap_or("Untitled item");
+    let title = card_title(card);
     let source = card
         .source_label
         .as_deref()
@@ -74,6 +75,12 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
                 ),
         );
 
+    if let Some(imported) = s.library.imports.get(&card.id) {
+        panel = panel
+            .child(hairline(k))
+            .child(inspector_imported_section(imported, k));
+    }
+
     if is_open_item {
         panel = panel
             .child(hairline(k))
@@ -93,6 +100,35 @@ pub fn inspector_view(s: &InklingApp, k: &Kit) -> El {
     }
 
     panel
+}
+
+/// What a link arrived with from another app, kept apart from the person's own note.
+fn inspector_imported_section(imported: &ImportedFrom, k: &Kit) -> El {
+    let t = k.ext::<InklingTokens>();
+    let line = |words: String| {
+        text(words)
+            .font(inkling_rune_kit::sized(k.ty.small, 12.0))
+            .color(t.ink_soft)
+            .wrap()
+    };
+    let mut section = col()
+        .key("inspector-imported")
+        .w_full()
+        .gap(8.0)
+        .child(section_eyebrow("Imported", k))
+        .child(line(format!("Imported from {}", imported.from)));
+    if !imported.folder.is_empty() {
+        section = section.child(line(format!("Folder: {}", imported.folder.join(" › "))));
+    }
+    if !imported.tags.is_empty() {
+        section = section.child(line(format!("Tags: {}", imported.tags.join(", "))));
+    }
+    if let Some(note) = &imported.note {
+        section = section
+            .child(section_eyebrow("Imported note", k))
+            .child(line(note.clone()));
+    }
+    section
 }
 
 fn inspector_spaces_section(s: &InklingApp, card: &inkling_protocol::LibraryCard, k: &Kit) -> El {
@@ -200,7 +236,7 @@ fn inspector_related_section(s: &InklingApp, card_id: &str, k: &Kit) -> Option<E
     let mut related_list = col().key("inspector-similar-list").w_full().gap(2.0);
     for rel in related {
         let rel_id = rel.id.clone();
-        let rel_title = rel.title.as_deref().unwrap_or("Untitled item");
+        let rel_title = card_title(rel);
         let rel_kind = ItemKind::parse_or_default(&rel.kind);
         let short_title = if rel_title.chars().count() > 36 {
             let mut truncated: String = rel_title.chars().take(35).collect();

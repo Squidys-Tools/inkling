@@ -168,6 +168,7 @@ impl InklingApp {
                     self.library.bodies.remove(id);
                     self.library.notes.remove(id);
                     self.library.articles.remove(id);
+                    self.library.imports.remove(id);
                     self.library.selected_ids.remove(id);
                 }
                 if matches!(&self.route, Route::Item(open) if removed.contains(open.as_str())) {
@@ -183,6 +184,7 @@ impl InklingApp {
                 self.library.bodies = store.bodies;
                 self.library.notes = store.notes;
                 self.library.articles = store.articles;
+                self.library.imports = store.imports;
                 self.library.spaces = store.spaces;
                 self.library.space_members = store.space_members;
                 self.library.selected_ids.clear();
