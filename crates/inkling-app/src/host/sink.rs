@@ -21,7 +21,7 @@ use tokio::io::AsyncReadExt as _;
 
 use super::WAKER;
 use super::updates::updater_channel;
-use crate::screen;
+use crate::{folders, links, screen};
 
 /// How long typing must rest before a search also looks by meaning.
 const SEARCH_PAUSE: Duration = Duration::from_millis(250);
@@ -311,6 +311,18 @@ impl PersistenceSink for LiveDesktopSink {
             "Exported {} items to {}",
             summary.items, summary.directory
         ))
+    }
+
+    fn open_link(&self, url: &str) {
+        self.handle.spawn(links::open(
+            self.state.clone(),
+            url.to_owned(),
+            self.feed.clone(),
+        ));
+    }
+
+    fn set_screenshot_import(&self, enabled: bool) {
+        folders::set_import(&self.state, enabled);
     }
 
     fn take_screenshot(&self, space: Option<&str>) -> Result<(), String> {

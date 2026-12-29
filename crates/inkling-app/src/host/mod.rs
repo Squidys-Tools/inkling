@@ -26,6 +26,7 @@ use inkling_desktop::{DesktopConfig, DesktopError, RunningDesktopHost};
 use inkling_protocol::{CAPTURE_RECEIVER_PORTS, SpaceKind};
 use rune::{AppHandle, QuitCleanup, Tx, Waker};
 
+use crate::folders;
 use crate::live;
 use crate::screen::RuneScreenHost;
 
@@ -66,6 +67,11 @@ pub struct DesktopArgs {
     /// Ports the browser extension looks on; only tests change them.
     #[arg(skip = CAPTURE_RECEIVER_PORTS.to_vec())]
     pub receiver_ports: Vec<u16>,
+
+    /// `inkling://` links the system started the app with. The window is handed them; they are
+    /// taken here so that they are not refused as unknown arguments.
+    #[arg(hide = true)]
+    pub links: Vec<String>,
 }
 
 /// Owns the live Tokio runtime and embedded backend host for the lifetime of the GUI window.
@@ -94,6 +100,9 @@ impl LiveDesktopSession {
     /// Stops the backend and lets the updater install what it was waiting to.
     pub fn shutdown(mut self) {
         if let Some(host) = self.host.take() {
+            // Quitting can start the new version of an update. It has to be able to claim
+            // the app's name rather than hand its launch to this one.
+            rune::release_instance();
             self.runtime.block_on(host.quit());
         }
     }
@@ -200,6 +209,12 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
     // Listen before reading, so a save that lands in between is not missed.
     let changes = host.state.changes.subscribe();
 
+    // Captures an earlier version of the app left waiting on disk.
+    let paths = LibraryPaths::new(&lib_dir);
+    if let Err(err) = runtime.block_on(inkling_sync::drain_inbox(&host.state.db, &paths)) {
+        tracing::warn!("the capture inbox could not be read: {err}");
+    }
+
     let mut app = InklingApp::new_empty();
     app.library = runtime
         .block_on(snapshot_from_db(&host.state.db))
@@ -251,6 +266,7 @@ pub fn boot_desktop_session(args: &DesktopArgs) -> Result<LiveDesktopSession, De
         changes,
         feed_sender.clone(),
     ));
+    runtime.spawn(folders::follow_folders(host.state.clone()));
     runtime.spawn(live::follow_browser(
         Arc::clone(&host.state.extension),
         feed_sender,
