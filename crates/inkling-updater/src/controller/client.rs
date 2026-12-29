@@ -133,6 +133,7 @@ impl UpdateController {
             current_version,
             channel: UpdateChannel::Stable,
             automatic_updates: false,
+            can_install: false,
             missed_install: None,
             phase: UpdatePhase::Idle,
         };
@@ -205,6 +206,11 @@ impl UpdateController {
     /// versions but neither downloads nor installs them.
     pub fn set_install_target(&mut self, target: Option<InstallTarget>) {
         self.platform.package = target.as_ref().map(InstallTarget::package);
+        let can_install = target.is_some();
+        if let Some(state) = Arc::get_mut(&mut self.state) {
+            state.get_mut().can_install = can_install;
+        }
+        self.tx.send_modify(|state| state.can_install = can_install);
         self.install_target = target;
     }
 

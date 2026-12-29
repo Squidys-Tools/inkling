@@ -141,6 +141,14 @@ fn update_view(state: &UpdateState) -> (String, Option<UpdateNotice>) {
         UpdatePhase::Idle => (format!("inkling v{}", state.current_version), None),
         UpdatePhase::Checking => ("Checking for updates…".to_owned(), None),
         UpdatePhase::UpToDate => (format!("Up to date (v{}).", state.current_version), None),
+        // Nothing is offered that this copy could not then do.
+        UpdatePhase::Available { release } if !state.can_install => (
+            format!(
+                "Update available: v{}. Get it from getinkling.dev.",
+                release.version
+            ),
+            None,
+        ),
         UpdatePhase::Available { release } => (
             format!("Update available: v{}", release.version),
             notice(&release.version, UpdateStage::Available),
@@ -572,6 +580,7 @@ mod tests {
             current_version: "1.0.0".to_owned(),
             channel: UpdaterChannel::Nightly,
             automatic_updates: true,
+            can_install: true,
             missed_install: None,
             phase: UpdatePhase::Error {
                 message: "no space left".to_owned(),
@@ -602,6 +611,16 @@ mod tests {
             Some(UpdateStage::Downloading { percent: 25 })
         );
         assert_eq!(offer(&app), None);
+
+        // A copy that cannot replace itself is told where to go, not offered a button.
+        state.can_install = false;
+        state.phase = UpdatePhase::Available {
+            release: release.clone(),
+        };
+        show_update(&mut app, &state);
+        assert_eq!(app.settings.update, None);
+        assert!(app.settings.update_status.contains("getinkling.dev"));
+        state.can_install = true;
 
         state.missed_install = Some("9.0.0".to_owned());
         state.phase = UpdatePhase::Ready {
