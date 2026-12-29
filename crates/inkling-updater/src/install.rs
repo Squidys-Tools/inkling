@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 /// The installed copy an update replaces.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -33,6 +33,9 @@ impl AfterExit {
     pub(crate) fn spawn(&self) -> std::io::Result<()> {
         Command::new(&self.program)
             .args(&self.args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
             .spawn()
             .map(drop)
     }
@@ -147,9 +150,15 @@ fn cannot_replace(current: &Path, err: &std::io::Error) -> UpdateError {
 /// Copies beside the running image and renames over it, so a failure part way leaves
 /// the old version whole.
 fn replace_appimage(current: &Path, staged: &Path) -> std::io::Result<()> {
+    let file_name = current.file_name().ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "AppImage path has no filename",
+        )
+    })?;
     let mut name = OsString::from(".");
-    name.push(current.file_name().unwrap_or_default());
-    name.push(".update");
+    name.push(file_name);
+    name.push(format!(".{}.update", std::process::id()));
     let next = current.with_file_name(name);
     let replaced = fs::copy(staged, &next)
         .and_then(|_| make_executable(&next))
@@ -183,7 +192,7 @@ fn replace_mac_app(bundle: &Path, staged: &Path) -> Result<(), UpdateError> {
         ));
     }
     let parent = bundle.parent().unwrap_or_else(|| Path::new("/"));
-    let work = parent.join(".inkling-update");
+    let work = parent.join(format!(".inkling-update-{}", std::process::id()));
     let _ = fs::remove_dir_all(&work);
     fs::create_dir(&work).map_err(|err| cannot_replace(bundle, &err))?;
     let swapped = unpack_and_swap(bundle, staged, &work);
@@ -195,17 +204,28 @@ fn unpack_and_swap(bundle: &Path, staged: &Path, work: &Path) -> Result<(), Upda
     let unpacked = work.join("new");
     fs::create_dir(&unpacked)?;
     // The system tar keeps the symlinks and permissions the code signature covers.
-    let status = Command::new("tar")
+    let tar_bin = if cfg!(target_os = "macos") {
+        "/usr/bin/tar"
+    } else {
+        "tar"
+    };
+    let output = Command::new(tar_bin)
         .arg("-xzf")
         .arg(staged)
         .arg("-C")
         .arg(&unpacked)
-        .status()?;
+        .stdin(Stdio::null())
+        .output()?;
+    if !output.status.success() {
+        return Err(UpdateError::Install(
+            "The download could not be unpacked as a macOS app archive.".to_owned(),
+        ));
+    }
     let next = fs::read_dir(&unpacked)?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
         .find(|path| path.extension().is_some_and(|ext| ext == "app"))
-        .filter(|path| status.success() && path.join("Contents/MacOS").is_dir())
+        .filter(|path| path.join("Contents/MacOS").is_dir())
         .ok_or_else(|| {
             UpdateError::Install("The download did not contain an app to install.".to_owned())
         })?;
