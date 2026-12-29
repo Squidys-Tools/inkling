@@ -1,10 +1,10 @@
 //! Compact Quick Preview modal triggered with Spacebar on a focused library card.
 
-use crate::cards::card_title;
-use inkling_app_state::InklingApp;
+use crate::cards::{card_title, picture_frame_rounded};
+use inkling_app_state::{InklingApp, picture_path};
 use inkling_protocol::ItemKind;
 use inkling_rune_kit::{InklingTokens, hairline, icons, kind_eyebrow};
-use rune::{El, col, row, text};
+use rune::{El, col, el, row, text};
 use rune_kit::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit};
 
 /// Renders a compact Quick Preview modal for `item_id` with Open in Detail and Trash actions.
@@ -95,11 +95,27 @@ fn quick_preview_content(s: &InklingApp, card: &inkling_protocol::LibraryCard, k
                 .color(t.muted)
                 .wrap(),
         )
+        .children(picture_path(card).map(|_| {
+            el().key("quick-preview-picture")
+                .w_full()
+                .child(picture_frame_rounded(
+                    card,
+                    &s.pictures,
+                    320.0,
+                    10.0,
+                    None,
+                    el().w_full().h(320.0),
+                ))
+        }))
         .child(
             col()
                 .key("quick-preview-body")
                 .w_full()
-                .h(320.0)
+                .h(if picture_path(card).is_some() {
+                    96.0
+                } else {
+                    320.0
+                })
                 .scroll(rune::ScrollSpec::default())
                 .child(
                     text(body_preview)
